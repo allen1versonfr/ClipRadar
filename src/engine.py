@@ -217,6 +217,12 @@ def _video_in(folder: str) -> Optional[str]:
     return None
 
 
+def us_datetime(t: float) -> str:
+    """A date and time the American way, as Clip Radar shows them: "11/21/2026 8:15 PM"."""
+    lt = time.localtime(t)
+    return f"{lt.tm_mon:02d}/{lt.tm_mday:02d}/{lt.tm_year} {(lt.tm_hour % 12) or 12}:{lt.tm_min:02d} "            f"{'PM' if lt.tm_hour >= 12 else 'AM'}"
+
+
 def _save_meta(workdir: str, **kv):
     path = os.path.join(workdir, "meta.json")
     meta = {}

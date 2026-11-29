@@ -216,7 +216,7 @@ class LiveSession:
             raise ValueError("Enter a Twitch channel (twitch.tv/name) or a YouTube livestream link.")
         label = self.channel or (re.sub(r"[^\w-]", "", self.origin.get("id") or "")[:24] if self.via_ytdlp else "") or "stream"
         self.title = f"{label} (live)"
-        stamp = time.strftime("%Y-%m-%d %H-%M")
+        stamp = time.strftime("%m-%d-%Y %H-%M")
         self.workroot = workroot
         self.dir = os.path.join(workroot, f"live_{label}_{stamp}")
         n = 2
@@ -254,7 +254,7 @@ class LiveSession:
         self._vod_upto: Optional[int] = None   # pieces kept for it once the disk got full (None: all of them)
         self._vod_bytes = 0
         self.on_moment = on_moment or (lambda *a, **k: None)
-        self.on_end = on_end or (lambda *a, **k: None)     # once, when it's over (server: autopilot.session_ended)
+        self.on_end = on_end or (lambda *a, **k: None)     # once, when it's over (server: live_glue._session_ended)
         self._log = log or (lambda m: None)
 
         self._status_lock = threading.Lock()
@@ -1331,15 +1331,15 @@ class LiveSession:
 
     def _vod_title(self) -> str:
         name = re.sub(r"\s*\(live\)$", "", self.title) or "stream"
-        return f"{name} stream {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.started))}"
+        return f"{name} stream {engine.us_datetime(self.started)}"
 
     def _vod_target(self) -> tuple:
         """(project folder, video path) for the saved stream: the video in Exported VODs, named after the stream and
-        when it started ("name stream 2026-11-21 20-15.mp4"), and its project folder the one opening that file finds
+        when it started ("name stream 11-21-2026 8-15 PM.mp4"), and its project folder the one opening that file finds
         again (engine.local_workdir), so its scan and music are kept with it."""
         import exports
         root = self._vod_root()
-        base = exports.safe(self._vod_title().replace(":", "-"), 120) or "stream"
+        base = exports.safe(re.sub(r"[:/]", "-", self._vod_title()), 120) or "stream"
         out, n = os.path.join(root, f"{base}.mp4"), 2
         while os.path.exists(out):
             out = os.path.join(root, f"{base} ({n}).mp4")

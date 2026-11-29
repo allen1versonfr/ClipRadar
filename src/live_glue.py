@@ -180,6 +180,13 @@ def live_on_moment(sess, m: dict):
     for c, q in zip(ds, sess.grades([float(c.get("score") or 0) for c in ds])):
         c["quality"] = q
     autopilot.moment_found(sess, mid, d, m.get("aired"))     # titled, then maybe rendered: autopilot_steps
+    S.save_project_soon(mid, 0.5)           # kept in the session's folder, for the saved stream (livemoments.py)
+
+
+def _session_ended(sess):
+    """Over: its moments as they are now, kept for the saved stream, then automation hears of it."""
+    S.save_live_moments(sess.id, sess.dir)
+    autopilot.session_ended(sess)
 
 
 def _live_delay(v):
@@ -238,7 +245,7 @@ def start_live_session(src: str, body: dict):
         buffer_minutes=float(body.get("buffer_minutes", 15)),
         wait_for_live=bool(body.get("wait_for_live", False)), save_vod=save_vod, save_vod_note=vod_note,
         prep_songs=bool(body.get("prep_songs", True)),
-        on_moment=live_on_moment, on_end=autopilot.session_ended,      # Keep watching: autopilot_steps.keep_watching
+        on_moment=live_on_moment, on_end=_session_ended,      # Keep watching: autopilot_steps.keep_watching
         log=lambda m: print("  [live] " + m, flush=True))
     if body.get("chat_channel"):
         sess.channel = live.parse_channel(body["chat_channel"]) or sess.channel

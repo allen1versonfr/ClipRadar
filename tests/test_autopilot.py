@@ -751,8 +751,10 @@ try:
     s._set_status("stopped")
     check("15: Keep watching through autopilot: the next session starts once", len(STARTED) == 1 and s.extra.get("next") == "next1"
           and [e["step"] for e in s.extra.get("auto_log", [])] == ["keep_watching"], (STARTED, s.extra))
+    # 5.8.1: through live_glue._session_ended, which keeps the session's moments first (livemoments.py)
     check("15: server passes autopilot.session_ended as the session's on_end",
-          "on_end=autopilot.session_ended" in inspect.getsource(_real_start))
+          "on_end=_session_ended" in inspect.getsource(_real_start)
+          and "autopilot.session_ended(sess)" in inspect.getsource(live_glue._session_ended))
 finally:
     live_glue.start_live_session = _real_start
 
