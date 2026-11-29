@@ -66,11 +66,27 @@ def save(patch: dict) -> dict:
         return cur
 
 
+def _caption_words(post: str) -> str:
+    """The post caption without its hashtags: "Jason blitz Emily\\n\\n#twitch #clips" -> "Jason blitz Emily"."""
+    return " ".join(w for w in post.split() if not re.fullmatch(r"#\w*[^\W\d]\w*", w))     # "#1" isn't a tag
+
+
+def _yt_title(it: dict) -> str:
+    """{title}: what the clip is called on YouTube. A TikTok clip goes up as a Short, and its title on the video is
+    the short hook burned onto the picture (the cover's yellow "LOL"), so the Short is called by the caption you
+    wrote for it, and by the title on the video only when the caption is just hashtags. The YouTube edit (16:9)
+    has no title card: its title is the one you gave it."""
+    title = (it.get("title") or "").strip()
+    if it.get("platform") == "youtube":
+        return title
+    return _caption_words(it.get("post") or "") or title
+
+
 def _fill(template: str, it: dict) -> str:
     nf = it.get("name_fields") or {}
     post = (it.get("post") or "").strip()
     tags = " ".join(w for w in post.split() if w.startswith("#"))
-    values = {"title": (it.get("title") or "").strip(), "caption": post or (it.get("title") or "").strip(),
+    values = {"title": _yt_title(it), "caption": post or (it.get("title") or "").strip(),
               "streamer": str(nf.get("streamer") or ""), "source": it.get("link") or "", "hashtags": tags}
     out = re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), template)
     # a token with nothing in it leaves no "From 's stream: " behind

@@ -61,8 +61,22 @@ ytclips.save(dict(ytclips.DEFAULTS))
 it = {"title": "He did NOT see that coming", "post": "No way 😂 #gaming #fail", "link": "https://twitch.tv/videos/1?t=1h2m3s",
       "name_fields": {"streamer": "Emily"}}
 t = ytclips.texts(it)
-check("the title and description come from the templates", t["title"] == "He did NOT see that coming"
+check("the title and description come from the templates", t["title"] == "No way 😂"
       and t["description"] == "No way 😂 #gaming #fail\n\nFrom Emily's stream: https://twitch.tv/videos/1?t=1h2m3s", t)
+# 5.8.2: a TikTok clip goes up as a Short called by the caption you wrote, not by the hook on its cover
+short = {"platform": "tiktok", "title": "OME", "name_fields": {"streamer": "jasontheween"},
+         "post": "Jason blitez emily in valorant\n\n#jasontheween #funnymoments #twitch"}
+check("a Short is called by your caption, not by the yellow title on its cover",
+      ytclips.texts(short)["title"] == "Jason blitez emily in valorant", ytclips.texts(short))
+check("a caption that's only hashtags: the title on the video",
+      ytclips.texts(dict(short, post="#jasontheween #twitch"))["title"] == "OME")
+check("no caption at all: the title on the video", ytclips.texts(dict(short, post=""))["title"] == "OME")
+t = ytclips.texts(dict(short, post="when the #1 fan gets #blitzed lol #twitch"))
+check("hashtags inside the caption go, a number like #1 stays", t["title"] == "when the #1 fan gets lol", t)
+check("the YouTube edit (16:9, no title card) keeps the title you gave it",
+      ytclips.texts(dict(short, platform="youtube", title="Jason vs Emily"))["title"] == "Jason vs Emily")
+check("what you typed in Exports still wins over the caption",
+      ytclips.texts(dict(short, yt_text={"title": "Typed in Exports", "description": ""}))["title"] == "Typed in Exports")
 check("with no streamer or link, no empty 'From' line", ytclips.texts({"title": "T", "post": "P"})["description"] == "P")
 it["yt_text"] = {"title": "My own <title>", "description": "Typed for this clip"}
 t = ytclips.texts(it)
