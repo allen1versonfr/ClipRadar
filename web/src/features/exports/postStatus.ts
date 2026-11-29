@@ -17,7 +17,7 @@ export function handoffCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'er
     if (q.tiktok?.state === 'done') return { text: q.tiktok.mode === 'draft' ? 'Sent to drafts' : 'Posted', tone: 'ok', title: 'Posted with an older version of Clip Radar' }
     return { text: 'Not yet', tone: '', title: '' }
   }
-  const when = new Date(h.at * 1000).toLocaleString()
+  const when = new Date(h.at * 1000).toLocaleString('en-US')
   switch (h.auto) {
     case 'posted': return { text: 'Posted', tone: 'ok', title: `TikTok confirmed it ${when}` }
     case 'working': return { text: 'Uploading…', tone: '', title: '' }

@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.1] - 11/29/2026
+
+### Fixed
+- **A saved stream opens with the moments found while it was live.** With Save the whole stream on, the stream
+  was saved as one video with a project of its own, so opening it from Recent found its moments again from scratch,
+  and the moments you had reviewed while it was live couldn't be opened once the session was gone. Each moment is
+  now kept in the session's folder (`moments.json`) as it's found and as you change it. The first time the saved
+  stream is opened, those moments become its clips, at their place in the stream: kept, skipped, trimmed and titled
+  as you left them. If the disk filled up and the saved stream stops early, a moment past its end is left out and
+  one running past it is cut short there (a moment you kept stays while any of it is left; another needs 5 seconds).
+  Captions are heard again, since their timings were for the moment's own short video. Streams
+  recorded before 5.8.1 didn't keep this, so they open as before.
+
+### Changed
+- **Dates are written the American way.** A saved stream is named "name stream 11/21/2026 8:15 PM" (its file
+  "name stream 11-21-2026 8-15 PM.mp4", since a file name can't hold "/"), a live session's folder starts with
+  the month, the `{date}` file name field gives 11-21-2026, and the dates in Settings and Exports read month first
+  whatever the PC's language. Changelog dates are month first from this version on.
+
+### Tests
+- `tests/test_live_moments.py` (also run by CI): each moment placed in the stream (with a trim made while live),
+  moments past the end of a stream that stopped early, what carries over
+  and what doesn't, kept for the whole session as one moment changes, a saved stream opening with its live
+  moments, and the American dates.
+- `tests/test_autopilot.py`: the session's end goes through `live_glue._session_ended`, which still calls
+  `autopilot.session_ended`.
+
 ## [5.8.0] - 2026-11-25
 
 ### Added

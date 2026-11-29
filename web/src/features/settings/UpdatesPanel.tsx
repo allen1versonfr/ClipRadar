@@ -127,7 +127,7 @@ function AllVersions({ onInstall }: { onInstall: (v: string) => void }) {
                   <summary>
                     <b className="tnum">{x.version}</b>
                     {x.current ? <span className="ver-tag cur">Installed</span> : x.archive ? <span className="ver-tag">Archive</span> : x.newer ? <span className="ver-tag new">Newer</span> : null}
-                    <span className="muted small">{x.published ? new Date(x.published).toLocaleDateString() : ''}</span>
+                    <span className="muted small">{x.published ? new Date(x.published).toLocaleDateString('en-US') : ''}</span>
                     <span className="grow" />
                     {x.installable ? <button className="btn sm" onClick={e => { e.preventDefault(); onInstall(x.version) }}>Install</button>
                       : x.newer && !v.data?.can_install ? <button className="btn sm ghost" onClick={e => { e.preventDefault(); void openUrl(x.page, toast) }}>Download</button> : null}

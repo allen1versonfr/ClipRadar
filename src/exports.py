@@ -258,7 +258,7 @@ def fields_for(clip: dict, project: dict, preset: str, number: Optional[int] = N
         "platform": platform,
         "source": project.get("title", ""),
         "number": f"{int(number):02d}" if number else "",
-        "date": time.strftime("%Y-%m-%d"),
+        "date": time.strftime("%m-%d-%Y"),         # American order; dashes, since "/" can't go in a file name
         "hashtags": tags,
         "project": project.get("title", ""),
         "preset": PRESETS.get(preset, {}).get("label", ""),

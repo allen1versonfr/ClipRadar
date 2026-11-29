@@ -73,6 +73,7 @@ import twitchclips
 import cleanup
 import checkflow
 import detect
+import livemoments
 import discordhook
 import emotes
 import errorlog
@@ -427,7 +428,10 @@ def _pid_for(workdir: str) -> str:
 
 def save_project(pid: str):
     pr = projects.get(pid)
-    if not pr or pr.get("live") or "analysis" not in pr:
+    if pr and pr.get("live"):
+        save_live_moments(pr["live"], pr.get("workdir", ""))
+        return
+    if not pr or "analysis" not in pr:
         return
     try:
         data = json.loads(json.dumps(persist.project_payload(pr, _project_sig(pr))))
@@ -471,6 +475,41 @@ def _save_later(key, fn, delay: float):
         t.daemon = True
         _save_timers[key] = t
         t.start()
+
+
+def save_live_moments(sid: str, workdir: str):
+    """Every moment of live session sid, kept in its folder (livemoments.py): the saved stream brings them back."""
+    if not sid or not workdir:
+        return
+    try:
+        ds = [pr["clips"][0] for pr in list(projects.values()) if pr.get("live") == sid and pr.get("clips")]
+        ds = json.loads(json.dumps(ds))
+    except RuntimeError:            # a background job changed a clip mid-copy: try again in a moment
+        _save_later(("live", sid), lambda: save_live_moments(sid, workdir), 1.0)
+        return
+    except (TypeError, ValueError) as e:
+        print(f"  Couldn't save the live moments: {e}", flush=True)
+        return
+    try:
+        livemoments.save(workdir, ds)
+    except OSError as e:
+        print(f"  Couldn't save the live moments: {e}", flush=True)
+
+
+def _live_clips(pid: str, workdir: str) -> list:
+    """A saved live stream opened for the first time: the moments found while it was live, as its clips."""
+    pr = projects[pid]
+    ms = livemoments.to_vod(livemoments.load(engine._meta(workdir).get("live_dir", "")), pr["analysis"].duration)
+    if not ms:
+        return []
+    clips = [analysis.Clip(0, m["start"], m["end"], m["peak"], float(m.get("score") or 0), m.get("reason", ""),
+                           m.get("feat"), quality=int(m.get("quality") or 0), parts=m.get("parts")) for m in ms]
+    _number(pr, clips)
+    ds = clip_dicts(pid, clips)
+    for d, m in zip(ds, ms):
+        d.update({k: v for k, v in m.items() if k not in ("start", "end", "peak")})
+        d["orig"] = [d["start"], d["end"]]
+    return ds
 
 
 def save_project_soon(pid: str, delay: float = 1.0):
@@ -941,6 +980,13 @@ def do_analyze(job, body: dict):
         pr["pick_note"] = ("This video is already a clip, so it's one clip from start to end. "
                            "Add captions and pick a layout, then Keep and render.")
         log(f"Already a clip ({engine.fmt_ts(an.duration)}): using the whole video, no moments to find.")
+    elif engine._meta(s.workdir).get("recorded_live") and (live_ds := _live_clips(pid, s.workdir)):
+        # a stream saved while it was live: the moments it found then, kept, skipped and titled as you left them
+        pr["clips"] = live_ds
+        for d in pr["clips"]:
+            d["len_mode"] = length
+        regrade(pr)
+        log(f"Brought back the {len(live_ds)} moment{'s' if len(live_ds) != 1 else ''} found while it was live.")
     else:
         timer.mark("Picking clips")
         clips = _pick(pr, count, length)

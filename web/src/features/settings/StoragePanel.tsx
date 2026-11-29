@@ -12,7 +12,7 @@ const DAYS: Array<[number, string]> = [[1, '1 day'], [3, '3 days'], [7, '7 days'
 /** What the last automatic cleanup did, in a sentence (empty before the first run). */
 export function lastCleanup(l: Cleanup['last']): string {
   if (!l.at) return ''
-  const bits = [`Last run ${new Date(l.at * 1000).toLocaleString()}: freed ${fmtBytes(l.freed)}`]
+  const bits = [`Last run ${new Date(l.at * 1000).toLocaleString('en-US')}: freed ${fmtBytes(l.freed)}`]
   if (l.removed.length) bits.push(`removed ${l.removed.length === 1 ? 'the VOD of' : 'the VODs of'} ${l.removed.join(', ')}`)
   if (l.failed.length) bits.push(`couldn't remove ${l.failed.slice(0, 3).join(', ')}${l.failed.length > 3 ? '…' : ''}`)
   return bits.join('; ')
