@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exports with views</title>
+<link rel="stylesheet" href="/web/src/styles/tokens.css">
+<link rel="stylesheet" href="/web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css">
+</head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments</a><a href="#exports" class="on" aria-current=page>Exports</a><a href="#results" class="">Results</a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="">Settings</a></nav>
+<main class="main">
+<section class="exports" aria-labelledby="ex-title">
+<header class="view-head"><h1 id="ex-title">Exports</h1><span class="muted">5 clips · all ready</span>
+  <label class="ex-source">Platform<select class="input"><option>All</option></select></label>
+  <span style="flex:1"></span><button class="btn ghost">Clear queue</button><button class="btn ghost">Open clips folder</button></header>
+<div class="ex-split" style="grid-template-columns:minmax(0,1fr) 320px">
+<div class="table-scroll"><table class="ex-table"><thead><tr><th aria-label="Thumbnail"></th><th>Clip</th><th class="r">Length</th>
+  <th>Status</th><th>Posted</th><th class="r">
+  Views</th><th aria-label="Remove"></th></tr></thead>
+<tbody><tr class="sel"><td><span class="thumb a"></span></td><td><div class="t1">He really thought that would work<span class="plat tiktok">TikTok</span></div><div class="t2">nova_plays · Late night ranked grind</div></td><td class="r tnum">0:27</td><td><span class="st done">Ready</span></td><td><span class="tt-cell ok">TikTok ✓</span><span class="tt-cell ok">Shorts ✓</span></td><td class="r"><span class="views">84.2k</span><div class="t2">Better than 91%</div></td><td><button class="ibtn">×</button></td></tr><tr class=""><td><span class="thumb d"></span></td><td><div class="t1">The scream at the end 💀<span class="plat tiktok">TikTok</span></div><div class="t2">nova_plays · Late night ranked grind</div></td><td class="r tnum">0:19</td><td><span class="st done">Ready</span></td><td><span class="tt-cell ok">TikTok ✓</span></td><td class="r"><span class="views">22.4k</span><div class="t2">2 days so far</div></td><td><button class="ibtn">×</button></td></tr><tr class=""><td><span class="thumb b"></span></td><td><div class="t1">She went quiet for a reason<span class="plat tiktok">TikTok</span></div><div class="t2">jessjams · cozy sunday</div></td><td class="r tnum">0:41</td><td><span class="st done">Ready</span></td><td><span class="tt-cell ok">TikTok ✓</span></td><td class="r"><span class="t2">First check at 13:02</span></td><td><button class="ibtn">×</button></td></tr><tr class=""><td><span class="thumb c"></span></td><td><div class="t1">When the lag hits at the worst time<span class="plat tiktok">TikTok</span></div><div class="t2">rhinogg · finals day 2</div></td><td class="r tnum">0:33</td><td><span class="st done">Ready</span></td><td><span class="tt-cell">Opened TikTok Studio</span></td><td class="r"><span class="warn-tx small">Link needed</span></td><td><button class="ibtn">×</button></td></tr><tr class=""><td><span class="thumb a"></span></td><td><div class="t1">Nobody saw that coming<span class="plat youtube">YouTube</span></div><div class="t2">rhinogg · finals day 2</div></td><td class="r tnum">0:52</td><td><span class="st done">Ready</span></td><td><span class="tt-cell">Not posted</span></td><td class="r"></td><td><button class="ibtn">×</button></td></tr></tbody></table></div>
+<aside class="ex-detail" aria-label="Selected clip" style="max-height:none">
+  <div class="phone" style="background:linear-gradient(160deg,#3a3d46,#101114 75%)"></div>
+  <div class="file">nova_plays - He really thought that would work.mp4</div>
+  <section class="post-panel howdoing" aria-labelledby="hd-h">
+    <h3 id="hd-h">How it's doing</h3>
+    <div class="row" style="align-items:center"><span class="plat tiktok" style="margin-left:0">TikTok</span>
+      <span class="t2">7 days · checked Tue 3 Dec</span></div>
+    <div class="nums"><div><b>84.2k</b><small>views</small></div><div><b>6.8k</b><small>likes</small></div><div><b>236</b><small>comments</small></div></div>
+    <span class="small">Better than 91% of your TikTok posts.</span>
+    <div class="row" style="align-items:center"><span class="plat youtube" style="margin-left:0">YouTube</span>
+      <span class="t2">7 days · checked Tue 3 Dec</span></div>
+    <div class="nums"><div><b>31.0k</b><small>views</small></div><div><b>1.1k</b><small>likes</small></div><div><b>48</b><small>comments</small></div></div>
+    <span class="small">Better than 77% of your Shorts.</span>
+    <div class="row wrap"><a class="btn sm" href="#results">See in Results</a><button class="btn sm ghost">Open post</button></div>
+  </section>
+  <section class="post-panel"><h3>Links to the posts</h3>
+    <label class="fld">TikTok<input class="input" value="https://www.tiktok.com/@novaclips.daily/video/7714..." spellcheck="false">
+      <span class="hint">Found by Clip Radar after TikTok said it was posted.</span></label>
+    <label class="fld">YouTube Shorts<input class="input" value="https://youtube.com/shorts/Qx81..." spellcheck="false">
+      <span class="hint">Read from YouTube Studio while uploading.</span></label>
+  </section>
+</aside></div></section></main>
+<footer class="status-bar">Ready</footer>
+</div></div></body></html>

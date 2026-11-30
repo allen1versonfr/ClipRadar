@@ -1,0 +1,73 @@
+/* Proposed additions to web/src/styles/app.css for the Results screen (docs/plans/learning-from-views.md).
+   Only the tokens and patterns already in app.css: greys for data, green only for the selection, the main action
+   and progress. Loaded after tokens.css and app.css by the mockups. */
+body { min-height: 100%; }
+.app { min-height: 100vh; height: auto; }
+.mock-hover > .tip-bubble { display: block !important; animation: none !important; transform: none !important; }
+.thumb { display: block; width: 30px; aspect-ratio: 9/16; border-radius: 3px;
+  background: linear-gradient(160deg, #3a3d46, #1c1d22 70%); }
+.thumb.b { background: linear-gradient(160deg, #474036, #1c1d22 70%); }
+.thumb.c { background: linear-gradient(160deg, #303a44, #1c1d22 70%); }
+.thumb.d { background: linear-gradient(160deg, #42363f, #1c1d22 70%); }
+
+/* Results screen */
+.results { display: flex; flex-direction: column; }
+.res-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.res-main { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
+.res-main h2, .res-detail h2 { font-size: 15px; font-weight: 650; margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tile { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tile .k { color: var(--tx1); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.tile .s { color: var(--tx2); font-size: 12px; }
+.ins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ins li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ins li:first-child { border-top: 0; padding-top: 2px; }
+.ins .say { font-weight: 600; }
+.ins .num { color: var(--tx1); font-size: 12px; grid-column: 1; }
+.ins .how { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+.sure { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; color: var(--tx1); box-shadow: inset 0 0 0 1px var(--line2); white-space: nowrap; }
+.sure.clear { color: var(--tx0); box-shadow: inset 0 0 0 1px var(--tx2); }
+.panel.res-panel { display: flex; flex-direction: column; gap: 10px; }
+.panel.res-panel > header { display: flex; align-items: center; gap: 8px; }
+.panel.res-panel > header h2 { flex: 1; }
+.hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 54px; }
+.hours i { display: block; background: var(--bg4); border-radius: 2px 2px 0 0; }
+.hours i.hi { background: var(--tx1); }
+.hours i.no { background: transparent; box-shadow: inset 0 -1px 0 var(--line2); }
+.hours-ax { display: grid; grid-template-columns: repeat(4, 1fr); color: var(--tx2); font-size: 11px; }
+.vs { display: flex; flex-direction: column; gap: 3px; }
+.vs .track { position: relative; width: 84px; height: 4px; border-radius: 2px; background: var(--bg4); }
+.vs .track b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--tx0); border-radius: 1px; }
+.vs .track u { position: absolute; left: 50%; top: -2px; width: 1px; height: 8px; background: var(--tx2); }
+.vs span { font-size: 12px; }
+.lo { color: var(--tx1); }
+.coll { color: var(--tx1); font-size: 12px; }
+.warn-tx { color: var(--warn); }
+.res-detail { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.res-detail .phone { width: 150px; align-self: center; background: linear-gradient(160deg, #3a3d46, #101114 75%); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--tx2); } .kv dd { margin: 0; }
+.chart { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--tx2); font-size: 10px; font-family: inherit; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { stroke: var(--tx0); stroke-width: 2; fill: none; }
+.chart .usual { stroke: var(--tx2); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .dot { fill: var(--tx0); stroke: var(--bg1); stroke-width: 2; }
+.chart .dot.next { fill: var(--bg1); stroke: var(--tx2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.prog { display: flex; flex-direction: column; gap: 6px; }
+.prog .meter { width: 100%; height: 6px; border-radius: 3px; }
+.steps { margin: 0; padding-left: 18px; color: var(--tx1); display: grid; gap: 4px; }
+.cand { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cand li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg1); }
+.cand .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fine-box { padding: 10px 12px; background: var(--bg1); border-radius: var(--r); color: var(--tx1); font-size: 12px; }
+.ex-table .views { font-variant-numeric: tabular-nums; }
+.howdoing { display: flex; flex-direction: column; gap: 8px; }
+.howdoing .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.howdoing .nums div { background: var(--bg1); border-radius: var(--r); padding: 6px 8px; display: flex; flex-direction: column; }
+.howdoing .nums b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.howdoing .nums small { color: var(--tx2); font-size: 11px; }
+.mock-note { position: fixed; right: 12px; bottom: 34px; font-size: 11px; color: var(--tx2); }
+.main > section { animation: none !important; }   /* screenshots: no fade-in mid-capture */
+.seg:has(.mock-hover) { overflow: visible; }

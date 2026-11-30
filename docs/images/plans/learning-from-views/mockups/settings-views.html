@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings, Views</title>
+<link rel="stylesheet" href="/web/src/styles/tokens.css">
+<link rel="stylesheet" href="/web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css">
+</head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments</a><a href="#exports" class="">Exports</a><a href="#results" class="">Results</a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="on" aria-current=page>Settings</a></nav>
+<main class="main">
+<section class="settings" aria-labelledby="settings-title">
+<nav class="set-nav" aria-label="Settings sections"><h1 id="settings-title">Settings</h1>
+  <input class="input" placeholder="Search settings"><div class="set-nav-group"><span class="set-nav-label">Clips</span><a href="#" class="">Export format</a><a href="#" class="">Watermark</a><a href="#" class="">Titles and captions</a><a href="#" class="">Caption words</a><a href="#" class="">Hashtags</a><a href="#" class="">Content check</a></div><div class="set-nav-group"><span class="set-nav-label">Posting</span><a href="#" class="">TikTok</a><a href="#" class="">YouTube</a><a href="#" class="on">Views</a><a href="#" class="">Campaigns</a></div><div class="set-nav-group"><span class="set-nav-label">Finding clips</span><a href="#" class="">Clip ranking</a><a href="#" class="">Twitch sign-in</a><a href="#" class="">Live clipping</a></div><div class="set-nav-group"><span class="set-nav-label">App</span><a href="#" class="">Performance</a><a href="#" class="">Downloads and tools</a><a href="#" class="">Storage</a><a href="#" class="">Server mode</a><a href="#" class="">Updates</a><a href="#" class="">About</a></div></nav>
+<div class="set-body"><div class="set-group"><p class="set-group-label">Posting</p>
+<section class="panel set" aria-labelledby="set-views">
+  <header class="row"><h2 id="set-views" class="grow" style="flex:1">Views</h2>
+    <label class="chk"><input type="checkbox" checked><span>Check how my posts do</span></label></header>
+  <p class="muted">After you post a clip, Clip Radar reads its public view, like and comment counts from TikTok and YouTube
+    a few times in its first week, while it's open. It reads public pages only: it never signs in, and nothing about you is sent anywhere.</p>
+  <div class="fld"><span style="display:flex;gap:6px;align-items:center">Use views when ranking clips
+    <span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span>
+    <div class="seg" role="radiogroup" aria-label="Use views when ranking clips">
+      <span class="tip"><button role="radio">Off</button></span>
+      <span class="tip mock-hover"><button role="radio" class="on" aria-checked="true">A little</button>
+        <span role="tooltip" class="tip-bubble" style="width:320px;max-width:none;bottom:auto;top:calc(100% + 8px);left:0;transform:none">Moments like your best-performing posts move up the list, by at most 1.5 points (strong moments score 3 to 8). It only starts once 20 posts have a week of views, and only if it passes a check on your own posts.</span></span>
+      <span class="tip"><button role="radio">More</button></span></div></div>
+  <table class="table static compact" style="margin-top:84px"><thead><tr><th>Account</th><th>Posts</th><th></th></tr></thead><tbody>
+    <tr><td><b>@novaclips.daily</b><span class="plat tiktok">TikTok</span></td><td class="muted">45 posts tracked · first Sep 30</td>
+      <td class="r"><button class="btn sm">Forget</button></td></tr>
+    <tr><td><b>Nova Clips Daily</b><span class="plat youtube">YouTube</span></td><td class="muted">26 posts tracked · first Oct 12</td>
+      <td class="r"><button class="btn sm">Forget</button></td></tr></tbody></table>
+  <div class="row wrap"><button class="btn sm danger">Forget everything</button>
+    <span class="muted small">Forget deletes that account's numbers from this PC and takes them out of ranking. Your posts aren't touched.</span></div>
+</section>
+<p class="set-group-label" style="margin-top:12px">Finding clips</p>
+<section class="panel set" aria-labelledby="set-learn">
+  <header class="row"><h2 id="set-learn" style="flex:1">Clip ranking</h2>
+    <label class="chk"><input type="checkbox" checked><span>Learn from my picks</span></label></header>
+  <ul class="lr-list"><li><div class="lr-row"><div class="lr-main"><b>nova_plays</b>
+    <span class="muted small">112 decisions, 61 kept (54% of suggestions), 38 posted</span></div>
+    <span class="row wrap"><button class="btn sm" aria-expanded="true">What it learned</button><button class="btn sm">Forget</button></span></div>
+  <div class="explain"><p class="ex-status tuned">Ranking for nova_plays is adjusted from 112 of your decisions (100% of the full effect; full at 40).</p>
+    <h4>What ranking does with it <span class="tag">(learned)</span></h4>
+    <ul><li>Laughter moves clips up strongly</li><li>Loudness moves clips down slightly</li></ul>
+    <h4>What views taught it <span class="tag">(learned from 52 posts with a week of views)</span></h4>
+    <ul><li>Chat reaction moves clips up clearly</li><li>Clip length moves clips down slightly (shorter did better)</li>
+      <li>At 52% of its full effect; full at 100 posts. Checked on your 13 newest posts: it put the better-viewed one first in 63% of pairs (a coin toss is 50%).</li></ul>
+    <h4>Rules every clip is scored on <span class="tag">(built in)</span></h4>
+    <ul><li>Chat reacting harder than usual for this stream …</li></ul>
+  </div></li></ul>
+</section></div></div></section></main>
+<footer class="status-bar">Ready</footer>
+</div></div></body></html>
