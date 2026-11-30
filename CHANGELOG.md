@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.4] - 11/29/2026
+
+Checked on the owner's own PC (Ryzen 5 5600X, RX 7600 XT, issue 139): `docs/audits/local-audit-2026-11-29.md`.
+
+### Fixed
+- **The song eraser on the processor was twice as slow as it needed to be on a busy PC.** 5.7.5 had its threads spin
+  while waiting for the model's next step, timed on an idle 4-core machine. With anything else running (here: two live
+  streams recording), a thread below normal priority gets paused and the others spin waiting for it: 116 s for each 10 s
+  of song on the 5600X, against 55 s without spinning. The processor runs the song eraser just when the PC is busy
+  (a game holding the graphics card, with Automatic), so it now waits without spinning, still on every core.
+
+### Changed
+- **The YouTube check says in the export's log when it starts** (and on how much sound) **and how long it took.** One
+  export here logged nothing for the check at all, so whether it ran couldn't be told afterwards.
+- **Export VOD's Original size says how long a copy takes:** a few minutes for each hour of stream (it said "minutes even
+  for a long stream"; 4 hours took 7 to 12 minutes here, from and to a hard drive).
+- **More settings explained on hover** (DESIGN.md): each Layout (Cam + game, Whole frame, Cam only, Blur fit, Square blur)
+  and each How many clips (live, and each target in Home › Targets) says what it does.
+
+### Tests
+- `tests/test_eraser_gpu.py`: on the processor, every core and no spinning.
+- `tests/test_vodexport.py`: the YouTube check's start and its time in the export's log.
+- `web/src/components/Tip.test.tsx`: every layout and How many clips option carries its explanation.
+
 ## [5.8.3] - 11/29/2026
 
 ### Added

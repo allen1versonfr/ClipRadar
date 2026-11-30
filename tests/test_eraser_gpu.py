@@ -118,6 +118,19 @@ try:
     check("a game has the card busy: the processor, this time", m.where == "cpu" and "busy" in songerase.status()["why"], songerase.status())
     LOAD[0] = 5.0
 
+    # 5.8.4 (issue 139): on the processor, every core, and the threads don't spin between the model's steps. On a busy
+    # 5600X a block took 116 s spinning against 55 s not, and the processor is used just when the PC is busy.
+    seen: dict = {}
+
+    class _Opts(types.SimpleNamespace):
+        def add_session_config_entry(self, k, v):
+            seen[k] = v
+    rec = types.SimpleNamespace(SessionOptions=lambda: _Opts(), InferenceSession=lambda p, so, providers: so)
+    so = songerase._cpu_session(rec, "model.onnx")
+    check("on the processor the threads wait asleep, not spinning",
+          seen.get("session.intra_op.allow_spinning") == "0" and seen.get("session.inter_op.allow_spinning") == "0", seen)
+    check("and every core is used", so.intra_op_num_threads == (os.cpu_count() or 2), so.intra_op_num_threads)
+
     PROVIDERS[0] = ["CPUExecutionProvider"]
     m = place()
     check("a copy without DirectML: the processor, and says why", m.where == "cpu" and "can't use the graphics card" in songerase.status()["why"])

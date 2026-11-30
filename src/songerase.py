@@ -232,11 +232,13 @@ def _want() -> str:
 def _cpu_session(ort, p):
     so = ort.SessionOptions()
     so.intra_op_num_threads = CPU_THREADS[0] or max(1, os.cpu_count() or 2)
-    # 5.7.5: every core, and the threads spin waiting for the model's next step: the processor really busy. Measured on 4
-    # cores: 41.3 s a block with 3.9 cores busy, against 51.8 s with 2.2 (one core left out, threads asleep between
-    # steps). Spinning was turned off in 5.4 because the PC crawled; since 5.4.2 Clip Radar's background work runs below
-    # normal priority (Keep the PC responsive), so Windows gives those cores to whatever you're doing first.
-    so.add_session_config_entry("session.intra_op.allow_spinning", "1")
+    # 5.7.5: every core (it was one fewer). 5.8.4: and the threads don't spin waiting for the model's next step. 5.7.5
+    # had them spin, timed on an idle 4-core cloud machine. On a real PC with something else running (here: a 5600X
+    # recording two live streams), a spinning thread below normal priority gets paused, and every other thread spins
+    # waiting for it at each of the model's steps: 116 s a block with 6.5 threads busy, against 55 s with 3.9 and no
+    # spinning (issue 139). The processor is used for the song eraser just when the PC is busy (a game holding the
+    # graphics card), so that's the case that counts.
+    so.add_session_config_entry("session.intra_op.allow_spinning", SPIN)
     so.add_session_config_entry("session.inter_op.allow_spinning", "0")
     # 5.7.2: no memory pool: the same speed (measured: 44.5 s against 43.9 s a block on 4 cores) with about 3 GB
     # held instead of 5, so a PC with 16 GB isn't pushed into swapping, which is what made it crawl
@@ -246,6 +248,7 @@ def _cpu_session(ort, p):
 
 
 CPU_THREADS = [0]       # 0: every core (5.7.5; it was one fewer, leaving a core idle through hours of erasing)
+SPIN = "0"              # the CPU threads wait for the next step asleep, not spinning (5.8.4, issue 139)
 
 
 def _gpu_session(ort, p, device: int):

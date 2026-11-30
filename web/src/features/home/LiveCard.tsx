@@ -9,7 +9,12 @@ import { getPref, renderOpts, setPref } from '../../prefs'
 import { PRESETS } from './VodCard'
 
 export const MODES: Array<[string, string]> = [['hands', 'Hands-free'], ['review', 'Review each clip']]
-export const FREQS: Array<[string, string]> = [['fewer', 'Fewer'], ['normal', 'Normal'], ['more', 'More'], ['lots', 'Lots']]
+// how many clips (live.py FREQUENCY: the score a moment needs, and the time between two)
+export const FREQS: Array<[string, string, string]> = [
+  ['fewer', 'Fewer', 'Only the biggest moments, at least 2 minutes apart.'],
+  ['normal', 'Normal', 'Clear moments, at least 45 seconds apart.'],
+  ['more', 'More', 'Smaller moments too, at least 20 seconds apart.'],
+  ['lots', 'Lots', 'Anything that stands out, however close together. Expect many clips to skip.']]
 const loadTwitch = () => api(Twitch, '/api/twitch')
 
 export function LiveCard({ status }: { status: Status | undefined }) {

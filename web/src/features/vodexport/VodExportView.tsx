@@ -19,7 +19,7 @@ const WORDS: Array<[string, string, string]> = [
   ['mute', 'Mute', 'The flagged word is silent, and the sound around it plays.'],
   ['bleep', 'Bleep', 'A 1 kHz bleep plays over the flagged word, like TV.']]
 const SIZES: Array<[string, string, string]> = [
-  ['source', 'Original', "The video's own size. Its picture is copied as it is, without being made again: minutes even for a long stream."],
+  ['source', 'Original', "The video's own size. Its picture is copied as it is, without being made again: a few minutes for each hour of stream."],
   ['1080', '1080p', 'Made again at 1080p: every frame encoded, so it takes much longer than Original. A smaller file only if the video is bigger than 1080p.'],
   ['720', '720p', 'Made again at 720p: a smaller file, every frame encoded (on the graphics card when there is one).'],
   ['480', '480p', 'Made again at 480p: the smallest file, every frame encoded.']]

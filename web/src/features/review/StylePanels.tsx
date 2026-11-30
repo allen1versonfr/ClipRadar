@@ -13,6 +13,14 @@ import { camRects, layoutOf, MAX_CAMS, MAX_TEXT_SIZE } from './draw'
 type SetOpts = (patch: Partial<RenderOpts>, persist?: boolean) => void
 type Preset = { name: string; opts: Record<string, unknown> }
 
+/** The layouts, each with what it does to the picture (render.py's filter for it). */
+export const LAYOUTS: Array<[string, string, string]> = [
+  ['split', 'Cam + game', 'Your facecam on top, the game under it. Drag a box around your camera under Facecam.'],
+  ['full', 'Whole frame', 'The picture cropped to fill the frame, kept on your face when one is found. Zoom and Focus pick the part.'],
+  ['cam', 'Cam only', 'Just the facecam, filling the frame. Two or three facecams go one above the other.'],
+  ['blur', 'Blur fit', 'The whole picture, never cropped, on a blurred copy of itself that fills the rest of the frame.'],
+  ['square', 'Square blur', 'A square of the picture (Zoom and Focus pick which part) in the middle, on a blurred copy of it.']]
+
 export const SWATCHES = ['#ffe600', '#ffd21f', '#ffb800', '#fff27a', '#ffffff', '#4fd1ff', '#5ee6a8', '#ff6b8b']
 export const CAP_TEMPLATES: Preset[] = [
   { name: 'Signature yellow', opts: { caption_style: 'pop', caption_color: '#ffe600', caption_font: 'montserrat', uppercase: true, caption_motion: 'word', words_per_line: 3, caption_emph: false, cap_outline: 120 } },
@@ -260,7 +268,7 @@ export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, 
       {wideOnly && opts.layout === 'split' && <span className="hint">Cam + game needs a tall frame, so a wide clip uses the whole frame.</span>}
       <div className="fld">Layout
         <Seg label="Layout" value={String(opts.layout)} onChange={v => set({ layout: v, layout_auto: false })}
-             options={[['split', 'Cam + game'], ['full', 'Whole frame'], ['cam', 'Cam only'], ['blur', 'Blur fit'], ['square', 'Square blur']]} />
+             options={LAYOUTS} />
         <span className="row wrap"><button className="btn sm" disabled={autoBusy} onClick={() => void autoFrame()}
               title="Look for a facecam or a person and frame the layout you're on (or pick one, if you haven't)">Auto-frame</button><span className="hint">{autoNote}</span></span>
       </div>
