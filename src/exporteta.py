@@ -35,8 +35,12 @@ DEFAULTS = {
     "vodknown": 360.0 / 22.0,     # a recognised song taken out with its recording: 6 min of song in 22 s
     "vodcopy": 100.0,             # the picture copied, the sound made again: limited by the drive more than the CPU
     "vodrender": 90.0 / 42.0,     # 1080p60 made at 720p, "balanced", on the processor
-    "vodclaim": 12.0 / 1.4 * 3,   # the YouTube check, as it is: a 12 s sample a request, three at a time
+    "vodclaim": 12.0 / 1.4 * 3,   # the YouTube check's Shazam requests: a 12 s sample a request, three at a time
 }
+# 5.8.2: the YouTube check as a whole (model runs included) is learned under its own key, with or without the model.
+# The old "vodclaim" speed was the whole check too, timed before 5.7.8 (the model over every sample), and the estimate
+# added the model's time on top of it: 10 h said for a check of under an hour. It's no longer read.
+CLAIM_KEY = "vodclaim2"
 GPU_GAIN = 3.0                    # a graphics card encoder, until one has been timed here
 SLOW = 1.7                        # a step this many times slower than planned is said to be going slow
 MIN_SAY = 0.12                    # a reason is only said when it's at least this share of the time
@@ -81,6 +85,11 @@ def rate(kind: str, key: str = "", scale: float = 1.0) -> tuple:
     # not timed here yet: the measured speed, scaled for this PC's cores (sublinear: the model and FFmpeg don't use
     # every core fully)
     return DEFAULTS[kind] * scale * (_cores() / BASE_CORES) ** 0.8, False
+
+
+def claim_key(separate: bool) -> str:
+    """The finer kind the YouTube check's speed is kept under: with the model's runs, or Shazam's requests alone."""
+    return "model" if separate else "plain"
 
 
 def learn(kind: str, key: str, seconds_done: float, took: float) -> None:
@@ -135,12 +144,15 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
         steps["erase"] = erase_s / r
         measured.append(m)
     if claim_s > 0:
-        r, m = rate("vodclaim")
-        t = claim_s / r
-        if separate:                        # what's left of the music pulled out with the model too: 5.7.8, one 12 s
-            import songid                   # sample in PROBE, a run of the model each
-            block = gpu_block or 10.0 / rate("voderase")[0]
-            t += claim_s / songid.WINDOW / songid.PROBE * block
+        whole = _speed(f"{CLAIM_KEY}|{claim_key(separate)}")
+        if whole:                           # this PC's own time for the whole check, the model's runs in it
+            t = claim_s / whole
+        else:
+            t = claim_s / DEFAULTS["vodclaim"]
+            if separate:                    # what's left of the music pulled out with the model too: 5.7.8, one 12 s
+                import songid               # sample in PROBE, a run of the model each
+                block = gpu_block or 10.0 / rate("voderase")[0]
+                t += claim_s / songid.WINDOW / songid.PROBE * block
         steps["claim"] = t
     hw = bool(encoder) and encoder not in ("libx264", "libx265", "libvpx-vp9", "CPU", "")
     if copying:

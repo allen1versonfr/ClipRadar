@@ -49,8 +49,8 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
   <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
   <div id=description-textarea><div id=textbox contenteditable=true aria-label="Tell viewers about your video"></div></div>
   <div id=audience>Is this video made for kids? <input type=radio name=kids id=kids-yes> <input type=radio name=kids id=kids-no>
-    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'">Yes, it's made for kids</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_NOT_MFK onclick="window.__kids = 'no'">No, it's not made for kids</tp-yt-paper-radio-button></div>
+    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'; pick(this)">Yes, it's made for kids</tp-yt-paper-radio-button>
+    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_NOT_MFK onclick="window.__kids = 'no'; pick(this)">No, it's not made for kids</tp-yt-paper-radio-button></div>
   <button id=toggle-button onclick="document.getElementById('tags-container').hidden = false">Show more</button>
   <div id=tags-container hidden><input id=text-input aria-label=Tags></div>
   <button id=publish onclick="window.__published = true">Publish</button>
@@ -58,13 +58,19 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
 <ytcp-uploads-dialog>
   <button id=next-button onclick="window.__step++; if (window.__step >= 3) { this.hidden = true; document.getElementById('vis').hidden = false }">Next</button>
   <div id=vis hidden>
-    <tp-yt-paper-radio-button name=PRIVATE onclick="window.__vis = 'PRIVATE'">Private</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=UNLISTED onclick="window.__vis = 'UNLISTED'">Unlisted</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=PUBLIC onclick="window.__vis = 'PUBLIC'">Public</tp-yt-paper-radio-button>
+    <tp-yt-paper-radio-button name=PRIVATE onclick="window.__vis = 'PRIVATE'; pick(this)">Private</tp-yt-paper-radio-button>
+    <tp-yt-paper-radio-button name=UNLISTED onclick="window.__vis = 'UNLISTED'; pick(this)">Unlisted</tp-yt-paper-radio-button>
+    <tp-yt-paper-radio-button name=PUBLIC onclick="window.__vis = 'PUBLIC'; pick(this)">Public</tp-yt-paper-radio-button>
     <button id=done-button onclick="window.__published = true; this.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'))">Publish</button>
   </div>
 </ytcp-uploads-dialog>
 <script>
+// a paper radio button: chosen when clicked (aria-checked), the others in its group not; 'deafkids' ignores the click
+function pick(e) {
+  if (MODE === 'deafkids' && /KIDS/.test(e.getAttribute('name'))) return;
+  for (const o of e.parentElement.querySelectorAll('tp-yt-paper-radio-button')) o.setAttribute('aria-checked', 'false');
+  e.setAttribute('aria-checked', 'true');
+}
 window.__published = false; window.__step = 0; window.__kids = ''; window.__vis = '';
 const f = document.getElementById('f');
 f.addEventListener('change', () => {
@@ -213,6 +219,19 @@ try:
         page.close()
     check("with Publish for me on: made for kids when set, public, and published", got == {"kids": "yes", "vis": "PUBLIC", "pub": True}
           and r["published"] is True and not r["left"], (got, r))
+    srv.shutdown()
+
+    # 5.8.2: Press Post for me, and YouTube didn't take who it's for: Publish isn't pressed (it would leave a draft)
+    srv = start("deafkids")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "public", "publish": True})
+    page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
+    try:
+        pub = page.eval("window.__published")
+    finally:
+        page.close()
+    check("who it's for not taken: Publish not pressed, and what's left said", pub is False and r["audience"] is False
+          and r["published"] is False and "not made for kids" in r["left"], (pub, r))
     srv.shutdown()
 
     srv = start("channel")

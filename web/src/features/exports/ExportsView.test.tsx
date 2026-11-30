@@ -223,4 +223,27 @@ describe('Exports', () => {
     fireEvent.click(within(box).getByTestId('ytb-auto'))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/yt_handoff')?.[1]).toMatchObject({ item: 't1', title: 'Big moment', auto: true }))
   })
+
+  it('5.8.2: the Short has Press Post for me beside Upload to YouTube, kept in Settings › YouTube', async () => {
+    const calls: Array<[string, unknown]> = []
+    const one = [{ id: 't1', status: 'done', stage: 'done', title: 'Big moment', duration: 12, name: 'Big moment.mp4', url: '/export/t1', history: [],
+      platform: 'tiktok', yt_texts: { title: 'Big moment', description: '' } }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const sent = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push([path, sent])
+      const body = path === '/api/queue' ? { items: one, eta: null, workers: 1, uploads: { tiktok: true, youtube: true, press_post: false, publish: false } }
+        : path === '/api/youtube' ? { visibility: 'private', kids: false, title: '{title}', description: '', tags: '', publish: !!sent?.publish, tokens: [] }
+        : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    render(<ToastProvider><ExportsView /></ToastProvider>)
+    const box = await screen.findByTestId('yt-box')
+    const press = within(box).getByTestId('ytb-press') as HTMLInputElement
+    expect(press.checked).toBe(false)
+    expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('you press Publish')
+    fireEvent.click(press)
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/youtube')?.[1]).toEqual({ publish: true }))
+    await waitFor(() => expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('chooses Public'))
+    expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('not made for kids')
+  })
 })

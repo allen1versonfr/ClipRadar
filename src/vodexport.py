@@ -1154,9 +1154,10 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             src_ = audio_src
             t_claim = time.time()
             try:
-                left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check,
-                                          tr.step("claim"), separate=can_erase() and songerase.available())
-                exporteta.learn("vodclaim", "", sum(q - p for p, q in erased), time.time() - t_claim)
+                sep = can_erase() and songerase.available()
+                left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep)
+                exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep), sum(q - p for p, q in erased),
+                                time.time() - t_claim)
             except engine.Cancelled:
                 raise
             except Exception as e:      # noqa: BLE001  5.7.1: the check is a safety net; it failing isn't a failed export

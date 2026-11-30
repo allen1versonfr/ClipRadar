@@ -108,6 +108,26 @@ def _click(page: cdp.Page, what: str) -> bool:
                           timeout=10))
 
 
+def _picked(what: str) -> str:
+    """JavaScript: whether YouTube's radio button `what` is the one chosen (a paper radio button says so in aria-checked
+    and its checked attribute)."""
+    return (f"(e => !!e && (e.getAttribute('aria-checked') === 'true' || e.hasAttribute('checked') || e.checked === true))"
+            f"({what})")
+
+
+def _pick(page: cdp.Page, what: str, check: Callable[[], None]) -> bool:
+    """5.8.2: choose one of YouTube's radio buttons, and only say so once the page shows it chosen. A click YouTube
+    didn't take (the page still busy with the file) is tried again, three times at most."""
+    for _ in range(3):
+        if page.eval(_picked(what), timeout=10):
+            return True
+        if not _click(page, what):
+            return False
+        if studio_auto._wait(page, _picked(what), 2, check):
+            return True
+    return False
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None]) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -115,8 +135,8 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     {"audience", "tags", "visibility", "published": done?, "left": what's left to do in the window}."""
     out = {"audience": False, "tags": False, "visibility": False, "published": False, "left": ""}
     step("Setting who it's for")
-    if studio_auto._wait(page, YT_DIALOG["kids_no"], 10, check):
-        out["audience"] = _click(page, YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"])
+    if studio_auto._wait(page, YT_DIALOG["kids_no"], 30, check):
+        out["audience"] = _pick(page, YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"], check)
     tags = [x.strip() for x in str(opts.get("tags") or "").split(",") if x.strip()]
     if tags:
         step("Adding the tags")
@@ -136,12 +156,17 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         studio_auto._wait(page, YT_DIALOG["visibility"], 6, check)
     vis = VISIBILITY.get(str(opts.get("visibility") or "public"), "PUBLIC")
     if page.eval(f"!!({YT_DIALOG['visibility']})", timeout=10):
-        out["visibility"] = _click(page, f"document.querySelector('tp-yt-paper-radio-button[name={vis}]')")
+        out["visibility"] = _pick(page, f"document.querySelector('tp-yt-paper-radio-button[name={vis}]')", check)
     if not out["visibility"]:
         out["left"] = "Choose who can see it and publish it in the YouTube window."
         return out
     if not opts.get("publish"):
         out["left"] = "Press Publish (or Save) in the YouTube window."
+        return out
+    if not out["audience"]:
+        # 5.8.2: YouTube won't publish a video until it's told who it's for, and pressing Publish then leaves a draft
+        out["left"] = ("YouTube didn't take who it's for, so it isn't published yet. Choose \"No, it's not made for kids\" "
+                       "and press Publish in the YouTube window.")
         return out
     step("Publishing")
     if _click(page, YT_DIALOG["done"]) and studio_auto._wait(page, YT_DIALOG["published"], 30, check, every=0.5):
