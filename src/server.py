@@ -1019,6 +1019,12 @@ def do_analyze(job, body: dict):
             log(f"Deep scan skipped: {e}")
     timer.name = s.title
     timer.done()
+    # Export VOD's Clear list (5.8.8): a video taken off its list stays off when it comes back after a restart;
+    # opened on Home again, it's back on the list
+    if body.get("restored") and session.vodx_hidden(s.workdir):
+        pr["vodx_hidden"] = True
+    elif not body.get("restored"):
+        session.unhide_vodx(s.workdir)
     session.remember_vod(body, s.video, s.workdir)        # opened again next time Clip Radar starts (5.0.2)
     return project_view(pid)
 

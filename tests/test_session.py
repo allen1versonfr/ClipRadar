@@ -85,5 +85,23 @@ else:
     check("nothing is still being restored", session.state["restoring"] == 0)
     check("opening it again doesn't list it twice", len(session.load()["vods"]) == 1, session.load())
 
+    # ---- Export VOD's Clear list (5.8.8): what was cleared stays cleared after a restart
+    listed = lambda: [x["pid"] for x in vodexport.view(server)["videos"]]     # noqa: E731
+    check("both are on Export VOD's list", pid in listed() and light in listed(), listed())
+    vodexport.clear(server)
+    check("Clear list empties it, and the VOD stays open in Moments", listed() == [] and pid in server.projects, listed())
+    server.projects.clear()
+    done = session.restore(server, wait_job=wait)
+    check("after a restart the VOD is back in Moments, and nothing else opens", done == {"vods": 1, "light": 0, "failed": 0}
+          and pid in server.projects and light not in server.projects, done)
+    check("and Export VOD's list stays empty", listed() == [], listed())
+    vodexport.open_known(server, pr["workdir"], vod, "stream one", remember=False)
+    check("opening it on Export VOD puts it back", listed() == [pid] and not session.load()["vodx_hidden"], session.load())
+    vodexport.clear(server)
+    job = server.new_job("analyze")
+    server.run_job(job, lambda: server.do_analyze(job, {"source": vod, "count": 3, "events": False}))
+    wait(job)
+    check("and so does opening it again on Home", job["status"] == "done" and pid in listed(), (job.get("error"), listed()))
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

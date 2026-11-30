@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.8] - 11/30/2026
+
+### Fixed
+- **A video cleared from Export VOD's list came back after a restart** when it was also open in Moments: Clip
+  Radar opened it again in Moments where you left off, and it showed up on Export VOD's list too. It now stays off
+  that list until you open it again, on Export VOD or on Home.
+
 ## [5.8.7] - 11/30/2026
 
 ### Added
