@@ -11,7 +11,7 @@ A clean-up pass over the whole project. Nothing you see in the app changes.
 
 ### Fixed
 - **A test that never ran now runs on every change.** `tests/test_live_songs.py` (songs recognised while recording,
-  5.8.0) wasn't listed in the build, so nothing checked it. It passes.
+  5.8.0) wasn't listed in the build, so nothing checked it. It runs with the render tests, which have FFmpeg.
 - **The export time check depended on the PC.** "A new size takes longer, and says why" passed on CI's 4-core
   runners and failed on a faster PC, where the picture of the 30 s test video is too small a share of the time for
   the reason to be said. It now uses the processor and the 4 cores the default speeds were measured on.

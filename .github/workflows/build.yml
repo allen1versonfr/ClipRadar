@@ -138,7 +138,6 @@ jobs:
           python tests/test_campaigns.py
           python tests/test_captions_anim.py
           python tests/test_vodexport.py
-          python tests/test_live_songs.py
           python tests/test_songref.py
           python tests/test_eraser_gpu.py
           python tests/test_priority.py
@@ -215,6 +214,7 @@ jobs:
           python tests/test_live_switch.py
           python tests/test_live_vod.py        # joins the recorded pieces with FFmpeg
           python tests/test_live_moments.py    # a saved stream opens with its live moments (needs FFmpeg)
+          python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)
           python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg
           python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
           python tests/test_youtube_clips.py   # a moment kept for TikTok and YouTube: both edits rendered (needs FFmpeg)
