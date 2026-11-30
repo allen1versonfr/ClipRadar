@@ -143,6 +143,8 @@ def overlap_add(fr: np.ndarray, hop: int) -> np.ndarray:
     A few whole-array adds (n_fft / hop of them) instead of a Python loop over every frame (5.7.2: the loop was a
     good part of each block's time)."""
     *lead, f, n = fr.shape
+    if n % hop:     # each frame is added hop samples at a time: a remainder would be left out without a word
+        raise ValueError(f"overlap_add needs the frame length ({n}) to be a multiple of the hop ({hop})")
     k = n // hop
     out = np.zeros((*lead, n + hop * (f - 1)), dtype=fr.dtype)
     for j in range(k):

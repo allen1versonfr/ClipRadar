@@ -176,7 +176,15 @@ if shutil.which("ffmpeg"):
     pid = vodexport.open_video(server, path=video)
     est = vodexport.estimate_export(server, pid, {"size": "source"})
     check("Export VOD says how long before it starts", est["seconds"] and est["seconds"] > 0 and est["note"].startswith("About"), est)
-    est2 = vodexport.estimate_export(server, pid, {"size": "480"})
+    # 5.8.6: on the processor, with the cores the default speeds were measured on. A graphics card or more cores
+    # make the picture of this 30 s video too small a share of the time for the reason to be said, so the check
+    # passed on CI and failed on a faster PC
+    real_cores = exporteta._cores
+    exporteta._cores = lambda: exporteta.BASE_CORES
+    try:
+        est2 = vodexport.estimate_export(server, pid, {"size": "480", "hw_encode": False})
+    finally:
+        exporteta._cores = real_cores
     check("a new size takes longer, and says why", est2["seconds"] > est["seconds"] and any("Size: Source" in h for h in est2["held"]), est2)
     exporteta.MIN_TIMED = 0.0           # this little video is made in a second or two: timed all the same
     job = vodexport.start_export(server, pid, {"size": "480", "quality": "fast", "hw_encode": False})

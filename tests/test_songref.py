@@ -197,6 +197,19 @@ songid._ask = real_ask
 check("what's still recognisable after erasing is found, in the samples it's heard in",
       [(a, b) for a, b, _ in left] == [(12.0, 24.0), (24.0, 36.0)] and left[0][2] == "Band - Song", left)
 
+# 5.8.6: overlap_add adds each frame a hop at a time, so frames that aren't a whole number of hops are refused
+fr = np.random.default_rng(1).random((2, 9, songref.N_FFT)).astype(np.float32)
+slow = np.zeros((2, songref.N_FFT + songref.HOP * 8), np.float32)
+for i in range(9):
+    slow[:, i * songref.HOP:i * songref.HOP + songref.N_FFT] += fr[:, i]
+check("overlap_add is the frames added one by one", np.allclose(songref.overlap_add(fr, songref.HOP), slow, atol=1e-5))
+try:
+    songref.overlap_add(np.zeros((1, 3, 7680), np.float32), 1024)
+    refused = False
+except ValueError:
+    refused = True
+check("and frames that aren't a whole number of hops are refused, not cut short", refused)
+
 if not have_ffmpeg():
     print("[skip] no ffmpeg here: the song file and the export's sound aren't made (the render job runs them)")
 else:

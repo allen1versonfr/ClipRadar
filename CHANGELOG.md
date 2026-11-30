@@ -12,6 +12,12 @@ A clean-up pass over the whole project. Nothing you see in the app changes.
 ### Fixed
 - **A test that never ran now runs on every change.** `tests/test_live_songs.py` (songs recognised while recording,
   5.8.0) wasn't listed in the build, so nothing checked it. It passes.
+- **The export time check depended on the PC.** "A new size takes longer, and says why" passed on CI's 4-core
+  runners and failed on a faster PC, where the picture of the 30 s test video is too small a share of the time for
+  the reason to be said. It now uses the processor and the 4 cores the default speeds were measured on.
+- **`songref.overlap_add` refuses frames that aren't a whole number of hops** instead of quietly leaving out the
+  rest of each frame. Nothing calls it that way today; `voicekeep` (7680 / 1024) keeps its own loop, which is also
+  faster for its few large frames (7 ms against 32 ms, measured).
 
 ### Removed
 - **Code nothing used:** the `GET /api/vodexport/words` route and its schema (the Export VOD preview's captions read
@@ -29,6 +35,7 @@ A clean-up pass over the whole project. Nothing you see in the app changes.
 - `tests/test_ci_coverage.py`: every `tests/test_*.py` is run by a workflow, and every test a workflow runs exists.
 - `tests/test_api_contract.py`: `docs/api-routes.md` matches the routes in `routes.py`, and the unused `GET` route
   stays gone.
+- `tests/test_songref.py`: `overlap_add` matches adding the frames one by one, and refuses uneven frames.
 
 ## [5.8.5] - 11/29/2026
 
