@@ -8,6 +8,7 @@ import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
 import { ExportsView } from './features/exports/ExportsView'
 import { HomeView } from './features/home/HomeView'
+import { ResultsView } from './features/results/ResultsView'
 import { ReviewView } from './features/review/ReviewView'
 import { SettingsView } from './features/settings/SettingsView'
 import { SegmentsView } from './features/segments/SegmentsView'
@@ -19,6 +20,7 @@ const VIEWS = [
   { id: 'home', label: 'Home' },
   { id: 'review', label: 'Moments' },   // called Review before 5.0; #review stays its address
   { id: 'exports', label: 'Exports' },
+  { id: 'results', label: 'Results' },   // 5.10.0: how posted clips did (docs/plans/learning-from-views.md)
   { id: 'vod', label: 'Export VOD' },
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
@@ -30,7 +32,9 @@ function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean
   const parts = location.hash.replace(/^#\/?/, '').split('/')
   const live = parts[1] === 'live', pid = live ? parts[2] : parts[1]
   const id = parts[0] === 'moments' ? 'review' : parts[0]          // #moments is the same screen
-  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: pid && /^\w+$/.test(pid) ? pid : undefined, live }
+  // #results/<post key>: a post's key is platform:id (tiktok:7714…)
+  const ok = id === 'results' ? /^[\w:.-]+$/ : /^\w+$/
+  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: pid && ok.test(pid) ? pid : undefined, live }
 }
 
 const loadStatus = () => api(Status, '/api/status')
@@ -101,7 +105,9 @@ export function App() {
   const reviewHref = lastReview ? `#review/${lastReview.live ? 'live/' : ''}${lastReview.pid}` : '#review'
   if (stopped) return <div className="stopped" role="status">Clip Radar has stopped. You can close this window.</div>
   const rendering = (queue.data?.items ?? []).filter(q => q.status === 'queued' || q.status === 'rendering').length
-  const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : 0)
+  // 5.10.0: posted clips whose post's link Clip Radar still needs
+  const linksNeeded = (queue.data?.items ?? []).reduce((n, q) => n + q.views.filter(v => v.link === 'needed').length, 0)
+  const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : 0)
   return (
     <div className="app">
       <header className="top">
@@ -116,7 +122,7 @@ export function App() {
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
              className={v.id === view ? 'on' : ''}>
             {v.label}
-            {badge(v.id) > 0 && <b className="badge" aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
+            {badge(v.id) > 0 && <b className="badge" aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
           </a>
         ))}
       </nav>
@@ -124,6 +130,7 @@ export function App() {
         {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} />
           : current.id === 'review' && !route.pid ? <ReviewView pid={undefined} />
           : current.id === 'exports' ? <ExportsView />
+          : current.id === 'results' ? <ResultsView select={route.pid} />
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />
           : current.id === 'settings' ? <SettingsView status={status.data} refreshStatus={status.refresh} section={route.pid} /> : null}

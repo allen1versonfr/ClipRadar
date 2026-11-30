@@ -103,6 +103,24 @@ while time.time() < deadline:
     time.sleep(0.5)
 check("a clip rendered for Exports to show", st == "done", st)
 
+# 5.10.0: Results, with a post that has its week of numbers and a posted clip whose link is needed (with candidates)
+import performance  # noqa: E402
+performance.READER = lambda kind, u: (None, "no network in the test")
+_now = time.time()
+_d = performance._load()
+_d["accounts"]["tiktok:A"] = {"platform": "tiktok", "ids": ["A"], "handles": ["nova"], "name": "@nova", "first": _now}
+for _i in range(7):
+    _d["posts"][f"tiktok:77{_i}"] = {"platform": "tiktok", "video_id": f"77{_i}", "url": f"https://www.tiktok.com/@nova/video/77{_i}",
+                                     "account": "tiktok:A", "posted_at": _now - (20 - _i) * 86400, "state": "done", "missed": [],
+                                     "snaps": [{"m": m, "age_h": h, "views": v, "likes": v // 10, "comments": v // 100, "t": _now}
+                                               for m, h, v in (("1h", 1, 900), ("1d", 24, 4000), ("3d", 72, 7000), ("7d", 168, 8000 + _i * 900))],
+                                     "clip": {"title": f"Clip {_i}", "streamer": "nova", "length": 27, "title_from": "said", "score": 80,
+                                              "feat": {"chat": 2.0}}}
+with server.queue_lock:
+    server.queue[-1]["posts"] = {"tiktok": {"state": "needed", "at": _now - 3600, "why": "by_hand", "finds": 1,
+                                            "candidates": [{"video_id": "7799", "caption": "A11y #fyp", "at": _now - 3000, "length": 20,
+                                                            "sim": 1.0, "sure": True}]}}
+
 RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 
 
@@ -198,6 +216,8 @@ with sync_playwright() as pw:
     page.get_by_test_id("confirm-no").click()
     screen("#exports", "Exports", "[data-testid=export-row]")
     screen("#vod", "Export VOD", "[data-testid=vodx-video]")
+    screen("#results", "Results: a link needed", "[data-testid=results-need]")
+    screen("#results/tiktok:776", "Results: a post", "[data-testid=results-chart]")
     screen("#settings", "Settings", "h1")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     axe(page, "Settings, every section open")
@@ -209,7 +229,7 @@ with sync_playwright() as pw:
     coarse = None
     for hash_, where, ready in (("#home", "Home", "[data-testid=find-clips]"), (f"#review/{pid}", "Review", "[data-testid=rv-row]"),
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
-                                ("#settings", "Settings", "h1")):
+                                ("#results", "Results", "[data-testid=results-need]"), ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)
         tp.wait_for_timeout(500)

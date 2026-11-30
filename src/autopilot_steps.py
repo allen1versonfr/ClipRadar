@@ -182,6 +182,9 @@ def views_start(ctx: Ctx):
         items = list(server.queue)
     performance.import_campaign_links(items)
     server.save_queue_soon()
+    # 5.10.0: the clips whose post's link is needed, to look for on the account's profile (performance.find_links)
+    performance.ITEMS = lambda: list(server.queue)
+    performance.ON_CHANGE = server.save_queue_soon
     performance.start()
 
 

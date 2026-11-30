@@ -36,7 +36,10 @@ function PostNumbers({ v }: { v: PostViews }) {
           <div><b className="tnum">{v.comments != null ? fmtCount(v.comments) : '–'}</b><small>comments</small></div>
         </div>
       )}
-      {v.url && <div className="row"><button className="btn sm ghost" onClick={() => void openUrl(v.url, toast)}>Open post</button></div>}
+      <div className="row wrap">
+        {v.key && <a className="btn sm" href={`#results/${v.key}`}>See in Results</a>}
+        {v.url && <button className="btn sm ghost" onClick={() => void openUrl(v.url, toast)}>Open post</button>}
+      </div>
     </div>
   )
 }

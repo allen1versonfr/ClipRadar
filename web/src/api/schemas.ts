@@ -432,6 +432,48 @@ export const Performance = z.looseObject({
 })
 export type Performance = z.infer<typeof Performance>
 export const PerfLinked = z.looseObject({ ok: z.boolean().optional(), item: QueueItem })
+
+/** 5.10.0: the Results screen (/api/performance/results). */
+export const PerfSnap = z.looseObject({
+  m: z.string().default(''), age_h: z.number().nullish(), views: z.number().nullish(), likes: z.number().nullish(),
+  comments: z.number().nullish(), t: z.number().nullish(),
+})
+export type PerfSnap = z.infer<typeof PerfSnap>
+export const PerfPost = z.looseObject({
+  key: z.string(), platform: z.enum(['tiktok', 'youtube']), url: z.string().default(''), state: z.string().default(''),
+  how: z.string().default(''), account: z.string().default(''), account_name: z.string().default(''),
+  title: z.string().default(''), streamer: z.string().default(''), source: z.string().default(''),
+  length: z.number().nullish(), title_from: z.string().default(''), title_kind: z.string().default(''),
+  score: z.number().nullish(), thumb: z.string().default(''),
+  views: z.number().nullish(), likes: z.number().nullish(), comments: z.number().nullish(),
+  milestone: z.string().default(''), age_h: z.number().nullish(), checked: z.number().nullish(), next: z.number().nullish(),
+  fail: z.string().default(''), posted_at: z.number().nullish(),
+  /** better than this % of the account's earlier posts on the platform, at 7 days; null until it can be said */
+  pct: z.number().nullish(), v7: z.number().nullish(),
+  signals: z.array(z.string()).default([]), snaps: z.array(PerfSnap).default([]), item: z.string().default(''),
+})
+export type PerfPost = z.infer<typeof PerfPost>
+export const PerfCandidate = z.looseObject({
+  video_id: z.string(), caption: z.string().default(''), at: z.number().nullish(), length: z.number().nullish(),
+  sim: z.number().default(0), sure: z.boolean().default(false),
+})
+export const PerfNeeded = z.looseObject({
+  item: z.string(), platform: z.enum(['tiktok', 'youtube']), title: z.string().default(''), streamer: z.string().default(''),
+  thumb: z.string().default(''), length: z.number().nullish(), at: z.number().nullish(),
+  /** by_hand: finished in Studio yourself; no_link_read: posted, but the link couldn't be read; campaign; … */
+  why: z.string().default('by_hand'), tries: z.number().default(0), searched: z.number().nullish(),
+  candidates: z.array(PerfCandidate).default([]),
+})
+export type PerfNeeded = z.infer<typeof PerfNeeded>
+export const PerfResults = Performance.extend({
+  items: z.array(PerfPost).default([]),
+  needed: z.array(PerfNeeded).default([]),
+  usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''),
+    views: z.number().nullish(), n: z.number().default(0) })).default([]),
+  progress: z.looseObject({ week: z.number().default(0), collecting: z.number().default(0), min: z.number().default(20),
+    full: z.number().default(100), eta: z.number().nullish(), per_week: z.number().default(0) }),
+})
+export type PerfResults = z.infer<typeof PerfResults>
 export const PerfChecked = z.looseObject({ queued: z.number().default(0) })
 
 /** Settings › Clip ranking: what was learned per streamer (/api/learning). */

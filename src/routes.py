@@ -336,6 +336,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(learning.summary())
         if p == "/api/performance":
             return self._json(performance.view())         # 5.9.0: Settings › Views
+        if p == "/api/performance/results":
+            # 5.10.0: the Results screen
+            try:
+                days = int((q.get("days") or ["90"])[0])
+            except ValueError:
+                days = 90
+            with S.queue_lock:
+                items = list(S.queue)
+            return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days))
         if p == "/api/titles":
             return self._json(S.title_prefs())
         if p == "/api/hashtags":
@@ -479,6 +488,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(out, "image/jpeg", cache=True)
         m = re.fullmatch(r"/files/(\w+)/(.+)", p)
         workdir = ""
+        if m and m.group(1) == "_views":
+            # 5.10.0: the thumbnails posts keep (performance.thumb_dir), after their project is gone
+            base = os.path.realpath(performance.thumb_dir())
+            path = os.path.realpath(os.path.join(base, m.group(2)))
+            if not path.startswith(base + os.sep):
+                return self._err("forbidden", 403)
+            return self._send_file(path, cache=True)
         if m:
             if m.group(1) in S.projects:
                 workdir = S.projects[m.group(1)]["workdir"]
@@ -746,7 +762,10 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             else:
                 try:
-                    performance.link(it, platform, str(body.get("url") or "")[:300])
+                    if body.get("video_id"):            # 5.10.0: "This one", a post found on your profile
+                        performance.pick(it, platform, str(body["video_id"]))
+                    else:
+                        performance.link(it, platform, str(body.get("url") or "")[:300])
                 except ValueError as e:
                     return self._err(str(e))
             S.save_queue_soon()
@@ -757,6 +776,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(performance.view())
         if p == "/api/performance/forget":
             return self._json(performance.forget(str(body.get("account") or "")))
+        if p == "/api/performance/stop":
+            # 5.10.0: Results › Stop tracking
+            if not performance.stop(str(body.get("key") or "")):
+                return self._err("That post isn't tracked any more.")
+            return self._json({"ok": True})
+        if p == "/api/performance/relink":
+            # 5.10.0: Results › Change link
+            try:
+                k = performance.relink(str(body.get("key") or ""), str(body.get("url") or "")[:300])
+            except ValueError as e:
+                return self._err(str(e))
+            S.save_queue_soon()
+            return self._json({"ok": True, "key": k})
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
 
@@ -1045,8 +1077,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise
                     outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"])
                     it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
-                    if r.get("url"):
-                        performance.track(it, "tiktok", r["url"], "studio")      # read from TikTok's list of posts
+                    if r.get("url") or r.get("posted"):
+                        # read from TikTok's list of posts; posted but not read there: looked for on your profile
+                        performance.track(it, "tiktok", r.get("url", ""), "studio")
                     S.save_queue_soon()
                     return r
                 S.run_job(job, go)

@@ -1,0 +1,161 @@
+"""
+The Results screen (5.10.0, docs/plans/learning-from-views.md phase 2) against the real server in a real browser: the
+rail entry and its badge for a link that's needed, picking the post Clip Radar found on the profile, a post's chart and
+numbers, Stop tracking, Change link, the platform filter, and Exports' See in Results. No network: the collector's
+yt-dlp is swapped for one that reads nothing.
+
+Needs the React build (cd web && npm run build) and Playwright; skipped without them.
+
+  python tests/test_web_results.py
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
+os.environ["CLIPRADAR_NO_BROWSER"] = "1"
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("SKIPPED: Playwright isn't installed (pip install playwright)")
+    sys.exit(0)
+
+import performance  # noqa: E402
+import server  # noqa: E402
+from browser import launch  # noqa: E402
+
+if not (server.WEB_DIR / "index.html").is_file():
+    print("SKIPPED: the React UI isn't built (cd web && npm ci && npm run build)")
+    sys.exit(0)
+
+performance.READER = lambda kind, url: (None, "no network in the test")
+srv, url = server.start(7997)
+NOW = time.time()
+D = 86400
+
+d = performance._load()
+d["accounts"]["tiktok:A"] = {"platform": "tiktok", "ids": ["A"], "handles": ["nova"], "name": "@nova", "first": NOW - 30 * D}
+d["accounts"]["youtube:B"] = {"platform": "youtube", "ids": ["B"], "handles": ["NovaClips"], "name": "Nova Clips", "first": NOW - 30 * D}
+for i in range(7):
+    v = 1000 * (i + 1)
+    d["posts"][f"tiktok:771400000000000{i:04d}"] = {
+        "platform": "tiktok", "video_id": f"771400000000000{i:04d}", "url": f"https://www.tiktok.com/@nova/video/771400000000000{i:04d}",
+        "account": "tiktok:A", "posted_at": NOW - (20 - i) * D, "state": "done", "missed": [], "how": "studio",
+        "snaps": [{"m": m, "age_h": h, "views": int(v * f), "likes": int(v * f) // 10, "comments": 3, "t": NOW}
+                  for m, h, f in (("1h", 1, 0.1), ("1d", 24, 0.5), ("3d", 72, 0.9), ("7d", 168, 1.0))],
+        "clip": {"title": f"Clip number {i}", "streamer": "nova_plays", "length": 27, "title_from": "said", "score": 80,
+                 "feat": {"chat": 2.0, "laugh": 0.9}}}
+d["posts"]["youtube:Qx81abcdefg"] = {"platform": "youtube", "video_id": "Qx81abcdefg", "url": "https://www.youtube.com/shorts/Qx81abcdefg",
+                                      "account": "youtube:B", "posted_at": NOW - 2 * D, "state": "collecting", "missed": [],
+                                      "snaps": [{"m": "1d", "age_h": 24, "views": 3100, "likes": 90, "comments": 4, "t": NOW}],
+                                      "clip": {"title": "A Short", "streamer": "jessjams", "length": 40}}
+needed = {"id": "need1", "pid": "p", "status": "done", "stage": "done", "start": 0.0, "end": 33.0, "history": [], "platform": "tiktok",
+          "title": "When the lag hits", "post": "#rhinogg", "streamer": "rhinogg", "source_title": "finals",
+          "handoff": {"at": NOW - 3600},
+          "posts": {"tiktok": {"state": "needed", "at": NOW - 3600, "why": "by_hand", "finds": 1, "searched": NOW - 600,
+                               "candidates": [{"video_id": "7714999999999999999", "caption": "When the lag hits #rhinogg", "at": NOW - 3000,
+                                               "length": 33, "sim": 1.0, "sure": True}]}}}
+posted = {"id": "pst1", "pid": "p", "status": "done", "stage": "done", "start": 0.0, "end": 27.0, "history": [], "platform": "tiktok",
+          "title": "Clip number 6", "streamer": "nova_plays", "handoff": {"at": NOW - 14 * D, "auto": "posted"},
+          "posts": {"tiktok": {"state": "found", "key": "tiktok:7714000000000000006", "how": "studio",
+                               "url": "https://www.tiktok.com/@nova/video/7714000000000000006"}}}
+with server.queue_lock:
+    server.queue.extend([needed, posted])
+performance.ITEMS = lambda: list(server.queue)
+
+try:
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        if not browser:
+            print("SKIPPED: no Chromium-based browser (set CLIPRADAR_BROWSER)")
+            sys.exit(0)
+        page = browser.new_page(viewport={"width": 1366, "height": 860})
+        page.goto(url + "/next/#home")
+        rail = page.get_by_test_id("nav-results")
+        rail.wait_for()
+        names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.firstChild.textContent)")
+        check("Results is in the rail, after Exports", names[:4] == ["Home", "Moments", "Exports", "Results"], names)
+        page.wait_for_function("document.querySelector('[data-testid=nav-results] .badge')?.textContent === '1'", timeout=15000)
+        check("its badge counts the links needed", rail.locator(".badge").get_attribute("aria-label") == "1 links needed")
+
+        rail.click()
+        page.wait_for_selector("[data-testid=results-need]")
+        check("a link needed is shown first, with what was found on the profile",
+              "When the lag hits #rhinogg" in page.get_by_test_id("results-candidates").inner_text())
+        page.get_by_test_id("results-candidates").get_by_role("button", name="This one").click()
+        page.wait_for_function("!document.querySelector('[data-testid=results-need]')", timeout=15000)
+        with server.queue_lock:
+            ln = needed["posts"]["tiktok"]
+        check("'This one' links the post", ln.get("state") == "found" and ln.get("key") == "tiktok:7714999999999999999", ln)
+        check("... and it's tracked from then on", "tiktok:7714999999999999999" in performance._load()["posts"])
+
+        page.goto(url + "/next/#results/tiktok:7714000000000000006")
+        page.wait_for_selector("[data-testid=results-chart]")
+        label = page.get_by_test_id("results-chart").get_attribute("aria-label")
+        check("#results/<key> opens that post, its chart said in words", label.startswith("Views in the first week: 700 after 1 hour")
+              and "7k after 7 days" in label, label)
+        row = page.locator("[data-testid=results-row][data-key='tiktok:7714000000000000006']")
+        check("the 7th post is compared with the 6 before it", "Better than 100%" in row.inner_text(), row.inner_text())
+        first = page.locator("[data-testid=results-row][data-key='tiktok:7714000000000000000']")
+        check("an account's first posts aren't compared yet", "Week done" in first.inner_text(), first.inner_text())
+
+        page.get_by_role("button", name="Change link").click()
+        page.get_by_label("The link to the post").fill("https://www.youtube.com/shorts/Qx81abcdefg")
+        page.get_by_role("button", name="Save link").click()
+        page.wait_for_selector("[data-testid=results-detail] [role=alert]")
+        check("Change link refuses a link from the other site", "YouTube link" in page.locator("[data-testid=results-detail] [role=alert]").inner_text())
+        page.get_by_label("The link to the post").fill("https://www.tiktok.com/@nova/video/7714000000000000777")
+        page.get_by_role("button", name="Save link").click()
+        page.wait_for_function("location.hash === '#results/tiktok:7714000000000000777'", timeout=15000)
+        check("Change link moves the post and its clip's link", "tiktok:7714000000000000777" in performance._load()["posts"]
+              and posted["posts"]["tiktok"]["key"] == "tiktok:7714000000000000777", posted["posts"])
+
+        page.get_by_test_id("results-stop").click()
+        page.wait_for_function("[...document.querySelectorAll('[data-testid=results-row]')].some(r => r.textContent.includes('Not tracked'))",
+                               timeout=15000)
+        check("Stop tracking", performance._load()["posts"]["tiktok:7714000000000000777"]["state"] == "stopped")
+
+        page.get_by_role("radio", name="YouTube Shorts").click()
+        page.wait_for_function("[...document.querySelectorAll('[data-testid=results-row]')].every(r => r.dataset.key.startsWith('youtube:'))",
+                               timeout=15000)
+        check("the platform filter shows YouTube Shorts only", page.locator("[data-testid=results-row]").count() == 1)
+        page.get_by_role("radio", name="Both").click()
+
+        page.goto(url + "/next/#exports")
+        page.locator("[data-testid=export-row][data-id=pst1]").click()
+        page.get_by_role("link", name="See in Results").click()
+        page.wait_for_selector("[data-testid=results-detail]")
+        check("Exports › See in Results opens the post", page.evaluate("location.hash") == "#results/tiktok:7714000000000000777",
+              page.evaluate("location.hash"))
+        browser.close()
+finally:
+    performance.STOPPED.set()
+    server.SHUTTING_DOWN[0] = True
+    srv.shutdown()
+
+print("PASSED" if not failures else f"FAILED: {len(failures)}: " + "; ".join(failures))
+sys.exit(1 if failures else 0)

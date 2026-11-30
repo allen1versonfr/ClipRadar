@@ -734,3 +734,52 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .tip-start > .tip-bubble { left: 0; transform: none; }
 .tip-start:hover > .tip-bubble, .tip-start:focus-within > .tip-bubble { animation-name: tip-in-start; }
 @keyframes tip-in-start { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+
+/* 5.10.0: Results (docs/plans/learning-from-views.md, phase 2). Data in greys; green only for progress and the main
+   action; the warning yellow for a link that's needed or a post that couldn't be read. */
+.results { display: flex; flex-direction: column; }
+.rs-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+@media (max-width: 900px) { .rs-body { grid-template-columns: 1fr; } }
+.rs-main { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
+.rs-main h2, .rs-detail h2, .rs-panel h2 { font-size: 15px; font-weight: 650; margin: 0; }
+.rs-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.rs-empty p { margin: 0; max-width: 520px; }
+.rs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.rs-tile { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.rs-tile .k { color: var(--tx1); font-size: 12px; display: flex; gap: 2px; align-items: center; }
+.rs-tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.rs-tile .s { color: var(--tx2); font-size: 12px; }
+.panel.rs-panel { display: flex; flex-direction: column; gap: 10px; }
+.rs-panel p { margin: 0; }
+.rs-prog { display: flex; flex-direction: column; gap: 6px; }
+.rs-prog-head { justify-content: space-between; flex-wrap: wrap; }
+.rs-prog .meter { width: 100%; height: 6px; border-radius: 3px; }
+.rs-box { margin: 0; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); color: var(--tx1); font-size: 12px; }
+.nowrap { white-space: nowrap; }
+.rs-table .views { font-variant-numeric: tabular-nums; }
+.rs-vs { display: flex; flex-direction: column; gap: 3px; }
+.rs-vs .track { position: relative; width: 84px; height: 4px; border-radius: 2px; background: var(--bg4); }
+.rs-vs .track b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--tx0); border-radius: 1px; }
+.rs-vs .track u { position: absolute; left: 50%; top: -2px; width: 1px; height: 8px; background: var(--tx2); }
+.rs-vs span:last-child { font-size: 12px; }
+.rs-detail { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (max-width: 900px) { .rs-detail { border-left: 0; border-top: 1px solid var(--line); } }
+.rs-phone { width: 150px; align-self: center; }
+.rs-phone img { width: 100%; height: 100%; object-fit: cover; }
+.rs-fig { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.rs-chart { display: block; width: 100%; height: auto; }
+.rs-chart text { fill: var(--tx2); font-size: 10px; font-family: inherit; }
+.rs-chart text.lbl { fill: var(--tx0); font-weight: 600; }
+.rs-chart .grid { stroke: var(--line); stroke-width: 1; }
+.rs-chart .base { stroke: var(--line2); stroke-width: 1; }
+.rs-chart .line { stroke: var(--tx0); stroke-width: 2; fill: none; }
+.rs-chart .usual { stroke: var(--tx2); stroke-width: 1; stroke-dasharray: 3 3; }
+.rs-chart .dot { fill: var(--tx0); stroke: var(--bg1); stroke-width: 2; }
+.rs-kv { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+.rs-kv div { display: grid; grid-template-columns: 64px 1fr; gap: 12px; }
+.rs-kv dt { color: var(--tx2); }
+.rs-kv dd { margin: 0; }
+.rs-cand { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rs-cand li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg1); }
+.rs-cand .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-table th.r { text-align: right; }

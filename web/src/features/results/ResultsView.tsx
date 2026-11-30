@@ -1,0 +1,385 @@
+import { useEffect, useState } from 'react'
+import { api } from '../../api/client'
+import { Ok, PerfChecked, PerfLinked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
+import { Seg } from '../../components/Seg'
+import { Help, Tip } from '../../components/Tip'
+import { useToast } from '../../components/Toasts'
+import { usePoll } from '../../hooks/usePoll'
+import { getPref, setPref } from '../../prefs'
+import { fmtCount } from '../exports/postViews'
+import { openUrl } from '../settings/openUrl'
+import { MILESTONES, SHORTS, SITE, against, basis, chartLabel, etaText, niceMax, postedAt, searchNote, summary, usualFor, whyNeeded } from './results'
+
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const PLATFORMS: Array<[string, string]> = [['', 'Both'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']]
+const PERIODS: Array<[string, string]> = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['0', 'Everything']]
+const needKey = (n: PerfNeeded) => `need:${n.item}:${n.platform}`
+
+/** Results (5.10.0, docs/plans/learning-from-views.md phase 2): how your posted clips did on TikTok and YouTube
+ *  Shorts, each against your own usual, and the posts whose link Clip Radar still needs. */
+export function ResultsView({ select }: { select?: string | undefined }) {
+  const toast = useToast()
+  const [platform, setPlatform] = useState(() => getPref<string>('resultsPlatform', ''))
+  const [account, setAccount] = useState('')
+  const [days, setDays] = useState(() => getPref<string>('resultsDays', '90'))
+  const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}`
+  const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
+  const [sel, setSel] = useState<string | undefined>(select)
+  useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (select) setSel(select) }, [select])
+  const r = poll.data
+
+  function pick(key: string) {
+    setSel(key)
+    if (!key.startsWith('need:')) history.replaceState(null, '', `#results/${key}`)
+  }
+  async function act(path: string, body: unknown, done?: string) {
+    try {
+      await api(path === '/api/performance/check' ? PerfChecked : path === '/api/performance/settings' ? Performance : Ok, path, body)
+      if (done) toast(done)
+    } catch (e) {
+      toast(err(e), 'err')
+    }
+    await poll.refresh()
+  }
+
+  const head = (
+    <header className="view-head">
+      <h1 id="res-title">Results</h1>
+      {r && <span className="muted" data-testid="results-summary">{summary(r)}</span>}
+      {r && r.accounts.length > 1 && (
+        <label className="ex-source">Account
+          <select className="input" value={account} onChange={e => setAccount(e.target.value)} data-testid="results-account">
+            <option value="">All accounts</option>
+            {r.accounts.map(a => <option key={a.key} value={a.key}>{a.name} ({SITE[a.platform] ?? a.platform})</option>)}
+          </select>
+        </label>
+      )}
+      <Seg label="Platform" value={platform} options={PLATFORMS} onChange={v => { setPlatform(v); setPref('resultsPlatform', v) }} />
+      <label className="ex-source">Posted in
+        <select className="input" value={days} onChange={e => { setDays(e.target.value); setPref('resultsDays', e.target.value) }} data-testid="results-days">
+          {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </label>
+      <span className="grow" />
+      {r?.enabled && (
+        <Tip text="Reads the numbers for posts that are due a check now, instead of waiting. Posts checked in the last 15 minutes are skipped, so it can't flood TikTok or YouTube with requests.">
+          <button className="btn ghost" onClick={() => void act('/api/performance/check', {}, 'Checking now.')} data-testid="results-check">Check now</button>
+        </Tip>
+      )}
+    </header>
+  )
+
+  if (poll.error && !r) return <section className="results" aria-labelledby="res-title">{head}<p className="banner err" role="alert">{poll.error}</p></section>
+  if (!r) return <section className="results" aria-labelledby="res-title">{head}<p className="muted pad">Loading…</p></section>
+  if (!r.enabled) {
+    return (
+      <section className="results" aria-labelledby="res-title">{head}
+        <div className="empty rs-empty" data-testid="results-off">
+          <p>Clip Radar isn't checking your posts' views.</p>
+          <button className="btn primary" onClick={() => void act('/api/performance/settings', { enabled: true })}>Turn it on</button>
+          <p className="hint">Numbers collected before are kept. Change it in Settings › Views.</p>
+        </div>
+      </section>
+    )
+  }
+  if (!r.items.length && !r.needed.length) {
+    return (
+      <section className="results" aria-labelledby="res-title">{head}
+        <div className="empty rs-empty" data-testid="results-empty">
+          <p>No posted clips yet. When you post a clip from Exports (Upload to TikTok, Upload to YouTube, or Open TikTok
+            Studio), its views show up here.</p>
+          <a className="btn" href="#exports">Go to Exports</a>
+        </div>
+      </section>
+    )
+  }
+
+  const selPost = r.items.find(p => p.key === sel)
+  const selNeed = r.needed.find(n => needKey(n) === sel)
+  // what the panel shows: what you picked, else the first link needed, else the newest post
+  const need = selNeed ?? (selPost ? undefined : r.needed[0])
+  const post = need ? undefined : selPost ?? r.items[0]
+  const shownKey = need ? needKey(need) : post?.key ?? ''
+  const tt = usualFor(r, 'tiktok', account)
+  const yt = usualFor(r, 'youtube', account)
+  const nTT = r.items.filter(p => p.platform === 'tiktok').length
+  const notEnough = r.progress.week < r.progress.min
+
+  return (
+    <section className="results" aria-labelledby="res-title">{head}
+      <div className="rs-body">
+        <div className="rs-main">
+          {r.needed.length > 0 && (
+            <div className="notice" role="status" data-testid="results-needed">
+              <span>{r.needed.length === 1 ? '1 posted clip has no link, so its views can’t be checked.'
+                : `${r.needed.length} posted clips have no link, so their views can’t be checked.`} Pick the post or paste its link on the right.</span>
+              <button className="btn sm" onClick={() => pick(needKey(r.needed[0]!))}>Show</button>
+            </div>
+          )}
+          {notEnough && <NotEnough r={r} />}
+          <div className="rs-tiles">
+            <Tile k="Posts tracked" v={String(r.items.length)}
+                  s={`${nTT} TikTok · ${r.items.length - nTT} YouTube Shorts`} />
+            <Tile k="Your usual on TikTok" help v={tt?.views != null ? fmtCount(tt.views) : 'Not yet'}
+                  s={tt?.views != null ? `views at 7 days (middle of your last ${tt.n})` : 'needs 5 posts with a week of views'} />
+            <Tile k="Your usual on YouTube Shorts" v={yt?.views != null ? fmtCount(yt.views) : 'Not yet'}
+                  s={yt?.views != null ? `views at 7 days (middle of your last ${yt.n})` : 'needs 5 posts with a week of views'} />
+            {r.needed.length > 0
+              ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
+              : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
+          </div>
+          <h2>Your posts</h2>
+          <div className="table-scroll">
+            <table className="ex-table rs-table" data-testid="results-table">
+              <thead><tr>
+                <th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
+                <th><span className="th-help">Against your usual<Help label="Against your usual" text="Better than 91%: this post had more views at 7 days than 91% of your last 60 posts on the same platform. 50% is an ordinary post for you. It needs 5 earlier posts with a week of views to compare with." /></span></th>
+              </tr></thead>
+              <tbody>
+                {r.needed.map(n => (
+                  <tr key={needKey(n)} className={needKey(n) === shownKey ? 'sel' : ''} onClick={() => pick(needKey(n))}
+                      data-testid="results-row" data-key={needKey(n)} aria-selected={needKey(n) === shownKey}>
+                    <td><Thumb src={n.thumb} /></td>
+                    <td><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div><div className="t2">{n.streamer}</div></td>
+                    <td className="t2 nowrap">{postedAt(n.at)}</td>
+                    <td className="r views">—</td>
+                    <td><span className="warn-tx small">Link needed</span></td>
+                  </tr>
+                ))}
+                {r.items.map(p => <PostRow key={p.key} p={p} selected={p.key === shownKey} onSelect={() => pick(p.key)} />)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {need
+          ? <NeededDetail n={need} accountName={r.accounts.find(a => a.platform === need.platform)?.name ?? ''}
+                          onDone={() => void poll.refresh()} />
+          : post
+            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)?.views}
+                          onChanged={async k => { if (k) pick(k); await poll.refresh() }}
+                          onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
+            : null}
+      </div>
+    </section>
+  )
+}
+
+function Tile({ k, v, s, help }: { k: string; v: string; s: string; help?: boolean }) {
+  return (
+    <div className="rs-tile">
+      <span className="k">{k}{help && <Help label={k} text="Half of your last 60 posts on this platform got more views than this by their 7th day, half got fewer. Each post is compared with this, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
+      <span className="v tnum">{v}</span>
+      <span className="s">{s}</span>
+    </div>
+  )
+}
+
+function Thumb({ src }: { src: string }) {
+  return <span className="vt">{src && <img src={src} alt="" />}</span>
+}
+
+function NotEnough({ r }: { r: PerfResults }) {
+  const { week, min, collecting } = r.progress
+  return (
+    <section className="panel rs-panel" aria-labelledby="ne-h" data-testid="results-not-enough">
+      <h2 id="ne-h">Not enough posts yet</h2>
+      <div className="rs-prog">
+        <div className="row rs-prog-head"><span><b>{week} of {min}</b> posts have a full week of views</span>
+          {collecting > 0 && <span className="muted small">{collecting} more {collecting === 1 ? 'is' : 'are'} still in their first week</span>}</div>
+        <span className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={min} aria-valuenow={week}
+              aria-label={`${week} of ${min} posts with a week of views`}><i style={{ width: `${Math.min(100, (100 * week) / min)}%` }} /></span>
+      </div>
+      <p className="muted">At {min}, Clip Radar can start saying what's working and nudging the ranking a little, in later
+        versions. The nudge grows until {r.progress.full} posts. {etaText(r)}</p>
+      <p className="rs-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about
+        1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
+    </section>
+  )
+}
+
+function PostRow({ p, selected, onSelect }: { p: PerfPost; selected: boolean; onSelect: () => void }) {
+  const a = against(p)
+  return (
+    <tr className={selected ? 'sel' : ''} onClick={onSelect} data-testid="results-row" data-key={p.key} aria-selected={selected}>
+      <td><Thumb src={p.thumb} /></td>
+      <td><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div><div className="t2">{p.streamer}</div></td>
+      <td className="t2 nowrap">{postedAt(p.posted_at)}</td>
+      <td className="r views tnum">{p.views != null ? fmtCount(p.views) : '—'}<div className="t2">{basis(p)}</div></td>
+      <td>
+        {a.pct != null
+          ? <div className="rs-vs" title="Compared with your last 60 posts on this platform, at 7 days">
+              <span className="track" aria-hidden="true"><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
+              <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}</span>
+            </div>
+          : <span className={a.tone === 'warn' ? 'warn-tx small' : 'muted small'}>{a.text}</span>}
+      </td>
+    </tr>
+  )
+}
+
+const X = [40, 120, 200, 276] as const
+
+/** A post's first week: one line through its readings, the account's usual dashed, and the same numbers as a table. */
+export function PostChart({ p, usual }: { p: PerfPost; usual: number | null | undefined }) {
+  const pts = MILESTONES.map(([m], i) => ({ x: X[i]!, s: p.snaps.find(s => s.m === m) })).filter(d => d.s?.views != null)
+  const top = niceMax(Math.max(usual ?? 0, ...pts.map(d => d.s!.views!)) * 1.05)
+  const y = (v: number) => 110 - (v / top) * 100
+  const grid = [0, top / 2, top]
+  const last = pts.at(-1)
+  return (
+    <figure className="rs-fig">
+      <svg className="rs-chart" viewBox="0 0 288 130" role="img" aria-label={chartLabel(p.snaps, usual)} data-testid="results-chart">
+        {grid.map((g, i) => (
+          <g key={i}>
+            <line className={i ? 'grid' : 'base'} x1="34" x2="282" y1={y(g)} y2={y(g)} />
+            <text x="28" y={y(g) + 3} textAnchor="end">{fmtCount(Math.round(g))}</text>
+          </g>
+        ))}
+        {usual != null && <>
+          <line className="usual" x1="34" x2="282" y1={y(usual)} y2={y(usual)} />
+          <text x="120" y={y(usual) - 4}>your usual at 7 days: {fmtCount(usual)}</text>
+        </>}
+        {pts.length > 1 && <polyline className="line" points={pts.map(d => `${d.x},${y(d.s!.views!)}`).join(' ')} />}
+        {pts.map(d => <circle key={d.x} className="dot" cx={d.x} cy={y(d.s!.views!)} r="4.5" />)}
+        {last && <text className="lbl" x={Math.min(262, last.x)} y={y(last.s!.views!) - 8} textAnchor="end">{fmtCount(last.s!.views!)}</text>}
+        {MILESTONES.map(([m, w], i) => <text key={m} x={X[i]} y="126" textAnchor={i === 3 ? 'end' : 'middle'}>{w}</text>)}
+      </svg>
+      <table className="table compact static rs-numbers" data-testid="results-numbers">
+        <thead><tr><th>After</th><th className="r">Views</th><th className="r">Likes</th><th className="r">Comments</th></tr></thead>
+        <tbody>
+          {MILESTONES.map(([m, w]) => {
+            const s = p.snaps.find(x => x.m === m)
+            return (
+              <tr key={m}><td>{w}</td>
+                <td className="r tnum">{s?.views != null ? fmtCount(s.views) : '—'}</td>
+                <td className="r tnum">{s?.likes != null ? fmtCount(s.likes) : '—'}</td>
+                <td className="r tnum">{s?.comments != null ? fmtCount(s.comments) : '—'}</td></tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </figure>
+  )
+}
+
+function PostDetail({ p, usual, onChanged, onStop }: {
+  p: PerfPost; usual: number | null | undefined; onChanged: (key?: string) => Promise<void>; onStop: () => void
+}) {
+  const toast = useToast()
+  const [editing, setEditing] = useState(false)
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => { setEditing(false); setUrl(''); setError('') }, [p.key])
+  async function save() {
+    try {
+      const r = await api(Ok, '/api/performance/relink', { key: p.key, url: url.trim() })
+      setEditing(false)
+      await onChanged(typeof r.key === 'string' ? r.key : undefined)
+    } catch (e) {
+      setError(err(e))
+    }
+  }
+  const a = against(p)
+  const facts: Array<[string, string]> = [
+    ['Title', p.title_kind], ['Length', p.length != null ? `${Math.round(p.length)} s` : ''],
+    ['Signals', p.signals.join(', ')], ['Grade', p.score != null ? String(p.score) : ''],
+  ].filter(([, v]) => v) as Array<[string, string]>
+  return (
+    <aside className="rs-detail" aria-label="Selected post" data-testid="results-detail">
+      <div className="phone rs-phone">{p.thumb && <img src={p.thumb} alt="" />}</div>
+      <div><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div>
+        <div className="t2">{[p.streamer, p.posted_at ? `posted ${postedAt(p.posted_at)}` : '', p.account_name].filter(Boolean).join(' · ')}</div></div>
+      {p.state === 'gone' || p.state === 'private'
+        ? <p className="rs-box">This post is gone or private now. Its numbers so far are kept, and it's left out of your usual. If it's
+            back, press Check now.</p>
+        : p.state === 'unreadable'
+          ? <p className="rs-box warn-tx">Clip Radar couldn't read this post's numbers{p.checked ? ' lately' : ''}. It tries again on its own;
+              if this keeps happening, update yt-dlp in Settings › Downloads and tools.</p>
+          : p.state === 'public_wait'
+            ? <p className="rs-box">Uploaded, but not public yet. Clip Radar looks once a day for a week.</p>
+            : null}
+      <h2>Views in its first week</h2>
+      <PostChart p={p} usual={usual} />
+      {a.pct != null && <p className="fine">Better than {a.pct}% of your last 60 {SHORTS[p.platform]} posts at 7 days. Counts are
+        {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
+      {facts.length > 0 && <>
+        <h2>What the moment had</h2>
+        <dl className="rs-kv">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      </>}
+      <div className="row wrap">
+        {p.url && <button className="btn sm" onClick={() => void openUrl(p.url, toast)}>Open post</button>}
+        <button className="btn sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>Change link</button>
+        {p.state !== 'stopped' && (
+          <Tip start text="Clip Radar stops checking this post and leaves it out of what it learns. Its numbers so far stay until you forget the account.">
+            <button className="btn sm ghost" onClick={onStop} data-testid="results-stop">Stop tracking</button>
+          </Tip>
+        )}
+      </div>
+      {editing && (
+        <div className="fld">
+          <label htmlFor={`rl-${p.key}`}>The link to the post</label>
+          <input id={`rl-${p.key}`} className="input" spellCheck={false} maxLength={300} value={url} onChange={e => setUrl(e.target.value)}
+                 placeholder={p.platform === 'tiktok' ? 'https://www.tiktok.com/@you/video/…' : 'https://youtube.com/shorts/…'} />
+          <span className="hint">Its readings start again from the new post.</span>
+          {error && <span className="err-tx" role="alert">{error}</span>}
+          <span className="row"><button className="btn sm primary" disabled={!url.trim()} onClick={() => void save()}>Save link</button></span>
+        </div>
+      )}
+    </aside>
+  )
+}
+
+function NeededDetail({ n, accountName, onDone }: { n: PerfNeeded; accountName: string; onDone: () => void }) {
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => { setUrl(''); setError('') }, [n.item, n.platform])
+  async function send(body: Record<string, unknown>, path = '/api/performance/link') {
+    try {
+      await api(PerfLinked, path, { item: n.item, platform: n.platform, ...body })
+      setError('')
+      onDone()
+    } catch (e) {
+      setError(err(e))
+    }
+  }
+  const time = (t: number | null | undefined) => (t ? new Date(t * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+  return (
+    <aside className="rs-detail" aria-label="Post whose link is needed" data-testid="results-need">
+      <div><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div>
+        <div className="t2">{[n.streamer, n.at ? `sent to ${n.platform === 'tiktok' ? 'TikTok Studio' : 'YouTube Studio'} ${postedAt(n.at)}` : '',
+          n.length ? `${Math.round(n.length)} s` : ''].filter(Boolean).join(' · ')}</div></div>
+      <section className="post-panel tt-top" aria-labelledby={`wp-${n.item}`}>
+        <h3 id={`wp-${n.item}`}>Which post is it?</h3>
+        <p className="muted small">{whyNeeded(n)} {searchNote(n, accountName)}</p>
+        {n.candidates.length > 0 && (
+          <ul className="rs-cand" data-testid="results-candidates">
+            {n.candidates.map((c, i) => (
+              <li key={c.video_id}>
+                <span><div className="t1">{c.caption || 'A post'}</div>
+                  <div className="t2">{[time(c.at), c.length ? `${Math.round(c.length)} s` : '', c.sure ? 'caption and length match' : c.sim >= 0.8 ? 'caption matches' : ''].filter(Boolean).join(' · ')}</div></span>
+                <button className={`btn sm${i === 0 ? ' primary' : ''}`} onClick={() => void send({ video_id: c.video_id })}>This one</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="post-panel">
+        <label className="fld">{n.candidates.length ? 'Or paste the link to the post' : 'Paste the link to the post'}
+          <input className="input" spellCheck={false} maxLength={300} value={url} onChange={e => setUrl(e.target.value)}
+                 placeholder={n.platform === 'tiktok' ? 'https://www.tiktok.com/@you/video/…' : 'https://youtube.com/shorts/…'} data-testid="results-paste" />
+          <span className="hint">Open the post on {SITE[n.platform]}, press Share › Copy link, and paste it here.</span>
+        </label>
+        {error && <span className="err-tx" role="alert">{error}</span>}
+        <div className="row wrap">
+          <button className="btn sm" disabled={!url.trim()} onClick={() => void send({ url: url.trim() })}>Save link</button>
+          <Tip start text="Stops looking for this post, and counts the clip as one you kept rather than posted.">
+            <button className="btn sm ghost" onClick={() => void send({}, '/api/performance/dismiss')}>I didn't post it</button>
+          </Tip>
+        </div>
+      </section>
+      <p className="rs-box">Clip Radar looks for a post by reading your public {SITE[n.platform]} {n.platform === 'tiktok' ? 'profile' : 'channel'}:
+        the caption and the time it went up. It never signs in to do this, and it never picks a post for you unless only one matches.</p>
+    </aside>
+  )
+}

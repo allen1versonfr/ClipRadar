@@ -937,7 +937,7 @@ The real app in 5.9.0, with made-up posts:
 ![Link needed, 5.9.0](../images/plans/learning-from-views/built/exports-link-needed-5.9.0.png)
 ![Settings › Views, 5.9.0](../images/plans/learning-from-views/built/settings-views-5.9.0.png)
 
-### Phase 2: the Results screen and finding links (release, 5.10.0)
+### Phase 2: the Results screen and finding links (release, 5.10.0, built)
 
 - The **Results** screen (§4.1, 4.3, 4.4): list, detail with the chart and its table, tiles, states (nothing posted,
   off, not enough, link needed, couldn't read, gone); rail entry and badge; `#results/<key>`.
@@ -949,6 +949,36 @@ The real app in 5.9.0, with made-up posts:
   candidate attaches; two don't; already-linked posts skipped; time window), `tests/test_web_results.py` (Playwright,
   like `test_web_exports.py`), `tests/test_web_a11y.py` for the new screen, vitest for `ResultsView`, the empty, off
   and not-enough states, the chart's aria-label and table.
+
+#### Phase 2 as built (5.10.0)
+
+- **Tiles.** Posts tracked, your usual on TikTok and on YouTube Shorts (the account with the most posts there, or the
+  one picked), and **Links needed** when any, else "With a week of views". The **Ranking uses views** tile waits for
+  phase 4, and **What's working** / **When your posts did best** for phase 5; until then the not-enough panel says
+  those come "in later versions".
+- **Scoring** is `performance.scores()`: `pct` from the account's earlier posts on that platform (newest 60, at least
+  5), ties counting half; your usual is the median of the newest 60. Gone, private and stopped posts count for neither.
+  Computed on each request, not stored.
+- **Finding links** (`performance.find_links`) runs in the collector only when that site has no reading due, so
+  readings always go first. It reads the account's profile (TikTok) or Shorts tab (YouTube) once for all the clips
+  waiting on that platform. The account is the one with the most tracked posts; with none known yet, nothing is sent and
+  the clip waits for a pasted link. **Pinned posts** come first on TikTok's lists (seen on the owner's PC, #155): posts
+  are judged by their own time, never their place in a list, and `studio_auto.post_link` now reads 9 posts, not 6.
+  A clip whose TikTok post was confirmed but whose link wasn't read is marked `no_link_read` ("TikTok said it was
+  posted, but…") and looked for the same way.
+- **Thumbnails** are copied to `performance/thumbs/` in the data folder when a post is first tracked and served at
+  `/files/_views/<name>`; Forget deletes them.
+- **Routes** added: `GET /api/performance/results` (the whole screen; `items` are the posts), `POST
+  /api/performance/stop`, `/relink` (Change link: a new post under the same clip, its readings starting over), and
+  `/link` with `video_id` (This one). `GET /api/performance/post` and `best_times` weren't needed yet.
+- **Rail:** Home · Moments · Exports · Results · Export VOD · Segments · Settings. Scheduled posting will put Schedule
+  between Exports and Results. `#results/<key>` opens a post (keys are `platform:id`, so the route allows `:` there).
+
+The real app in 5.10.0, with made-up posts:
+
+![Results, 5.10.0](../images/plans/learning-from-views/built/results-5.10.0.png)
+![Results with a link needed, 5.10.0](../images/plans/learning-from-views/built/results-link-needed-5.10.0.png)
+![Results, not enough posts yet, 5.10.0](../images/plans/learning-from-views/built/results-not-enough-5.10.0.png)
 
 ### Phase 3: the offline check (developer tool; not a release)
 

@@ -381,6 +381,214 @@ check("a campaign's TikTok link becomes a tracked post", items[0]["posts"]["tikt
 P.import_campaign_links([item(id="c4", post_url=YT)])
 check("... only once", "youtube:BGQWPY4IigY" not in P._load()["posts"])
 
+# ---------------------------------------------------------------- 5.10.0: scoring (plan §7.1)
+D = 86400.0
+
+
+def seeded(n, acct="tiktok:A", platform="tiktok", views=None, start=T0, gap=D, state="done"):
+    """n posts of one account, one a day, each with a 7-day reading (views[i])."""
+    d = P._load()
+    keys = []
+    for i in range(n):
+        k = f"{platform}:{acct}-{start}-{i}"
+        d["posts"][k] = {"platform": platform, "video_id": str(i), "url": "", "account": acct, "posted_at": start + i * gap,
+                         "snaps": [{"m": "7d", "views": (views[i] if views else 100 * (i + 1)), "age_h": 168, "t": 0}],
+                         "state": state, "missed": [], "clip": {"title": f"clip {i}", "feat": {"chat": 2.0, "laugh": 0.9}}}
+        keys.append(k)
+    return keys
+
+
+fresh()
+ks = seeded(8, views=[10, 20, 30, 40, 50, 30, 999, 5])
+pct, usual = P.scores()
+check("an account's first 5 posts set its usual and aren't scored", all(k not in pct for k in ks[:5]), pct)
+check("the 6th: ranked against the 5 before it, a tie counting half", pct.get(ks[5]) == 50, pct.get(ks[5]))     # 10,20 < 30 = 30
+check("a viral post is 'better than 100%', not 30 times the rest", pct.get(ks[6]) == 100, pct.get(ks[6]))
+check("a post below all earlier ones: 0%", pct.get(ks[7]) == 0, pct.get(ks[7]))
+check("your usual: the middle of the newest posts' 7-day views", usual["tiktok:A"]["views"] == 30 and usual["tiktok:A"]["n"] == 8, usual)
+check("a post's number only depends on posts before it", P.scores()[0][ks[5]] == pct[ks[5]])
+fresh()
+ks = seeded(6, views=[10, 20, 30, 40, 50, 60])
+P._load()["posts"][ks[2]]["state"] = "gone"
+P._load()["posts"][ks[3]]["state"] = "stopped"
+pct, usual = P.scores()
+check("gone and stopped posts count for nothing: too few left to score", not pct and usual["tiktok:A"]["views"] is None, (pct, usual))
+fresh()
+ks = seeded(70, views=list(range(1, 71)))
+pct, _ = P.scores()
+check(f"only the newest {P.USUAL_OF} earlier posts count", pct[ks[69]] == 100 and pct[ks[65]] == 100, (pct[ks[69]], pct[ks[65]]))
+fresh()
+a = seeded(6, views=[1, 1, 1, 1, 1, 1000])
+b = seeded(6, acct="youtube:B", platform="youtube", views=[5000] * 5 + [10])
+pct, usual = P.scores()
+check("each account and platform has its own usual", pct[a[5]] == 100 and pct[b[5]] == 0
+      and usual["tiktok:A"]["views"] == 1 and usual["youtube:B"]["views"] == 5000, (pct, usual))
+
+# progress toward 20 posts with a week of views, and when
+fresh()
+seeded(9, start=T0 - 40 * D)
+P._add(item(id="c1"), P.parse_url("https://www.tiktok.com/@x/video/7714000000000000101"), "pasted", T0 - 2 * D)
+P._add(item(id="c2"), P.parse_url("https://www.tiktok.com/@x/video/7714000000000000102"), "pasted", T0 - 1 * D)
+pr = P.progress(now=T0)
+check("progress: 9 with a week, 2 still in their first week", pr["week"] == 9 and pr["collecting"] == 2 and pr["min"] == 20, pr)
+check("too few recent posts to know the pace: no date", pr["eta"] is None, pr)
+for i in range(4):
+    P._add(item(id=f"r{i}"), P.parse_url(f"https://www.tiktok.com/@x/video/77140000000000002{i:02d}"), "pasted", T0 - (3 + i) * D)
+pr = P.progress(now=T0)
+want = T0 + (20 - 9 - 6) / (6 / 30.0) * D + 7 * D
+check("with a pace: the date the 20th post reaches a week", pr["eta"] and abs(pr["eta"] - want) < 1, (pr, want))
+
+# ---------------------------------------------------------------- 5.10.0: the Results payload
+fresh()
+ks = seeded(6, views=[10, 20, 30, 40, 50, 60])
+seeded(1, acct="youtube:B", platform="youtube", start=T0 + 9 * D)
+it_need = item(id="n1", posts={"tiktok": {"state": "needed", "at": T0, "why": "by_hand"}})
+it_found = item(id="n2", posts={"tiktok": {"state": "found", "key": ks[0]}})
+r = P.results([it_need, it_found], now=T0 + 10 * D, days=0)
+row = next(x for x in r["items"] if x["key"] == ks[5])
+check("Results: each post with its title, streamer, 7-day views and 'better than'", row["pct"] == 100 and row["v7"] == 60
+      and row["title"] == "clip 5" and row["snaps"][0]["m"] == "7d", row)
+check("Results: what the moment had, in Clip ranking's words", row["signals"] == ["Chat reaction", "Laughter"], row["signals"])
+check("Results: newest first", r["items"][0]["platform"] == "youtube", [x["key"] for x in r["items"]])
+check("Results: the links needed, from Exports", [n["item"] for n in r["needed"]] == ["n1"] and r["needed"][0]["why"] == "by_hand", r["needed"])
+check("Results: your usual per account", any(u["key"] == "tiktok:A" and u["views"] == 35 for u in r["usual"]), r["usual"])
+check("Results: progress and the settings come along", r["progress"]["week"] == 7 and r["enabled"] is True, r["progress"])
+check("Results: one platform", {x["platform"] for x in P.results([], platform="youtube", now=T0 + 10 * D, days=0)["items"]} == {"youtube"})
+check("Results: last 2 days only", len(P.results([], platform="tiktok", now=T0 + 5.5 * D, days=2)["items"]) == 2,
+      len(P.results([], platform="tiktok", now=T0 + 5.5 * D, days=2)["items"]))
+check("a TikTok clip posted but its link not read there: 'couldn't read the link'",
+      P.needed([item(posts={"tiktok": {"state": "needed", "why": "studio", "at": T0}})])[0]["why"] == "no_link_read")
+
+# ---------------------------------------------------------------- 5.10.0: finding a post by caption and time (§5.3)
+fresh()
+# an earlier post teaches the account's handle
+P._add(item(id="old"), P.parse_url("https://www.tiktok.com/@novaclips.daily/video/7714000000000000009"), "pasted", T0 - 30 * H)
+fake.answers = [(tt_info(5, vid="7714000000000000009"), "")]
+P.tick(T0 - 29 * H)
+check("the account's handle is known from its posts", P.handle_for("tiktok") == "novaclips.daily")
+queue_items = []
+P.ITEMS = lambda: queue_items
+saves = []
+P.ON_CHANGE = lambda: saves.append(1)
+cap = "He really thought that would work #nova_plays #fyp"
+mine = item(id="m1", title="He really thought that would work", post="#nova_plays #fyp",
+            posts={"tiktok": {"state": "needed", "at": T0, "why": "by_hand"}})
+queue_items.append(mine)
+
+
+def entry(vid, desc, ts, dur):
+    return {"id": vid, "description": desc, "title": desc[:72], "timestamp": ts, "duration": dur}
+
+
+pinned = entry("7700000000000000001", "my pinned intro video", T0 - 300 * D, 15)
+listing = {"entries": [pinned, entry("7714000000000000200", cap, T0 + 900, 27),
+                       entry("7714000000000000201", "bro forgot the plan entirely #nova_plays", T0 + 4000, 21),
+                       entry("7714000000000000009", "an old one", T0 - 30 * H, 27)]}
+fake.asked.clear()
+P._state["last"].clear()
+check("not looked for in the first 30 minutes", P.tick(T0 + 600) == [] and not fake.asked)
+fake.answers = [(listing, "")]
+got = P.tick(T0 + 1900)
+check("after 30 min: one look at the profile", fake.asked == [("profile", "https://www.tiktok.com/@novaclips.daily")]
+      and got == [("tiktok", "ok")], (fake.asked, got))
+ln = mine["posts"]["tiktok"]
+check("one strong match (caption, length, time; pinned posts ignored): linked", ln["state"] == "found" and ln["how"] == "matched"
+      and ln["key"] == "tiktok:7714000000000000200" and "candidates" not in ln, ln)
+check("its post time is the post's own", P._load()["posts"]["tiktok:7714000000000000200"]["posted_at"] == T0 + 900)
+check("the Exports list is saved after", saves)
+
+two = item(id="m2", title="He really thought that would work", post="#nova_plays #fyp",
+           posts={"tiktok": {"state": "needed", "at": T0 + 5000, "why": "by_hand"}})
+queue_items[:] = [two]
+again = {"entries": [entry("7714000000000000300", cap, T0 + 6000, 27), entry("7714000000000000301", cap + " part 2", T0 + 7000, 27),
+                     entry("7714000000000000200", cap, T0 + 900, 27)]}
+fake.answers = [(again, "")]
+P._state["last"].clear()
+P._load()["posts"]["tiktok:7714000000000000200"]["missed"] = ["1h"]     # a reading due would go first
+P.tick(T0 + 5000 + 1900)
+ln = two["posts"]["tiktok"]
+check("two strong matches: nothing linked, both offered", ln["state"] == "needed"
+      and [c["video_id"] for c in ln["candidates"]] == ["7714000000000000300", "7714000000000000301"], ln)
+check("a post already linked to another clip isn't offered", all(c["video_id"] != "7714000000000000200" for c in ln["candidates"]))
+check("the next look is scheduled later (3 h)", P._waiting("tiktok", T0 + 5000 + 3 * H - 10) == []
+      and P._waiting("tiktok", T0 + 5000 + 3 * H + 10) == [two])
+try:
+    P.pick(two, "tiktok", "999")
+    check("picking a post that wasn't found is refused", False)
+except ValueError:
+    check("picking a post that wasn't found is refused", True)
+k = P.pick(two, "tiktok", "7714000000000000301")
+check("'This one' links the post you picked", k == "tiktok:7714000000000000301" and two["posts"]["tiktok"]["state"] == "found"
+      and "candidates" not in two["posts"]["tiktok"], two["posts"])
+
+late = item(id="m3", title="He really thought that would work", post="#nova_plays #fyp",
+            posts={"tiktok": {"state": "needed", "at": T0 - 5 * D, "why": "by_hand"}})
+c = P.candidates(late, "tiktok", again["entries"], set())
+check("posts from more than 48 h after the handoff aren't this clip", c == [], c)
+short = item(id="m4", title="He really thought that would work", post="#nova_plays #fyp", start=0.0, end=12.0,
+             posts={"tiktok": {"state": "needed", "at": T0 + 5000}})
+c = P.candidates(short, "tiktok", again["entries"], set())
+check("the right caption but another length: offered, not sure", c and not any(x["sure"] for x in c), c)
+
+# YouTube: the Shorts tab, by title
+fresh()
+P.ITEMS = lambda: queue_items
+P._add(item(id="yo"), P.parse_url(YT), "pasted", T0 - 30 * H)
+fake.answers = [(YT_BOTCHECK, "")]
+P.tick(T0 - 29 * H)
+yt = item(id="y2", title="Chat called it", yt_text={"title": "CHAT CALLED IT 😭"}, platform="youtube",
+          posts={"youtube": {"state": "needed", "at": T0, "why": "by_hand"}})
+queue_items[:] = [yt]
+fake.asked.clear()
+P._load()["posts"]["youtube:BGQWPY4IigY"]["missed"] = ["1d"]             # a reading due would go first
+fake.answers = [({"entries": [{"id": "Qx81abcdefg", "title": "CHAT CALLED IT 😭"}, {"id": "Zz00abcdefg", "title": "another short"}]}, "")]
+P._state["last"].clear()
+P.tick(T0 + 1900)
+check("YouTube: the channel's Shorts tab, matched by title", fake.asked == [("profile", "https://www.youtube.com/@AllieSchnacky/shorts")]
+      and yt["posts"]["youtube"].get("key") == "youtube:Qx81abcdefg", (fake.asked, yt["posts"]))
+
+# no account known yet: no request, the clip waits for a pasted link
+fresh()
+nobody = item(id="z", posts={"tiktok": {"state": "needed", "at": T0}})
+queue_items[:] = [nobody]
+fake.asked.clear()
+P._state["last"].clear()
+check("no account known yet: nothing is sent", P.tick(T0 + 1900) == [("tiktok", "no_account")] and not fake.asked
+      and nobody["posts"]["tiktok"]["why_find"] == "no_account")
+queue_items[:] = []
+
+# ---------------------------------------------------------------- 5.10.0: change link, stop, thumbnails
+fresh()
+P.ITEMS = lambda: queue_items
+it = item(id="cl")
+queue_items[:] = [it]
+k = P.link(it, "tiktok", TT)
+nk = P.relink(k, "https://www.tiktok.com/@nova/video/7714000000000000777")
+check("Change link: the post moves, its readings start over", nk == "tiktok:7714000000000000777" and k not in P._load()["posts"]
+      and P._load()["posts"][nk]["state"] == "waiting" and it["posts"]["tiktok"]["key"] == nk, (nk, it["posts"]))
+for bad in ("https://youtu.be/BGQWPY4IigY", "nope"):
+    try:
+        P.relink(nk, bad)
+        check(f"Change link refuses {bad}", False)
+    except ValueError:
+        check(f"Change link refuses {bad}", True)
+check("Stop tracking", P.stop(nk) and P._load()["posts"][nk]["state"] == "stopped")
+queue_items[:] = []
+
+wd = tempfile.mkdtemp(prefix="vc_test_")
+os.makedirs(os.path.join(wd, "thumbs"))
+with open(os.path.join(wd, "thumbs", "t_12.jpg"), "wb") as f:
+    f.write(b"\xff\xd8jpeg")
+it = item(id="th", thumb="/files/p1/thumbs/t_12.jpg", workdir=wd)
+k = P.link(it, "tiktok", TT)
+thumb = P._load()["posts"][k]["clip"]["thumb"]
+check("a post keeps its own copy of the clip's thumbnail", thumb == "/files/_views/7714000000000000001.jpg"
+      and os.path.isfile(os.path.join(P.thumb_dir(), "7714000000000000001.jpg")), thumb)
+P.forget("")
+check("forgetting deletes the copy", not os.path.exists(os.path.join(P.thumb_dir(), "7714000000000000001.jpg")))
+P.ITEMS = lambda: []
+P.ON_CHANGE = lambda: None
+
 # ---------------------------------------------------------------- the routes
 import server  # noqa: E402
 import render_queue  # noqa: E402

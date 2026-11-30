@@ -25,6 +25,8 @@ import json
 import os
 import random
 import re
+import shutil
+import statistics
 import subprocess
 import sys
 import threading
@@ -216,6 +218,7 @@ def _add(it: dict, p: dict, how: str, posted_at: Optional[float]) -> str:
             }
             if p.get("handle"):
                 post["handle"] = p["handle"]
+            post["clip"]["thumb"] = _copy_thumb(it, p["id"]) or post["clip"]["thumb"]
         else:
             post["url"] = p["url"] if p.get("handle") or not post.get("url") else post["url"]
             if post.get("state") == "stopped":
@@ -504,6 +507,14 @@ def tick(now: Optional[float] = None) -> list:
                 due[post["platform"]].append((m[1] if m[0] != "again" else float(post.get("next") or 0), k, m))
     for site in PLATFORMS:
         if not due[site]:
+            with _lock:
+                if _find_due(site, now) and _site_ok(site, now):
+                    _spent(site, now)
+                    go = True
+                else:
+                    go = False
+            if go:
+                done.append((site, find_links(site, now)))
             continue
         with _lock:
             if not _site_ok(site, now):
@@ -690,10 +701,384 @@ def forget(account: str = "") -> dict:
     """Forget one account's posts (or everything, with no account). Their links stay on the clips in Exports."""
     with _lock:
         d = _load()
+        gone = [p for p in d["posts"].values() if not account or p.get("account") == account]
         if not account:
             d["accounts"], d["posts"] = {}, {}
         else:
             d["accounts"].pop(account, None)
             d["posts"] = {k: p for k, p in d["posts"].items() if p.get("account") != account}
         _save()
+    for p in gone:
+        _drop_thumb(str((p.get("clip") or {}).get("thumb") or ""))
     return view()
+
+
+# ---------------------------------------------------------------- phase 2: thumbnails a post keeps
+
+def thumb_dir() -> str:
+    return os.path.join(str(paths.DATA_DIR), "performance", "thumbs")
+
+
+def _copy_thumb(it: dict, vid: str) -> str:
+    """A copy of the clip's thumbnail for its post (the project's own can be cleaned up): its address, or ''."""
+    m = re.match(r"^/files/\w+/thumbs/([\w.-]+)$", str(it.get("thumb") or ""))
+    wd = str(it.get("workdir") or "")
+    if not m or not wd:
+        return ""
+    src = os.path.join(wd, "thumbs", m.group(1))
+    if not os.path.isfile(src):
+        return ""
+    name = re.sub(r"\W", "", vid) + (os.path.splitext(src)[1] or ".jpg")
+    try:
+        os.makedirs(thumb_dir(), exist_ok=True)
+        shutil.copyfile(src, os.path.join(thumb_dir(), name))
+    except OSError:
+        return ""
+    return f"/files/_views/{name}"
+
+
+def _drop_thumb(addr: str):
+    m = re.match(r"^/files/_views/([\w.-]+)$", addr)
+    if m:
+        try:
+            os.remove(os.path.join(thumb_dir(), m.group(1)))
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- phase 2: scoring (plan §7.1)
+
+USUAL_OF = 60          # a post is compared with this many of the account's earlier posts on that platform, at most
+WARMUP = 5             # ... and needs at least this many: an account's first posts set its usual
+MIN_WEEK = 20          # posts with a week of views before Clip Radar says what's working (later versions)
+FULL_WEEK = 100        # ... and before ranking uses views fully (later versions)
+SCORED_OUT = ("gone", "private", "stopped")
+
+
+def v7(post: dict) -> Optional[int]:
+    """The post's views at its 7-day reading, or None."""
+    for s in post.get("snaps", []):
+        if s.get("m") == "7d" and s.get("views") is not None:
+            return int(s["views"])
+    return None
+
+
+def _group(post: dict) -> str:
+    return post.get("account") or f"?:{post.get('platform', '')}"
+
+
+def scores(d: Optional[dict] = None) -> tuple:
+    """({post key: "better than N%"}, {account key: {"views": its usual at 7 days, "n"}}). Each post is ranked against the
+    same account's posts on the same platform that went up before it (the newest USUAL_OF), so a post's number never
+    changes later and a growing account is judged against what was usual then. Gone, private and stopped posts
+    count for neither."""
+    d = d or _load()
+    groups: dict = {}
+    for k, p in d["posts"].items():
+        if p.get("state") in SCORED_OUT or v7(p) is None:
+            continue
+        groups.setdefault(_group(p), []).append((float(p.get("posted_at") or 0), k, v7(p)))
+    pct: dict = {}
+    usual: dict = {}
+    for g, rows in groups.items():
+        rows.sort()
+        for i, (_, k, v) in enumerate(rows):
+            base = [x[2] for x in rows[:i]][-USUAL_OF:]
+            if len(base) >= WARMUP:
+                below = sum(1 for b in base if b < v)
+                same = sum(1 for b in base if b == v)
+                pct[k] = int(round(100 * (below + 0.5 * same) / len(base)))
+        last = [x[2] for x in rows][-USUAL_OF:]
+        usual[g] = {"views": int(statistics.median(last)) if len(last) >= WARMUP else None, "n": len(last)}
+    return pct, usual
+
+
+def progress(d: Optional[dict] = None, now: Optional[float] = None) -> dict:
+    """How far toward MIN_WEEK posts with a week of views, and roughly when it'll get there at the pace you post."""
+    d = d or _load()
+    now = now or time.time()
+    live = [p for p in d["posts"].values() if p.get("state") not in SCORED_OUT]
+    week = sum(1 for p in live if v7(p) is not None)
+    coming = sorted(float(p.get("posted_at") or now) for p in live
+                    if v7(p) is None and p.get("state") in ACTIVE and "7d" not in p.get("missed", []))
+    recent = [p for p in live if now - float(p.get("posted_at") or 0) <= 30 * 86400]
+    eta = None
+    need = MIN_WEEK - week
+    if need > 0 and len(recent) >= 4:
+        if need <= len(coming):
+            eta = coming[need - 1] + 7 * 86400
+        else:
+            pace = len(recent) / 30.0                       # posts a day
+            eta = now + (need - len(coming)) / pace * 86400 + 7 * 86400
+    return {"week": week, "collecting": len(coming), "min": MIN_WEEK, "full": FULL_WEEK, "eta": eta,
+            "per_week": round(len(recent) / 30.0 * 7, 1)}
+
+
+# ---------------------------------------------------------------- phase 2: the Results screen
+
+SIGNALS = (("chat", 1.5, "Chat reaction"), ("laugh", 0.5, "Laughter"), ("scream", 0.5, "Screaming"),
+           ("cheer", 0.5, "Cheering"), ("clipreq", 0.4, '"Clip it" in chat'), ("emotes", 1.5, "Emote reactions"),
+           ("audio", 1.5, "Loudness"))
+TITLE_FROM = {"said": "A line said on stream", "viewer": "Viewers' clip title", "chat": "Chat's phrase",
+              "mood": "A mood line", "yours": "Your own"}
+
+
+def signals(feat: dict) -> list:
+    """What stood out in the moment, in the words Settings › Clip ranking uses."""
+    return [label for k, at_least, label in SIGNALS if float((feat or {}).get(k) or 0) >= at_least]
+
+
+def _results_post(k: str, p: dict, pct: dict, d: dict, now: float) -> dict:
+    clip = p.get("clip") or {}
+    acct = d["accounts"].get(p.get("account") or "") or {}
+    return dict(_post_view(k, p, now), platform=p["platform"], account=p.get("account", ""),
+                account_name=acct.get("name", ""), title=clip.get("title", ""), streamer=clip.get("streamer", ""),
+                source=clip.get("source", ""), length=clip.get("length"), title_from=clip.get("title_from", ""),
+                title_kind=TITLE_FROM.get(clip.get("title_from", ""), ""), score=clip.get("score"),
+                thumb=clip.get("thumb", ""), pct=pct.get(k), v7=v7(p), signals=signals(clip.get("feat") or {}),
+                snaps=[{x: s.get(x) for x in ("m", "age_h", "views", "likes", "comments", "t")} for s in p.get("snaps", [])],
+                item=p.get("item", ""))
+
+
+def needed(items: list) -> list:
+    """Posted clips whose post's link isn't known: what Results asks you to pick or paste."""
+    out = []
+    for it in items:
+        for platform, ln in (it.get("posts") or {}).items():
+            if platform in PLATFORMS and ln.get("state") == "needed":
+                out.append({"item": it.get("id", ""), "platform": platform, "title": str(it.get("title") or ""),
+                            "streamer": str(it.get("streamer") or ""), "thumb": str(it.get("thumb") or ""),
+                            "length": round(float(it.get("end", 0)) - float(it.get("start", 0)), 2),
+                            "at": ln.get("at"), "why": _why(ln), "tries": int(ln.get("finds") or 0),
+                            "searched": ln.get("searched"), "candidates": list(ln.get("candidates") or [])})
+    out.sort(key=lambda x: -(x["at"] or 0))
+    return out
+
+
+def _why(ln: dict) -> str:
+    w = ln.get("why") or "by_hand"
+    return "no_link_read" if w in ("studio", "youtube_dialog") else w
+
+
+def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None) -> dict:
+    """Everything the Results screen shows (GET /api/performance/results)."""
+    now = now or time.time()
+    with _lock:
+        d = _load()
+        pct, usual = scores(d)
+        posts = []
+        for k, p in d["posts"].items():
+            if platform and p.get("platform") != platform:
+                continue
+            if account and p.get("account") != account:
+                continue
+            if days and now - float(p.get("posted_at") or now) > days * 86400:
+                continue
+            posts.append(_results_post(k, p, pct, d, now))
+        posts.sort(key=lambda x: -(x.get("posted_at") or 0))
+        prog = progress(d, now)
+        names = {k: a.get("name", k) for k, a in d["accounts"].items()}
+    need = [n for n in needed(items) if not platform or n["platform"] == platform]
+    usual_rows = [dict(u, key=g, name=names.get(g, ""), platform=g.split(":", 1)[0]) for g, u in usual.items()]
+    return dict(view(now), items=posts, needed=need, usual=usual_rows, progress=prog)
+
+
+def relink(key: str, url: str) -> str:
+    """Results › Change link: the post is somewhere else (a link pasted wrong, or the clip posted again). Its readings
+    start over under the new post; the clip it was made from stays. Returns the new key; raises ValueError."""
+    p = resolve(url)
+    with _lock:
+        d = _load()
+        old = d["posts"].get(key)
+        if not old:
+            raise ValueError("That post isn't tracked any more.")
+        if not p:
+            raise ValueError("That isn't a link to a TikTok post or a YouTube video.")
+        if p["platform"] != old["platform"]:
+            raise ValueError(f"That's a {SITE_NAME[p['platform']]} link; this post is on {SITE_NAME[old['platform']]}.")
+        nk = key_of(p["platform"], p["id"])
+        if nk == key:
+            return key
+        d["posts"].pop(key)
+        d["posts"][nk] = dict(old, video_id=p["id"], url=p["url"], how="pasted", snaps=[], missed=[], state="waiting",
+                              next=0.0, tries=0, confirm=0, fail="", last=None, account="")
+        for it in ITEMS():
+            ln = (it.get("posts") or {}).get(p["platform"]) or {}
+            if ln.get("key") == key:
+                _set_link(it, p["platform"], key=nk, url=p["url"], how="pasted", state="found")
+        _save()
+    ON_CHANGE()
+    _wake.set()
+    return nk
+
+
+# ---------------------------------------------------------------- phase 2: finding a post by caption and time (§5.3)
+
+# a clip finished by hand is looked for on its account's public profile this long after it was handed over
+FIND_AFTER = (30 * 60, 3 * 3600, 12 * 3600, 24 * 3600, 48 * 3600)
+FIND_WINDOW = (-10 * 60, 48 * 3600)     # TikTok: posts that went up from 10 min before the handoff to 48 h after
+SURE = 0.8                              # this share of the caption's words found: a strong match
+MAYBE = 0.3                             # below this, not offered at all
+LENGTH_SLACK = 1.5                      # seconds a TikTok post's length may differ from the clip's
+ITEMS: Callable[[], list] = lambda: []          # the Exports list (server.queue), set at start
+ON_CHANGE: Callable[[], None] = lambda: None    # saves it (server.save_queue_soon)
+_WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)?", re.UNICODE)
+
+
+def words(text: str) -> list:
+    return [w.lower() for w in _WORDS.findall(text or "")]
+
+
+def similarity(ours: str, theirs: str) -> float:
+    """The share of our caption's first 12 words (hashtags included, without the #) found in theirs."""
+    want = words(ours)[:12]
+    if not want:
+        return 0.0
+    have = set(words(theirs))
+    return sum(1 for w in want if w in have) / len(want)
+
+
+def _our_text(it: dict, platform: str) -> str:
+    if platform == "youtube":
+        t = (it.get("yt_text") or {}).get("title")
+        if not t:
+            try:
+                import ytclips
+                t = ytclips.texts(it)["title"]
+            except Exception:
+                t = ""
+        return str(t or it.get("title") or "")
+    try:
+        import studio
+        return studio.caption(it.get("title", ""), it.get("post", ""))
+    except Exception:
+        return f"{it.get('title', '')} {it.get('post', '')}"
+
+
+def handle_for(platform: str) -> str:
+    """The newest handle of the account with the most posts on platform ('' before any post's account is known)."""
+    with _lock:
+        d = _load()
+        counts: dict = {}
+        for p in d["posts"].values():
+            if p.get("platform") == platform and p.get("account"):
+                counts[p["account"]] = counts.get(p["account"], 0) + 1
+        best = sorted(counts, key=lambda a: -counts[a])
+        for a in best + [k for k, a in d["accounts"].items() if a.get("platform") == platform]:
+            hs = (d["accounts"].get(a) or {}).get("handles") or []
+            if hs:
+                return hs[-1]
+    return ""
+
+
+def profile_url(platform: str, handle: str) -> str:
+    return f"https://www.tiktok.com/@{handle}" if platform == "tiktok" else f"https://www.youtube.com/@{handle}/shorts"
+
+
+def post_url(platform: str, handle: str, vid: str) -> str:
+    return f"https://www.tiktok.com/@{handle}/video/{vid}" if platform == "tiktok" else f"https://www.youtube.com/shorts/{vid}"
+
+
+def _waiting(platform: str, now: float) -> list:
+    out = []
+    for it in ITEMS():
+        ln = (it.get("posts") or {}).get(platform) or {}
+        n = int(ln.get("finds") or 0)
+        if ln.get("state") == "needed" and n < len(FIND_AFTER) and now >= float(ln.get("at") or now) + FIND_AFTER[n]:
+            out.append(it)
+    return out
+
+
+def _find_due(platform: str, now: float) -> bool:
+    d = _load()
+    return d.get("enabled", True) and bool(_waiting(platform, now))
+
+
+def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
+    """The posts on a profile listing that could be this clip's, best first (at most 3). sure: a strong match (most
+    of the caption's words; on TikTok also its length and a time after the handoff). Pinned posts come first on
+    TikTok, so posts are judged by their own time, never by their place in the list."""
+    ln = (it.get("posts") or {}).get(platform) or {}
+    at = float(ln.get("at") or 0)
+    length = float(it.get("end", 0)) - float(it.get("start", 0))
+    ours = _our_text(it, platform)
+    out = []
+    for e in entries:
+        if not isinstance(e, dict) or not e.get("id"):
+            continue
+        vid = str(e["id"])
+        if key_of(platform, vid) in linked:
+            continue
+        ts = _num(e.get("timestamp"))
+        if platform == "tiktok" and (ts is None or not at + FIND_WINDOW[0] <= ts <= at + FIND_WINDOW[1]):
+            continue
+        text = str(e.get("description") or e.get("title") or "")
+        sim = similarity(ours, text)
+        if sim < MAYBE:
+            continue
+        dur = _num(e.get("duration"))
+        fits = dur is not None and abs(dur - length) <= LENGTH_SLACK
+        sure = sim >= SURE and (fits if platform == "tiktok" else True)
+        out.append({"video_id": vid, "caption": text[:200], "at": ts, "length": dur, "sim": round(sim, 2), "sure": sure})
+    out.sort(key=lambda c: (-c["sure"], -c["sim"]))
+    return out[:3]
+
+
+def find_links(platform: str, now: Optional[float] = None) -> str:
+    """One look at the account's profile for the clips waiting for their post's link on platform: a single strong
+    match is linked; otherwise up to three candidates are kept for you to pick ("Which post is it?"). Returns what
+    happened, as tick() reports it: ok | no_account | a failure's kind."""
+    now = now or time.time()
+    waiting = _waiting(platform, now)
+    if not waiting:
+        return "ok"
+    handle = handle_for(platform)
+    if not handle:
+        with _lock:
+            for it in waiting:
+                ln = it["posts"][platform]
+                ln.update(finds=int(ln.get("finds") or 0) + 1, searched=round(now), why_find="no_account")
+        ON_CHANGE()
+        return "no_account"
+    info, err = read("profile", profile_url(platform, handle))
+    kind = "ok" if info is not None else classify(err)
+    entries = list((info or {}).get("entries") or [])
+    linked_n = 0
+    with _lock:
+        d = _load()
+        linked = set(d["posts"])
+        for it in waiting:
+            ln = it["posts"][platform]
+            ln.update(finds=int(ln.get("finds") or 0) + (1 if kind == "ok" else 0), searched=round(now))
+            if kind != "ok":
+                continue
+            cands = candidates(it, platform, entries, linked)
+            sure = [c for c in cands if c["sure"]]
+            if len(sure) == 1:
+                c = sure[0]
+                _add(it, parse_url(post_url(platform, handle, c["video_id"])), "matched", c["at"])
+                linked.add(key_of(platform, c["video_id"]))
+                ln = it["posts"][platform]
+                ln.pop("candidates", None)
+                linked_n += 1
+            else:
+                ln["candidates"] = cands
+        _site_result(platform, kind, now)
+        _save()
+    ON_CHANGE()
+    outcome.log("views", "ok" if kind == "ok" else "failed", site=platform, via="find", linked=linked_n,
+                kind="" if kind == "ok" else kind)
+    return kind
+
+
+def pick(it: dict, platform: str, video_id: str) -> str:
+    """"This one": a candidate you picked for the clip's post. Returns the key; raises ValueError."""
+    ln = (it.get("posts") or {}).get(platform) or {}
+    c = next((c for c in ln.get("candidates") or [] if c.get("video_id") == str(video_id)), None)
+    if not c:
+        raise ValueError("That post isn't one of the ones found. Paste its link instead.")
+    handle = handle_for(platform)
+    k = _add(it, parse_url(post_url(platform, handle or "_", c["video_id"])), "matched", c.get("at"))
+    with _lock:
+        it["posts"][platform].pop("candidates", None)
+    return k
