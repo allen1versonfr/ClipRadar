@@ -70,6 +70,15 @@ def remember_light(workdir: str, video: str, title: str) -> None:
         _save(d)
 
 
+def forget_light(workdirs) -> None:
+    """Videos closed on Export VOD (Clear list, 5.8.7): not opened again next time."""
+    workdirs = list(workdirs)
+    with _lock:
+        d = load()
+        d["light"] = [x for x in d["light"] if not any(_same(x.get("workdir", ""), w) for w in workdirs)]
+        _save(d)
+
+
 def restore(S, wait_job=None) -> dict:
     """Open again what was open last time. S: the server module. Returns what was done (for the log and tests)."""
     d = load()

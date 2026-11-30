@@ -93,11 +93,13 @@
 | POST | `/api/clip_remove` |
 | POST | `/api/clip_restore` |
 | POST | `/api/vodexport/open` |
+| POST | `/api/vodexport/clear` |
 | POST | `/api/segments/add` |
 | POST | `/api/segments/add_many` |
 | POST | `/api/segments/youtube` |
 | POST | `/api/segments/save` |
 | POST | `/api/segments/delete` |
+| POST | `/api/segments/clear` |
 | POST | `/api/segments/open` |
 | POST | `/api/segments/hear` |
 | POST | `/api/segments/export` |

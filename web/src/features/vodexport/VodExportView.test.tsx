@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { VodExportView } from './VodExportView'
 
@@ -34,6 +35,35 @@ function server(calls: Array<[string, unknown]>, view: object = VIEW) {
 const sent = (calls: Array<[string, unknown]>, p: string) => calls.find(([q]) => q === p)?.[1] as Record<string, unknown> | undefined
 
 describe('Export VOD', () => {
+  it('5.8.7: Clear list takes every video off the list after asking, and says what stayed', async () => {
+    const calls: Array<[string, unknown]> = []
+    const two = { ...VIEW, videos: [VIDEO, { ...VIDEO, pid: 'p2', title: 'Saturday', export_job: { id: 'x', kind: 'vodexport', status: 'running', step: '', progress: 0.3, log: [] } }] }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+      const body = path === '/api/vodexport' ? two : path === '/api/vodexport/clear' ? { ok: true, closed: 1, busy: 1 }
+        : path.startsWith('/api/vodexport/words') ? { words: [], covered: [] } : { job: 'j1' }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    render(<ToastProvider><ConfirmProvider><VodExportView /></ConfirmProvider></ToastProvider>)
+    fireEvent.click(await screen.findByTestId('vodx-clear'))
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toMatch(/all 2 videos off this list. Nothing is deleted/)
+    expect(ask.textContent).toMatch(/The one with something running stays/)
+    fireEvent.click(screen.getByTestId('confirm-no'))
+    expect(calls.some(([p]) => p === '/api/vodexport/clear')).toBe(false)
+    fireEvent.click(screen.getByTestId('vodx-clear'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/vodexport/clear', {}]))
+    expect(await screen.findByText('Cleared 1 video. 1 video with something running stayed.')).toBeTruthy()
+  })
+
+  it('5.8.7: with nothing open there is nothing to clear', async () => {
+    vi.stubGlobal('fetch', server([], { ...VIEW, videos: [] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    await screen.findByTestId('vodx-empty')
+    expect(screen.queryByTestId('vodx-clear')).toBeNull()
+  })
+
   it('with nothing open, offers the videos on this PC and a file picker', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [] }))

@@ -161,6 +161,21 @@ except ValueError:
     check("sending nothing is refused", True)
 segments.delete(ed["id"])
 
+# ---- Clear list (5.8.7): every edit deleted but one with something running; the video stays
+extra = segments.add(server, PID, 1, 4, "Throwaway")
+fake = server.new_job("segexport")
+segments._jobs[e["id"]] = {"export": fake["id"]}
+check("an edit exporting makes its video busy", segments.busy_video(server, PID))
+r = segments.clear(server)
+check("Clear list deletes the edits, and keeps the one exporting", r == {"ok": True, "removed": 1, "busy": 1}
+      and [x["id"] for x in segments._load()] == [e["id"]], r)
+segments._edits = None
+check("and that's on disk", [x["id"] for x in segments._load()] == [e["id"]] and extra["id"] != e["id"])
+check("the video itself stays", os.path.isfile(video) and PID in server.projects)
+fake["status"] = "done"
+segments._jobs.pop(e["id"], None)
+check("once it's done, the video isn't busy", not segments.busy_video(server, PID))
+
 if shutil.which("ffmpeg"):
     os.remove(video)
     # a picture whose brightness says the second it is (so the order can be checked), and a steady tone

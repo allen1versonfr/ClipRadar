@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, Segments, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
+import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, Segments, VodCleared, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
+import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -53,6 +54,20 @@ export function VodExportView() {
     } catch (e) { toast(err(e), 'err') }
     setOpening('')
   }
+  /** Clear list (5.8.7): every video off the list. Nothing is deleted; one with something running stays. */
+  const confirm = useConfirm()
+  async function clearList() {
+    const running = vids.filter(v => busy(v)).length
+    const body = [`Takes ${vids.length === 1 ? 'the video' : `all ${vids.length} videos`} off this list. Nothing is deleted:`
+      + ' the files stay on this PC (under On this PC, to open again), with their music scans and flagged words.',
+      running ? `${running === 1 ? 'The one' : `The ${running}`} with something running stay${running === 1 ? 's' : ''}; stop ${running === 1 ? 'it' : 'them'} first to clear ${running === 1 ? 'it' : 'them'} too.` : ''].filter(Boolean).join(' ')
+    if (!await confirm({ title: 'Clear the list?', body, ok: 'Clear list' })) return
+    try {
+      const r = await api(VodCleared, '/api/vodexport/clear', {})
+      toast(`Cleared ${plural(r.closed, 'video')}.` + (r.busy ? ` ${plural(r.busy, 'video')} with something running stayed.` : ''))
+    } catch (e) { toast(err(e), 'err') }
+    await poll.refresh()
+  }
   async function browse() {
     const path = (await api(Picked, '/api/pick_file', { kind: 'video' }).catch(() => undefined))?.path
     if (path) await open({ path }, 'file')
@@ -63,6 +78,10 @@ export function VodExportView() {
       <header className="view-head">
         <h1 id="vodx-title">Export VOD</h1>
         <span className="muted">A whole video as one file, with its music and flagged words dealt with. YouTube adds captions itself.</span>
+        {vids.length > 0 && (
+          <Tip text="Takes every video off this list. Nothing is deleted: the files stay on this PC and can be opened again. A video exporting or being scanned stays.">
+            <button className="btn ghost" data-testid="vodx-clear" onClick={() => void clearList()}>Clear list</button>
+          </Tip>)}
       </header>
       {poll.error && <p className="banner err" role="alert">{poll.error}</p>}
       {!poll.data && !poll.error && <p className="muted pad">Loading…</p>}
@@ -108,6 +127,10 @@ export function VodExportView() {
     </section>
   )
 }
+
+/** Something running on this video (a scan, a check, a preview, the export, an upload): Clear list leaves it. */
+const busy = (v: VodExportVideo) => [v.scan_job, v.found_job, v.words_job, v.hear_job, v.preview_job, v.export_job, v.youtube_job]
+  .some(j => j?.status === 'running')
 
 function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refresh: () => Promise<void> }) {
   const toast = useToast()

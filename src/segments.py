@@ -261,6 +261,29 @@ def delete(eid: str) -> None:
         _save()
 
 
+def _running(S, eid: str) -> bool:
+    return any((S.jobs.get(j) or {}).get("status") == "running" for j in (_jobs.get(eid) or {}).values())
+
+
+def busy_video(S, pid: str) -> bool:
+    """An edit of this video is exporting or being listened to (Export VOD's Clear list leaves the video open)."""
+    return any(e.get("pid") == pid and _running(S, e["id"]) for e in _load())
+
+
+def clear(S) -> dict:
+    """Segments › Clear list (5.8.7): every edit deleted. The videos and anything already exported stay on this PC.
+    An edit exporting or being listened to right now stays."""
+    with _lock:
+        edits = _load()
+        keep = [e for e in edits if _running(S, e["id"])]
+        gone = [e for e in edits if e not in keep]
+        edits[:] = keep
+        for e in gone:
+            _jobs.pop(e["id"], None)
+        _save()
+    return {"ok": True, "removed": len(gone), "busy": len(keep)}
+
+
 def ensure_open(S, e: dict) -> dict:
     """The edit's video, opened (an edit made last time points at a video that isn't open after a restart)."""
     pr = S.projects.get(e["pid"])

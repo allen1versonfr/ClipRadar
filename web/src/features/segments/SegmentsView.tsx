@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { JobStarted, Ok, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
+import { JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
@@ -9,7 +9,7 @@ import { plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
 import { YouTubeBox } from '../exports/Posting'
-import { Help } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
 import { addCut, editLen, gainToVolume, kept, move, pastCut, playlist, segLen, step, type Segment } from './model'
@@ -24,11 +24,31 @@ export function SegmentsView({ open }: { open: string | undefined }) {
   const poll = usePoll(loadView, 2000)
   const edits = poll.data?.edits ?? []
   const sel = edits.find(e => e.id === open) ?? edits[0]
+  const toast = useToast()
+  const confirm = useConfirm()
+  /** Clear list (5.8.7): every edit deleted. Videos and exported files stay; an edit exporting right now stays. */
+  async function clearList() {
+    const running = edits.filter(e => e.export_job?.status === 'running' || e.hear_job?.status === 'running').length
+    const body = [`Deletes ${edits.length === 1 ? 'the edit' : `all ${edits.length} edits`} and ${edits.length === 1 ? 'its' : 'their'} segments.`
+      + ' The videos and anything already exported stay on this PC.',
+      running ? `${running === 1 ? 'The edit' : `The ${running} edits`} busy now (exporting, or being listened to) stay${running === 1 ? 's' : ''}.` : ''].filter(Boolean).join(' ')
+    if (!await confirm({ title: 'Clear the list?', body, ok: 'Delete all', danger: true })) return
+    try {
+      const r = await api(SegCleared, '/api/segments/clear', {})
+      toast(`Deleted ${plural(r.removed, 'edit')}.` + (r.busy ? ` ${plural(r.busy, 'edit')} exporting stayed.` : ''))
+      if (location.hash.startsWith('#segments/')) location.hash = '#segments'
+    } catch (e) { toast(err(e), 'err') }
+    await poll.refresh()
+  }
   return (
     <section className="segv" aria-labelledby="segv-title">
       <header className="view-head">
         <h1 id="segv-title">Segments</h1>
         <span className="muted">Parts of a stream, put together into one video, as long as you like.</span>
+        {edits.length > 0 && (
+          <Tip text="Deletes every edit on this list and its segments. The videos and anything already exported stay on this PC. An edit exporting right now stays.">
+            <button className="btn ghost" data-testid="segv-clear" onClick={() => void clearList()}>Clear list</button>
+          </Tip>)}
       </header>
       {poll.error && <p className="banner err" role="alert">{poll.error}</p>}
       {!poll.data && !poll.error && <p className="muted pad">Loading…</p>}

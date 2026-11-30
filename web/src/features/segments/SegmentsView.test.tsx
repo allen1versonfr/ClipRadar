@@ -21,6 +21,27 @@ function server(calls: Array<[string, Record<string, unknown> | undefined]>) {
 const renderIt = () => render(<ToastProvider><ConfirmProvider><SegmentsView open="e1" /></ConfirmProvider></ToastProvider>)
 
 describe('Segments (5.0.1: a video for each segment)', () => {
+  it('5.8.7: Clear list deletes every edit after asking; the videos and exports stay', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+      const body = path === '/api/segments' ? { edits: [EDIT, { ...EDIT, id: 'e2', name: 'More' }] }
+        : path === '/api/segments/clear' ? { ok: true, removed: 2, busy: 0 }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    fireEvent.click(await screen.findByTestId('segv-clear'))
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toMatch(/Deletes all 2 edits and their segments. The videos and anything already exported stay/)
+    fireEvent.click(screen.getByTestId('confirm-no'))
+    expect(calls.some(([p]) => p === '/api/segments/clear')).toBe(false)
+    fireEvent.click(screen.getByTestId('segv-clear'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/segments/clear', {}]))
+    expect(await screen.findByText('Deleted 2 edits.')).toBeTruthy()
+  })
+
   it('exports each ticked segment as its own video by default', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))
