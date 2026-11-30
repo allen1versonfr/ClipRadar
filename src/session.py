@@ -23,6 +23,7 @@ import paths
 import persist
 
 MAX_VODS = 3              # the newest VODs opened again (each one is a job: its analysis, thumbnails)
+MAX_HIDDEN = 50           # Moments videos kept off Export VOD's list (Clear list): a workdir each
 MAX_LIGHT = 8             # videos opened only to export (a probe each: quick)
 _lock = threading.Lock()
 state = {"restoring": 0}   # how many are still being opened again (the page waits for them instead of saying "expired")
@@ -37,7 +38,8 @@ def _file() -> str:
 def load() -> dict:
     d = persist.read_json(_file(), {}) or {}
     return {"vods": [x for x in d.get("vods", []) if isinstance(x, dict)],
-            "light": [x for x in d.get("light", []) if isinstance(x, dict)]}
+            "light": [x for x in d.get("light", []) if isinstance(x, dict)],
+            "vodx_hidden": [x for x in d.get("vodx_hidden", []) if isinstance(x, str)]}
 
 
 def _save(d: dict) -> None:
@@ -77,6 +79,29 @@ def forget_light(workdirs) -> None:
         d = load()
         d["light"] = [x for x in d["light"] if not any(_same(x.get("workdir", ""), w) for w in workdirs)]
         _save(d)
+
+
+def hide_vodx(workdirs) -> None:
+    """Moments videos taken off Export VOD's list with Clear list (5.8.8): still off it after a restart."""
+    workdirs = [w for w in workdirs if w]
+    with _lock:
+        d = load()
+        d["vodx_hidden"] = (workdirs + [x for x in d["vodx_hidden"] if not any(_same(x, w) for w in workdirs)])[:MAX_HIDDEN]
+        _save(d)
+
+
+def unhide_vodx(workdir: str) -> None:
+    """Opened again (on Export VOD, or on Home): back on Export VOD's list."""
+    with _lock:
+        d = load()
+        left = [x for x in d["vodx_hidden"] if not _same(x, workdir)]
+        if len(left) != len(d["vodx_hidden"]):
+            d["vodx_hidden"] = left
+            _save(d)
+
+
+def vodx_hidden(workdir: str) -> bool:
+    return any(_same(x, workdir) for x in load()["vodx_hidden"])
 
 
 def restore(S, wait_job=None) -> dict:

@@ -323,8 +323,8 @@ def clear(S) -> dict:
     """Export VOD › Clear list (5.8.7): every video off the list. Nothing is deleted: the files stay on this PC
     (they're back under On this PC), their scans and flagged words stay with them, and Segments edits keep
     working. A video opened only here is closed and not opened again next time; one open in Moments stays
-    open there. A video with something running on it stays."""
-    closed, kept, forget = 0, 0, []
+    open there, and stays off this list after a restart until it's opened again. A video with something running on it stays."""
+    closed, kept, forget, hide = 0, 0, [], []
     for pid, pr in list(S.projects.items()):
         if not listed(pr):
             continue
@@ -336,9 +336,12 @@ def clear(S) -> dict:
             forget.append(pr.get("workdir") or "")
         else:
             pr["vodx_hidden"] = True
+            hide.append(pr.get("workdir") or "")
         closed += 1
     if forget:
         session.forget_light(forget)
+    if hide:
+        session.hide_vodx(hide)            # still off the list when Clip Radar opens it again in Moments next time
     return {"ok": True, "closed": closed, "busy": kept}
 
 
@@ -399,7 +402,8 @@ def open_known(S, wd: str, video: str, title: str, remember: bool = True) -> str
     Used by open_video, and when Clip Radar opens again where it left off (session.py)."""
     pid = S._pid_for(wd)
     if usable(S.projects.get(pid)):
-        S.projects[pid].pop("vodx_hidden", None)      # taken off the list with Clear list: back on it
+        if S.projects[pid].pop("vodx_hidden", None):  # taken off the list with Clear list: back on it
+            session.unhide_vodx(wd)
         if remember:
             session.remember_light(wd, video, title)
         return pid
