@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.2] - 11/29/2026
+
+### Fixed
+- **A clip uploaded as a YouTube Short is called by the caption you wrote, not by the title on its cover.** A
+  TikTok clip goes to YouTube as a Short, and Settings › YouTube's title (`{title}`) was filled with the clip's
+  title on the video: the short yellow hook burned onto the picture ("LOL", "OME"), which became the Short's name.
+  `{title}` is now the clip's post caption without its hashtags ("Jason blitz Emily in Valorant"), and the title
+  on the video only when the caption is just hashtags or empty. A title you type in Exports' YouTube Shorts box
+  still wins, and the YouTube edit (16:9, with no title card) keeps the title you gave it.
+
 ## [5.8.1] - 11/29/2026
 
 ### Fixed
