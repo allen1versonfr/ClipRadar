@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.9.2] - 11/30/2026
+
+### Fixed
+- **A live recording's pieces could stay on disk after the stream was saved** (on Windows). When the stream ended
+  while the song recogniser was still reading a piece, Windows wouldn't delete that open file, and Clip Radar tried
+  only once, so the whole folder of pieces was left behind. It now tries again every 2 seconds for up to a minute,
+  and says so in the log if they still can't go. This was also why a test of songs recognised while recording failed
+  now and then on Windows.
+
 ## [5.9.0] - 11/30/2026
 
 The first part of learning from views ([plan](docs/plans/learning-from-views.md), phase 1): Clip Radar now knows
