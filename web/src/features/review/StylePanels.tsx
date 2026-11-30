@@ -70,7 +70,7 @@ function NameRow({ label, onSave, onCancel }: { label: string; onSave: (name: st
   const [v, setV] = useState('')
   return (
     <form className="row wrap" onSubmit={e => { e.preventDefault(); if (v.trim()) onSave(v.trim()) }}>
-      <input className="input grow" aria-label={label} placeholder={label} autoFocus value={v} onChange={e => setV(e.target.value)}
+      <input className="input grow" aria-label={label} placeholder={label} autoFocus spellCheck value={v} onChange={e => setV(e.target.value)}
              onKeyDown={e => { if (e.key === 'Escape') onCancel() }} />
       <button className="btn sm" type="submit" disabled={!v.trim()}>Save</button>
       <button className="btn sm ghost" type="button" onClick={onCancel}>Cancel</button>

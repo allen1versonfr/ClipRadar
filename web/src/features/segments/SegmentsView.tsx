@@ -210,7 +210,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     <div className="vodx-body segv-body vodx-two">
       <header className="row wrap segv-head vodx-wide">
         <label className="fld grow">Edit name
-          <input className="input segv-name" value={draft.name} maxLength={80} data-testid="segv-name"
+          <input className="input segv-name" value={draft.name} maxLength={80} spellCheck data-testid="segv-name"
                  onChange={e => change(x => ({ ...x, name: e.target.value }))} />
         </label>
         <span className="small muted" role="status" data-testid="segv-saved">
@@ -349,7 +349,7 @@ function SegmentPanel({ seg, now, seek, update, edit, exporting, canExport, onEx
         <button className="btn" data-testid="segv-export-one" disabled={!canExport || exporting || segLen(seg) < 0.5} onClick={onExport}>
           Export this segment · {fmtTime(segLen(seg))}</button>
       </header>
-      <label className="fld">Name <input className="input" value={seg.name} maxLength={80} onChange={e => update({ name: e.target.value })} data-testid="segv-seg-name" /></label>
+      <label className="fld">Name <input className="input" value={seg.name} maxLength={80} spellCheck onChange={e => update({ name: e.target.value })} data-testid="segv-seg-name" /></label>
 
       <div className="segv-ends">
         <Trim label="Starts" at={seg.start} set={setStart} now={now} seek={seek} />

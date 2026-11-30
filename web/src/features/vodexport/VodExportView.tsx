@@ -10,6 +10,7 @@ import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
 import { ACTIONS, covered, isSongSource, musicSummary, songSource, spanLabel, type MusicAction, type Song } from './spans'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from './VodTimeline'
+import { SpellHint } from '../spelling/SpellHint'
 
 const loadView = () => api(VodExport, '/api/vodexport')
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -436,7 +437,7 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
             <li key={p.i} className="vodx-part" data-testid="vodx-part">
               <input type="checkbox" checked={p.on} aria-label={`Send part ${p.i + 1} to Segments`} onChange={e => change(p.i, { on: e.target.checked })} />
               <span className="vodx-part-main">
-                <input className="input" value={p.name} maxLength={80} aria-label={`Name of part ${p.i + 1}`} onChange={e => change(p.i, { name: e.target.value })} />
+                <input className="input" value={p.name} maxLength={80} spellCheck aria-label={`Name of part ${p.i + 1}`} onChange={e => change(p.i, { name: e.target.value })} />
                 <span className="small muted">
                   <button className="link tnum" onClick={() => { seek(p.start); tl.current?.show(p.start, p.end) }}>{spanLabel(p)}</button>
                   {p.why ? ` · ${p.why}` : ''}</span>
@@ -608,7 +609,7 @@ function SendToSegments({ v, now, seek, mark, setMark }: {
       {ready && (
         <div className="row wrap">
           <label className="fld inline">Name
-            <input className="input" value={name} maxLength={80} placeholder="Optional" onChange={e => setName(e.target.value)} />
+            <input className="input" value={name} maxLength={80} spellCheck placeholder="Optional" onChange={e => setName(e.target.value)} />
           </label>
           <label className="fld inline">Add to
             <select className="input" value={target || 'new'} onChange={e => { setTo(e.target.value); setPref('segTo', e.target.value) }}>
@@ -717,8 +718,10 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
   return (
     <section className="panel set" aria-labelledby="vodx-yt" data-testid="vodx-youtube">
       <h2 id="vodx-yt">YouTube Studio</h2>
-      <label className="fld">Title <input className="input" value={title} maxLength={100} onChange={e => setTitle(e.target.value)} /></label>
-      <label className="fld">Description <textarea className="input" rows={3} value={desc} maxLength={5000} onChange={e => setDesc(e.target.value)} /></label>
+      <label className="fld">Title <input className="input" value={title} maxLength={100} spellCheck onChange={e => setTitle(e.target.value)} data-testid="vodx-yt-title" />
+        <SpellHint text={title} onFix={setTitle} /></label>
+      <label className="fld">Description <textarea className="input" rows={3} value={desc} maxLength={5000} spellCheck onChange={e => setDesc(e.target.value)} />
+        <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
         <button className="btn" data-testid="vodx-yt-upload" disabled={busy || !view.browser} onClick={() => void go(true)}>
           {busy ? 'Uploading…' : 'Upload to YouTube Studio'}</button>

@@ -286,11 +286,13 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const fields = (
     <section className="post-panel" aria-label="YouTube title and description">
       <label className="fld">Title for YouTube
-        <input className="input" maxLength={100} value={title} onChange={e => setTitle(e.target.value)} data-testid="yt-title" />
+        <input className="input" maxLength={100} value={title} spellCheck onChange={e => setTitle(e.target.value)} data-testid="yt-title" />
         <span className="hint tnum">{title.length} / 100</span>
+        <SpellHint text={title} onFix={setTitle} />
       </label>
       <label className="fld">Description
         <textarea className="input" rows={4} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="yt-desc" />
+        <SpellHint text={desc} onFix={setDesc} />
       </label>
     </section>
   )
@@ -353,8 +355,10 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   return (
     <section className="post-panel yt-box" aria-label={label} data-testid="yt-box">
       <h3 className="yt-box-h">{label}</h3>
-      <label className="fld">Title<input className="input" maxLength={100} value={title} onChange={e => setTitle(e.target.value)} data-testid="ytb-title" /></label>
-      <label className="fld">Description<textarea className="input" rows={3} maxLength={5000} value={desc} onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" /></label>
+      <label className="fld">Title<input className="input" maxLength={100} value={title} spellCheck onChange={e => setTitle(e.target.value)} data-testid="ytb-title" />
+        <SpellHint text={title} onFix={setTitle} /></label>
+      <label className="fld">Description<textarea className="input" rows={3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
+        <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
         {can && <button className="btn primary" disabled={!!step} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
         <button className={`btn${can ? '' : ' primary'}`} onClick={() => void open()} data-testid="ytb-studio">Open YouTube Studio</button>
