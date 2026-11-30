@@ -200,7 +200,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
           </div>
           {ask && (
             <form className="row wrap" onSubmit={e => { e.preventDefault(); void answer(ask) }}>
-              <input className="input grow" aria-label={ASK[ask.kind].label} placeholder={ASK[ask.kind].placeholder} autoFocus
+              <input className="input grow" aria-label={ASK[ask.kind].label} placeholder={ASK[ask.kind].placeholder} autoFocus spellCheck={ask.kind !== 'link'}
                      value={ask.value} onChange={e => setAsk({ ...ask, value: e.target.value })}
                      onKeyDown={e => { if (e.key === 'Escape') setAsk(undefined) }} />
               <button className="btn sm" type="submit" disabled={!ask.value.trim()}>{ASK[ask.kind].ok}</button>

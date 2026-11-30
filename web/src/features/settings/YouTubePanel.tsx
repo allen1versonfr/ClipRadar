@@ -32,15 +32,15 @@ export function YouTubePanel() {
         <label className="chk"><input type="checkbox" checked={s.kids} onChange={e => change({ kids: e.target.checked }, true)} data-testid="set-yt-kids" />
           <span>Made for kids<span className="hint">YouTube asks this for every video. Stream clips almost never are: leave it off unless yours are.</span></span></label>
         <label className="fld">Title
-          <input className="input" value={s.title} maxLength={200} onChange={e => change({ title: e.target.value })} data-testid="set-yt-title" />
+          <input className="input" value={s.title} maxLength={200} spellCheck onChange={e => change({ title: e.target.value })} data-testid="set-yt-title" />
           <span className="hint">{'{title}'} is the clip's caption without its hashtags, so a Short isn't named after the title on its
             cover. A caption with only hashtags uses the title on the video.</span></label>
         <label className="fld">Description
-          <textarea className="input" rows={4} value={s.description} maxLength={5000} onChange={e => change({ description: e.target.value })} data-testid="set-yt-desc" />
+          <textarea className="input" rows={4} value={s.description} maxLength={5000} spellCheck onChange={e => change({ description: e.target.value })} data-testid="set-yt-desc" />
           <span className="hint">Filled in for each clip: {s.tokens.map(t => `{${t}}`).join(', ')}. {'{caption}'} is the clip's post caption,
             {' {source}'} a link to the stream at that moment.</span></label>
         <label className="fld">Tags
-          <input className="input" value={s.tags} maxLength={500} placeholder="stream, highlights, gaming" onChange={e => change({ tags: e.target.value })} data-testid="set-yt-tags" />
+          <input className="input" value={s.tags} maxLength={500} spellCheck placeholder="stream, highlights, gaming" onChange={e => change({ tags: e.target.value })} data-testid="set-yt-tags" />
           <span className="hint">Separated by commas.</span></label>
         <label className="chk"><input type="checkbox" checked={s.publish} onChange={e => change({ publish: e.target.checked }, true)} data-testid="set-yt-publish" />
           <span><b>Press Post for me</b><span className="hint">{s.publish

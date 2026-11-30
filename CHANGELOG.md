@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.5] - 11/29/2026
+
+### Changed
+- **Spell check everywhere you write something people will read.** The YouTube title and description in Exports
+  (the YouTube edit and the Short), Export VOD's YouTube title and description, and the part names, segment names,
+  style and watermark names, campaign notes and Settings › YouTube's defaults now get the app window's red
+  underlines. The YouTube titles and descriptions also suggest the quick fixes as you type ("dont → don't",
+  Fix spelling), like the TikTok caption and Moments' titles already did. Links, channel names, file paths, the
+  word lists and the search box are left unchecked: a red line under `twitch.tv/name` is just noise.
+- **Exports: the selected clip stays in view while you scroll the list.** The preview and its buttons sit still on
+  the right; when they're taller than the window they scroll on their own.
+
+### Tests
+- `web/src/features/exports/spellcheck.test.tsx`: the YouTube title and description are spellchecked and Fix spelling
+  works; the preview is sticky, scrolls on its own, and doesn't shrink the video to nothing.
+
 ## [5.8.4] - 11/29/2026
 
 Checked on the owner's own PC (Ryzen 5 5600X, RX 7600 XT, issue 139): `docs/audits/local-audit-2026-11-29.md`.

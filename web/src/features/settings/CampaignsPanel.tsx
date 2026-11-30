@@ -193,7 +193,7 @@ export function CampaignsPanel({ reloadKey = 0, onChange }: { reloadKey?: number
             <label>Name<input ref={nameBox} className="input" maxLength={60} placeholder="Kai Cenat clipping" spellCheck={false} value={form.name} onChange={e => set({ name: e.target.value })} /></label>
             <label>Organisation or server<input className="input" maxLength={60} placeholder="Clipping Discord" spellCheck={false} value={form.org} onChange={e => set({ org: e.target.value })} /></label>
             <label>Rules link<input className="input" maxLength={300} placeholder="https://discord.gg/…" spellCheck={false} value={form.link} onChange={e => set({ link: e.target.value })} /></label>
-            <label>Notes<textarea className="input" rows={2} maxLength={2000} placeholder="Pay per 1,000 views, only TikTok, no reposts…" value={form.notes} onChange={e => set({ notes: e.target.value })} /></label>
+            <label>Notes<textarea className="input" rows={2} maxLength={2000} spellCheck placeholder="Pay per 1,000 views, only TikTok, no reposts…" value={form.notes} onChange={e => set({ notes: e.target.value })} /></label>
           </div>
           <h3 className="sub">Post caption</h3>
           <div className="form-grid two">
