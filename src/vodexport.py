@@ -1153,6 +1153,9 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             erased = sorted(([rel(x, y) for x, y in voice] if erased_voice else []) + [rel(x, y) for x, y, _ in known])
             src_ = audio_src
             t_claim = time.time()
+            # 5.8.4: said when it starts (issue 139: an export on 11/23 logged nothing for its check at all, so whether it
+            # ran couldn't be told afterwards)
+            log(f"Checking YouTube won't still hear the songs in {engine.fmt_ts(sum(q - p for p, q in erased))} of erased sound...")
             try:
                 sep = can_erase() and songerase.available()
                 left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep)
@@ -1167,7 +1170,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                            f"({_reason(e)}); the songs were erased as usual.")
             else:
                 if not left:
-                    log("Checked: none of the erased songs is recognisable any more.")
+                    log(f"Checked in {engine.fmt_ts(time.time() - t_claim)}: none of the erased songs is recognisable any more.")
             if left:
                 spans += [(p, q, "mute") for p, q, _ in left]
                 where = ", ".join(f"{engine.fmt_ts(a + p)}" for p, q, _ in left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")

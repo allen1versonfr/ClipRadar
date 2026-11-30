@@ -1,5 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { FREQS } from '../features/home/LiveCard'
+import { LAYOUTS } from '../features/review/StylePanels'
 import { Seg } from './Seg'
 import { Help, Tip } from './Tip'
 
@@ -13,6 +15,12 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
     const tip = document.getElementById(fast.getAttribute('aria-describedby')!)
     expect(tip?.getAttribute('role')).toBe('tooltip')
     expect(tip?.textContent).toBe('Quickest to make.')
+  })
+  it('5.8.4 (issue 139): every layout and every "How many clips" (live, and each target) says what it does', () => {
+    for (const [, label, hint] of [...LAYOUTS, ...FREQS]) expect(hint, label).toMatch(/\w{3,}.*\./)
+    render(<Seg label="Layout" value="blur" onChange={() => {}} options={LAYOUTS} />)
+    const blur = screen.getByRole('radio', { name: 'Blur fit' })
+    expect(document.getElementById(blur.getAttribute('aria-describedby')!)?.textContent).toMatch(/never cropped/)
   })
   it('an option without one is left as it is', () => {
     render(<Seg label="Size" value="a" onChange={() => {}} options={[['a', 'A'], ['b', 'B']]} />)

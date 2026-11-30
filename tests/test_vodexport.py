@@ -485,6 +485,13 @@ if shutil.which("ffmpeg"):
         check("the YouTube check failing doesn't fail the export", job["status"] == "done" and rms(r.get("path", ""), 14) < 0.005,
               job.get("error"))
         check("and says it couldn't run", "couldn't run" in (r.get("warning") or ""), r.get("warning"))
+        # 5.8.4 (issue 139): the check says in the log when it starts and how long it took, so an export's log shows
+        # whether it ran (one on 11/23 logged nothing for it)
+        songid.still_heard = lambda *a, **k: []
+        job = wait(vodexport.start_export(server, PID, {"captions": "off", "music": [[10, 20, "voice"]]}))
+        check("the YouTube check says when it starts, and on how much sound",
+              any("Checking YouTube won't still hear the songs in 0:10 of erased sound" in ln for ln in job["log"]), job["log"][-6:])
+        check("and how long it took", any(ln.split("  ", 1)[-1].startswith("Checked in ") for ln in job["log"]), job["log"][-6:])
     finally:
         songid._ask, vodexport._can_recognise, songid.still_heard = real_ask, real_can, real_still
     songerase.session_impl[0] = None
