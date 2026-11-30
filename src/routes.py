@@ -41,6 +41,7 @@ import framing
 import hashtags
 import hotkey
 import learning
+import performance
 import locations
 import outcome
 import paths
@@ -333,6 +334,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(twitchauth.status(refresh="refresh" in q))
         if p == "/api/learning":
             return self._json(learning.summary())
+        if p == "/api/performance":
+            return self._json(performance.view())         # 5.9.0: Settings › Views
         if p == "/api/titles":
             return self._json(S.title_prefs())
         if p == "/api/hashtags":
@@ -726,6 +729,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             return self._json(S.campaigns_view())
 
+        if p in ("/api/performance/link", "/api/performance/dismiss"):
+            # 5.9.0: Exports › Links to the posts: a link pasted for one platform, or "I didn't post it"
+            platform = str(body.get("platform") or "")
+            if platform not in performance.PLATFORMS:
+                return self._err("Pick TikTok or YouTube.")
+            with S.queue_lock:
+                it = next((x for x in S.queue if x["id"] == body.get("item")), None)
+            if not it:
+                return self._err("That clip isn't in Exports any more.")
+            if p.endswith("/dismiss"):
+                performance.dismiss(it, platform)
+                try:
+                    S.record_feedback(it["pid"], it.get("clip_id"), "keep")     # kept, not posted, after all
+                except Exception:
+                    pass
+            else:
+                try:
+                    performance.link(it, platform, str(body.get("url") or "")[:300])
+                except ValueError as e:
+                    return self._err(str(e))
+            S.save_queue_soon()
+            return self._json({"ok": True, "item": render_queue.queue_public(it)})
+        if p == "/api/performance/settings":
+            if "enabled" in body:
+                return self._json(performance.set_enabled(bool(body["enabled"])))
+            return self._json(performance.view())
+        if p == "/api/performance/forget":
+            return self._json(performance.forget(str(body.get("account") or "")))
+        if p == "/api/performance/check":
+            return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
+
         if p == "/api/queue/post_url":
             # Exports › Submit: where you posted the clip, for the campaign's Discord channel
             url = str(body.get("url") or "").strip()[:300]
@@ -736,6 +770,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not it:
                     return self._err("That clip isn't in Exports any more.")
                 it["post_url"] = url
+                # 5.9.0: a TikTok or YouTube link here is also where the clip went, for its views
+                p_ = performance.parse_url(url) if url else None
+                if p_ and p_.get("id"):
+                    performance.track(it, p_["platform"], url, "campaign")
             S.save_queue_soon()
             return self._json({"ok": True})
 
@@ -975,6 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
                 press = studio_auto.load_settings()["press_post"]
                 job = S.new_job("studio")
                 it["handoff"] = {"at": time.time(), "url": studio.STUDIO_URL, "auto": "working", "job": job["id"]}
+                performance.track(it, "tiktok", how="by_hand")       # 5.9.0: its link, once known (below), or pasted
                 S.save_queue_soon()
 
                 def go():
@@ -1006,6 +1045,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise
                     outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"])
                     it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
+                    if r.get("url"):
+                        performance.track(it, "tiktok", r["url"], "studio")      # read from TikTok's list of posts
                     S.save_queue_soon()
                     return r
                 S.run_job(job, go)
@@ -1020,6 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError as e:
                 return self._err(str(e))
             it["handoff"] = {"at": r["opened_at"], "url": r["url"]}
+            performance.track(it, "tiktok", how="by_hand")           # 5.9.0: you post it there; paste its link
             S.save_queue_soon()
             try:
                 S.record_feedback(it["pid"], it.get("clip_id"), "post")    # you chose to post it: a strong "keep"
@@ -1042,7 +1084,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/open_url":
             url = str(body.get("url", ""))
-            if re.match(r"^https://([a-z0-9-]+\.)*(tiktok\.com|github\.com)/", url):
+            # 5.9.0: a post's link on YouTube too (Exports › How it's doing › Open post)
+            if re.match(r"^https://([a-z0-9-]+\.)*(tiktok\.com|github\.com|youtube\.com|youtu\.be)/", url):
                 threading.Thread(target=lambda: webbrowser.open(url), daemon=True).start()
                 return self._json({"ok": True})
             return self._err("That link isn't allowed.", 400)

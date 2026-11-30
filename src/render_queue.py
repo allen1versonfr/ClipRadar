@@ -41,6 +41,7 @@ import checkflow
 import errorlog
 import exports
 import outcome
+import performance
 import sources
 import hashtags
 import learning
@@ -55,12 +56,14 @@ import listening  # noqa: E402
 
 
 def queue_public(it: dict) -> dict:
-    d = {k: v for k, v in it.items() if k not in ("opts", "cancel", "path", "words", "sig", "_diag")}
+    d = {k: v for k, v in it.items() if k not in ("opts", "cancel", "path", "words", "sig", "_diag", "feat", "learn_key")}
     d["duration"] = round(it["end"] - it["start"], 2)
     if it.get("status") == "done":
         import ytclips
         # the title and description it goes to YouTube with (5.1; every clip since 5.1.3: a TikTok clip goes up as a Short)
         d["yt_texts"] = ytclips.texts(it)
+    if it.get("posts"):
+        d["views"] = performance.views_for(it)         # 5.9.0: where it went, and its numbers so far
     return d
 
 
@@ -126,6 +129,14 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
           "fix_spans": checkflow.render_spans(d) if d else [],
           "keep_fps": [f["fp"] for f in ((d or {}).get("safety") or {}).get("flags", [])
                        if f.get("status") in ("accepted", "dismissed")]}
+    # 5.9.0: what a post of this clip keeps with its views (performance.clip_info): whose stream, the moment's signals
+    # (as learning has them), its grade, where its title came from, and the key learning knows the moment by
+    it["streamer"] = str(pr.get("streamer") or "")
+    if d:
+        it["feat"] = dict(d.get("feat") or {})
+        it["score"] = d.get("quality")
+        it["title_from"] = performance.title_from(it["title"], dict(d.get("title_src") or {}, titles=d.get("titles") or []))
+        it["learn_key"] = f"{pr.get('live') or pr.get('source', '')}|{int(d.get('at', d.get('peak', 0)))}"
     try:
         it["link"] = sources.link_at(engine._meta(pr.get("workdir", "")), start_)    # back to the source, at this moment
     except Exception:

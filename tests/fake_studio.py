@@ -18,6 +18,7 @@ document.documentElement. Every page shows a signed-in account (ACCOUNT_NAME, AC
 
 from __future__ import annotations
 
+import html
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -167,7 +168,11 @@ class _H(BaseHTTPRequestHandler):
         if u.path == "/login":
             return self._send(LOGIN)
         if u.path == "/tiktokstudio/content":
-            return self._send(CONTENT)
+            # 5.9.0: the list of your posts, newest first, each with its link and caption (studio_auto.post_link)
+            rows = "".join(f'<div class=row><a href="https://www.tiktok.com/@fake.account/video/77140000000000000{i:02d}">'
+                           f'<img alt=""></a><p>{html.escape(p.get("caption", ""))}</p></div>'
+                           for i, p in reversed(list(enumerate(srv.posted))))
+            return self._send(CONTENT + rows)
         self._send("not here", 404)
 
     def do_POST(self):

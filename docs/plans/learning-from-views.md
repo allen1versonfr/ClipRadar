@@ -578,9 +578,10 @@ A collector thread in `performance.py`, started by an `APP_STARTED` step in `aut
 
 - **One request at a time per site**, at least 20 s apart plus 0–10 s of jitter, at most 60 an hour per site. Real
   load is far lower: 4 posts a day on each platform is 16 readings a day per site.
-- **TikTok in batches.** When 3 or more posts of one account are due within the next hour, one profile listing reads
-  them all (15 newest posts per page; a second page only if a due post is older than the first page). A post the
-  listing doesn't contain falls back to its own page.
+- **TikTok in batches.** When 3 or more posts of one account are due **now** (catching up at start is the usual
+  case), one profile listing reads them all (the 15 newest posts). A post the listing doesn't contain is read from its
+  own page next time. (Built in 5.9.0 this way: reading a post an hour early would take it outside its milestone's
+  window, so "due within the next hour" was dropped. A second page isn't fetched.)
 - **YouTube one by one** (the Shorts tab's numbers are rounded to two figures: useful for finding, not for counting).
 - **yt-dlp:** the standalone exe first (`acquire.which("yt-dlp")`, kept updated by the app, has `curl_cffi`), with
   `--dump-single-json --skip-download --ignore-no-formats-error --no-playlist --no-warnings` (and `--flat-playlist
@@ -875,7 +876,7 @@ labels unrelated to features must show a "clear pattern" in under 5% of them, an
 
 One pull request each. Collecting ships first, because the data takes weeks to build up.
 
-### Phase 1: know where clips went, and collect (release, 5.9.0)
+### Phase 1: know where clips went, and collect (release, 5.9.0, built)
 
 - `src/performance.py`: the store, `track()`, the collector thread (`APP_STARTED` step), milestones, rate limits,
   retries, failure kinds, accounts, renames; `outcome` lines (`views`).
@@ -895,6 +896,46 @@ One pull request each. Collecting ships first, because the data takes weeks to b
   pasted URL forms and refusals), additions to `test_studio_fingerprints.py` and `test_api_contract.py`,
   `test_web_exports.py`; vitest for the Views cell text (`postStatus`-style helper), How it's doing, the links box,
   the new schemas.
+
+#### Phase 1 as built (5.9.0)
+
+What building it changed or settled, for phase 2 to start from:
+
+- **Selectors.** `studio_auto.POST_LINK` and `youtube_auto.YT_LINK` are kept apart from `SELECTORS` / `YT`, like
+  `YT_DIALOG`: `tests/test_studio_fingerprints.py` requires every `SELECTORS` key in the saved fingerprints of the real
+  pages, which were taken before these existed. They are recorded in new fingerprints (`_site_selectors`), so the next
+  `scripts/studio_check.py` run on the owner's PC shows whether TikTok's and YouTube's pages have them.
+  `studio_auto.post_link()` reads the newest six post links on `/tiktokstudio/content` with the text around each and
+  takes the one whose text has at least 75% of the caption's first 8 words; nothing matching in 20 s means "link
+  needed". The stand-in pages (`tests/fake_studio.py`, `test_youtube_auto.py`) now show a posts list and a video link.
+- **Where the title came from** needed one more field on the clip: `server._title_clip` stores
+  `d["title_src"] = {"said", "viewer", "chat"}` (the quote, viewers' title and chat's title, masked like the titles),
+  and `performance.title_from()` compares the queued title with them (`mood` for another title Clip Radar wrote,
+  `yours` otherwise).
+- **Queue item fields**: `posts` (per platform `{key, url, how, state: found | needed | dismissed, why, at}`),
+  `streamer`, `feat`, `score` (the clip's grade, `d["quality"]`), `title_from`, `learn_key` (the key
+  `server.record_feedback` uses). `feat` and `learn_key` are left out of `/api/queue`. Each item's `views` there is
+  `performance.views_for()`.
+- **Thumbnails** aren't copied yet: a post keeps the queue's thumbnail path. Phase 2 copies them when Results needs
+  them (§6.1).
+- **Routes in 5.9.0**: `GET /api/performance` (Settings › Views: on/off, accounts, post count, paused sites),
+  `POST /api/performance/link`, `/dismiss`, `/settings {enabled}`, `/forget {account}`, `/check {key?}`. The full
+  Results payload (§9) is phase 2's; `stop` and `best_times` come with the screens that use them.
+- **Links to the posts** shows for every rendered clip, not only posted ones, so a clip posted from a phone can still
+  get its link pasted. A clip handed to TikTok Studio or YouTube Studio by hand says **Link needed** at once, because
+  profile matching (§5.3) is phase 2.
+- **Check now** is in Settings › Views for now; it moves to Results in phase 2.
+- **Open post** needed `/api/open_url` to allow `youtube.com` and `youtu.be` (it allowed TikTok and GitHub only).
+- **"I didn't post it"** re-records the clip's learning decision as `keep` through `server.record_feedback`. Its hover
+  bubble sits at the left of the narrow clip panel, where a centred bubble ran off the edge, so `<Tip>` got a `start`
+  option (the bubble starts at the control's left edge).
+
+The real app in 5.9.0, with made-up posts:
+
+![Exports with views, 5.9.0](../images/plans/learning-from-views/built/exports-views-5.9.0.png)
+![How it's doing, 5.9.0](../images/plans/learning-from-views/built/exports-how-doing-5.9.0.png)
+![Link needed, 5.9.0](../images/plans/learning-from-views/built/exports-link-needed-5.9.0.png)
+![Settings › Views, 5.9.0](../images/plans/learning-from-views/built/settings-views-5.9.0.png)
 
 ### Phase 2: the Results screen and finding links (release, 5.10.0)
 

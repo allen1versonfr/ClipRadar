@@ -635,6 +635,11 @@ def _title_clip(pr: dict, d: dict, words_abs: list, used: set):
     if not d.get("user_title") and not d.get("userTitle"):
         d["post"] = safety.mask_text(titles.compose(info["description"], d["hashtags"], tp["hashtags"]), cfg)
     d["titles"] = [safety.mask_text(t, cfg) for t in info["titles"]]
+    # 5.9.0: where the titles came from, so a posted clip records whether its title was a line said on stream,
+    # viewers' or chat's (performance.title_from)
+    d["title_src"] = {"said": safety.mask_text(info["quote"], cfg) if info["quote"] else "",
+                      "viewer": safety.mask_text(info["viewer_title"], cfg) if info["viewer_title"] else "",
+                      "chat": safety.mask_text(info["chat_title"], cfg) if info["chat_title"] else ""}
     d["vibe"] = info["vibe"]
     d["emoji"] = info["emoji"]
     if cfg.get("auto", True) or d.get("safety"):
