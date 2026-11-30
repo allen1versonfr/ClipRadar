@@ -103,6 +103,14 @@ class _H(BaseHTTPRequestHandler):
                                   "<ytd-channel-name>Mira Okonkwo</ytd-channel-name> Create a channel first"
                                   "<button>Create channel</button><button aria-label='Account'>Mira Okonkwo</button>")
             page = UPLOAD.replace("<script>", f"<script>const MODE = {mode!r};", 1)
+            if mode == "renamedlink":
+                # YouTube Studio's markup on 2026-11-30: the link's span is ytcpVideoInfoVideoUrlFadeable, and only
+                # the fallback finds it when the ytcp-video-info element isn't there
+                page = page.replace(
+                    '<ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>',
+                    '<div class=ytcpVideoInfoRow><div class=ytcpVideoInfoValue><span class="ytcpVideoInfoVideoUrlFadeable '
+                    'ytcpVideoInfoVideoUrlFadeableShown"><a href="https://youtu.be/BGQWPY4IigY">https://youtu.be/BGQWPY4IigY</a>'
+                    '</span></div></div>')
             return self._send(page)
         self._send("not found", 404)
 
@@ -210,6 +218,13 @@ try:
     check("its tags typed", got["tags"].startswith("stream, funny") and r["tags"], got)
     check("Next to the visibility step, and the visibility set", got["vis"] == "UNLISTED" and r["visibility"], (got, r))
     check("Publish left to you when Publish for me is off", got["pub"] is False and r["published"] is False and "Publish" in r["left"], r)
+    srv.shutdown()
+
+    srv = start("renamedlink")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "unlisted", "publish": False})
+    check("5.9.0: the video link is read from YouTube's current markup too (no ytcp-video-info)",
+          r.get("url") == "https://youtu.be/BGQWPY4IigY", r)
     srv.shutdown()
 
     srv = start()
