@@ -805,3 +805,6 @@ export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max
 export type Segments = z.infer<typeof Segments>
 export const SegAdded = z.looseObject({ id: z.string(), name: z.string().default('') })
 export const SegSaved = z.looseObject({ ver: z.number() })
+/** Export VOD › Clear list and Segments › Clear list (5.8.7): how many went, and how many stayed (something running). */
+export const VodCleared = z.looseObject({ closed: z.number().default(0), busy: z.number().default(0) })
+export const SegCleared = z.looseObject({ removed: z.number().default(0), busy: z.number().default(0) })

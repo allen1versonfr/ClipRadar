@@ -1234,6 +1234,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"pid": vodexport.open_video(S, str(body.get("pid") or ""), str(body.get("path") or ""))})
             except RuntimeError as e:
                 return self._err(str(e))
+        if p == "/api/vodexport/clear":
+            # Export VOD › Clear list: every video off the list, files kept, one with a job running left (5.8.7)
+            return self._json(vodexport.clear(S))
         if p.startswith("/api/segments/"):
             # Segments: a part of a video sent from Export VOD, an edit saved, opened (its video), deleted,
             # one segment listened to for its captions, and the edit exported as one video
@@ -1257,6 +1260,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "delete":
                     segments.delete(eid)
                     return self._json({"ok": True})
+                if act == "clear":
+                    # Segments › Clear list: every edit deleted but one running (5.8.7)
+                    return self._json(segments.clear(S))
                 if act == "open":
                     e = segments._find(eid)
                     segments.ensure_open(S, e)

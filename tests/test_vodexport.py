@@ -715,5 +715,35 @@ if shutil.which("ffmpeg"):
 else:
     print("[skip] no ffmpeg here: the export isn't rendered")
 
+# ---- Clear list (5.8.7): every video off Export VOD's list; nothing deleted, one with a job running stays
+saved_projects = dict(server.projects)
+server.projects.clear()
+cl_dir = tempfile.mkdtemp(prefix="vc_clear_")
+cl = {}
+for name, light in (("a", True), ("b", True), ("m", False)):
+    f = os.path.join(cl_dir, name + ".mp4")
+    open(f, "wb").close()
+    cl[name] = {"workdir": os.path.join(cl_dir, "w" + name), "video": f, "title": name, "info": {}, "live": "",
+                "tx_lock": threading.Lock(), "clips": [], "gems": [], **({"light": True} if light else {"analysis": object()})}
+    server.projects[server._pid_for(cl[name]["workdir"])] = cl[name]
+cp = {n: server._pid_for(cl[n]["workdir"]) for n in cl}
+vodexport.session.remember_light(cl["a"]["workdir"], cl["a"]["video"], "a")
+vodexport.session.remember_light(cl["b"]["workdir"], cl["b"]["video"], "b")
+busy_job = server.new_job("vodexport")
+cl["b"]["vodexport_job"] = busy_job["id"]
+r = vodexport.clear(server)
+check("Clear list takes the videos off, and keeps the one exporting", r == {"ok": True, "closed": 2, "busy": 1}, r)
+check("a video opened only to export is closed", cp["a"] not in server.projects and cp["b"] in server.projects)
+check("one open in Moments stays open there, only off this list", cp["m"] in server.projects
+      and [x["pid"] for x in vodexport.view(server)["videos"]] == [cp["b"]])
+check("nothing is deleted", all(os.path.isfile(cl[n]["video"]) for n in cl))
+check("and the closed one isn't opened again next time",
+      [x["title"] for x in vodexport.session.load()["light"] if x["title"] in ("a", "b")] == ["b"], vodexport.session.load()["light"])
+vodexport.open_known(server, cl["m"]["workdir"], cl["m"]["video"], "m", remember=False)
+check("opening it again puts it back on the list", cp["m"] in [x["pid"] for x in vodexport.view(server)["videos"]])
+busy_job["status"] = "done"
+server.projects.clear()
+server.projects.update(saved_projects)
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

@@ -303,6 +303,45 @@ def usable(pr: Optional[dict]) -> bool:
     return bool(pr and not pr.get("live") and pr.get("video") and ("analysis" in pr or pr.get("light")))
 
 
+def listed(pr: Optional[dict]) -> bool:
+    """On Export VOD's list: usable, and not taken off it with Clear list (opening it again puts it back)."""
+    return usable(pr) and not pr.get("vodx_hidden")
+
+
+JOB_KEYS = ("copyright_job", "vod_found_job", "vod_words_job", "vod_hear_job", "vod_preview_job", "vodexport_job", "vod_yt_job")
+
+
+def busy(S, pid: str, pr: dict) -> bool:
+    """Something is running on this video: one of Export VOD's jobs, or a Segments edit of it exporting or listening."""
+    if any((S.jobs.get(pr.get(k) or "") or {}).get("status") == "running" for k in JOB_KEYS):
+        return True
+    import segments
+    return segments.busy_video(S, pid)
+
+
+def clear(S) -> dict:
+    """Export VOD › Clear list (5.8.7): every video off the list. Nothing is deleted: the files stay on this PC
+    (they're back under On this PC), their scans and flagged words stay with them, and Segments edits keep
+    working. A video opened only here is closed and not opened again next time; one open in Moments stays
+    open there. A video with something running on it stays."""
+    closed, kept, forget = 0, 0, []
+    for pid, pr in list(S.projects.items()):
+        if not listed(pr):
+            continue
+        if busy(S, pid, pr):
+            kept += 1
+            continue
+        if pr.get("light"):
+            S.projects.pop(pid, None)
+            forget.append(pr.get("workdir") or "")
+        else:
+            pr["vodx_hidden"] = True
+        closed += 1
+    if forget:
+        session.forget_light(forget)
+    return {"ok": True, "closed": closed, "busy": kept}
+
+
 _library: dict = {}       # pid -> (workdir, video, title): what library() last listed, so a video is opened by its id
 
 
@@ -323,7 +362,7 @@ def library(S) -> list:
             if not video or not os.path.isfile(video):
                 continue
             pid = S._pid_for(wd)
-            if usable(S.projects.get(pid)):
+            if listed(S.projects.get(pid)):
                 continue
             title = str(meta.get("title") or d)
             _library[pid] = (wd, video, title)
@@ -360,6 +399,7 @@ def open_known(S, wd: str, video: str, title: str, remember: bool = True) -> str
     Used by open_video, and when Clip Radar opens again where it left off (session.py)."""
     pid = S._pid_for(wd)
     if usable(S.projects.get(pid)):
+        S.projects[pid].pop("vodx_hidden", None)      # taken off the list with Clear list: back on it
         if remember:
             session.remember_light(wd, video, title)
         return pid
@@ -1668,7 +1708,7 @@ def view(S) -> dict:
     be opened."""
     vids = []
     for pid, pr in list(S.projects.items()):
-        if not usable(pr):
+        if not listed(pr):
             continue
         info = pr.get("info") or {}
         job = lambda key: _job_view(S, S.jobs.get(pr.get(key, "")))      # noqa: E731

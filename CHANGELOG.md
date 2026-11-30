@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.7] - 11/30/2026
+
+### Added
+- **Clear list on Export VOD.** Takes every video off the list at once, after asking. Nothing is deleted: the files
+  stay on this PC (under On this PC, to open again) with their music scans and flagged words. A video opened only to
+  export is closed and isn't opened again next time; one open in Moments stays open there. A video with something
+  running on it (a scan, a check, the export, an upload, or a Segments edit of it exporting) stays.
+- **Clear list on Segments.** Deletes every edit and its segments at once, after asking. The videos and anything
+  already exported stay on this PC; an edit exporting or being listened to right now stays.
+
 ## [5.8.6] - 11/30/2026
 
 A clean-up pass over the whole project. Nothing you see in the app changes.
