@@ -11,6 +11,7 @@ src/models/*.onnx
 src/web/
 web/node_modules/
 web/dist/
+*.tsbuildinfo
 audit_runs/
 audit_speed_*/
 src/temp/

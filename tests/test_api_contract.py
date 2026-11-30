@@ -17,11 +17,13 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, ".."))
 for _s in (sys.stdout, sys.stderr):
     try:
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -75,6 +77,15 @@ try:
     check("UI sources were scanned", len(calls) > 40, len(calls))
     missing = [(f, p) for f, p in calls if not api_routes.route_for(p, routes)]
     check("every API path the UI calls exists on the server", not missing, missing[:5])
+    table = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "api_routes.py")], capture_output=True,
+                           text=True, encoding="utf-8").stdout
+    with open(os.path.join(ROOT, "docs", "api-routes.md"), encoding="utf-8") as fh:
+        check("docs/api-routes.md lists today's routes (python scripts/api_routes.py > docs/api-routes.md)",
+              table.splitlines() == fh.read().splitlines())
+    # 5.8.6: the preview's captions were the only reader of the words heard so far, and they went in 5.1.2
+    check("GET /api/vodexport/words is gone (the POST that listens stays)",
+          not any(r["method"] == "GET" and r["path"] == "/api/vodexport/words" for r in routes)
+          and any(r["method"] == "POST" and r["path"] == "/api/vodexport/words" for r in routes))
 
     # ---------------------------------------------------------------- GET routes answer JSON
     skip = {"/api/update/versions", "/api/ping"}           # network / side effects

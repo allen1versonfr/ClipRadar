@@ -5,6 +5,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.6] - 11/30/2026
+
+A clean-up pass over the whole project. Nothing you see in the app changes.
+
+### Fixed
+- **A test that never ran now runs on every change.** `tests/test_live_songs.py` (songs recognised while recording,
+  5.8.0) wasn't listed in the build, so nothing checked it. It runs with the render tests, which have FFmpeg.
+- **The export time check depended on the PC.** "A new size takes longer, and says why" passed on CI's 4-core
+  runners and failed on a faster PC, where the picture of the 30 s test video is too small a share of the time for
+  the reason to be said. It now uses the processor and the 4 cores the default speeds were measured on.
+- **`songref.overlap_add` refuses frames that aren't a whole number of hops** instead of quietly leaving out the
+  rest of each frame. Nothing calls it that way today; `voicekeep` (7680 / 1024) keeps its own loop, which is also
+  faster for its few large frames (7 ms against 32 ms, measured).
+
+### Removed
+- **Code nothing used:** the `GET /api/vodexport/words` route and its schema (the Export VOD preview's captions read
+  it, and they went in 5.1.2; the `POST` that listens for flagged words stays), `framing.read_frames`,
+  `outcome.RESULTS`, `titles.NEUTRAL_HOOKS`, `vodexport.CAPTION_MODES` and `vodexport._int`, and `lineAt` in the
+  Segments screen.
+- **`web/tsconfig.tsbuildinfo`** from the repository. It's a TypeScript build file that hadn't changed since the
+  Review screen was ported, and it's ignored now.
+
+### Changed
+- `docs/plans/README.md` says where each plan stands: hardening is done (phases 1 to 6), and the efficiency audit's
+  phase 1 report is out. Two comments in `render.py` pointed at the old page's `app.js`, removed in 4.43.0.
+
+### Tests
+- `tests/test_ci_coverage.py`: every `tests/test_*.py` is run by a workflow, and every test a workflow runs exists.
+- `tests/test_api_contract.py`: `docs/api-routes.md` matches the routes in `routes.py`, and the unused `GET` route
+  stays gone.
+- `tests/test_songref.py`: `overlap_add` matches adding the frames one by one, and refuses uneven frames.
+
 ## [5.8.5] - 11/29/2026
 
 ### Changed

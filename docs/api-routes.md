@@ -37,7 +37,6 @@
 | GET | `/api/framing/{id}` |
 | GET | `/api/vodexport` |
 | GET | `/api/segments` |
-| GET | `/api/vodexport/words` |
 | GET | `/api/perf` |
 | GET | `/api/timings` |
 | GET | `/api/strip/{id}` |

@@ -169,12 +169,6 @@ def stream_frames(video: str, start: float, end: float, fps: float = SAMPLE_FPS,
         p.wait()
 
 
-def read_frames(video: str, start: float, end: float, fps: float = SAMPLE_FPS) -> np.ndarray:
-    """Small frames for face finding (stretched to 320x240; the boxes are fractions, so they map back)."""
-    parts = list(stream_frames(video, start, end, fps))
-    return np.concatenate(parts) if parts else np.zeros((0, IN_H, IN_W, 3), dtype=np.uint8)
-
-
 SPREAD_WORKERS = 4
 
 

@@ -487,7 +487,7 @@ MAX_TEXT_SIZE = {"title": 300, "caption": 250}     # percent: Text tab › Size 
 # average width of a capital (or digit) and of any other character, as a share of the font size, as libass draws
 # each face (measured, plus about 5%; libass sizes a font by its full line height, so glyphs come out narrower
 # than a browser's at the same size; "classic" is Arial Black on Windows): for Auto size, which has to agree with
-# the preview without measuring the text. draw.ts and app.js keep the same table.
+# the preview without measuring the text. web/src/features/review/draw.ts keeps the same table.
 FONT_GLYPH = {"classic": (0.6, 0.51), "montserrat": (0.45, 0.38), "poppins": (0.36, 0.32), "inter": (0.54, 0.45),
               "anton": (0.26, 0.25), "bebas": (0.28, 0.28), "bangers": (0.23, 0.23), "luckiest": (0.44, 0.45)}
 TITLE_GROW = 1.3                   # Auto size makes a short title at most this much bigger
@@ -505,7 +505,7 @@ def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lin
     Text that fits on one line grows to fill it (at most `grow` times fs); text that would need more than
     `lines` lines shrinks until it doesn't (to FIT_MIN of fs); and the longest word always fits on a line, which
     at a big size it didn't (a single word can't wrap, so it ran off the frame). Keep in step with fitText in
-    web/src/features/review/draw.ts and src/ui/app.js."""
+    web/src/features/review/draw.ts."""
     words = text.split()
     if not words or width <= 0:
         return int(fs)

@@ -83,8 +83,5 @@ export function linesFrom(words: Word[], per: number, a: number, b: number): Lin
   return out
 }
 
-/** The caption line on screen at second t. */
-export const lineAt = (lines: Line[], t: number) => lines.find(l => t >= l.start && t < l.end)
-
 /** A player can only turn the sound down; louder than the original is heard in the export. */
 export const gainToVolume = (db: number) => Math.min(1, 10 ** (db / 20))

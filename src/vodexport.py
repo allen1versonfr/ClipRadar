@@ -59,7 +59,6 @@ MUSIC_MIN = 6.0          # shorter music than this isn't listed (a jingle, a sou
 MUSIC_GAP = 6.0          # music stretches this close are one stretch
 MUSIC_PAD = 1.0          # treated this much before and after, so a song's edges aren't heard
 SPEECH_ON = 0.5          # speech probability from which a second counts as someone talking
-CAPTION_MODES = ("off", "burn", "srt", "both")
 WORD_MODES = ("mute", "bleep")
 MUSIC_ACTIONS = ("voice", "mute", "keep")     # remove the music and keep voices | silence the stretch | leave it
 QUALITY = ("fast", "balanced", "high")
@@ -385,13 +384,6 @@ def open_known(S, wd: str, video: str, title: str, remember: bool = True) -> str
 
 
 # ---------------------------------------------------------------- export settings
-
-def _int(v, default: int, lo: int, hi: int) -> int:
-    try:
-        return max(lo, min(hi, int(v)))
-    except (TypeError, ValueError):
-        return default
-
 
 def _pairs(rows, duration: float, extra=None) -> list:
     """[(start, end)] or [(start, end, extra(row))] from what the screen sent: numbers, inside the video, in order."""
