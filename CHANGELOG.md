@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.6] - 11/30/2026
+
+A clean-up pass over the whole project. Nothing you see in the app changes.
+
+### Fixed
+- **A test that never ran now runs on every change.** `tests/test_live_songs.py` (songs recognised while recording,
+  5.8.0) wasn't listed in the build, so nothing checked it. It passes.
+
+### Removed
+- **Code nothing used:** the `GET /api/vodexport/words` route and its schema (the Export VOD preview's captions read
+  it, and they went in 5.1.2; the `POST` that listens for flagged words stays), `framing.read_frames`,
+  `outcome.RESULTS`, `titles.NEUTRAL_HOOKS`, `vodexport.CAPTION_MODES` and `vodexport._int`, and `lineAt` in the
+  Segments screen.
+- **`web/tsconfig.tsbuildinfo`** from the repository. It's a TypeScript build file that hadn't changed since the
+  Review screen was ported, and it's ignored now.
+
+### Changed
+- `docs/plans/README.md` says where each plan stands: hardening is done (phases 1 to 6), and the efficiency audit's
+  phase 1 report is out. Two comments in `render.py` pointed at the old page's `app.js`, removed in 4.43.0.
+
+### Tests
+- `tests/test_ci_coverage.py`: every `tests/test_*.py` is run by a workflow, and every test a workflow runs exists.
+- `tests/test_api_contract.py`: `docs/api-routes.md` matches the routes in `routes.py`, and the unused `GET` route
+  stays gone.
+
 ## [5.8.5] - 11/29/2026
 
 ### Changed

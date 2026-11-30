@@ -397,17 +397,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(vodexport.view(S))
         if p == "/api/segments":
             return self._json(dict(segments.view(S), uploads=_uploads_now()))
-        if p == "/api/vodexport/words":
-            # the words already heard around the preview's playhead (nothing is listened to here)
-            pr = S.projects.get(q.get("pid", [""])[0])
-            if not vodexport.usable(pr):
-                return self._err("That video isn't open any more.", 404)
-            try:
-                a, b = float(q.get("a", ["0"])[0]), float(q.get("b", ["0"])[0])
-            except ValueError:
-                return self._err("bad range")
-            return self._json(vodexport.heard(pr, q.get("model", ["small"])[0][:40], q.get("lang", [""])[0][:10],
-                                              a, min(b, a + 900)))
         if p == "/api/perf":
             return self._json(S.perf_view())
         if p == "/api/timings":

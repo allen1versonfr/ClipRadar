@@ -766,11 +766,6 @@ export const VodExport = z.looseObject({
   censor: z.string().default('off'),
   censor_categories: z.array(z.string()).default([]),
 })
-/** /api/vodexport/words: the words already heard in a stretch, for the preview's captions. */
-export const VodWords = z.looseObject({
-  words: z.array(z.looseObject({ start: z.number(), end: z.number(), word: z.string() })).default([]),
-  covered: z.array(z.array(z.number())).default([]),
-})
 export const VodOpened = z.looseObject({ pid: z.string() })
 export const VodYoutube = z.looseObject({ job: z.string().optional(), opened: z.boolean().optional() })
 export type VodExport = z.infer<typeof VodExport>

@@ -138,6 +138,7 @@ jobs:
           python tests/test_campaigns.py
           python tests/test_captions_anim.py
           python tests/test_vodexport.py
+          python tests/test_live_songs.py
           python tests/test_songref.py
           python tests/test_eraser_gpu.py
           python tests/test_priority.py
@@ -150,6 +151,7 @@ jobs:
           python tests/test_studio_fingerprints.py
           python tests/test_reliability_report.py
           python tests/test_spelling.py
+          python tests/test_ci_coverage.py
 
   render:
     needs: gate

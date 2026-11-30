@@ -9,9 +9,9 @@ tests, and the risks.
 | [One core for the automated features](issue-50-automation-core.md) | #50 | Done |
 | [Optional local LLM: titles, quiet gems, content-check context](issue-49-local-llm.md) | #49 | Closed: the model won 38–40% against the built-in titles |
 | [Titles v2: better built-in titles and post captions, no model](titles-v2.md) | — | Done in 4.48.0 (titles 63%, captions 85% in a blind test) |
-| [Efficiency and speed audit](efficiency-audit.md) | #47 | Planned |
+| [Efficiency and speed audit](efficiency-audit.md) | #47 | Phase 1 done: [docs/audits/efficiency-audit-2026-11-08.md](../audits/efficiency-audit-2026-11-08.md) |
 | [Score how well Clip Radar picks moments](ranking-eval.md) | — | Phases 1–4 done: baseline in [docs/audits/ranking-baseline-2026-11-18.md](../audits/ranking-baseline-2026-11-18.md), rule below |
-| [Harden what's there before adding more](hardening.md) | — | Planned |
+| [Harden what's there before adding more](hardening.md) | — | Done (phases 1–6) |
 
 ## Order
 

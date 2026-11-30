@@ -17,7 +17,6 @@ import json
 import re
 
 FEATURES = ("upload", "download", "live", "render", "discord")
-RESULTS = ("ok", "failed", "cancelled")
 _PLAIN = re.compile(r"[\w.:/+-]+")
 _VARIES = re.compile(r"[\d,(%].*$")      # "Downloading the VOD 40%" is one step, not a hundred
 

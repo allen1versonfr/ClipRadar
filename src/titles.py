@@ -153,7 +153,6 @@ VIBES = {
 NEUTRAL = ["You have to see this", "Wait for it...", "Watch till the end", "Don't scroll past this one",
            "This had to be clipped", "Watch this one", "The moment it happened", "Keep watching"]
 NEUTRAL_NAMED = ["{n} moment you have to see", "Wait for it... ({n})", "Watch {n} till the end"]
-NEUTRAL_HOOKS = ["You have to see this", "Watch till the end", "Wait for it"]
 CLIP_REQ = ["Chat said clip it", "Chat made me clip this"]
 CLIP_REQ_NAMED = ["{n}'s chat said clip it"]
 BASE_TAGS = ["#twitch"]
