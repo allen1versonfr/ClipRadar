@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Schedule</title>
+<link rel="stylesheet" href="../../../../../web/src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../../web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css"></head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments<b class="badge" aria-label="">3</b></a><a href="#exports" class="">Exports</a><a href="#schedule" class="on" aria-current=page>Schedule<b class="badge err" aria-label="2 posts need you">2</b></a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="">Settings</a></nav>
+<main class="main"><section class="exports"><header class="view-head"><h1 id="sc-title">Schedule</h1><span class="muted">2 posts need you · 6 scheduled</span>
+<label class="ex-source">Platform<select class="input"><option>TikTok and Shorts (9)</option></select></label>
+<button class="btn ghost" aria-pressed="false">Pause posting</button></header>
+<div class="notice missed" role="status"><p><b>2 posts were missed while Clip Radar was closed</b> (yesterday 6:30 PM and 9:00 PM). They've moved to tomorrow 12:30 PM and 6:30 PM.</p>
+<button class="btn sm">Leave them for me instead</button></div>
+<section class="needs" aria-labelledby="needs-h"><h2 id="needs-h">Needs you</h2>
+<div class="sched-row  sel" role="row" aria-selected="true">
+<span class="when">6:30 PM</span><span class="vt g3"></span>
+<div><div class="t1 ellipsis">Streamer rage quits mid-raid</div><div class="t2 ellipsis">Saturday raid night</div></div><span class="plat">TikTok</span></div>
+<p class="needs-acts err-tx" style="margin:0">Signed out of TikTok. <button class="btn sm">Sign in to TikTok</button></p>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">Sun 9:00 PM</span><span class="vt g5"></span>
+<div><div class="t1 ellipsis">Best callout of the night</div><div class="t2 ellipsis">Saturday raid night</div></div><span class="plat shorts">Shorts</span></div>
+<p class="needs-acts" style="margin:0"><span class="err-tx">YouTube Studio's page didn't respond as expected while choosing who can see it. YouTube may have changed the page.</span></p>
+</section>
+<div class="sched-split"><div class="sched-body">
+<h2 class="sched-day">Today <span>Monday 30 November</span></h2>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">9:00 PM</span><span class="vt g3"></span>
+<div><div class="t1 ellipsis">Streamer rage quits mid-raid</div><div class="t2 ellipsis">Saturday raid night</div></div><span class="plat shorts">Shorts</span><span class="sched-st next">Next · in 2 h 12 min<small>Sign-in check at 8:50 PM</small></span></div>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">9:00 PM</span><span class="vt g4"></span>
+<div><div class="t1 ellipsis">The jump scare got everyone</div><div class="t2 ellipsis">Saturday raid night</div></div><span class="plat">TikTok</span><span class="sched-st">Scheduled<small>Waits for you to sign in</small></span></div>
+<h2 class="sched-day">Tomorrow <span>Tuesday 1 December</span></h2>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">12:30 PM</span><span class="vt g1"></span>
+<div><div class="t1 ellipsis">Speedrun world record attempt</div><div class="t2 ellipsis">Sunday chill stream</div></div><span class="plat">TikTok</span><span class="sched-st">Scheduled<small>Moved: missed Sun 6:30 PM</small></span></div>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">5:30 PM</span><span class="vt g4"></span>
+<div><div class="t1 ellipsis">The jump scare got everyone</div><div class="t2 ellipsis">Saturday raid night</div></div><span class="plat shorts">Shorts</span><span class="sched-st">Scheduled</span></div>
+<div class="sched-row " role="row" aria-selected="false">
+<span class="when">6:30 PM</span><span class="vt g6"></span>
+<div><div class="t1 ellipsis">Donation made him cry</div><div class="t2 ellipsis">Sunday chill stream</div></div><span class="plat">TikTok</span><span class="sched-st">Scheduled<small>Moved: missed Sun 9:00 PM</small></span></div>
+</div><aside class="ex-detail sched-detail" aria-label="Selected post">
+<h2>Streamer rage quits mid-raid</h2>
+<dl class="sched-facts"><dt>Where</dt><dd>TikTok</dd><dt>Was due</dt><dd>Today 6:30 PM</dd></dl>
+<div class="err-box" role="alert"><p><b>You're signed out of TikTok.</b></p>
+<p class="muted">Clip Radar checked at 6:20 PM and again at 6:25 PM, and TikTok asked to sign in both times. Nothing was uploaded.</p>
+<ol class="sched-steps"><li class="done">6:20 PM sign-in check: signed out</li><li class="done">6:25 PM second check: signed out</li><li class="cur">Waiting for you</li></ol>
+<div class="row wrap"><button class="btn primary">Sign in to TikTok</button><button class="btn ghost" aria-expanded="false">Details</button></div></div>
+<p class="hint" style="margin:0">Sign in opens Clip Radar's TikTok window. Once you're in, the post goes to the next free time, or press Post now.</p>
+<div class="row wrap"><button class="btn">Post now</button><button class="btn">Move…</button><button class="btn ghost">Unschedule</button></div>
+</aside></div></section></main>
+<footer class="status-bar"><span class="sb-tasks"><a class="task"><i style="background:var(--danger)"></i>2 posts need you</a></span></footer>
+</div><div class="toasts"><div class="toast err" role="alert">A TikTok post needs you: you're signed out of TikTok. <button class="btn sm">Open Schedule</button></div></div></div></body></html>

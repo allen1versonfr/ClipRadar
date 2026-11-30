@@ -12,6 +12,7 @@ tests, and the risks.
 | [Efficiency and speed audit](efficiency-audit.md) | #47 | Phase 1 done: [docs/audits/efficiency-audit-2026-11-08.md](../audits/efficiency-audit-2026-11-08.md) |
 | [Score how well Clip Radar picks moments](ranking-eval.md) | — | Phases 1–4 done: baseline in [docs/audits/ranking-baseline-2026-11-18.md](../audits/ranking-baseline-2026-11-18.md), rule below |
 | [Harden what's there before adding more](hardening.md) | — | Done (phases 1–6) |
+| [Scheduled posting to TikTok and YouTube Shorts](scheduled-posting.md) | — | Proposed |
 
 ## Order
 

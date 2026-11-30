@@ -1,0 +1,88 @@
+/* Mockup-only glue, plus the classes the plan proposes (sched-*). The real app's tokens.css and app.css are loaded
+   first; the fonts there load from /ui/fonts, so here they come from src/ui/fonts directly. */
+@font-face { font-family: "Inter"; font-weight: 400; src: url(../../../../../src/ui/fonts/Inter-Regular.woff) format("woff"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url(../../../../../src/ui/fonts/Inter-Medium.woff) format("woff"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url(../../../../../src/ui/fonts/Inter-SemiBold.woff) format("woff"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url(../../../../../src/ui/fonts/Inter-Bold.woff) format("woff"); }
+.main > section { animation: none; }
+.tip.show > .tip-bubble { display: block; animation: none; }
+.tip.below > .tip-bubble { bottom: auto; top: calc(100% + 8px); }
+/* fake thumbnails */
+.g1 { background: linear-gradient(160deg, #3b2a5c, #0d0b17 70%); } .g2 { background: linear-gradient(160deg, #1f4a4f, #071214 70%); }
+.g3 { background: linear-gradient(160deg, #5a2b22, #140806 70%); } .g4 { background: linear-gradient(160deg, #2c3d63, #080b14 70%); }
+.g5 { background: linear-gradient(160deg, #4f4520, #121006 70%); } .g6 { background: linear-gradient(160deg, #23502f, #06120a 70%); }
+.vt.g1, .vt.g2, .vt.g3, .vt.g4, .vt.g5, .vt.g6 { background-color: #000; }
+.phone.g3 { position: relative; } .phone .cap { position: absolute; bottom: 30%; left: 10%; right: 10%; text-align: center; font: 900 22px/1.1 Inter; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; }
+
+/* ---- proposed: the rail's badge when something needs you */
+.rail .badge.err { background: var(--danger); color: #1a0506; }
+
+/* ---- proposed: Schedule screen */
+.sched-sum { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--tx1); }
+.sched-sum b { color: var(--tx0); font-weight: 600; }
+.sched-sum a { margin-left: auto; }
+.sched-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.sched-body { padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sched-day { margin: 14px 0 4px; color: var(--tx2); font-size: 12px; font-weight: 650; padding-bottom: 6px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
+.sched-day span { font-weight: 400; }
+.sched-row { display: grid; grid-template-columns: 76px 30px minmax(0, 1fr) 96px 210px; gap: 12px; align-items: center; padding: 7px 10px; border-radius: var(--r); cursor: pointer; border: 1px solid transparent; }
+.sched-row:hover { background: var(--bg2); }
+.sched-row.sel { background: var(--bg3); }
+.sched-row .when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sched-row .plat { margin-left: 0; justify-self: start; }
+.sched-row.done { opacity: .72; }
+.sched-row.free { border: 1px dashed var(--line2); cursor: default; color: var(--tx2); }
+.sched-row.free:hover { background: none; }
+.sched-row.free .vt { background: transparent; border: 1px dashed var(--line2); }
+.sched-st { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--tx1); }
+.sched-st.posted { color: var(--ok); }
+.sched-st.now, .sched-st.next { color: var(--tx0); font-weight: 500; }
+.sched-st.needs { color: var(--danger); font-weight: 500; }
+.sched-st small { color: var(--tx2); font-weight: 400; font-size: 12px; }
+.sched-st .meter { width: 120px; }
+.plat.shorts { color: var(--tx0); box-shadow: inset 0 0 0 1px var(--danger); }
+.needs { margin: 12px 16px 0; border: 1px solid rgba(240, 90, 94, .45); background: rgba(240, 90, 94, .06); border-radius: var(--r-lg); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.needs h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--danger); }
+.needs .sched-row { grid-template-columns: 76px 30px minmax(0, 1fr) 96px; background: var(--bg2); }
+.needs-acts { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 10px 0 128px; }
+.missed { margin: 12px 16px 0; }
+.missed p { margin: 0; }
+.sched-detail h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.sched-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.sched-facts dt { color: var(--tx2); }
+.sched-facts dd { margin: 0; }
+.sched-steps { margin: 0; padding-left: 18px; font-size: 13px; color: var(--tx1); display: flex; flex-direction: column; gap: 3px; }
+.sched-steps .done { color: var(--ok); }
+.sched-steps .cur { color: var(--tx0); font-weight: 500; }
+
+/* ---- proposed: Settings › Posting schedule */
+.days { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; align-self: flex-start; }
+.days button { border: 0; background: transparent; padding: 5px 0; width: 38px; color: var(--tx1); }
+.days button + button { border-left: 1px solid var(--line2); }
+.days button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border: 1px solid var(--line2); border-radius: 99px; background: var(--bg1); font-variant-numeric: tabular-nums; color: var(--tx0); font-size: 13px; }
+.chip .ibtn { font-size: 14px; padding: 2px 7px; border-radius: 99px; }
+.plat-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--bg1); border-radius: var(--r); }
+.plat-card header { display: flex; align-items: center; gap: 10px; }
+.plat-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.lbl { color: var(--tx1); font-size: 12px; display: flex; align-items: center; }
+.num-row { display: flex; gap: 18px; flex-wrap: wrap; }
+.num-row .fld input { width: 90px; }
+.switch { margin-left: auto; }
+.preview-line { font-size: 12px; color: var(--tx2); }
+.preview-line b { color: var(--tx1); font-weight: 500; }
+
+/* ---- proposed: Schedule control in Exports' clip panel */
+.sched-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg2); }
+.sched-box h3 { margin: 0; font-size: 14px; }
+.sched-box .when-line { font-size: 13px; }
+.sched-box .when-line b { font-weight: 600; }
+.tt-cell.sched { color: var(--tx0); }
+.tt-cell.sched::before { content: "◷ "; color: var(--tx2); }
+.sched-detail .phone { height: 300px; align-self: center; }
+input[type=checkbox] { accent-color: var(--accent); }
+.exports .notice.missed { display: flex; margin: 12px 16px 0; }
+.needs .sched-row { grid-template-columns: 96px 30px minmax(0, 1fr) 96px; }
+.needs-acts { padding-left: 148px; }
+.err-box .sched-steps .done { color: var(--tx1); }
