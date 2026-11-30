@@ -213,6 +213,57 @@ for n in (1, 2, 3, 4, 5, 6, 7, 9, 13, 50):
           sorted(got))
 apart = [(0.0, 12.0), (100.0, 112.0)]
 check("samples not back to back are each their own run", len(songid.probes(apart, {})) == 2)
+# 5.8.2: the YouTube check's model and Shazam side by side: the samples pulled out (0.1 s of model each) are answered
+# while the model goes on, so ten take about a second, not the model's second plus Shazam's 1.2 s after it
+pulled_out = set()
+def slow_pull(x):
+    time.sleep(0.1)
+    y = x.copy()
+    pulled_out.add(id(y))
+    return y
+def slow_ask(x):
+    if id(x) in pulled_out:
+        time.sleep(0.3)
+    return None
+songid.pull_window, songid._ask = slow_pull, slow_ask
+gap, songid.GAP = songid.GAP, 0.0
+quiet = np.full((2, 500 * SR), 0.5, dtype=np.float32)
+t0 = time.time()
+songid.still_heard(lambda t, k: quiet[:, int(t * SR):int((t + k) * SR)], [(0.0, 480.0)])
+took = time.time() - t0
+check("the YouTube check: Shazam answers while the model goes on", took < 1.8, round(took, 2))
+
+# 5.8.2: recognising songs in two rounds: every stretch as it is first, then the model only for the ones not named,
+# MODEL_TRIES samples each, one run of the model a sample
+events, runs, pulled_ids = [], [], set()
+named_by_ear = {0.0, 100.0}                 # these stretches' songs are recognised as they are
+def ear(x):
+    events.append("model" if id(x) in pulled_ids else "plain")
+    return {"title": "Song", "artist": "Band", "key": "1"} if float(np.abs(x).max()) > 0.95 else None
+def run_model(x):
+    runs.append(x.shape[1])
+    y = x * 1.2
+    pulled_ids.add(id(y))
+    return y
+songid._ask = ear
+songid.pull_window = run_model
+real_read, real_find = songref.read, songid.find_recording
+ten = np.full((2, 600 * SR), 0.5, dtype=np.float32)
+for a0 in named_by_ear:
+    ten[:, int(a0 * SR):int((a0 + 40) * SR)] = 0.99
+ten[:, int(300 * SR):int(340 * SR)] = 0.8   # 0.8: named only with the music pulled out (0.96)
+songref.read = lambda v, t, k: ten[:, int(t * SR):int((t + k) * SR)]
+songid.find_recording = lambda *a, **k: {"url": "https://example.invalid/x", "name": "x"}
+spans = [{"start": float(a0), "end": float(a0) + 40} for a0 in (0, 100, 200, 300, 400)]
+n_named = songid.name_spans("v.mp4", spans, tempfile.mkdtemp())
+check("songs recognised: all three named", n_named == 3 and [bool(s.get("song")) for s in spans] == [True, True, False, True, False],
+      (n_named, spans))
+first_model = events.index("model") if "model" in events else len(events)
+check("every stretch asked as it is before the model runs once", "plain" not in events[first_model:], events)
+check("the model only for the three not named as they are, MODEL_TRIES samples at most, one run each",
+      len(runs) == 2 * songid.MODEL_TRIES + 1, runs)
+songref.read, songid.find_recording, songid.GAP = real_read, real_find, gap
+
 songid.pull_music, songid.pull_window, songid._ask = real_pull, real_window, real_ask
 check("no sound is nothing to recognise, never an error", songid._ask(np.zeros((2, 0), dtype=np.float32)) is None)
 

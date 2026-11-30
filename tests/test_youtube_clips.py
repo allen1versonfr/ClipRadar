@@ -57,6 +57,13 @@ cfg = ytclips.save({"visibility": "unlisted", "tags": " stream,  funny ,, clips"
 check("changed and kept, tidied", cfg["visibility"] == "unlisted" and cfg["tags"] == "stream, funny, clips" and cfg["publish"] is True
       and cfg["kids"] is False and "nonsense" not in ytclips.load(), cfg)
 check("an unknown visibility goes back to public", ytclips.save({"visibility": "everyone"})["visibility"] == "public")
+# 5.8.2: Press Post for me: public and not made for kids whatever is set, so it goes out and isn't left as a draft
+opts = ytclips.upload_opts(ytclips.clean({"visibility": "private", "kids": True, "publish": True, "tags": "a, b"}))
+check("Press Post for me: public, not made for kids, published", opts == {"kids": False, "tags": "a, b", "visibility": "public",
+      "publish": True}, opts)
+opts = ytclips.upload_opts(ytclips.clean({"visibility": "unlisted", "kids": True, "publish": False}))
+check("off: Settings › YouTube's choices as they are, Publish left to you", opts == {"kids": True, "tags": "",
+      "visibility": "unlisted", "publish": False}, opts)
 ytclips.save(dict(ytclips.DEFAULTS))
 it = {"title": "He did NOT see that coming", "post": "No way 😂 #gaming #fail", "link": "https://twitch.tv/videos/1?t=1h2m3s",
       "name_fields": {"streamer": "Emily"}}

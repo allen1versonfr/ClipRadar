@@ -5,6 +5,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.8.3] - 11/29/2026
+
+### Added
+- **Press Post for me on YouTube** (Exports, beside Upload to YouTube, for a clip's YouTube edit, a TikTok clip going up
+  as a Short and each exported segment), like TikTok's. On, Clip Radar chooses Public and "No, it's not made for kids",
+  then presses Publish, so the Short goes out instead of staying a draft. It's the same setting as Settings › YouTube's
+  (now called Press Post for me there too); with it off, that page's choices are used and you press Publish.
+
+### Fixed
+- **Publish is only pressed once YouTube shows it's set.** Clip Radar now checks that "not made for kids" and the
+  visibility really are chosen on YouTube's page, and tries a click YouTube didn't take again. Before, a click
+  YouTube didn't take was counted as done, and the video could be left as a draft. If who it's for still isn't
+  chosen, Publish isn't pressed, and the upload says what's left to do. It also waits up to 30 s (was 10 s) for
+  YouTube to ask who the video is for.
+- **The YouTube check's time estimate was hours too long.** Export VOD said 7 to 10 hours for checking YouTube won't
+  still hear the songs. It used a speed timed before 5.7.8, when the check ran the song eraser model over every
+  sample, and then added the model's time again on top. The check's whole time is now kept under a new name, with or
+  without the model, and the old speed isn't read. For 4 h 21 min of song on the RX 7600 XT, the estimate is now about 40 minutes (not yet timed on a real export).
+
+### Changed
+- **The YouTube check is quicker.** Each sample goes to Shazam as soon as the model has pulled the music out of it,
+  while the model goes on to the next one. Before, the model stopped and waited for Shazam's answers every ten samples.
+- **Recognise songs is quicker.** Every music stretch is first heard as it is, three at a time, so most songs are
+  named in minutes. Only the stretches Shazam didn't recognise then go through the song eraser model: two samples
+  each, one model run per sample. Before, it was up to four samples, two runs each, in between the other stretches'
+  requests, which held them all up behind the model.
+
+### Tests
+- `tests/test_song_speed.py`: the YouTube check's model and Shazam side by side; recognising in two rounds, every
+  stretch as it is before the model runs, and the model only for the ones not named.
+- `tests/test_export_eta.py`: an old YouTube check speed isn't read, the model isn't counted twice, and the check's
+  own time is used once it has been measured on this PC (kept apart with and without the model).
+- `tests/test_youtube_auto.py`: the fake YouTube page's choices show when they're chosen, and when YouTube doesn't
+  take who it's for, Publish isn't pressed.
+- `tests/test_youtube_clips.py`: Press Post for me uploads as public and not made for kids, whatever is set.
+- `web/src/features/exports/ExportsView.test.tsx`: Press Post for me beside a Short's Upload to YouTube, saved to
+  Settings › YouTube.
+
 ## [5.8.2] - 11/29/2026
 
 ### Fixed

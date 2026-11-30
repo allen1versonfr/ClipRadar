@@ -119,6 +119,16 @@ def pass_through(it: dict) -> dict:
     return dict(texts(it), url=UPLOAD_URL, file=path, revealed=shown)
 
 
+def upload_opts(cfg: dict) -> dict:
+    """5.8.2: what Upload to YouTube chooses in YouTube Studio's dialog, from Settings › YouTube (cfg, as load() gives
+    it): {"kids": bool, "tags": str, "visibility": "public" | "unlisted" | "private", "publish": bool}. With Press Post
+    for me on ("publish"), the video is to go out for everyone to see, as a video not made for kids, never a draft."""
+    opts = {k: cfg[k] for k in ("kids", "tags", "visibility", "publish")}
+    if opts["publish"]:
+        opts.update(kids=False, visibility="public")
+    return opts
+
+
 def start_upload(S, it: dict) -> dict:
     """Upload to YouTube: Clip Radar's own browser window does it, as Settings › YouTube says. A step that fails leaves
     the rest to you, with the file shown in File Explorer."""
@@ -138,7 +148,7 @@ def start_upload(S, it: dict) -> dict:
     def go():
         try:
             r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL, S.job_step(job),
-                                            S.job_check(job), opts={k: cfg[k] for k in ("kids", "tags", "visibility", "publish")})
+                                            S.job_check(job), opts=upload_opts(cfg))
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step)
             studio.reveal(it.get("path", ""))

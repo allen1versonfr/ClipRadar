@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { type Campaigns, DiscordSent, Job, JobStarted, Ok, type QueueItem, Studio, YtHandoff } from '../../api/schemas'
+import { type Campaigns, DiscordSent, Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
 import { useToast } from '../../components/Toasts'
 import { SpellHint } from '../spelling/SpellHint'
 import { discordStatus, handoffStatus, submission } from './postStatus'
@@ -185,9 +185,30 @@ export function SubmitPanel({ q, campaigns, onChanged }: { q: QueueItem; campaig
 // YouTube uploads running, per clip: the step they're on
 const ytUploading: Record<string, string> = {}
 
+/** 5.8.2: Press Post for me for YouTube, beside Upload to YouTube the way TikTok's is beside Upload to TikTok. Kept in
+ *  Settings › YouTube (`publish`). On, Clip Radar chooses Public and not made for kids and presses Publish, and only
+ *  once YouTube shows both chosen; off, it fills the dialog in and you press Publish. */
+function YtPressPost({ publish, id }: { publish: boolean; id: string }) {
+  const toast = useToast()
+  const [on, setOn] = useState(publish)
+  useEffect(() => setOn(publish), [publish])
+  async function change(v: boolean) {
+    setOn(v)                                               // shown at once; the server's answer follows
+    try { setOn((await api(YouTubeSettings, '/api/youtube', { publish: v })).publish) }
+    catch (e) { setOn(!v); toast(err(e), 'err') }
+  }
+  return <>
+    <label className="fld inline"><input type="checkbox" checked={on} onChange={e => void change(e.target.checked)} data-testid={`${id}-press`} />Press Post for me</label>
+    <span className="hint" data-testid={`${id}-press-hint`}>{on
+      ? 'On: Clip Radar chooses Public and “No, it’s not made for kids”, then presses Publish. It goes straight to your channel, so check the title first. '
+      : 'Off: Clip Radar fills it in and you press Publish in YouTube Studio. '}Tags and the choices used when this is off are in{' '}
+      <a href="#settings/youtube">Settings › YouTube</a>.</span>
+  </>
+}
+
 /** YouTube (5.1), for a clip's YouTube edit: Open YouTube Studio (the pass-through: title and description copied, the
  *  file shown, YouTube's upload page opened), or Upload to YouTube (Clip Radar's own browser window puts it in and fills
- *  in Settings › YouTube's choices; Publish is pressed only when Publish for me is on there). */
+ *  in Settings › YouTube's choices; Publish is pressed only when Press Post for me is on). */
 export function YouTubePanel({ q, onChanged, children, uploads }: {
   q: QueueItem; onChanged: () => Promise<void>; children?: ReactNode
   uploads?: { youtube: boolean; publish: boolean } | undefined
@@ -259,10 +280,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
             : <span className={yt?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
-      {can && <span className="hint" data-testid="yt-settings-hint">{uploads?.publish
-        ? 'Publish for me is on: Clip Radar presses Publish once the details are in. '
-        : 'You press Publish in YouTube Studio yourself. '}Visibility, who it’s for, tags and Publish for me are in{' '}
-        <a href="#settings/youtube">Settings › YouTube</a>.</span>}
+      {can && <YtPressPost publish={uploads?.publish ?? false} id="yt" />}
     </section>
   )
   const fields = (
@@ -348,8 +366,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
             : <span className={state?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
-      {can && <span className="hint">{publish ? 'Publish for me is on: Clip Radar presses Publish. ' : 'You press Publish in YouTube Studio. '}
-        Visibility, who it's for and tags: <a href="#settings/youtube">Settings › YouTube</a>.</span>}
+      {can && <YtPressPost publish={publish} id="ytb" />}
     </section>
   )
 }

@@ -76,6 +76,21 @@ check("after an export, this PC's own speed is used, and said", "this PC's own s
 check("a step too short to time isn't learned from", exporteta._speed("voderase") is None or True)
 exporteta.learn("voderase", "", 10.0, 1.0)
 check("(under 3 s isn't kept)", exporteta._speed("voderase") is None, exporteta._speed("voderase"))
+# 5.8.2: the YouTube check. A speed kept before 5.7.8 (the whole check, the model over every sample: 0.44 s of song
+# a second) isn't read any more, and the model's runs aren't counted twice: 4 h 21 min of song said 10 h 17 min
+exporteta._keep("vodclaim", 0.4432)
+real_block, exporteta._eraser_block = exporteta._eraser_block, lambda: 5.01    # the model on an RX 7600 XT, as timed
+cl = exporteta.plan(**dict(base, copying=True, size="source", encoder="", known_s=15660.0, claim_s=15660.0, separate=True))
+exporteta._eraser_block = real_block
+check("the YouTube check over 4 h 21 min of song on a graphics card: under an hour, not 10 h", cl["steps"]["claim"] < 3600, cl["steps"])
+plain = exporteta.plan(**dict(base, copying=True, size="source", encoder="", claim_s=15660.0, separate=False))
+check("without the model, quicker", plain["steps"]["claim"] < cl["steps"]["claim"], (plain["steps"], cl["steps"]))
+exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(True), 3600.0, 600.0)     # this PC: an hour of song in 10 min
+cl2 = exporteta.plan(**dict(base, copying=True, size="source", encoder="", claim_s=3600.0, separate=True))
+check("once timed here, the whole check's own time, the model's runs not added again", abs(cl2["steps"]["claim"] - 600) < 1,
+      cl2["steps"])
+plain2 = exporteta.plan(**dict(base, copying=True, size="source", encoder="", claim_s=3600.0, separate=False))
+check("a check timed with the model isn't used for one without it", plain2["steps"]["claim"] != 600, plain2["steps"])
 s = exporteta.summary(rd)
 check("before it starts, said in words", s["note"].startswith("About ") and " h" in s["note"], s)
 two = exporteta.combine([rd, rd], workers=2)

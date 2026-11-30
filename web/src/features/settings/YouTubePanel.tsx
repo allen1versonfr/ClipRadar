@@ -7,7 +7,7 @@ import { useToast } from '../../components/Toasts'
 const VIS: Array<[string, string]> = [['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']]
 
 /** Posting › YouTube (5.1): how a clip's YouTube edit goes to YouTube. Ready-made, changeable: who can see it, who it's
- *  for, the title and description (templates filled in for each clip), tags, and Publish for me. */
+ *  for, the title and description (templates filled in for each clip), tags, and Press Post for me. */
 export function YouTubePanel() {
   const toast = useToast()
   const [s, setS] = useState<YouTubeSettings>()
@@ -43,9 +43,9 @@ export function YouTubePanel() {
           <input className="input" value={s.tags} maxLength={500} placeholder="stream, highlights, gaming" onChange={e => change({ tags: e.target.value })} data-testid="set-yt-tags" />
           <span className="hint">Separated by commas.</span></label>
         <label className="chk"><input type="checkbox" checked={s.publish} onChange={e => change({ publish: e.target.checked }, true)} data-testid="set-yt-publish" />
-          <span><b>Publish for me</b><span className="hint">{s.publish
-            ? 'On: once the details are in, Clip Radar presses Publish. Check the title and description in Exports before you upload.'
-            : 'Off: Clip Radar fills everything in and stops at the last step; you press Publish in YouTube Studio.'}</span></span></label>
+          <span><b>Press Post for me</b><span className="hint">{s.publish
+            ? 'On: Clip Radar chooses Public and “No, it’s not made for kids” whatever is set above, then presses Publish, so the video goes out and isn’t left as a draft. Check the title and description in Exports before you upload.'
+            : 'Off: Clip Radar fills everything in with the choices above and stops at the last step; you press Publish in YouTube Studio.'}</span></span></label>
       </>}
       <p className="fine">Sign in to YouTube in Clip Radar's browser window the first time; it remembers you. Clip Radar only says a
         clip was published when YouTube shows it.</p>

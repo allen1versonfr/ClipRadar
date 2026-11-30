@@ -38,6 +38,7 @@ import songref
 SR = songref.SR
 WINDOW = 12.0          # seconds Shazam hears at a time (shorter and it never answers)
 TRIES = 4              # samples tried per stretch before giving up
+MODEL_TRIES = 2        # 5.8.2: of those, the ones the music is pulled out of when none was recognised as it is
 CANDIDATES = 4         # YouTube results tried for the recording
 MAX_SKEW = 2e-3        # Shazam's answer skewed more than this in time or pitch: a wrong answer, most likely
 GAP = 0.4              # seconds between Shazam requests, so it's never asked too fast
@@ -169,22 +170,27 @@ def windows(a: float, b: float, n: int = TRIES) -> list:
 
 
 def identify(get: Callable, a: float, b: float, check: Callable = _noop, separate: bool = True,
-             tick: Callable = _noop) -> Optional[dict]:
+             tick: Callable = _noop, plain: bool = True) -> Optional[dict]:
     """The song in a stretch, or None. get(t, seconds) -> sound [2, n] of the video from t. tick() after each request.
     5.7.2: the sample as it is is asked first, and the music only pulled out of it (a slow pass through the song eraser
-    model) when that isn't recognised."""
-    for t in windows(a, b):
+    model) when that isn't recognised. 5.8.2: plain=False skips the samples as they are (name_spans asked them all
+    first), and the music is pulled out of MODEL_TRIES samples only, in one run of the model each (pull_window)."""
+    for k, t in enumerate(windows(a, b)):
         check()
+        model = separate and k < MODEL_TRIES
+        if not plain and not model:
+            break
         x = get(t, min(WINDOW + 0.5, max(WINDOW, b - t)))
         if x.shape[1] < WINDOW * SR * 0.95:
             continue
-        got = _ask_gap(x)
-        tick()
-        if got:
-            return got
-        if separate:
+        if plain:
+            got = _ask_gap(x)
+            tick()
+            if got:
+                return got
+        if model:
             try:
-                y = pull_music(x)
+                y = pull_window(x)
             except Exception:       # noqa: BLE001  the model failed: the plain sound was tried
                 continue
             if y is not x:
@@ -284,10 +290,21 @@ def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop,
             asked[0] += 1
             progress(min(0.85, 0.85 * asked[0] / most))
 
-    def one(i):
+    def one(i, plain=True):
         s = spans[i]
-        return identify(lambda t, n: songref.read(video, t, n), float(s["start"]), float(s["end"]), check=check, tick=tick)
-    found = _each(one, todo, check, lambda k: progress(max(0.0, min(0.85, 0.85 * k / max(1, len(todo))))))
+        return identify(lambda t, n: songref.read(video, t, n), float(s["start"]), float(s["end"]), check=check,
+                        tick=tick, separate=not plain, plain=plain)
+    # 5.8.2: in two rounds. First every stretch's samples as they are, AT_ONCE at a time: Shazam only, so most songs are
+    # named in minutes. Then the music pulled out (the song eraser model, one run at a time) only for the stretches not
+    # recognised, MODEL_TRIES samples each. Before, a stretch's model runs came between its own requests, and held the
+    # other requests up behind the model's lock: an hour and more for a stream of mostly unrecognised music.
+    found = _each(one, todo, check, lambda k: progress(max(0.0, min(0.5, 0.5 * k / max(1, len(todo))))))
+    again = [j for j, got in enumerate(found) if not got]
+    if again:
+        most = asked[0] + len(again) * MODEL_TRIES
+        more = _each(lambda j: one(todo[j], plain=False), again, check)
+        for j, got in zip(again, more):
+            found[j] = got
     for j, (i, got) in enumerate(zip(todo, found)):
         check()
         s = spans[i]
@@ -397,23 +414,48 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         # beside a sample recognised as it is, too: the song likely goes on there, only quieter
         todo += [v for w in found for v in (prv.get(w), nxt.get(w)) if v and v not in found and v not in todo]
         tried: set = set()
-        while todo:
-            wave, todo = todo[:RUN], todo[RUN:]          # RUN samples in memory at most
-            pulled = []
-            for w in wave:
+        # 5.8.2: the model and Shazam side by side. Each sample goes to Shazam as soon as the model has pulled the music
+        # out of it, while the model goes on to the next; before, RUN samples were pulled out, then the model waited
+        # for Shazam to answer them all. At most RUN pulled-out samples wait for an answer (two minutes of sound).
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(AT_ONCE)
+        waiting: list = []                            # [(sample, Shazam's answer to come)], oldest first
+
+        def answered(w, g):
+            if g:
+                found[w] = g
+                todo.extend(v for v in (prv.get(w), nxt.get(w))
+                            if v and v not in tried and v not in todo and v not in found)
+
+        def bar():
+            progress(share + (1 - share) * len(tried) / max(1, len(tried) + len(todo), -(-len(left) // PROBE)))
+        try:
+            while todo or waiting:
                 check()
+                # the oldest answers first: all of them when there's nothing left to pull out (an answer can add more),
+                # else only the ones in, or the oldest when RUN are waiting
+                while waiting and (not todo or len(waiting) >= RUN or waiting[0][1].done()):
+                    w, f = waiting.pop(0)
+                    while True:
+                        check()
+                        try:
+                            answered(w, f.result(timeout=0.5))
+                            break
+                        except TimeoutError:
+                            continue
+                    bar()
+                if not todo:
+                    continue
+                w = todo.pop(0)
                 tried.add(w)
                 try:
-                    pulled.append(pull_window(get(w[0], max(WINDOW, w[1] - w[0]))))
+                    y = pull_window(get(w[0], max(WINDOW, w[1] - w[0])))
                 except Exception:       # noqa: BLE001  the model failed: the plain sound was asked
-                    pulled.append(None)
-            got = _each(lambda y: _ask_gap(y) if y is not None else None, pulled, check)
-            for w, g in zip(wave, got):
-                if g:
-                    found[w] = g
-                    todo += [v for v in (prv.get(w), nxt.get(w))
-                             if v and v not in tried and v not in todo and v not in found]
-            progress(share + (1 - share) * len(tried) / max(1, len(tried) + len(todo), -(-len(left) // PROBE)))
+                    continue
+                waiting.append((w, pool.submit(_ask_gap, y)))
+                bar()
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
     progress(1.0)
     return [(round(a, 2), round(b, 2), f"{g['artist']} - {g['title']}".strip(" -")) for (a, b), g in sorted(found.items())]
 
