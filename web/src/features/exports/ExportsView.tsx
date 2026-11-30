@@ -2,6 +2,9 @@ import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import { Campaigns, Ok, Queue, QueueCleared, type QueueItem, YtHandoff } from '../../api/schemas'
 import { handoffCell } from './postStatus'
+import { HowItsDoing, PostLinks } from './Views'
+import { viewsCell } from './postViews'
+import { Help } from '../../components/Tip'
 import { WhatHappened } from '../autopilot/WhatHappened'
 import { SubmitPanel, TikTokPanel, YouTubeBox, YouTubePanel, useCopy } from './Posting'
 import { usePoll } from '../../hooks/usePoll'
@@ -142,7 +145,9 @@ export function ExportsView() {
           <div className="table-scroll">
             <table className="ex-table" data-testid="exports-table">
               <thead>
-                <tr><th aria-label="Thumbnail" /><th>Clip</th><th className="r">Length</th><th>Status</th><th>Posted</th><th aria-label="Remove" /></tr>
+                <tr><th aria-label="Thumbnail" /><th>Clip</th><th className="r">Length</th><th>Status</th><th>Posted</th>
+                  <th className="r"><span className="th-help">Views<Help label="Views" text="The post's views on TikTok or YouTube, read from its public page after about 1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Paste a post's link in the clip's panel if Clip Radar couldn't find it." /></span></th>
+                  <th aria-label="Remove" /></tr>
               </thead>
               <tbody>
                 {rows.map(q => (
@@ -205,7 +210,19 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
       </td>
       <td>
         {(() => { const h = handoffCell(q); return <span className={`tt-cell ${h.tone}`} title={h.title}>{h.text}</span> })()}
+        {q.platform === 'tiktok' && q.yt?.auto === 'published' && <span className="tt-cell ok" title="Published on YouTube as a Short">Shorts ✓</span>}
         {q.discord && !q.discord.error && <span className="tt-cell ok" title={`Sent to ${q.campaign?.name ?? 'the campaign'}'s Discord`}>Discord ✓</span>}
+      </td>
+      <td className="r">
+        {(() => {
+          const v = viewsCell(q)
+          return v && (
+            <span className="views-cell" title={v.title || undefined} data-testid="export-views">
+              {v.views && <span className="tnum">{v.views}</span>}
+              {v.note && <span className={v.tone === 'warn' ? 'warn-tx small' : 't2'}>{v.note}</span>}
+            </span>
+          )
+        })()}
       </td>
       <td>
         <button className="ibtn" aria-label={removeLabel} title={removeLabel}
@@ -261,6 +278,8 @@ function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads }:
         </div>
       )}
       <WhatHappened entries={q.auto_log} />
+      <HowItsDoing q={q} />
+      <PostLinks q={q} onChanged={onChanged} />
       <SubmitPanel q={q} campaigns={campaigns} onChanged={onChanged} />
     </>
   )

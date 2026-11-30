@@ -174,6 +174,17 @@ def cleanup_start(ctx: Ctx):
     server.run_cleanup()
 
 
+def views_start(ctx: Ctx):
+    """5.9.0: the view collector (performance.py), and once, the post links Exports already had from campaigns."""
+    import performance
+    import server
+    with server.queue_lock:
+        items = list(server.queue)
+    performance.import_campaign_links(items)
+    server.save_queue_soon()
+    performance.start()
+
+
 STEPS = (
     Step("title_moment", MOMENT_FOUND, enabled=lambda ctx: True, run=title_moment, concerns=_live),
     # the title's latency first: a hands-free item carries it (it["lat"]), and a held clip still has it
@@ -189,6 +200,7 @@ STEPS = (
     Step("keep_watching", SESSION_ENDED, enabled=keep_watching_on, run=keep_watching,
          concerns=lambda ctx: ctx.sess is not None),
     Step("cleanup_start", APP_STARTED, enabled=lambda ctx: True, run=cleanup_start),
+    Step("views_start", APP_STARTED, enabled=lambda ctx: True, run=views_start),
 )
 
 

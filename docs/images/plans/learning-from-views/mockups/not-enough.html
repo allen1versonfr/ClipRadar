@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results, not enough posts</title>
+<link rel="stylesheet" href="/web/src/styles/tokens.css">
+<link rel="stylesheet" href="/web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css">
+</head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments</a><a href="#exports" class="">Exports</a><a href="#results" class="on" aria-current=page>Results<b class="badge" aria-label="2 links needed">2</b></a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="">Settings</a></nav>
+<main class="main">
+<section class="results" aria-labelledby="res-title">
+<header class="view-head">
+  <h1 id="res-title">Results</h1>
+  <span class="muted">14 posts · checked 2 min ago</span>
+  <label class="ex-source">Account
+    <select class="input"><option>All accounts</option></select></label>
+  <div class="seg" role="radiogroup" aria-label="Platform">
+    <span class="tip"><button role="radio" class="on" aria-checked="true">Both</button></span>
+    <span class="tip"><button role="radio">TikTok</button></span>
+    <span class="tip"><button role="radio">YouTube Shorts</button></span></div>
+  <label class="ex-source">Posted in
+    <select class="input"><option>Last 90 days</option></select></label>
+  <span class="grow" style="flex:1"></span>
+  <span class="tip"><button class="btn ghost">Check now</button></span>
+</header>
+<div class="res-body" style="grid-template-columns:minmax(0,1fr)"><div class="res-main" style="max-width:1080px">
+<section class="panel res-panel" aria-labelledby="ne-h">
+  <header><h2 id="ne-h">Not enough posts yet</h2></header>
+  <div class="prog">
+    <div class="row" style="justify-content:space-between"><span><b>9 of 20</b> posts have a full week of views</span>
+      <span class="muted small">5 more are still in their first week</span></div>
+    <span class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="9" aria-label="9 of 20 posts with a week of views"><i style="width:45%"></i></span>
+  </div>
+  <p class="muted" style="margin:0">At 20, Clip Radar starts saying what's working and starts nudging the ranking a little.
+    The nudge grows until 100 posts. At the pace you post (about 4 a week on TikTok) that's around <b style="color:var(--tx0)">mid-January</b>.</p>
+  <div class="fine-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about 1 hour,
+    1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</div>
+</section>
+<div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+  <div class="tile"><span class="k">Posts tracked</span><span class="v">14</span><span class="s">11 TikTok · 3 YouTube Shorts</span></div>
+  <div class="tile"><span class="k">Links needed</span><span class="v">2</span><span class="s">posts Clip Radar couldn't find</span></div>
+  <div class="tile"><span class="k">Ranking uses views</span><span class="v">Not yet</span><span class="s">starts at 20 posts with a week of views</span></div>
+</div>
+<h2>Your posts</h2>
+<div class="table-scroll"><table class="ex-table"><thead><tr><th aria-label="Thumbnail"></th><th>Clip</th><th>Posted</th>
+  <th class="r">Views</th><th>Status</th></tr></thead><tbody><tr><td><span class="thumb d"></span></td><td><div class="t1">The scream at the end 💀<span class="plat tiktok">TikTok</span></div><div class="t2">nova_plays</div></td><td class="t2" style="white-space:nowrap">Thu 28 Nov, 18:30</td><td class="r views">22.4k<div class="t2">so far · 2 days</div></td><td><span class="coll">Collecting</span></td></tr><tr><td><span class="thumb a"></span></td><td><div class="t1">Nobody saw that coming<span class="plat youtube">YouTube</span></div><div class="t2">rhinogg</div></td><td class="t2" style="white-space:nowrap">Fri 29 Nov, 20:10</td><td class="r views">1.8k<div class="t2">so far · 1 day</div></td><td><span class="coll">Collecting</span></td></tr><tr><td><span class="thumb b"></span></td><td><div class="t1">She went quiet for a reason<span class="plat tiktok">TikTok</span></div><div class="t2">jessjams</div></td><td class="t2" style="white-space:nowrap">Sat 30 Nov, 12:02</td><td class="r views">—<div class="t2">first check at 13:02</div></td><td><span class="coll">Waiting</span></td></tr><tr><td><span class="thumb c"></span></td><td><div class="t1">“Don't you dare press that button”<span class="plat tiktok">TikTok</span></div><div class="t2">jessjams</div></td><td class="t2" style="white-space:nowrap">Sat 23 Nov, 21:05</td><td class="r views">12.9k<div class="t2">7-day</div></td><td><span class="coll">Week done</span></td></tr></tbody></table></div>
+</div></div></section></main>
+<footer class="status-bar">Ready</footer>
+</div></div></body></html>

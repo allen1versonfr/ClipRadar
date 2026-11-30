@@ -47,6 +47,7 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
 <input id=f type=file name=Filedata style="display:none"></ytcp-uploads-file-picker>
 <div id=details hidden>
   <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
+  <ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>
   <div id=description-textarea><div id=textbox contenteditable=true aria-label="Tell viewers about your video"></div></div>
   <div id=audience>Is this video made for kids? <input type=radio name=kids id=kids-yes> <input type=radio name=kids id=kids-no>
     <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'; pick(this)">Yes, it's made for kids</tp-yt-paper-radio-button>
@@ -204,6 +205,8 @@ try:
         page.close()
     got = __import__("json").loads(got)
     check("a clip: not made for kids, as set", got["kids"] == "no" and r["audience"], (got, r))
+    check("5.9.0: a clip's video link is read from the dialog, before Publish",
+          r.get("url") == "https://youtube.com/shorts/BGQWPY4IigY", r)
     check("its tags typed", got["tags"].startswith("stream, funny") and r["tags"], got)
     check("Next to the visibility step, and the visibility set", got["vis"] == "UNLISTED" and r["visibility"], (got, r))
     check("Publish left to you when Publish for me is off", got["pub"] is False and r["published"] is False and "Publish" in r["left"], r)

@@ -5,6 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.9.0] - 11/30/2026
+
+The first part of learning from views ([plan](docs/plans/learning-from-views.md), phase 1): Clip Radar now knows
+where each posted clip went and collects its public numbers. Data takes weeks to build up, so this ships first;
+what's working, and using it in ranking, come in later versions.
+
+### Added
+- **Views in Exports.** After you post a clip, Clip Radar reads its post's public view, like and comment counts on
+  TikTok and YouTube after about 1 hour, 1 day, 3 days and 7 days, while it's open (missed readings are caught up
+  when you open it, within each one's window). A new **Views** column shows the latest number, with "7 days",
+  "2 days so far", "First check at 13:02" or **Link needed** under it; the clip's panel has **How it's doing**
+  (views, likes and comments per platform, and Open post).
+- **Where each clip went.** Upload to TikTok reads the new post's link from TikTok Studio's list of posts once TikTok
+  confirms it; Upload to YouTube reads the video's link from YouTube Studio's dialog before Publish. A clip finished
+  by hand gets **Links to the posts** in its panel, one box per platform (a TikTok clip has a YouTube Shorts box too),
+  to paste the link into; **I didn't post it** stops asking and counts the clip as kept rather than posted.
+  A campaign's "Link to your post" counts too, and links already pasted for campaigns are picked up once.
+- **Settings › Posting › Views:** Check how my posts do (on by default), the accounts the posts are on with
+  **Forget** for each and **Forget everything**, and **Check now**. Every setting explains itself on hover.
+
+### How it reads, and what stays on this PC
+- Public pages only, with yt-dlp (the standalone yt-dlp.exe first, which has what TikTok's pages need): never signed
+  in, no cookies. One request at a time per site, at least 20 seconds apart and at most 60 an hour; a site that
+  refuses three times in a row is left alone for a day, and Settings › Views says so. A post that reads as deleted or
+  private is read again 6 hours later before that's believed.
+- A renamed account stays one account (TikTok's and YouTube's own ids, not the handle), and old links keep working.
+- The numbers are kept in `performance.json` in the data folder, with a copy of what the clip was (its streamer,
+  signals, grade, length and where its title came from), so they outlive Exports' list. Nothing else leaves the PC.
+
 ## [5.8.8] - 11/30/2026
 
 ### Fixed

@@ -534,12 +534,51 @@ def _caption_ok(page: cdp.Page, want: list) -> bool:
     return _caption_words(_read_caption(page)) == want
 
 
+# 5.9.0 (docs/plans/learning-from-views.md): after TikTok says a clip was posted it shows the list of your posts
+# (/tiktokstudio/content), newest first, each with a link to the post. Kept apart from SELECTORS because the saved
+# fingerprints of TikTok's real page were taken before this was looked for (as YouTube's YT_DIALOG): a fingerprint
+# records it (_site_selectors), and the next one saved on the owner's PC shows whether TikTok's page has it.
+POST_LINK = {
+    "post_link": """[...document.querySelectorAll('a[href*="/video/"]')].find(a => /\\/video\\/\\d{8,}/.test(a.href))""",
+}
+# the newest few post links on that page, each with the text around it (its caption), to find the one just posted
+_POST_LINKS_JS = """[...document.querySelectorAll('a[href*="/video/"]')].filter(a => /\\/video\\/\\d{8,}/.test(a.href))
+  .slice(0, 6).map(a => { let e = a, t = ''; for (let i = 0; i < 6 && e; i++) { t = e.innerText || ''; if (t.length > 12) break;
+  e = e.parentElement } return {href: a.href, text: t.slice(0, 600)} })"""
+POST_LINK_WAIT = 20          # seconds TikTok's list of posts gets to show the new one
+
+
+def _same_caption(caption: str, text: str) -> bool:
+    """Whether a post's text on TikTok's list is the caption that was typed: most of its first words are there."""
+    want = [w.lower().strip("#") for w in _caption_words(caption)][:8]
+    have = {w.lower().strip("#") for w in _caption_words(text)}
+    return bool(want) and sum(w in have for w in want) >= max(1, round(0.75 * len(want)))
+
+
+def post_link(page: cdp.Page, caption: str, check: Callable[[], None], seconds: float = POST_LINK_WAIT) -> str:
+    """The new post's link from TikTok Studio's list of posts, once the caption that was typed shows there; '' if it
+    doesn't in time (the post is then found or pasted later). Only reads the page: never clicks or navigates."""
+    end = time.time() + seconds
+    while time.time() < end:
+        check()
+        try:
+            rows = page.eval(_POST_LINKS_JS, timeout=10) or []
+        except cdp.CDPError:
+            rows = []
+        for r in rows if isinstance(rows, list) else []:
+            if isinstance(r, dict) and _same_caption(caption, str(r.get("text") or "")):
+                return str(r.get("href") or "")
+        time.sleep(1.0)
+    return ""
+
+
 _one_at_a_time = threading.Lock()
 
 
 def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
            check: Callable[[], None] = lambda: None) -> dict:
-    """Drive TikTok Studio's upload page. Returns {"posted": bool, "pressed": bool}; raises StudioError.
+    """Drive TikTok Studio's upload page. Returns {"posted": bool, "pressed": bool, "url": the new post's link or ''};
+    raises StudioError.
     One upload at a time (two would fight over the same tab). If the window or its tab goes away midway
     (closed, crashed), it starts again once in a fresh one; a step TikTok's page refused is not retried.
     A failure is recorded in the error log with what the page looked like (fingerprint)."""
@@ -660,8 +699,14 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         if got == "confirm":
             page.eval(f"({POST_NOW}).click(), true")
         posted = got == "posted" or _wait(page, SELECTORS["posted"], 90, check, every=0.5)
+        link = ""
+        if posted:
+            try:
+                link = post_link(page, caption, check)          # 5.9.0: where it went, to read its views later
+            except cdp.CDPError:
+                link = ""
         page.call("Page.bringToFront")
-        return {"posted": posted, "pressed": True}
+        return {"posted": posted, "pressed": True, "url": link}
     except (StudioError, cdp.CDPError) as e:
         # a step the page didn't have: what the page looked like, for the error log (upload() records it)
         if isinstance(e, StudioError) or str(e).startswith(PAGE_SCRIPT):
@@ -738,8 +783,8 @@ def _fingerprint_js(selectors: dict) -> str:
 
 def _site_selectors(site: str) -> dict:
     if site == "youtube":
-        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG)
-    return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW)
+        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK)
+    return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW, **POST_LINK)
 
 
 _WORD = re.compile(r"[^\s,.;:!?\"'()\[\]{}<>/\\|_-]+")
@@ -923,4 +968,5 @@ def save_settings(press_post: Optional[bool] = None) -> dict:
 import youtube_auto  # noqa: E402
 from youtube_auto import (  # noqa: E402,F401
     upload_youtube, youtube_title, YT, _yt_put, _yt_tab, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
+    YT_LINK, LINK_WAIT, video_link,
 )
