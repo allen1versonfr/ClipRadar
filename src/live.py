@@ -1284,13 +1284,32 @@ class LiveSession:
                 except OSError:
                     pass
 
+    BUFFER_RETRY = (2.0, 60.0)    # seconds between tries, and for how long, when a piece is still open
+
     def delete_buffer(self):
+        """Let the recorded pieces go. On Windows a piece that's still open (the song recogniser reading it as the
+        stream ends, a preview) can't be deleted, and one try left the folder behind for good (5.9.2): what's
+        left is tried again in the background until it goes."""
+        if not self._remove_buffer():
+            threading.Thread(target=self._remove_buffer_later, daemon=True, name="buffer-cleanup").start()
+
+    def _remove_buffer(self) -> bool:
         shutil.rmtree(self.seg_dir, ignore_errors=True)
         if self.temp_buffer:
             try:
                 os.rmdir(os.path.dirname(self.seg_dir))
             except OSError:
                 pass
+        return not os.path.exists(self.seg_dir)
+
+    def _remove_buffer_later(self):
+        every, limit = self.BUFFER_RETRY
+        end = time.time() + limit
+        while time.time() < end:
+            time.sleep(every)
+            if self._remove_buffer():
+                return
+        self.log(f"Some recorded pieces couldn't be deleted (still in use): {self.seg_dir}")
 
     # ------------------------------------------------------------------ the whole stream as a video
     VOD_RESERVE = 2e9        # stop keeping pieces when the disk would get this close to full
