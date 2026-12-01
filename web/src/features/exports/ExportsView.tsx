@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
-import { Campaigns, Ok, Queue, QueueCleared, type QueueItem, YtHandoff } from '../../api/schemas'
+import { Campaigns, Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
 import { handoffCell } from './postStatus'
 import { HowItsDoing, PostLinks } from './Views'
 import { viewsCell } from './postViews'
@@ -14,6 +14,9 @@ import { useToast } from '../../components/Toasts'
 import { attemptLine, statusText, summary } from './renderStatus'
 import { fmtTime } from './renderStatus'
 import { getPref, setPref } from '../../prefs'
+import { Tip } from '../../components/Tip'
+import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
+import { PLAT_NAME, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
 
 /** The Exports preview plays at the level you set for the Review preview (vc_volume, vc_muted), and its own
  *  controls set that same level, as in the original page. */
@@ -63,25 +66,64 @@ export function ExportsView() {
   const sel = rows.find(q => q.id === selId) ?? rows[0]
   const failed = items.filter(q => q.status === 'error').length
   const camps = usePoll(useCallback(() => api(Campaigns, '/api/campaigns'), []), 30_000).data
+  // 5.11.0: scheduled posting, for the Schedule box, Schedule all and the Posted column
+  const sched = usePoll(useCallback(() => api(Schedule, '/api/schedule'), []), 5000, all.length > 0)
+  const where = getPref<Where>('scheduleWhere', 'tiktok')
+  const toSchedule = items.filter(q => schedulable(q, where))
+  const refreshAll = useCallback(async () => { await Promise.all([queue.refresh(), sched.refresh()]) }, [queue, sched])
+
+  /** Exports › Schedule all: the clips not yet scheduled into the next free times, oldest first (5.11.0). */
+  async function scheduleAll() {
+    const n = toSchedule.length
+    const r0 = sched.data
+    const today = new Date((r0?.now ?? Date.now() / 1000) * 1000)
+    const plats = where === 'both' ? ['tiktok', 'shorts'] as const : [where] as const
+    const when = plats.map(pl => {
+      const f = r0?.free[pl] ?? []
+      return `${PLAT_NAME[pl]}: ${f.slice(0, Math.min(n, 3)).map(t => whenLabel(localOf(t), today)).join(', ')}${n > 3 ? '…' : ''}`
+    }).join('. ')
+    if (!await confirm({ title: `Schedule ${n} clip${n === 1 ? '' : 's'}?`, ok: 'Schedule',
+      body: `Each takes the next free posting time, oldest clip first. ${when}.` })) return
+    try {
+      const r = await addPosts({ items: toSchedule.map(q => q.id), where }, confirm, !!r0?.autostart.can && !r0.autostart.on)
+      if (r) {
+        const held = r.skipped.length
+        toast(`Scheduled ${r.scheduled.length} post${r.scheduled.length === 1 ? '' : 's'}.${held ? ` ${held} couldn't be: ${r.skipped[0]!.why}` : ''}`,
+          held ? 'err' : '', [{ label: 'See in Schedule', fn: () => { location.hash = '#schedule' } }])
+      }
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
+    await refreshAll()
+  }
   const campaign = camps?.list.find(c => c.id === camps.active)
 
   /** Exports › Clear queue: the list emptied (files stay), waiting renders cancelled, the one rendering left to finish. */
   async function clearQueue() {
     const waiting = items.filter(q => q.status === 'queued').length
     const running = items.filter(q => q.status === 'rendering').length
+    const kept = items.filter(q => pendingPosts(q) > 0 && q.status !== 'rendering').length
     const what = src ? `this video's ${items.length} clip${items.length === 1 ? '' : 's'}` : `all ${items.length} clip${items.length === 1 ? '' : 's'}`
     const body = [`Takes ${what} off the list. Rendered files stay in your clips folder.`,
       waiting ? `${waiting} waiting to render ${waiting === 1 ? 'is' : 'are'} cancelled.` : '',
-      running ? `${running === 1 ? 'The clip' : `The ${running} clips`} rendering now ${running === 1 ? 'finishes' : 'finish'}; cancel ${running === 1 ? 'it' : 'them'} with × if you don't want ${running === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' ')
+      running ? `${running === 1 ? 'The clip' : `The ${running} clips`} rendering now ${running === 1 ? 'finishes' : 'finish'}; cancel ${running === 1 ? 'it' : 'them'} with × if you don't want ${running === 1 ? 'it' : 'them'}.` : '',
+      kept ? `${kept === 1 ? 'The clip' : `The ${kept} clips`} with a post scheduled ${kept === 1 ? 'stays' : 'stay'}: unschedule ${kept === 1 ? 'it' : 'them'} on the Schedule screen first.` : ''].filter(Boolean).join(' ')
     if (!await confirm({ title: 'Clear the queue?', body, ok: 'Clear queue', danger: waiting > 0 })) return
     try {
       const r = await api(QueueCleared, '/api/queue/clear', src ? { pid: src } : {})
-      toast(`Cleared ${r.removed} clip${r.removed === 1 ? '' : 's'}.`)
+      toast(`Cleared ${r.removed} clip${r.removed === 1 ? '' : 's'}.${r.scheduled_kept ? ` ${r.scheduled_kept} with a post scheduled ${r.scheduled_kept === 1 ? 'stays' : 'stay'}.` : ''}`)
       setSelId(undefined)
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err')
     }
     await queue.refresh()
+  }
+
+  /** × on a clip: one with a post scheduled asks first, since the post goes with it (5.11.0) */
+  async function removeItem(q: QueueItem) {
+    const n = pendingPosts(q)
+    if (n && !await confirm({ title: 'Remove a scheduled clip?', ok: 'Remove and unschedule', danger: true,
+      body: `“${q.title}” has ${n === 1 ? 'a post' : `${n} posts`} scheduled. Removing it from Exports unschedules ${n === 1 ? 'it' : 'them'}.` })) return
+    await act('/api/queue/remove', { id: q.id })
+    await sched.refresh()
   }
 
   async function act(path: string, body: object, done?: string) {
@@ -99,6 +141,11 @@ export function ExportsView() {
       <header className="view-head">
         <h1 id="ex-title">Exports</h1>
         <span className="muted" data-testid="exports-summary">{summary(items, queue.data?.eta ?? null)}</span>
+        {toSchedule.length > 0 && sched.data && (
+          <Tip wide text={`Puts the ${toSchedule.length === 1 ? 'clip' : `${toSchedule.length} clips`} that ${toSchedule.length === 1 ? "isn't" : "aren't"} scheduled yet into the next free posting times (${where === 'both' ? 'TikTok and Shorts' : PLAT_NAME[where]}, as picked in a clip's Schedule box), oldest clip first. Change the times in Settings › Posting schedule.`}>
+            <button className="btn" data-testid="schedule-all" onClick={() => void scheduleAll()}>Schedule all ({toSchedule.length})</button>
+          </Tip>
+        )}
         {failed > 0 && (
           <button className="btn" data-testid="retry-all" onClick={() => act('/api/queue/retry', src ? { id: 'all', pid: src } : { id: 'all' }, 'Rendering again…')}>
             {failed > 1 ? `Retry ${failed} failed` : 'Retry failed'}
@@ -152,7 +199,7 @@ export function ExportsView() {
               <tbody>
                 {rows.map(q => (
                   <Row key={q.id} q={q} now={now} selected={q.id === sel?.id} onSelect={() => setSelId(q.id)}
-                       onRemove={() => act('/api/queue/remove', { id: q.id })}
+                       onRemove={() => void removeItem(q)}
                        onRetry={() => act('/api/queue/retry', { id: q.id }, 'Rendering again…')} />
                 ))}
               </tbody>
@@ -160,7 +207,7 @@ export function ExportsView() {
           </div>
           {sel && <Detail q={sel} campaigns={camps} onChanged={queue.refresh} uploads={queue.data?.uploads}
                           onRetry={() => act('/api/queue/retry', { id: sel.id }, 'Rendering again…')}
-                          onRemove={() => act('/api/queue/remove', { id: sel.id })}
+                          onRemove={() => void removeItem(sel)} sched={sched.data} onSched={refreshAll}
                           onShow={() => act('/api/open_folder', { folder: sel.folder ?? 'root' })} />}
         </div>
       )}
@@ -209,7 +256,8 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
         </div>
       </td>
       <td>
-        {(() => { const h = handoffCell(q); return <span className={`tt-cell ${h.tone}`} title={h.title}>{h.text}</span> })()}
+        {(() => { const h = handoffCell(q); return (h.text !== 'Not yet' || !q.sched) && <span className={`tt-cell ${h.tone}`} title={h.title}>{h.text}</span> })()}
+        {schedCells(q, new Date()).map(c => <span key={c.text} className={`tt-cell ${c.tone}`} title={c.title} data-testid="export-sched">{c.text}</span>)}
         {q.platform === 'tiktok' && q.yt?.auto === 'published' && <span className="tt-cell ok" title="Published on YouTube as a Short">Shorts ✓</span>}
         {q.discord && !q.discord.error && <span className="tt-cell ok" title={`Sent to ${q.campaign?.name ?? 'the campaign'}'s Discord`}>Discord ✓</span>}
       </td>
@@ -232,10 +280,23 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
   )
 }
 
-function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads }: {
+function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads, sched, onSched }: {
   q: QueueItem; campaigns: Campaigns | undefined; onChanged: () => Promise<void>; onRetry: () => void; onRemove: () => void; onShow: () => void
-  uploads: Queue['uploads']
+  uploads: Queue['uploads']; sched?: Schedule | undefined; onSched?: () => Promise<void>
 }) {
+  const confirm = useConfirm()
+  const toast = useToast()
+  /** Upload to TikTok on a clip scheduled for TikTok: asks, and takes it off the schedule (5.11.0) */
+  async function beforeUpload(): Promise<boolean> {
+    const p = sched?.posts.find(x => x.item === q.id && x.platform === 'tiktok' && ['scheduled', 'retry', 'needs'].includes(x.state))
+    if (!p) return true
+    const today = new Date((sched?.now ?? Date.now() / 1000) * 1000)
+    if (!await confirm({ title: 'Upload it now?', ok: 'Upload now',
+      body: `This clip is scheduled for TikTok ${whenLabel(p.local, today)}. Upload it now and take it off the schedule?` })) return false
+    try { await api(Ok, '/api/schedule/remove', { post: p.id }) } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err'); return false }
+    await onSched?.()
+    return true
+  }
   const [more, setMore] = useState(false)
   const copy = useCopy()
   const attempts = q.history.map(attemptLine).join('\n')
@@ -245,6 +306,7 @@ function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads }:
   const firstFailure = ff ? `${ff.layout} failed, exit ${ff.exit}:\n${ff.reason}\n\nFilter graph:\n${ff.filter}` : ''
   const body = (
     <>
+      {q.platform === 'tiktok' && q.status === 'done' && <SchedBox q={q} sched={sched} onChanged={onSched ?? onChanged} />}
       <div className="phone">
         {q.status === 'done' && q.url
           ? <video key={q.url} src={q.url} controls preload="metadata" data-testid="ex-video" ref={atPreviewLevel}
@@ -288,7 +350,7 @@ function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads }:
       {/* a rendered clip: its TikTok buttons at the top, the caption they use at the bottom */}
       {q.status !== 'done' ? body
         : q.platform === 'youtube' ? <YouTubePanel q={q} onChanged={onChanged} uploads={uploads}>{body}</YouTubePanel>
-        : <><TikTokPanel q={q} onChanged={onChanged} uploads={uploads}>{body}</TikTokPanel>
+        : <><TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload}>{body}</TikTokPanel>
             {/* 5.1.3: a TikTok clip can go to YouTube too, as a Short */}
             <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}
                         state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}

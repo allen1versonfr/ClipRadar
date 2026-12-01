@@ -4,6 +4,8 @@ export interface Ask {
   title: string
   body: string
   ok?: string
+  /** the second button's words (5.11.0: a question with a real "no", like "Not now"); Cancel by default */
+  cancel?: string
   /** a destructive action: the button is red and Cancel has the focus, so Enter doesn't do it */
   danger?: boolean
 }
@@ -51,7 +53,7 @@ function Dialog({ ask, onClose }: { ask: Ask; onClose: (v: boolean) => void }) {
         <h2 id="ask-title">{ask.title}</h2>
         <p id="ask-body">{ask.body}</p>
         <div className="row modal-actions">
-          <button className="btn" data-cancel data-testid="confirm-no" onClick={() => onClose(false)}>Cancel</button>
+          <button className="btn" data-cancel data-testid="confirm-no" onClick={() => onClose(false)}>{ask.cancel ?? 'Cancel'}</button>
           <button className={`btn ${ask.danger ? 'danger' : 'primary'}`} data-ok data-testid="confirm-yes" onClick={() => onClose(true)}>{ask.ok ?? 'OK'}</button>
         </div>
       </div>

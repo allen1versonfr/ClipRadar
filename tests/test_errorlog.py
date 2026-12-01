@@ -85,10 +85,10 @@ def boom():
 
 server.run_job(job, boom)
 for _ in range(100):
-    if job["status"] != "running":
+    # the job's status changes a moment before its error is written: wait for the error itself (it raced on CI)
+    if job["status"] != "running" and lines() and lines()[-1].get("where") == "job:analyze":
         break
     time.sleep(0.05)
-time.sleep(0.1)
 e = lines()[-1]
 check("a failed job is recorded", e["where"] == "job:analyze" and "download stopped" in e["message"], e)
 check("with its last log lines", "Downloading the VOD" in e.get("context", {}).get("log", ""), e.get("context"))
@@ -176,10 +176,21 @@ with server.queue_lock:
                        {"id": "e2", "pid": "p2", "status": "error", "history": []}]
 st, r = post("/api/queue/clear", {"pid": "p1"})
 check("Clear queue for one source: its finished and waiting clips go, the one rendering stays, others untouched",
-      st == 200 and r == {"ok": True, "removed": 2, "rendering": 1} and [x["id"] for x in server.queue] == ["r1", "e2"],
+      st == 200 and r == {"ok": True, "removed": 2, "rendering": 1, "scheduled_kept": 0} and [x["id"] for x in server.queue] == ["r1", "e2"],
       (r, [x["id"] for x in server.queue]))
+# 5.11.0: a clip with a post scheduled (or one that needs you) stays, and the answer says how many; Also unschedule
+# takes it off too
+with server.queue_lock:
+    server.queue.append({"id": "s1", "pid": "p2", "status": "done", "history": [],
+                         "sched": {"tiktok": {"id": "p_1", "state": "scheduled"}, "shorts": {"id": "p_2", "state": "needs"}}})
+    server.queue.append({"id": "s2", "pid": "p2", "status": "done", "history": [], "sched": {"tiktok": {"id": "p_3", "state": "posted"}}})
 st, r = post("/api/queue/clear", {})
-check("Clear queue: everything but what's rendering", r.get("removed") == 1 and [x["id"] for x in server.queue] == ["r1"],
+check("Clear queue: everything but what's rendering and what's scheduled",
+      r == {"ok": True, "removed": 2, "rendering": 1, "scheduled_kept": 1} and [x["id"] for x in server.queue] == ["r1", "s1"],
+      (r, [x["id"] for x in server.queue]))
+st, r = post("/api/queue/clear", {"unschedule": True})
+check("Clear queue with Also unschedule: the scheduled clip goes too",
+      r == {"ok": True, "removed": 1, "rendering": 1, "scheduled_kept": 0} and [x["id"] for x in server.queue] == ["r1"],
       (r, [x["id"] for x in server.queue]))
 with server.queue_lock:
     server.queue[:] = []

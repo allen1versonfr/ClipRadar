@@ -89,6 +89,22 @@ import server  # noqa: E402  (after stdout is set up)
 IDLE_MINUTES = 20   # browser mode only: quit when no tab has checked in for this long
 
 
+def _post_due_soon() -> bool:
+    try:
+        import poster
+        return poster.due_within(server, 15 * 60)
+    except Exception:
+        return False
+
+
+def _posts_scheduled() -> bool:
+    try:
+        import poster
+        return poster.has_pending(server)
+    except Exception:
+        return False
+
+
 def run_browser(url: str):
     server.MODE["window"] = False
     server.render_queue.open_priority_gate()     # no window of Clip Radar's own to keep at normal priority
@@ -97,7 +113,8 @@ def run_browser(url: str):
     while True:
         time.sleep(30)
         idle = time.time() - server.last_ping[0]
-        if idle > IDLE_MINUTES * 60 and not server.busy():
+        # 5.11.0: a scheduled post due within 15 minutes (or posting) keeps it open; one later in the day doesn't
+        if idle > IDLE_MINUTES * 60 and not server.busy() and not _post_due_soon():
             print("No browser tab open for a while, quitting.", flush=True)
             server.shutdown_all()
 
@@ -112,9 +129,12 @@ def run_window(url: str) -> bool:
 
     # 4.38: on a big monitor a 1480 x 920 window is a small box, too small for the app to scale up to the screen
     big_screen = bool(webview.screens) and webview.screens[0].width >= 2200
+    # 5.11.0: started by Windows (Settings › Posting schedule › Open Clip Radar when Windows starts): straight to the
+    # notification area, the window hidden until you open it from there
+    to_tray_at_start = "--tray" in sys.argv
     window = webview.create_window(
         "Clip Radar", url, width=1480, height=920, min_size=(1100, 700),
-        background_color="#141518", text_select=True, maximized=big_screen)
+        background_color="#141518", text_select=True, maximized=big_screen, hidden=to_tray_at_start)
 
     def native_pick(kind: str) -> str:
         if kind == "folder":
@@ -163,8 +183,31 @@ def run_window(url: str) -> bool:
         twitchauth.login_impl[0] = twitch_login
     quitting = {"ok": False}
 
+    def to_tray() -> bool:
+        """5.11.0: posts scheduled, so closing the window hides Clip Radar in the notification area and it keeps
+        posting. False when there's nothing scheduled, or the icon can't be shown (then it asks, as before)."""
+        try:
+            import poster
+            import tray
+            if not poster.has_pending(server):
+                return False
+            nxt = poster.next_post(server)
+            tip = "Clip Radar: posting your scheduled clips" + (
+                f", next at {time.strftime('%I:%M %p', time.localtime(nxt)).lstrip('0')}" if nxt else "")
+            if not tray.show(lambda: window.show(), lambda: really_quit(), tip):
+                return False
+            window.hide()
+            return True
+        except Exception as e:
+            print(f"  Couldn't hide Clip Radar in the notification area ({e}).", flush=True)
+            return False
+
     def on_closing():
-        if quitting["ok"] or not server.busy():
+        if quitting["ok"]:
+            return True
+        if to_tray():
+            return False
+        if not server.busy() and not _posts_scheduled():
             return True
         # something is downloading/rendering: let the page ask the user
         threading.Thread(target=lambda: window.evaluate_js("window.askQuit && askQuit()"), daemon=True).start()
@@ -173,6 +216,11 @@ def run_window(url: str) -> bool:
     def really_quit():
         quitting["ok"] = True
         try:
+            import tray
+            tray.hide()
+        except Exception:
+            pass
+        try:
             window.destroy()
         except Exception:
             pass
@@ -180,6 +228,13 @@ def run_window(url: str) -> bool:
 
     window.events.closing += on_closing
     server.shutdown_hook[0] = really_quit
+    if to_tray_at_start:
+        def start_in_tray():
+            import tray
+            if not tray.show(lambda: window.show(), lambda: really_quit(), "Clip Radar: posting your scheduled clips"):
+                window.show()                   # no notification area: the window, as usual
+        threading.Timer(1.0, start_in_tray).start()
+        threading.Timer(3.0, server.render_queue.open_priority_gate).start()     # no window shown to wait for
     # Keep the PC responsive (5.4.2): Clip Radar's background work goes below normal priority only once the window and
     # its own processes are up, so they keep normal priority
     window.events.shown += lambda *a: threading.Timer(3.0, server.render_queue.open_priority_gate).start()
@@ -225,7 +280,7 @@ def selftest(out_json: str, media: str = "") -> int:
         checks.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
         print(f"[{'ok' if ok else 'FAIL'}] {name}: {detail}", flush=True)
 
-    for mod in ("numpy", "yt_dlp", "faster_whisper", "ctranslate2", "av", "webview", "tkinter", "certifi"):
+    for mod in ("numpy", "yt_dlp", "faster_whisper", "ctranslate2", "av", "webview", "tkinter", "certifi", "pystray", "PIL"):
         try:
             m = importlib.import_module(mod)
             rec(f"import {mod}", True, getattr(m, "__version__", ""))

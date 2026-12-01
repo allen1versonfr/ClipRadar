@@ -43,7 +43,9 @@ import hotkey
 import learning
 import performance
 import locations
-import outcome
+import posting
+import poster
+import schedule
 import paths
 import persist
 import safety
@@ -304,6 +306,10 @@ class Handler(BaseHTTPRequestHandler):
                 "api": S.API_VERSION,
                 "ui": S.ui_mode(), "next": S.web_available(),
                 "running": S.busy(),
+                # 5.11.0: scheduled posting, for the rail's badge and the status bar
+                "needs_you": poster.needs_count(S), "next_post": poster.next_post(S),
+                "posting": next(({"platform": pl, "title": it_.get("title", "")} for it_, pl, pp in poster.posts(S)
+                                 if pp.get("state") == "posting"), None),
                 "live": (live_glue.live_active().id if live_glue.live_active() else ""),
                 # vod: whether the full stream is being saved (5.5: shown in the status bar, so you know it is)
                 "lives": [{"id": x.id, "title": x.title, "status": x.status, "vod": (getattr(x, "vod", None) or {}).get("state", "off")}
@@ -353,6 +359,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"config": cleanup.load(), "last": cleanup.last})
         if p == "/api/learning/explain":
             return self._json(learning.explain((q.get("streamer") or [""])[0]))
+        if p == "/api/schedule":
+            # 5.11.0: the Schedule screen (poster.view): every post, the free times, what needs you
+            try:
+                since = float((q.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0.0
+            return self._json(poster.view(S, since))
         if p == "/api/queue":
             with S.queue_lock:
                 items = [render_queue.queue_public(it) for it in S.queue]
@@ -563,6 +576,101 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             errorlog.exc("request", path=p)
             return self._err(f"Something went wrong: {str(e)[:200]}", 500)
+
+    def _schedule_post(self, act: str, body: dict):
+        """POST /api/schedule/<act> (5.11.0, scheduled posting; docs/api-routes.md)."""
+        def item(iid):
+            with S.queue_lock:
+                return next((x for x in S.queue if x["id"] == iid), None)
+
+        def when(v):
+            if v in (None, ""):
+                return None
+            if isinstance(v, (int, float)):
+                return float(v)
+            return schedule.local_to_epoch(str(v))
+        try:
+            if act == "rules":
+                body = dict(body) if isinstance(body, dict) else {}
+                if "autostart" in body:
+                    # Open Clip Radar when Windows starts: kept in Windows' own Run key (autostart.py)
+                    import autostart
+                    try:
+                        autostart.set(bool(body.pop("autostart")))
+                    except OSError as e:
+                        return self._err(f"Couldn't change that in Windows: {e}")
+                r = schedule.save(body)
+                poster.wake()
+                return self._json(r)
+            if act == "add":
+                where = body.get("where") or "tiktok"
+                plats = list(schedule.PLATFORMS) if where == "both" else [where]
+                if any(x not in schedule.PLATFORMS for x in plats):
+                    return self._err("Pick TikTok, Shorts or Both.")
+                ids = body.get("items") if isinstance(body.get("items"), list) else [body.get("item")]
+                at = when(body.get("at"))
+                done, skipped = [], []
+                if not schedule.load()["agreed"] and not body.get("agree"):
+                    return self._err("agree_first", 409)
+                if body.get("agree"):
+                    schedule.save({"agreed": time.time()})
+                    if body.get("autostart"):
+                        import autostart
+                        try:
+                            autostart.set(True)
+                        except OSError:
+                            pass
+                # oldest clip first: Schedule all keeps the order the clips were made in
+                its = sorted([x for x in (item(i) for i in ids) if x], key=lambda x: x.get("created", 0))
+                for it in its:
+                    for plat in plats:
+                        try:
+                            p_ = poster.schedule_post(S, it, plat, at=at, force=bool(body.get("force")))
+                            done.append(dict(id=p_["id"], item=it["id"], platform=plat, local=p_["local"], at=p_["slot"]))
+                        except ValueError as e:
+                            skipped.append({"item": it["id"], "platform": plat, "why": str(e)})
+                if at is not None and not done and skipped:
+                    return self._err(skipped[0]["why"], 409)
+                return self._json({"scheduled": done, "skipped": skipped})
+            if act == "move":
+                p_ = poster.move(S, str(body.get("post") or ""), when(body.get("at")), force=bool(body.get("force")))
+                return self._json({"ok": True, "local": p_["local"], "at": p_["slot"]})
+            if act == "remove":
+                return self._json(poster.remove(S, str(body.get("post") or "")))
+            if act == "post_now":
+                p_ = poster.post_now(S, str(body.get("post") or ""))
+                return self._json({"ok": True, "job": p_.get("job", "")})
+            if act == "pause":
+                r = schedule.save({"paused": bool(body.get("paused"))})
+                poster.wake()
+                return self._json({"paused": r["paused"]})
+            if act == "missed":
+                if body.get("action") == "ask":
+                    return self._json({"ok": True, "moved": poster.ask_missed(S)})
+                poster.missed_note.clear()
+                return self._json({"ok": True})
+            if act == "sign_in":
+                # Clip Radar's own window on the site, where uploads and the sign-in check run, to sign in there
+                url = studio.STUDIO_URL if body.get("platform") == "tiktok" else ytclips.UPLOAD_URL
+                if not studio_auto.available():
+                    return self._err("Clip Radar needs Microsoft Edge or Google Chrome for this.")
+                threading.Thread(target=lambda: studio_auto.open_browser(url), daemon=True).start()
+                return self._json({"ok": True})
+            if act == "discord_test":
+                import discordhook
+                hook = str(body.get("webhook") or "").strip()
+                if not discordhook.valid_webhook(hook):
+                    return self._err("That isn't a Discord webhook link.")
+                try:
+                    discordhook.send(hook, "Clip Radar: this is where you'll hear when a scheduled post needs you.")
+                except RuntimeError as e:
+                    return self._err(str(e))
+                return self._json({"ok": True})
+        except KeyError as e:
+            return self._err(str(e.args[0]) if e.args else "That post isn't scheduled any more.", 404)
+        except ValueError as e:
+            return self._err(str(e), 409)
+        return self._err("Not found", 404)
 
     def _post(self, p: str, body: dict):
 
@@ -1043,51 +1151,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not studio_auto.available():
                     return self._err("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
                 press = studio_auto.load_settings()["press_post"]
-                job = S.new_job("studio")
-                it["handoff"] = {"at": time.time(), "url": studio.STUDIO_URL, "auto": "working", "job": job["id"]}
-                performance.track(it, "tiktok", how="by_hand")       # 5.9.0: its link, once known (below), or pasted
-                S.save_queue_soon()
-
-                def go():
-                    try:
-                        r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
-                                               press, studio.STUDIO_URL, S.job_step(job), S.job_check(job))
-                    except studio_auto.StudioError as e:
-                        outcome.log("upload", "failed", site="tiktok", step=e.step)
-                        studio.reveal(it.get("path", ""))           # finish it by hand: the file, shown
-                        where = "the TikTok window"
-                        if e.step == "browser":                     # no such window: TikTok Studio in your own Edge
-                            studio.open_studio(studio_auto.find_browser())
-                            where = "TikTok Studio, opening in your browser now"
-                        it["handoff"].update(auto="failed", step=e.step, error=str(e))
-                        S.save_queue_soon()
-                        raise RuntimeError(f"{e} The video is selected in File Explorer and the caption is copied, "
-                                           f"so you can finish in {where}.") from None
-                    except engine.Cancelled:
-                        outcome.log("upload", "cancelled", site="tiktok")
-                        # 4.45: stopped (Clip Radar closing): it stayed "Uploading…" for good
-                        it["handoff"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
-                        S.save_queue_soon()
-                        raise
-                    except Exception as e:
-                        outcome.log("upload", "failed", site="tiktok", step="error")
-                        # 4.45: anything else also left it "Uploading…" for good, and blocked the button's status
-                        it["handoff"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
-                        S.save_queue_soon()
-                        raise
-                    outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"])
-                    it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
-                    if r.get("url") or r.get("posted"):
-                        # read from TikTok's list of posts; posted but not read there: looked for on your profile
-                        performance.track(it, "tiktok", r.get("url", ""), "studio")
-                    S.save_queue_soon()
-                    return r
-                S.run_job(job, go)
+                try:
+                    r = posting.tiktok_job(S, it, press)              # 5.11.0: shared with scheduled posts
+                except RuntimeError as e:
+                    return self._err(str(e))
                 try:
                     S.record_feedback(it["pid"], it.get("clip_id"), "post")
                 except Exception:
                     pass
-                return self._json({"job": job["id"], "press_post": press})
+                return self._json(r)
             try:
                 r = studio.handoff(it.get("path", ""), it.get("title", ""), it.get("post", ""),
                                    reveal_file=body.get("reveal", True) is not False)
@@ -1513,6 +1585,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             return self._json(render_queue.queue_public(it))
 
+        if p.startswith("/api/schedule/"):
+            # 5.11.0: scheduled posting (poster.py, schedule.py)
+            act = p[len("/api/schedule/"):]
+            if (act == "rules" or act == "add" or act == "move" or act == "remove" or act == "post_now" or act == "pause"
+                    or act == "missed" or act == "discord_test" or act == "sign_in"):
+                return self._schedule_post(act, body)
+            return self._err("not found", 404)
+
         if p == "/api/queue/remove":
             with S.queue_lock:
                 it = next((x for x in S.queue if x["id"] == body.get("id")), None)
@@ -1527,7 +1607,7 @@ class Handler(BaseHTTPRequestHandler):
             # Exports › Clear queue: every clip off the list (the rendered files stay where they are), and
             # those waiting to render are cancelled. A clip rendering right now finishes; cancel it on its
             # own. With a pid, only that video's clips (Exports › Source)
-            removed = left = 0
+            removed = left = kept = 0
             with S.queue_lock:
                 for it in list(S.queue):
                     if body.get("pid") and it.get("pid") != body["pid"]:
@@ -1535,10 +1615,14 @@ class Handler(BaseHTTPRequestHandler):
                     if it["status"] == "rendering":
                         left += 1
                         continue
+                    # 5.11.0: a clip with a post scheduled stays, unless you ticked Also unschedule
+                    if poster.pending_count(it) and not body.get("unschedule"):
+                        kept += 1
+                        continue
                     S.queue.remove(it)
                     removed += 1
             S.save_queue_soon()
-            return self._json({"ok": True, "removed": removed, "rendering": left})
+            return self._json({"ok": True, "removed": removed, "rendering": left, "scheduled_kept": kept})
 
         if p == "/api/queue/retry":
             n = 0
@@ -1570,6 +1654,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if act == "hotkey":
                 return self._json({"ok": hotkey.simulate()})
+            if act == "clock":
+                # 5.11.0: scheduled posting's clock (poster.NOW), then one pass of its worker
+                poster.NOW[0] = float(body["now"]) if body.get("now") is not None else None
+                poster.tick(S)
+                return self._json({"ok": True, "now": poster.now()})
             if act == "yt_hls":
                 # stands in for YouTube: live links resolve to this playlist (a local test stream)
                 os.environ["CLIPRADAR_TEST_YT_HLS"] = str(body.get("url") or "")

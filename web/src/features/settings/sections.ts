@@ -13,6 +13,7 @@ export const SECTIONS: Section[] = [
   { id: 'safety', title: 'Content check', group: 'Clips', words: 'flags slurs swearing censor bleep mute safety tiktok rules' },
   { id: 'tiktok', title: 'TikTok', group: 'Posting', words: 'tiktok studio upload post press post browser edge chrome' },
   { id: 'youtube', title: 'YouTube', group: 'Posting', words: 'youtube studio upload publish visibility public unlisted private kids audience tags title description template' },
+  { id: 'schedule', title: 'Posting schedule', group: 'Posting', words: 'schedule scheduled posting times when to post days per day gap later timer auto post calendar missed discord awake sleep tray notification area' },
   { id: 'views', title: 'Views', group: 'Posting', words: 'views likes comments how did my clips do posts results statistics analytics tiktok youtube shorts accounts forget link' },
   { id: 'campaigns', title: 'Campaigns', group: 'Posting', words: 'campaign clipping server discord webhook rules submit' },
   { id: 'learn', title: 'Clip ranking', group: 'Finding clips', words: 'ranking learning picks keeps skips trims forget tuned' },

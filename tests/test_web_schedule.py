@@ -1,0 +1,258 @@
+"""
+Scheduled posting end to end (5.11.0): in a real browser, the real server, and Clip Radar's TikTok window (a second,
+headless browser) on the stand-in for TikTok Studio (tests/fake_studio.py). Nothing here reaches a real account.
+
+  - Settings › Posting schedule: a time added, the day toggles, every setting's hover explanation is there
+  - Exports: Schedule asks once that Clip Radar may post for you, then takes the next free time; the Posted column
+    says when; Schedule all fills the next free times
+  - the rail's Schedule, between Exports and Results; the Schedule screen's rows by day
+  - the clock moved to the posting time: the sign-in check, then the upload with Post pressed, then Posted, while
+    Settings › TikTok's Press Post for me stays off
+  - signed out at the check: Needs you, the rail's badge and the toast
+
+Needs the React build (cd web && npm run build) and Playwright; skipped without them.
+
+  python tests/test_web_schedule.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
+os.environ["CLIPRADAR_NO_BROWSER"] = "1"
+os.environ["CLIPRADAR_STUDIO_HEADLESS"] = "1"
+os.environ["CLIPRADAR_TEST"] = "1"
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("SKIPPED: Playwright isn't installed (pip install playwright)")
+    sys.exit(0)
+
+import fake_studio  # noqa: E402
+
+FAKE = fake_studio.start()
+os.environ["CLIPRADAR_STUDIO_URL"] = FAKE.url                # before studio is imported
+import autostart  # noqa: E402
+import poster  # noqa: E402
+import schedule  # noqa: E402
+import server  # noqa: E402
+import studio_auto  # noqa: E402
+from browser import launch  # noqa: E402
+
+if not (server.WEB_DIR / "index.html").is_file():
+    print("SKIPPED: the React UI isn't built (cd web && npm ci && npm run build)")
+    sys.exit(0)
+
+PORT = 7989
+# Windows' list of programs started at sign-in, stood in for: the question about it is asked on every platform (it's
+# what made this test wait for nothing on Windows), and the real one is never touched
+RUN_KEY = {"on": False, "sets": []}
+autostart.can = lambda: True
+autostart.enabled = lambda: RUN_KEY["on"]
+autostart.set = lambda on: (RUN_KEY["sets"].append(bool(on)), RUN_KEY.update(on=bool(on)))[1] or RUN_KEY["on"]
+
+
+def post(path, body):
+    r = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode(), method="POST",
+                               headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{PORT}"})
+    with urllib.request.urlopen(r, timeout=30) as f:
+        return json.loads(f.read() or b"{}")
+
+
+def find(iid):
+    with server.queue_lock:
+        return next(x for x in server.queue if x["id"] == iid)
+
+
+with sync_playwright() as pw:
+    if not studio_auto.find_browser() and os.path.isfile(pw.chromium.executable_path):
+        os.environ["CLIPRADAR_STUDIO_BROWSER"] = pw.chromium.executable_path
+    browser = launch(pw)
+    if browser is None or not studio_auto.find_browser():
+        print("SKIPPED: no Chromium-based browser here")
+        sys.exit(0)
+
+    tmp = tempfile.mkdtemp(prefix="vc_sched_")
+    with server.queue_lock:
+        for i, title in enumerate(("Chat lost it", "The jump scare", "Best callout")):
+            clip = os.path.join(tmp, f"{title}.mp4")
+            with open(clip, "wb") as f:
+                f.write(os.urandom(150_000))
+            server.queue.append({"id": f"s{i}", "pid": "p1", "clip_id": i + 1, "rank": i + 1, "start": 0.0, "end": 12.0,
+                                 "title": title, "post": f"{title} #twitch", "thumb": "", "status": "done", "platform": "tiktok",
+                                 "stage": "done", "progress": 1.0, "step": "Done", "error": "", "path": clip,
+                                 "name": os.path.basename(clip), "folder": tmp, "created": time.time() + i, "opts": {}})
+    srv, url = server.start(PORT)
+    studio_auto.save_settings(press_post=False)
+    page = browser.new_page(viewport={"width": 1366, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        page.goto(url + "/#home")
+        page.get_by_test_id("nav-schedule").wait_for()
+        names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.firstChild.textContent)")
+        check("Schedule is in the rail, between Exports and Results", names[2:5] == ["Exports", "Schedule", "Results"], names)
+
+        # ---- empty
+        page.get_by_test_id("nav-schedule").click()
+        page.get_by_test_id("sched-empty").wait_for()
+        check("empty: says how to start", "Pick your posting times" in page.get_by_test_id("sched-empty").inner_text())
+
+        # ---- Settings › Posting schedule
+        page.goto(url + "/#settings/schedule")
+        card = page.get_by_test_id("sched-card-tiktok")
+        card.wait_for()
+        panel = page.get_by_test_id("set-schedule")
+        helps = panel.locator(".help-dot").evaluate_all("bs => bs.map(b => b.dataset.help)")
+        check("settings: every setting that isn't obvious explains itself",
+              all(x in helps for x in ("Post at", "At most a day", "At least apart", "Posts missed while Clip Radar was closed", "Also tell me on Discord")), helps)
+        bubbles = panel.locator(".tip-bubble").evaluate_all("bs => bs.map(b => b.textContent)")
+        check("settings: the gap's explanation", any("never go out closer than this" in b for b in bubbles), bubbles)
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            page.get_by_test_id("sched-on-tiktok").check()
+        page.get_by_test_id("sched-add-time-tiktok").click()
+        page.get_by_test_id("sched-time-input-tiktok").fill("18:30")
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            page.get_by_test_id("sched-time-ok-tiktok").click()
+        page.wait_for_function("document.querySelectorAll('[data-testid=sched-time-tiktok]').length === 1")
+        check("settings: a time added", schedule.load()["platforms"]["tiktok"]["times"] == ["18:30"], schedule.load()["platforms"]["tiktok"])
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            card.get_by_role("button", name="Sunday").click()
+        check("settings: a day turned off", 6 not in schedule.load()["platforms"]["tiktok"]["days"])
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            card.get_by_role("button", name="Sunday").click()
+        page.wait_for_timeout(500)
+        check("settings: and on again (a later change wins over an earlier read)", schedule.load()["platforms"]["tiktok"]["days"] == [0, 1, 2, 3, 4, 5, 6],
+              schedule.load()["platforms"]["tiktok"]["days"])
+        check("settings: the page agrees", card.get_by_role("button", name="Sunday").get_attribute("aria-pressed") == "true")
+        page.get_by_test_id("sched-free-tiktok").wait_for()
+        check("settings: the next free times follow", "Next free times" in page.get_by_test_id("sched-free-tiktok").inner_text())
+
+        # ---- Exports: Schedule on a clip, the one-time question first
+        page.goto(url + "/#exports")
+        page.locator("[data-testid=export-row]", has_text="Chat lost it").first.click()
+        box = page.get_by_test_id("sched-box")
+        box.wait_for()
+        hints = box.locator(".tip-bubble").evaluate_all("bs => bs.map(b => b.textContent)")
+        check("exports: TikTok, Shorts and Both explain themselves", len(hints) == 3 and "next free TikTok time" in hints[0], hints)
+        box.get_by_role("radio", name="TikTok").click()
+        page.get_by_test_id("sched-add").click()
+        page.get_by_test_id("confirm-yes").wait_for()
+        check("exports: the first time, it asks that Clip Radar may post for you",
+              "even though Press Post for me is off" in page.locator(".modal").inner_text())
+        page.get_by_test_id("confirm-yes").click()
+        # then, where Clip Radar can start with Windows, whether it should: "Not now" leaves Windows alone
+        page.locator(".modal", has_text="Open Clip Radar when Windows starts?").wait_for(timeout=10000)
+        check("exports: then it asks whether to open Clip Radar when Windows starts", True)
+        page.get_by_role("button", name="Not now").click()
+        page.wait_for_function("document.querySelector('[data-testid=export-sched]')?.textContent.startsWith('TikTok')", timeout=15000)
+        check("exports: Not now leaves Windows' startup list alone", RUN_KEY["sets"] == [] and not RUN_KEY["on"], RUN_KEY)
+        it = find("s0")
+        p0 = it["sched"]["tiktok"]
+        check("exports: scheduled at the next free time", p0["local"].endswith("T18:30") and p0["state"] == "scheduled", p0)
+        check("exports: the Posted column says when", "18:30" not in page.get_by_test_id("export-sched").first.inner_text()
+              and "6:30 PM" in page.get_by_test_id("export-sched").first.inner_text(), page.get_by_test_id("export-sched").first.inner_text())
+
+        # ---- Schedule all
+        sa = page.get_by_test_id("schedule-all")
+        sa.wait_for()
+        check("exports: Schedule all counts the clips left", "(2)" in sa.inner_text(), sa.inner_text())
+        sa.click()
+        page.get_by_test_id("confirm-yes").click()
+        page.wait_for_function("document.querySelectorAll('[data-testid=export-sched]').length === 3", timeout=15000)
+        days = sorted(find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2"))
+        check("Schedule all: one a day at 6:30 PM (the only time), never two at once", len({d[:10] for d in days}) == 3, days)
+
+        # ---- the Schedule screen
+        page.get_by_test_id("nav-schedule").click()
+        page.get_by_test_id("sched-list").wait_for()
+        rows = page.get_by_test_id("sched-row")
+        check("schedule: a row per post", rows.count() == 3, rows.count())
+        check("schedule: the first is next, with its sign-in check", "Sign-in check at" in rows.first.inner_text(), rows.first.inner_text())
+        check("schedule: Pause posting explains itself", "Stops every scheduled post" in page.locator(".view-head .tip-bubble").first.text_content())
+
+        # ---- the clock at the posting time: checked, posted, Press Post for me still off
+        slot = p0["slot"]
+        p0["go"] = slot                                     # no random minutes for the test
+        post("/api/test/clock", {"now": slot - 9 * 60})
+        deadline = time.time() + 90
+        while time.time() < deadline and not p0.get("checked"):
+            time.sleep(0.5)
+        check("the sign-in check ran (nothing typed, nothing pressed)", p0.get("checked") and not FAKE.posted, (p0, FAKE.posted))
+        post("/api/test/clock", {"now": slot + 5})
+        deadline = time.time() + 150
+        while time.time() < deadline and p0["state"] != "posted":
+            time.sleep(1)
+            post("/api/test/clock", {"now": slot + 5 + (150 - (deadline - time.time()))})
+        check("at its time: posted on TikTok", p0["state"] == "posted" and len(FAKE.posted) == 1, (p0, FAKE.posted))
+        check("with its caption", FAKE.posted and "Chat lost it #twitch" in json.dumps(FAKE.posted[0]), FAKE.posted)
+        check("Settings › TikTok's Press Post for me is still off", studio_auto.load_settings()["press_post"] is False)
+        check("the item says Posted, for Exports", find("s0")["handoff"]["auto"] == "posted", find("s0").get("handoff"))
+        page.wait_for_function("[...document.querySelectorAll('[data-testid=sched-row]')].some(r => r.dataset.state === 'posted')", timeout=15000)
+        check("schedule: the row says Posted", True)
+
+        # ---- signed out at the check: Needs you, the badge, the toast
+        p1 = find("s1")["sched"]["tiktok"]
+        p1["go"] = p1["slot"]
+        real_check = studio_auto.check_page
+        studio_auto.check_page = lambda site, url, **k: {"signed_in": False, "ok": False}
+        post("/api/test/clock", {"now": p1["slot"] - 9 * 60})
+        time.sleep(1)
+        post("/api/test/clock", {"now": p1["slot"] - 3 * 60})
+        deadline = time.time() + 30
+        while time.time() < deadline and p1["state"] != "needs":
+            time.sleep(0.5)
+            post("/api/test/clock", {"now": p1["slot"] - 2 * 60})
+        studio_auto.check_page = real_check
+        check("signed out: Needs you, nothing uploaded", p1["state"] == "needs" and "signed out" in p1["why"] and len(FAKE.posted) == 1, p1)
+        page.wait_for_selector("[data-testid=badge-schedule]", timeout=15000)
+        check("the rail's Schedule shows a red badge", "err" in page.get_by_test_id("badge-schedule").get_attribute("class")
+              and page.get_by_test_id("badge-schedule").get_attribute("aria-label") == "1 post needs you")
+        page.get_by_test_id("sched-needs").wait_for(timeout=15000)
+        check("schedule: Needs you at the top, saying why", "signed out of TikTok" in page.get_by_test_id("sched-needs").inner_text())
+        page.wait_for_selector(".toast.err", timeout=20000)
+        check("a toast says a post needs you", "needs you" in page.locator(".toast.err").first.inner_text())
+        shots = os.environ.get("CLIPRADAR_SHOT_DIR")
+        if shots:
+            page.screenshot(path=os.path.join(shots, "schedule_needs.png"))
+
+        # ---- Unschedule, from the keyboard
+        page.get_by_test_id("sched-list").focus()
+        n0 = page.get_by_test_id("sched-row").count()
+        page.keyboard.press("Delete")
+        page.wait_for_function(f"document.querySelectorAll('[data-testid=sched-row]').length === {n0 - 1}", timeout=10000)
+        check("Delete unschedules the selected post, with Undo", page.locator(".toast", has_text="Unscheduled").count() >= 1)
+        check("no errors in the page", not errors, errors)
+    finally:
+        poster.NOW[0] = None
+        page.close()
+        browser.close()
+
+print("PASSED" if not failures else f"FAILED: {failures}")
+sys.exit(1 if failures else 0)

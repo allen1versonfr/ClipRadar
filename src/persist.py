@@ -168,7 +168,11 @@ def restore_queue(data) -> list:
         st = it.get("status")
         if st == "done":
             if not it.get("path") or not os.path.isfile(it["path"]):
-                continue
+                # 5.11.0: a clip with a post scheduled stays, so its post says the file is gone (Needs you) instead of
+                # vanishing with it
+                sched = it.get("sched") if isinstance(it.get("sched"), dict) else {}
+                if not any(isinstance(x, dict) and x.get("state") not in (None, "posted") for x in sched.values()):
+                    continue
         elif st == "rendering":
             # Clip Radar closed (or crashed) mid-render. Twice in a row for the same clip and it may be
             # what's crashing it: stop starting it by itself, and leave it to Retry.

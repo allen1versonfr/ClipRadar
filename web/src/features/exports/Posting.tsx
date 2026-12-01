@@ -22,8 +22,10 @@ let lastStudio: Studio = { available: false, press_post: false }
 
 /** TikTok: Open TikTok Studio (the caption copied, the file shown, the upload page opened), or Upload to TikTok
  *  (Clip Radar's own browser window puts the video in and types the caption; Press Post for me presses Post). */
-export function TikTokPanel({ q, onChanged, children, uploads }: {
+export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
   q: QueueItem; onChanged: () => Promise<void>; children?: ReactNode
+  /** 5.11.0: asked first (a clip scheduled for TikTok: upload it now and take it off the schedule?) */
+  beforeUpload?: () => Promise<boolean>
   /** 5.1: whether Clip Radar can upload for you, from the list's own answer: the buttons are right from the first
    *  frame (before, Upload to TikTok appeared a moment later and Open TikTok Studio got pressed in its place) */
   uploads?: { tiktok: boolean; press_post: boolean } | undefined
@@ -52,6 +54,7 @@ export function TikTokPanel({ q, onChanged, children, uploads }: {
   async function upload() {
     const id = q.id
     if (uploading[id]) return
+    if (beforeUpload && !await beforeUpload()) return
     setError('')
     const text = caption.trim()
     if (text) void navigator.clipboard.writeText(text).catch(() => {})     // in case a step has to be finished by hand

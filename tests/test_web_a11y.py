@@ -121,6 +121,14 @@ with server.queue_lock:
                                             "candidates": [{"video_id": "7799", "caption": "A11y #fyp", "at": _now - 3000, "length": 20,
                                                             "sim": 1.0, "sure": True}]}}
 
+# 5.11.0: Schedule, with a post due and one that needs you
+import poster  # noqa: E402
+import schedule  # noqa: E402
+schedule.save({"agreed": 1.0, "platforms": {"tiktok": {"on": True, "times": ["18:30", "21:00"]}, "shorts": {"on": True, "times": ["19:00"]}}})
+poster.schedule_post(server, server.queue[-1], "tiktok")
+_ps = poster.schedule_post(server, server.queue[-1], "shorts")
+_ps.update(state="needs", why="You're signed out of YouTube.")
+
 RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 
 
@@ -216,6 +224,7 @@ with sync_playwright() as pw:
     page.get_by_test_id("confirm-no").click()
     screen("#exports", "Exports", "[data-testid=export-row]")
     screen("#vod", "Export VOD", "[data-testid=vodx-video]")
+    screen("#schedule", "Schedule", "[data-testid=sched-needs]")
     screen("#results", "Results: a link needed", "[data-testid=results-need]")
     screen("#results/tiktok:776", "Results: a post", "[data-testid=results-chart]")
     screen("#settings", "Settings", "h1")
@@ -229,6 +238,7 @@ with sync_playwright() as pw:
     coarse = None
     for hash_, where, ready in (("#home", "Home", "[data-testid=find-clips]"), (f"#review/{pid}", "Review", "[data-testid=rv-row]"),
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
+                                ("#schedule", "Schedule", "[data-testid=sched-needs]"),
                                 ("#results", "Results", "[data-testid=results-need]"), ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)

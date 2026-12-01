@@ -8,6 +8,7 @@ import { ExportFormatPanel } from './ExportFormatPanel'
 import { HashtagsPanel } from './HashtagsPanel'
 import { LearningPanel } from './LearningPanel'
 import { ViewsPanel } from './ViewsPanel'
+import { SchedulePanel } from './SchedulePanel'
 import { StoragePanel } from './StoragePanel'
 import { TitlesPanel } from './TitlesPanel'
 import { AboutPanel, HotkeyPanel, PerformancePanel, ToolsPanel } from './SystemPanels'
@@ -38,6 +39,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     safety: <ContentCheckPanel />,
     tiktok: <TikTokPanel />,
     youtube: <YouTubePanel />,
+    schedule: <SchedulePanel />,
     views: <ViewsPanel />,
     campaigns: <CampaignsPanel reloadKey={cpKey} onChange={() => setWmKey(k => k + 1)} />,
     learn: <LearningPanel />,

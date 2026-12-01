@@ -9,6 +9,8 @@ import { usePoll } from './hooks/usePoll'
 import { ExportsView } from './features/exports/ExportsView'
 import { HomeView } from './features/home/HomeView'
 import { ResultsView } from './features/results/ResultsView'
+import { ScheduleView } from './features/schedule/ScheduleView'
+import { useScheduleEvents } from './features/schedule/events'
 import { ReviewView } from './features/review/ReviewView'
 import { SettingsView } from './features/settings/SettingsView'
 import { SegmentsView } from './features/segments/SegmentsView'
@@ -20,6 +22,7 @@ const VIEWS = [
   { id: 'home', label: 'Home' },
   { id: 'review', label: 'Moments' },   // called Review before 5.0; #review stays its address
   { id: 'exports', label: 'Exports' },
+  { id: 'schedule', label: 'Schedule' }, // 5.11.0: scheduled posts (docs/plans/scheduled-posting.md)
   { id: 'results', label: 'Results' },   // 5.10.0: how posted clips did (docs/plans/learning-from-views.md)
   { id: 'vod', label: 'Export VOD' },
   { id: 'segments', label: 'Segments' },
@@ -33,7 +36,7 @@ function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean
   const live = parts[1] === 'live', pid = live ? parts[2] : parts[1]
   const id = parts[0] === 'moments' ? 'review' : parts[0]          // #moments is the same screen
   // #results/<post key>: a post's key is platform:id (tiktok:7714…)
-  const ok = id === 'results' ? /^[\w:.-]+$/ : /^\w+$/
+  const ok = id === 'results' ? /^[\w:.-]+$/ : /^\w+$/   // #schedule/<post id> is p_ and hex: \w
   return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: pid && ok.test(pid) ? pid : undefined, live }
 }
 
@@ -52,6 +55,7 @@ export function App() {
   const status = usePoll(loadStatus, 5000)
   const queue = usePoll(loadQueue, 3000)
   const todo = useReviewTodo()
+  useScheduleEvents(!!status.data && (status.data.next_post != null || status.data.needs_you > 0 || !!status.data.posting))
   const confirm = useConfirm()
   const [stopped, setStopped] = useState(false)
   // the video last open in Moments, kept for next time (5.0.2): the server opens it again where you left off
@@ -65,12 +69,17 @@ export function App() {
   }, [route])
   const busy = useRef(false)
   busy.current = !!status.data?.running
+  const statusRef = useRef(status.data)
+  statusRef.current = status.data
 
   /** Quit: asks first when something is running (it stops). The desktop window calls window.askQuit when
    *  it's closed while busy, and stays open until this answers. */
   const quit = useCallback(async (ask: boolean) => {
-    if (ask && !await confirm({ title: 'Quit Clip Radar?', ok: 'Quit', danger: true,
-      body: "Something is still running (a download, render or live recording). It will be stopped. Renders that didn't finish start again next time you open Clip Radar." })) return
+    // 5.11.0: posts scheduled: they can't go out while Clip Radar is closed
+    const nx = statusRef.current?.next_post
+    const posts = nx != null ? ` Posts are scheduled (the next at ${new Date(nx * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}): Clip Radar has to be open to post them. If you quit, missed ones move to free times when you open it again.` : ''
+    if ((ask || posts) && !await confirm({ title: 'Quit Clip Radar?', ok: 'Quit', danger: true,
+      body: ask ? `Something is still running (a download, render or live recording). It will be stopped. Renders that didn't finish start again next time you open Clip Radar.${posts}` : posts.trim() })) return
     await api(Ok, '/api/quit', {}).catch(() => {})
     setStopped(true)
   }, [confirm])
@@ -107,7 +116,8 @@ export function App() {
   const rendering = (queue.data?.items ?? []).filter(q => q.status === 'queued' || q.status === 'rendering').length
   // 5.10.0: posted clips whose post's link Clip Radar still needs
   const linksNeeded = (queue.data?.items ?? []).reduce((n, q) => n + q.views.filter(v => v.link === 'needed').length, 0)
-  const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : 0)
+  const needsYou = status.data?.needs_you ?? 0                    // 5.11.0: scheduled posts that need you
+  const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : id === 'schedule' ? needsYou : 0)
   return (
     <div className="app">
       <header className="top">
@@ -122,7 +132,9 @@ export function App() {
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
              className={v.id === view ? 'on' : ''}>
             {v.label}
-            {badge(v.id) > 0 && <b className="badge" aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
+            {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}
+              aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed`
+                : v.id === 'schedule' ? `${badge(v.id)} post${badge(v.id) === 1 ? ' needs' : 's need'} you` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
           </a>
         ))}
       </nav>
@@ -130,6 +142,7 @@ export function App() {
         {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} />
           : current.id === 'review' && !route.pid ? <ReviewView pid={undefined} />
           : current.id === 'exports' ? <ExportsView />
+          : current.id === 'schedule' ? <ScheduleView select={route.pid} />
           : current.id === 'results' ? <ResultsView select={route.pid} />
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />

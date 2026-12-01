@@ -1649,6 +1649,8 @@ def start(port: int = PORT):
         hotkey.start(live_glue.on_hotkey)
         import targets
         targets.start(sys.modules[__name__])   # Home › Targets: streamers clipped as soon as they go live (5.5)
+        import poster
+        poster.start(sys.modules[__name__])    # scheduled posting (5.11.0): missed posts first, then the worker
         _keeper.start()
     return srv, f"http://127.0.0.1:{port}"
 

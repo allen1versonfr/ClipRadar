@@ -131,9 +131,10 @@ def upload_opts(cfg: dict) -> dict:
     return opts
 
 
-def start_upload(S, it: dict) -> dict:
+def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False, how: str = "by_hand") -> dict:
     """Upload to YouTube: Clip Radar's own browser window does it, as Settings › YouTube says. A step that fails leaves
-    the rest to you, with the file shown in File Explorer."""
+    the rest to you, with the file shown in File Explorer. publish (5.11.0, a scheduled post): Publish pressed (True)
+    for this upload only, whatever Settings › YouTube says (None: as it says). quiet: a failure opens nothing."""
     import engine
     import outcome
     import studio
@@ -142,19 +143,27 @@ def start_upload(S, it: dict) -> dict:
     if not studio_auto.available():
         raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
     cfg = load()
+    if publish is not None:
+        cfg = dict(cfg, publish=bool(publish))
     t = texts(it, cfg)
     job = S.new_job("youtube")
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
-    performance.track(it, "youtube", how="by_hand")
+    performance.track(it, "youtube", how=how)
     S.save_queue_soon()
 
     def go():
         try:
-            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL, S.job_step(job),
+            import posting
+            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
+                                            posting.kept_step(S, job, it, "yt", {"Publishing": "publish"}),
                                             S.job_check(job), opts=upload_opts(cfg))
         except studio_auto.StudioError as e:
-            outcome.log("upload", "failed", site="youtube", step=e.step)
+            outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
+            if quiet:
+                it["yt"].update(auto="failed", step=e.step, error=str(e))
+                S.save_queue_soon()
+                raise RuntimeError(str(e)) from None
             studio.reveal(it.get("path", ""))
             where = "the YouTube window"
             if e.step == "browser":
@@ -173,7 +182,7 @@ def start_upload(S, it: dict) -> dict:
             it["yt"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
             S.save_queue_soon()
             raise
-        outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")))
+        outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
         it["yt"].update(auto="published" if r.get("published") else "ready", left=r.get("left", ""))
         if r.get("url"):
             performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog

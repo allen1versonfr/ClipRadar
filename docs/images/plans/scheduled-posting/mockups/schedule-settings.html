@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Settings</title>
+<link rel="stylesheet" href="../../../../../web/src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../../web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css"></head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments</a><a href="#exports" class="">Exports</a><a href="#schedule" class="">Schedule</a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="on" aria-current=page>Settings</a></nav>
+<main class="main"><section class="settings" aria-label="Settings"><nav class="set-nav"><h1>Settings</h1>
+<input class="input" placeholder="Search settings">
+<div class="set-nav-group"><span class="set-nav-label">Clips</span><a>Export format</a><a>Watermark</a><a>Titles and captions</a><a>Caption words</a><a>Hashtags</a><a>Content check</a></div>
+<div class="set-nav-group"><span class="set-nav-label">Posting</span><a>TikTok</a><a>YouTube</a><a class="on">Posting schedule</a><a>Campaigns</a></div>
+<div class="set-nav-group"><span class="set-nav-label">Finding clips</span><a>Clip ranking</a><a>Twitch sign-in</a><a>Live clipping</a></div>
+<div class="set-nav-group"><span class="set-nav-label">App</span><a>Performance</a><a>Downloads and tools</a><a>Storage</a></div></nav>
+<div class="set-body"><div class="set-group"><h2 class="set-group-label">Posting</h2>
+<section class="panel set" aria-labelledby="set-schedule"><header><h2 id="set-schedule">Posting schedule</h2>
+<p class="muted">When Clip Radar posts the clips you schedule. It posts them itself while it's open, in the same window as Upload to TikTok and Upload to YouTube. Your scheduled posts are on the <a href="#schedule">Schedule</a> screen.</p></header>
+<div class="tag-cols">
+<div class="plat-card"><header><h3>TikTok</h3>
+<label class="fld inline switch"><input type="checkbox" checked>Post on a schedule</label></header>
+<div class="fld"><span class="lbl">Post at</span><div class="chips"><span class="chip">12:30 PM<button class="ibtn" aria-label="Remove 12:30 PM">×</button></span><span class="chip">6:30 PM<button class="ibtn" aria-label="Remove 6:30 PM">×</button></span><span class="chip">9:00 PM<button class="ibtn" aria-label="Remove 9:00 PM">×</button></span><button class="btn sm ghost">+ Add a time</button></div></div>
+<div class="fld"><span class="lbl">On these days</span><div class="days" role="group" aria-label="Days"><button aria-pressed="true">Mon</button><button aria-pressed="true">Tue</button><button aria-pressed="true">Wed</button><button aria-pressed="true">Thu</button><button aria-pressed="true">Fri</button><button aria-pressed="true">Sat</button><button aria-pressed="true">Sun</button></div></div>
+<div class="num-row"><label class="fld"><span class="lbl">At most a day<span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span><input class="input tnum" type="number" value="3"></label>
+<label class="fld"><span class="lbl">At least apart<span class="tip tip-wide show"><button type="button" class="help-dot" aria-label="What this does">?</button><span role="tooltip" class="tip-bubble">Two posts never go out closer than this, even when you schedule by hand or a post was moved after a miss. Posting close together tends to split the views between the two.</span></span></span><select class="input"><option>2 hours</option></select></label></div>
+<p class="preview-line">Next free times: <b>today 9:00 PM</b>, tomorrow 9:00 PM, Wed 6:30 PM</p></div>
+<div class="plat-card"><header><h3>YouTube Shorts</h3>
+<label class="fld inline switch"><input type="checkbox" checked>Post on a schedule</label></header>
+<div class="fld"><span class="lbl">Post at</span><div class="chips"><span class="chip">5:30 PM<button class="ibtn" aria-label="Remove 5:30 PM">×</button></span><span class="chip">9:00 PM<button class="ibtn" aria-label="Remove 9:00 PM">×</button></span><button class="btn sm ghost">+ Add a time</button></div></div>
+<div class="fld"><span class="lbl">On these days</span><div class="days" role="group" aria-label="Days"><button aria-pressed="true">Mon</button><button aria-pressed="true">Tue</button><button aria-pressed="true">Wed</button><button aria-pressed="true">Thu</button><button aria-pressed="true">Fri</button><button aria-pressed="false">Sat</button><button aria-pressed="false">Sun</button></div></div>
+<div class="num-row"><label class="fld"><span class="lbl">At most a day<span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span><input class="input tnum" type="number" value="2"></label>
+<label class="fld"><span class="lbl">At least apart<span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span><select class="input"><option>1 hour</option></select></label></div>
+<p class="preview-line">Next free times: <b>tomorrow 9:00 PM</b>, Wed 5:30 PM, Wed 9:00 PM</p></div>
+</div>
+<h3 class="sub">When a post is due</h3>
+<label class="chk"><input type="checkbox" checked><span><b>Keep the PC awake while a post is due</b><small>From 15 minutes before a post until it's done. The screen can still turn off.</small></span></label>
+<label class="fld" style="max-width:420px"><span class="lbl">Posts missed while Clip Radar was closed<span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span>
+<select class="input"><option>Move them to the next free times</option><option>Leave them for me to decide</option></select></label>
+<h3 class="sub">If it can't post</h3>
+<p class="fine">Clip Radar checks you're signed in 10 minutes before each post. If a post fails, it tries once more 15 minutes later, then puts it under Needs you.</p>
+<label class="fld"><span class="lbl">Also tell me on Discord<span class="tip"><button type="button" class="help-dot" aria-label="What this does">?</button></span></span>
+<div class="row"><input class="input grow" placeholder="https://discord.com/api/webhooks/…" value=""><button class="btn">Send a test</button></div></label>
+<h3 class="sub">Hands-free clips</h3>
+<div class="fld"><span class="lbl">Schedule hands-free clips as they render</span>
+<div class="seg" role="radiogroup"><button class="on">Off</button><button>TikTok</button><button>Shorts</button><button>Both</button></div>
+<span class="hint">Clips the content check holds back are never scheduled on their own: they wait for you in Moments.</span></div>
+<p class="fine">Press Post for me is used for every scheduled post, even when it's off for uploads you start yourself. TikTok's terms don't allow automated posting, so heavy use could get an account flagged.</p>
+</section></div></div></section></main>
+<footer class="status-bar"><span class="sb-tasks"><span class="muted">Clip Radar 5.9.0</span></span></footer>
+</div></div></body></html>
