@@ -28,6 +28,18 @@ Clip Radar posts them to TikTok and YouTube Shorts at those times while it's ope
   Nothing posts until you turn a platform on and add times.
 - **The notification area.** With posts scheduled, closing Clip Radar's window hides it next to the clock and it keeps
   posting; **Open Clip Radar** and **Quit** are on its icon's menu. If the icon can't be shown, closing asks first.
+- **Open Clip Radar when Windows starts** (Settings › Posting schedule, off by default, also asked the first time you
+  schedule): it opens by itself in the notification area when the PC starts, so posts after a restart still go out.
+
+### If Clip Radar closes, any way at all
+- Everything about the schedule is saved the moment it changes, so quitting, a crash, the process being killed or a
+  power cut loses nothing: the posts, their times and offsets, Pause posting, what needs you and why, what was tried,
+  and what was posted. Next time Clip Radar opens, it carries on by itself; missed posts move as above.
+- **An upload that was cut off never posts twice.** If Post hadn't been pressed yet (each step of an upload is saved,
+  the press before the click), the post goes again at the next chance, checked first. If it may have been pressed,
+  Clip Radar looks for it on your profile: found, it's Posted (and its views are followed in Results); not found, or
+  the profile can't be read, it waits under Needs you, saying it may have posted.
+- A damaged schedule file is read from the copy kept beside it, or starts from the defaults, never an error.
 
 ### How a scheduled post goes
 - 10 minutes before, Clip Radar checks you're still signed in, in its own browser window, without typing or pressing

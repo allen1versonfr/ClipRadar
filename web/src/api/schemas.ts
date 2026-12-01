@@ -139,6 +139,8 @@ export const Schedule = z.looseObject({
   needs_you: z.number().default(0), paused: z.boolean().default(false), available: z.boolean().default(true),
   events: z.array(z.looseObject({ t: z.number(), kind: z.string(), text: z.string(), post: z.string().nullish() })).default([]),
   labels: z.record(z.string(), z.string()).default({}),
+  /** Open Clip Radar when Windows starts (src/autostart.py): whether this PC can, and whether it's on */
+  autostart: z.looseObject({ can: z.boolean().default(false), on: z.boolean().default(false) }).default({ can: false, on: false }),
 })
 export type Schedule = z.infer<typeof Schedule>
 export const SchedAdded = z.looseObject({

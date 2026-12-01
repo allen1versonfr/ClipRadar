@@ -30,6 +30,7 @@ describe('scheduled posting words (5.11.0)', () => {
     expect(stateText(post({ state: 'needs', why: "You're signed out of TikTok." }), nowS, false).tone).toBe('needs')
     expect(stateText(post({ state: 'posted', platform: 'shorts' }), nowS, false).small).toBe('YouTube confirmed it')
     expect(stateText(post({ state: 'retry', retry_why: 'TikTok was slow' }), nowS, false).tone).toBe('warn')
+    expect(stateText(post({ state: 'verifying' }), nowS, false).text).toBe('Checking whether it went up')
   })
 
   it('groups posts by day', () => {

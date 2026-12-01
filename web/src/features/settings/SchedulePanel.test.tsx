@@ -9,7 +9,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const plat = { on: true, times: ['18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }
 const rules = { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', platforms: { tiktok: plat, shorts: { ...plat, on: false } } }
 const body = { rules, posts: [], now: new Date('2026-11-30T12:00:00').getTime() / 1000,
-  free: { tiktok: [new Date('2026-11-30T18:30:00').getTime() / 1000], shorts: [] }, needs_you: 0, available: true, events: [], labels: {} }
+  free: { tiktok: [new Date('2026-11-30T18:30:00').getTime() / 1000], shorts: [] }, needs_you: 0, available: true, events: [], labels: {},
+  autostart: { can: true, on: false } }
 
 function server(calls: Array<[string, unknown]>) {
   return vi.fn(async (path: string, init?: RequestInit) => {
@@ -49,6 +50,17 @@ describe('Settings › Posting schedule (5.11.0)', () => {
     await waitFor(() => expect(calls.some(([p, b]) => p === '/api/schedule/rules' && JSON.stringify(b).includes('"times":['))).toBe(true))
     fireEvent.click(within(card).getByRole('button', { name: 'Sunday' }))
     await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { platforms: { tiktok: { days: [0, 1, 2, 3, 4, 5] } } }]))
+  })
+
+  it('offers Open Clip Radar when Windows starts, off, explained on hover', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    render(<ToastProvider><SchedulePanel /></ToastProvider>)
+    const box = await screen.findByTestId('sched-autostart') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toContain("doesn't wake the PC")
+    fireEvent.click(box)
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { autostart: true }]))
   })
 
   it('is found by the words people look for it by', () => {

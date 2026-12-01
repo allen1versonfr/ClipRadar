@@ -591,7 +591,15 @@ class Handler(BaseHTTPRequestHandler):
             return schedule.local_to_epoch(str(v))
         try:
             if act == "rules":
-                r = schedule.save(body if isinstance(body, dict) else {})
+                body = dict(body) if isinstance(body, dict) else {}
+                if "autostart" in body:
+                    # Open Clip Radar when Windows starts: kept in Windows' own Run key (autostart.py)
+                    import autostart
+                    try:
+                        autostart.set(bool(body.pop("autostart")))
+                    except OSError as e:
+                        return self._err(f"Couldn't change that in Windows: {e}")
+                r = schedule.save(body)
                 poster.wake()
                 return self._json(r)
             if act == "add":
@@ -606,6 +614,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("agree_first", 409)
                 if body.get("agree"):
                     schedule.save({"agreed": time.time()})
+                    if body.get("autostart"):
+                        import autostart
+                        try:
+                            autostart.set(True)
+                        except OSError:
+                            pass
                 # oldest clip first: Schedule all keeps the order the clips were made in
                 its = sorted([x for x in (item(i) for i in ids) if x], key=lambda x: x.get("created", 0))
                 for it in its:

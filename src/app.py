@@ -129,9 +129,12 @@ def run_window(url: str) -> bool:
 
     # 4.38: on a big monitor a 1480 x 920 window is a small box, too small for the app to scale up to the screen
     big_screen = bool(webview.screens) and webview.screens[0].width >= 2200
+    # 5.11.0: started by Windows (Settings › Posting schedule › Open Clip Radar when Windows starts): straight to the
+    # notification area, the window hidden until you open it from there
+    to_tray_at_start = "--tray" in sys.argv
     window = webview.create_window(
         "Clip Radar", url, width=1480, height=920, min_size=(1100, 700),
-        background_color="#141518", text_select=True, maximized=big_screen)
+        background_color="#141518", text_select=True, maximized=big_screen, hidden=to_tray_at_start)
 
     def native_pick(kind: str) -> str:
         if kind == "folder":
@@ -225,6 +228,13 @@ def run_window(url: str) -> bool:
 
     window.events.closing += on_closing
     server.shutdown_hook[0] = really_quit
+    if to_tray_at_start:
+        def start_in_tray():
+            import tray
+            if not tray.show(lambda: window.show(), lambda: really_quit(), "Clip Radar: posting your scheduled clips"):
+                window.show()                   # no notification area: the window, as usual
+        threading.Timer(1.0, start_in_tray).start()
+        threading.Timer(3.0, server.render_queue.open_priority_gate).start()     # no window shown to wait for
     # Keep the PC responsive (5.4.2): Clip Radar's background work goes below normal priority only once the window and
     # its own processes are up, so they keep normal priority
     window.events.shown += lambda *a: threading.Timer(3.0, server.render_queue.open_priority_gate).start()

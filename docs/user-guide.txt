@@ -208,7 +208,10 @@ USE
     screen, with why. With posts scheduled, closing the window hides Clip
     Radar in the notification area; quit from its icon. Posts missed while
     it was closed move to the next free times (by more than a day: Needs
-    you). TikTok's terms don't allow automated posting, so heavy use could
+    you). Everything is saved as it changes, so a crash or power cut loses
+    nothing, and an upload cut off midway is never posted twice. Open Clip
+    Radar when Windows starts (off by default) brings it back after a
+    restart, in the notification area. TikTok's terms don't allow automated posting, so heavy use could
     get an account flagged.
 
 CONTENT CHECK (Settings > Content check)

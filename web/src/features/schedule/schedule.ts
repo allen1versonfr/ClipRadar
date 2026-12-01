@@ -6,7 +6,7 @@ export const PLAT_NAME: Record<string, string> = { tiktok: 'TikTok', shorts: 'Yo
 export const PLAT_SHORT: Record<string, string> = { tiktok: 'TikTok', shorts: 'Shorts' }
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-export const PENDING = ['scheduled', 'checking', 'posting', 'retry']
+export const PENDING = ['scheduled', 'checking', 'posting', 'retry', 'verifying']
 
 /** "18:30" -> "6:30 PM" */
 export function clock(hm: string): string {
@@ -68,6 +68,7 @@ export function stateText(p: SchedPost, now: number, next: boolean): { text: str
     case 'posted': return { text: `${p.platform === 'tiktok' ? 'Posted' : 'Published'} ${p.posted_at ? timeOf(localOf(p.posted_at)) : ''}`.trim(), small: `${site} confirmed it`, tone: 'posted' }
     case 'posting': return { text: 'Posting now', small: p.step || 'Starting', tone: 'now' }
     case 'checking': return { text: "Checking you're signed in…", small: '', tone: 'now' }
+    case 'verifying': return { text: 'Checking whether it went up', small: 'Clip Radar closed while it was posting', tone: 'now' }
     case 'retry': return { text: `Trying again at ${timeOf(localOf(p.at > now ? p.at : now + 60))}`, small: p.retry_why || '', tone: 'warn' }
     case 'needs': return { text: 'Needs you', small: p.why || '', tone: 'needs' }
   }

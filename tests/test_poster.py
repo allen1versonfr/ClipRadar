@@ -304,9 +304,16 @@ S = FakeS()
 w = item(S)
 pw = poster.schedule_post(S, w, "tiktok")
 pw["state"] = "posting"
-w["handoff"] = {"auto": "working", "at": T[0]}
+w["handoff"] = {"auto": "working", "at": T[0], "step": "post"}
+poster.WENT_UP[0] = lambda it, plat: ("absent", "")
 poster.restore(S)
-check("restart while posting: Needs you, never again on its own", pw["state"] == "needs" and "closed while posting" in pw["why"], pw)
+check("restart while posting, after Post: Needs you, never again on its own", pw["state"] == "needs" and "may have posted" in pw["why"], pw)
+w2 = item(S)
+pw2 = poster.schedule_post(S, w2, "tiktok", at=schedule.local_to_epoch("2026-12-02T18:30"))
+pw2["state"] = "posting"
+w2["handoff"] = {"auto": "working", "at": T[0], "step": "caption box"}
+poster.restore(S)
+check("restart while posting, before Post: scheduled again (it can't have gone out)", pw2["state"] == "scheduled" and not log["uploads"], pw2)
 
 # ---- a time zone change keeps the wall-clock time
 reset()

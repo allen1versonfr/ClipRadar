@@ -18,14 +18,21 @@ export const AGREE: Ask = {
   body: "At each time, Clip Radar uploads the clip and presses Post (or Publish on YouTube, as Public), even though Press Post for me is off for your own uploads. TikTok's terms don't allow automated posting, so heavy use could get an account flagged. Check captions before you schedule.",
 }
 
-/** POST /api/schedule/add, asking the one-time question first when the server says it hasn't been answered. */
-export async function addPosts(body: Record<string, unknown>, confirm: (a: Ask) => Promise<boolean>): Promise<SchedAdded | null> {
+/** Asked straight after, the first time: posts can't go out after a restart unless Clip Radar opens again by itself. */
+export const AUTOSTART: Ask = {
+  title: 'Open Clip Radar when Windows starts?', ok: 'Open it when Windows starts', cancel: 'Not now',
+  body: "Clip Radar has to be running to post. With this on, it opens by itself in the notification area (no window) when your PC starts, so posts after a restart or a power cut still go out. You can change it in Settings › Posting schedule.",
+}
+
+/** POST /api/schedule/add, asking the one-time questions first when the server says they haven't been answered. */
+export async function addPosts(body: Record<string, unknown>, confirm: (a: Ask) => Promise<boolean>, canAutostart = false): Promise<SchedAdded | null> {
   try {
     return await api(SchedAdded, '/api/schedule/add', body)
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.message === 'agree_first') {
       if (!await confirm(AGREE)) return null
-      return api(SchedAdded, '/api/schedule/add', { ...body, agree: true })
+      const autostart = canAutostart && await confirm(AUTOSTART)
+      return api(SchedAdded, '/api/schedule/add', { ...body, agree: true, ...(autostart ? { autostart: true } : {}) })
     }
     throw e
   }
@@ -51,7 +58,8 @@ export function SchedBox({ q, sched, onChanged }: { q: QueueItem; sched: Schedul
   const warn = q.warning && /campaign|allows|lasts|must/i.test(q.warning) ? q.warning : ''
 
   async function add(at?: string, force = false) {
-    const r = await addPosts({ item: q.id, where: plats.length === 2 ? 'both' : plats[0], ...(at ? { at, force } : {}) }, confirm)
+    const r = await addPosts({ item: q.id, where: plats.length === 2 ? 'both' : plats[0], ...(at ? { at, force } : {}) }, confirm,
+      sched!.autostart.can && !sched!.autostart.on)
     if (!r) return
     if (r.scheduled.length) toast(`Scheduled: ${r.scheduled.map(s => `${PLAT_NAME[s.platform]} ${whenLabel(s.local, today)}`).join(', ')}.`)
     for (const s of r.skipped) toast(`${PLAT_NAME[s.platform]}: ${s.why}`, 'err')

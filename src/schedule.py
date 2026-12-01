@@ -105,7 +105,15 @@ def clean(d) -> dict:
 
 
 def load() -> dict:
-    return clean(persist.read_json(_file()) or {})
+    """The rules. A file that can't be read (half-written by something else, or damaged) falls back to the copy kept
+    beside it (schedule.json.bak), then to the defaults: never an error. Writes are atomic (persist.write_json), so
+    Clip Radar closing, crashing or losing power mid-save leaves the old file or the new one."""
+    d = persist.read_json(_file())
+    if not isinstance(d, dict):
+        d = persist.read_json(_file() + ".bak")
+        if isinstance(d, dict) and os.path.exists(_file()):
+            print("  The posting schedule's file couldn't be read; using its backup copy.", flush=True)
+    return clean(d if isinstance(d, dict) else {})
 
 
 def save(patch: dict) -> dict:
@@ -129,6 +137,7 @@ def save(patch: dict) -> dict:
                 d[k] = v
         d = clean(d)
         persist.write_json(_file(), d)
+        persist.write_json(_file() + ".bak", d)
         return d
 
 

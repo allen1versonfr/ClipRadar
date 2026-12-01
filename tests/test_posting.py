@@ -100,6 +100,27 @@ check("tiktok: the item says Posted", it["handoff"]["auto"] == "posted", it.get(
 check("tiktok: it returns the job", r["job"] in S.jobs and r["press_post"] is True, r)
 
 
+# ---- the step that presses Post is on disk before the click (5.11.0): after a crash, Clip Radar knows it may have posted
+saved = []
+
+
+def up_steps(path, caption, press_post, url, step, check=lambda: None):
+    for s_ in ("Opening TikTok Studio", "Putting the video in", "Typing the caption", "Uploading the video to TikTok"):
+        step(s_)
+    seen["before_post"] = list(saved)
+    step("Pressing Post")
+    seen["at_post"] = list(saved)
+    return {"posted": True, "pressed": True}
+
+
+studio_auto.upload = up_steps
+S = FakeS()
+S.save_queue = lambda: saved.append(dict(it["handoff"]))
+it = item()
+posting.tiktok_job(S, it, True, quiet=True)
+check("tiktok: each step is kept on the clip", seen["before_post"] == [], seen)
+check("tiktok: Pressing Post is saved before the click", seen["at_post"] and seen["at_post"][-1].get("step") == "post", seen)
+
 # ---- TikTok: a failure, quiet and not
 def up_fail(path, caption, press_post, url, step, check=lambda: None):
     raise studio_auto.StudioError("sign-in", "TikTok Studio didn't open after signing in.")

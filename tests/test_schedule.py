@@ -111,5 +111,11 @@ schedule.set_suggester(lambda plat: {"basis": "yours", "platform": plat, "window
 check("suggested: Shorts asks for YouTube's best times", schedule.suggested_times("shorts")["platform"] == "youtube")
 schedule.set_suggester(None)
 
+# ---- Open Clip Radar when Windows starts
+import autostart  # noqa: E402
+check("autostart: starts in the notification area", autostart.command().endswith("--tray"), autostart.command())
+check("autostart: off where it can't be (not Windows)", sys.platform == "win32" or (not autostart.can() and not autostart.enabled()
+                                                                                   and autostart.set(True) is False))
+
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)

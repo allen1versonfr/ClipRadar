@@ -808,10 +808,11 @@ rail, so Schedule goes **between Exports and Results**.
 | The upload jobs, shared by the buttons and scheduled posts | `src/posting.py` (`tiktok_job`), `ytclips.start_upload(..., publish, quiet, how)` |
 | Rules and free-time arithmetic | `src/schedule.py` (`schedule.json`) |
 | The worker | `src/poster.py`: `tick()` every 20 s (and on any change), `restore()` and `handle_missed()` at start, `view()` for the screen |
-| The notification-area icon | `src/tray.py`; `app.py` `on_closing` → `to_tray()` |
+| The notification-area icon | `src/tray.py`; `app.py` `on_closing` → `to_tray()`; `--tray` at start |
+| Surviving a restart | `poster.restore`, `went_up`, `_verify`, `_persist`, `history()`; `posting.kept_step`; `schedule.json.bak`; `src/autostart.py` |
 | Routes | `GET /api/schedule`; `POST /api/schedule/{rules,add,move,remove,post_now,pause,missed,discord_test,sign_in}`; `POST /api/test/clock` (tests only); `/api/status` gains `needs_you`, `next_post`, `posting` |
 | UI | `web/src/features/schedule/` (`ScheduleView`, `SchedBox`, `MoveDialog`, `schedule.ts`, `events.ts`), `settings/SchedulePanel.tsx` |
-| Tests | `tests/test_posting.py`, `test_schedule.py`, `test_poster.py`, `test_web_schedule.py` (real browser, `fake_studio`, fake clock); vitest `schedule.test.ts`, `ScheduleView.test.tsx`, `SchedBox.test.tsx`, `SchedulePanel.test.tsx` |
+| Tests | `tests/test_posting.py`, `test_schedule.py`, `test_poster.py`, `test_schedule_restart.py`, `test_web_schedule.py` (real browser, `fake_studio`, fake clock); vitest `schedule.test.ts`, `ScheduleView.test.tsx`, `SchedBox.test.tsx`, `SchedulePanel.test.tsx` |
 
 Where it differs from the plan above:
 
@@ -833,11 +834,60 @@ Where it differs from the plan above:
   description) in Exports are used, and links there. One place to edit, as today.
 - **Sign in to TikTok / YouTube** opens Clip Radar's own browser window on the site (`/api/schedule/sign_in`), where
   the check and the upload run.
-- **Cleanup isn't told about scheduled files yet**; a clip whose file is gone at the check goes to Needs you, and an
-  item whose file vanished while Clip Radar was closed isn't restored (`persist.restore_queue`), so its post goes too.
+- **Cleanup isn't told about scheduled files yet**; a clip whose file is gone at the check goes to Needs you (and one
+  whose file went while Clip Radar was closed is kept for that: see [Surviving a restart](#surviving-a-restart-added-2026-12-01-built-in-5110)).
 - **Quit button**: asks when posts are scheduled, saying they can't go out while Clip Radar is closed.
 - **Browser mode** (no app window) has no notification-area icon; its idle quit waits while a post is due within 15
   minutes or running.
+
+## Surviving a restart (added 2026-12-01, built in 5.11.0)
+
+The owner's requirement: **if Clip Radar closes completely and opens again, it remembers everything and carries on
+where it left off**, whether it was quit from the notification area, crashed, was killed, or the PC restarted or lost
+power.
+
+**Saved as it changes, atomically.** Every change is on disk at once through `persist.write_json` (a temporary file,
+fsync, then a rename: a crash or power cut leaves the old file or the new one, never half). Nothing waits for a clean
+shutdown.
+
+| What | Where |
+|---|---|
+| The rules, Pause posting | `schedule.json`, and a copy in `schedule.json.bak` written with it |
+| Every post: platform, posting time, its offset (`jitter`, `go`), state, why it needs you, what was tried (`tries`, which counts retries), when it was checked | the clip's queue item, `it["sched"][platform]`, in `queue.json`, saved at once (`poster._persist` → `server.save_queue`, not the usual 0.3 s delay) at every change |
+| The caption, the YouTube title and description | the item, as before (Exports saves them) |
+| Each step of an upload, including **Pressing Post / Publishing, saved before the click** | `it["handoff"]["step"]`, `it["yt"]["step"]` (`posting.kept_step`) |
+| What was posted | `schedule_history.json` (the newest 500), so removing a clip from Exports doesn't forget it went out |
+
+**On the next start the worker resumes by itself** (`poster.restore`, from `server.start` after `load_queue`):
+- Future posts carry on, with the same offsets. Missed ones follow section 4.5: within 24 h they move to the next
+  free times, never all at once; beyond that they go to Needs you. The Schedule screen shows what it showed before,
+  plus the missed notice.
+- A clip whose file went while Clip Radar was closed keeps its post (`persist.restore_queue` no longer drops it), which
+  then needs you ("the clip's file isn't there any more").
+
+**An upload that was cut off never posts twice.** A post that was `posting` (or `verifying`) when Clip Radar closed is
+looked at before anything else happens:
+
+| What was saved | What Clip Radar does |
+|---|---|
+| `handoff.auto` / `yt.auto` says posted / published | Posted |
+| Post (Publish) was never pressed: its upload saved every step, and none was the press | It can't have gone out: scheduled again, checked first like any post, counted as a failed try (twice: Needs you) |
+| Post may have been pressed (`step` is post/publish, or `auto` is pressed) | Clip Radar looks for it on your public profile (`poster.went_up`: `performance.read("profile")` and `performance.candidates`, as Results finds a post you finished by hand). Found clearly: **Posted**, with its link tracked (`performance.track(..., "scheduled")`), so its views are followed. Not there, or the profile can't be read: **Needs you**, "It may have posted: check your profile before posting it again". Never retried blindly. |
+
+The profile is used rather than TikTok Studio's content list because it needs no browser window and no sign-in, it
+covers YouTube Shorts the same way, and it's the reading Results already relies on. A post that went up seconds
+before the crash may not be on the public profile yet: that case is Needs you, never a second post.
+
+**Open Clip Radar when Windows starts** (`src/autostart.py`): off by default, in Settings › Posting schedule with a
+hover explanation, and asked right after the first-time agreement ("Not now" leaves it off). Clip Radar had no such
+setting before. On, it adds `"ClipRadar.exe" --tray` to the current user's Run key; started that way, Clip Radar opens
+in the notification area with its window hidden (`app.py`). It doesn't wake the PC or sign you in.
+
+**Tests** (`tests/test_schedule_restart.py`): a process holding a schedule is killed with `os._exit` (no shutdown) and
+started again; each interrupted-upload outcome (never pressed, found, not there, unreadable); a half-written, damaged
+or wrong-shaped `schedule.json` (its backup, then the defaults); the Schedule screen's posts the same after the
+restart; the worker carrying on to post at the next time; a change on disk at once. `tests/test_posting.py`: Pressing
+Post is saved before the click.
 
 ---
 

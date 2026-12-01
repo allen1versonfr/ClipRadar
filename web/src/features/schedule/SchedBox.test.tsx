@@ -12,7 +12,7 @@ const at = (local: string) => new Date(`${local}:00`).getTime() / 1000
 const plat = { on: true, times: ['21:00'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }
 const sched = { rules: { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', platforms: { tiktok: plat, shorts: plat } },
   posts: [], now: NOW, free: { tiktok: [at('2026-11-30T21:00')], shorts: [at('2026-12-01T21:00')] }, missed: null, needs_you: 0, paused: false,
-  available: true, events: [], labels: {} } as unknown as Schedule
+  available: true, events: [], labels: {}, autostart: { can: true, on: false } } as unknown as Schedule
 const q = { id: 'a', status: 'done', platform: 'tiktok', title: 'Viewer won the bet', views: [], history: [] } as unknown as QueueItem
 const show = (o: Partial<QueueItem> = {}, s: Schedule = sched) =>
   render(<ToastProvider><ConfirmProvider><SchedBox q={{ ...q, ...o } as QueueItem} sched={s} onChanged={async () => {}} /></ConfirmProvider></ToastProvider>)
@@ -39,6 +39,24 @@ describe('Exports › Schedule box (5.11.0)', () => {
     fireEvent.click(screen.getByTestId('sched-add'))
     expect((await screen.findByText(/even though Press Post for me is off/)).textContent).toContain("TikTok's terms don't allow automated posting")
     fireEvent.click(screen.getByTestId('confirm-yes'))
+    // then whether Clip Radar should open when Windows starts, so posts after a restart still go out
+    expect((await screen.findByText(/opens by itself in the notification area/)).textContent).toContain('power cut')
+    fireEvent.click(screen.getByRole('button', { name: 'Open it when Windows starts' }))
+    await waitFor(() => expect(calls.at(-1)).toEqual(['/api/schedule/add', { item: 'a', where: 'tiktok', agree: true, autostart: true }]))
+  })
+
+  it('"Not now" leaves Windows alone', async () => {
+    const calls: Array<[string, unknown]> = []
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, JSON.parse(String(init?.body ?? '{}'))])
+      if (path === '/api/schedule/add' && n++ === 0) return new Response(JSON.stringify({ error: 'agree_first' }), { status: 409 })
+      return new Response(JSON.stringify({ scheduled: [], skipped: [] }), { status: 200 })
+    }))
+    show()
+    fireEvent.click(screen.getByTestId('sched-add'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
     await waitFor(() => expect(calls.at(-1)).toEqual(['/api/schedule/add', { item: 'a', where: 'tiktok', agree: true }]))
   })
 

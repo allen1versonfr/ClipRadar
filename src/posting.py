@@ -17,6 +17,32 @@ from __future__ import annotations
 import time
 
 
+def save_now(S):
+    """The queue (and every post's state on it) to disk now: atomically, not after the usual short delay."""
+    fn = getattr(S, "save_queue", None)
+    try:
+        fn() if fn else S.save_queue_soon(0)
+    except Exception:
+        S.save_queue_soon(0)
+
+
+def kept_step(S, job: dict, it: dict, key: str, names: dict):
+    """The job's step, also kept on the item (it[key]["step"]) as the upload goes. The step that presses Post (or
+    Publish) is saved to disk before the click (5.11.0): after a crash or a power cut, Clip Radar then knows whether
+    Post may have been pressed, so it never posts a clip twice."""
+    show = S.job_step(job)
+
+    def step(text: str):
+        show(text)
+        name = names.get(text)
+        rec = it.get(key)
+        if name and isinstance(rec, dict) and rec.get("step") != name:
+            rec["step"] = name
+            if name in ("post", "publish"):
+                save_now(S)
+    return step
+
+
 def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "by_hand") -> dict:
     """Start uploading the clip to TikTok Studio in Clip Radar's own window. Returns {"job": id, "press_post": bool};
     the job's result is studio_auto.upload's ({"posted", "pressed", "url"?}). Raises RuntimeError when it can't start."""
@@ -35,7 +61,7 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     def go():
         try:
             r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
-                                   press_post, studio.STUDIO_URL, S.job_step(job), S.job_check(job))
+                                   press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job))
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if quiet else {}))
             it["handoff"].update(auto="failed", step=e.step, error=str(e))

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, type PlatRules, Schedule, SchedRules } from '../../api/schemas'
-import { Help } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { DAY_NAMES, DAYS, clock, localOf, whenLabel } from '../schedule/schedule'
 
@@ -27,6 +27,7 @@ export function SchedulePanel() {
     setD(x => (x ? { ...x, rules: { ...x.rules, ...(patch as Partial<Schedule['rules']>), platforms: x.rules.platforms } } : x))
     try {
       const r = await api(SchedRules, '/api/schedule/rules', patch)
+      if ('autostart' in patch) { void load(); return true }
       if (mine === seq.current) {
         setD(x => (x ? { ...x, rules: r } : x))
         void load()                             // the next free times follow the new rules
@@ -61,6 +62,17 @@ export function SchedulePanel() {
         <span><b>Keep the PC awake while a post is due</b>
           <small>From 15 minutes before a post until it's done. The screen can still turn off. Clip Radar doesn't wake a PC that's asleep.</small></span>
       </label>
+      {d.autostart.can && (
+        <label className="chk">
+          <Tip text="Adds Clip Radar to the programs Windows opens when you sign in, started in the notification area. Off by default. It doesn't wake the PC or sign you in: the PC has to be on and signed in for posts to go out.">
+            <input type="checkbox" checked={d.autostart.on} data-testid="sched-autostart"
+                   onChange={e => { const on = e.target.checked; setD(x => (x ? { ...x, autostart: { ...x.autostart, on } } : x)); void save({ autostart: on }) }} />
+          </Tip>
+          <span><b>Open Clip Radar when Windows starts</b>
+            <small>It opens by itself in the notification area (no window) when your PC starts, so posts after a restart or a power cut
+              still go out. Off: after a restart, posts wait until you open Clip Radar, then missed ones move to the next free times.</small></span>
+        </label>
+      )}
       <label className="fld" style={{ maxWidth: 420 }}>
         <span className="lbl">Posts missed while Clip Radar was closed
           <Help label="Posts missed while Clip Radar was closed" text="If Clip Radar was closed (or the PC asleep) when a post was due. Moving spreads them over your next free times, one per time, never all at once. A post missed by more than a day always waits for you under Needs you." /></span>

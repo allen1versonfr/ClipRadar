@@ -154,7 +154,9 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
 
     def go():
         try:
-            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL, S.job_step(job),
+            import posting
+            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
+                                            posting.kept_step(S, job, it, "yt", {"Publishing": "publish"}),
                                             S.job_check(job), opts=upload_opts(cfg))
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))

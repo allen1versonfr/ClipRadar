@@ -85,7 +85,7 @@ export function ExportsView() {
     if (!await confirm({ title: `Schedule ${n} clip${n === 1 ? '' : 's'}?`, ok: 'Schedule',
       body: `Each takes the next free posting time, oldest clip first. ${when}.` })) return
     try {
-      const r = await addPosts({ items: toSchedule.map(q => q.id), where }, confirm)
+      const r = await addPosts({ items: toSchedule.map(q => q.id), where }, confirm, !!r0?.autostart.can && !r0.autostart.on)
       if (r) {
         const held = r.skipped.length
         toast(`Scheduled ${r.scheduled.length} post${r.scheduled.length === 1 ? '' : 's'}.${held ? ` ${held} couldn't be: ${r.skipped[0]!.why}` : ''}`,
