@@ -7,7 +7,7 @@ import { SECTIONS, matches } from './sections'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const plat = { on: true, times: ['18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }
+const plat = { on: true, times: ['18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120, who: 'clipradar' }
 const rules = { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', hands_free: 'off', platforms: { tiktok: plat, shorts: { ...plat, on: false } } }
 const body = { rules, posts: [], now: new Date('2026-11-30T12:00:00').getTime() / 1000,
   free: { tiktok: [new Date('2026-11-30T18:30:00').getTime() / 1000], shorts: [] }, needs_you: 0, available: true, events: [], labels: {},
@@ -79,6 +79,21 @@ describe('Settings › Posting schedule (5.11.0)', () => {
     fireEvent.click(screen.getByTestId('confirm-yes'))
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
     await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { hands_free: 'both', agree: true }]))
+  })
+
+  it('Who posts it: Clip Radar by default; the platform is new and explained (5.13.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    render(<ToastProvider><ConfirmProvider><SchedulePanel /></ConfirmProvider></ToastProvider>)
+    const who = await screen.findByTestId('sched-who-tiktok')
+    expect(within(who).getByRole('radio', { name: 'Clip Radar' }).getAttribute('aria-checked')).toBe('true')
+    const hints = [...who.querySelectorAll('.tip-bubble')].map(b => b.textContent)
+    expect(hints[0]).toContain('Your PC has to be on')
+    expect(hints[1]).toContain('New in 5.13')
+    expect(hints[1]).toContain('up to 10 days ahead')
+    expect(hints[1]).toContain('Clip Radar posts it itself instead')
+    fireEvent.click(within(who).getByRole('radio', { name: 'TikTok (new)' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { platforms: { tiktok: { who: 'native' } } }]))
   })
 
   it('is found by the words people look for it by', () => {

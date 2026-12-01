@@ -11,7 +11,9 @@ the box is left with the caret right after a hashtag; "lines" drops line breaks 
 them); "nopaste" also ignores pasting, so only typing line by line works. "laggy" (4.50.2) learns about a select-all late, so
 Backspace straight after Ctrl+A deletes one letter instead of the caption TikTok started with ("suggest" does too).
 "changed" has no file box (TikTok redesigned the page); "throws" is that page with a script that breaks
-document.documentElement. Every page shows a signed-in account (ACCOUNT_NAME, ACCOUNT_HANDLE) in its header.
+document.documentElement. 5.13.0: every page has When to post (Now / Schedule) with a date and a time box, in English
+(12/01/2026, 6:30 PM) or Spanish with "es" or "sched-es" (01/12/2026, 18:30); "schedoff" has no Schedule, "schedwrong"
+puts its own time back. A scheduled post is recorded with scheduled_for (what the boxes showed). Every page shows a signed-in account (ACCOUNT_NAME, ACCOUNT_HANDLE) in its header.
 
     srv = fake_studio.start()          # srv.url, srv.posted (what was posted), srv.shutdown()
 """
@@ -36,6 +38,11 @@ UPLOAD = """<!doctype html><html lang=en><meta charset=utf-8><title>TikTok Studi
 <div id=editor hidden>
   <div data-e2e=caption_container><div class="public-DraftEditor-content" contenteditable=true id=cap></div></div>
   <div class=upload-status id=status>Uploading 0%</div>
+  <div id=when data-e2e=schedule_container>When to post
+    <label><input type=radio name=when value=now checked> <span>Now</span></label>
+    <label id=sched-label><input type=radio name=when value=schedule id=sched-radio> <span id=sched-word>Schedule</span></label>
+    <div id=pickers hidden><div data-e2e=schedule-date-input><input id=sdate></div><div data-e2e=schedule-time-input><input id=stime></div></div>
+  </div>
   <button id=draft>Save draft</button> <button data-e2e=post_video_button id=post disabled>Post</button>
 </div>
 <div id=confirm hidden>Your video may not be eligible for the For You feed. <button id=postnow>Post now</button></div>
@@ -49,6 +56,25 @@ if (MODE === 'es') {
   document.getElementById('postnow').innerText = 'Publicar ahora';
   document.getElementById('draft').innerText = 'Guardar borrador';
 }
+// 5.13.0: When to post: Now or Schedule, with a date and a time box in the page's language: English (month first,
+// 12-hour), Spanish (day first, 24-hour). 'schedoff': no Schedule; 'schedwrong': the time box keeps its own time.
+(() => {
+  const es = MODE === 'es' || MODE === 'sched-es';
+  if (MODE === 'schedoff') { document.getElementById('when').remove(); return; }
+  if (es) { document.documentElement.lang = 'es'; document.getElementById('sched-word').innerText = 'Programar'; }
+  const d = document.getElementById('sdate'), t = document.getElementById('stime');
+  const soon = new Date(Date.now() + 20 * 60000), p = x => String(x).padStart(2, '0');
+  d.value = es ? `${p(soon.getDate())}/${p(soon.getMonth() + 1)}/${soon.getFullYear()}` : `${p(soon.getMonth() + 1)}/${p(soon.getDate())}/${soon.getFullYear()}`;
+  const h = soon.getHours(), m = Math.floor(soon.getMinutes() / 5) * 5;
+  t.value = es ? `${p(h)}:${p(m)}` : `${(h % 12) || 12}:${p(m)} ${h < 12 ? 'AM' : 'PM'}`;
+  if (MODE === 'schedwrong') t.addEventListener('change', () => { setTimeout(() => { t.value = es ? '12:00' : '12:00 PM'; }, 0); });
+  document.getElementById('sched-radio').addEventListener('change', () => {
+    document.getElementById('pickers').hidden = false;
+    document.getElementById('post').innerText = es ? 'Programar' : 'Schedule';
+  });
+  document.getElementById('sched-label').addEventListener('click', () => { document.getElementById('sched-radio').checked = true;
+    document.getElementById('sched-radio').dispatchEvent(new Event('change')); });
+})();
 if (MODE === 'short') {
   document.getElementById('cap').addEventListener('input', () => {
     const c = document.getElementById('cap');
@@ -118,8 +144,10 @@ document.getElementById('f').addEventListener('change', e => {
 });
 document.getElementById('post').onclick = () => { document.getElementById('confirm').hidden = false; };
 document.getElementById('postnow').onclick = async () => {
+  const sched = document.getElementById('sched-radio');
   await fetch('/posted', { method: 'POST', body: JSON.stringify({ name: file.name, size: file.size,
-    caption: document.getElementById('cap').innerText }) });
+    caption: document.getElementById('cap').innerText,
+    scheduled_for: sched && sched.checked ? document.getElementById('sdate').value + ' ' + document.getElementById('stime').value : '' }) });
   location.href = '/tiktokstudio/content';
 };
 </script>"""

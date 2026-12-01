@@ -643,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
                 p_ = poster.move(S, str(body.get("post") or ""), when(body.get("at")), force=bool(body.get("force")))
                 return self._json({"ok": True, "local": p_["local"], "at": p_["slot"]})
             if act == "remove":
-                return self._json(poster.remove(S, str(body.get("post") or "")))
+                return self._json(poster.remove(S, str(body.get("post") or ""), forget=bool(body.get("forget"))))
             if act == "post_now":
                 p_ = poster.post_now(S, str(body.get("post") or ""))
                 return self._json({"ok": True, "job": p_.get("job", "")})

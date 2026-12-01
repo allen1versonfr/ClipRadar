@@ -13,12 +13,12 @@ const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const loadSchedule = () => api(Schedule, '/api/schedule')
 
 /** One platform's rules in a line: "12:30 PM, 6:30 PM · every day · up to 3 a day, 2 h apart" */
-export function rulesLine(r: Schedule['rules']['platforms']['tiktok']): string {
+export function rulesLine(r: Schedule['rules']['platforms']['tiktok'], site = 'TikTok'): string {
   if (!r.on || !r.times.length) return 'off'
   const days = r.days.length === 7 ? 'every day' : r.days.join(',') === '0,1,2,3,4' ? 'Mon to Fri'
     : r.days.join(',') === '5,6' ? 'weekends' : r.days.map(d => DAYS[d]).join(', ')
   const gap = r.gap_min % 60 === 0 && r.gap_min ? `${r.gap_min / 60} h` : `${r.gap_min} min`
-  return `${r.times.map(clock).join(', ')} · ${days} · up to ${r.per_day} a day${r.gap_min ? `, ${gap} apart` : ''}`
+  return `${r.times.map(clock).join(', ')} · ${days} · up to ${r.per_day} a day${r.gap_min ? `, ${gap} apart` : ''}${r.who === 'native' ? ` · ${site} posts them` : ''}`
 }
 
 /** Schedule (5.11.0): every scheduled post by day and time, what needs you at the top, the free posting times.
@@ -73,6 +73,13 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       } }])
     } catch (e) { toast(err(e), 'err') }
     await poll.refresh()
+  }
+  /** 5.13.0: a post handed to the platform's own schedule: forgotten here, after saying it stays there */
+  async function forget(p: SchedPost) {
+    const site = p.platform === 'tiktok' ? 'TikTok' : 'YouTube'
+    if (!await confirm({ title: 'Forget it here?', ok: 'Forget it here', danger: true,
+      body: `“${p.title}” is in ${site} Studio's schedule, so ${site} still posts it at its time unless you delete or change it there. Clip Radar stops following it.` })) return
+    await act('/api/schedule/remove', { post: p.id, forget: true }, 'Forgotten here. It is still in ' + site + ' Studio.')
   }
   async function postNow(p: SchedPost) {
     if (!await confirm({ title: `Post it to ${PLAT_NAME[p.platform]} now?`, ok: 'Post now',
@@ -159,7 +166,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       {d && (
         <div className="sched-sum" data-testid="sched-rules">
           <span><b>TikTok</b> {rulesLine(d.rules.platforms.tiktok)}</span>
-          <span><b>Shorts</b> {rulesLine(d.rules.platforms.shorts)}</span>
+          <span><b>Shorts</b> {rulesLine(d.rules.platforms.shorts, 'YouTube')}</span>
           {d.rules.keep_awake && <span>PC kept awake while a post is due</span>}
           {d.rules.hands_free !== 'off' && <span data-testid="sched-hf">Hands-free clips: {d.rules.hands_free === 'both' ? 'TikTok and Shorts' : PLAT_SHORT[d.rules.hands_free]}</span>}
           {Object.keys(d.reach).length > 0 && (
@@ -233,7 +240,8 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
           </div>
           {sel && <Detail p={sel} now={now} today={today} sibling={all.find(x => x.item === sel.item && x.id !== sel.id)}
                           onSelect={setSelId} onPostNow={() => void postNow(sel)} onMove={() => setMoving(sel)}
-                          onRemove={() => void unschedule(sel)} onSignIn={() => void signIn(sel)} />}
+                          onRemove={() => void unschedule(sel)} onSignIn={() => void signIn(sel)} onForget={() => void forget(sel)}
+                          nativeOn={d.rules.platforms[sel.platform].who === 'native'} />}
         </div>
       )}
       {moving && d && (
@@ -265,13 +273,17 @@ function Empty({ rules }: { rules: Schedule['rules'] }) {
   )
 }
 
-function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove, onSignIn }: {
+function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove, onSignIn, onForget, nativeOn }: {
   p: SchedPost; now: number; today: Date; sibling: SchedPost | undefined; onSelect: (id: string) => void
-  onPostNow: () => void; onMove: () => void; onRemove: () => void; onSignIn: () => void
+  onPostNow: () => void; onMove: () => void; onRemove: () => void; onSignIn: () => void; onForget: () => void
+  /** 5.13.0: Who posts it is the platform, for this post's platform */
+  nativeOn: boolean
 }) {
-  const live = p.state === 'posting' || p.state === 'checking'
+  const live = p.state === 'posting' || p.state === 'checking' || p.state === 'handing'
   const done = p.state === 'posted'
+  const handed = p.state === 'handed'
   const site = p.platform === 'tiktok' ? 'TikTok' : 'YouTube'
+  const toPlatform = nativeOn && !p.native_why && p.state === 'scheduled'
   return (
     <aside className="ex-detail sched-detail" aria-label="Selected post" data-testid="sched-detail">
       <div className="phone">{p.thumb ? <img src={p.thumb} alt="" /> : <span className="phone-empty">No preview</span>}</div>
@@ -280,11 +292,28 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
         <dt>Where</dt><dd>{PLAT_NAME[p.platform]}</dd>
         <dt>{p.state === 'needs' ? 'Was due' : done ? 'Was due' : 'When'}</dt>
         <dd>{whenLabel(p.local, today).replace(/^\w/, c => c.toUpperCase())}{PENDING.includes(p.state) && p.at > now && <span className="muted"> (in {Math.round((p.at - now) / 60) < 90 ? `${Math.max(1, Math.round((p.at - now) / 60))} min` : `${Math.round((p.at - now) / 3600)} h`})</span>}</dd>
-        {PENDING.includes(p.state) && !live && <><dt>Sign-in check</dt><dd>{timeOf(localOf(p.at - 600))}</dd></>}
+        {PENDING.includes(p.state) && !live && !toPlatform && <><dt>Sign-in check</dt><dd>{timeOf(localOf(p.at - 600))}</dd></>}
         {p.moved_from && <><dt>Moved from</dt><dd>{whenLabel(p.moved_from, today)}</dd></>}
         {sibling && <><dt>Also</dt><dd><button className="link" onClick={() => onSelect(sibling.id)}>{PLAT_NAME[sibling.platform]}, {whenLabel(sibling.local, today)}</button></dd></>}
       </dl>
-      {PENDING.includes(p.state) && !live && (
+      {toPlatform && (
+        <p className="hint" data-testid="sched-native-hint">Clip Radar uploads it ahead and hands it to {site}'s own schedule{p.platform === 'tiktok' ? ' once it\u2019s within 10 days' : ''},
+          so {site} posts it at {timeOf(p.local)} and your PC can be off then. If {site}'s page doesn't take the time, Clip Radar posts it itself instead.</p>
+      )}
+      {p.native_why && PENDING.includes(p.state) && (
+        <p className="hint warn-tx" data-testid="sched-fallback">{site}'s own schedule didn't take it ({p.native_why}), so Clip Radar posts it itself at the time.</p>
+      )}
+      {handed && (
+        <div className={p.unsure ? 'err-box' : 'post-status'} data-testid="sched-handed">
+          <p>{p.unsure ? `Clip Radar closed (or lost its window) after pressing Schedule, so ${site} may have it.`
+            : `In ${site} Studio's schedule for ${whenLabel(p.local, today)}. ${site} posts it then, so your PC can be off.`}</p>
+          <p className="muted">Clip Radar won't post it itself. It looks for it on your profile after its time, for Results. To change or
+            cancel it, do it in {site} Studio, then forget it here.</p>
+          <div className="row"><Tip text={`Takes it off Clip Radar's schedule. It stays in ${site} Studio's schedule, so ${site} still posts it unless you delete it there.`}>
+            <button className="btn ghost" onClick={onForget} data-testid="sched-forget">Forget it here</button></Tip></div>
+        </div>
+      )}
+      {PENDING.includes(p.state) && !live && !toPlatform && (
         <p className="hint">At {timeOf(localOf(p.at - 600))} Clip Radar checks you're still signed in to {site}. At about {timeOf(p.local)} (give or take a few minutes) it
           uploads the clip in its own {site} window and presses {p.platform === 'tiktok' ? 'Post' : 'Publish'}.</p>
       )}
@@ -299,7 +328,7 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
           {/signed out/i.test(p.why ?? '') && <div className="row"><button className="btn primary" onClick={onSignIn}>Sign in to {site}</button></div>}
         </div>
       )}
-      {!done && !live && (
+      {!done && !live && !handed && (
         <div className="row wrap">
           <Tip text={`Uploads it to ${site} straight away and presses ${p.platform === 'tiktok' ? 'Post' : 'Publish'}. The gap between posts isn't checked.`}>
             <button className="btn" onClick={onPostNow} data-testid="sched-post-now">Post now</button>
@@ -308,7 +337,7 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
           <button className="btn ghost" onClick={onRemove} data-testid="sched-remove">Unschedule</button>
         </div>
       )}
-      {!done && <p className="fine">It posts with the clip's {p.platform === 'shorts' ? 'YouTube title and description' : 'caption'} as they are in Exports. Change {p.platform === 'shorts' ? 'them' : 'it'} there before it posts.</p>}
+      {!done && !handed && <p className="fine">It posts with the clip's {p.platform === 'shorts' ? 'YouTube title and description' : 'caption'} as they are in Exports. Change {p.platform === 'shorts' ? 'them' : 'it'} there before it posts.</p>}
     </aside>
   )
 }

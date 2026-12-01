@@ -31,6 +31,11 @@ describe('scheduled posting words (5.11.0)', () => {
     expect(stateText(post({ state: 'posted', platform: 'shorts' }), nowS, false).small).toBe('YouTube confirmed it')
     expect(stateText(post({ state: 'retry', retry_why: 'TikTok was slow' }), nowS, false).tone).toBe('warn')
     expect(stateText(post({ state: 'verifying' }), nowS, false).text).toBe('Checking whether it went up')
+    // 5.13.0: handed to the platform's own schedule
+    expect(stateText(post({ state: 'handing' }), nowS, false).text).toBe('Handing it to TikTok')
+    expect(stateText(post({ state: 'handed' }), nowS, false)).toEqual({ text: 'In TikTok\u2019s schedule', small: 'TikTok posts it at its time: your PC can be off', tone: 'posted' })
+    expect(stateText(post({ state: 'handed', unsure: true }), nowS, false).tone).toBe('warn')
+    expect(stateText(post({ native_why: 'it showed 18:35' }), nowS, false).small).toBe('Clip Radar posts it: TikTok didn\u2019t take the schedule')
   })
 
   it('groups posts by day', () => {
@@ -57,9 +62,11 @@ describe('scheduled posting words (5.11.0)', () => {
   })
 
   it("says a platform's rules in a line", () => {
-    expect(rulesLine({ on: true, times: ['12:30', '18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }))
+    expect(rulesLine({ on: true, times: ['12:30', '18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120, who: 'clipradar' as const }))
       .toBe('12:30 PM, 6:30 PM · every day · up to 3 a day, 2 h apart')
-    expect(rulesLine({ on: true, times: ['17:30'], days: [0, 1, 2, 3, 4], per_day: 2, gap_min: 30 })).toBe('5:30 PM · Mon to Fri · up to 2 a day, 30 min apart')
-    expect(rulesLine({ on: false, times: ['17:30'], days: [0], per_day: 2, gap_min: 30 })).toBe('off')
+    expect(rulesLine({ on: true, times: ['17:30'], days: [0, 1, 2, 3, 4], per_day: 2, gap_min: 30, who: 'clipradar' as const })).toBe('5:30 PM · Mon to Fri · up to 2 a day, 30 min apart')
+    expect(rulesLine({ on: false, times: ['17:30'], days: [0], per_day: 2, gap_min: 30, who: 'clipradar' as const })).toBe('off')
+    expect(rulesLine({ on: true, times: ['17:30'], days: [0, 1, 2, 3, 4], per_day: 2, gap_min: 30, who: 'native' as const }, 'YouTube'))
+      .toBe('5:30 PM · Mon to Fri · up to 2 a day, 30 min apart · YouTube posts them')
   })
 })

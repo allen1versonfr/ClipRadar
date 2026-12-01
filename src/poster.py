@@ -36,7 +36,13 @@ from typing import Optional
 
 import schedule
 
-PENDING = ("scheduled", "checking", "posting", "retry", "verifying")
+PENDING = ("scheduled", "checking", "posting", "retry", "verifying", "handing")
+# 5.13.0: handed to TikTok's or YouTube's own schedule. Not pending: the platform posts it, Clip Radar never does, and
+# the PC can be off. Followed until it shows on your profile (its link, for Results), then posted
+HANDED = "handed"
+LOOK_AFTER = 20 * 60              # a handed post is first looked for on your profile this long after its time
+LOOK_EVERY = 30 * 60              # then this often
+LOOK_FOR = 48 * 3600              # and for this long, then Needs you (never posted by Clip Radar)
 CHECK_BEFORE = 10 * 60            # the sign-in check, this long before a post
 RECHECK_AFTER = 5 * 60            # a failed check is tried again this much later
 RETRY_AFTER = 15 * 60             # a failed upload (before Post) is tried again this much later
@@ -224,10 +230,13 @@ def move(S, post_id: str, at: float, force: bool = False) -> dict:
     it, plat, p = find(S, post_id)
     if not p:
         raise KeyError("That post isn't scheduled any more.")
-    if p.get("state") in ("checking", "posting", "verifying"):
+    if p.get("state") in ("checking", "posting", "verifying", "handing"):
         raise ValueError("It's posting now.")
     if p.get("state") == "posted":
         raise ValueError("It's already posted.")
+    if p.get("state") == HANDED:
+        site = "TikTok" if plat == "tiktok" else "YouTube"
+        raise ValueError(f"It's scheduled in {site} Studio: change its time there. Clip Radar can't move it.")
     t = now()
     at = float(at)
     if at < t + schedule.EARLIEST:
@@ -244,10 +253,16 @@ def move(S, post_id: str, at: float, force: bool = False) -> dict:
     return p
 
 
-def remove(S, post_id: str) -> dict:
+def remove(S, post_id: str, forget: bool = False) -> dict:
     it, plat, p = find(S, post_id)
     if not p:
         raise KeyError("That post isn't scheduled any more.")
+    if p.get("state") == "handing":
+        raise ValueError(f"It's being handed to {'TikTok' if plat == 'tiktok' else 'YouTube'} now. Let it finish.")
+    if p.get("state") == HANDED and not forget:
+        site = "TikTok" if plat == "tiktok" else "YouTube"
+        raise ValueError(f"It's scheduled in {site} Studio, so {site} will post it whatever Clip Radar does. Delete or change it "
+                         f"there; then Forget it here.")
     if p.get("state") in ("checking", "posting", "verifying"):
         raise ValueError("It's posting now. Let it finish, or cancel the upload in Exports.")
     with _lock:
@@ -268,6 +283,8 @@ def post_now(S, post_id: str) -> dict:
         raise ValueError("It's posting now.")
     if p.get("state") == "posted":
         raise ValueError("It's already posted.")
+    if p.get("state") in (HANDED, "handing"):
+        raise ValueError(f"It's scheduled in {'TikTok' if plat == 'tiktok' else 'YouTube'} Studio: post it from there if you want it now.")
     if not _done(it):
         raise ValueError("The clip isn't rendered yet.")
     with _lock:
@@ -349,6 +366,110 @@ def _check(S, it: dict, plat: str, p: dict):
             _needs(S, it, plat, p, why[0].upper() + why[1:])
     _persist(S)
     wake()
+
+
+def native(rules: dict, plat: str, p: dict) -> bool:
+    """Whether this post is to go to the platform's own schedule (Settings › Who posts it), unless it fell back."""
+    return rules["platforms"][plat].get("who") == "native" and not p.get("fallback")
+
+
+def _fall_back(S, it: dict, plat: str, p: dict, why: str):
+    """The platform's own schedule didn't take it, and nothing final was pressed: Clip Radar posts it itself at its
+    time instead (phase A), and says why. The item's upload record goes back to what it was before."""
+    p.update(state="scheduled", fallback=True, native_why=str(why)[:300], step="", job="", checked=0, check_fail=0)
+    key = "handoff" if plat == "tiktok" else "yt"
+    if "prev_rec" in p:
+        if p["prev_rec"] is None:
+            it.pop(key, None)
+        else:
+            it[key] = p["prev_rec"]
+        p.pop("prev_rec", None)
+    _log(p, "handoff", False, why)
+    events.append({"t": round(now(), 1), "kind": "fallback", "post": p["id"],
+                   "text": f"{NAMES[plat]} didn't take the schedule for {it.get('title') or 'a clip'}: Clip Radar will post it itself at the time."})
+    del events[:-50]
+
+
+def _start_handoff(S, it, plat, p):
+    """Upload it now and set the platform's own schedule for its time (5.13.0). On disk before anything is uploaded."""
+    import copy
+    import posting
+    key = "handoff" if plat == "tiktok" else "yt"
+    p.update(state="handing", step="Handing it to " + ("TikTok" if plat == "tiktok" else "YouTube"), started=now(),
+             prev_rec=copy.deepcopy(it.get(key)))
+    _persist(S)
+    try:
+        if plat == "tiktok":
+            r = posting.tiktok_job(S, it, False, quiet=True, how="scheduled", schedule_at=p["local"])
+        else:
+            r = posting.youtube_job(S, it, publish=True, quiet=True, how="scheduled", schedule_at=p["local"])
+        p["job"] = r["job"]
+    except Exception as e:
+        _fall_back(S, it, plat, p, str(e))
+    _persist(S)
+
+
+def _finish_handoff(S, it, plat, p, job: dict):
+    rec = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
+    site = "TikTok" if plat == "tiktok" else "YouTube"
+    if job["status"] == "done" and (job.get("result") or {}).get("scheduled"):
+        p.update(state=HANDED, handed_at=now(), step="", job="", look=p["slot"] + LOOK_AFTER)
+        p.pop("prev_rec", None)
+        _log(p, "handoff", True)
+        # the post goes up at its time, not now: what Results (performance) and went_up look for on your profile
+        ln = (it.get("posts") or {}).get(SITE[plat])
+        if isinstance(ln, dict):
+            ln["at"] = p["slot"]
+        events.append({"t": round(now(), 1), "kind": "handed", "post": p["id"],
+                       "text": f"Scheduled in {site} Studio: {it.get('title') or 'a clip'}. {site} posts it at {schedule.label(p['slot'], now())}."})
+        del events[:-50]
+        try:
+            import autopilot
+            autopilot.record(it, "post_due", "scheduled_post", "ran", f"scheduled in {site} Studio")
+        except Exception:
+            pass
+    elif rec.get("step") == "post" or rec.get("step") == "publish" or (job.get("result") or {}).get("pressed"):
+        # Schedule was pressed (or may have been): the platform may have it. Never posted by Clip Radar as well
+        p.update(state=HANDED, handed_at=now(), step="", job="", look=p["slot"] + LOOK_AFTER, unsure=True)
+        _log(p, "handoff", False, "pressed, not confirmed")
+    else:
+        _fall_back(S, it, plat, p, job.get("error") or rec.get("error") or f"{site} didn't take the schedule")
+    _persist(S)
+
+
+def _follow_handed(S, it, plat, p, t: float):
+    """A post the platform has: looked for on your profile after its time, for its link (Results reads its views).
+    Not found within two days: Needs you. Clip Radar never posts it."""
+    if t < p.get("look", p["slot"] + LOOK_AFTER) or p.get("looking"):
+        return
+    p["look"] = t + LOOK_EVERY                  # the next look, whatever this one finds
+    if INLINE[0]:
+        _look(S, it, plat, p, t)
+    else:
+        p["looking"] = True                     # reading a profile can take a minute: not on the worker's own thread
+        threading.Thread(target=_look, args=(S, it, plat, p, t), daemon=True, name="schedule-look").start()
+
+
+def _look(S, it, plat, p, t: float):
+    try:
+        result, info = WENT_UP[0](it, plat)            # the network: outside the lock
+    except Exception as e:
+        result, info = "unknown", str(e)[:160]
+    with _lock:
+        p.pop("looking", None)
+        if p.get("state") != HANDED:
+            return                                     # forgotten meanwhile
+        if result == "found":
+            import performance
+            p.update(state="posted", posted_at=p["slot"], step="")
+            _log(p, "post", True, "posted by " + ("TikTok" if plat == "tiktok" else "YouTube") + "'s own schedule")
+            performance.track(it, SITE[plat], info, "scheduled", posted_at=p["slot"])
+            _remember(it, plat, p, info)
+        elif t - p["slot"] > LOOK_FOR:
+            site = "TikTok" if plat == "tiktok" else "YouTube"
+            _needs(S, it, plat, p, f"It was handed to {site}'s own schedule{' (not confirmed)' if p.get('unsure') else ''}, but it isn't on "
+                                   f"your profile two days after its time. Check {site} Studio: Clip Radar won't post it itself.")
+    _persist(S)
 
 
 def regate(S, it: dict, plat: str, p: dict) -> bool:
@@ -465,10 +586,19 @@ def tick(S, t: Optional[float] = None):
                 else:
                     p["step"] = job.get("step") or p.get("step")
                     running = p
+            elif p.get("state") == "handing":
+                job = S.jobs.get(p.get("job") or "")
+                if job is not None and job["status"] != "running":
+                    _finish_handoff(S, it, plat, p, job)
+                elif job is not None:
+                    p["step"] = job.get("step") or p.get("step")
+                    running = p
+            elif p.get("state") == HANDED:
+                _follow_handed(S, it, plat, p, t)
         busy = running is not None or any(p.get("state") in ("checking", "verifying") for _, _, p in posts(S))
         for it, plat, p in sorted(pending(S), key=lambda x: (x[2]["go"], x[1] != "tiktok")):
             st = p["state"]
-            if st in ("checking", "posting", "verifying"):
+            if st in ("checking", "posting", "verifying", "handing"):
                 continue
             if rules["paused"]:
                 if p["go"] <= t:
@@ -482,6 +612,24 @@ def tick(S, t: Optional[float] = None):
                         _needs(S, it, plat, p, "The clip wasn't rendered in time." if it.get("status") != "error"
                                else "The clip didn't render. Retry it in Exports.")
                 continue
+            if st == "scheduled" and native(rules, plat, p):
+                # 5.13.0: to the platform's own schedule, once it's in the window the platform allows
+                import native_schedule
+                why = native_schedule.in_window(plat, p["slot"], t)
+                if why == "too_far":
+                    p["step"] = f"Goes to {'TikTok' if plat == 'tiktok' else 'YouTube'}'s schedule when it's within range"
+                    continue
+                if why == "too_soon":
+                    p.update(fallback=True, native_why="too close to its time to hand it over: Clip Radar posts it itself")
+                elif p.get("by") == "hands_free" and regate(S, it, plat, p):
+                    continue
+                elif busy:
+                    p["step"] = "Waiting for the upload before it"
+                    continue
+                else:
+                    _start_handoff(S, it, plat, p)
+                    busy = True
+                    continue
             if p.get("by") == "hands_free" and (st == "retry" or t >= p["go"] - CHECK_BEFORE) and regate(S, it, plat, p):
                 continue
             if st == "scheduled" and not p.get("checked") and t >= p["go"] - CHECK_BEFORE:
@@ -566,6 +714,16 @@ def restore(S, t: Optional[float] = None):
         for it, plat, p in posts(S):
             if p.get("state") == "checking":
                 p.update(state="scheduled", step="")
+            elif p.get("state") == "handing":
+                # 5.13.0: cut off while handing it to the platform. Schedule pressed (saved before the click) or the
+                # record says so: the platform may have it, so it's followed as handed, never posted by Clip Radar.
+                # Not pressed: nothing final happened, so Clip Radar posts it itself (or hands it over again)
+                rec = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
+                if rec.get("auto") == "scheduled" or rec.get("step") in ("post", "publish"):
+                    p.update(state=HANDED, handed_at=t, step="", job="", look=p["slot"] + LOOK_AFTER,
+                             unsure=rec.get("auto") != "scheduled")
+                else:
+                    _fall_back(S, it, plat, p, "Clip Radar closed while handing it over, before Schedule was pressed")
             elif p.get("state") in ("posting", "verifying"):
                 rec = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
                 if rec.get("auto") in ("posted", "published"):
@@ -705,7 +863,8 @@ def start(S):
 # ---------------------------------------------------------------- what the Schedule screen shows
 
 def _public(it: dict, plat: str, p: dict) -> dict:
-    out = {k: p.get(k) for k in ("id", "local", "slot", "go", "state", "by", "why", "step", "moved_from", "posted_at")}
+    out = {k: p.get(k) for k in ("id", "local", "slot", "go", "state", "by", "why", "step", "moved_from", "posted_at",
+                                 "native_why", "unsure", "handed_at")}
     out.update(item=it["id"], platform=plat, at=p["slot"], tries=list(p.get("tries") or []),
                title=it.get("title") or f"Clip {it.get('rank') or ''}".strip(), thumb=it.get("thumb", ""),
                source_title=it.get("source_title", ""), item_status=it.get("status", ""),

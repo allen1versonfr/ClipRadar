@@ -6,7 +6,7 @@ export const PLAT_NAME: Record<string, string> = { tiktok: 'TikTok', shorts: 'Yo
 export const PLAT_SHORT: Record<string, string> = { tiktok: 'TikTok', shorts: 'Shorts' }
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-export const PENDING = ['scheduled', 'checking', 'posting', 'retry', 'verifying']
+export const PENDING = ['scheduled', 'checking', 'posting', 'retry', 'verifying', 'handing']
 
 /** "18:30" -> "6:30 PM" */
 export function clock(hm: string): string {
@@ -69,11 +69,16 @@ export function stateText(p: SchedPost, now: number, next: boolean): { text: str
     case 'posting': return { text: 'Posting now', small: p.step || 'Starting', tone: 'now' }
     case 'checking': return { text: "Checking you're signed in…", small: '', tone: 'now' }
     case 'verifying': return { text: 'Checking whether it went up', small: 'Clip Radar closed while it was posting', tone: 'now' }
+    case 'handing': return { text: `Handing it to ${site}`, small: p.step || 'Uploading it and setting its schedule', tone: 'now' }
+    case 'handed': return p.unsure
+      ? { text: `May be in ${site}\u2019s schedule`, small: `Clip Radar closed after pressing Schedule. Check ${site} Studio`, tone: 'warn' }
+      : { text: `In ${site}\u2019s schedule`, small: `${site} posts it at its time: your PC can be off`, tone: 'posted' }
     case 'retry': return { text: `Trying again at ${timeOf(localOf(p.at > now ? p.at : now + 60))}`, small: p.retry_why || '', tone: 'warn' }
     case 'needs': return { text: 'Needs you', small: p.why || '', tone: 'needs' }
   }
   if (p.step) return { text: 'Scheduled', small: p.step === 'Waiting for the upload before it' ? 'Waiting for the upload before it' : p.step, tone: '' }
-  const small = p.moved_from ? `Moved: missed ${timeOf(p.moved_from)}` : p.by === 'hands_free' ? 'Scheduled on its own (hands-free)' : ''
+  const small = p.moved_from ? `Moved: missed ${timeOf(p.moved_from)}` : p.native_why ? `Clip Radar posts it: ${site} didn\u2019t take the schedule`
+    : p.by === 'hands_free' ? 'Scheduled on its own (hands-free)' : ''
   if (next && p.at > now) {
     return { text: `Next · in ${inWords(p.at - now)}`, small: small || `Sign-in check at ${timeOf(localOf(p.at - 600))}`, tone: 'next' }
   }
@@ -99,19 +104,19 @@ export function schedCells(q: QueueItem, now: Date): Array<{ text: string; tone:
     const p = q.sched?.[plat]
     if (!p) continue
     if (p.state === 'needs') out.push({ text: `${PLAT_SHORT[plat]} needs you`, tone: 'err', title: p.why })
-    else if (PENDING.includes(p.state)) {
+    else if (PENDING.includes(p.state) || p.state === 'handed') {
       const n = daysFrom(p.local, now)
       const when = n === 0 ? timeOf(p.local) : whenLabel(p.local, now).replace(/^tomorrow/, 'Tomorrow')
       const d = dateOf(p.local)
       out.push({ text: `${PLAT_SHORT[plat]} ${when}`, tone: 'sched',
-        title: `Scheduled for ${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeOf(p.local)}` })
+        title: `${p.state === 'handed' ? `In ${plat === 'tiktok' ? 'TikTok' : 'YouTube'} Studio's schedule` : 'Scheduled'} for ${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeOf(p.local)}` })
     }
   }
   return out
 }
 
 /** How many of a clip's posts are still to go out or need you. */
-export const pendingPosts = (q: QueueItem) => Object.values(q.sched ?? {}).filter(p => PENDING.includes(p.state) || p.state === 'needs').length
+export const pendingPosts = (q: QueueItem) => Object.values(q.sched ?? {}).filter(p => PENDING.includes(p.state) || p.state === 'needs' || p.state === 'handed').length
 
 /** A clip Schedule all would take: rendered, the TikTok version, not yet scheduled or posted on the platforms asked. */
 export function schedulable(q: QueueItem, where: 'tiktok' | 'shorts' | 'both'): boolean {

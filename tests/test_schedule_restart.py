@@ -88,6 +88,16 @@ pf = poster.schedule_post(server, f, "shorts", at=schedule.local_to_epoch("2026-
 pf.update(state="posting", started=T); f["yt"] = {"at": T, "auto": "working", "step": "publish"}
 pg = poster.schedule_post(server, g, "tiktok", at=schedule.local_to_epoch("2026-12-02T18:30"))
 pg.update(state="posting", started=T); g["handoff"] = {"at": T, "auto": "pressed"}
+# 5.13.0: one handed to TikTok's own schedule (TikTok posts it; Clip Radar never does)
+hd = item(8, "Handed")
+phd = poster.schedule_post(server, hd, "tiktok", at=schedule.local_to_epoch("2026-12-03T18:30"), force=True)
+phd.update(state="handed", handed_at=T, look=phd["slot"] + poster.LOOK_AFTER)
+hd["handoff"] = {"at": T, "auto": "scheduled", "for": "2026-12-03T18:30"}
+# one queued to go to TikTok's schedule, cut off before Schedule was pressed
+hn = item(9, "Handing")
+phn = poster.schedule_post(server, hn, "tiktok", at=schedule.local_to_epoch("2026-12-04T18:30"), force=True)
+phn.update(state="handing", started=T, prev_rec=None)
+hn["handoff"] = {"at": T, "auto": "working", "step": "schedule box"}
 # one already posted: the history
 h = item(7, "Posted earlier")
 ph = poster.schedule_post(server, h, "shorts", at=schedule.local_to_epoch("2026-11-30T13:00"), force=True)
@@ -97,7 +107,7 @@ poster._persist(server)
 schedule.save({"paused": False})
 json.dump({"view": [{k: x[k] for k in ("id", "local", "state", "platform", "item")} for x in poster.view(server)["posts"]],
            "go": {p["id"]: p["go"] for p in (pa, pb)}, "ids": {"a": pa["id"], "b": pb["id"], "c": pc["id"], "d": pd["id"],
-           "e": pe["id"], "f": pf["id"], "g": pg["id"], "h": ph["id"]}}, open(os.path.join(DATA, "before.json"), "w"))
+           "e": pe["id"], "f": pf["id"], "g": pg["id"], "h": ph["id"], "hd": phd["id"], "hn": phn["id"]}}, open(os.path.join(DATA, "before.json"), "w"))
 os._exit(9)                                    # no shutdown: as a crash, a kill or a power cut
 '''
 r = subprocess.run([sys.executable, "-c", f"SRC={SRC!r}; CLIPS={CLIPS!r}; DATA={DATA!r}\n" + CHILD], env=os.environ,
@@ -158,6 +168,10 @@ check("uploading, Post pressed, the profile unreadable: Needs you, may have post
 f = poster.find(server, ids["f"])[0]
 check("a clip whose file went while closed keeps its post", f is not None)
 
+phd, phn = post("hd"), post("hn")
+check("handed to TikTok's schedule: still handed after the kill (TikTok posts it)", phd["state"] == "handed", phd)
+check("cut off before Schedule was pressed: Clip Radar posts it itself", phn["state"] == "scheduled" and phn.get("fallback"), phn)
+
 hist = {h["id"]: h for h in poster.history()}
 check("history: what was posted is kept", ids["h"] in hist and hist[ids["h"]]["url"].endswith("abcdefghijk"), list(hist))
 check("history: the post found after the restart is added", ids["e"] in hist, list(hist))
@@ -183,6 +197,7 @@ while pa["state"] != "posted" and time.time() < deadline:
     poster.tick(server)
     time.sleep(0.05)                           # the upload runs on a job thread of its own
 check("carries on: tonight's post goes out at its time", pa["state"] == "posted" and log == ["Clutch #fyp"], (pa["state"], log))
+check("and the handed one is never uploaded by Clip Radar", "Handed #fyp" not in log and phd["state"] == "handed", (log, phd["state"]))
 
 # ---- a post moved by Move is on disk at once (no wait for a later save)
 poster.move(server, ids["b"], schedule.local_to_epoch("2026-12-03T19:00"))

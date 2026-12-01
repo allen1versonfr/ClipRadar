@@ -215,7 +215,14 @@ USE
     render (5.12.0, off by default) schedules each clip a hands-free session
     renders at the next free time; clips the content check holds, clips
     with undecided flags, clips outside a campaign's length and clips you
-    rendered yourself never are, and each says why. TikTok's terms don't allow automated posting, so heavy use could
+    rendered yourself never are, and each says why. Who posts it (5.13.0,
+    per platform): Clip Radar (the default: it posts at the time, so the PC
+    has to be on) or TikTok / YouTube: the clip is uploaded ahead and put in
+    TikTok Studio's or YouTube Studio's own schedule, so the PC can be off.
+    TikTok schedules up to 10 days ahead; later posts wait until they're in
+    range. If the platform doesn't take the time, Clip Radar posts it itself.
+    A post in the platform's schedule is never posted by Clip Radar too.
+    TikTok's terms don't allow automated posting, so heavy use could
     get an account flagged.
 
 CONTENT CHECK (Settings > Content check)
