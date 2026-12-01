@@ -2,47 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { PerfLinked, type PostViews, type QueueItem } from '../../api/schemas'
 import { Tip } from '../../components/Tip'
-import { useToast } from '../../components/Toasts'
-import { openUrl } from '../settings/openUrl'
-import { PLATFORM_NAME, fmtCount, linkHint, linkPlatforms, viewsNote } from './postViews'
+import { linkHint, linkPlatforms } from './postViews'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-/** Exports › How it's doing (5.9.0): each post's latest public numbers, once one has been read. */
-export function HowItsDoing({ q }: { q: QueueItem }) {
-  const shown = q.views.filter(v => v.link === 'found')
-  if (!shown.length) return null
-  return (
-    <section className="post-panel howdoing" aria-labelledby={`hd-${q.id}`} data-testid="how-doing">
-      <h3 id={`hd-${q.id}`}>How it's doing</h3>
-      {shown.map(v => <PostNumbers key={v.platform} v={v} />)}
-    </section>
-  )
-}
-
-function PostNumbers({ v }: { v: PostViews }) {
-  const toast = useToast()
-  const note = viewsNote(v)
-  return (
-    <div className="hd-post" data-testid={`hd-${v.platform}`}>
-      <div className="row hd-head">
-        <span className={`plat ${v.platform}`}>{PLATFORM_NAME[v.platform]}</span>
-        <span className={note.tone === 'warn' ? 'warn-tx small' : 'hint'}>{note.text}</span>
-      </div>
-      {v.views != null && (
-        <div className="hd-nums">
-          <div><b className="tnum">{fmtCount(v.views)}</b><small>views</small></div>
-          <div><b className="tnum">{v.likes != null ? fmtCount(v.likes) : '–'}</b><small>likes</small></div>
-          <div><b className="tnum">{v.comments != null ? fmtCount(v.comments) : '–'}</b><small>comments</small></div>
-        </div>
-      )}
-      <div className="row wrap">
-        {v.key && <a className="btn sm" href={`#results/${v.key}`}>See in Results</a>}
-        {v.url && <button className="btn sm ghost" onClick={() => void openUrl(v.url, toast)}>Open post</button>}
-      </div>
-    </div>
-  )
-}
 
 /** Exports › Links to the posts (5.9.0): where the clip went, one box per platform, saved as you type. A link Clip
  *  Radar read itself is filled in; one it couldn't is pasted here. */
@@ -92,6 +54,8 @@ function LinkBox({ q, platform, label, onChanged }: {
              placeholder={platform === 'tiktok' ? 'https://www.tiktok.com/@you/video/…' : 'https://youtube.com/shorts/…'} />
       <span className="hint">{linkHint(v, platform)}</span>
       {error && <span className="err-tx" role="alert">{error}</span>}
+      {/* 5.14.0: the post's views are on the Results screen */}
+      {v?.key && v.link === 'found' && <span className="row"><a className="btn sm" href={`#results/${v.key}`} data-testid={`results-${platform}`}>See its views in Results</a></span>}
       {v?.link === 'needed' && !url && (
         <span className="row">
           <Tip start text="Stops asking for this link, and counts the clip as one you kept rather than posted.">

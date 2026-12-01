@@ -9,7 +9,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
-import { ACTIONS, covered, isSongSource, musicSummary, songSource, spanLabel, type MusicAction, type Song } from './spans'
+import { ACTIONS, covered, isSongSource, musicSummary, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from './VodTimeline'
 import { SpellHint } from '../spelling/SpellHint'
 
@@ -496,6 +496,14 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const exact = pj?.status === 'done' ? (pj.result as { url?: string; start?: number } | null) : null
   const [showExact, setShowExact] = useState('')
   useEffect(() => { if (exact?.url) setShowExact(exact.url) }, [exact?.url])
+  // 5.14.0: the parts of this video already in Segments, drawn on the timeline with the part being picked
+  const [segEdits, setSegEdits] = useState<Array<{ id: string; name: string }>>([])
+  const [sent, setSent] = useState<SentPart[]>([])
+  const loadEdits = useCallback(() => api(Segments, '/api/segments').then(r => {
+    setSegEdits(r.edits.filter(e => e.pid === v.pid).map(e => ({ id: e.id, name: e.name })))
+    setSent(sentParts(r.edits, v.pid))
+  }).catch(() => {}), [v.pid])
+  useEffect(() => { void loadEdits() }, [loadEdits])
 
   async function makePlayable() {
     setPlayable('making')
@@ -523,7 +531,10 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const boxes: Box[] = [
     ...songs.map((s, i): Box => ({ id: `m${i}`, start: s.start, end: s.end, lane: 0, kind: s.act, edit: true,
       label: s.act === 'voice' ? 'Erase song' : s.act === 'mute' ? 'Mute all sound' : 'Keep' })),
-    ...(v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: p.name })),
+    // a part Find segments suggested that's in Segments now is drawn once, as sent
+    ...(v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: p.name }))
+      .filter(b => !covered(b, sent)),
+    ...sent.map((s, i): Box => ({ id: `s${i}`, start: s.start, end: s.end, lane: 1, kind: 'sent', label: s.name })),
     ...(mark.a >= 0 && mark.b > mark.a ? [{ id: 'pick', start: mark.a, end: mark.b, lane: 1, kind: 'pick', edit: true, label: 'For Segments' } as Box] : []),
   ]
   const onBox = (id: string, a: number, b: number) => {
@@ -559,13 +570,17 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
           <i key={i} className={`m ${s.act}`} title={spanLabel(s)} style={{ left: `${s.start / d * 100}%`, width: `${Math.max(0.3, (s.end - s.start) / d * 100)}%` }} />
         ))}
         {flags.map(f => <i key={f.id} className="w" style={{ left: `${f.start / d * 100}%` }} />)}
+        {sent.map((s, i) => (
+          <i key={`s${i}`} className="sent" title={`${s.name}, in ${s.edit}`}
+             style={{ left: `${s.start / d * 100}%`, width: `${Math.max(0.3, (s.end - s.start) / d * 100)}%` }} />
+        ))}
         {mark.a >= 0 && mark.b > mark.a && (
           <i className="pick" data-testid="vodx-pick" style={{ left: `${mark.a / d * 100}%`, width: `${Math.max(0.3, (mark.b - mark.a) / d * 100)}%` }} />
         )}
         <b style={{ left: `${Math.min(100, now / d * 100)}%` }} />
       </div>
       <VodTimeline ref={tl} pid={v.pid} dur={v.duration} video={() => vid.current} boxes={boxes} sel={sel >= 0 ? `m${sel}` : undefined}
-                   ticks={flags.map(f => ({ t: f.start, label: f.text }))} label="Timeline of the video: the music on it and the part picked for Segments"
+                   ticks={flags.map(f => ({ t: f.start, label: f.text }))} label={`Timeline of the video: the music on it, the part picked for Segments${sent.length ? ` and ${plural(sent.length, 'part')} already in Segments` : ''}`}
                    onSeek={t => { setNow(t); setShowExact('') }} onBox={onBox}
                    onPick={id => setSel(id.startsWith('m') ? Number(id.slice(1)) : -1)}
                    onCreate={(a, b) => (what === 'music' ? addSong(a, b) : setMark({ a, b }))} />
@@ -574,7 +589,9 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
         <span className="small muted grow">Shift and drag marks</span>
         <Seg label="What Shift and drag marks" value={what} options={[['music', 'Music'], ['part', 'A part for Segments']]} onChange={w => setWhat(w as 'music' | 'part')} />
       </div>
-      <SendToSegments v={v} now={now} seek={seek} mark={mark} setMark={setMark} />
+      {sent.length > 0 && <p className="hint" data-testid="vodx-sent">Already in Segments: {plural(sent.length, 'part')}, outlined on the
+        timeline's lower row. <a href={`#segments/${sent[0]!.id}`}>Open Segments</a></p>}
+      <SendToSegments v={v} now={now} seek={seek} mark={mark} setMark={setMark} edits={segEdits} onSent={loadEdits} />
       <p className="hint">
         {tryingMusic >= 0 ? `Music here: ${songs[tryingMusic]!.act === 'voice' ? 'the song will be erased, talking and game sound kept' : 'this stretch will be silent'}. ` : ''}
         The video plays with its own sound. <b>Exact preview</b> (or <b>Hear it</b> on a song) makes
@@ -591,18 +608,15 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
 }
 
 /** Pick a part of the video with the player (where it starts, where it ends) and send it to an edit in Segments. */
-function SendToSegments({ v, now, seek, mark, setMark }: {
+function SendToSegments({ v, now, seek, mark, setMark, edits, onSent }: {
   v: VodExportVideo; now: number; seek: (t: number) => void
   mark: { a: number; b: number }; setMark: (m: { a: number; b: number }) => void
+  edits: Array<{ id: string; name: string }>; onSent: () => Promise<void>
 }) {
   const toast = useToast()
-  const [edits, setEdits] = useState<Array<{ id: string; name: string }>>([])
   const [to, setTo] = useState(() => getPref('segTo', ''))
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const loadEdits = useCallback(() => api(Segments, '/api/segments')
-    .then(r => setEdits(r.edits.filter(e => e.pid === v.pid).map(e => ({ id: e.id, name: e.name })))).catch(() => {}), [v.pid])
-  useEffect(() => { void loadEdits() }, [loadEdits])
   const target = edits.some(e => e.id === to) ? to : (edits[0]?.id ?? '')
   const { a, b } = mark
   const ready = a >= 0 && b - a >= 1
@@ -612,7 +626,7 @@ function SendToSegments({ v, now, seek, mark, setMark }: {
       const r = await api(SegAdded, '/api/segments/add', { pid: v.pid, start: a, end: b, name: name.trim(), edit: target === 'new' ? '' : target })
       setTo(r.id); setPref('segTo', r.id)
       setMark({ a: -1, b: -1 }); setName('')
-      await loadEdits()
+      await onSent()
       toast(`Sent to ${r.name}.`, '', [{ label: 'Open Segments', fn: () => { location.hash = `#segments/${r.id}` } }])
     } catch (e) { toast(err(e), 'err') }
     setBusy(false)

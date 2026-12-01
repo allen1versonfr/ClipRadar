@@ -90,4 +90,25 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     fireEvent.click(within(boxes[1]!).getByTestId('ytb-studio'))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube')?.[1]).toMatchObject({ id: 'e1', file: '/v/Segments/Best bits/The fight.mp4', auto: false }))
   })
+  it('5.14.0: music and flagged words are two choices, sent apart', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', server(calls))
+    renderIt()
+    await screen.findByTestId('segv-export')
+    expect((screen.getByTestId('segv-clean-music') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByTestId('segv-clean-words') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByTestId('segv-clean-words'))
+    fireEvent.click(screen.getByTestId('segv-export'))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/export')?.[1]).toMatchObject({ clean_music: true, clean_words: false }))
+    expect(calls.find(([p]) => p === '/api/segments/export')?.[1]).not.toHaveProperty('cleanup')
+  })
+
+  it('a choice saved before 5.14.0 (both off at once) starts both off', async () => {
+    localStorage.setItem('vc_segx', JSON.stringify({ cleanup: false, mode: 'each' }))
+    vi.stubGlobal('fetch', server([]))
+    renderIt()
+    await screen.findByTestId('segv-export')
+    expect((screen.getByTestId('segv-clean-music') as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByTestId('segv-clean-words') as HTMLInputElement).checked).toBe(false)
+  })
 })

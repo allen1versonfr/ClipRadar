@@ -3,8 +3,6 @@ import type { PostViews, QueueItem } from '../../api/schemas'
 // 5.9.0 (docs/plans/learning-from-views.md, phase 1): what Exports says about where a clip went and how its post is
 // doing. The numbers are the site's public ones, read a few times in the post's first week (src/performance.py).
 
-export const PLATFORM_NAME: Record<PostViews['platform'], string> = { tiktok: 'TikTok', youtube: 'YouTube' }
-
 /** 9100 → 9.1k, 84200 → 84.2k, 1250000 → 1.3M; under 1,000 as it is. */
 export function fmtCount(n: number | null | undefined): string {
   if (n == null) return ''
@@ -23,12 +21,6 @@ export function age(hours: number | null | undefined): string {
   return plural(Math.round(hours / 24), 'day')
 }
 
-/** The post a row speaks for: the clip's own platform's, else the first one it has. */
-export function mainPost(q: QueueItem): PostViews | undefined {
-  const own = q.views.find(v => v.platform === q.platform && v.link !== 'dismissed')
-  return own ?? q.views.find(v => v.link !== 'dismissed')
-}
-
 /** One line under a post's views: when it was read, or why there's no number. */
 export function viewsNote(v: PostViews): { text: string; tone: '' | 'warn' } {
   if (v.link === 'needed') return { text: 'Link needed', tone: 'warn' }
@@ -43,17 +35,6 @@ export function viewsNote(v: PostViews): { text: string; tone: '' | 'warn' } {
   if (v.views == null) return { text: v.next ? `First check at ${clock(v.next)}` : 'Waiting', tone: '' }
   if (v.milestone === '7d') return { text: '7 days', tone: '' }
   return { text: v.age_h != null ? `${age(v.age_h)} so far` : 'so far', tone: '' }
-}
-
-/** The Views column: the number and the line under it, and what the hover says. Nothing for a clip not posted. */
-export function viewsCell(q: QueueItem): { views: string; note: string; tone: '' | 'warn'; title: string } | null {
-  const v = mainPost(q)
-  if (!v) return null
-  const note = viewsNote(v)
-  const others = q.views.filter(x => x !== v && x.link === 'found' && x.views != null)
-  const title = [v.views != null ? `${PLATFORM_NAME[v.platform]}: ${v.views.toLocaleString('en-US')} views` : '',
-    ...others.map(x => `${PLATFORM_NAME[x.platform]}: ${x.views!.toLocaleString('en-US')} views`)].filter(Boolean).join(' · ')
-  return { views: fmtCount(v.views), note: note.text, tone: note.tone, title }
 }
 
 /** Where a post's link came from, under its box in Links to the posts. */

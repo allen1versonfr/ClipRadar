@@ -115,8 +115,13 @@ try:
     # ---- 5.1, a clip: Settings › YouTube's choices made in the dialog, and Publish pressed only when asked
     srv = start()
     del steps[:]
+    t0 = time.time()
     r = youtube_auto.upload_youtube(video, "Clip", "Desc", srv.url, steps.append,
                                     opts={"kids": False, "tags": "stream, funny", "visibility": "unlisted", "publish": False})
+    took = time.time() - t0
+    # 5.14.0: Next is pressed again as soon as a step has gone by. It used to wait 6 s after each, the full 6 s on the
+    # two steps before visibility: 12 s on this page, where every step goes by at once
+    check("5.14.0: the dialog is gone through without waiting out each step", took < 8, round(took, 1))
     page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
     try:
         got = page.eval("JSON.stringify({kids: window.__kids, vis: window.__vis, pub: window.__published, "

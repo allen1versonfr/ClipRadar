@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MusicSpan } from '../../api/schemas'
-import { captionAt, covered, heardAt, musicSummary, spanLabel } from './spans'
+import { captionAt, covered, heardAt, musicSummary, sentParts, spanLabel } from './spans'
 
 const S = (start: number, end: number): MusicSpan => ({ start, end, confidence: 0.9, speech: 0, suggest: 'mute' })
 
@@ -35,5 +35,24 @@ describe('a stretch covered by your list (5.7.3)', () => {
     expect(covered({ start: 60, end: 240 }, [{ start: 70, end: 230 }])).toBe(true)
     expect(covered({ start: 60, end: 240 }, [{ start: 0, end: 30 }])).toBe(false)
     expect(covered({ start: 3000, end: 3180 }, [{ start: 60, end: 240 }, { start: 3600, end: 3660 }])).toBe(false)
+  })
+})
+
+describe('parts sent to Segments (5.14.0)', () => {
+  const edits = [
+    { id: 'e1', pid: 'p1', name: 'Best bits', segments: [{ name: 'Intro', start: 10, end: 70 }, { name: '', start: 100, end: 160 }] },
+    { id: 'e2', pid: 'p2', name: 'Other stream', segments: [{ name: 'Elsewhere', start: 0, end: 30 }] },
+  ]
+  it("lists this video's parts from every edit, each with its edit", () => {
+    expect(sentParts(edits, 'p1')).toEqual([
+      { start: 10, end: 70, name: 'Intro', edit: 'Best bits', id: 'e1' },
+      { start: 100, end: 160, name: 'Segment 2', edit: 'Best bits', id: 'e1' },
+    ])
+    expect(sentParts(edits, 'p3')).toEqual([])
+  })
+  it('a found part that was sent is covered by it, one that was not is not', () => {
+    const sent = sentParts(edits, 'p1')
+    expect(covered({ start: 11, end: 69 }, sent)).toBe(true)
+    expect(covered({ start: 200, end: 260 }, sent)).toBe(false)
   })
 })

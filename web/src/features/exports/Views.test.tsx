@@ -15,7 +15,7 @@ const items = [
   { ...base, id: 'p1', title: 'He really thought that would work', handoff: { at: 1790000000, auto: 'posted' },
     yt: { at: 1790000100, auto: 'published' },
     views: [
-      { platform: 'tiktok', link: 'found', how: 'studio', url: 'https://www.tiktok.com/@nova/video/7714000000000000001',
+      { platform: 'tiktok', key: 'tk1', link: 'found', how: 'studio', url: 'https://www.tiktok.com/@nova/video/7714000000000000001',
         state: 'done', views: 84200, likes: 6800, comments: 236, milestone: '7d', age_h: 168.2 },
       { platform: 'youtube', link: 'found', how: 'youtube_dialog', url: 'https://youtube.com/shorts/BGQWPY4IigY',
         state: 'collecting', views: 31000, likes: 1100, comments: 48, milestone: '3d', age_h: 72.4 }] },
@@ -40,30 +40,26 @@ function server(calls: Array<[string, unknown]>, answer?: (path: string, body: u
 const show = () => render(<ToastProvider><ConfirmProvider><ExportsView /></ConfirmProvider></ToastProvider>)
 const row = async (id: string) => (await screen.findAllByTestId('export-row')).find(r => r.dataset.id === id)!
 
-describe('Exports › Views (5.9.0)', () => {
-  it("shows each posted clip's views, and that a link is needed, in the list", async () => {
+describe('Exports › posted and links (5.9.0, 5.14.0)', () => {
+  it('5.14.0: says which platform each Posted line is about, and shows no views (they are in Results)', async () => {
     vi.stubGlobal('fetch', server([]))
     show()
-    const cell = within(await row('p1')).getByTestId('export-views')
-    expect(cell.textContent).toBe('84.2k7 days')
-    expect(cell.getAttribute('title')).toBe('TikTok: 84,200 views · YouTube: 31,000 views')
-    expect(within(await row('p1')).getByText('Shorts ✓')).toBeTruthy()
-    expect(within(await row('p2')).getByTestId('export-views').textContent).toBe('Link needed')
-    expect(within(await row('p3')).queryByTestId('export-views')).toBeNull()
-    // the column's explanation comes up on hover (DESIGN.md: settings and columns that aren't obvious explain themselves)
-    expect(screen.getByRole('button', { name: 'What this does' }).closest('th')?.textContent).toMatch(/^Views/)
-    expect(screen.getAllByRole('tooltip').some(t => /1 hour, 1 day, 3 days and 7 days/.test(t.textContent ?? ''))).toBe(true)
+    const lines = within(await row('p1')).getAllByTestId('export-posted')
+    expect(lines.map(l => [l.dataset.platform, l.textContent])).toEqual([['tiktok', 'TikTokPosted'], ['youtube', 'YouTubePosted']])
+    expect(within(await row('p2')).getByTestId('export-posted').textContent).toBe('TikTokOpened in Studio')
+    expect(within(await row('p3')).queryByTestId('export-posted')).toBeNull()
+    expect(within(await row('p3')).getByText('Not yet')).toBeTruthy()
+    expect(screen.queryByTestId('export-views')).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: /Views/ })).toBeNull()
   })
 
-  it("shows How it's doing per platform, with where each link came from", async () => {
+  it('links each post to its views in Results, with where each link came from', async () => {
     vi.stubGlobal('fetch', server([]))
     show()
     fireEvent.click(await row('p1'))
-    const box = within(screen.getByTestId('export-detail')).getByTestId('how-doing')
-    expect(within(box).getByTestId('hd-tiktok').textContent).toContain('84.2k')
-    expect(within(box).getByTestId('hd-tiktok').textContent).toContain('6.8k')
-    expect(within(box).getByTestId('hd-youtube').textContent).toContain('3 days so far')
+    expect(within(screen.getByTestId('export-detail')).queryByTestId('how-doing')).toBeNull()
     const links = screen.getByTestId('post-links')
+    expect(within(links).getByTestId('results-tiktok').getAttribute('href')).toBe('#results/tk1')
     expect((within(links).getByLabelText('TikTok') as HTMLInputElement).value).toBe('https://www.tiktok.com/@nova/video/7714000000000000001')
     expect(within(links).getByText('Found by Clip Radar after TikTok said it was posted.')).toBeTruthy()
     expect(within(links).getByText('Read from YouTube Studio while uploading.')).toBeTruthy()

@@ -562,6 +562,9 @@ p.notice { margin: 0; }
 .tt-cell { display: inline-block; margin-right: 6px; font-size: 12px; color: var(--tx1); }
 .tt-cell.ok { color: var(--tx0); }
 .tt-cell.err { color: var(--danger); }
+/* 5.14.0: a line of the Posted column, with the platform it's about */
+.tt-cell.pc { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; white-space: nowrap; }
+.tt-cell.pc .plat { margin-left: 0; }
 .exports .notice { display: block; margin: 0 0 8px; color: var(--tx0); }
 /* a video's own controls take the focus inside it: the ring goes round the player, so it shows where you are */
 video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -642,6 +645,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .vodx-done p { margin: 0; overflow-wrap: anywhere; }
 
 /* Export VOD › the part picked to send to Segments, marked on the timeline as a plain outline (the green stays for actions) */
+.vodx-strip i.sent { top: 3px; bottom: 3px; background: var(--bg4); box-shadow: inset 0 0 0 1px var(--tx1); }
 .vodx-strip i.pick { top: 1px; bottom: 1px; box-shadow: inset 0 0 0 2px var(--tx0); background: rgba(233, 234, 237, .12); }
 .vodx-send { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); }
 .vodx-send .row { align-items: center; }
@@ -672,6 +676,17 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .segv-cuts, .segv-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .segv-cuts li { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .segv-lines { max-height: 300px; overflow-y: auto; }
+/* 5.14.0: the list of edits, the preview and the settings each scroll on their own, so scrolling the settings never
+   moves the video away (the two-column layout only; one column scrolls as a page) */
+@media (min-width: 1151px) {
+  .segv { height: 100%; display: flex; flex-direction: column; }
+  .segv > .vodx-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .segv .vodx-list { overflow-y: auto; }
+  .segv-body.vodx-two { grid-template-rows: auto auto minmax(0, 1fr); row-gap: 0; min-height: 0; padding-bottom: 0; }
+  .segv-body > .segv-head, .segv-body > .banner { margin-bottom: 12px; }
+  .segv-body > .vodx-stagecol, .segv-body > .vodx-panels { grid-row: 3; min-height: 0; overflow-y: auto; position: static; padding-bottom: 16px; }
+  .segv-body > .vodx-panels { padding-right: 4px; }
+}
 .segv-lines li { display: flex; gap: 8px; align-items: center; padding: 2px 4px; border-radius: var(--r); }
 .segv-lines li.on { background: var(--bg3); }
 .segv-lines li > span.grow { overflow-wrap: anywhere; }
@@ -758,6 +773,11 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .nowrap { white-space: nowrap; }
 .rs-table .views { font-variant-numeric: tabular-nums; }
 .rs-vs { display: flex; flex-direction: column; gap: 3px; }
+/* 5.14.0: a clip posted on both platforms: a line for each in Views and in Against your usual, side by side */
+.rs-pv, .rs-against { min-height: 36px; display: flex; align-items: flex-start; }
+.rs-pv { justify-content: flex-end; gap: 8px; }
+.rs-pv + .rs-pv, .rs-against + .rs-against { margin-top: 6px; }
+.rs-pv .plat { margin: 1px 0 0; }
 .rs-vs .track { position: relative; width: 84px; height: 4px; border-radius: 2px; background: var(--bg4); }
 .rs-vs .track b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--tx0); border-radius: 1px; }
 .rs-vs .track u { position: absolute; left: 50%; top: -2px; width: 1px; height: 8px; background: var(--tx2); }

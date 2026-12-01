@@ -86,6 +86,8 @@ YT_LINK = {
              " || [...document.querySelectorAll('ytcp-uploads-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch)/.test(a.href))"),
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
+NEXT_WAIT = 24               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
+NEXT_EVERY = 1.0             # after a Next, how long the visibility step gets to show before Next is pressed again
 
 
 def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_WAIT) -> str:
@@ -161,8 +163,8 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
     only when "Publish for me" is on. Any part YouTube's page doesn't show is left for you, never guessed at:
-    {"audience", "tags", "visibility", "published": done?, "left": what's left to do in the window}."""
-    out = {"audience": False, "tags": False, "visibility": False, "published": False, "left": ""}
+    {"audience", "tags", "visibility", "published": done?, "left": what's left to do in the window, "url": the link}."""
+    out = {"audience": False, "tags": False, "visibility": False, "published": False, "left": "", "url": ""}
     step("Setting who it's for")
     if studio_auto._wait(page, YT_DIALOG["kids_no"], 30, check):
         out["audience"] = _pick(page, YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"], check)
@@ -176,13 +178,19 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         if page.eval(f"(() => {{ const e = {YT_DIALOG['tags']}; if (!e) return false; e.focus(); return true }})()", timeout=10):
             page.call("Input.insertText", text=", ".join(tags)[:500] + ",")
             out["tags"] = True
+    # 5.14.0: the link read here, after who it's for and the tags, instead of before them: it has nearly always shown
+    # by now, so this rarely waits, where reading it first could hold everything up by up to LINK_WAIT
+    out["url"] = video_link(page, check)
     step("Going to the visibility step")
-    for _ in range(4):                              # Details › Video elements › Checks › Visibility
+    # 5.14.0: Next pressed again as soon as a step has gone by. Waiting up to 6 s for the visibility step after each
+    # Next waited the full 6 s on Video elements and Checks, where it can't show: about 12 s of every upload.
+    end = time.time() + NEXT_WAIT
+    while time.time() < end:                        # Details › Video elements › Checks › Visibility
         if page.eval(f"!!({YT_DIALOG['visibility']})", timeout=10):
             break
         if not _click(page, YT_DIALOG["next"]):
             break
-        studio_auto._wait(page, YT_DIALOG["visibility"], 6, check)
+        studio_auto._wait(page, YT_DIALOG["visibility"], NEXT_EVERY, check)
     if opts.get("schedule_at"):
         # 5.13.0: YouTube's own schedule instead of publishing now; set and read back before anything final is pressed
         if not page.eval(f"!!({YT_DIALOG['visibility']}) || !!({YT_SCHEDULE['schedule_option']})", timeout=10):
@@ -274,10 +282,10 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if description.strip():
             step("Typing the description")
             wrote = _yt_put(page, YT["description"], description.strip())
-        link = video_link(page, check) if opts is not None else ""     # 5.9.0: a clip's, to read its views later
-        rest = _finish(page, opts, step, check) if opts is not None else {}
+        # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
+        rest = _finish(page, opts, step, check) if opts is not None else {"url": ""}
         page.call("Page.bringToFront")
-        return dict({"ready": True, "title": typed, "description": wrote, "url": link}, **rest)
+        return dict({"ready": True, "title": typed, "description": wrote}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
         raise

@@ -1060,5 +1060,5 @@ def save_settings(press_post: Optional[bool] = None) -> dict:
 import youtube_auto  # noqa: E402
 from youtube_auto import (  # noqa: E402,F401
     upload_youtube, youtube_title, YT, _yt_put, _yt_tab, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
-    YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE,
+    YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY,
 )
