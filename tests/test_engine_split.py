@@ -110,7 +110,8 @@ SERVER_MOVED = {
 STUDIO_MOVED = {
     "youtube_auto": ["YT_TITLE_MAX", "YT", "youtube_title", "_yt_tab", "_yt_put", "upload_youtube",
                      "VISIBILITY", "_click", "_finish", "YT_DIALOG", "_picked", "_pick",
-                     "YT_LINK", "LINK_WAIT", "video_link"],   # 5.9.0: the video link from the dialog
+                     "YT_LINK", "LINK_WAIT", "video_link",   # 5.9.0: the video link from the dialog
+                     "YT_SCHEDULE"],                         # 5.13.0: the visibility step's Schedule
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}
 
