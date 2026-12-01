@@ -73,8 +73,8 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     return {"job": job["id"], "press_post": bool(press_post)}
 
 
-def youtube_job(S, it: dict, publish=None, quiet: bool = False) -> dict:
+def youtube_job(S, it: dict, publish=None, quiet: bool = False, how: str = "by_hand") -> dict:
     """The clip to YouTube (a vertical clip goes up as a Short): ytclips.start_upload, with Publish pressed when publish
     is True (None: Settings › YouTube's Press Post for me)."""
     import ytclips
-    return ytclips.start_upload(S, it, publish=publish, quiet=quiet)
+    return ytclips.start_upload(S, it, publish=publish, quiet=quiet, how=how)

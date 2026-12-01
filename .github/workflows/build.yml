@@ -129,6 +129,8 @@ jobs:
           python tests/test_llm_prompts.py
           python tests/test_studio_retry.py
           python tests/test_posting.py
+          python tests/test_schedule.py
+          python tests/test_poster.py
           python tests/test_chat_once.py
           python tests/test_autopilot_pin.py
           python tests/test_autopilot.py
@@ -251,7 +253,7 @@ jobs:
             --name ClipRadar --icon src/ui/icon.ico --add-data "src/ui;ui" --add-data "src/models;models" @web `
             --paths src --paths src/stubs --exclude-module hf_xet `
             --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime `
-            --collect-all webview --collect-submodules yt_dlp --collect-data certifi `
+            --collect-all webview --collect-submodules yt_dlp --collect-data certifi --collect-submodules pystray `
             --hidden-import av --hidden-import routes --hidden-import clr --hidden-import tkinter --hidden-import tkinter.filedialog `
             src/app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

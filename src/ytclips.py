@@ -131,7 +131,7 @@ def upload_opts(cfg: dict) -> dict:
     return opts
 
 
-def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False) -> dict:
+def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False, how: str = "by_hand") -> dict:
     """Upload to YouTube: Clip Radar's own browser window does it, as Settings › YouTube says. A step that fails leaves
     the rest to you, with the file shown in File Explorer. publish (5.11.0, a scheduled post): Publish pressed (True)
     for this upload only, whatever Settings › YouTube says (None: as it says). quiet: a failure opens nothing."""
@@ -149,7 +149,7 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
     job = S.new_job("youtube")
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
-    performance.track(it, "youtube", how="by_hand")
+    performance.track(it, "youtube", how=how)
     S.save_queue_soon()
 
     def go():

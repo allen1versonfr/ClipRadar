@@ -1,0 +1,602 @@
+"""
+Scheduled posting's worker (5.11.0): posts each scheduled clip at its time, while Clip Radar is open.
+
+A post lives on its queue item, it["sched"][platform] (platform "tiktok" or "shorts"), so queue.json keeps it across
+restarts and the upload has everything it needs (the file, the caption, the YouTube texts). The result of the upload
+stays where Exports already reads it: it["handoff"] (TikTok) and it["yt"] (Shorts).
+
+  schedule(S, it, platform, at=None, by="you")   add a post: at the next free time, or at `at`
+  move(S, post_id, at) / remove(S, post_id) / post_now(S, post_id)
+  tick(S, now)                                   one pass of the worker (the loop calls it every 20 s, tests call it)
+  start(S)                                       restore after a restart (missed posts) and start the loop
+  view(S, now)                                   everything the Schedule screen shows
+
+How a post goes (docs/plans/scheduled-posting.md, section 2):
+  10 min before its time      a sign-in check (studio_auto.check_page: nothing typed, nothing pressed)
+  5 min after a failed check  one more check; failing again puts it under Needs you, with nothing uploaded
+  at its time                 the same upload as Upload to TikTok / Upload to YouTube, with Post (Publish) pressed for
+                              this post only; one upload at a time (studio_auto._one_at_a_time), so a post due while
+                              another upload runs waits for it
+  a failure before Post       tried once more 15 min later, then Needs you
+  a failure after Post        Needs you at once, never tried again: it may have gone out (the 4.45 rule)
+
+Each post goes out at its time plus or minus up to 4 minutes (JITTER), so posts don't go out at the same minute every
+day; the Schedule screen shows the posting time itself. A post under Needs you never goes out on its own afterwards.
+Nothing here posts unless you scheduled it: tests drive tick() with a fake clock and fake_studio.py.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import threading
+import time
+import uuid
+from typing import Optional
+
+import schedule
+
+PENDING = ("scheduled", "checking", "posting", "retry")
+CHECK_BEFORE = 10 * 60            # the sign-in check, this long before a post
+RECHECK_AFTER = 5 * 60            # a failed check is tried again this much later
+RETRY_AFTER = 15 * 60             # a failed upload (before Post) is tried again this much later
+RENDER_WAIT = 30 * 60             # a clip still rendering at its time is waited for this long
+MISSED_LIMIT = 24 * 3600          # missed by more than this: Needs you, never moved
+AWAKE_BEFORE = 15 * 60            # the PC is kept awake from this long before a post
+LATE = 120.0                      # a post this late at a restart (or after sleep) counts as missed
+JITTER = 240                      # seconds either way a post goes out from its posting time
+TICK = 20.0
+SITE = {"tiktok": "tiktok", "shorts": "youtube"}
+NAMES = schedule.NAMES
+
+INLINE = [False]                  # tests: checks run in tick(), not on a thread of their own
+NOW: list = [None]                # tests: a fake clock (epoch), POST /api/test/clock
+events: list = []                 # [{t, kind, text, post}]: the UI turns new ones into toasts
+missed_note: dict = {}            # the last batch moved after a restart, for the Schedule screen's notice
+AWAKE: list = []                  # every keep-awake change (True/False), for the tests
+_lock = threading.RLock()
+_wake = threading.Event()
+_state = {"started": False, "offset": None, "awake": False, "last_wall": 0.0, "last_mono": 0.0}
+
+
+def now() -> float:
+    return float(NOW[0]) if NOW[0] is not None else time.time()
+
+
+def wake():
+    _wake.set()
+
+
+# ---------------------------------------------------------------- reading posts
+
+def posts(S) -> list:
+    """[(item, platform, post)] for every post on every queue item."""
+    with S.queue_lock:
+        items = list(S.queue)
+    out = []
+    for it in items:
+        for plat, p in (it.get("sched") or {}).items():
+            if plat in schedule.PLATFORMS and isinstance(p, dict) and p.get("id"):
+                out.append((it, plat, p))
+    return out
+
+
+def find(S, post_id: str):
+    for it, plat, p in posts(S):
+        if p["id"] == post_id:
+            return it, plat, p
+    return None, None, None
+
+
+def taken(S, platform: str, but: str = "") -> list:
+    """The posting times already used on a platform: posts pending, posted or under Needs you."""
+    return [p["slot"] for _, plat, p in posts(S) if plat == platform and p["id"] != but and p.get("state") != "removed"]
+
+
+def pending(S) -> list:
+    return [(it, plat, p) for it, plat, p in posts(S) if p.get("state") in PENDING]
+
+
+def needs_count(S) -> int:
+    return sum(1 for _, _, p in posts(S) if p.get("state") == "needs")
+
+
+def next_post(S) -> Optional[float]:
+    ats = [p["slot"] for _, _, p in pending(S)]
+    return min(ats) if ats else None
+
+
+def due_within(S, seconds: float) -> bool:
+    """A post is running, or one is due within this many seconds (the idle quit in browser mode waits for it)."""
+    t = now()
+    return any(p.get("state") in ("checking", "posting") or p["go"] - seconds <= t for _, _, p in pending(S))
+
+
+def has_pending(S) -> bool:
+    return bool(pending(S))
+
+
+# ---------------------------------------------------------------- adding, moving, removing
+
+def _done(it: dict) -> bool:
+    return it.get("status") == "done"
+
+
+def can_schedule(it: dict, platform: str) -> str:
+    """'' when the clip can be scheduled on the platform, else why not."""
+    if it.get("platform") != "tiktok":
+        return "Only the vertical (TikTok) version of a clip can be scheduled: it's the one that goes up as a Short."
+    if it.get("status") in ("error", "cancelled"):
+        return "That clip didn't render. Retry it first."
+    cur = (it.get("sched") or {}).get(platform)
+    if cur and cur.get("state") in PENDING:
+        return f"It's already scheduled for {NAMES[platform]}."
+    if platform == "tiktok" and (it.get("handoff") or {}).get("auto") == "posted":
+        return "It's already posted on TikTok."
+    if platform == "shorts" and (it.get("yt") or {}).get("auto") == "published":
+        return "It's already on YouTube."
+    return ""
+
+
+def schedule_post(S, it: dict, platform: str, at: Optional[float] = None, by: str = "you", force: bool = False) -> dict:
+    """Schedule the item on a platform: at the next free time, or at `at` (an epoch; a time that breaks the cap or
+    the gap raises ValueError with why, unless force). Returns the post. Raises ValueError when it can't."""
+    if platform not in schedule.PLATFORMS:
+        raise ValueError("Pick TikTok or Shorts.")
+    why = can_schedule(it, platform)
+    if why:
+        raise ValueError(why)
+    rules = schedule.load()
+    t = now()
+    with _lock:
+        used = taken(S, platform)
+        if at is None:
+            if not rules["platforms"][platform]["on"]:
+                raise ValueError(f"Scheduling is off for {NAMES[platform]}. Turn on Post on a schedule in Settings › Posting schedule.")
+            free = schedule.free_times(rules, platform, used, t, 1)
+            if not free:
+                raise ValueError(f"There's no free {NAMES[platform]} posting time in the next {schedule.AHEAD_DAYS} days. "
+                                 "Add posting times in Settings › Posting schedule.")
+            at = free[0]
+        else:
+            at = float(at)
+            if at < t + schedule.EARLIEST:
+                raise ValueError("Pick a time at least a minute from now.")
+            if not force:
+                bad = schedule.fits(rules, platform, at, used)
+                if bad:
+                    raise ValueError(bad)
+        p = _new_post(at, by, t)
+        it.setdefault("sched", {})[platform] = p
+    S.save_queue_soon()
+    wake()
+    return p
+
+
+def _new_post(slot: float, by: str, t: float) -> dict:
+    jitter = random.randint(-JITTER, JITTER)
+    return {"id": "p_" + uuid.uuid4().hex[:6], "local": schedule.epoch_to_local(slot), "slot": slot, "jitter": jitter,
+            "go": max(slot + jitter, t + schedule.EARLIEST), "state": "scheduled", "by": by, "why": "", "step": "",
+            "tries": [], "created": t}
+
+
+def _place(p: dict, slot: float, t: float):
+    """Give a post a new posting time (Move, a missed post moved): a fresh check, a fresh offset."""
+    p.update(local=schedule.epoch_to_local(slot), slot=slot, go=max(slot + p.get("jitter", 0), t + schedule.EARLIEST),
+             state="scheduled", why="", step="", checked=0, check_fail=0, recheck=0, job="", started=0)
+
+
+def move(S, post_id: str, at: float, force: bool = False) -> dict:
+    it, plat, p = find(S, post_id)
+    if not p:
+        raise KeyError("That post isn't scheduled any more.")
+    if p.get("state") in ("checking", "posting"):
+        raise ValueError("It's posting now.")
+    if p.get("state") == "posted":
+        raise ValueError("It's already posted.")
+    t = now()
+    at = float(at)
+    if at < t + schedule.EARLIEST:
+        raise ValueError("Pick a time at least a minute from now.")
+    if not force:
+        bad = schedule.fits(schedule.load(), plat, at, taken(S, plat, but=post_id))
+        if bad:
+            raise ValueError(bad)
+    with _lock:
+        _place(p, at, t)
+        p.pop("moved_from", None)
+    S.save_queue_soon()
+    wake()
+    return p
+
+
+def remove(S, post_id: str) -> dict:
+    it, plat, p = find(S, post_id)
+    if not p:
+        raise KeyError("That post isn't scheduled any more.")
+    if p.get("state") in ("checking", "posting"):
+        raise ValueError("It's posting now. Let it finish, or cancel the upload in Exports.")
+    with _lock:
+        it["sched"].pop(plat, None)
+        if not it["sched"]:
+            it.pop("sched", None)
+    S.save_queue_soon()
+    wake()
+    return {"ok": True, "item": it["id"], "platform": plat, "local": p.get("local")}
+
+
+def post_now(S, post_id: str) -> dict:
+    """Post it now (Post now): no sign-in check first (the upload waits for you to sign in), no gap rule."""
+    it, plat, p = find(S, post_id)
+    if not p:
+        raise KeyError("That post isn't scheduled any more.")
+    if p.get("state") in ("checking", "posting"):
+        raise ValueError("It's posting now.")
+    if p.get("state") == "posted":
+        raise ValueError("It's already posted.")
+    if not _done(it):
+        raise ValueError("The clip isn't rendered yet.")
+    with _lock:
+        p.update(state="scheduled", why="", go=now(), checked=now(), now=True)
+        _start_post(S, it, plat, p)
+    return p
+
+
+def pending_count(it: dict) -> int:
+    """How many of an item's posts are still to go out (or need you)."""
+    return len([p for p in (it.get("sched") or {}).values() if isinstance(p, dict) and p.get("state") in PENDING + ("needs",)])
+
+
+# ---------------------------------------------------------------- the worker
+
+def _log(p: dict, what: str, ok: bool, why: str = ""):
+    p.setdefault("tries", []).append({"t": round(now(), 1), "what": what, "ok": bool(ok), "why": str(why)[:300]})
+    del p["tries"][:-12]
+
+
+def _needs(S, it: dict, plat: str, p: dict, why: str):
+    p.update(state="needs", why=why, step="", job="")
+    title = it.get("title") or "A clip"
+    text = f"A {NAMES[plat]} post needs you: {why}"
+    events.append({"t": round(now(), 1), "kind": "needs", "text": text, "post": p["id"]})
+    del events[:-50]
+    try:
+        import autopilot
+        autopilot.record(it, "post_due", "scheduled_post", "needs", why)
+    except Exception:
+        pass
+    hook = schedule.load()["discord"]
+    if hook:
+        msg = f"Clip Radar: a {NAMES[plat]} post needs you. **{title}** (due {schedule.label(p['slot'], now())}): {why}"
+
+        def send():
+            try:
+                import discordhook
+                discordhook.send(hook, msg[:1900])
+            except Exception as e:
+                print(f"  Couldn't tell Discord a post needs you: {e}", flush=True)
+        if INLINE[0]:
+            send()
+        else:
+            threading.Thread(target=send, daemon=True).start()
+    S.save_queue_soon()
+
+
+def _check(S, it: dict, plat: str, p: dict):
+    """The sign-in check before a post: the file there, the window opens, signed in, the page has what an upload needs."""
+    import studio_auto
+    import studio
+    import ytclips
+    why = ""
+    if not os.path.isfile(it.get("path") or ""):
+        why = "the clip's file isn't there any more. Render it again."
+    elif not studio_auto.available():
+        why = "Clip Radar needs Microsoft Edge or Google Chrome to post for you."
+    else:
+        site = SITE[plat]
+        try:
+            r = studio_auto.check_page(site, studio.STUDIO_URL if site == "tiktok" else ytclips.UPLOAD_URL, wait=30)
+            if not r.get("signed_in"):
+                why = f"you're signed out of {'TikTok' if site == 'tiktok' else 'YouTube'}."
+            elif not r.get("ok"):
+                why = (f"{'TikTok' if site == 'tiktok' else 'YouTube'} Studio's page has changed, so Clip Radar can't post "
+                       "on it. Post it yourself, or wait for an update.")
+        except Exception as e:
+            why = f"Clip Radar's browser window didn't open ({str(e)[:160]})."
+    with _lock:
+        if p.get("state") != "checking":
+            return                      # moved or removed meanwhile
+        _log(p, "check", not why, why)
+        if not why:
+            p.update(state="scheduled", checked=now(), step="")
+        elif not p.get("check_fail"):
+            p.update(state="scheduled", check_fail=1, recheck=now() + RECHECK_AFTER, step="", last_why=why)
+        else:
+            _needs(S, it, plat, p, why[0].upper() + why[1:])
+    S.save_queue_soon()
+    wake()
+
+
+def _start_check(S, it, plat, p):
+    p.update(state="checking", step="Checking you're signed in")
+    if INLINE[0]:
+        _check(S, it, plat, p)
+    else:
+        threading.Thread(target=_check, args=(S, it, plat, p), daemon=True, name="schedule-check").start()
+
+
+def _start_post(S, it, plat, p):
+    import posting
+    p.update(state="posting", step="Starting", started=now())
+    try:
+        if plat == "tiktok":
+            r = posting.tiktok_job(S, it, True, quiet=True, how="scheduled")
+        else:
+            r = posting.youtube_job(S, it, publish=True, quiet=True, how="scheduled")
+        p["job"] = r["job"]
+    except Exception as e:
+        _log(p, "post", False, str(e))
+        _needs(S, it, plat, p, str(e))
+    S.save_queue_soon()
+
+
+def _finish_post(S, it, plat, p, job: dict):
+    """A post's upload ended: posted, or what to do next."""
+    t = now()
+    if job["status"] == "done":
+        r = job.get("result") or {}
+        if plat == "tiktok":
+            if r.get("posted"):
+                p.update(state="posted", posted_at=t, step="", job="")
+                _log(p, "post", True)
+            elif r.get("pressed"):
+                _log(p, "post", False, "pressed, not confirmed")
+                _needs(S, it, plat, p, f"Clip Radar pressed Post at {schedule.label(t, t)}, but TikTok hadn't confirmed it. "
+                                       "Check your profile before posting it again.")
+                return
+            else:
+                _needs(S, it, plat, p, "The video is in TikTok Studio but Post wasn't pressed. Finish it in the TikTok window.")
+                return
+        else:
+            if r.get("published"):
+                p.update(state="posted", posted_at=t, step="", job="")
+                _log(p, "post", True)
+            else:
+                _log(p, "post", False, r.get("left") or "not published")
+                _needs(S, it, plat, p, r.get("left") or "YouTube didn't say it's out. Check the YouTube window.")
+                return
+        events.append({"t": round(t, 1), "kind": "posted", "text": f"Posted on {NAMES[plat]}: {it.get('title') or 'a clip'}",
+                       "post": p["id"]})
+        del events[:-50]
+        try:
+            import autopilot
+            autopilot.record(it, "post_due", "scheduled_post", "ran", f"posted on {NAMES[plat]}")
+        except Exception:
+            pass
+        S.save_queue_soon()
+        return
+    # failed or cancelled
+    state = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
+    err = job.get("error") or state.get("error") or "The upload stopped."
+    _log(p, "post", False, err)
+    if state.get("step") == "post":
+        _needs(S, it, plat, p, f"{err} It may have posted: check your profile before posting it again.")
+    elif state.get("step") == "stopped":
+        _needs(S, it, plat, p, "The upload was stopped before it finished.")
+    elif sum(1 for x in p.get("tries", []) if x["what"] == "post" and not x["ok"]) < 2 and not p.get("now"):
+        p.update(state="retry", go=t + RETRY_AFTER, step="", job="", last_why=err)
+        S.save_queue_soon()
+    else:
+        _needs(S, it, plat, p, err)
+
+
+def tick(S, t: Optional[float] = None):
+    """One pass: start what's due, follow what's running."""
+    t = now() if t is None else t
+    rules = schedule.load()
+    _clock_changes(S, t)
+    running = None
+    with _lock:
+        for it, plat, p in posts(S):
+            if p.get("state") == "posting":
+                job = S.jobs.get(p.get("job") or "")
+                if job is None or job["status"] != "running":
+                    if job is None:
+                        _needs(S, it, plat, p, "Clip Radar lost track of the upload. Check your profile before posting it again.")
+                    else:
+                        _finish_post(S, it, plat, p, job)
+                else:
+                    p["step"] = job.get("step") or p.get("step")
+                    running = p
+        busy = running is not None or any(p.get("state") == "checking" for _, _, p in posts(S))
+        for it, plat, p in sorted(pending(S), key=lambda x: (x[2]["go"], x[1] != "tiktok")):
+            st = p["state"]
+            if st in ("checking", "posting"):
+                continue
+            if rules["paused"]:
+                if p["go"] <= t:
+                    _needs(S, it, plat, p, "Posting was paused when it was due.")
+                continue
+            if not _done(it):
+                if p["go"] <= t:
+                    if it.get("status") in ("queued", "rendering") and t - p["go"] < RENDER_WAIT:
+                        p["step"] = "Waiting for the clip to finish rendering"
+                    else:
+                        _needs(S, it, plat, p, "The clip wasn't rendered in time." if it.get("status") != "error"
+                               else "The clip didn't render. Retry it in Exports.")
+                continue
+            if st == "scheduled" and not p.get("checked") and t >= p["go"] - CHECK_BEFORE:
+                if busy:
+                    p["step"] = "Waiting for the upload before it"
+                    continue
+                if p.get("check_fail") and t < p.get("recheck", 0) and t < p["go"]:
+                    continue
+                _start_check(S, it, plat, p)
+                busy = True
+                continue
+            if p["go"] <= t and (p.get("checked") or st == "retry"):
+                if busy:
+                    p["step"] = "Waiting for the upload before it"
+                    continue
+                _start_post(S, it, plat, p)
+                busy = True
+        _keep_awake(S, rules, t)
+
+
+# ---------------------------------------------------------------- restarts, sleep and clock changes
+
+def _clock_changes(S, t: float):
+    """The time zone or DST changed: pending posts keep their wall-clock time. The wall clock jumped ahead (sleep,
+    a clock fixed by time sync): posts whose time passed meanwhile are missed, not posted all at once."""
+    off = time.localtime(t).tm_gmtoff
+    if _state["offset"] is not None and off != _state["offset"]:
+        with _lock:
+            for _, _, p in pending(S):
+                if p["state"] in ("scheduled", "retry"):
+                    slot = schedule.local_to_epoch(p["local"])
+                    p.update(slot=slot, go=max(slot + p.get("jitter", 0), t + schedule.EARLIEST) if p["state"] == "scheduled" else p["go"])
+        S.save_queue_soon()
+    _state["offset"] = off
+    mono = time.monotonic()
+    if NOW[0] is None and _state["last_wall"] and (t - _state["last_wall"]) - (mono - _state["last_mono"]) > LATE:
+        handle_missed(S, t)
+    _state["last_wall"], _state["last_mono"] = t, mono
+
+
+def handle_missed(S, t: Optional[float] = None) -> dict:
+    """Posts whose time passed while Clip Radar was closed or the PC slept. Missed by more than a day, or with
+    Settings › Missed posts on "Leave them for me": Needs you. Otherwise, in their order, each to the next free time
+    on its platform (never all at once). Returns {"count", "from", "to"} for the notice."""
+    t = now() if t is None else t
+    rules = schedule.load()
+    moved_from, moved_to, ids = [], [], []
+    with _lock:
+        late = sorted([(it, plat, p) for it, plat, p in pending(S) if p["state"] in ("scheduled", "retry")
+                       and p["go"] < t - LATE], key=lambda x: x[2]["slot"])
+        for it, plat, p in late:
+            if t - p["slot"] > MISSED_LIMIT:
+                _needs(S, it, plat, p, "Missed while Clip Radar was closed. Post it now, move it, or unschedule it.")
+                continue
+            if rules["missed"] == "ask" or rules["paused"]:
+                _needs(S, it, plat, p, "Missed while Clip Radar was closed.")
+                continue
+            free = schedule.free_times(rules, plat, taken(S, plat, but=p["id"]), t + CHECK_BEFORE - schedule.EARLIEST, 1)
+            if not free:
+                _needs(S, it, plat, p, "Missed while Clip Radar was closed, and there's no free time to move it to.")
+                continue
+            was = p["local"]
+            _place(p, free[0], t)
+            p["moved_from"] = was
+            moved_from.append(was)
+            moved_to.append(p["local"])
+            ids.append(p["id"])
+    if ids:
+        missed_note.clear()
+        missed_note.update(count=len(ids), **{"from": moved_from, "to": moved_to, "ids": ids, "at": round(t, 1)})
+        S.save_queue_soon()
+    return dict(missed_note)
+
+
+def restore(S, t: Optional[float] = None):
+    """After a restart: a post that was checking starts over; one that was posting may have gone out, so it's never
+    posted again on its own (Needs you), unless the upload's own record says it went out; then the missed ones."""
+    t = now() if t is None else t
+    with _lock:
+        for it, plat, p in posts(S):
+            if p.get("state") == "checking":
+                p.update(state="scheduled", step="")
+            elif p.get("state") == "posting":
+                rec = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
+                if rec.get("auto") in ("posted", "published"):
+                    p.update(state="posted", posted_at=rec.get("at") or t, step="", job="")
+                else:
+                    _needs(S, it, plat, p, "Clip Radar closed while posting it. Check your profile before posting it again.")
+    handle_missed(S, t)
+
+
+def ask_missed(S) -> int:
+    """'Leave them for me instead': the last batch moved after a restart goes to Needs you."""
+    n = 0
+    with _lock:
+        for pid in missed_note.get("ids", []):
+            it, plat, p = find(S, pid)
+            if p and p["state"] == "scheduled":
+                p["local"] = p.get("moved_from") or p["local"]
+                _needs(S, it, plat, p, "Missed while Clip Radar was closed.")
+                n += 1
+        missed_note.clear()
+    return n
+
+
+# ---------------------------------------------------------------- keeping the PC awake
+
+def _set_awake(on: bool):
+    AWAKE.append(on)
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
+    except Exception:
+        pass
+
+
+def _keep_awake(S, rules: dict, t: float):
+    """From 15 minutes before a post until it's done (Settings › Keep the PC awake). Called from the worker's own
+    thread only: Windows keeps the setting per thread."""
+    want = bool(rules["keep_awake"]) and not rules["paused"] and any(
+        p["state"] in ("checking", "posting") or p["go"] - AWAKE_BEFORE <= t for _, _, p in pending(S))
+    if want != _state["awake"]:
+        _state["awake"] = want
+        _set_awake(want)
+
+
+# ---------------------------------------------------------------- the loop
+
+def start(S):
+    if _state["started"]:
+        return
+    _state["started"] = True
+    try:
+        restore(S)
+    except Exception:
+        import errorlog
+        errorlog.exc("schedule-restore")
+
+    def loop():
+        while True:
+            _wake.wait(TICK)
+            _wake.clear()
+            try:
+                tick(S)
+            except Exception:
+                import errorlog
+                errorlog.exc("schedule")
+    threading.Thread(target=loop, daemon=True, name="schedule").start()
+
+
+# ---------------------------------------------------------------- what the Schedule screen shows
+
+def _public(it: dict, plat: str, p: dict) -> dict:
+    out = {k: p.get(k) for k in ("id", "local", "slot", "go", "state", "by", "why", "step", "moved_from", "posted_at")}
+    out.update(item=it["id"], platform=plat, at=p["slot"], tries=list(p.get("tries") or []),
+               title=it.get("title") or f"Clip {it.get('rank') or ''}".strip(), thumb=it.get("thumb", ""),
+               source_title=it.get("source_title", ""), item_status=it.get("status", ""),
+               checked=p.get("checked") or 0, recheck=p.get("recheck") or 0, retry_why=p.get("last_why", "") if p["state"] == "retry" else "")
+    return out
+
+
+def view(S, since: float = 0.0) -> dict:
+    import studio_auto
+    t = now()
+    rules = schedule.load()
+    ps = posts(S)
+    out_posts = sorted((_public(it, plat, p) for it, plat, p in ps), key=lambda x: (x["at"], x["platform"] != "tiktok"))
+    free = {plat: schedule.free_times(rules, plat, taken(S, plat), t, 6) for plat in schedule.PLATFORMS}
+    return {"rules": rules, "posts": out_posts, "free": free, "now": t,
+            "missed": {k: missed_note[k] for k in ("count", "from", "to")} if missed_note.get("count") else None,
+            "needs_you": sum(1 for x in out_posts if x["state"] == "needs"), "paused": rules["paused"],
+            "available": studio_auto.available(),
+            "events": [e for e in events if e["t"] > since],
+            "labels": {x["id"]: schedule.label(x["at"], t) for x in out_posts}}

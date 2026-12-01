@@ -27,6 +27,7 @@
 | GET | `/api/hashtags` |
 | GET | `/api/cleanup` |
 | GET | `/api/learning/explain` |
+| GET | `/api/schedule` |
 | GET | `/api/queue` |
 | GET | `/api/export` |
 | GET | `/api/youtube` |
@@ -135,10 +136,19 @@
 | POST | `/api/clip_state` |
 | POST | `/api/listen` |
 | POST | `/api/queue/add` |
+| POST | `/api/schedule/rules` |
+| POST | `/api/schedule/add` |
+| POST | `/api/schedule/move` |
+| POST | `/api/schedule/remove` |
+| POST | `/api/schedule/post_now` |
+| POST | `/api/schedule/pause` |
+| POST | `/api/schedule/missed` |
+| POST | `/api/schedule/discord_test` |
 | POST | `/api/queue/remove` |
 | POST | `/api/queue/clear` |
 | POST | `/api/queue/retry` |
 | POST | `/api/test/hotkey` |
+| POST | `/api/test/clock` |
 | POST | `/api/test/yt_hls` |
 | POST | `/api/safety` |
 | POST | `/api/safety/scan` |

@@ -2,3 +2,4 @@ numpy>=1.24
 yt-dlp[default]>=2025.1.1
 faster-whisper>=1.0.3
 shazamio>=0.9
+pystray>=0.19.5          # the notification-area icon while posts are scheduled (5.11.0; LGPL-3.0, brings Pillow)
