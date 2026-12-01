@@ -1,0 +1,80 @@
+"""
+The uploads a clip makes to TikTok and YouTube, as jobs (5.11.0, scheduled posting phase A0): the same code runs when
+you press Upload to TikTok / Upload to YouTube in Exports and when a scheduled post's time comes (poster.py).
+
+  tiktok_job(S, it, press_post, quiet=False)     Upload to TikTok in Clip Radar's own window   {"job", "press_post"}
+  youtube_job(S, it, publish=None, quiet=False)  the clip to YouTube as a Short (ytclips.start_upload)
+
+press_post / publish: whether Post (Publish) is pressed. A scheduled post passes True for that post only: Settings ›
+TikTok and Settings › YouTube are never changed by it. quiet: a failure doesn't open File Explorer or your browser
+(a scheduled post runs while you may be away; the clip's panel still offers Show in folder).
+
+Moved out of routes.py (/api/handoff's job), no change for the buttons. docs/plans/scheduled-posting.md, phase A0.
+"""
+
+from __future__ import annotations
+
+import time
+
+
+def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "by_hand") -> dict:
+    """Start uploading the clip to TikTok Studio in Clip Radar's own window. Returns {"job": id, "press_post": bool};
+    the job's result is studio_auto.upload's ({"posted", "pressed", "url"?}). Raises RuntimeError when it can't start."""
+    import engine
+    import outcome
+    import performance
+    import studio
+    import studio_auto
+    if not studio_auto.available():
+        raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
+    job = S.new_job("studio")
+    it["handoff"] = {"at": time.time(), "url": studio.STUDIO_URL, "auto": "working", "job": job["id"]}
+    performance.track(it, "tiktok", how=how)       # 5.9.0: its link, once known (below), or pasted
+    S.save_queue_soon()
+
+    def go():
+        try:
+            r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
+                                   press_post, studio.STUDIO_URL, S.job_step(job), S.job_check(job))
+        except studio_auto.StudioError as e:
+            outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if quiet else {}))
+            it["handoff"].update(auto="failed", step=e.step, error=str(e))
+            S.save_queue_soon()
+            if quiet:
+                raise RuntimeError(str(e)) from None
+            studio.reveal(it.get("path", ""))           # finish it by hand: the file, shown
+            where = "the TikTok window"
+            if e.step == "browser":                     # no such window: TikTok Studio in your own Edge
+                studio.open_studio(studio_auto.find_browser())
+                where = "TikTok Studio, opening in your browser now"
+            raise RuntimeError(f"{e} The video is selected in File Explorer and the caption is copied, "
+                               f"so you can finish in {where}.") from None
+        except engine.Cancelled:
+            outcome.log("upload", "cancelled", site="tiktok")
+            # 4.45: stopped (Clip Radar closing): it stayed "Uploading…" for good
+            it["handoff"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
+            S.save_queue_soon()
+            raise
+        except Exception as e:
+            outcome.log("upload", "failed", site="tiktok", step="error")
+            # 4.45: anything else also left it "Uploading…" for good, and blocked the button's status
+            it["handoff"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
+            S.save_queue_soon()
+            raise
+        outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"],
+                    **({"scheduled": "yes"} if quiet else {}))
+        it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
+        if r.get("url") or r.get("posted"):
+            # read from TikTok's list of posts; posted but not read there: looked for on your profile
+            performance.track(it, "tiktok", r.get("url", ""), "studio")
+        S.save_queue_soon()
+        return r
+    S.run_job(job, go)
+    return {"job": job["id"], "press_post": bool(press_post)}
+
+
+def youtube_job(S, it: dict, publish=None, quiet: bool = False) -> dict:
+    """The clip to YouTube (a vertical clip goes up as a Short): ytclips.start_upload, with Publish pressed when publish
+    is True (None: Settings › YouTube's Press Post for me)."""
+    import ytclips
+    return ytclips.start_upload(S, it, publish=publish, quiet=quiet)

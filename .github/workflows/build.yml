@@ -128,6 +128,7 @@ jobs:
           python tests/test_ranking_corpus.py
           python tests/test_llm_prompts.py
           python tests/test_studio_retry.py
+          python tests/test_posting.py
           python tests/test_chat_once.py
           python tests/test_autopilot_pin.py
           python tests/test_autopilot.py

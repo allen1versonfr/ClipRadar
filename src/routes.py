@@ -43,7 +43,7 @@ import hotkey
 import learning
 import performance
 import locations
-import outcome
+import posting
 import paths
 import persist
 import safety
@@ -1043,51 +1043,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not studio_auto.available():
                     return self._err("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
                 press = studio_auto.load_settings()["press_post"]
-                job = S.new_job("studio")
-                it["handoff"] = {"at": time.time(), "url": studio.STUDIO_URL, "auto": "working", "job": job["id"]}
-                performance.track(it, "tiktok", how="by_hand")       # 5.9.0: its link, once known (below), or pasted
-                S.save_queue_soon()
-
-                def go():
-                    try:
-                        r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
-                                               press, studio.STUDIO_URL, S.job_step(job), S.job_check(job))
-                    except studio_auto.StudioError as e:
-                        outcome.log("upload", "failed", site="tiktok", step=e.step)
-                        studio.reveal(it.get("path", ""))           # finish it by hand: the file, shown
-                        where = "the TikTok window"
-                        if e.step == "browser":                     # no such window: TikTok Studio in your own Edge
-                            studio.open_studio(studio_auto.find_browser())
-                            where = "TikTok Studio, opening in your browser now"
-                        it["handoff"].update(auto="failed", step=e.step, error=str(e))
-                        S.save_queue_soon()
-                        raise RuntimeError(f"{e} The video is selected in File Explorer and the caption is copied, "
-                                           f"so you can finish in {where}.") from None
-                    except engine.Cancelled:
-                        outcome.log("upload", "cancelled", site="tiktok")
-                        # 4.45: stopped (Clip Radar closing): it stayed "Uploading…" for good
-                        it["handoff"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
-                        S.save_queue_soon()
-                        raise
-                    except Exception as e:
-                        outcome.log("upload", "failed", site="tiktok", step="error")
-                        # 4.45: anything else also left it "Uploading…" for good, and blocked the button's status
-                        it["handoff"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
-                        S.save_queue_soon()
-                        raise
-                    outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"])
-                    it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
-                    if r.get("url") or r.get("posted"):
-                        # read from TikTok's list of posts; posted but not read there: looked for on your profile
-                        performance.track(it, "tiktok", r.get("url", ""), "studio")
-                    S.save_queue_soon()
-                    return r
-                S.run_job(job, go)
+                try:
+                    r = posting.tiktok_job(S, it, press)              # 5.11.0: shared with scheduled posts
+                except RuntimeError as e:
+                    return self._err(str(e))
                 try:
                     S.record_feedback(it["pid"], it.get("clip_id"), "post")
                 except Exception:
                     pass
-                return self._json({"job": job["id"], "press_post": press})
+                return self._json(r)
             try:
                 r = studio.handoff(it.get("path", ""), it.get("title", ""), it.get("post", ""),
                                    reveal_file=body.get("reveal", True) is not False)
