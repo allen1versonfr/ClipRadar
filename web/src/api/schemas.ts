@@ -105,8 +105,47 @@ export const QueueItem = z.looseObject({
   post_url: z.string().default(''),
   auto_log: z.array(AutoEntry).optional(),
   views: z.array(PostViews).default([]),
+  /** 5.11.0: its scheduled posts, by platform (tiktok, shorts): src/poster.py */
+  sched: z.record(z.string(), z.looseObject({ id: z.string(), local: z.string().default(''), slot: z.number().default(0),
+    state: z.string().default('scheduled'), why: z.string().default('') })).nullish(),
 })
 export type QueueItem = z.infer<typeof QueueItem>
+
+/** 5.11.0, scheduled posting (src/poster.py view, src/schedule.py): one post */
+export const SchedPost = z.looseObject({
+  id: z.string(), item: z.string(), platform: z.enum(['tiktok', 'shorts']).catch('tiktok'),
+  local: z.string(), at: z.number(),
+  /** scheduled, checking, posting, retry, posted, needs */
+  state: z.string(), by: z.string().default('you'),
+  why: z.string().nullish(), step: z.string().nullish(), moved_from: z.string().nullish(), posted_at: z.number().nullish(),
+  tries: z.array(z.looseObject({ t: z.number(), what: z.string(), ok: z.boolean(), why: z.string().default('') })).default([]),
+  title: z.string().default(''), thumb: z.string().default(''), source_title: z.string().default(''),
+  item_status: z.string().default(''), checked: z.number().default(0), recheck: z.number().default(0), retry_why: z.string().default(''),
+})
+export type SchedPost = z.infer<typeof SchedPost>
+export const PlatRules = z.looseObject({ on: z.boolean().default(false), times: z.array(z.string()).default([]),
+  days: z.array(z.number()).default([0, 1, 2, 3, 4, 5, 6]), per_day: z.number().default(3), gap_min: z.number().default(120) })
+export type PlatRules = z.infer<typeof PlatRules>
+export const SchedRules = z.looseObject({
+  agreed: z.number().default(0), paused: z.boolean().default(false),
+  platforms: z.looseObject({ tiktok: PlatRules, shorts: PlatRules }),
+  keep_awake: z.boolean().default(true), missed: z.enum(['respread', 'ask']).catch('respread'), discord: z.string().default(''),
+})
+export type SchedRules = z.infer<typeof SchedRules>
+export const Schedule = z.looseObject({
+  rules: SchedRules, posts: z.array(SchedPost).default([]), now: z.number().default(0),
+  free: z.looseObject({ tiktok: z.array(z.number()).default([]), shorts: z.array(z.number()).default([]) }),
+  missed: z.looseObject({ count: z.number(), from: z.array(z.string()).default([]), to: z.array(z.string()).default([]) }).nullish(),
+  needs_you: z.number().default(0), paused: z.boolean().default(false), available: z.boolean().default(true),
+  events: z.array(z.looseObject({ t: z.number(), kind: z.string(), text: z.string(), post: z.string().nullish() })).default([]),
+  labels: z.record(z.string(), z.string()).default({}),
+})
+export type Schedule = z.infer<typeof Schedule>
+export const SchedAdded = z.looseObject({
+  scheduled: z.array(z.looseObject({ id: z.string(), item: z.string(), platform: z.string(), local: z.string(), at: z.number() })).default([]),
+  skipped: z.array(z.looseObject({ item: z.string(), platform: z.string(), why: z.string() })).default([]),
+})
+export type SchedAdded = z.infer<typeof SchedAdded>
 /** Exports › TikTok: whether Clip Radar can drive a browser, and Press Post for me. */
 export const Studio = z.looseObject({ available: z.boolean().default(false), press_post: z.boolean().default(false) })
 export type Studio = z.infer<typeof Studio>
@@ -123,7 +162,7 @@ export const ErrorLog = z.looseObject({
 })
 
 /** Exports › Clear queue (/api/queue/clear): how many came off the list, and how many are still rendering. */
-export const QueueCleared = z.looseObject({ removed: z.number().default(0), rendering: z.number().default(0) })
+export const QueueCleared = z.looseObject({ removed: z.number().default(0), rendering: z.number().default(0), scheduled_kept: z.number().default(0) })
 
 export const Queue = z.looseObject({
   items: z.array(QueueItem),
@@ -168,6 +207,10 @@ export const Status = z.looseObject({
     vod: z.string().default('off') })).default([]),
   running: z.boolean().default(false),
   hotkey: z.lazy(() => Hotkey).optional(),
+  /** 5.11.0: scheduled posts that need you, the next one's time, and the one posting now */
+  needs_you: z.number().default(0),
+  next_post: z.number().nullish(),
+  posting: z.looseObject({ platform: z.string(), title: z.string().default('') }).nullish(),
 })
 export type Status = z.infer<typeof Status>
 

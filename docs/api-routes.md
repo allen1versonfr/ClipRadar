@@ -144,6 +144,7 @@
 | POST | `/api/schedule/pause` |
 | POST | `/api/schedule/missed` |
 | POST | `/api/schedule/discord_test` |
+| POST | `/api/schedule/sign_in` |
 | POST | `/api/queue/remove` |
 | POST | `/api/queue/clear` |
 | POST | `/api/queue/retry` |

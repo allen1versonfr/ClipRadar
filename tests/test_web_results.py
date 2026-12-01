@@ -98,7 +98,7 @@ try:
         rail = page.get_by_test_id("nav-results")
         rail.wait_for()
         names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.firstChild.textContent)")
-        check("Results is in the rail, after Exports", names[:4] == ["Home", "Moments", "Exports", "Results"], names)
+        check("Results is in the rail, after Exports and Schedule", names[:5] == ["Home", "Moments", "Exports", "Schedule", "Results"], names)
         page.wait_for_function("document.querySelector('[data-testid=nav-results] .badge')?.textContent === '1'", timeout=15000)
         check("its badge counts the links needed", rail.locator(".badge").get_attribute("aria-label") == "1 links needed")
 

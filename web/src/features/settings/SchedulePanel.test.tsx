@@ -1,0 +1,60 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../../components/Toasts'
+import { SchedulePanel } from './SchedulePanel'
+import { SECTIONS, matches } from './sections'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const plat = { on: true, times: ['18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }
+const rules = { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', platforms: { tiktok: plat, shorts: { ...plat, on: false } } }
+const body = { rules, posts: [], now: new Date('2026-11-30T12:00:00').getTime() / 1000,
+  free: { tiktok: [new Date('2026-11-30T18:30:00').getTime() / 1000], shorts: [] }, needs_you: 0, available: true, events: [], labels: {} }
+
+function server(calls: Array<[string, unknown]>) {
+  return vi.fn(async (path: string, init?: RequestInit) => {
+    const b = init?.body ? JSON.parse(String(init.body)) : undefined
+    calls.push([path, b])
+    if (path === '/api/schedule/rules') {
+      const p = b.platforms ? { ...rules.platforms, tiktok: { ...plat, ...b.platforms.tiktok } } : rules.platforms
+      if (b.discord === 'nope') return new Response(JSON.stringify({ error: "That isn't a Discord webhook link." }), { status: 409 })
+      return new Response(JSON.stringify({ ...rules, ...b, platforms: p }), { status: 200 })
+    }
+    return new Response(JSON.stringify(body), { status: 200 })
+  })
+}
+
+describe('Settings › Posting schedule (5.11.0)', () => {
+  it('explains every setting that needs it, on hover', async () => {
+    vi.stubGlobal('fetch', server([]))
+    render(<ToastProvider><SchedulePanel /></ToastProvider>)
+    await screen.findByTestId('sched-card-tiktok')
+    const helps = [...document.querySelectorAll<HTMLElement>('.help-dot')].map(b => b.dataset.help)
+    for (const h of ['Post at', 'At most a day', 'At least apart', 'Posts missed while Clip Radar was closed', 'Also tell me on Discord'])
+      expect(helps).toContain(h)
+    expect(screen.getByTestId('sched-free-tiktok').textContent).toBe('Next free times: today 6:30 PM')
+    expect(screen.getByTestId('sched-free-shorts').textContent).toBe('Off: nothing new can be scheduled here.')
+  })
+
+  it('adds and removes times, and turns days off', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    render(<ToastProvider><SchedulePanel /></ToastProvider>)
+    const card = await screen.findByTestId('sched-card-tiktok')
+    fireEvent.click(within(card).getByTestId('sched-add-time-tiktok'))
+    fireEvent.change(within(card).getByTestId('sched-time-input-tiktok'), { target: { value: '12:30' } })
+    fireEvent.click(within(card).getByTestId('sched-time-ok-tiktok'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { platforms: { tiktok: { times: ['12:30', '18:30'] } } }]))
+    fireEvent.click(within(card).getByRole('button', { name: 'Remove 6:30 PM' }))
+    await waitFor(() => expect(calls.some(([p, b]) => p === '/api/schedule/rules' && JSON.stringify(b).includes('"times":['))).toBe(true))
+    fireEvent.click(within(card).getByRole('button', { name: 'Sunday' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { platforms: { tiktok: { days: [0, 1, 2, 3, 4, 5] } } }]))
+  })
+
+  it('is found by the words people look for it by', () => {
+    const s = SECTIONS.find(x => x.id === 'schedule')!
+    expect(s.group).toBe('Posting')
+    expect(matches(s, 'posting times')).toBe(true)
+    expect(matches(s, 'when to post')).toBe(true)
+  })
+})

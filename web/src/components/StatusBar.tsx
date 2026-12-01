@@ -9,7 +9,7 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
   const upd = usePoll(useCallback(() => api(Update, '/api/update'), []), 60_000).data
   if (error) return <footer className="status-bar"><span className="err-tx">{error}</span></footer>
   // each task links to where it's shown: a live session's Review, or Exports
-  const tasks: Array<{ text: string; href: string; rec?: boolean }> = []
+  const tasks: Array<{ text: string; href: string; rec?: boolean; err?: boolean }> = []
   for (const l of status?.lives ?? []) {
     const href = `#review/live/${l.id}`
     // the full stream being saved too (5.5): said, so you know the whole recording is being kept
@@ -19,9 +19,15 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
   }
   const active = (queue?.items ?? []).filter(q => q.status === 'queued' || q.status === 'rendering').length
   if (active) tasks.push({ text: `Rendering ${plural(active, 'clip')}`, href: '#exports' })
+  // 5.11.0: scheduled posting
+  if (status?.posting) tasks.push({ text: `Posting to ${status.posting.platform === 'tiktok' ? 'TikTok' : 'YouTube Shorts'}: ${status.posting.title || 'a clip'}`, href: '#schedule' })
+  if (status?.needs_you) tasks.push({ text: `${plural(status.needs_you, 'post')} ${status.needs_you === 1 ? 'needs' : 'need'} you`, href: '#schedule', err: true })
+  if (!tasks.length && status?.next_post != null) {
+    tasks.push({ text: `Next post ${new Date(status.next_post * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, href: '#schedule' })
+  }
   return (
     <footer className="status-bar" data-testid="status-bar">
-      <span className="sb-tasks" aria-live="polite">{tasks.length ? tasks.map(t => <a key={t.text} className={`task${t.rec ? ' rec' : ''}`} href={t.href} data-testid={t.rec ? 'sb-rec' : undefined}><i />{t.text}</a>)
+      <span className="sb-tasks" aria-live="polite">{tasks.length ? tasks.map(t => <a key={t.text} className={`task${t.rec ? ' rec' : ''}${t.err ? ' err' : ''}`} href={t.href} data-testid={t.rec ? 'sb-rec' : undefined}><i />{t.text}</a>)
         : <span className="muted">{status ? `Clip Radar ${status.version}` : ''}</span>}</span>
       {upd?.available && (
         <a className="sb-update" href="#settings/updates" data-testid="sb-update">

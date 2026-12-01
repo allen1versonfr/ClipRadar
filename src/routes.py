@@ -635,6 +635,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "moved": poster.ask_missed(S)})
                 poster.missed_note.clear()
                 return self._json({"ok": True})
+            if act == "sign_in":
+                # Clip Radar's own window on the site, where uploads and the sign-in check run, to sign in there
+                url = studio.STUDIO_URL if body.get("platform") == "tiktok" else ytclips.UPLOAD_URL
+                if not studio_auto.available():
+                    return self._err("Clip Radar needs Microsoft Edge or Google Chrome for this.")
+                threading.Thread(target=lambda: studio_auto.open_browser(url), daemon=True).start()
+                return self._json({"ok": True})
             if act == "discord_test":
                 import discordhook
                 hook = str(body.get("webhook") or "").strip()
@@ -1568,7 +1575,7 @@ class Handler(BaseHTTPRequestHandler):
             # 5.11.0: scheduled posting (poster.py, schedule.py)
             act = p[len("/api/schedule/"):]
             if (act == "rules" or act == "add" or act == "move" or act == "remove" or act == "post_now" or act == "pause"
-                    or act == "missed" or act == "discord_test"):
+                    or act == "missed" or act == "discord_test" or act == "sign_in"):
                 return self._schedule_post(act, body)
             return self._err("not found", 404)
 
