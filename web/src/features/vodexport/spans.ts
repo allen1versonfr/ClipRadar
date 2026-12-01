@@ -67,3 +67,12 @@ export const covered = (x: { start: number; end: number }, others: { start: numb
   const inside = others.reduce((n, o) => n + Math.max(0, Math.min(x.end, o.end) - Math.max(x.start, o.start)), 0)
   return inside >= 0.5 * (x.end - x.start)
 }
+
+export interface SentPart { start: number; end: number; name: string; edit: string; id: string }
+
+/** 5.14.0: the parts of a video already sent to Segments, in every edit, for Export VOD's timeline. */
+export function sentParts(edits: Array<{ id: string; pid: string; name: string; segments: Array<{ name: string; start: number; end: number }> }>,
+  pid: string): SentPart[] {
+  return edits.filter(e => e.pid === pid)
+    .flatMap(e => e.segments.map((s, i) => ({ start: s.start, end: s.end, name: s.name || `Segment ${i + 1}`, edit: e.name, id: e.id })))
+}

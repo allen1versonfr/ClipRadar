@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { against, basis, chartLabel, etaText, niceMax, searchNote, summary, usualFor, whyNeeded } from './results'
+import { against, basis, chartLabel, etaText, groupPosts, niceMax, searchNote, summary, usualFor, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -55,5 +55,27 @@ describe('Results wording', () => {
     expect([niceMax(0), niceMax(8800), niceMax(84200), niceMax(150_000)]).toEqual([10, 10_000, 100_000, 150_000])
     expect(chartLabel([{ m: '1h', views: 9100 }, { m: '7d', views: 84200 }] as never, 18000))
       .toBe('Views in the first week: 9.1k after 1 hour, 84.2k after 7 days. Your usual at 7 days is 18k.')
+  })
+})
+
+describe('one row per clip (5.14.0)', () => {
+  const tt1 = post({ key: 'tiktok:1', platform: 'tiktok', item: 'q1' })
+  const yt1 = post({ key: 'youtube:1', platform: 'youtube', item: 'q1' })
+  const tt2 = post({ key: 'tiktok:2', platform: 'tiktok', item: 'q2' })
+  const loose = post({ key: 'youtube:9', platform: 'youtube', item: '' })
+  const loose2 = post({ key: 'tiktok:8', platform: 'tiktok', item: '' })
+
+  it("puts a clip's TikTok and YouTube posts in one row, TikTok first", () => {
+    expect(groupPosts([yt1, tt2, tt1]).map(g => g.posts.map(p => p.key))).toEqual([['tiktok:1', 'youtube:1'], ['tiktok:2']])
+  })
+  it('keeps the order the posts came in, by where each clip first shows', () => {
+    expect(groupPosts([tt2, yt1, tt1]).map(g => g.posts[0]!.key)).toEqual(['tiktok:2', 'tiktok:1'])
+  })
+  it('a post with no clip is a row of its own, never joined to another', () => {
+    expect(groupPosts([loose, loose2, tt1]).map(g => g.posts.map(p => p.key))).toEqual([['youtube:9'], ['tiktok:8'], ['tiktok:1']])
+  })
+  it('row keys are all different', () => {
+    const keys = groupPosts([tt1, yt1, tt2, loose, loose2]).map(g => g.key)
+    expect(new Set(keys).size).toBe(keys.length)
   })
 })

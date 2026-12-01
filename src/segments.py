@@ -562,9 +562,17 @@ def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
             groups = snapped
             if mode == "join" and len(copied) != len(groups):     # one file: all copied, or all made again
                 groups, copied = [(s, [(s, a, b) for a, b in kept(s)]) for s, _ in groups], set()
-    if body.get("cleanup", True) is not False:
-        o["music"], o["word_spans"] = vodexport.suggested(pr)
-        o["songs"] = vodexport.suggested_songs(pr)
+    # 5.14.0: music and flagged words each on their own ("clean_music", "clean_words"); "cleanup" (both at once,
+    # before 5.14.0) still sets both, for a request from an older page
+    both = body.get("cleanup", True) is not False
+    music_on = body.get("clean_music", both) is not False
+    words_on = body.get("clean_words", both) is not False
+    if music_on or words_on:
+        music, words = vodexport.suggested(pr)
+        if music_on:
+            o["music"], o["songs"] = music, vodexport.suggested_songs(pr)
+        if words_on:
+            o["word_spans"] = words
     return mode, groups, copied, o
 
 

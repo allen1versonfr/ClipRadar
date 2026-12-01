@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.14.0] - 12/1/2026
+
+### Changed
+- **Upload to YouTube is quicker.** Clip Radar now presses Next as soon as YouTube Studio moves to the next step. Before,
+  it waited up to 6 seconds after each Next, and on the two steps before Visibility it always waited the full 6: about
+  12 seconds on every upload. The new video's link is read once who it's for and the tags are set. It has nearly always
+  appeared by then, so reading it no longer holds up the rest.
+- **Views are on Results only.** Exports no longer has a Views column or a How it's doing box. Each post's box under
+  Links to the posts has **See its views in Results** instead.
+- **Exports › Posted says which platform.** Each line starts with TikTok or YouTube (Posted, Uploading…, In Studio,
+  Upload stopped, In the platform's schedule). A clip sent to both has a line for each. This replaces the old
+  "Shorts ✓". A clip's YouTube edit now shows its YouTube state too, which it didn't before.
+- **Results: one row per clip, with both counts.** A clip posted on TikTok and as a YouTube Short is one row. Views and
+  Against your usual show a line for each platform. The panel on the right switches between the two posts.
+- **Segments: music and flagged words are two choices.** **Deal with music** and **Mute flagged words** each go on or
+  off by themselves (they were one checkbox). A choice saved before starts both the same way.
+
+### Added
+- **Export VOD's timeline shows the parts already in Segments**, from every edit of that video. They're outlined on the
+  lower row and on the strip above it, with a link to open Segments. A part Find segments suggested that's already sent
+  is drawn once.
+
+### Fixed
+- **Segments: the list of edits, the preview and the settings each scroll on their own.** Scrolling the settings no
+  longer moves the video or the list. This applies with the two columns side by side; narrower windows scroll as one
+  page.
+
 ## [5.13.0] - 12/1/2026
 
 Scheduled posting, phase B ([plan](docs/plans/scheduled-posting.md)): a post can go to TikTok's or YouTube's own

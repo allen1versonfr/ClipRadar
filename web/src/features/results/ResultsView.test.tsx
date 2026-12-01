@@ -127,4 +127,23 @@ describe('Results (5.10.0)', () => {
     fireEvent.change(screen.getByTestId('results-days'), { target: { value: '30' } })
     await waitFor(() => expect(calls.some(([p]) => p.includes('days=30'))).toBe(true))
   })
+  it('5.14.0: a clip posted on TikTok and YouTube is one row with both counts, and the panel switches between them', async () => {
+    const both = [{ ...posts[0]!, item: 'c1' },
+      { key: 'youtube:3', platform: 'youtube', item: 'c1', title: 'He really thought that would work', streamer: 'nova_plays',
+        state: 'collecting', views: 31000, milestone: '3d', age_h: 72, snaps: [], posted_at: 1790000100, account: 'youtube:B' }, posts[1]!]
+    vi.stubGlobal('fetch', server([], { ...base, items: both }))
+    show()
+    await waitFor(() => expect(screen.getAllByTestId('results-row')).toHaveLength(2))
+    const row = screen.getAllByTestId('results-row')[0]!
+    expect(within(row).getAllByTestId('results-views').map(v => [v.dataset.platform, v.textContent]))
+      .toEqual([['tiktok', 'TikTok84.2k7-day'], ['youtube', 'YouTube31kso far · 3 days']])
+    // the row's own platform chips, and Against your usual for each
+    expect(within(row).getAllByText(/Better than 91%|Collecting/).length).toBe(2)
+    const panel = screen.getByTestId('results-detail')
+    const pickYt = within(panel).getByRole('radio', { name: /YouTube/ })
+    fireEvent.click(pickYt)
+    await waitFor(() => expect(location.hash).toBe('#results/youtube:3'))
+    // a clip posted on one platform only: one count, no chip in front of it
+    expect(within(screen.getAllByTestId('results-row')[1]!).getByTestId('results-views').textContent).toBe('2.2kat 3 days')
+  })
 })

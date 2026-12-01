@@ -218,6 +218,25 @@ if shutil.which("ffmpeg"):
         check("Late's cut stretch is left out", abs(luma(late, 2.5) - 34 * 6 % 256) < 30, luma(late, 2.5))
         check("no subtitle file, even when asked for (5.1.2: YouTube makes its own captions)",
               not os.path.isfile(os.path.splitext(early)[0] + ".srt"))
+    # ---- 5.14.0: music and flagged words dealt with each on its own
+    real_sug, real_songs = vodexport.suggested, vodexport.suggested_songs
+    vodexport.suggested = lambda pr: ([(1.0, 2.0, "mute")], [(3.0, 3.5)])
+    vodexport.suggested_songs = lambda pr: [(1.0, 2.0, "song.m4a")]
+    try:
+        pr_ = segments.ensure_open(server, segments._find(e["id"]))
+
+        def cleaned(**body):
+            o = segments._prepare(server, segments._find(e["id"]), pr_, dict(opts, **body), snap=False)[3]
+            return bool(o["music"]), bool(o["songs"]), bool(o["word_spans"])
+        check("5.14.0: both on (the default): music and flagged words dealt with", cleaned() == (True, True, True), cleaned())
+        check("music only: flagged words left as they are", cleaned(clean_music=True, clean_words=False) == (True, True, False),
+              cleaned(clean_music=True, clean_words=False))
+        check("flagged words only: music left as it is", cleaned(clean_music=False, clean_words=True) == (False, False, True),
+              cleaned(clean_music=False, clean_words=True))
+        check("both off: nothing changed", cleaned(clean_music=False, clean_words=False) == (False, False, False))
+        check("an older page's cleanup off still turns both off", cleaned(cleanup=False) == (False, False, False))
+    finally:
+        vodexport.suggested, vodexport.suggested_songs = real_sug, real_songs
     # ---- 5.7.3: stretches made two at a time across the segments, each file whole and in order, the bar only forward
     real_rr, live_, most_, seen_ = vodexport.render_range, [0], [0], []
     lk = threading.Lock()

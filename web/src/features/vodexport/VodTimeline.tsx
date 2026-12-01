@@ -10,7 +10,7 @@ import { glide, wheelPixels, zoomFactor } from '../review/Timeline'
 export interface Box {
   id: string; start: number; end: number
   lane: 0 | 1                          // 0: the main row (music, segments), 1: the row under it (cuts, the picked part)
-  kind: 'voice' | 'mute' | 'keep' | 'seg' | 'off' | 'cut' | 'pick'
+  kind: 'voice' | 'mute' | 'keep' | 'seg' | 'off' | 'cut' | 'pick' | 'sent'   // sent: a part already in Segments (5.14.0)
   label?: string
   edit?: boolean                       // its edges can be dragged
 }
@@ -170,11 +170,11 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
         for (const bx of [...boxes].filter(q => q.lane === lane).sort((q, r) => Number(q.id === sel) - Number(r.id === sel))) {
           if (bx.end < a || bx.start > b) continue
           const x0 = x(bx.start), x1 = Math.max(x0 + 2, x(bx.end)), on = bx.id === sel
-          const fill = { voice: css.accent, mute: css.warn, keep: '', seg: '#3a3d46', off: '', cut: css.danger, pick: '#e9eaed' }[bx.kind]
-          g.globalAlpha = bx.kind === 'pick' ? 0.14 : bx.kind === 'cut' ? 0.35 : bx.kind === 'seg' ? 1 : 0.5
+          const fill = { voice: css.accent, mute: css.warn, keep: '', seg: '#3a3d46', off: '', cut: css.danger, pick: '#e9eaed', sent: '#2a2b31' }[bx.kind]
+          g.globalAlpha = bx.kind === 'pick' ? 0.14 : bx.kind === 'cut' ? 0.35 : bx.kind === 'seg' || bx.kind === 'sent' ? 1 : 0.5
           if (fill) { g.fillStyle = fill; g.fillRect(x0, y0, x1 - x0, y1 - y0) }
           g.globalAlpha = 1
-          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#e9eaed' : bx.kind === 'keep' || bx.kind === 'off' ? '#90939c' : fill || '#90939c'
+          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#e9eaed' : bx.kind === 'sent' ? '#b4b7bf' : bx.kind === 'keep' || bx.kind === 'off' ? '#90939c' : fill || '#90939c'
           g.lineWidth = on ? 2 : 1
           if (bx.kind === 'off' || bx.kind === 'keep') g.setLineDash([4, 3])
           g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)

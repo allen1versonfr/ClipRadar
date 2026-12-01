@@ -8,7 +8,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
-import { MILESTONES, SHORTS, SITE, against, basis, chartLabel, etaText, niceMax, postedAt, searchNote, summary, usualFor, whyNeeded } from './results'
+import { MILESTONES, SHORTS, SITE, against, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, summary, usualFor, whyNeeded, type PostGroup } from './results'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLATFORMS: Array<[string, string]> = [['', 'Both'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']]
@@ -104,6 +104,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const tt = usualFor(r, 'tiktok', account)
   const yt = usualFor(r, 'youtube', account)
   const nTT = r.items.filter(p => p.platform === 'tiktok').length
+  // 5.14.0: a clip posted on TikTok and on YouTube is one row with both counts
+  const groups = groupPosts(r.items)
+  const shownGroup = post ? groups.find(g => g.posts.some(x => x.key === post.key)) : undefined
   const notEnough = r.progress.week < r.progress.min
 
   return (
@@ -147,7 +150,8 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                     <td><span className="warn-tx small">Link needed</span></td>
                   </tr>
                 ))}
-                {r.items.map(p => <PostRow key={p.key} p={p} selected={p.key === shownKey} onSelect={() => pick(p.key)} />)}
+                {groups.map(g => <PostRow key={g.key} g={g} selected={g.posts.some(p => p.key === shownKey)}
+                                          onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />)}
               </tbody>
             </table>
           </div>
@@ -156,7 +160,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           ? <NeededDetail n={need} accountName={r.accounts.find(a => a.platform === need.platform)?.name ?? ''}
                           onDone={() => void poll.refresh()} />
           : post
-            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)?.views}
+            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)?.views} others={shownGroup?.posts ?? [post]} onPick={pick}
                           onChanged={async k => { if (k) pick(k); await poll.refresh() }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
@@ -198,23 +202,39 @@ function NotEnough({ r }: { r: PerfResults }) {
   )
 }
 
-function PostRow({ p, selected, onSelect }: { p: PerfPost; selected: boolean; onSelect: () => void }) {
-  const a = against(p)
+function PostRow({ g, selected, onSelect }: { g: PostGroup; selected: boolean; onSelect: () => void }) {
+  const p = g.posts[0]!
+  const two = g.posts.length > 1
   return (
     <tr className={selected ? 'sel' : ''} onClick={onSelect} data-testid="results-row" data-key={p.key} aria-selected={selected}>
       <td><Thumb src={p.thumb} /></td>
-      <td><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div><div className="t2">{p.streamer}</div></td>
-      <td className="t2 nowrap">{postedAt(p.posted_at)}</td>
-      <td className="r views tnum">{p.views != null ? fmtCount(p.views) : '—'}<div className="t2">{basis(p)}</div></td>
-      <td>
-        {a.pct != null
-          ? <div className="rs-vs" title="Compared with your last 60 posts on this platform, at 7 days">
-              <span className="track" aria-hidden="true"><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
-              <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}</span>
-            </div>
-          : <span className={a.tone === 'warn' ? 'warn-tx small' : 'muted small'}>{a.text}</span>}
+      <td><div className="t1">{p.title || 'Clip'}{g.posts.map(x => <span key={x.platform} className={`plat ${x.platform}`}>{SITE[x.platform]}</span>)}</div>
+        <div className="t2">{p.streamer}</div></td>
+      <td className="t2 nowrap">{postedAt(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))}</td>
+      <td className="r views tnum">
+        {g.posts.map(x => (
+          <div key={x.platform} className="rs-pv" data-testid="results-views" data-platform={x.platform}>
+            {two && <span className={`plat ${x.platform}`}>{SITE[x.platform]}</span>}
+            <span>{x.views != null ? fmtCount(x.views) : '—'}<div className="t2">{basis(x)}</div></span>
+          </div>
+        ))}
       </td>
+      <td>{g.posts.map(x => <Against key={x.platform} p={x} />)}</td>
     </tr>
+  )
+}
+
+function Against({ p }: { p: PerfPost }) {
+  const a = against(p)
+  return (
+    <div className="rs-against">
+      {a.pct != null
+        ? <div className="rs-vs" title={`Compared with your last 60 posts on ${SITE[p.platform]}, at 7 days`}>
+            <span className="track" aria-hidden="true"><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
+            <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}</span>
+          </div>
+        : <span className={a.tone === 'warn' ? 'warn-tx small' : 'muted small'}>{a.text}</span>}
+    </div>
   )
 }
 
@@ -263,8 +283,9 @@ export function PostChart({ p, usual }: { p: PerfPost; usual: number | null | un
   )
 }
 
-function PostDetail({ p, usual, onChanged, onStop }: {
-  p: PerfPost; usual: number | null | undefined; onChanged: (key?: string) => Promise<void>; onStop: () => void
+function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
+  p: PerfPost; usual: number | null | undefined; others: PerfPost[]; onPick: (key: string) => void
+  onChanged: (key?: string) => Promise<void>; onStop: () => void
 }) {
   const toast = useToast()
   const [editing, setEditing] = useState(false)
@@ -290,6 +311,10 @@ function PostDetail({ p, usual, onChanged, onStop }: {
       <div className="phone rs-phone">{p.thumb && <img src={p.thumb} alt="" />}</div>
       <div><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div>
         <div className="t2">{[p.streamer, p.posted_at ? `posted ${postedAt(p.posted_at)}` : '', p.account_name].filter(Boolean).join(' · ')}</div></div>
+      {others.length > 1 && (
+        <Seg label="Which post" value={p.key} onChange={onPick}
+             options={others.map(x => [x.key, `${SITE[x.platform]}${x.views != null ? ` · ${fmtCount(x.views)}` : ''}`] as [string, string])} />
+      )}
       {p.state === 'gone' || p.state === 'private'
         ? <p className="rs-box">This post is gone or private now. Its numbers so far are kept, and it's left out of your usual. If it's
             back, press Check now.</p>

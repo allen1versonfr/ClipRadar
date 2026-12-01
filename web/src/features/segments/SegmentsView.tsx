@@ -193,7 +193,14 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
 
   const d = Math.max(1, edit.duration)
   // mode: each segment a video of its own (5.0.1), or the ticked ones joined into one
-  const [c, setC] = useState<Choices & { cleanup: boolean; mode: 'each' | 'join' }>(() => ({ ...DEFAULTS, ...getPref<Partial<Choices>>('vodx', {}), cleanup: true, mode: 'each' as const, ...getPref('segx', {}) }))
+  // 5.14.0: music and flagged words each on their own; a choice saved before then (cleanup) starts both the same way
+  const [c, setC] = useState<Choices & { clean_music: boolean; clean_words: boolean; mode: 'each' | 'join' }>(() => {
+    const saved = getPref<{ cleanup?: boolean; clean_music?: boolean; clean_words?: boolean }>('segx', {})
+    const both = saved.cleanup !== false
+    const { cleanup: _old, ...rest } = saved
+    return { ...DEFAULTS, ...getPref<Partial<Choices>>('vodx', {}), mode: 'each' as const, ...rest,
+      clean_music: saved.clean_music ?? both, clean_words: saved.clean_words ?? both }
+  })
   const set = (patch: Partial<typeof c>) => setC(cur => { const n = { ...cur, ...patch }; setPref('segx', n); return n })
   const base = renderOpts()
   const model = c.model || String(base.whisper_model || 'small'), language = c.language || String(base.language || '')
@@ -333,9 +340,11 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         <p className="hint" data-testid="segv-speed">{c.size === 'source'
           ? 'Quick: the picture is copied as it is and only the sound is made again. Each segment starts on the nearest keyframe up to 2.5 seconds before where you set it. No captions: YouTube adds its own.'
           : 'A new size means every frame is made again. Original makes the export many times quicker.'}</p>
-        <label className="chk"><input type="checkbox" checked={c.cleanup} onChange={e => set({ cleanup: e.target.checked })} />
-          <span>Deal with music and flagged words<small>Music the copyright scan found is removed or muted as it suggests, and flagged words in the
-            categories <a href="#settings/safety">Settings › Content check</a> mutes are muted. Scan the video in Export VOD first.</small></span></label>
+        <label className="chk"><input type="checkbox" checked={c.clean_music} data-testid="segv-clean-music" onChange={e => set({ clean_music: e.target.checked })} />
+          <span>Deal with music<small>Music the copyright scan found is erased or muted, as set on Export VOD. Scan the video in Export VOD first.</small></span></label>
+        <label className="chk"><input type="checkbox" checked={c.clean_words} data-testid="segv-clean-words" onChange={e => set({ clean_words: e.target.checked })} />
+          <span>Mute flagged words<small>Words in the categories <a href="#settings/safety">Settings › Content check</a> mutes, as ticked on
+            Export VOD.</small></span></label>
         <footer className="vodx-go">
           {exporting
             ? <><JobBar job={edit.export_job!} label="Exporting" />

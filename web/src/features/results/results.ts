@@ -105,3 +105,21 @@ export function chartLabel(snaps: PerfSnap[], usual: number | null | undefined):
   }).filter(Boolean)
   return `Views in the first week: ${parts.join(', ') || 'none read yet'}.${usual != null ? ` Your usual at 7 days is ${fmtCount(usual)}.` : ''}`
 }
+
+/** One clip in the Results list (5.14.0): its post on each platform it went to. `key` names the row. */
+export interface PostGroup { key: string; posts: PerfPost[] }
+
+/** The posts as Results lists them: one row per clip, so a clip posted on TikTok and as a YouTube Short shows both
+ *  counts side by side. A post's clip is `p.item` (the Exports item it came from; '' for a post Clip Radar knows
+ *  only by its link). Rows keep the order the server sent the posts in. */
+export function groupPosts(items: PerfPost[]): PostGroup[] {
+  const out = new Map<string, PostGroup>()            // a Map keeps the order clips first show up in
+  for (const p of items) {
+    const k = p.item ? `item:${p.item}` : `post:${p.key}`
+    const g = out.get(k) ?? { key: k, posts: [] }
+    g.posts.push(p)
+    out.set(k, g)
+  }
+  for (const g of out.values()) g.posts.sort((a, b) => Number(a.platform !== 'tiktok') - Number(b.platform !== 'tiktok'))
+  return [...out.values()]
+}

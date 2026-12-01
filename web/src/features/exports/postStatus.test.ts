@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { QueueItem } from '../../api/schemas'
-import { discordStatus, handoffCell, handoffStatus, submission } from './postStatus'
+import { discordStatus, handoffCell, handoffStatus, postedCells, submission, ytCell } from './postStatus'
 
 const item = (extra: Record<string, unknown>) => QueueItem.parse({ id: 'q1', status: 'done', title: 'Big play', name: 'Big play.mp4', ...extra })
 
@@ -49,5 +49,26 @@ describe('handed to TikTok\u2019s own schedule (5.13.0)', () => {
     const q = { handoff: { at: 1790000000, auto: 'scheduled', for: '2026-12-02T18:30' } } as unknown as QueueItem
     expect(handoffCell(q)).toEqual({ text: 'In TikTok\u2019s schedule', tone: 'ok', title: 'Scheduled in TikTok Studio for 2026-12-02 18:30' })
     expect(handoffStatus(q, undefined)!.text).toContain('your PC can be off')
+  })
+})
+
+describe('the Posted column says the platform (5.14.0)', () => {
+  it('a TikTok clip: its TikTok line, and a YouTube line once sent there as a Short', () => {
+    expect(postedCells(item({}))).toEqual([])
+    expect(postedCells(item({ handoff: { at: 1, auto: 'posted' } })).map(c => [c.platform, c.text])).toEqual([['tiktok', 'Posted']])
+    expect(postedCells(item({ handoff: { at: 1, auto: 'posted' }, yt: { at: 2, auto: 'published' } })).map(c => [c.platform, c.text, c.title]))
+      .toEqual([['tiktok', 'Posted', expect.any(String)], ['youtube', 'Posted', 'Published on YouTube as a Short']])
+  })
+  it("a clip's YouTube edit only ever has a YouTube line", () => {
+    expect(postedCells(item({ platform: 'youtube', yt: { at: 2, auto: 'working' } })).map(c => [c.platform, c.text])).toEqual([['youtube', 'Uploading…']])
+    expect(postedCells(item({ platform: 'youtube', handoff: { at: 1, auto: 'posted' } }))).toEqual([])
+  })
+  it('says each YouTube state', () => {
+    const y = (yt: Record<string, unknown>) => ytCell(item({ yt: { at: 1, ...yt } }))
+    expect(y({ auto: 'scheduled' })?.text).toBe('In YouTube’s schedule')
+    expect(y({ auto: 'ready' })?.text).toBe('In Studio, press Publish')
+    expect(y({ auto: 'failed', error: 'Lost the window' })).toMatchObject({ text: 'Upload stopped', tone: 'err', title: 'Lost the window' })
+    expect(y({})?.text).toBe('Opened in Studio')
+    expect(ytCell(item({}))).toBeNull()
   })
 })
