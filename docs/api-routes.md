@@ -22,6 +22,7 @@
 | GET | `/api/twitch` |
 | GET | `/api/learning` |
 | GET | `/api/performance` |
+| GET | `/api/performance/results` |
 | GET | `/api/titles` |
 | GET | `/api/hashtags` |
 | GET | `/api/cleanup` |
@@ -72,6 +73,8 @@
 | POST | `/api/performance/dismiss` |
 | POST | `/api/performance/settings` |
 | POST | `/api/performance/forget` |
+| POST | `/api/performance/stop` |
+| POST | `/api/performance/relink` |
 | POST | `/api/performance/check` |
 | POST | `/api/queue/post_url` |
 | POST | `/api/discord/send` |

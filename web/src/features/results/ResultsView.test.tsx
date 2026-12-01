@@ -1,0 +1,130 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../../components/Toasts'
+import { ResultsView } from './ResultsView'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  history.replaceState(null, '', '#')
+})
+
+const snaps = [{ m: '1h', age_h: 1, views: 9100, likes: 610, comments: 22 }, { m: '1d', age_h: 24, views: 41000, likes: 3200, comments: 118 },
+  { m: '3d', age_h: 72, views: 72000, likes: 5900, comments: 201 }, { m: '7d', age_h: 168, views: 84200, likes: 6800, comments: 236 }]
+const posts = [
+  { key: 'tiktok:1', platform: 'tiktok', title: 'He really thought that would work', streamer: 'nova_plays', url: 'https://www.tiktok.com/@n/video/1',
+    state: 'done', views: 84200, milestone: '7d', age_h: 168, pct: 91, v7: 84200, snaps, posted_at: 1790000000,
+    account: 'tiktok:A', title_kind: 'A line said on stream', length: 27, signals: ['Chat reaction', 'Laughter'], score: 84 },
+  { key: 'youtube:2', platform: 'youtube', title: 'Chat called it', streamer: 'jessjams', state: 'gone', views: 2200, milestone: '3d',
+    snaps: [], posted_at: 1789900000, account: 'youtube:B' },
+]
+const needed = [{ item: 'q1', platform: 'tiktok', title: 'When the lag hits', streamer: 'rhinogg', at: 1790000000, why: 'by_hand', tries: 2,
+  candidates: [{ video_id: '7714999', caption: 'When the lag hits 😭 #rhinogg', at: 1790001000, length: 33, sim: 1, sure: true },
+    { video_id: '7714998', caption: 'bro forgot the plan', at: 1790005000, length: 21, sim: 0.4, sure: false }] }]
+const base = {
+  enabled: true, posts: 2, checked: null, paused: {},
+  accounts: [{ key: 'tiktok:A', platform: 'tiktok', name: '@nova', posts: 1 }, { key: 'youtube:B', platform: 'youtube', name: 'Nova', posts: 1 }],
+  items: posts, needed: [] as unknown[], usual: [{ key: 'tiktok:A', platform: 'tiktok', views: 18000, n: 60 }],
+  progress: { week: 52, collecting: 3, min: 20, full: 100, eta: null, per_week: 4 },
+}
+
+function server(calls: Array<[string, unknown]>, body: Record<string, unknown> = base) {
+  return vi.fn(async (path: string, init?: RequestInit) => {
+    calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+    const out = path.startsWith('/api/performance/results') ? body
+      : path === '/api/performance/link' ? { ok: true, item: { id: 'q1', status: 'done' } } : { ok: true }
+    return new Response(JSON.stringify(out), { status: 200 })
+  })
+}
+const show = (select?: string) => render(<ToastProvider><ResultsView select={select} /></ToastProvider>)
+
+describe('Results (5.10.0)', () => {
+  it('lists each post against your usual, with the first-week chart and its numbers as a table', async () => {
+    vi.stubGlobal('fetch', server([]))
+    show()
+    const rows = await screen.findAllByTestId('results-row')
+    expect(rows.map(r => r.dataset.key)).toEqual(['tiktok:1', 'youtube:2'])
+    expect(within(rows[0]!).getByText('Better than 91%')).toBeTruthy()
+    expect(within(rows[1]!).getByText('Post gone')).toBeTruthy()
+    expect(within(rows[1]!).getByText('at 3 days')).toBeTruthy()
+    const detail = screen.getByTestId('results-detail')
+    expect(within(detail).getByTestId('results-chart').getAttribute('aria-label'))
+      .toBe('Views in the first week: 9.1k after 1 hour, 41k after 1 day, 72k after 3 days, 84.2k after 7 days. Your usual at 7 days is 18k.')
+    expect(within(detail).getByTestId('results-numbers').textContent).toContain('7 days84.2k6.8k236')
+    expect(within(detail).getByText('Chat reaction, Laughter')).toBeTruthy()
+    expect(screen.getByText('18k')).toBeTruthy()                              // Your usual on TikTok
+  })
+
+  it('explains the settings and controls that need it, on hover', async () => {
+    vi.stubGlobal('fetch', server([]))
+    show()
+    await screen.findAllByTestId('results-row')
+    const tips = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby')!)?.textContent ?? ''
+    expect(tips(screen.getByTestId('results-check'))).toMatch(/last 15 minutes are skipped/)
+    expect(tips(screen.getByTestId('results-stop'))).toMatch(/leaves it out of what it learns/)
+    const helps = screen.getAllByRole('button', { name: 'What this does' }).map(tips)
+    expect(helps.some(t => /50% is an ordinary post for you/.test(t))).toBe(true)
+    expect(helps.some(t => /not with other accounts/.test(t))).toBe(true)
+  })
+
+  it('opens the post a link points at (#results/<key>), and remembers the one you pick', async () => {
+    vi.stubGlobal('fetch', server([]))
+    show('youtube:2')
+    expect(await screen.findByText(/This post is gone or private now/)).toBeTruthy()
+    fireEvent.click(screen.getAllByTestId('results-row')[0]!)
+    expect(location.hash).toBe('#results/tiktok:1')
+  })
+
+  it('asks which post a clip is, links the one you pick, or takes a pasted link', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, needed }))
+    show()
+    expect((await screen.findByTestId('results-needed')).textContent).toMatch(/^1 posted clip has no link/)
+    const panel = screen.getByTestId('results-need')
+    expect(within(panel).getByText(/These posts on @nova went up around then:/)).toBeTruthy()
+    const btns = within(within(panel).getByTestId('results-candidates')).getAllByRole('button', { name: 'This one' })
+    expect(btns[0]!.className).toContain('primary')
+    fireEvent.click(btns[0]!)
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/link', { item: 'q1', platform: 'tiktok', video_id: '7714999' }]))
+    fireEvent.change(within(panel).getByTestId('results-paste'), { target: { value: 'https://www.tiktok.com/@n/video/7714000' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save link' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/link', { item: 'q1', platform: 'tiktok', url: 'https://www.tiktok.com/@n/video/7714000' }]))
+  })
+
+  it('shows progress toward 20 posts while there are fewer', async () => {
+    vi.stubGlobal('fetch', server([], { ...base, progress: { week: 9, collecting: 5, min: 20, full: 100, eta: null, per_week: 1 } }))
+    show()
+    const box = await screen.findByTestId('results-not-enough')
+    expect(within(box).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('9')
+    expect(box.textContent).toContain('9 of 20 posts have a full week of views')
+    expect(box.textContent).toContain('5 more are still in their first week')
+  })
+
+  it('says when it is switched off, with one button to turn it on', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, enabled: false }))
+    show()
+    const off = await screen.findByTestId('results-off')
+    fireEvent.click(within(off).getByRole('button', { name: 'Turn it on' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/settings', { enabled: true }]))
+  })
+
+  it('says what to do when nothing has been posted', async () => {
+    vi.stubGlobal('fetch', server([], { ...base, items: [], accounts: [] }))
+    show()
+    expect((await screen.findByTestId('results-empty')).textContent).toMatch(/^No posted clips yet/)
+    expect(screen.getByRole('link', { name: 'Go to Exports' }).getAttribute('href')).toBe('#exports')
+  })
+
+  it('asks the server again when you change the platform or the period', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    show()
+    await screen.findAllByTestId('results-row')
+    fireEvent.click(screen.getByRole('radio', { name: 'YouTube Shorts' }))
+    await waitFor(() => expect(calls.some(([p]) => p.includes('platform=youtube'))).toBe(true))
+    fireEvent.change(screen.getByTestId('results-days'), { target: { value: '30' } })
+    await waitFor(() => expect(calls.some(([p]) => p.includes('days=30'))).toBe(true))
+  })
+})

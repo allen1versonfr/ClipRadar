@@ -541,9 +541,10 @@ def _caption_ok(page: cdp.Page, want: list) -> bool:
 POST_LINK = {
     "post_link": """[...document.querySelectorAll('a[href*="/video/"]')].find(a => /\\/video\\/\\d{8,}/.test(a.href))""",
 }
-# the newest few post links on that page, each with the text around it (its caption), to find the one just posted
+# the newest few post links on that page, each with the text around it (its caption), to find the one just posted.
+# 5.10.0: up to 3 pinned posts come first on that list (seen on the owner's PC, #155), so 9 are read, not 6
 _POST_LINKS_JS = """[...document.querySelectorAll('a[href*="/video/"]')].filter(a => /\\/video\\/\\d{8,}/.test(a.href))
-  .slice(0, 6).map(a => { let e = a, t = ''; for (let i = 0; i < 6 && e; i++) { t = e.innerText || ''; if (t.length > 12) break;
+  .slice(0, 9).map(a => { let e = a, t = ''; for (let i = 0; i < 6 && e; i++) { t = e.innerText || ''; if (t.length > 12) break;
   e = e.parentElement } return {href: a.href, text: t.slice(0, 600)} })"""
 POST_LINK_WAIT = 20          # seconds TikTok's list of posts gets to show the new one
 

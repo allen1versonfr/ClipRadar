@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.10.0] - 11/30/2026
+
+Learning from views, phase 2 ([plan](docs/plans/learning-from-views.md)): a screen for how your posted clips did, and
+finding the post of a clip you finished by hand.
+
+### Added
+- **Results**, a new screen after Exports. Every post Clip Radar tracks, newest first, with its views and how it did
+  **against your usual**: "Better than 91%" means more views at 7 days than 91% of your last 60 posts on the same
+  platform (each post is compared only with your own posts from before it, so a growing account is judged fairly).
+  Tiles show your usual 7-day views on TikTok and on YouTube Shorts. Pick a post for its first week as a chart (with
+  your usual as a dashed line) and as a table of views, likes and comments at 1 hour, 1 day, 3 days and 7 days, and
+  what the moment had (where its title came from, its length, its signals, its grade). **Open post**, **Change link**
+  and **Stop tracking** are there too. Filter by account, platform and how long ago it was posted; **Check now** reads
+  what's due straight away.
+- **Not enough posts yet:** until 20 posts have a week of views, Results shows how far along it is, and roughly when
+  it'll get there at the pace you post. What's working, and ranking with views, come in later versions.
+- **Finding a post you finished by hand.** A clip you posted yourself in TikTok Studio or YouTube Studio is looked for
+  on your public profile (TikTok) or your channel's Shorts (YouTube) 30 minutes after it was handed over, then a few
+  more times over 2 days, by its caption (or title), its length and when it went up. Clip Radar links it on its own
+  only when exactly one post matches clearly; otherwise **Which post is it?** shows what it found, to pick with **This
+  one**, or paste the link. It never signs in to do this.
+- The rail's **Results** shows how many posted clips still need their link. Exports' **How it's doing** has **See in
+  Results**. A post keeps its own copy of the clip's thumbnail, so it still shows after the project is cleaned up.
+
+### Changed
+- After Upload to TikTok, the new post's link is looked for among the first 9 posts on TikTok Studio's list instead
+  of 6: up to 3 pinned posts come first there.
+
 ## [5.9.2] - 11/30/2026
 
 ### Fixed
