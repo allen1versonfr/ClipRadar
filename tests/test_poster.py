@@ -30,8 +30,9 @@ for _s in (sys.stdout, sys.stderr):
         pass
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
 os.environ["CLIPRADAR_NO_BROWSER"] = "1"
-os.environ["TZ"] = "Europe/Paris"
-time.tzset()
+if hasattr(time, "tzset"):              # Windows' Python can't change its time zone: its own is used there
+    os.environ["TZ"] = "Europe/Paris"
+    time.tzset()
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 import discordhook  # noqa: E402
@@ -323,14 +324,17 @@ z = item(S)
 pz = poster.schedule_post(S, z, "tiktok")
 poster.tick(S)
 before = pz["slot"]
-os.environ["TZ"] = "America/New_York"
-time.tzset()
-poster.tick(S)
-check("time zone change: still 18:30 on the clock", pz["local"] == "2026-11-30T18:30"
-      and time.strftime("%H:%M", time.localtime(pz["slot"])) == "18:30" and pz["slot"] != before, (pz, before))
-os.environ["TZ"] = "Europe/Paris"
-time.tzset()
-poster.tick(S)
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
+    poster.tick(S)
+    check("time zone change: still 18:30 on the clock", pz["local"] == "2026-11-30T18:30"
+          and time.strftime("%H:%M", time.localtime(pz["slot"])) == "18:30" and pz["slot"] != before, (pz, before))
+    os.environ["TZ"] = "Europe/Paris"
+    time.tzset()
+    poster.tick(S)
+else:
+    print("  (the time zone change check is skipped: this Python can't change its time zone)")
 pz["state"] = "needs"
 
 # ---- the PC is kept awake only around a post

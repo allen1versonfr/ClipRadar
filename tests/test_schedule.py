@@ -27,6 +27,15 @@ import schedule  # noqa: E402
 failures = []
 
 
+def set_tz(name: str) -> bool:
+    """Change this process's time zone, where the OS lets Python (not Windows: no time.tzset there)."""
+    if not hasattr(time, "tzset"):
+        return False
+    os.environ["TZ"] = name
+    time.tzset()
+    return True
+
+
 def check(name, ok, detail=""):
     print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
     if not ok:
@@ -65,8 +74,7 @@ check("save: a platform's fields can be patched alone", r["platforms"]["tiktok"]
       and r["platforms"]["shorts"]["on"] is False, r)
 
 # ---- free times
-os.environ["TZ"] = "Europe/Paris"
-time.tzset()
+PARIS = set_tz("Europe/Paris")
 rules = schedule.clean({"platforms": {"tiktok": {"on": True, "times": ["12:30", "18:30", "21:00"], "days": [0, 1, 2, 3, 4, 5, 6],
                                                  "per_day": 2, "gap_min": 120}}})
 now = at("2026-11-30T13:00")           # a Monday
@@ -85,20 +93,24 @@ check("fits: the cap is said in words", "your most is 2" in schedule.fits(rules,
                                                                           [at("2026-11-30T12:30"), at("2026-11-30T18:30")]))
 check("fits: a time that keeps the rules", schedule.fits(rules, "tiktok", at("2026-11-30T21:00"), [at("2026-11-30T12:30")]) == "")
 
-# ---- DST (Europe/Paris: 29 March 2026 02:00 -> 03:00; 25 October 2026 03:00 -> 02:00)
-skip = at("2026-03-29T02:30")
-check("DST: a time the clock skips becomes the next one that exists", loc(skip) == "2026-03-29T03:00", loc(skip))
-twice = at("2026-10-25T02:30")
-check("DST: a time shown twice is the first", time.localtime(twice).tm_isdst == 1 and loc(twice) == "2026-10-25T02:30", time.localtime(twice))
-a, b = at("2026-03-28T18:30"), at("2026-03-29T18:30")
-check("DST: 6:30 PM stays 6:30 PM across the change (23 hours apart)", b - a == 23 * 3600, b - a)
-os.environ["TZ"] = "America/New_York"
-time.tzset()
-check("time zone change: the same wall-clock time, a different moment", at("2026-11-30T18:30") - a > 3600 * 24 * 200)
+# ---- DST (Europe/Paris: 29 March 2026 02:00 -> 03:00; 25 October 2026 03:00 -> 02:00). Windows' Python can't change
+# its own time zone (no time.tzset), so these run where it can (CI's Linux jobs, and here)
+if PARIS:
+    skip = at("2026-03-29T02:30")
+    check("DST: a time the clock skips becomes the next one that exists", loc(skip) == "2026-03-29T03:00", loc(skip))
+    twice = at("2026-10-25T02:30")
+    check("DST: a time shown twice is the first", time.localtime(twice).tm_isdst == 1 and loc(twice) == "2026-10-25T02:30", time.localtime(twice))
+    a, b = at("2026-03-28T18:30"), at("2026-03-29T18:30")
+    check("DST: 6:30 PM stays 6:30 PM across the change (23 hours apart)", b - a == 23 * 3600, b - a)
+    paris = at("2026-11-30T18:30")
+    set_tz("America/New_York")
+    check("time zone change: the same wall-clock time, a different moment", at("2026-11-30T18:30") - paris == 6 * 3600,
+          at("2026-11-30T18:30") - paris)
+else:
+    print("  (DST and time zone checks skipped: this Python can't change its time zone)")
 
 # ---- labels
-os.environ["TZ"] = "UTC"
-time.tzset()
+set_tz("UTC")
 n = at("2026-11-30T10:00")
 check("label: today / tomorrow / weekday / date",
       [schedule.label(at(x), n) for x in ("2026-11-30T18:30", "2026-12-01T09:00", "2026-12-03T12:30", "2026-12-20T21:00")]
