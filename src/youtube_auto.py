@@ -70,7 +70,9 @@ VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
 # 5.9.0 (docs/plans/learning-from-views.md): the new video's link, which the details step shows next to the preview as
 # soon as the file is in (before Publish). Kept apart from YT for the same reason as YT_DIALOG.
 YT_LINK = {
-    "link": ("document.querySelector('ytcp-video-info a[href*=youtu]') || document.querySelector('.video-url-fadeable a')"
+    # the link's span was .video-url-fadeable, then (2026-11-30) .ytcpVideoInfoVideoUrlFadeable: matched by its stem
+    "link": ("document.querySelector('ytcp-video-info a[href*=youtu]')"
+             " || document.querySelector('[class*=VideoUrlFadeable] a[href*=youtu], .video-url-fadeable a[href*=youtu]')"
              " || [...document.querySelectorAll('ytcp-uploads-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch)/.test(a.href))"),
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
