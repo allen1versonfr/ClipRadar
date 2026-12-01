@@ -14,6 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and says so in the log if they still can't go. This was also why a test of songs recognised while recording failed
   now and then on Windows.
 
+## [5.9.1] - 11/30/2026
+
+### Fixed
+- **Reading a YouTube post's link has a working backup again.** YouTube Studio renamed the part of the page that
+  holds a video's link, so the second of the two ways Clip Radar reads it after an upload stopped matching. The
+  first way still worked, so links were still found. The backup now matches YouTube's current page and the old one,
+  checked on a real YouTube Studio page.
+
 ## [5.9.0] - 11/30/2026
 
 The first part of learning from views ([plan](docs/plans/learning-from-views.md), phase 1): Clip Radar now knows
