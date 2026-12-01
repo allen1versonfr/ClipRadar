@@ -14,6 +14,9 @@ changed its page:
   python scripts/studio_check.py --file test.mp4     TikTok only: also put a short video in to see the caption box and
                                                      Post show up, then open the upload page again (the video is left
                                                      behind, never posted or saved as a draft)
+  python scripts/studio_check.py --file test.mp4 --schedule
+                                                     5.13.0: also choose Schedule under When to post and check its date
+                                                     and time boxes and its button (nothing typed, nothing scheduled)
   python scripts/studio_check.py --no-save           just print
 
 Commit the saved file: tests/test_studio_fingerprints.py checks the newest one has every part an upload relies on, and
@@ -49,7 +52,8 @@ def saved_name(site: str, day: str, folder: str) -> str:
 
 def report(r: dict) -> str:
     lines = [f"{r['site']}: {r['url']}", "signed in" if r["signed_in"] else "NOT signed in: sign in in the window, then run it again"]
-    for title, rows in (("upload page", r["results"]), ("with a video in", r["file_results"])):
+    for title, rows in (("upload page", r["results"]), ("with a video in", r["file_results"]),
+                        ("with Schedule chosen", r.get("schedule_results") or [])):
         if rows:
             lines.append(f"  {title}:")
             lines += [f"    {'PASS' if ok else 'FAIL'}  {name:<14} {said}" for name, ok, said in rows]
@@ -63,10 +67,13 @@ def main(argv=None) -> int:
     ap.add_argument("--url", help="the upload page (default: the one the app uses)")
     ap.add_argument("--file", default="", help="TikTok only: a short test video to put in (off by default)")
     ap.add_argument("--wait", type=float, default=60, help="seconds to wait for the page (default 60)")
+    ap.add_argument("--schedule", action="store_true", help="TikTok, with --file: also check its own schedule boxes")
     ap.add_argument("--save-dir", default=SAVE_DIR)
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--source", default="", help=argparse.SUPPRESS)      # tests: where the fingerprint came from
     a = ap.parse_args(argv)
+    if a.schedule and not a.file:
+        ap.error("--schedule needs --file: TikTok shows its schedule boxes once a video is in")
     if a.file and a.site != "tiktok":
         ap.error("--file is for TikTok only: YouTube makes a draft video as soon as a file goes in")
 
@@ -76,7 +83,8 @@ def main(argv=None) -> int:
         return 2
     url = a.url or URLS[a.site]
     try:
-        r = studio_auto.check_page(a.site, url, file=a.file, wait=a.wait, step=lambda s: print(f"  {s}", flush=True))
+        r = studio_auto.check_page(a.site, url, file=a.file, wait=a.wait, step=lambda s: print(f"  {s}", flush=True),
+                                   schedule=a.schedule)
     except studio_auto.StudioError as e:
         print(f"Couldn't check the page ({e.step}): {e}")
         return 2

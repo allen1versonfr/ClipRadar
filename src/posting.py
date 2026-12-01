@@ -43,7 +43,7 @@ def kept_step(S, job: dict, it: dict, key: str, names: dict):
     return step
 
 
-def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "by_hand") -> dict:
+def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "by_hand", schedule_at: str = "") -> dict:
     """Start uploading the clip to TikTok Studio in Clip Radar's own window. Returns {"job": id, "press_post": bool};
     the job's result is studio_auto.upload's ({"posted", "pressed", "url"?}). Raises RuntimeError when it can't start."""
     import engine
@@ -61,7 +61,14 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     def go():
         try:
             r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
-                                   press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job))
+                                   press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job),
+                                   **({"schedule_at": schedule_at} if schedule_at else {}))
+        except studio_auto.ScheduleRefused as e:
+            # 5.13.0: TikTok's own schedule wasn't set (nothing final pressed): the caller falls back to posting it itself
+            outcome.log("upload", "failed", site="tiktok", step="schedule box", scheduled="native")
+            it["handoff"].update(auto="failed", step="schedule box", error=e.why)
+            S.save_queue_soon()
+            raise
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if quiet else {}))
             it["handoff"].update(auto="failed", step=e.step, error=str(e))
@@ -89,7 +96,8 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
             raise
         outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"],
                     **({"scheduled": "yes"} if quiet else {}))
-        it["handoff"].update(auto="posted" if r["posted"] else "pressed" if r["pressed"] else "ready")
+        it["handoff"].update(auto="scheduled" if r.get("scheduled") else "posted" if r["posted"] else "pressed" if r["pressed"] else "ready",
+                             **({"for": r.get("at", "")} if r.get("scheduled") else {}))
         if r.get("url") or r.get("posted"):
             # read from TikTok's list of posts; posted but not read there: looked for on your profile
             performance.track(it, "tiktok", r.get("url", ""), "studio")
@@ -99,8 +107,8 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     return {"job": job["id"], "press_post": bool(press_post)}
 
 
-def youtube_job(S, it: dict, publish=None, quiet: bool = False, how: str = "by_hand") -> dict:
+def youtube_job(S, it: dict, publish=None, quiet: bool = False, how: str = "by_hand", schedule_at: str = "") -> dict:
     """The clip to YouTube (a vertical clip goes up as a Short): ytclips.start_upload, with Publish pressed when publish
     is True (None: Settings › YouTube's Press Post for me)."""
     import ytclips
-    return ytclips.start_upload(S, it, publish=publish, quiet=quiet, how=how)
+    return ytclips.start_upload(S, it, publish=publish, quiet=quiet, how=how, schedule_at=schedule_at)

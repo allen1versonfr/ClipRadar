@@ -227,6 +227,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const can = uploads?.youtube ?? true
   const yt = q.yt
   const status = step ? '' : !yt ? '' : yt.auto === 'published' ? 'Published on YouTube.'
+    : yt.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : yt.auto === 'ready' ? (yt.left || 'The video is in YouTube Studio. Finish it there.')
     : yt.auto === 'failed' ? (yt.error || "The upload didn't finish.")
     : yt.auto === 'working' ? 'Uploading…' : 'YouTube Studio was opened. Upload the video there.'
@@ -322,6 +323,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   const shown = useRef(id)
   useEffect(() => { shown.current = id; setTitle(title0); setDesc(desc0); setError(''); setStep(ytUploading[id]) }, [id])
   const status = step ? '' : !state ? '' : state.auto === 'published' ? 'Published on YouTube.'
+    : state.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : state.auto === 'ready' ? (state.left || 'The video is in YouTube Studio. Finish it there.')
     : state.auto === 'failed' ? (state.error || "The upload didn't finish.")
     : state.auto === 'working' ? 'Uploading…' : 'YouTube Studio was opened. Upload the video there.'

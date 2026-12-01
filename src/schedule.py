@@ -41,7 +41,8 @@ _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
 def _platform_defaults() -> dict:
-    return {"on": False, "times": [], "days": [0, 1, 2, 3, 4, 5, 6], "per_day": 3, "gap_min": 120}
+    # who (5.13.0): "clipradar" posts it at the time (phase A); "native" hands it to TikTok's / YouTube's own schedule
+    return {"on": False, "times": [], "days": [0, 1, 2, 3, 4, 5, 6], "per_day": 3, "gap_min": 120, "who": "clipradar"}
 
 
 DEFAULTS = {
@@ -86,7 +87,8 @@ def clean_platform(d) -> dict:
         if isinstance(d.get("days", base["days"]), list) else base["days"]
     return {"on": bool(d.get("on", base["on"])), "times": _times(d.get("times", [])), "days": days,
             "per_day": _int(d.get("per_day"), 1, 12, base["per_day"]),
-            "gap_min": _int(d.get("gap_min"), 0, 24 * 60, base["gap_min"])}
+            "gap_min": _int(d.get("gap_min"), 0, 24 * 60, base["gap_min"]),
+            "who": "native" if d.get("who") == "native" else "clipradar"}
 
 
 def clean(d) -> dict:

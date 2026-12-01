@@ -24,6 +24,8 @@ export function handoffCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'er
     case 'ready': return { text: 'In Studio, press Post', tone: '', title: `Video and caption put in TikTok Studio ${when}` }
     case 'pressed': return { text: 'Post pressed', tone: '', title: `Clip Radar pressed Post ${when}; TikTok hadn't confirmed yet` }
     case 'failed': return { text: 'Upload stopped', tone: 'err', title: h.error ?? '' }
+    // 5.13.0: handed to TikTok's own schedule (scheduled posting, Who posts it: TikTok)
+    case 'scheduled': return { text: 'In TikTok\u2019s schedule', tone: 'ok', title: `Scheduled in TikTok Studio${(h as { for?: string }).for ? ` for ${(h as { for?: string }).for!.replace('T', ' ')}` : ''}` }
     default: return { text: 'Opened in Studio', tone: '', title: `Opened TikTok Studio ${when}` }
   }
 }
@@ -37,6 +39,7 @@ export function handoffStatus(q: QueueItem, step: string | undefined): { text: s
   switch (h.auto) {
     case 'posted': return { text: `Posted at ${at}. TikTok confirmed it in Clip Radar's TikTok window.`, more: '', tone: 'ok' }
     case 'ready': return { text: `The video and caption are in TikTok Studio (${at}).`, more: "Check them in Clip Radar's TikTok window and press Post there.", tone: 'ok' }
+    case 'scheduled': return { text: `Scheduled in TikTok Studio (${at}): TikTok posts it at its time, so your PC can be off.`, more: '', tone: 'ok' }
     case 'pressed': return { text: `Clip Radar pressed Post at ${at}, but TikTok hadn't confirmed it yet.`, more: "Look in Clip Radar's TikTok window to see whether it went through.", tone: '' }
     case 'failed':
       // 4.45: stopped before it finished (Clip Radar closing), and lost after Post was pressed, which may have posted

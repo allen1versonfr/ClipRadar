@@ -43,3 +43,11 @@ describe('posting', () => {
     expect(submission(item({}), '')).toBe('Big play\nBig play.mp4')
   })
 })
+
+describe('handed to TikTok\u2019s own schedule (5.13.0)', () => {
+  it('says so in the list and the panel', () => {
+    const q = { handoff: { at: 1790000000, auto: 'scheduled', for: '2026-12-02T18:30' } } as unknown as QueueItem
+    expect(handoffCell(q)).toEqual({ text: 'In TikTok\u2019s schedule', tone: 'ok', title: 'Scheduled in TikTok Studio for 2026-12-02 18:30' })
+    expect(handoffStatus(q, undefined)!.text).toContain('your PC can be off')
+  })
+})

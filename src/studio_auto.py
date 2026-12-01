@@ -541,6 +541,59 @@ def _caption_ok(page: cdp.Page, want: list) -> bool:
 POST_LINK = {
     "post_link": """[...document.querySelectorAll('a[href*="/video/"]')].find(a => /\\/video\\/\\d{8,}/.test(a.href))""",
 }
+# 5.13.0 (scheduled posting, phase B): TikTok Studio's own scheduling, "When to post: Now / Schedule", then a date and
+# a time. GUESSES until scripts/studio_check.py --file … --schedule has been run on a signed-in PC (its fingerprint
+# records each of these): Settings › Posting schedule's Who posts it starts on Clip Radar, so nothing relies on them
+# unless you choose TikTok, and anything that doesn't match falls back to Clip Radar posting it at the time.
+_SCHED_WORDS = ("schedule|programar|programmer|planifier|planen|zeitplan|programmare|pianifica|agendar|agendamento|"
+                "запланировать|スケジュール|予約投稿|예약|定时发布|定時發佈|預約|zamanla|zaplanuj|inplannen|lên lịch|ตั้งเวลา|jadwalkan")
+SCHEDULE = {
+    # the "Schedule" choice under When to post: TikTok's own mark, a radio with that value, or a label with the word
+    "schedule_option": ("document.querySelector('[data-e2e=schedule_radio] input, input[type=radio][value=schedule i]') || "
+                        "[...document.querySelectorAll('label, [role=radio]')].find(e => new RegExp('^\\s*(" + _SCHED_WORDS +
+                        ")\\s*$', 'i').test(e.innerText || ''))"),
+    "schedule_date": ("document.querySelector('[data-e2e=schedule-date-input] input, input[data-e2e=schedule-date-input], "
+                      "[class*=scheduled-picker] input[class*=date i], [class*=date-picker] input')"),
+    "schedule_time": ("document.querySelector('[data-e2e=schedule-time-input] input, input[data-e2e=schedule-time-input], "
+                      "[class*=scheduled-picker] input[class*=time i], [class*=time-picker] input')"),
+    # the final button once Schedule is chosen (it says Schedule instead of Post)
+    "schedule_button": ("document.querySelector('button[data-e2e=post_video_button]') || [...document.querySelectorAll('button')]"
+                        ".find(b => new RegExp('^\\s*(" + _SCHED_WORDS + ")\\s*$', 'i').test(b.innerText || ''))"),
+}
+
+
+class ScheduleRefused(Exception):
+    """The platform's own schedule couldn't be set, or read back as something else: nothing was pressed, so the post
+    falls back to Clip Radar posting it at the time (phase A). .why says what happened."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
+def set_schedule(page: cdp.Page, local: str, sels: dict, check: Callable[[], None], lang: str = "") -> str:
+    """Choose Schedule and write the date and time (local: 'YYYY-MM-DDTHH:MM') into the boxes, as they write their own;
+    then read them back. Returns what the page shows (as local). Raises ScheduleRefused when a box isn't there or what
+    it shows isn't the time asked for. Presses nothing final."""
+    import native_schedule as ns
+    if not page.eval(f"!!({sels['schedule_option']})", timeout=10):
+        raise ScheduleRefused("its Schedule option wasn't on the page")
+    page.eval(f"(e => {{ e.click(); return true }})({sels['schedule_option']})", timeout=10)
+    if not _wait(page, f"!!({sels['schedule_date']}) && !!({sels['schedule_time']})", 10, check):
+        raise ScheduleRefused("its date and time boxes didn't appear")
+    day, hm = local[:10], local[11:16]
+    for which, text in (("schedule_date", lambda smp: ns.date_text(day, smp, lang)), ("schedule_time", lambda smp: ns.time_text(hm, smp))):
+        sample = page.eval(f"{ns.READ_VALUE}({sels[which]})", timeout=10) or ""
+        page.eval(f"{ns.SET_VALUE}({sels[which]}, {json.dumps(text(sample))})", timeout=10)
+    time.sleep(0.3)
+    shown_d = ns.parse_date(page.eval(f"{ns.READ_VALUE}({sels['schedule_date']})", timeout=10) or "", lang)
+    shown_t = ns.parse_time(page.eval(f"{ns.READ_VALUE}({sels['schedule_time']})", timeout=10) or "")
+    shown = f"{shown_d}T{shown_t}" if shown_d and shown_t else ""
+    if shown != local[:16]:
+        raise ScheduleRefused(f"it showed {shown or 'something Clip Radar couldn’t read'} instead of {local[:16]}")
+    return shown
+
+
 # the newest few post links on that page, each with the text around it (its caption), to find the one just posted.
 # 5.10.0: up to 3 pinned posts come first on that list (seen on the owner's PC, #155), so 9 are read, not 6
 _POST_LINKS_JS = """[...document.querySelectorAll('a[href*="/video/"]')].filter(a => /\\/video\\/\\d{8,}/.test(a.href))
@@ -577,7 +630,7 @@ _one_at_a_time = threading.Lock()
 
 
 def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
-           check: Callable[[], None] = lambda: None) -> dict:
+           check: Callable[[], None] = lambda: None, schedule_at: str = "") -> dict:
     """Drive TikTok Studio's upload page. Returns {"posted": bool, "pressed": bool, "url": the new post's link or ''};
     raises StudioError.
     One upload at a time (two would fight over the same tab). If the window or its tab goes away midway
@@ -585,14 +638,18 @@ def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[
     A failure is recorded in the error log with what the page looked like (fingerprint)."""
     at: dict = {}
     try:
-        return _upload(path, caption, press_post, url, step, check, at)
+        return _upload(path, caption, press_post, url, step, check, at, schedule_at)
     except StudioError as e:
         _record_failure("tiktok", e, at.get("fingerprint"))
+        raise
+    except ScheduleRefused as e:
+        # 5.13.0: recorded like a failed step, with what the page looked like: it shows which schedule box was missing
+        _record_failure("tiktok", StudioError("schedule box", f"TikTok's schedule: {e.why}"), at.get("fingerprint"))
         raise
 
 
 def _upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
-            check: Callable[[], None], at: dict) -> dict:
+            check: Callable[[], None], at: dict, schedule_at: str = "") -> dict:
     if not os.path.isfile(path):
         raise StudioError("file", "That clip's file isn't there any more. Render it again first.")
     caption = fit_caption(caption)
@@ -609,7 +666,7 @@ def _upload(path: str, caption: str, press_post: bool, url: str, step: Callable[
                 at["step"] = STEP_OF.get(s, at["step"])
                 step(s)
             try:
-                return _upload_once(path, caption, press_post, url, where, check, at)
+                return _upload_once(path, caption, press_post, url, where, check, at, schedule_at)
             except (cdp.CDPError, OSError) as e:
                 if at["pressed"]:
                     # 4.45: Post was pressed. Starting again would upload, and maybe post, the clip a second time
@@ -634,14 +691,17 @@ def _upload(path: str, caption: str, press_post: bool, url: str, step: Callable[
 PAGE_SCRIPT = "Page script failed"        # cdp.Page.eval's error when a script on the page throws
 # the step names a failure carries (the UI says them: postStatus.ts TT_STEP), from the step lines shown
 STEP_OF = {"Opening TikTok Studio": "browser", "Putting the video in": "file box", "Typing the caption": "caption box",
-           "Uploading the video to TikTok": "upload", "Pressing Post": "post"}
+           "Uploading the video to TikTok": "upload", "Setting TikTok's schedule": "schedule box", "Pressing Post": "post",
+           "Pressing Schedule": "post"}
 STEP_WORDS = {"browser": "opening it", "file box": "putting the video in", "caption box": "typing the caption",
-              "upload": "TikTok was taking the video in", "post": "pressing Post"}
+              "upload": "TikTok was taking the video in", "schedule box": "setting TikTok's schedule", "post": "pressing Post"}
 
 
 def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
-                 check: Callable[[], None], at: Optional[dict] = None) -> dict:
-    """at: filled in as it goes; at["pressed"] once Post has been pressed (upload() never starts again after that)."""
+                 check: Callable[[], None], at: Optional[dict] = None, schedule_at: str = "") -> dict:
+    """at: filled in as it goes; at["pressed"] once Post has been pressed (upload() never starts again after that).
+    schedule_at (5.13.0, 'YYYY-MM-DDTHH:MM'): TikTok's own schedule instead of posting now. Set and read back before
+    anything final is pressed; a box that isn't there or a time that reads back different raises ScheduleRefused."""
     at = at if at is not None else {}
     step("Opening TikTok Studio")
     port = open_browser(url)
@@ -687,6 +747,23 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
             raise StudioError("upload", "TikTok didn't finish taking the video in time. Check the window.")
         if caption and not _caption_ok(page, _caption_words(caption)):
             _type_caption(page, caption)            # the page changed the caption while the video went up
+        if schedule_at:
+            step("Setting TikTok's schedule")
+            lang = str(page.eval("document.documentElement.lang || navigator.language || ''", timeout=10) or "")
+            try:
+                shown = set_schedule(page, schedule_at, SCHEDULE, check, lang)
+            except ScheduleRefused:
+                at["fingerprint"] = fingerprint(page, "tiktok", private=(caption, path))
+                raise
+            step("Pressing Schedule")
+            at["pressed"] = True                # before the click: once pressed, TikTok may have it
+            page.eval(f"({SCHEDULE['schedule_button']}).click(), true")
+            got = _first(page, {"done": SELECTORS["posted"], "confirm": POST_NOW}, 10, check)
+            if got == "confirm":
+                page.eval(f"({POST_NOW}).click(), true")
+            done = got == "done" or _wait(page, SELECTORS["posted"], 90, check, every=0.5)
+            page.call("Page.bringToFront")
+            return {"scheduled": bool(done), "posted": False, "pressed": True, "at": shown, "url": ""}
         if not press_post:
             page.call("Page.bringToFront")
             return {"posted": False, "pressed": False}
@@ -784,8 +861,8 @@ def _fingerprint_js(selectors: dict) -> str:
 
 def _site_selectors(site: str) -> dict:
     if site == "youtube":
-        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK)
-    return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW, **POST_LINK)
+        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK, **youtube_auto.YT_SCHEDULE)
+    return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW, **POST_LINK, **SCHEDULE)
 
 
 _WORD = re.compile(r"[^\s,.;:!?\"'()\[\]{}<>/\\|_-]+")
@@ -848,7 +925,9 @@ def _record_failure(site: str, err: StudioError, fp: Optional[dict]) -> None:
 # not be. A selector left out isn't checked (TikTok's "posted" page, its error text, YouTube's title box before a file).
 EXPECT = {
     "tiktok": {"page": {"file": True, "login": False, "upload_error": False, "posted": False},
-               "file": {"caption": True, "shown_caption": True, "post": True, "login": False, "upload_error": False}},
+               "file": {"caption": True, "shown_caption": True, "post": True, "login": False, "upload_error": False},
+               # 5.13.0: with Schedule chosen under When to post (check_page(..., schedule=True))
+               "schedule": {"schedule_date": True, "schedule_time": True, "schedule_button": True, "login": False}},
     "youtube": {"page": {"file": True, "login": False}},
 }
 
@@ -871,7 +950,7 @@ def check_fingerprint(fp: Optional[dict], site: str, stage: str = "page") -> lis
 
 
 def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Callable[[str], None] = lambda s: None,
-               check: Callable[[], None] = lambda: None) -> dict:
+               check: Callable[[], None] = lambda: None, schedule: bool = False) -> dict:
     """Open site's upload page (url) in Clip Radar's browser window and check it, uploading nothing. Returns
     {"site", "url", "signed_in", "page": fingerprint, "results": [(selector, ok, said)], "file": fingerprint or None,
     "file_results": [...], "ok": bool}. Raises StudioError if the window can't be opened or the page doesn't load."""
@@ -898,7 +977,7 @@ def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Call
         page.call("Page.bringToFront")
         first = _first(page, {"file": sels["file"], "login": sels["login"]}, wait, check)
         out = {"site": site, "url": re.sub(r"[?#].*$", "", url), "signed_in": first != "login", "file": None,
-               "file_results": []}
+               "file_results": [], "schedule_results": []}
         out["page"] = fingerprint(page, site)
         out["results"] = check_fingerprint(out["page"], site, "page")
         if file and first == "file":
@@ -909,9 +988,20 @@ def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Call
                 pass                                # the fingerprint says what's missing
             out["file"] = fingerprint(page, site, private=(file,))
             out["file_results"] = check_fingerprint(out["file"], site, "file")
+            if schedule:
+                # 5.13.0: Schedule chosen under When to post, to see its date and time boxes and its button. Nothing is
+                # typed into them and nothing is pressed but the choice itself; the video is then left behind as above
+                step("Choosing Schedule (nothing is scheduled)")
+                try:
+                    page.eval(f"(e => {{ if (e) e.click(); return !!e }})({SCHEDULE['schedule_option']})", timeout=10)
+                    _wait(page, f"!!({SCHEDULE['schedule_date']})", 10, check)
+                except cdp.CDPError:
+                    pass                            # the fingerprint says what's missing
+                out["schedule"] = fingerprint(page, site, private=(file,))
+                out["schedule_results"] = check_fingerprint(out["schedule"], site, "schedule")
             step("Leaving the video behind (the upload page again)")
             _navigate(page, url, check)
-        out["ok"] = out["signed_in"] and all(ok for _, ok, _ in out["results"] + out["file_results"])
+        out["ok"] = out["signed_in"] and all(ok for _, ok, _ in out["results"] + out["file_results"] + out["schedule_results"])
         return out
     except (cdp.CDPError, OSError) as e:
         raise StudioError("browser", f"Couldn't check the page: {e}") from None

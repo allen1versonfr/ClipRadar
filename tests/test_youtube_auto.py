@@ -16,8 +16,6 @@ import os
 import sys
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -27,6 +25,7 @@ for _s in (sys.stdout, sys.stderr):
         pass
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
 os.environ["CLIPRADAR_STUDIO_HEADLESS"] = "1"
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 import studio_auto  # noqa: E402
@@ -41,94 +40,7 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube Studio</title>
-<body><h1>Upload videos</h1>
-<ytcp-uploads-file-picker><button onclick="document.getElementById('f').click()">Select files</button>
-<input id=f type=file name=Filedata style="display:none"></ytcp-uploads-file-picker>
-<div id=details hidden>
-  <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
-  <ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>
-  <div id=description-textarea><div id=textbox contenteditable=true aria-label="Tell viewers about your video"></div></div>
-  <div id=audience>Is this video made for kids? <input type=radio name=kids id=kids-yes> <input type=radio name=kids id=kids-no>
-    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'; pick(this)">Yes, it's made for kids</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_NOT_MFK onclick="window.__kids = 'no'; pick(this)">No, it's not made for kids</tp-yt-paper-radio-button></div>
-  <button id=toggle-button onclick="document.getElementById('tags-container').hidden = false">Show more</button>
-  <div id=tags-container hidden><input id=text-input aria-label=Tags></div>
-  <button id=publish onclick="window.__published = true">Publish</button>
-</div>
-<ytcp-uploads-dialog>
-  <button id=next-button onclick="window.__step++; if (window.__step >= 3) { this.hidden = true; document.getElementById('vis').hidden = false }">Next</button>
-  <div id=vis hidden>
-    <tp-yt-paper-radio-button name=PRIVATE onclick="window.__vis = 'PRIVATE'; pick(this)">Private</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=UNLISTED onclick="window.__vis = 'UNLISTED'; pick(this)">Unlisted</tp-yt-paper-radio-button>
-    <tp-yt-paper-radio-button name=PUBLIC onclick="window.__vis = 'PUBLIC'; pick(this)">Public</tp-yt-paper-radio-button>
-    <button id=done-button onclick="window.__published = true; this.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'))">Publish</button>
-  </div>
-</ytcp-uploads-dialog>
-<script>
-// a paper radio button: chosen when clicked (aria-checked), the others in its group not; 'deafkids' ignores the click
-function pick(e) {
-  if (MODE === 'deafkids' && /KIDS/.test(e.getAttribute('name'))) return;
-  for (const o of e.parentElement.querySelectorAll('tp-yt-paper-radio-button')) o.setAttribute('aria-checked', 'false');
-  e.setAttribute('aria-checked', 'true');
-}
-window.__published = false; window.__step = 0; window.__kids = ''; window.__vis = '';
-const f = document.getElementById('f');
-f.addEventListener('change', () => {
-  if (MODE === 'nodetails') return;
-  setTimeout(() => {
-    document.getElementById('details').hidden = false;
-    document.querySelector('#title-textarea #textbox').innerText = f.files[0].name.replace(/\\.[^.]+$/, '');
-  }, 300);
-});
-</script>"""
-
-
-class _H(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def do_GET(self):
-        u = urlparse(self.path)
-        mode = self.server.mode
-        if u.path == "/signin":
-            self.server.signed = True
-            return self._send("<!doctype html><title>Signed in</title><script>location.href='/upload'</script>")
-        if u.path.startswith("/upload"):
-            if mode == "login" and not self.server.signed:
-                return self._send("<!doctype html><title>Sign in</title><body>Sign in to continue to YouTube"
-                                  "<script>history.replaceState(null, '', '/signin-page'); window.__login = 1</script>")
-            if mode == "channel":
-                return self._send("<!doctype html><html lang=en><title>Create your channel</title><body>"
-                                  "<ytd-channel-name>Mira Okonkwo</ytd-channel-name> Create a channel first"
-                                  "<button>Create channel</button><button aria-label='Account'>Mira Okonkwo</button>")
-            page = UPLOAD.replace("<script>", f"<script>const MODE = {mode!r};", 1)
-            if mode == "renamedlink":
-                # YouTube Studio's markup on 2026-11-30: the link's span is ytcpVideoInfoVideoUrlFadeable, and only
-                # the fallback finds it when the ytcp-video-info element isn't there
-                page = page.replace(
-                    '<ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>',
-                    '<div class=ytcpVideoInfoRow><div class=ytcpVideoInfoValue><span class="ytcpVideoInfoVideoUrlFadeable '
-                    'ytcpVideoInfoVideoUrlFadeableShown"><a href="https://youtu.be/BGQWPY4IigY">https://youtu.be/BGQWPY4IigY</a>'
-                    '</span></div></div>')
-            return self._send(page)
-        self._send("not found", 404)
-
-    def _send(self, html, code=200):
-        b = html.encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
-
-
-def start(mode=""):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
-    srv.mode, srv.signed = mode, False
-    srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv
+from fake_youtube import UPLOAD, start  # noqa: E402,F401  the stand-in for YouTube Studio's dialog
 
 
 if not studio_auto.find_browser():

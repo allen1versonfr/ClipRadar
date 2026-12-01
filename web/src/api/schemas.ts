@@ -121,10 +121,14 @@ export const SchedPost = z.looseObject({
   tries: z.array(z.looseObject({ t: z.number(), what: z.string(), ok: z.boolean(), why: z.string().default('') })).default([]),
   title: z.string().default(''), thumb: z.string().default(''), source_title: z.string().default(''),
   item_status: z.string().default(''), checked: z.number().default(0), recheck: z.number().default(0), retry_why: z.string().default(''),
+  /** 5.13.0: why the platform's own schedule didn't take it (Clip Radar posts it), and a handoff not confirmed */
+  native_why: z.string().nullish(), unsure: z.boolean().nullish(),
 })
 export type SchedPost = z.infer<typeof SchedPost>
 export const PlatRules = z.looseObject({ on: z.boolean().default(false), times: z.array(z.string()).default([]),
-  days: z.array(z.number()).default([0, 1, 2, 3, 4, 5, 6]), per_day: z.number().default(3), gap_min: z.number().default(120) })
+  days: z.array(z.number()).default([0, 1, 2, 3, 4, 5, 6]), per_day: z.number().default(3), gap_min: z.number().default(120),
+  /** 5.13.0: who posts it: Clip Radar at the time, or the platform's own schedule */
+  who: z.enum(['clipradar', 'native']).catch('clipradar') })
 export type PlatRules = z.infer<typeof PlatRules>
 export const SchedRules = z.looseObject({
   agreed: z.number().default(0), paused: z.boolean().default(false),

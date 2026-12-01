@@ -131,7 +131,8 @@ def upload_opts(cfg: dict) -> dict:
     return opts
 
 
-def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False, how: str = "by_hand") -> dict:
+def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False, how: str = "by_hand",
+                 schedule_at: str = "") -> dict:
     """Upload to YouTube: Clip Radar's own browser window does it, as Settings › YouTube says. A step that fails leaves
     the rest to you, with the file shown in File Explorer. publish (5.11.0, a scheduled post): Publish pressed (True)
     for this upload only, whatever Settings › YouTube says (None: as it says). quiet: a failure opens nothing."""
@@ -156,8 +157,15 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
         try:
             import posting
             r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
-                                            posting.kept_step(S, job, it, "yt", {"Publishing": "publish"}),
-                                            S.job_check(job), opts=upload_opts(cfg))
+                                            posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box", "Publishing": "publish",
+                                                                                     "Pressing Schedule": "publish"}),
+                                            S.job_check(job), opts=dict(upload_opts(cfg), **({"schedule_at": schedule_at} if schedule_at else {})))
+        except studio_auto.ScheduleRefused as e:
+            # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
+            outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")
+            it["yt"].update(auto="failed", step="schedule box", error=e.why)
+            S.save_queue_soon()
+            raise
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
             if quiet:
@@ -183,7 +191,8 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
             S.save_queue_soon()
             raise
         outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
-        it["yt"].update(auto="published" if r.get("published") else "ready", left=r.get("left", ""))
+        it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""),
+                        **({"for": r.get("at", "")} if r.get("scheduled") else {}))
         if r.get("url"):
             performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
         S.save_queue_soon()

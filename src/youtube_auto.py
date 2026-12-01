@@ -67,6 +67,16 @@ YT_DIALOG = {
                   " || !document.querySelector('ytcp-uploads-dialog #done-button')"),
 }
 VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
+# 5.13.0 (scheduled posting, phase B): the visibility step's Schedule, a date and a time. GUESSES until checked against
+# YouTube Studio on a signed-in PC (a failed scheduled upload records a fingerprint with them): Who posts it starts on
+# Clip Radar, and anything that doesn't match falls back to Clip Radar publishing it at the time.
+YT_SCHEDULE = {
+    "schedule_option": ("document.querySelector('#schedule-radio-button, tp-yt-paper-radio-button[name=SCHEDULE], "
+                        "ytcp-video-visibility-select #second-container-expand-button')"),
+    "schedule_date": "document.querySelector('#datepicker-trigger input, ytcp-date-picker input, #datepicker-trigger tp-yt-paper-input input')",
+    "schedule_time": "document.querySelector('#time-of-day-container input, #time-of-day-trigger input, ytcp-time-of-day-picker input')",
+    "schedule_button": "document.querySelector('#done-button')",
+}
 # 5.9.0 (docs/plans/learning-from-views.md): the new video's link, which the details step shows next to the preview as
 # soon as the file is in (before Publish). Kept apart from YT for the same reason as YT_DIALOG.
 YT_LINK = {
@@ -173,6 +183,24 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         if not _click(page, YT_DIALOG["next"]):
             break
         studio_auto._wait(page, YT_DIALOG["visibility"], 6, check)
+    if opts.get("schedule_at"):
+        # 5.13.0: YouTube's own schedule instead of publishing now; set and read back before anything final is pressed
+        if not page.eval(f"!!({YT_DIALOG['visibility']}) || !!({YT_SCHEDULE['schedule_option']})", timeout=10):
+            raise studio_auto.ScheduleRefused("the visibility step didn't show")
+        if not out["audience"]:
+            # as for Publish: YouTube won't schedule a video until it's told who it's for (it would stay a draft)
+            raise studio_auto.ScheduleRefused("YouTube didn't take who it's for")
+        step("Setting YouTube's schedule")
+        lang = str(page.eval("document.documentElement.lang || navigator.language || ''", timeout=10) or "")
+        shown = studio_auto.set_schedule(page, str(opts["schedule_at"]), YT_SCHEDULE, check, lang)
+        step("Pressing Schedule")
+        out["pressed"] = True
+        _click(page, YT_SCHEDULE["schedule_button"])
+        out["scheduled"] = bool(studio_auto._wait(page, YT_DIALOG["published"], 30, check, every=0.5))
+        out["at"] = shown
+        if not out["scheduled"]:
+            out["left"] = "Clip Radar pressed Schedule, but YouTube didn't say it's scheduled. Check the YouTube window."
+        return out
     vis = VISIBILITY.get(str(opts.get("visibility") or "public"), "PUBLIC")
     if page.eval(f"!!({YT_DIALOG['visibility']})", timeout=10):
         out["visibility"] = _pick(page, f"document.querySelector('tp-yt-paper-radio-button[name={vis}]')", check)
@@ -252,6 +280,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         return dict({"ready": True, "title": typed, "description": wrote, "url": link}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
+        raise
+    except studio_auto.ScheduleRefused as e:
+        # 5.13.0: recorded like a failed step, with what the page looked like (which schedule box was missing)
+        studio_auto._record_failure("youtube", studio_auto.StudioError("schedule box", f"YouTube's schedule: {e.why}"),
+                                    studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
         raise
     except (cdp.CDPError, OSError) as e:
         if str(e).startswith(studio_auto.PAGE_SCRIPT):

@@ -88,6 +88,31 @@ describe('Schedule (5.11.0)', () => {
     expect(screen.getByTestId('sched-state').textContent).toContain('Scheduled on its own (hands-free)')
   })
 
+  it('a post handed to TikTok: says TikTok posts it, offers only Forget it here, which says it stays in TikTok Studio (5.13.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, posts: [P({ state: 'handed' })] }))
+    show()
+    const d = await screen.findByTestId('sched-detail')
+    expect(within(d).getByTestId('sched-handed').textContent).toContain("Clip Radar won't post it itself")
+    expect(within(d).queryByTestId('sched-post-now')).toBeNull()
+    expect(within(d).queryByTestId('sched-move')).toBeNull()
+    fireEvent.click(within(d).getByTestId('sched-forget'))
+    expect((await screen.findByText(/still posts it at its time unless you delete or change it there/)).textContent).toContain('TikTok Studio')
+    fireEvent.click(screen.getByTestId('confirm-yes'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/remove', { post: 'p_a', forget: true }]))
+  })
+
+  it('a post going to TikTok\u2019s own schedule says so; one it refused says Clip Radar posts it (5.13.0)', async () => {
+    const native = { ...rules, platforms: { ...rules.platforms, tiktok: { ...rules.platforms.tiktok, who: 'native' } } }
+    vi.stubGlobal('fetch', server([], { ...base, rules: native, posts: [P({}), P({ id: 'p_r', item: 'r', native_why: 'it showed 18:35 instead of 18:30',
+      local: '2026-11-30T21:00', at: at('2026-11-30T21:00') })] }))
+    show()
+    expect((await screen.findByTestId('sched-native-hint')).textContent).toContain("TikTok's own schedule")
+    expect(screen.getByTestId('sched-rules').textContent).toContain('TikTok posts them')
+    fireEvent.click(screen.getAllByTestId('sched-row')[1]!)
+    expect((await screen.findByTestId('sched-fallback')).textContent).toContain('Clip Radar posts it itself at the time')
+  })
+
   it('is empty with the steps to start', async () => {
     vi.stubGlobal('fetch', server([], { ...base, posts: [] }))
     show()

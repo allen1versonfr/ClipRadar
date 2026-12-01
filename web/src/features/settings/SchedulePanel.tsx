@@ -189,6 +189,14 @@ function PlatCard({ name, id, r, free, now, onChange }: {
             {!GAPS.some(([v]) => v === r.gap_min) && <option value={r.gap_min}>{r.gap_min} min</option>}
           </select></label>
       </div>
+      <div className="fld" data-testid={`sched-who-${id}`}>
+        <span className="lbl">Who posts it</span>
+        <Seg label={`Who posts it on ${name}`} value={r.who} onChange={v => void onChange({ who: v as PlatRules['who'] })} options={[
+          ['clipradar', 'Clip Radar', `Clip Radar uploads it at the time and presses ${id === 'tiktok' ? 'Post' : 'Publish'}. Your PC has to be on and Clip Radar open then.`],
+          ['native', `${id === 'tiktok' ? 'TikTok' : 'YouTube'} (new)`,
+            `New in 5.13: Clip Radar uploads it ahead and sets ${id === 'tiktok' ? 'TikTok' : 'YouTube'} Studio's own schedule, so ${id === 'tiktok' ? 'TikTok' : 'YouTube'} posts it and your PC can be off then.${id === 'tiktok' ? ' TikTok only schedules up to 10 days ahead: later posts wait until they\u2019re in range.' : ''} If its page doesn't take the time exactly, Clip Radar posts it itself instead. Applies to every post not handed over yet. Not yet checked on every account's page, so it's off unless you choose it.`],
+        ]} />
+      </div>
       <p className="preview-line" data-testid={`sched-free-${id}`}>{!r.on ? 'Off: nothing new can be scheduled here.' : !r.times.length ? 'Add a posting time to schedule clips.'
         : free.length ? <>Next free times: <b>{whenLabel(localOf(free[0]!), today)}</b>{free.slice(1, 3).map(f => `, ${whenLabel(localOf(f), today)}`).join('')}</>
         : 'No free time in the next 60 days.'}</p>

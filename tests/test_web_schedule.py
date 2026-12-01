@@ -292,6 +292,50 @@ with sync_playwright() as pw:
               page.get_by_test_id("sched-reach").inner_text())
         check("schedule: the hands-free post says so",
               page.locator("[data-testid=sched-row]", has_text="Hands free win").locator("[data-testid=sched-state]").inner_text().find("hands-free") >= 0)
+
+        # ---- 5.13.0: Who posts it: TikTok's own schedule, set in Clip Radar's TikTok window on the stand-in page
+        schedule.save({"hands_free": "off"})
+        page.goto(url + "/#settings/schedule")
+        who = page.get_by_test_id("sched-who-tiktok")
+        who.wait_for()
+        check("who posts it: Clip Radar by default", who.get_by_role("radio", name="Clip Radar").get_attribute("aria-checked") == "true")
+        whints = who.locator(".tip-bubble").evaluate_all("bs => bs.map(b => b.textContent)")
+        check("who posts it: TikTok's own schedule is explained, and says it's new", any("New in 5.13" in h for h in whints), whints)
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            who.get_by_role("radio", name="TikTok (new)").click()
+        check("who posts it: TikTok, saved", schedule.load()["platforms"]["tiktok"]["who"] == "native")
+        nat = rendered("nat1", "Native one", auto=False)
+        when = schedule.epoch_to_local(poster.now() + 2 * 86400)[:11] + "18:30"
+        post("/api/schedule/add", {"item": "nat1", "where": "tiktok", "at": when, "force": True})
+        pn = find("nat1")["sched"]["tiktok"]
+        n_posted = len(FAKE.posted)
+        post("/api/test/clock", {"now": poster.now() + 60})
+        deadline = time.time() + 120
+        while time.time() < deadline and pn["state"] != "handed":
+            time.sleep(1)
+            post("/api/test/clock", {"now": poster.now() + 1})
+        check("handed to TikTok's own schedule, set in Clip Radar's TikTok window", pn["state"] == "handed", pn)
+        # (Who posts it applies to every TikTok post not handed over yet: earlier ones in this test move too; only this
+        # clip's is checked here)
+        got = [x for x in FAKE.posted[n_posted:] if x["name"] == "nat1.mp4"]
+        hm = when[11:16]
+        want_time = f"{int(hm[:2]) % 12 or 12}:{hm[3:]} {'AM' if int(hm[:2]) < 12 else 'PM'}"
+        check("TikTok has it for that day and time, and it wasn't posted now",
+              len(got) == 1 and got[0].get("scheduled_for", "").endswith(want_time) and got[0]["scheduled_for"].startswith(f"{when[5:7]}/{when[8:10]}/"),
+              got)
+        check("the clip's record says it's in TikTok's schedule", find("nat1")["handoff"]["auto"] == "scheduled", find("nat1").get("handoff"))
+        page.goto(url + "/#schedule/" + pn["id"])
+        page.locator("[data-testid=sched-row][data-state=handed]").first.wait_for(timeout=15000)
+        check("schedule: the row says it's in TikTok's schedule", "TikTok\u2019s schedule" in page.locator("[data-testid=sched-row][data-state=handed]").first.inner_text())
+        page.locator("[data-testid=sched-row][data-state=handed]").first.click()
+        check("schedule: only Forget it here, saying TikTok still posts it",
+              page.get_by_test_id("sched-forget").count() == 1 and page.get_by_test_id("sched-post-now").count() == 0
+              and "won't post it itself" in page.get_by_test_id("sched-handed").inner_text())
+        n_posted = len(FAKE.posted)
+        post("/api/test/clock", {"now": pn["slot"] + 5 * 60})
+        time.sleep(2)
+        check("at its time, Clip Radar doesn't post it itself",
+              not [x for x in FAKE.posted[n_posted:] if x["name"] == "nat1.mp4"] and pn["state"] == "handed", (pn, FAKE.posted[n_posted:]))
         check("no errors in the page", not errors, errors)
     finally:
         poster.NOW[0] = None
