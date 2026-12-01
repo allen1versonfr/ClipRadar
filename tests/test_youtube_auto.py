@@ -47,6 +47,7 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
 <input id=f type=file name=Filedata style="display:none"></ytcp-uploads-file-picker>
 <div id=details hidden>
   <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
+  <ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>
   <div id=description-textarea><div id=textbox contenteditable=true aria-label="Tell viewers about your video"></div></div>
   <div id=audience>Is this video made for kids? <input type=radio name=kids id=kids-yes> <input type=radio name=kids id=kids-no>
     <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'; pick(this)">Yes, it's made for kids</tp-yt-paper-radio-button>
@@ -102,6 +103,14 @@ class _H(BaseHTTPRequestHandler):
                                   "<ytd-channel-name>Mira Okonkwo</ytd-channel-name> Create a channel first"
                                   "<button>Create channel</button><button aria-label='Account'>Mira Okonkwo</button>")
             page = UPLOAD.replace("<script>", f"<script>const MODE = {mode!r};", 1)
+            if mode == "renamedlink":
+                # YouTube Studio's markup on 2026-11-30: the link's span is ytcpVideoInfoVideoUrlFadeable, and only
+                # the fallback finds it when the ytcp-video-info element isn't there
+                page = page.replace(
+                    '<ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>',
+                    '<div class=ytcpVideoInfoRow><div class=ytcpVideoInfoValue><span class="ytcpVideoInfoVideoUrlFadeable '
+                    'ytcpVideoInfoVideoUrlFadeableShown"><a href="https://youtu.be/BGQWPY4IigY">https://youtu.be/BGQWPY4IigY</a>'
+                    '</span></div></div>')
             return self._send(page)
         self._send("not found", 404)
 
@@ -204,9 +213,18 @@ try:
         page.close()
     got = __import__("json").loads(got)
     check("a clip: not made for kids, as set", got["kids"] == "no" and r["audience"], (got, r))
+    check("5.9.0: a clip's video link is read from the dialog, before Publish",
+          r.get("url") == "https://youtube.com/shorts/BGQWPY4IigY", r)
     check("its tags typed", got["tags"].startswith("stream, funny") and r["tags"], got)
     check("Next to the visibility step, and the visibility set", got["vis"] == "UNLISTED" and r["visibility"], (got, r))
     check("Publish left to you when Publish for me is off", got["pub"] is False and r["published"] is False and "Publish" in r["left"], r)
+    srv.shutdown()
+
+    srv = start("renamedlink")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "unlisted", "publish": False})
+    check("5.9.0: the video link is read from YouTube's current markup too (no ytcp-video-info)",
+          r.get("url") == "https://youtu.be/BGQWPY4IigY", r)
     srv.shutdown()
 
     srv = start()

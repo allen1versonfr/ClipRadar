@@ -718,3 +718,19 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
               background: radial-gradient(circle, transparent 0 7px, var(--line2) 7px 8px, transparent 8.5px); }
 }
 @media (prefers-reduced-motion: reduce) { .tip:hover > .tip-bubble, .tip:focus-within > .tip-bubble { animation: none; } }
+/* 5.9.0: Exports › Views, How it's doing, Links to the posts (docs/plans/learning-from-views.md). Greys for numbers;
+   the warning yellow only for a link that's needed or a post that couldn't be read. */
+.th-help { display: inline-flex; align-items: center; gap: 2px; }
+.views-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
+.views-cell .t2 { font-size: 12px; }
+.howdoing { gap: 10px; }
+.hd-post { display: flex; flex-direction: column; gap: 6px; }
+.hd-head { align-items: center; }
+.hd-head .plat { margin-left: 0; }
+.hd-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hd-nums div { background: var(--bg1); border-radius: var(--r); padding: 6px 8px; display: flex; flex-direction: column; }
+.hd-nums b { font-size: 16px; }
+.hd-nums small { color: var(--tx2); font-size: 11px; }
+.tip-start > .tip-bubble { left: 0; transform: none; }
+.tip-start:hover > .tip-bubble, .tip-start:focus-within > .tip-bubble { animation-name: tip-in-start; }
+@keyframes tip-in-start { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }

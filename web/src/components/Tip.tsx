@@ -2,12 +2,14 @@ import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode 
 
 /** A short explanation that comes up when the pointer rests on a setting, or it has the keyboard's focus (5.7.4).
  *  Wraps the control itself; the text is also read out with it (aria-describedby). No text: the control as it is. */
-export function Tip({ text, children, wide }: { text?: ReactNode; children: ReactElement; wide?: boolean }) {
+export function Tip({ text, children, wide, start }: { text?: ReactNode; children: ReactElement; wide?: boolean; start?: boolean }) {
   const id = useId()
   if (!text || !isValidElement(children)) return children
   const child = cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
   return (
-    <span className={'tip' + (wide ? ' tip-wide' : '')}>
+    // start (5.9.0): the bubble starts at the control's left edge instead of centring on it, for a control at the left
+    // of a narrow panel (Exports' clip panel), where a centred bubble ran off the panel's edge
+    <span className={'tip' + (wide ? ' tip-wide' : '') + (start ? ' tip-start' : '')}>
       {child}
       <span role="tooltip" id={id} className="tip-bubble">{text}</span>
     </span>

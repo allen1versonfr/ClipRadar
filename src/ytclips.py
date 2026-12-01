@@ -116,6 +116,8 @@ def pass_through(it: dict) -> dict:
     shown = studio.reveal(path)
     studio.open_url(UPLOAD_URL)
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL}
+    import performance
+    performance.track(it, "youtube", how="by_hand")         # 5.9.0: you post it there; paste its link for its views
     return dict(texts(it), url=UPLOAD_URL, file=path, revealed=shown)
 
 
@@ -143,6 +145,8 @@ def start_upload(S, it: dict) -> dict:
     t = texts(it, cfg)
     job = S.new_job("youtube")
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
+    import performance
+    performance.track(it, "youtube", how="by_hand")
     S.save_queue_soon()
 
     def go():
@@ -171,6 +175,8 @@ def start_upload(S, it: dict) -> dict:
             raise
         outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")))
         it["yt"].update(auto="published" if r.get("published") else "ready", left=r.get("left", ""))
+        if r.get("url"):
+            performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
         S.save_queue_soon()
         return r
     S.run_job(job, go)

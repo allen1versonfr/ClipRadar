@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results, link needed</title>
+<link rel="stylesheet" href="/web/src/styles/tokens.css">
+<link rel="stylesheet" href="/web/src/styles/app.css">
+<link rel="stylesheet" href="mock.css">
+</head><body><div id="root"><div class="app">
+<header class="top"><span class="brand">Clip Radar</span><span class="top-acts"><button class="btn ghost sm">Quit</button></span></header>
+<nav class="rail" aria-label="Screens"><a href="#home" class="">Home</a><a href="#review" class="">Moments</a><a href="#exports" class="">Exports</a><a href="#results" class="on" aria-current=page>Results<b class="badge" aria-label="1 link needed">1</b></a><a href="#vod" class="">Export VOD</a><a href="#segments" class="">Segments</a><a href="#settings" class="">Settings</a></nav>
+<main class="main">
+<section class="results" aria-labelledby="res-title">
+<header class="view-head">
+  <h1 id="res-title">Results</h1>
+  <span class="muted">71 posts · 1 link needed · checked 4 min ago</span>
+  <label class="ex-source">Account
+    <select class="input"><option>All accounts</option></select></label>
+  <div class="seg" role="radiogroup" aria-label="Platform">
+    <span class="tip"><button role="radio" class="on" aria-checked="true">Both</button></span>
+    <span class="tip"><button role="radio">TikTok</button></span>
+    <span class="tip"><button role="radio">YouTube Shorts</button></span></div>
+  <label class="ex-source">Posted in
+    <select class="input"><option>Last 90 days</option></select></label>
+  <span class="grow" style="flex:1"></span>
+  <span class="tip"><button class="btn ghost">Check now</button></span>
+</header>
+<div class="res-body"><div class="res-main">
+<div class="notice" role="status"><span>1 posted clip has no link, so its views can't be checked. Pick the post or paste its link on the right.</span></div>
+<h2>Your posts</h2>
+<div class="table-scroll"><table class="ex-table"><thead><tr><th aria-label="Thumbnail"></th><th>Clip</th><th>Posted</th>
+  <th class="r">Views</th><th>Status</th></tr></thead><tbody><tr class="sel"><td><span class="thumb c"></span></td><td><div class="t1">When the lag hits at the worst time<span class="plat tiktok">TikTok</span></div><div class="t2">rhinogg</div></td><td class="t2">Fri 29 Nov, 17:15</td><td class="r views">—</td><td><span class="warn-tx small">Link needed</span></td></tr><tr><td><span class="thumb d"></span></td><td><div class="t1">Round 3 was actually insane<span class="plat youtube">YouTube</span></div><div class="t2">rhinogg</div></td><td class="t2">Wed 27 Nov, 22:40</td><td class="r views">4.0k<div class="t2">last read Thu</div></td><td><span class="warn-tx small">Couldn't read</span><div class="t2">Trying again at 15:00</div></td></tr><tr><td><span class="thumb b"></span></td><td><div class="t1">Chat was not ready for this<span class="plat tiktok">TikTok</span></div><div class="t2">jessjams</div></td><td class="t2">Mon 18 Nov, 20:02</td><td class="r views">2.2k<div class="t2">at 3 days</div></td><td><span class="coll">Post gone</span><div class="t2">Deleted or made private</div></td></tr><tr class=""><td><span class="thumb a"></span></td><td><div class="t1">He really thought that would work<span class="plat tiktok">TikTok</span></div><div class="t2">nova_plays</div></td><td class="t2" style="white-space:nowrap">Tue 26 Nov, 19:40</td><td class="r views">84.2k<div class="t2">7-day</div></td><td><div class="vs" title="Compared with your last 60 posts on this platform, at 7 days"><span class="track"><u></u><b style="left:calc(91% - 1px)"></b></span><span class="">Better than 91%</span></div></td></tr><tr class=""><td><span class="thumb c"></span></td><td><div class="t1">“Don't you dare press that button”<span class="plat tiktok">TikTok</span></div><div class="t2">jessjams</div></td><td class="t2" style="white-space:nowrap">Sat 23 Nov, 21:05</td><td class="r views">12.9k<div class="t2">7-day</div></td><td><div class="vs" title="Compared with your last 60 posts on this platform, at 7 days"><span class="track"><u></u><b style="left:calc(48% - 1px)"></b></span><span class="lo">Better than 48%</span></div></td></tr></tbody></table></div>
+</div>
+<aside class="res-detail" aria-label="Selected post">
+  <div><div class="t1">When the lag hits at the worst time<span class="plat tiktok">TikTok</span></div>
+    <div class="t2">rhinogg · sent to TikTok Studio Fri 29 Nov, 17:15 · 0:33</div></div>
+  <section class="post-panel tt-top"><h3>Which post is it?</h3>
+    <p class="muted small">You finished this one in TikTok Studio yourself, so Clip Radar didn't see the post go up.
+      These posts on @novaclips.daily went up around then:</p>
+    <ul class="cand">
+      <li><span class="thumb c"></span><span><div class="t1">When the lag hits at the worst time 😭 #rhinogg #fyp</div>
+        <div class="t2">Fri 17:31 · 0:33 · caption matches</div></span><button class="btn sm primary">This one</button></li>
+      <li><span class="thumb a"></span><span><div class="t1">bro forgot the plan entirely #rhinogg</div>
+        <div class="t2">Fri 19:02 · 0:21</div></span><button class="btn sm">This one</button></li>
+    </ul>
+  </section>
+  <section class="post-panel"><label class="fld">Or paste the link to the post
+    <input class="input" placeholder="https://www.tiktok.com/@you/video/…" spellcheck="false">
+    <span class="hint">Open the post on TikTok, press Share › Copy link, and paste it here.</span></label>
+    <div class="row wrap"><button class="btn sm">Save link</button>
+      <span class="tip"><button class="btn sm ghost">I didn't post it</button></span></div>
+  </section>
+  <div class="fine-box">Clip Radar looks for a post by reading your public TikTok profile: the caption and the time it went up.
+    It never signs in to do this, and it never picks a post for you unless only one matches.</div>
+</aside></div></section></main>
+<footer class="status-bar">Ready</footer>
+</div></div></body></html>

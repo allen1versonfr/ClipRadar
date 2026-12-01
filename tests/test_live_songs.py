@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
+import time
 
 import numpy as np
 
@@ -245,7 +247,35 @@ def test_songs_recognised_while_recording_are_in_the_scan():
     assert len(f.asked) == 2 and f.found == ["Song"]
     view = vodexport._scan_view(scan)
     assert all(x["suggest"] == "voice" for x in view["spans"]), "a song with its recording: erased by default"
-    assert not os.path.exists(s.seg_dir), "the pieces still go once it's saved"
+    gone_soon(s.seg_dir, "the pieces still go once it's saved")
+
+
+def gone_soon(path: str, why: str, seconds: float = 10.0):
+    """On Windows a piece the song recogniser is still reading can't be deleted at once: it goes on a retry."""
+    end = time.time() + seconds
+    while os.path.exists(path) and time.time() < end:
+        threading.Event().wait(0.1)
+    assert not os.path.exists(path), why
+
+
+def test_a_piece_still_open_is_deleted_once_it_is_let_go():
+    s = session()
+    s.BUFFER_RETRY = (0.05, 5.0)
+    piece(s)
+    real, calls = shutil.rmtree, []
+
+    def locked_once(path, ignore_errors=False):     # Windows: an open file stays, and rmtree says nothing
+        calls.append(path)
+        if len(calls) > 1:
+            real(path, ignore_errors=ignore_errors)
+    shutil.rmtree = locked_once
+    try:
+        s.delete_buffer()
+        assert os.path.exists(s.seg_dir), "the first try left it (a piece was open)"
+        gone_soon(s.seg_dir, "tried again until it goes", 3.0)
+        assert len(calls) >= 2
+    finally:
+        shutil.rmtree = real
 
 
 def test_a_scan_made_in_export_vod_meanwhile_stands():

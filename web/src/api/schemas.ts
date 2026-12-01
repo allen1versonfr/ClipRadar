@@ -36,6 +36,30 @@ export const AutoEntry = z.looseObject({
 })
 export type AutoEntry = z.infer<typeof AutoEntry>
 
+/** 5.9.0: where a clip went (TikTok, YouTube) and its post's public numbers so far (src/performance.py views_for). */
+export const PostViews = z.looseObject({
+  platform: z.enum(['tiktok', 'youtube']),
+  /** found: the post's link is known; needed: paste it; dismissed: "I didn't post it" */
+  link: z.enum(['found', 'needed', 'dismissed']).catch('needed'),
+  /** where the link came from: studio (TikTok's list of posts), youtube_dialog, pasted, campaign; by_hand while needed */
+  how: z.string().default(''),
+  url: z.string().default(''),
+  key: z.string().optional(),
+  /** waiting, collecting, done, unreadable, public_wait, confirming, gone, private, stopped */
+  state: z.string().default(''),
+  views: z.number().nullish(),
+  likes: z.number().nullish(),
+  comments: z.number().nullish(),
+  /** the newest reading's milestone (1h, 1d, 3d, 7d) and how many hours after posting it was taken */
+  milestone: z.string().default(''),
+  age_h: z.number().nullish(),
+  checked: z.number().nullish(),
+  next: z.number().nullish(),
+  fail: z.string().default(''),
+  posted_at: z.number().nullish(),
+})
+export type PostViews = z.infer<typeof PostViews>
+
 export const QueueItem = z.looseObject({
   id: z.string(),
   status: z.enum(['queued', 'rendering', 'done', 'error', 'cancelled']),
@@ -80,6 +104,7 @@ export const QueueItem = z.looseObject({
     post_url: z.string().nullish(), note: z.string().nullish() }).nullish(),
   post_url: z.string().default(''),
   auto_log: z.array(AutoEntry).optional(),
+  views: z.array(PostViews).default([]),
 })
 export type QueueItem = z.infer<typeof QueueItem>
 /** Exports › TikTok: whether Clip Radar can drive a browser, and Press Post for me. */
@@ -393,6 +418,21 @@ export const Cleanup = z.looseObject({
   }).default({ at: 0, freed: 0, removed: [], failed: [] }),
 })
 export type Cleanup = z.infer<typeof Cleanup>
+
+/** 5.9.0: Settings › Views (/api/performance): on or off, and the accounts the posts are on. */
+export const Performance = z.looseObject({
+  enabled: z.boolean().default(true),
+  accounts: z.array(z.looseObject({
+    key: z.string(), platform: z.string().default(''), name: z.string().default(''), posts: z.number().default(0),
+    first: z.number().nullish(),
+  })).default([]),
+  posts: z.number().default(0),
+  checked: z.number().nullish(),
+  paused: z.record(z.string(), z.number()).default({}),
+})
+export type Performance = z.infer<typeof Performance>
+export const PerfLinked = z.looseObject({ ok: z.boolean().optional(), item: QueueItem })
+export const PerfChecked = z.looseObject({ queued: z.number().default(0) })
 
 /** Settings › Clip ranking: what was learned per streamer (/api/learning). */
 const Trim = z.looseObject({ start: z.number().default(0), end: z.number().default(0), n: z.number().default(0) })

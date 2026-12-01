@@ -67,6 +67,25 @@ YT_DIALOG = {
                   " || !document.querySelector('ytcp-uploads-dialog #done-button')"),
 }
 VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
+# 5.9.0 (docs/plans/learning-from-views.md): the new video's link, which the details step shows next to the preview as
+# soon as the file is in (before Publish). Kept apart from YT for the same reason as YT_DIALOG.
+YT_LINK = {
+    # the link's span was .video-url-fadeable, then (2026-11-30) .ytcpVideoInfoVideoUrlFadeable: matched by its stem
+    "link": ("document.querySelector('ytcp-video-info a[href*=youtu]')"
+             " || document.querySelector('[class*=VideoUrlFadeable] a[href*=youtu], .video-url-fadeable a[href*=youtu]')"
+             " || [...document.querySelectorAll('ytcp-uploads-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch)/.test(a.href))"),
+}
+LINK_WAIT = 10               # seconds the link gets to show after the title box
+
+
+def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_WAIT) -> str:
+    """The uploading video's link from the dialog ('' if it isn't shown in time). Only reads the page."""
+    if not studio_auto._wait(page, YT_LINK["link"], seconds, check, every=0.5):
+        return ""
+    try:
+        return str(page.eval(f"(e => e ? e.href : '')({YT_LINK['link']})", timeout=10) or "")
+    except cdp.CDPError:
+        return ""
 
 
 def youtube_title(text: str) -> str:
@@ -227,9 +246,10 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if description.strip():
             step("Typing the description")
             wrote = _yt_put(page, YT["description"], description.strip())
+        link = video_link(page, check) if opts is not None else ""     # 5.9.0: a clip's, to read its views later
         rest = _finish(page, opts, step, check) if opts is not None else {}
         page.call("Page.bringToFront")
-        return dict({"ready": True, "title": typed, "description": wrote}, **rest)
+        return dict({"ready": True, "title": typed, "description": wrote, "url": link}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
         raise

@@ -21,6 +21,7 @@
 | GET | `/api/live/{id}` |
 | GET | `/api/twitch` |
 | GET | `/api/learning` |
+| GET | `/api/performance` |
 | GET | `/api/titles` |
 | GET | `/api/hashtags` |
 | GET | `/api/cleanup` |
@@ -67,6 +68,11 @@
 | POST | `/api/campaigns/active` |
 | POST | `/api/campaigns/share` |
 | POST | `/api/campaigns/test` |
+| POST | `/api/performance/link` |
+| POST | `/api/performance/dismiss` |
+| POST | `/api/performance/settings` |
+| POST | `/api/performance/forget` |
+| POST | `/api/performance/check` |
 | POST | `/api/queue/post_url` |
 | POST | `/api/discord/send` |
 | POST | `/api/pick_file` |

@@ -176,7 +176,9 @@ try:
     # 3. Press Post for me: confirms TikTok's "Post now", and says posted only once TikTok shows it
     steps.clear()
     r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
-    check("with Press Post for me, it posts", r == {"posted": True, "pressed": True} and len(srv.posted) == 1, (r, srv.posted))
+    check("5.9.0: after posting, the new post's link is read from TikTok's list of posts",
+          r.get("url", "").startswith("https://www.tiktok.com/@fake.account/video/7714"), r)
+    check("with Press Post for me, it posts", {k: r[k] for k in ("posted", "pressed")} == {"posted": True, "pressed": True} and len(srv.posted) == 1, (r, srv.posted))
     check("what TikTok got is the clip and the caption", srv.posted and srv.posted[0]["name"] == os.path.basename(clip)
           and srv.posted[0]["caption"].split() == CAPTION.split(), srv.posted)
     srv.shutdown()
@@ -229,7 +231,7 @@ try:
     srv = fake_studio.start(mode="flaky")
     steps.clear()
     r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
-    check("a page that ignores the first file and typing: tried again, posted", r == {"posted": True, "pressed": True}
+    check("a page that ignores the first file and typing: tried again, posted", {k: r[k] for k in ("posted", "pressed")} == {"posted": True, "pressed": True}
           and srv.posted and srv.posted[0]["caption"].split() == CAPTION.split(), (r, srv.posted))
 
     # 7. you closed the tab (the window stays): a new tab, not a failure
@@ -240,7 +242,7 @@ try:
     time.sleep(0.5)
     srv.posted.clear()
     r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
-    check("the tab was closed: it opens one and posts", r == {"posted": True, "pressed": True} and len(srv.posted) == 1, r)
+    check("the tab was closed: it opens one and posts", {k: r[k] for k in ("posted", "pressed")} == {"posted": True, "pressed": True} and len(srv.posted) == 1, r)
 
     # 8. two uploads at once: one after the other, both posted
     srv.posted.clear()
@@ -368,7 +370,7 @@ try:
     srv = fake_studio.start(mode="es")
     try:
         r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
-        check("TikTok in Spanish: posts", r == {"posted": True, "pressed": True} and len(srv.posted) == 1, r)
+        check("TikTok in Spanish: posts", {k: r[k] for k in ("posted", "pressed")} == {"posted": True, "pressed": True} and len(srv.posted) == 1, r)
     except studio_auto.StudioError as e:
         check("TikTok in Spanish: posts", False, (e.step, str(e)))
     srv.shutdown()
