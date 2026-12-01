@@ -5,6 +5,51 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.11.0] - 12/1/2026
+
+Scheduled posting, phase A ([plan](docs/plans/scheduled-posting.md)): pick your posting times, schedule clips, and
+Clip Radar posts them to TikTok and YouTube Shorts at those times while it's open.
+
+### Added
+- **Schedule**, a new screen between Exports and Results. Every scheduled post by day and time, with its state: Next
+  (and when its sign-in check is), Posting now (and the step it's on), Posted, Trying again at… Posts that **need you**
+  are at the top, each with why and the button that fixes it (Sign in to TikTok, for example). The free posting times
+  of the next two days are shown too, where Schedule all would put clips. Pick a post for **Post now**, **Move…** and
+  **Unschedule** (with Undo), or use the keyboard: ↑/↓, P, M and Delete. **Pause posting** stops everything until you
+  resume. The rail's Schedule shows a red count of the posts that need you, and a toast says when one does.
+- **Schedule in Exports.** A clip's panel has a **Schedule** box: TikTok, Shorts or Both, at the next free time or
+  **Pick a time…**. A time that breaks your cap per day or your gap says why and can be kept anyway. **Schedule all**
+  puts every clip not yet scheduled into the next free times, oldest first. The Posted column says when each clip goes
+  out ("TikTok 9:00 PM", "Shorts Tue 5:30 PM"). Removing a scheduled clip asks first; Clear queue keeps scheduled clips.
+- **Settings › Posting › Posting schedule.** For TikTok and for YouTube Shorts: **Post on a schedule**, the times
+  (**Post at**), the days, **At most a day** and **At least apart**, with the next free times shown as you change them.
+  Also **Keep the PC awake while a post is due**, what happens to **posts missed while Clip Radar was closed**, and
+  **Also tell me on Discord** (your own webhook, told when a post needs you). Every setting explains itself on hover.
+  Nothing posts until you turn a platform on and add times.
+- **The notification area.** With posts scheduled, closing Clip Radar's window hides it next to the clock and it keeps
+  posting; **Open Clip Radar** and **Quit** are on its icon's menu. If the icon can't be shown, closing asks first.
+
+### How a scheduled post goes
+- 10 minutes before, Clip Radar checks you're still signed in, in its own browser window, without typing or pressing
+  anything; if you weren't, once more 5 minutes later. Signed out twice: the post waits under Needs you and nothing is
+  uploaded.
+- At its time, give or take up to 4 minutes (so posts don't land on the same minute every day), it runs the same
+  upload as Upload to TikTok or Upload to YouTube and presses Post (Publish, as Public and not made for kids). Your own
+  Press Post for me setting isn't changed. One upload at a time: a post due while another upload runs waits for it.
+- A failure before Post was pressed is tried once more 15 minutes later. After Post was pressed it's never tried again
+  on its own: the clip may have gone out. A failed scheduled post doesn't open File Explorer or your browser.
+- From 15 minutes before a post until it's done, Windows is kept awake (the screen can still turn off). Clip Radar
+  doesn't wake a PC that's asleep.
+- Posts missed while Clip Radar was closed (or the PC slept) move to the next free times, never all at once, and the
+  Schedule screen says where they went; missed by more than a day, they wait for you. A post that was uploading when
+  Clip Radar closed is never posted again on its own.
+- Times are your PC's clock: a 6:30 PM post stays at 6:30 PM when the clocks change or you change time zone.
+- A scheduled post's link and views are followed in Results like any other.
+
+### Changed
+- Upload to TikTok's job moved into `src/posting.py`, shared with scheduled posts (no change in what it does).
+- New dependency: `pystray` (the notification-area icon; LGPL-3.0, used unchanged), which brings Pillow.
+
 ## [5.10.0] - 11/30/2026
 
 Learning from views, phase 2 ([plan](docs/plans/learning-from-views.md)): a screen for how your posted clips did, and

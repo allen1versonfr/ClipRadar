@@ -1,6 +1,9 @@
 # Plan: scheduled posting to TikTok and YouTube Shorts
 
-Status: proposed. Written against Clip Radar 5.8.7. Line numbers will drift, so search by the function names.
+Status: **A0 + A1 built (5.11.0)**; A2, B and C not started. Written against Clip Radar 5.8.7, built on 5.10.0. Line
+numbers will drift, so search by the function names. The owner's answers to the open questions are in
+[section 10](#10-the-owners-decisions-2026-12-01), and what was built (and where it differs from this plan) is in
+[A0 + A1 as built](#a0--a1-as-built-5110).
 
 Platforms: **TikTok and YouTube Shorts only.** No Instagram Reels, and never Kick. No code signing work.
 
@@ -13,7 +16,7 @@ smaller pieces, each where you'd look for it:
 
 | Piece | Where | What it's for |
 |---|---|---|
-| **Schedule** (new screen, `#schedule`) | Rail: Home · Moments · Exports · **Schedule** · Export VOD · Segments · Settings | Every post that's due, by day and time, across all sources and both platforms. *Needs you* at the top. Pause posting. |
+| **Schedule** (new screen, `#schedule`) | Rail: Home · Moments · Exports · **Schedule** · Results · Export VOD · Segments · Settings (Results came in 5.10.0) | Every post that's due, by day and time, across all sources and both platforms. *Needs you* at the top. Pause posting. |
 | **Schedule box** (new, in Exports' clip panel) + **Schedule all** (Exports header) | Exports | Where you decide that a clip goes out: TikTok, Shorts or Both, at the next free time or one you pick. |
 | **Posting schedule** (new Settings section) | Settings › Posting, between YouTube and Campaigns | The rules: posting times, days, a cap per day and the minimum gap for each platform, plus what happens on failure and in hands-free mode. |
 
@@ -320,6 +323,10 @@ it unschedules it." **Clear queue keeps scheduled items** unless you tick "Also 
 in its confirm.
 
 ### 3.4 Quitting with posts due
+
+> **Decided 2026-12-01: the notification area instead.** With posts scheduled, closing the window hides Clip Radar in
+> the notification area and it keeps posting; **Open Clip Radar** and **Quit** are on its icon's menu (`src/tray.py`,
+> `pystray`). The question below is the fallback, used only when the icon can't be shown, and by the Quit button.
 
 ![Quit with posts scheduled](../images/plans/scheduled-posting/quit-with-posts.png)
 
@@ -654,7 +661,14 @@ can be off.
 
 ## 7. Phase C: suggested posting times (interface only)
 
-The "learning from views" plan (written in another session) feeds this. The interface is:
+> **Built in 5.11.0: the hook only.** `schedule.set_suggester(fn)` and `schedule.suggested_times(platform)`, where `fn`
+> is [`performance.best_times`](learning-from-views.md) (§8.4 there: `{"basis": "yours" | "not_enough", "n", "windows":
+> [{"start", "end", "pct", "n", "sure"}], "hours", "tz"}`), asked for `"youtube"` when the platform is Shorts. That
+> contract replaces the shape sketched below: suggestions are 3-hour windows, not single times. Scheduled posts already
+> call `performance.track(item, platform, how="scheduled")` as §8.4 asks. When Phase C is built it should leave about
+> one post in five outside the best window, as §8.4 asks, so other hours keep getting data.
+
+The "learning from views" plan (written in another session) feeds this. The interface first sketched here was:
 
 ```python
 # src/schedule.py
@@ -692,7 +706,7 @@ version bump.
   doesn't change `studio.json`. `quiet=True` never calls `studio.reveal` or `open_studio` (checked with
   `CLIPRADAR_NO_BROWSER=1` and `studio.opened`).
 
-### A1: scheduled posting, by hand (release, minor: 5.9.0)
+### A1: scheduled posting, by hand (release, minor: 5.11.0, with A0)
 
 - `schedule.py`, `poster.py` (worker, pre-check, retry, Needs you, keep-awake, missed and respread, clock
   changes), routes, `queue_public` / `restore_queue` changes, the Exports Schedule box, Schedule all and the
@@ -736,7 +750,7 @@ version bump.
   screen.
 - **Ships**: schedule clips by hand to TikTok and Shorts, and Clip Radar posts them while it's open.
 
-### A2: hands-free clips are scheduled automatically (release, minor: 5.10.0)
+### A2: hands-free clips are scheduled automatically (release, minor: the next one after 5.11.0)
 
 - `schedule_post` step, the Seg in Settings, the re-gate at post time.
 - **Tests**: `tests/test_autopilot.py`: a hands-free render is scheduled, a held one (content check, unreviewed,
@@ -771,18 +785,59 @@ version bump.
 
 ---
 
-## 10. Open questions for the owner
+## 10. The owner's decisions (2026-12-01)
 
-1. **Tray mode?** Phase A needs Clip Radar open. Should closing the window while posts are due keep it running
-   in the notification area instead of asking? (It's more work: `pywebview` has no tray, so it needs `pystray`.)
-2. **Wake the PC for a post?** It works only where Windows allows wake timers, and it can surprise you. My
-   suggestion is no, and use Phase B instead.
-3. **Missed by more than 24 hours**: should these go to Needs you (proposed), or always be moved?
-4. **The 16:9 YouTube edit**: schedule it as a normal YouTube video too, or leave it out (proposed: out, since
-   you asked for Shorts)?
-5. **A small random offset** per post (±0 to 4 min) so posts don't go out at exactly the same minute every day?
-6. **Default posting times** offered the first time (for example TikTok 12:30, 18:30, 21:00), or start empty
-   (proposed)?
+1. **Notification area: yes.** With posts scheduled, closing the window hides Clip Radar there and it keeps posting;
+   quitting is from the icon's menu. `pystray` (LGPL-3.0, used unchanged; brings Pillow), collected by PyInstaller in
+   `build.yml`. If the icon can't be shown, closing asks first (section 3.4).
+2. **Wake the PC for a post: no.** Phase B is the answer for a PC that's off.
+3. **Missed by more than 24 hours: Needs you.**
+4. **The 16:9 YouTube edit: left out.** Shorts only (the vertical clip uploaded to YouTube).
+5. **Random offset: yes, ±0–4 minutes per post.** The Schedule screen still shows the posting time.
+6. **Default posting times: none.** Both platforms start off with no times.
+
+Also: A0 + A1 ship as **5.11.0** (main was at 5.10.0); A2 is the next release. Results (5.10.0) came first in the
+rail, so Schedule goes **between Exports and Results**.
+
+---
+
+## A0 + A1 as built (5.11.0)
+
+| Piece | Where |
+|---|---|
+| The upload jobs, shared by the buttons and scheduled posts | `src/posting.py` (`tiktok_job`), `ytclips.start_upload(..., publish, quiet, how)` |
+| Rules and free-time arithmetic | `src/schedule.py` (`schedule.json`) |
+| The worker | `src/poster.py`: `tick()` every 20 s (and on any change), `restore()` and `handle_missed()` at start, `view()` for the screen |
+| The notification-area icon | `src/tray.py`; `app.py` `on_closing` → `to_tray()` |
+| Routes | `GET /api/schedule`; `POST /api/schedule/{rules,add,move,remove,post_now,pause,missed,discord_test,sign_in}`; `POST /api/test/clock` (tests only); `/api/status` gains `needs_you`, `next_post`, `posting` |
+| UI | `web/src/features/schedule/` (`ScheduleView`, `SchedBox`, `MoveDialog`, `schedule.ts`, `events.ts`), `settings/SchedulePanel.tsx` |
+| Tests | `tests/test_posting.py`, `test_schedule.py`, `test_poster.py`, `test_web_schedule.py` (real browser, `fake_studio`, fake clock); vitest `schedule.test.ts`, `ScheduleView.test.tsx`, `SchedBox.test.tsx`, `SchedulePanel.test.tsx` |
+
+Where it differs from the plan above:
+
+- **A post's fields** on `it["sched"][platform]`: `local` (wall clock, the source of truth), `slot` (its epoch),
+  `jitter` and `go` (when it actually goes out: `slot + jitter`, ±240 s), `state`, `by`, `why`, `step`, `tries`,
+  `checked`, `check_fail`, `recheck`, `moved_from`, `posted_at`, `job`. `state` is `scheduled`, `checking`, `posting`,
+  `retry`, `posted` or `needs` (no separate `waiting`/`paused` states: a post waiting for another upload says so in
+  `step`, and a paused one goes to Needs you once its time passes).
+- **One check or upload at a time from the worker**, in time order, TikTok first: a second post due at the same
+  moment waits ("Waiting for the upload before it") rather than queueing on the lock. An upload you start by hand
+  still shares `studio_auto._one_at_a_time`, so a scheduled one waits for it. The plan's 30-minute give-up on a long
+  wait wasn't built: the upload's own 15-minute limits end it.
+- **A missed post** counts from `go`, 2 minutes late or more. It's moved to the first free time from 10 minutes after
+  start (so its sign-in check fits). The free times now also keep a 1-minute minimum from now.
+- **The 2-hour hold of a platform whose page changed** (edge case 8) wasn't built: each post runs its own check.
+- **The first-time agreement** is asked by `/api/schedule/add` answering 409 `agree_first`; the UI asks and sends
+  `agree: true`, which saves `agreed`.
+- **The detail panel doesn't edit the caption in place**: it says the clip's caption (and YouTube title and
+  description) in Exports are used, and links there. One place to edit, as today.
+- **Sign in to TikTok / YouTube** opens Clip Radar's own browser window on the site (`/api/schedule/sign_in`), where
+  the check and the upload run.
+- **Cleanup isn't told about scheduled files yet**; a clip whose file is gone at the check goes to Needs you, and an
+  item whose file vanished while Clip Radar was closed isn't restored (`persist.restore_queue`), so its post goes too.
+- **Quit button**: asks when posts are scheduled, saying they can't go out while Clip Radar is closed.
+- **Browser mode** (no app window) has no notification-area icon; its idle quit waits while a post is due within 15
+  minutes or running.
 
 ---
 

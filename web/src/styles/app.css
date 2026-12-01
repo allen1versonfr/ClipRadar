@@ -817,8 +817,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .needs h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--danger); }
 .needs .sched-row { grid-template-columns: 96px 30px minmax(0, 1fr) 72px; background: var(--bg2); }
 .needs .sched-row.sel { background: var(--bg3); }
-.needs-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 2px 0 6px; padding-left: 148px; font-size: 13px; }
-@media (max-width: 600px) { .needs-acts { padding-left: 10px; } }
+
 .exports .notice.missed { display: flex; margin: 12px 16px 0; }
 .missed p { margin: 0; }
 .sched-detail h2 { margin: 0; font-size: 15px; font-weight: 650; }
@@ -860,3 +859,9 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .sched-mine .link { padding: 0; }
 .tt-cell.sched { color: var(--tx0); }
 .tt-cell.sched::before { content: "◷ "; color: var(--tx2); }
+/* a fingertip's 44 px on a touch screen, like every other control */
+@media (pointer: coarse) {
+  .days button { min-height: 44px; width: 44px; }
+  .chip .ibtn { min-height: 44px; min-width: 44px; }
+  .sched-mine .link, .sched-facts .link { min-height: 44px; }
+}

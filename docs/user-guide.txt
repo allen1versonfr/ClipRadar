@@ -47,7 +47,7 @@ BUILD IT YOURSELF (optional)
 
 USE
   Clip Radar's left sidebar has Home, Moments (called Review before 5.0),
-  Exports, Export VOD, Segments and Settings. The status bar at the bottom shows what's running in the background.
+  Exports, Schedule, Results, Export VOD, Segments and Settings. The status bar at the bottom shows what's running in the background.
 
   Home: start a project
     Past broadcast   paste a link or Browse to a video on your PC, then Find
@@ -193,7 +193,23 @@ USE
     that hadn't finished are kept when you close Clip Radar; unfinished
     renders start again the next time you open it. Clear queue takes every
     clip off the list (the files stay in your clips folder) and cancels the
-    ones waiting to render; a clip rendering right now finishes.
+    ones waiting to render; a clip rendering right now finishes, and a clip
+    with a post scheduled stays.
+
+  Schedule: posting at set times (5.11.0)
+    Set your posting times in Settings > Posting schedule (TikTok and YouTube
+    Shorts each have their own: times, days, at most a day, at least apart).
+    In Exports, Schedule on a clip (TikTok, Shorts or Both) or Schedule all
+    gives each clip the next free time. The Schedule screen lists every post
+    by day. Clip Radar posts them while it's open: 10 minutes before each it
+    checks you're signed in, then at the time (give or take 4 minutes) it
+    uploads the clip and presses Post, even with Press Post for me off. A
+    post it can't make goes under Needs you, at the top of the Schedule
+    screen, with why. With posts scheduled, closing the window hides Clip
+    Radar in the notification area; quit from its icon. Posts missed while
+    it was closed move to the next free times (by more than a day: Needs
+    you). TikTok's terms don't allow automated posting, so heavy use could
+    get an account flagged.
 
 CONTENT CHECK (Settings > Content check)
   Checks what each clip says, its title and its post caption for things that

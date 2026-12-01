@@ -115,14 +115,14 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
     const st = stateText(p, now, p.id === nextId)
     const on = p.id === sel?.id
     return (
-      <div key={p.id} role="row" aria-selected={on} tabIndex={-1} data-testid="sched-row" data-id={p.id} data-state={p.state}
+      <div key={p.id} role="option" aria-selected={on} tabIndex={-1} data-testid="sched-row" data-id={p.id} data-state={p.state}
            className={`sched-row${on ? ' sel' : ''}${p.state === 'posted' ? ' done' : ''}`} onClick={() => setSelId(p.id)}>
-        <span className="when" role="gridcell">{inNeeds && p.local.slice(0, 10) !== todayKey ? whenLabel(p.local, today).replace(/^\w/, c => c.toUpperCase()) : timeOf(p.local)}</span>
-        <span className="vt" role="gridcell">{p.thumb && <img src={p.thumb} alt="" />}</span>
-        <div role="gridcell"><div className="t1 ellipsis">{p.title}</div><div className="t2 ellipsis">{p.source_title}</div></div>
-        <span role="gridcell"><span className={`plat ${p.platform}`}>{PLAT_SHORT[p.platform]}</span></span>
+        <span className="when">{inNeeds && p.local.slice(0, 10) !== todayKey ? whenLabel(p.local, today).replace(/^\w/, c => c.toUpperCase()) : timeOf(p.local)}</span>
+        <span className="vt">{p.thumb && <img src={p.thumb} alt="" />}</span>
+        <div><div className="t1 ellipsis">{p.title}</div><div className="t2 ellipsis">{inNeeds ? <span className="err-tx">{p.why}</span> : p.source_title}</div></div>
+        <span><span className={`plat ${p.platform}`}>{PLAT_SHORT[p.platform]}</span></span>
         {!inNeeds && (
-          <span role="gridcell" className={`sched-st ${st.tone}`} data-testid="sched-state">
+          <span className={`sched-st ${st.tone}`} data-testid="sched-state">
             <span>{st.text}</span>
             {p.state === 'posting' && <span className="meter busy" role="progressbar" aria-label={st.small}><i /></span>}
             {st.small && <small>{st.small}</small>}
@@ -182,32 +182,26 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       {d && !d.posts.length && <Empty rules={d.rules} />}
       {d && d.posts.length > 0 && (
         <div className="sched-split">
-          <div className="sched-body" role="grid" aria-label="Scheduled posts" tabIndex={0} ref={listRef} onKeyDown={onKey} data-testid="sched-list">
+          <div className="sched-body" role="group" aria-label="Scheduled posts: arrow keys move, P posts now, M moves, Delete unschedules" tabIndex={0} ref={listRef} onKeyDown={onKey} data-testid="sched-list">
             {needs.length > 0 && (
               <section className="needs" aria-labelledby="needs-h" data-testid="sched-needs">
                 <h2 id="needs-h">Needs you</h2>
-                {needs.map(p => (
-                  <div key={p.id}>
-                    {row(p, true)}
-                    <p className="needs-acts"><span className="err-tx">{p.why}</span>
-                      {/signed out/i.test(p.why ?? '') && <button className="btn sm" onClick={() => void signIn(p)}>Sign in to {p.platform === 'tiktok' ? 'TikTok' : 'YouTube'}</button>}</p>
-                  </div>
-                ))}
+                <div role="listbox" aria-labelledby="needs-h">{needs.map(p => row(p, true))}</div>
               </section>
             )}
             {byDay([...shown, ...freeRows.map(f => ({ ...f, free: true }) as unknown as SchedPost)].sort((a, b) => a.local.localeCompare(b.local)))
               .map(g => {
                 const [h, sub] = dayHeading(g.posts[0]!.local, today)
                 return (
-                  <div key={g.day} role="rowgroup">
-                    <h2 className="sched-day">{h} <span>{sub}</span></h2>
-                    {g.posts.map(p => (p as unknown as { free?: boolean }).free
+                  <div key={g.day}>
+                    <h2 className="sched-day" id={`day-${g.day}`}>{h} <span>{sub}</span></h2>
+                    <div role="listbox" aria-labelledby={`day-${g.day}`}>{g.posts.map(p => (p as unknown as { free?: boolean }).free
                       ? <div key={`free-${p.platform}-${p.local}`} className="sched-row free" aria-hidden="true">
                           <span className="when">{timeOf(p.local)}</span><span className="vt" />
                           <div className="t2">Free. Schedule all fills it with the next clip.</div>
                           <span><span className={`plat ${p.platform}`}>{PLAT_SHORT[p.platform]}</span></span><span />
                         </div>
-                      : row(p))}
+                      : row(p))}</div>
                   </div>
                 )
               })}
@@ -217,7 +211,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
                 <summary>Posted in the last 7 days ({past.length})</summary>
                 {showPast && byDay(past).map(g => {
                   const [h, sub] = dayHeading(g.day + 'T12:00', today)
-                  return <div key={g.day} role="rowgroup"><h2 className="sched-day">{h} <span>{sub}</span></h2>{g.posts.map(p => row(p))}</div>
+                  return <div key={g.day}><h2 className="sched-day" id={`past-${g.day}`}>{h} <span>{sub}</span></h2><div role="listbox" aria-labelledby={`past-${g.day}`}>{g.posts.map(p => row(p))}</div></div>
                 })}
               </details>
             )}
@@ -299,7 +293,7 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
           <button className="btn ghost" onClick={onRemove} data-testid="sched-remove">Unschedule</button>
         </div>
       )}
-      {!done && <p className="fine">The caption{p.platform === 'shorts' ? ', title and description' : ''} used are the clip's in <a href="#exports">Exports</a>. Change them there before it posts.</p>}
+      {!done && <p className="fine">It posts with the clip's {p.platform === 'shorts' ? 'YouTube title and description' : 'caption'} as they are in Exports. Change {p.platform === 'shorts' ? 'them' : 'it'} there before it posts.</p>}
     </aside>
   )
 }

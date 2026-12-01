@@ -48,7 +48,7 @@ describe('Schedule (5.11.0)', () => {
     show()
     const needs = await screen.findByTestId('sched-needs')
     expect(within(needs).getByText("You're signed out of TikTok.")).toBeTruthy()
-    expect(within(needs).getByRole('button', { name: 'Sign in to TikTok' })).toBeTruthy()
+    expect(within(screen.getByTestId('sched-detail')).getByRole('button', { name: 'Sign in to TikTok' })).toBeTruthy()
     expect(screen.getByTestId('sched-summary').textContent).toBe('1 post needs you · 3 scheduled')
     expect(screen.getByTestId('sched-detail').textContent).toContain('Was due')        // the one that needs you is selected
     const pause = screen.getByTestId('sched-pause')
