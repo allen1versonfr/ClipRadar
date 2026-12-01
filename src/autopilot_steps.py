@@ -188,6 +188,44 @@ def views_start(ctx: Ctx):
     performance.start()
 
 
+# ---------------------------------------------------------------- render_done: scheduled posting (5.12.0)
+
+def hands_free_schedule_on(ctx: Ctx) -> bool:
+    """Settings › Posting schedule › Schedule hands-free clips as they render is on (TikTok, Shorts or both). Off, the
+    step isn't this render's business at all: nothing is recorded."""
+    import schedule
+    return bool(schedule.hands_free_platforms(schedule.load()))
+
+
+def schedule_post(ctx: Ctx):
+    """Schedule a hands-free clip as it renders, at the next free posting times (docs/plans/scheduled-posting.md, A2).
+    Outward: it has passed the gate already (a clip the content check holds, with flags nobody has decided on, or outside
+    its campaign's length is recorded as held, and waits for you). A clip you rendered yourself is never scheduled on its
+    own. The post then goes like any other: its sign-in check, the cap per day and the gap, its offset, Pause posting,
+    surviving a restart; and it's checked against the gate again before it posts (poster.regate)."""
+    import poster
+    import schedule
+    import server
+    it = ctx.it
+    if not it.get("auto"):
+        return "held", "You rendered it yourself: hands-free scheduling only takes clips rendered on their own. Schedule it in Exports."
+    if it.get("platform") != "tiktok":
+        return "skipped", "the 16:9 YouTube edit isn't a Short"
+    rules = schedule.load()
+    if not rules["agreed"]:
+        return "skipped", "Clip Radar hasn't been allowed to post for you yet"
+    done, why = [], []
+    for plat in schedule.hands_free_platforms(rules):
+        try:
+            p = poster.schedule_post(server, it, plat, by="hands_free")
+            done.append(f"{schedule.NAMES[plat]} {schedule.label(p['slot'], poster.now())}")
+        except ValueError as e:
+            why.append(f"{schedule.NAMES[plat]}: {e}")
+    if done:
+        return "ran", "; ".join(done + why)
+    return "skipped", "; ".join(why) or "nothing to schedule"
+
+
 STEPS = (
     Step("title_moment", MOMENT_FOUND, enabled=lambda ctx: True, run=title_moment, concerns=_live),
     # the title's latency first: a hands-free item carries it (it["lat"]), and a held clip still has it
@@ -199,6 +237,8 @@ STEPS = (
     Step("discord", RENDER_DONE, enabled=discord_on, run=discord, outward=True),
     Step("cleanup_vods", RENDER_DONE, enabled=lambda ctx: True, run=cleanup_vods),
     Step("latency_render", RENDER_DONE, enabled=lambda ctx: True, run=latency_render),
+    # 5.12.0: last, once the render's own steps are done; outward: it passes the gate first
+    Step("schedule_post", RENDER_DONE, enabled=lambda ctx: True, run=schedule_post, outward=True, concerns=hands_free_schedule_on),
     Step("delete_skipped_render", CLIP_SKIPPED, enabled=skipped_on, run=delete_skipped_render, concerns=_hands_free_item),
     Step("keep_watching", SESSION_ENDED, enabled=keep_watching_on, run=keep_watching,
          concerns=lambda ctx: ctx.sess is not None),

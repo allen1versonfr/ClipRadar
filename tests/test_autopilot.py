@@ -259,11 +259,11 @@ check("10: each recorded on the item as skipped, shutting down",
 import autopilot_steps  # noqa: E402
 autopilot.reset()
 autopilot_steps.register()
-check("10: the after-render steps, in queue_worker's old order",
-      [s.name for s in autopilot.steps(RENDER_DONE)] == ["ready_sound", "discord", "cleanup_vods", "latency_render"],
+check("10: the after-render steps, in queue_worker's old order; scheduling hands-free clips (5.12.0) last",
+      [s.name for s in autopilot.steps(RENDER_DONE)] == ["ready_sound", "discord", "cleanup_vods", "latency_render", "schedule_post"],
       [s.name for s in autopilot.steps(RENDER_DONE)])
-check("10: only Discord is outward (4.46.0); none background (Discord sends on its own thread, as before)",
-      [s.name for s in autopilot.steps(RENDER_DONE) if s.outward] == ["discord"]
+check("10: only Discord and scheduling are outward; none background (Discord sends on its own thread, as before)",
+      [s.name for s in autopilot.steps(RENDER_DONE) if s.outward] == ["discord", "schedule_post"]
       and not any(s.background for s in autopilot.steps(RENDER_DONE)))
 check("10: no steps on render_failed yet", autopilot.steps(RENDER_FAILED) == [])
 

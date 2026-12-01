@@ -1,6 +1,6 @@
 # Plan: scheduled posting to TikTok and YouTube Shorts
 
-Status: **A0 + A1 built (5.11.0)**; A2, B and C not started. Written against Clip Radar 5.8.7, built on 5.10.0. Line
+Status: **A0 + A1 built (5.11.0), A2 built (5.12.0)**; B and C not started. Written against Clip Radar 5.8.7, built on 5.10.0. Line
 numbers will drift, so search by the function names. The owner's answers to the open questions are in
 [section 10](#10-the-owners-decisions-2026-12-01), and what was built (and where it differs from this plan) is in
 [A0 + A1 as built](#a0--a1-as-built-5110).
@@ -750,7 +750,7 @@ version bump.
   screen.
 - **Ships**: schedule clips by hand to TikTok and Shorts, and Clip Radar posts them while it's open.
 
-### A2: hands-free clips are scheduled automatically (release, minor: the next one after 5.11.0)
+### A2: hands-free clips are scheduled automatically (release, minor: 5.12.0; [as built](#a2-as-built-5120))
 
 - `schedule_post` step, the Seg in Settings, the re-gate at post time.
 - **Tests**: `tests/test_autopilot.py`: a hands-free render is scheduled, a held one (content check, unreviewed,
@@ -842,6 +842,30 @@ Where it differs from the plan above:
   the Windows runners (Python has no `time.tzset` there).
 - **Browser mode** (no app window) has no notification-area icon; its idle quit waits while a post is due within 15
   minutes or running.
+
+## A2 as built (5.12.0)
+
+| Piece | Where |
+|---|---|
+| The setting | `schedule.json` `hands_free`: `off` (default), `tiktok`, `shorts`, `both`; `schedule.hands_free_platforms(rules)` |
+| The automation step | `autopilot_steps.schedule_post`, on `render_done`, after `latency_render`; `outward=True` (the gate first); `concerns=hands_free_schedule_on` (off: not run, nothing recorded) |
+| The gate again at post time | `poster.regate`, for posts with `by == "hands_free"`, every tick from 10 minutes before (before the sign-in check, and while it waits to post) and before a retry |
+| First-time agreement | `POST /api/schedule/rules` with `hands_free` other than off answers 409 `agree_first` until agreed; Settings asks `AGREE` (and `AUTOSTART`), then sends `agree: true` |
+| The Schedule screen | `GET /api/schedule` gains `reach` (the last post still to go, per platform) and `held` (clips whose last `schedule_post` record from a render is held or skipped, and that aren't scheduled) |
+| UI | `SchedulePanel` (the `Seg`, a hint per option), `ScheduleView` ("Scheduled up to …", "Hands-free clips: …", **Not scheduled on their own**, "Scheduled on its own (hands-free)" on a row), `SchedBox` ("Not scheduled on its own: …", `heldWhy`) |
+| Tests | `tests/test_schedule_handsfree.py` (the real server's queue and steps, a fake clock, Europe/Paris through `tzdata`); `test_autopilot.py` (the step list); `test_web_schedule.py` (the Settings choice, a hands-free render scheduled, a held one explained in Exports and on Schedule); vitest for the panel, the screen and the box |
+
+Where it differs from the plan:
+
+- **A clip you rendered yourself** is recorded as `held` ("You rendered it yourself: …"), as asked, rather than not
+  recorded: the step runs for every render while hands-free scheduling is on, and says why it left a clip alone. When
+  it's off, nothing is recorded.
+- **The 16:9 YouTube edit** is recorded as `skipped` (it isn't a Short).
+- **No free time in the next 60 days** (`schedule.AHEAD_DAYS`) is recorded as `skipped` with that reason, and the clip
+  shows under Not scheduled on their own.
+- **A post you scheduled yourself isn't re-gated**: your choice, as sending to Discord by hand isn't gated.
+- **The re-gate's Needs you** says what holds it and that it was scheduled on its own; Post now there posts it as you
+  ask (not re-gated).
 
 ## Surviving a restart (added 2026-12-01, built in 5.11.0)
 

@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.12.0] - 12/1/2026
+
+Scheduled posting, phase A2 ([plan](docs/plans/scheduled-posting.md)): hands-free clips are scheduled on their own as
+they render.
+
+### Added
+- **Schedule hands-free clips as they render** (Settings › Posting schedule): Off (the default), TikTok, Shorts or Both,
+  each explained on hover. Turned on for the first time, it asks that Clip Radar may post for you, as the first clip
+  you schedule does. Each clip a hands-free session renders then takes the next free posting time on each platform,
+  in the order they render, keeping your cap per day and your gap; when there are more clips than free times, they
+  fill the next ones further ahead.
+- **Never scheduled on their own:** clips the content check holds back, clips with flags nobody has decided on (when
+  Settings › Content check blocks those), clips outside their campaign's length, and clips you rendered yourself. Each
+  says why: in Exports ("Not scheduled on its own: …") and on the Schedule screen, under **Not scheduled on their
+  own**.
+- **Checked again before it posts.** A post scheduled on its own is checked against the same rules before its sign-in
+  check and before it goes out: anything that would now hold the clip back (a flag reopened in Moments, a campaign
+  changed) sends it to Needs you instead of out. Posts you schedule yourself aren't held back this way.
+- The Schedule screen says **how far ahead the posts reach** on each platform ("Scheduled up to TikTok Thu 9:00 PM"),
+  marks posts scheduled on their own, and shows when hands-free clips are being scheduled.
+- Everything else is as for any scheduled post: the sign-in check, the offset of up to 4 minutes, Pause posting,
+  surviving a restart, and never posting twice.
+
 ## [5.11.0] - 12/1/2026
 
 Scheduled posting, phase A ([plan](docs/plans/scheduled-posting.md)): pick your posting times, schedule clips, and

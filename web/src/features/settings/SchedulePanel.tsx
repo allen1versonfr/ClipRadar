@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, type PlatRules, Schedule, SchedRules } from '../../api/schemas'
 import { Help, Tip } from '../../components/Tip'
+import { useConfirm } from '../../components/Confirm'
+import { Seg } from '../../components/Seg'
+import { AGREE, AUTOSTART } from '../schedule/SchedBox'
 import { useToast } from '../../components/Toasts'
 import { DAY_NAMES, DAYS, clock, localOf, whenLabel } from '../schedule/schedule'
 
@@ -12,6 +15,7 @@ const GAPS: Array<[number, string]> = [[30, '30 min'], [60, '1 hour'], [120, '2 
  *  what it does when it can't. docs/plans/scheduled-posting.md, section 3.2 */
 export function SchedulePanel() {
   const toast = useToast()
+  const confirm = useConfirm()
   const [d, setD] = useState<Schedule>()
   const [hook, setHook] = useState('')
   const [hookErr, setHookErr] = useState('')
@@ -27,13 +31,24 @@ export function SchedulePanel() {
     setD(x => (x ? { ...x, rules: { ...x.rules, ...(patch as Partial<Schedule['rules']>), platforms: x.rules.platforms } } : x))
     try {
       const r = await api(SchedRules, '/api/schedule/rules', patch)
-      if ('autostart' in patch) { void load(); return true }
+      if ('autostart' in patch || 'agree' in patch) { void load(); return true }
       if (mine === seq.current) {
         setD(x => (x ? { ...x, rules: r } : x))
         void load()                             // the next free times follow the new rules
       }
       return true
     } catch (e) { toast(err(e), 'err'); return false }
+  }
+  /** Hands-free clips scheduled on their own (5.12.0): Clip Radar posts for you, so the first time asks first, as the
+   *  first clip you schedule does (and whether to open when Windows starts). */
+  async function handsFree(v: string) {
+    if (v !== 'off' && !d?.rules.agreed) {
+      if (!await confirm(AGREE)) return
+      const autostart = !!d?.autostart.can && !d.autostart.on && await confirm(AUTOSTART)
+      await save({ hands_free: v, agree: true, ...(autostart ? { autostart: true } : {}) })
+      return
+    }
+    await save({ hands_free: v })
   }
   const plat = (p: 'tiktok' | 'shorts', patch: Partial<PlatRules>) => {
     // shown at once; the server's answer follows
@@ -98,6 +113,20 @@ export function SchedulePanel() {
         </span>
         {hookErr && <span className="err-tx" role="alert">{hookErr}</span>}
       </label>
+
+      <h3 className="sub">Hands-free clips</h3>
+      <div className="fld" data-testid="sched-handsfree">
+        <span className="lbl">Schedule hands-free clips as they render</span>
+        <Seg label="Schedule hands-free clips as they render" value={r.hands_free} onChange={v => void handsFree(v)} options={[
+          ['off', 'Off', "Hands-free clips wait in Exports for you to schedule them, like any clip."],
+          ['tiktok', 'TikTok', 'Each clip a hands-free session renders takes the next free TikTok time, as if you pressed Schedule on it.'],
+          ['shorts', 'Shorts', 'Each clip a hands-free session renders takes the next free YouTube Shorts time.'],
+          ['both', 'Both', 'Each takes the next free time on TikTok and on Shorts, each on its own. A clip goes out at most once on each.'],
+        ]} />
+        <span className="hint">Never scheduled on their own: clips the content check holds back, clips with flags nobody has decided on,
+          clips outside their campaign's length, and clips you rendered yourself. Each says why in Exports and on the Schedule screen. Before
+          each post goes out, Clip Radar checks it again; anything that would now hold it back waits for you under Needs you.</span>
+      </div>
 
       <p className="fine">Press Post for me is used for every scheduled post, even when it's off for uploads you start yourself, and scheduled
         Shorts go out Public. TikTok's terms don't allow automated posting, so heavy use could get an account flagged. Each post goes out

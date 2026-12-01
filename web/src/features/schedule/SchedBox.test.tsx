@@ -78,6 +78,11 @@ describe('Exports › Schedule box (5.11.0)', () => {
     expect(screen.getByRole('link', { name: 'See in Schedule' }).getAttribute('href')).toBe('#schedule/p_1')
   })
 
+  it('says why hands-free scheduling held a clip back (5.12.0)', () => {
+    show({ auto_log: [{ t: 1, event: 'render_done', step: 'schedule_post', outcome: 'held', why: 'Held for review: Hate slur (xx)', ms: 0 }] } as Partial<QueueItem>)
+    expect(screen.getByTestId('sched-held-why').textContent).toBe('Not scheduled on its own: Held for review: Hate slur (xx)')
+  })
+
   it("isn't offered for the 16:9 YouTube edit", () => {
     show({ platform: 'youtube' })
     expect(screen.queryByTestId('sched-box')).toBeNull()

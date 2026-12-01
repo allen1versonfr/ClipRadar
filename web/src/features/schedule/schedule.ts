@@ -73,7 +73,7 @@ export function stateText(p: SchedPost, now: number, next: boolean): { text: str
     case 'needs': return { text: 'Needs you', small: p.why || '', tone: 'needs' }
   }
   if (p.step) return { text: 'Scheduled', small: p.step === 'Waiting for the upload before it' ? 'Waiting for the upload before it' : p.step, tone: '' }
-  const small = p.moved_from ? `Moved: missed ${timeOf(p.moved_from)}` : ''
+  const small = p.moved_from ? `Moved: missed ${timeOf(p.moved_from)}` : p.by === 'hands_free' ? 'Scheduled on its own (hands-free)' : ''
   if (next && p.at > now) {
     return { text: `Next · in ${inWords(p.at - now)}`, small: small || `Sign-in check at ${timeOf(localOf(p.at - 600))}`, tone: 'next' }
   }
@@ -125,4 +125,11 @@ export function schedulable(q: QueueItem, where: 'tiktok' | 'shorts' | 'both'): 
     if (pl === 'shorts' && q.yt?.auto === 'published') return false
     return true
   })
+}
+
+/** 5.12.0: why hands-free scheduling didn't take a clip (its last schedule_post record), or '' */
+export function heldWhy(q: QueueItem): string {
+  if (q.sched && Object.keys(q.sched).length) return ''
+  const e = [...(q.auto_log ?? [])].reverse().find(x => x.step === 'schedule_post')
+  return e && e.event === 'render_done' && (e.outcome === 'held' || e.outcome === 'skipped') ? (e.why ?? '') : ''
 }

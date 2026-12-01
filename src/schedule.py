@@ -31,6 +31,7 @@ import paths
 import persist
 
 PLATFORMS = ("tiktok", "shorts")
+HANDS_FREE = ("off", "tiktok", "shorts", "both")
 NAMES = {"tiktok": "TikTok", "shorts": "YouTube Shorts"}
 MAX_TIMES = 12
 GAPS = (30, 60, 120, 180, 240)                # minutes, Settings › At least apart
@@ -50,6 +51,7 @@ DEFAULTS = {
     "keep_awake": True,
     "missed": "respread",         # posts missed while closed: "respread" (to the next free times) or "ask" (Needs you)
     "discord": "",                # a webhook told when a post needs you
+    "hands_free": "off",          # 5.12.0: hands-free clips scheduled as they render: off, tiktok, shorts or both
 }
 
 _lock = threading.Lock()
@@ -103,7 +105,8 @@ def clean(d) -> dict:
             "platforms": {p: clean_platform(plats.get(p)) for p in PLATFORMS},
             "keep_awake": bool(d.get("keep_awake", True)),
             "missed": "ask" if d.get("missed") == "ask" else "respread",
-            "discord": hook}
+            "discord": hook,
+            "hands_free": d.get("hands_free") if d.get("hands_free") in HANDS_FREE else "off"}
 
 
 def load() -> dict:
@@ -275,6 +278,12 @@ def free_times(rules: dict, platform: str, taken: list, now: Optional[float] = N
 # ---------------------------------------------------------------- the interface with learning from views (phase C)
 
 _suggester = [None]
+
+
+def hands_free_platforms(rules: dict) -> list:
+    """The platforms a hands-free clip is scheduled on as it renders (5.12.0), from Settings › Posting schedule."""
+    hf = rules.get("hands_free", "off")
+    return list(PLATFORMS) if hf == "both" else [hf] if hf in PLATFORMS else []
 
 
 def set_suggester(fn) -> None:

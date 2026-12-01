@@ -351,6 +351,26 @@ def _check(S, it: dict, plat: str, p: dict):
     wake()
 
 
+def regate(S, it: dict, plat: str, p: dict) -> bool:
+    """A post scheduled on its own (hands-free) is checked against the gate again before its sign-in check and before
+    it posts: a flag reopened in Moments, a campaign changed since, anything that would now hold the clip sends it to
+    Needs you instead of out (5.12.0). True when it was held."""
+    try:
+        import autopilot
+        hold = autopilot.gate_item(it)
+    except Exception as e:
+        hold = f"Clip Radar couldn't check it again before posting ({type(e).__name__})"
+    if not hold:
+        return False
+    _needs(S, it, plat, p, f"{hold}. It was scheduled on its own, so Clip Radar didn't post it: review it, then press Post now.")
+    try:
+        import autopilot
+        autopilot.record(it, "post_due", "scheduled_post", "held", str(hold))
+    except Exception:
+        pass
+    return True
+
+
 def _start_check(S, it, plat, p):
     p.update(state="checking", step="Checking you're signed in")
     if INLINE[0]:
@@ -461,6 +481,8 @@ def tick(S, t: Optional[float] = None):
                     else:
                         _needs(S, it, plat, p, "The clip wasn't rendered in time." if it.get("status") != "error"
                                else "The clip didn't render. Retry it in Exports.")
+                continue
+            if p.get("by") == "hands_free" and (st == "retry" or t >= p["go"] - CHECK_BEFORE) and regate(S, it, plat, p):
                 continue
             if st == "scheduled" and not p.get("checked") and t >= p["go"] - CHECK_BEFORE:
                 if busy:
@@ -708,8 +730,23 @@ def view(S, since: float = 0.0) -> dict:
                               "retry_why": ""})
     out_posts.sort(key=lambda x: (x["at"], x["platform"] != "tiktok"))
     free = {plat: schedule.free_times(rules, plat, taken(S, plat), t, 6) for plat in schedule.PLATFORMS}
+    # 5.12.0: how far ahead the posts still to go reach, per platform, and the clips hands-free scheduling held back
+    reach = {}
+    for x in out_posts:
+        if x["state"] in PENDING and x["at"] > reach.get(x["platform"], (0, ""))[0]:
+            reach[x["platform"]] = (x["at"], x["local"])
+    with S.queue_lock:
+        items = list(S.queue)
+    held = []
+    for it in items:
+        last = next((e for e in reversed(it.get("auto_log") or []) if e.get("step") == "schedule_post"), None)
+        if last and last.get("event") == "render_done" and last.get("outcome") in ("held", "skipped") and not it.get("sched"):
+            held.append({"item": it["id"], "title": it.get("title", ""), "thumb": it.get("thumb", ""),
+                         "source_title": it.get("source_title", ""), "why": last.get("why", ""), "t": last.get("t", 0),
+                         "auto": bool(it.get("auto"))})
     import autostart
     return {"rules": rules, "posts": out_posts, "free": free, "now": t,
+            "reach": {k: v[1] for k, v in reach.items()}, "held": sorted(held, key=lambda h: -h["t"]),
             "autostart": {"can": autostart.can(), "on": autostart.enabled()},
             "missed": {k: missed_note[k] for k in ("count", "from", "to")} if missed_note.get("count") else None,
             "needs_you": sum(1 for x in out_posts if x["state"] == "needs"), "paused": rules["paused"],
