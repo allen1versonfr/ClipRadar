@@ -1,7 +1,7 @@
 """
 The Results screen (5.10.0, docs/plans/learning-from-views.md phase 2) against the real server in a real browser: the
 rail entry and its badge for a link that's needed, picking the post Clip Radar found on the profile, a post's chart and
-numbers, Stop tracking, Change link, the platform filter, and Exports' See in Results. No network: the collector's
+numbers, Stop tracking, Change link, the platform filter, and Exports' See its views in Results. No network: the collector's
 yt-dlp is swapped for one that reads nothing.
 
 Needs the React build (cd web && npm run build) and Playwright; skipped without them.
@@ -147,9 +147,9 @@ try:
 
         page.goto(url + "/next/#exports")
         page.locator("[data-testid=export-row][data-id=pst1]").click()
-        page.get_by_role("link", name="See in Results").click()
+        page.get_by_role("link", name="See its views in Results").click()     # 5.14.0: in the post's link box
         page.wait_for_selector("[data-testid=results-detail]")
-        check("Exports › See in Results opens the post", page.evaluate("location.hash") == "#results/tiktok:7714000000000000777",
+        check("Exports › See its views in Results opens the post", page.evaluate("location.hash") == "#results/tiktok:7714000000000000777",
               page.evaluate("location.hash"))
         browser.close()
 finally:
