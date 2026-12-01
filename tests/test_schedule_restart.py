@@ -40,8 +40,6 @@ os.environ["CLIPRADAR_DATA"] = DATA
 os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_test_")
 os.environ["CLIPRADAR_NO_BROWSER"] = "1"
 os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
-if hasattr(time, "tzset"):              # Windows' Python can't change its time zone: its own is used there
-    os.environ["TZ"] = "Europe/Paris"
 
 failures = []
 
@@ -57,6 +55,8 @@ CHILD = r'''
 import json, os, sys, time
 sys.path.insert(0, SRC)
 import server, poster, schedule, persist
+from zoneinfo import ZoneInfo
+schedule.ZONE[0] = ZoneInfo("Europe/Paris")
 poster.INLINE[0] = True
 poster.JITTER = 240
 T = schedule.local_to_epoch("2026-11-30T12:00")
@@ -107,13 +107,13 @@ before = json.load(open(os.path.join(DATA, "before.json")))
 ids = before["ids"]
 
 # ---------------------------------------------------------------- the next start
-if hasattr(time, "tzset"):
-    time.tzset()
 sys.path.insert(0, SRC)
 import poster  # noqa: E402
 import schedule  # noqa: E402
 import server  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
 
+schedule.ZONE[0] = ZoneInfo("Europe/Paris")             # the same zone as the first run (tzdata on Windows)
 poster.INLINE[0] = True
 found = {}
 

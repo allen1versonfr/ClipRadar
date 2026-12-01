@@ -58,6 +58,7 @@ import fake_studio  # noqa: E402
 
 FAKE = fake_studio.start()
 os.environ["CLIPRADAR_STUDIO_URL"] = FAKE.url                # before studio is imported
+import autostart  # noqa: E402
 import poster  # noqa: E402
 import schedule  # noqa: E402
 import server  # noqa: E402
@@ -69,6 +70,12 @@ if not (server.WEB_DIR / "index.html").is_file():
     sys.exit(0)
 
 PORT = 7989
+# Windows' list of programs started at sign-in, stood in for: the question about it is asked on every platform (it's
+# what made this test wait for nothing on Windows), and the real one is never touched
+RUN_KEY = {"on": False, "sets": []}
+autostart.can = lambda: True
+autostart.enabled = lambda: RUN_KEY["on"]
+autostart.set = lambda on: (RUN_KEY["sets"].append(bool(on)), RUN_KEY.update(on=bool(on)))[1] or RUN_KEY["on"]
 
 
 def post(path, body):
@@ -160,7 +167,12 @@ with sync_playwright() as pw:
         check("exports: the first time, it asks that Clip Radar may post for you",
               "even though Press Post for me is off" in page.locator(".modal").inner_text())
         page.get_by_test_id("confirm-yes").click()
+        # then, where Clip Radar can start with Windows, whether it should: "Not now" leaves Windows alone
+        page.locator(".modal", has_text="Open Clip Radar when Windows starts?").wait_for(timeout=10000)
+        check("exports: then it asks whether to open Clip Radar when Windows starts", True)
+        page.get_by_role("button", name="Not now").click()
         page.wait_for_function("document.querySelector('[data-testid=export-sched]')?.textContent.startsWith('TikTok')", timeout=15000)
+        check("exports: Not now leaves Windows' startup list alone", RUN_KEY["sets"] == [] and not RUN_KEY["on"], RUN_KEY)
         it = find("s0")
         p0 = it["sched"]["tiktok"]
         check("exports: scheduled at the next free time", p0["local"].endswith("T18:30") and p0["state"] == "scheduled", p0)

@@ -485,7 +485,7 @@ def tick(S, t: Optional[float] = None):
 def _clock_changes(S, t: float):
     """The time zone or DST changed: pending posts keep their wall-clock time. The wall clock jumped ahead (sleep,
     a clock fixed by time sync): posts whose time passed meanwhile are missed, not posted all at once."""
-    off = time.localtime(t).tm_gmtoff
+    off = schedule.offset(t)
     if _state["offset"] is not None and off != _state["offset"]:
         with _lock:
             for _, _, p in pending(S):

@@ -20,7 +20,6 @@ import os
 import sys
 import tempfile
 import threading
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -30,9 +29,6 @@ for _s in (sys.stdout, sys.stderr):
         pass
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
 os.environ["CLIPRADAR_NO_BROWSER"] = "1"
-if hasattr(time, "tzset"):              # Windows' Python can't change its time zone: its own is used there
-    os.environ["TZ"] = "Europe/Paris"
-    time.tzset()
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 import discordhook  # noqa: E402
@@ -40,6 +36,9 @@ import poster  # noqa: E402
 import schedule  # noqa: E402
 import studio_auto  # noqa: E402
 import youtube_auto  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+schedule.ZONE[0] = ZoneInfo("Europe/Paris")            # tzdata on Windows (CI installs it)
 
 failures = []
 
@@ -324,17 +323,12 @@ z = item(S)
 pz = poster.schedule_post(S, z, "tiktok")
 poster.tick(S)
 before = pz["slot"]
-if hasattr(time, "tzset"):
-    os.environ["TZ"] = "America/New_York"
-    time.tzset()
-    poster.tick(S)
-    check("time zone change: still 18:30 on the clock", pz["local"] == "2026-11-30T18:30"
-          and time.strftime("%H:%M", time.localtime(pz["slot"])) == "18:30" and pz["slot"] != before, (pz, before))
-    os.environ["TZ"] = "Europe/Paris"
-    time.tzset()
-    poster.tick(S)
-else:
-    print("  (the time zone change check is skipped: this Python can't change its time zone)")
+schedule.ZONE[0] = ZoneInfo("America/New_York")
+poster.tick(S)
+check("time zone change: still 18:30 on the clock", pz["local"] == "2026-11-30T18:30"
+      and schedule.epoch_to_local(pz["slot"]) == "2026-11-30T18:30" and pz["slot"] - before == 6 * 3600, (pz, before))
+schedule.ZONE[0] = ZoneInfo("Europe/Paris")
+poster.tick(S)
 pz["state"] = "needs"
 
 # ---- the PC is kept awake only around a post

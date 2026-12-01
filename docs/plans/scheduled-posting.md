@@ -837,6 +837,9 @@ Where it differs from the plan above:
 - **Cleanup isn't told about scheduled files yet**; a clip whose file is gone at the check goes to Needs you (and one
   whose file went while Clip Radar was closed is kept for that: see [Surviving a restart](#surviving-a-restart-added-2026-12-01-built-in-5110)).
 - **Quit button**: asks when posts are scheduled, saying they can't go out while Clip Radar is closed.
+- **Time zone, testable on Windows**: `schedule.ZONE` (None in the app: the PC's own zone through the OS) takes a
+  `zoneinfo.ZoneInfo` in the tests, with `tzdata` installed in CI, so the spring-forward and fall-back checks run on
+  the Windows runners (Python has no `time.tzset` there).
 - **Browser mode** (no app window) has no notification-area icon; its idle quit waits while a post is due within 15
   minutes or running.
 

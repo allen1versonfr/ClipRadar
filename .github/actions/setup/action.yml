@@ -23,9 +23,11 @@ runs:
         cache: pip
         cache-dependency-path: requirements.txt
 
+    # tzdata: the IANA time zones for the scheduled-posting tests' daylight-saving checks (zoneinfo on Windows has none
+    # without it). The app itself uses the PC's own zone and never imports it, so it isn't bundled.
     - name: Install packages
       shell: pwsh
-      run: python -m pip install -U pip && python -m pip install -r requirements.txt pywebview pyinstaller playwright
+      run: python -m pip install -U pip && python -m pip install -r requirements.txt pywebview pyinstaller playwright tzdata
 
     # 5.7.5: the song eraser on the graphics card. ONNX Runtime's DirectML build runs models on any DirectX 12 card
     # (NVIDIA, AMD, Intel) and on the CPU exactly as the plain build does, so it takes its place (faster-whisper pulls in

@@ -6,11 +6,13 @@ free times. No threads and no I/O beyond schedule.json; the worker that posts is
   free_times(rules, platform, taken, now, n)   the next n free posting times (epochs), in order
   fits(rules, platform, at, taken)        "" when a time keeps the rules, or why it doesn't
   local_to_epoch("2026-11-30T18:30")      a wall-clock time on this PC as an epoch (DST and time zone from Windows)
+  ZONE                                    the zone used: None, this PC's (the app); a zoneinfo.ZoneInfo (tests)
   epoch_to_local(at)                      and back
 
-Times are wall-clock times on this PC ("18:30"): a 6:30 PM post stays at 6:30 PM when the clocks change. The
-conversion uses the operating system's own time zone rules (time.mktime with isdst=-1), not zoneinfo: Windows has no
-IANA database without the tzdata package. A time that doesn't exist (spring forward) becomes the next one that does;
+Times are wall-clock times on this PC ("18:30"): a 6:30 PM post stays at 6:30 PM when the clocks change. The app
+converts with the operating system's own time zone rules (time.mktime with isdst=-1), not zoneinfo: Windows has no
+IANA database without the tzdata package. ZONE lets the tests use one (tzdata is installed for them in CI), so the
+daylight-saving checks run on the Windows runners too. A time that doesn't exist (spring forward) becomes the next one that does;
 a time that happens twice (fall back) is the first.
 
     docs/plans/scheduled-posting.md, section 4
@@ -143,44 +145,65 @@ def save(patch: dict) -> dict:
 
 # ---------------------------------------------------------------- wall-clock time
 
+# The time zone posting times are in. None (always, in the app): this PC's own, through the operating system's rules
+# (time.mktime / localtime), so no IANA database is needed on Windows. Tests set a zoneinfo.ZoneInfo here ("Europe/
+# Paris", with the tzdata package on Windows) to check daylight saving on any machine, Windows included.
+ZONE: list = [None]
+
+
+def _wall(at: float) -> _dt.datetime:
+    """The wall-clock time (no zone attached) at an epoch."""
+    z = ZONE[0]
+    return _dt.datetime.fromtimestamp(at, z).replace(tzinfo=None) if z is not None else _dt.datetime.fromtimestamp(at)
+
+
+def _guess(t: _dt.datetime) -> float:
+    z = ZONE[0]
+    if z is not None:
+        return t.replace(tzinfo=z, fold=0).timestamp()          # fold=0: the first of a time shown twice
+    return time.mktime((t.year, t.month, t.day, t.hour, t.minute, 0, 0, 0, -1))
+
+
+def offset(at: float) -> int:
+    """The zone's offset from UTC at an epoch, in seconds (it changes with daylight saving and with the PC's zone)."""
+    z = ZONE[0]
+    if z is not None:
+        return int(_dt.datetime.fromtimestamp(at, z).utcoffset().total_seconds())
+    return int(time.localtime(at).tm_gmtoff)
+
+
 def local_to_epoch(local: str) -> float:
-    """'2026-11-30T18:30' on this PC's clock, as an epoch. A time skipped by DST becomes the next one that exists."""
+    """'2026-11-30T18:30' on this PC's clock, as an epoch. A time skipped by DST becomes the next one that exists; a time
+    shown twice is the first."""
     t = _dt.datetime.strptime(local[:16], "%Y-%m-%dT%H:%M")
-    at = time.mktime((t.year, t.month, t.day, t.hour, t.minute, 0, 0, 0, -1))
-    back = time.localtime(at)
-    if (back.tm_year, back.tm_mon, back.tm_mday, back.tm_hour, back.tm_min) != (t.year, t.month, t.day, t.hour, t.minute):
-        # a time the clock skips (02:30 on the spring-forward night): mktime moved it an hour one way or the other.
-        # The first minute the clock shows at or after the time asked for, that day
-        want = (t.year, t.month, t.day, t.hour, t.minute)
+    at = _guess(t)
+    if _wall(at).replace(second=0, microsecond=0) != t:
+        # a time the clock skips (02:30 on the spring-forward night): the first minute the clock shows at or after it
         probe = (at // 60) * 60 - 3 * 3600
         while probe < at + 3 * 3600:
-            lt = time.localtime(probe)
-            if (lt.tm_year, lt.tm_mon, lt.tm_mday, lt.tm_hour, lt.tm_min) >= want:
+            if _wall(probe) >= t:
                 return float(probe)
             probe += 60
     # a time the clock shows twice (fall back): the first time it shows it
-    early = time.localtime(at - 3600)
-    if (early.tm_year, early.tm_mon, early.tm_mday, early.tm_hour, early.tm_min) == (t.year, t.month, t.day, t.hour, t.minute):
+    if _wall(at - 3600).replace(second=0, microsecond=0) == t:
         return float(at - 3600)
     return float(at)
 
 
 def epoch_to_local(at: float) -> str:
-    return time.strftime("%Y-%m-%dT%H:%M", time.localtime(at))
+    return _wall(at).strftime("%Y-%m-%dT%H:%M")
 
 
 def day_of(at: float) -> str:
-    return time.strftime("%Y-%m-%d", time.localtime(at))
+    return _wall(at).strftime("%Y-%m-%d")
 
 
 def label(at: float, now: Optional[float] = None) -> str:
     """'today 6:30 PM', 'tomorrow 9:00 PM', 'Wed 6:30 PM', 'Dec 8, 6:30 PM': for messages."""
     now = time.time() if now is None else now
-    lt = time.localtime(at)
-    hm = time.strftime("%I:%M %p", lt).lstrip("0")
-    d0 = _dt.date.fromtimestamp(now)
-    d = _dt.date(lt.tm_year, lt.tm_mon, lt.tm_mday)
-    days = (d - d0).days
+    lt = _wall(at)
+    hm = lt.strftime("%I:%M %p").lstrip("0")
+    days = (lt.date() - _wall(now).date()).days
     if days == 0:
         return f"today {hm}"
     if days == 1:
@@ -188,15 +211,15 @@ def label(at: float, now: Optional[float] = None) -> str:
     if days == -1:
         return f"yesterday {hm}"
     if 1 < days < 7:
-        return f"{time.strftime('%a', lt)} {hm}"
-    return f"{time.strftime('%b', lt)} {lt.tm_mday}, {hm}"
+        return f"{lt.strftime('%a')} {hm}"
+    return f"{lt.strftime('%b')} {lt.day}, {hm}"
 
 
 # ---------------------------------------------------------------- free times
 
 def _slots(pr: dict, start: float, days: int):
     """Every posting time from start's day on, in order (epochs)."""
-    d0 = _dt.date.fromtimestamp(start)
+    d0 = _wall(start).date()
     for i in range(days):
         d = d0 + _dt.timedelta(days=i)
         if d.weekday() not in pr["days"]:

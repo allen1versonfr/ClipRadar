@@ -109,7 +109,7 @@ export function ExportsView() {
     if (!await confirm({ title: 'Clear the queue?', body, ok: 'Clear queue', danger: waiting > 0 })) return
     try {
       const r = await api(QueueCleared, '/api/queue/clear', src ? { pid: src } : {})
-      toast(`Cleared ${r.removed} clip${r.removed === 1 ? '' : 's'}.`)
+      toast(`Cleared ${r.removed} clip${r.removed === 1 ? '' : 's'}.${r.scheduled_kept ? ` ${r.scheduled_kept} with a post scheduled ${r.scheduled_kept === 1 ? 'stays' : 'stay'}.` : ''}`)
       setSelId(undefined)
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err')
