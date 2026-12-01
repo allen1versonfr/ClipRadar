@@ -7,7 +7,7 @@ import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { MoveDialog } from './MoveDialog'
-import { PENDING, PLAT_NAME, PLAT_SHORT, localOf, timeOf, whenLabel } from './schedule'
+import { PENDING, PLAT_NAME, PLAT_SHORT, heldWhy, localOf, timeOf, whenLabel } from './schedule'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export type Where = 'tiktok' | 'shorts' | 'both'
@@ -91,6 +91,7 @@ export function SchedBox({ q, sched, onChanged }: { q: QueueItem; sched: Schedul
           ))}
         </ul>
       )}
+      {heldWhy(q) && <p className="hint warn-tx" data-testid="sched-held-why">Not scheduled on its own: {heldWhy(q)}</p>}
       {open.length > 0 && <>
         <Seg label="Where" value={where} options={opts}
              onChange={v => { setWhere(v as Where); setPref('scheduleWhere', v) }} />

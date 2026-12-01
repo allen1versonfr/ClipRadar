@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { SchedulePanel } from './SchedulePanel'
 import { SECTIONS, matches } from './sections'
@@ -7,7 +8,7 @@ import { SECTIONS, matches } from './sections'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const plat = { on: true, times: ['18:30'], days: [0, 1, 2, 3, 4, 5, 6], per_day: 3, gap_min: 120 }
-const rules = { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', platforms: { tiktok: plat, shorts: { ...plat, on: false } } }
+const rules = { agreed: 0, paused: false, keep_awake: true, missed: 'respread', discord: '', hands_free: 'off', platforms: { tiktok: plat, shorts: { ...plat, on: false } } }
 const body = { rules, posts: [], now: new Date('2026-11-30T12:00:00').getTime() / 1000,
   free: { tiktok: [new Date('2026-11-30T18:30:00').getTime() / 1000], shorts: [] }, needs_you: 0, available: true, events: [], labels: {},
   autostart: { can: true, on: false } }
@@ -61,6 +62,23 @@ describe('Settings › Posting schedule (5.11.0)', () => {
     expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toContain("doesn't wake the PC")
     fireEvent.click(box)
     await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { autostart: true }]))
+  })
+
+  it('schedules hands-free clips only once allowed, each choice explained on hover (5.12.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    render(<ToastProvider><ConfirmProvider><SchedulePanel /></ConfirmProvider></ToastProvider>)
+    const hf = await screen.findByTestId('sched-handsfree')
+    expect(within(hf).getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true')
+    const hints = [...hf.querySelectorAll('.tip-bubble')].map(b => b.textContent)
+    expect(hints).toHaveLength(4)
+    expect(hints[1]).toContain('next free TikTok time')
+    expect(hf.textContent).toContain('clips you rendered yourself')
+    fireEvent.click(within(hf).getByRole('radio', { name: 'Both' }))
+    expect((await screen.findByText(/even though Press Post for me is off/)).textContent).toContain("TikTok's terms")
+    fireEvent.click(screen.getByTestId('confirm-yes'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/schedule/rules', { hands_free: 'both', agree: true }]))
   })
 
   it('is found by the words people look for it by', () => {

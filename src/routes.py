@@ -592,6 +592,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if act == "rules":
                 body = dict(body) if isinstance(body, dict) else {}
+                # 5.12.0: hands-free clips scheduled on their own: Clip Radar posts for you, so the first-time agreement
+                # is asked first, as for the first clip you schedule
+                if body.get("hands_free") not in (None, "off") and not schedule.load()["agreed"]:
+                    if not body.get("agree"):
+                        return self._err("agree_first", 409)
+                    body["agreed"] = time.time()
+                body.pop("agree", None)
                 if "autostart" in body:
                     # Open Clip Radar when Windows starts: kept in Windows' own Run key (autostart.py)
                     import autostart

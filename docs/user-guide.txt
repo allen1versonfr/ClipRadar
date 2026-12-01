@@ -211,7 +211,11 @@ USE
     you). Everything is saved as it changes, so a crash or power cut loses
     nothing, and an upload cut off midway is never posted twice. Open Clip
     Radar when Windows starts (off by default) brings it back after a
-    restart, in the notification area. TikTok's terms don't allow automated posting, so heavy use could
+    restart, in the notification area. Schedule hands-free clips as they
+    render (5.12.0, off by default) schedules each clip a hands-free session
+    renders at the next free time; clips the content check holds, clips
+    with undecided flags, clips outside a campaign's length and clips you
+    rendered yourself never are, and each says why. TikTok's terms don't allow automated posting, so heavy use could
     get an account flagged.
 
 CONTENT CHECK (Settings > Content check)

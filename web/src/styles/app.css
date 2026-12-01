@@ -865,3 +865,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
   .chip .ibtn { min-height: 44px; min-width: 44px; }
   .sched-mine .link, .sched-facts .link { min-height: 44px; }
 }
+/* 5.12.0: the clips hands-free scheduling held back */
+.sched-held { margin-top: 12px; }
+.sched-held-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sched-held-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); }

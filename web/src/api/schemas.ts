@@ -130,6 +130,8 @@ export const SchedRules = z.looseObject({
   agreed: z.number().default(0), paused: z.boolean().default(false),
   platforms: z.looseObject({ tiktok: PlatRules, shorts: PlatRules }),
   keep_awake: z.boolean().default(true), missed: z.enum(['respread', 'ask']).catch('respread'), discord: z.string().default(''),
+  /** 5.12.0: hands-free clips scheduled as they render: off, or which platforms */
+  hands_free: z.enum(['off', 'tiktok', 'shorts', 'both']).catch('off'),
 })
 export type SchedRules = z.infer<typeof SchedRules>
 export const Schedule = z.looseObject({
@@ -141,6 +143,10 @@ export const Schedule = z.looseObject({
   labels: z.record(z.string(), z.string()).default({}),
   /** Open Clip Radar when Windows starts (src/autostart.py): whether this PC can, and whether it's on */
   autostart: z.looseObject({ can: z.boolean().default(false), on: z.boolean().default(false) }).default({ can: false, on: false }),
+  /** 5.12.0: how far ahead the posts still to go reach, per platform (a local time), and the clips hands-free held back */
+  reach: z.record(z.string(), z.string()).default({}),
+  held: z.array(z.looseObject({ item: z.string(), title: z.string().default(''), thumb: z.string().default(''),
+    source_title: z.string().default(''), why: z.string().default(''), t: z.number().default(0), auto: z.boolean().default(true) })).default([]),
 })
 export type Schedule = z.infer<typeof Schedule>
 export const SchedAdded = z.looseObject({

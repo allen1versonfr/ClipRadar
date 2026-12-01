@@ -248,6 +248,50 @@ with sync_playwright() as pw:
         page.keyboard.press("Delete")
         page.wait_for_function(f"document.querySelectorAll('[data-testid=sched-row]').length === {n0 - 1}", timeout=10000)
         check("Delete unschedules the selected post, with Undo", page.locator(".toast", has_text="Unscheduled").count() >= 1)
+
+        # ---- 5.12.0: hands-free clips scheduled as they render
+        page.goto(url + "/#settings/schedule")
+        hf = page.get_by_test_id("sched-handsfree")
+        hf.wait_for()
+        hints = hf.locator(".tip-bubble").evaluate_all("bs => bs.map(b => b.textContent)")
+        check("hands-free: off by default, each choice explained on hover",
+              hf.get_by_role("radio", name="Off").get_attribute("aria-checked") == "true" and len(hints) == 4, hints)
+        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
+            hf.get_by_role("radio", name="TikTok").click()       # agreed already (the first Schedule): no question again
+        check("hands-free: TikTok, saved", schedule.load()["hands_free"] == "tiktok", schedule.load()["hands_free"])
+        import autopilot  # noqa: E402
+        tmp2 = tempfile.mkdtemp(prefix="vc_hf_")
+
+        def rendered(iid, title, **kw):
+            clip = os.path.join(tmp2, f"{iid}.mp4")
+            with open(clip, "wb") as f:
+                f.write(os.urandom(50_000))
+            it = dict({"id": iid, "pid": "p9", "clip_id": 90 + len(iid), "rank": 1, "start": 0.0, "end": 12.0, "title": title,
+                       "post": f"{title} #twitch", "thumb": "", "status": "done", "platform": "tiktok", "stage": "done",
+                       "progress": 1.0, "step": "Done", "error": "", "path": clip, "name": f"{iid}.mp4", "folder": tmp2,
+                       "created": time.time(), "opts": {}, "auto": True, "history": [], "safety": {"level": "clean", "flags": []}}, **kw)
+            with server.queue_lock:
+                server.queue.append(it)
+            autopilot.render_done(it)
+            return it
+        ok_it = rendered("hf1", "Hands free win")
+        bad = rendered("hf2", "Hands free spicy", safety={"level": "high", "flags": [
+            {"severity": 3, "label": "Hate slur", "text": "xx", "source": "speech", "cat": "slur", "term": "xx", "start": 1.0, "end": 1.2}]})
+        check("hands-free: a clip that renders is scheduled on its own", (ok_it.get("sched") or {}).get("tiktok", {}).get("by") == "hands_free",
+              ok_it.get("sched"))
+        check("hands-free: one the content check holds isn't", not bad.get("sched"), bad.get("sched"))
+        page.goto(url + "/#exports")
+        page.locator("[data-testid=export-row]", has_text="Hands free spicy").first.click()
+        page.get_by_test_id("sched-held-why").wait_for(timeout=10000)
+        check("exports: the held clip says why it wasn't scheduled", "Held for review: Hate slur" in page.get_by_test_id("sched-held-why").inner_text())
+        page.get_by_test_id("nav-schedule").click()
+        page.get_by_test_id("sched-held").wait_for(timeout=10000)
+        page.get_by_test_id("sched-held").locator("summary").click()
+        check("schedule: it's listed as not scheduled on its own, with why", "Hate slur" in page.get_by_test_id("sched-held").inner_text())
+        check("schedule: says how far ahead the posts reach", "Scheduled up to TikTok" in page.get_by_test_id("sched-reach").inner_text(),
+              page.get_by_test_id("sched-reach").inner_text())
+        check("schedule: the hands-free post says so",
+              page.locator("[data-testid=sched-row]", has_text="Hands free win").locator("[data-testid=sched-state]").inner_text().find("hands-free") >= 0)
         check("no errors in the page", not errors, errors)
     finally:
         poster.NOW[0] = None
