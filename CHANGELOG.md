@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.13.0] - 12/1/2026
+
+Scheduled posting, phase B ([plan](docs/plans/scheduled-posting.md)): a post can go to TikTok's or YouTube's own
+schedule, so your PC can be off when it goes out.
+
+### Added
+- **Who posts it** (Settings › Posting schedule, for TikTok and for YouTube Shorts): **Clip Radar** (the default, as
+  before: it posts at the time, so the PC has to be on) or **TikTok (new)** / **YouTube (new)**: Clip Radar uploads the
+  clip ahead and sets TikTok Studio's or YouTube Studio's own schedule for its time, and the platform posts it. Each
+  choice is explained on hover. It's new and not yet checked on every account's page, so it's off until you choose it.
+- **The time is checked before anything final.** Clip Radar writes the date and time into the platform's boxes the way
+  they show their own (12/01/2026, 01.12.2026, Dec 1, 2026; 6:30 PM or 18:30), reads back what they show, and presses
+  Schedule only when it's exactly the time meant.
+- **It never loses a post.** If the platform's page doesn't have a Schedule option, doesn't take the time, or anything
+  fails before Schedule is pressed, Clip Radar posts it itself at its time instead (as before), and the Schedule screen
+  says why. A failure is recorded with what the page looked like, for a fix.
+- **TikTok's window:** TikTok schedules only up to 10 days ahead. A post further out waits on the Schedule screen until
+  it's in range, then goes over; one too close to its time is posted by Clip Radar itself.
+- **Never posted twice.** A post handed over shows as **In TikTok's schedule** (or YouTube's). Clip Radar never posts
+  it itself, after a restart either. Pressing Schedule is saved before the click: if Clip Radar is cut off after that,
+  the post is treated as handed and checked on, never posted again. Unschedule, Move and Post now on a handed post say
+  to change it in TikTok Studio or YouTube Studio; **Forget it here** takes it off Clip Radar's list after saying the
+  platform still posts it.
+- **Results:** after its time, a handed post is looked for on your profile; once found it's Posted, with its link,
+  and its views are followed in Results. Not found within two days: Needs you, still never posted by Clip Radar.
+- `scripts/studio_check.py --file test.mp4 --schedule` checks TikTok Studio's schedule boxes on your PC (it chooses
+  Schedule and looks; nothing is typed or scheduled), so the page's boxes can be confirmed before relying on them.
+
 ## [5.12.0] - 12/1/2026
 
 Scheduled posting, phase A2 ([plan](docs/plans/scheduled-posting.md)): hands-free clips are scheduled on their own as

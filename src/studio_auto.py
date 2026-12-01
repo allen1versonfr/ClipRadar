@@ -666,7 +666,8 @@ def _upload(path: str, caption: str, press_post: bool, url: str, step: Callable[
                 at["step"] = STEP_OF.get(s, at["step"])
                 step(s)
             try:
-                return _upload_once(path, caption, press_post, url, where, check, at, schedule_at)
+                return _upload_once(path, caption, press_post, url, where, check, at,
+                                    **({"schedule_at": schedule_at} if schedule_at else {}))
             except (cdp.CDPError, OSError) as e:
                 if at["pressed"]:
                     # 4.45: Post was pressed. Starting again would upload, and maybe post, the clip a second time

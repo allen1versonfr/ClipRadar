@@ -13,7 +13,7 @@ tests, and the risks.
 | [Score how well Clip Radar picks moments](ranking-eval.md) | — | Phases 1–4 done: baseline in [docs/audits/ranking-baseline-2026-11-18.md](../audits/ranking-baseline-2026-11-18.md), rule below |
 | [Harden what's there before adding more](hardening.md) | — | Done (phases 1–6) |
 | [Learning from views: how posted clips do on TikTok and YouTube Shorts](learning-from-views.md) | — | Phases 1–2 done (5.9.0, 5.10.0) |
-| [Scheduled posting to TikTok and YouTube Shorts](scheduled-posting.md) | — | A0 + A1 built (5.11.0), A2 (5.12.0) |
+| [Scheduled posting to TikTok and YouTube Shorts](scheduled-posting.md) | — | A0 + A1 built (5.11.0), A2 (5.12.0), B (5.13.0) |
 
 ## Order
 

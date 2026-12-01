@@ -1,6 +1,6 @@
 # Plan: scheduled posting to TikTok and YouTube Shorts
 
-Status: **A0 + A1 built (5.11.0), A2 built (5.12.0)**; B and C not started. Written against Clip Radar 5.8.7, built on 5.10.0. Line
+Status: **A0 + A1 built (5.11.0), A2 (5.12.0), B (5.13.0)**; C not started. Written against Clip Radar 5.8.7, built on 5.10.0. Line
 numbers will drift, so search by the function names. The owner's answers to the open questions are in
 [section 10](#10-the-owners-decisions-2026-12-01), and what was built (and where it differs from this plan) is in
 [A0 + A1 as built](#a0--a1-as-built-5110).
@@ -633,7 +633,7 @@ export const Schedule = z.looseObject({ rules: SchedRules, posts: z.array(SchedP
 
 ---
 
-## 6. Phase B: platform-native scheduling (the PC can be off)
+## 6. Phase B: platform-native scheduling (the PC can be off) ([as built](#b-as-built-5130))
 
 At the slot time minus a lead, or **at scheduling time** when you choose it, Clip Radar uploads the clip now and
 sets the platform's own schedule in TikTok Studio / YouTube Studio. Then the platform posts it, and the PC
@@ -842,6 +842,35 @@ Where it differs from the plan above:
   the Windows runners (Python has no `time.tzset` there).
 - **Browser mode** (no app window) has no notification-area icon; its idle quit waits while a post is due within 15
   minutes or running.
+
+## B as built (5.13.0)
+
+| Piece | Where |
+|---|---|
+| The setting | `schedule.json` `platforms[p].who`: `clipradar` (default) or `native`; Settings › Posting schedule's **Who posts it** `Seg` per platform card |
+| Dates and times | `src/native_schedule.py`: `date_text` / `parse_date` (YYYY-MM-DD, MM/DD/YYYY for US English, DD/MM/YYYY, DD.MM.YYYY, "Dec 1, 2026"), `time_text` / `parse_time` (24 h, 12 h), `WINDOW` (TikTok 30 min to 9 days ahead, inside its 15 min to 10 days; Shorts to 300 days), `HANDOFF_LEAD` 45 min, `SET_VALUE` / `READ_VALUE` |
+| TikTok | `studio_auto.SCHEDULE` (`schedule_option`, `schedule_date`, `schedule_time`, `schedule_button`), `set_schedule()` (choose Schedule, write, read back, raise `ScheduleRefused` on anything else), `upload(..., schedule_at=)` → `{"scheduled", "at"}`; `EXPECT["tiktok"]["schedule"]`; `check_page(..., schedule=True)`; `scripts/studio_check.py --file … --schedule` |
+| YouTube | `youtube_auto.YT_SCHEDULE`, `_finish` with `opts["schedule_at"]` (the visibility step's Schedule; who it's for must be taken first, as for Publish) |
+| The handover | `poster`: a pending post whose platform is `native` and that didn't fall back is handed over (`_start_handoff`, state `handing`) once `in_window`; `too_far` waits; `too_soon` falls back. `_finish_handoff`: scheduled → `handed`; Schedule pressed but not confirmed → `handed` with `unsure`; anything before the press → `_fall_back` (phase A, `native_why`, the item's upload record restored) |
+| After the handover | `handed` isn't pending (no keep-awake, no tray, not paused): `_follow_handed` / `_look` read your profile from 20 min after its time, every 30 min, for 48 h (`went_up`, off the worker's thread); found → Posted with `performance.track(..., posted_at=slot)` and the history; not found → Needs you, never posted. The item's `posts[...]["at"]` is set to its time, so Results looks then |
+| Never twice | Pressing Schedule maps to the `post` / `publish` step, saved before the click (`posting.kept_step`); `restore()` turns a `handing` post with that step (or `auto: scheduled`) into `handed` (`unsure` unless confirmed), else falls back. `remove` (without `forget`), `move` and `post_now` refuse on handed posts, saying to change it in the Studio; `POST /api/schedule/remove` takes `forget: true` |
+| UI | `ScheduleView` ("In TikTok's schedule", "Handing it to TikTok", "May be in TikTok's schedule", the fallback's reason, **Forget it here** with a confirm), `rulesLine` ("· TikTok posts them"), Exports' `handoffCell` / `handoffStatus` and the YouTube panels (`auto: scheduled`) |
+| Tests | `tests/test_native_schedule.py` (formats; TikTok in English and Spanish, YouTube in English and German, against `fake_studio` / `fake_youtube` in a headless browser; no Schedule option and a time that won't stick are refused with nothing pressed; `check_page --schedule`), `tests/test_poster_native.py` (window, handover, fallback, lost after press, restart mid-handoff, handed after restart, Forget, Shorts, found → Posted with link), `test_schedule_restart.py` (handed across a hard kill), `test_web_schedule.py` (Who posts it in Settings; a clip handed over in Clip Radar's TikTok window on the stand-in page; the row and Forget it here; not posted at its time); vitest. The YouTube stand-in moved to `tests/fake_youtube.py` |
+
+Where it differs from the plan:
+
+- **The selectors are guesses.** They can't be checked against a signed-in TikTok Studio or YouTube Studio from the
+  cloud. So Who posts it starts on Clip Radar, the hover text says the platform option is new, every refusal falls
+  back to phase A and is recorded with a fingerprint, and TikTok's boxes can be checked on the owner's PC with
+  `studio_check.py --file … --schedule`. YouTube's can't be checked that way (a file put in makes a draft); a refused
+  scheduled upload's fingerprint shows them instead.
+- **Who posts it applies to every post not handed over yet**, not only new ones; posts already handed stay with the
+  platform.
+- **A handed post goes out at its posting time exactly** (no ±4 min offset): the platform's picker sets the minute.
+  If the picker only takes some minutes and reads back different, the post falls back to phase A.
+- **Moving or unscheduling a handed post isn't automated** in the Studios: Clip Radar says to do it there, then
+  Forget it here.
+- **Pause posting doesn't stop a handed post**: the platform has it.
 
 ## A2 as built (5.12.0)
 
