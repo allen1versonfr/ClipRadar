@@ -176,41 +176,6 @@ fake["status"] = "done"
 segments._jobs.pop(e["id"], None)
 check("once it's done, the video isn't busy", not segments.busy_video(server, PID))
 
-# ---- 5.15.0: the full VOD export's record, and when it stands in for the video
-with tempfile.TemporaryDirectory() as wd:
-    src_v, out_v = os.path.join(wd, "src.mp4"), os.path.join(wd, "out.mp4")
-    for f in (src_v, out_v):
-        with open(f, "wb") as fh:
-            fh.write(b"x" * 10)
-    pr2 = {"video": src_v, "workdir": wd}
-    now = {"music": [(1.0, 2.0, "voice")], "words": [(3.0, 3.5)]}
-    real_sug = vodexport.suggested
-    vodexport.suggested = lambda pr: (now["music"], now["words"])
-    try:
-        check("5.15.0: nothing exported yet: no record", vodexport.cleaned(pr2) is None)
-        vodexport.save_cleaned(pr2, out_v, {"music": [(1.0, 2.0, "voice")], "word_spans": [(3.0, 3.5)]})
-        fresh = dict(pr2)
-        fresh.pop("vod_clean", None)          # read back from vod_clean.json, as after a restart
-        check("saved, and read back after a restart: both taken out",
-              vodexport.cleaned(fresh) == {"path": out_v, "music": True, "words": True}, vodexport.cleaned(fresh))
-        now["words"] = [(3.0, 3.5), (8.0, 8.4)]
-        check("a word ticked on Export VOD after the export: that file is out of date", vodexport.cleaned(pr2) is None)
-        now["words"] = [(3.0, 3.5)]
-        now["music"] = [(1.0, 2.0, "mute")]
-        check("a stretch changed from Erase song to Mute: the song is out either way",
-              (vodexport.cleaned(pr2) or {}).get("music") is True)
-        vodexport.save_cleaned(pr2, out_v, {"music": [], "word_spans": [(3.0, 3.5)]})
-        check("exported with no music set: the words are done, the music is left to Segments",
-              vodexport.cleaned(pr2) == {"path": out_v, "music": False, "words": True}, vodexport.cleaned(pr2))
-        vodexport.save_cleaned(pr2, out_v, {"music": [], "word_spans": []})
-        check("an export that took nothing out: the original video", vodexport.cleaned(pr2) is None)
-        vodexport.save_cleaned(pr2, out_v, {"music": [(1.0, 2.0, "voice")], "word_spans": [(3.0, 3.5)]})
-        with open(out_v, "ab") as fh:
-            fh.write(b"more")
-        check("the exported file changed since: the original video", vodexport.cleaned(pr2) is None)
-    finally:
-        vodexport.suggested = real_sug
-
 if shutil.which("ffmpeg"):
     os.remove(video)
     # a picture whose brightness says the second it is (so the order can be checked), and a steady tone
@@ -270,25 +235,6 @@ if shutil.which("ffmpeg"):
               cleaned(clean_music=False, clean_words=True))
         check("both off: nothing changed", cleaned(clean_music=False, clean_words=False) == (False, False, False))
         check("an older page's cleanup off still turns both off", cleaned(cleanup=False) == (False, False, False))
-        # ---- 5.15.0: made from the exported VOD when it already took them out
-        real_cleaned = vodexport.cleaned
-        try:
-            def made_from(done, **body):
-                vodexport.cleaned = lambda pr: done
-                _, _, _, o, src = segments._prepare(server, segments._find(e["id"]), pr_, dict(opts, **body), snap=False)
-                return src["video"], bool(o["music"]), bool(o["word_spans"])
-            check("5.15.0: no exported VOD: the original video, both dealt with",
-                  made_from(None) == (pr_["video"], True, True), made_from(None))
-            check("the export took out both: its file, nothing taken out again",
-                  made_from({"path": video, "music": True, "words": True}) == (video, False, False))
-            check("the export took out the music only: its file, the flagged words still muted",
-                  made_from({"path": video, "music": True, "words": False}) == (video, False, True))
-            check("the export took out the words only: its file, the music still dealt with",
-                  made_from({"path": video, "music": False, "words": True}) == (video, True, False))
-            check("the original video's lists are read, not the exported file's",
-                  made_from({"path": video, "music": False, "words": False})[1:] == (True, True))
-        finally:
-            vodexport.cleaned = real_cleaned
     finally:
         vodexport.suggested, vodexport.suggested_songs = real_sug, real_songs
     # ---- 5.7.3: stretches made two at a time across the segments, each file whole and in order, the bar only forward

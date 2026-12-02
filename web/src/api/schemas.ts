@@ -932,8 +932,6 @@ export const SegEdit = z.looseObject({
   exists: z.boolean().default(true),
   export_job: VodJob,
   hear_job: VodJob,
-  /** 5.15.0: what the full VOD export already took out; Segments then makes its parts from that file */
-  vod_clean: z.looseObject({ music: z.boolean(), words: z.boolean() }).nullable().default(null),
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),

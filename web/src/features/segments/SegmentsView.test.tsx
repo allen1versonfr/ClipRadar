@@ -111,20 +111,4 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     expect((screen.getByTestId('segv-clean-music') as HTMLInputElement).checked).toBe(false)
     expect((screen.getByTestId('segv-clean-words') as HTMLInputElement).checked).toBe(false)
   })
-
-  it('5.15.0: what the exported VOD already took out is ticked and greyed, the rest stays a choice', async () => {
-    localStorage.setItem('vc_segx', JSON.stringify({ clean_music: false, clean_words: true, mode: 'each' }))
-    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
-      const body = path === '/api/segments' ? { edits: [{ ...EDIT, vod_clean: { music: true, words: false } }] }
-        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
-      return new Response(JSON.stringify(body), { status: 200 })
-    }))
-    renderIt()
-    await screen.findByTestId('segv-export')
-    const music = screen.getByTestId('segv-clean-music') as HTMLInputElement
-    const words = screen.getByTestId('segv-clean-words') as HTMLInputElement
-    expect(music.checked && music.disabled).toBe(true)
-    expect(music.closest('label')?.textContent).toMatch(/Already taken out in the exported VOD/)
-    expect(words.checked && !words.disabled).toBe(true)
-  })
 })

@@ -1,17 +1,45 @@
-import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, useRef, type ReactElement, type ReactNode } from 'react'
+
+type Box = { left: number; top: number; right: number; bottom: number }
+
+/** Where a bubble w by h goes for a control at `at`, in a window vw by vh (5.15.1): above the control, centred on it
+ *  (or from its left edge with start), kept 8 px inside the window; below it when there's no room above. */
+export function placeTip(at: Box, w: number, h: number, vw: number, vh: number, start = false) {
+  const gap = 8
+  const want = start ? at.left : (at.left + at.right) / 2 - w / 2
+  const x = Math.max(gap, Math.min(want, vw - w - gap))
+  const above = at.top - gap - h
+  const y = above >= gap ? above : Math.min(at.bottom + gap, Math.max(gap, vh - h - gap))
+  return { x, y }
+}
 
 /** A short explanation that comes up when the pointer rests on a setting, or it has the keyboard's focus (5.7.4).
- *  Wraps the control itself; the text is also read out with it (aria-describedby). No text: the control as it is. */
+ *  Wraps the control itself; the text is also read out with it (aria-describedby). No text: the control as it is.
+ *  5.15.1: the bubble is fixed to the window and placed when it shows, so a panel that scrolls or the window's edge
+ *  no longer cuts it off. */
 export function Tip({ text, children, wide, start }: { text?: ReactNode; children: ReactElement; wide?: boolean; start?: boolean }) {
   const id = useId()
+  const wrap = useRef<HTMLSpanElement>(null)
+  const bubble = useRef<HTMLSpanElement>(null)
   if (!text || !isValidElement(children)) return children
   const child = cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
+  const place = () => {
+    const b = bubble.current, t = wrap.current
+    if (!b || !t || !b.offsetWidth) return            // not shown (display: none), or no layout (tests)
+    // measured from where it lands at 0,0: the app's zoom on big screens (tokens.css) and a screen still easing in
+    // (a transform) both move and scale a fixed box, and this takes both into account
+    b.style.left = '0px'; b.style.top = '0px'
+    const o = b.getBoundingClientRect(), k = o.width / b.offsetWidth || 1
+    const { x, y } = placeTip(t.getBoundingClientRect(), o.width, o.height, innerWidth, innerHeight, start)
+    b.style.left = `${(x - o.left) / k}px`; b.style.top = `${(y - o.top) / k}px`
+  }
   return (
-    // start (5.9.0): the bubble starts at the control's left edge instead of centring on it, for a control at the left
-    // of a narrow panel (Exports' clip panel), where a centred bubble ran off the panel's edge
-    <span className={'tip' + (wide ? ' tip-wide' : '') + (start ? ' tip-start' : '')}>
+    // start (5.9.0): the bubble starts at the control's left edge instead of centring on it
+    <span ref={wrap} className={'tip' + (wide ? ' tip-wide' : '')} onPointerEnter={() => { place(); requestAnimationFrame(place) }} onFocus={place}
+          onWheel={() => bubble.current && (bubble.current.style.display = 'none')}
+          onPointerLeave={() => bubble.current?.style.removeProperty('display')}>
       {child}
-      <span role="tooltip" id={id} className="tip-bubble">{text}</span>
+      <span ref={bubble} role="tooltip" id={id} className="tip-bubble">{text}</span>
     </span>
   )
 }
