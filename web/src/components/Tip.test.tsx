@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FREQS } from '../features/home/LiveCard'
 import { LAYOUTS } from '../features/review/StylePanels'
@@ -45,5 +45,23 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
   it('no text: just the control', () => {
     render(<Tip text=""><button>Go</button></Tip>)
     expect(screen.getByRole('button', { name: 'Go' }).parentElement?.className ?? '').not.toContain('tip')
+  })
+  it('5.19.1: a bubble goes when something scrolls under it, and comes back with the pointer', () => {
+    render(<Tip text="Starts with Windows."><button>Start</button></Tip>)
+    const tip = screen.getByRole('tooltip')
+    fireEvent.pointerEnter(tip.parentElement!)
+    fireEvent.scroll(window)
+    expect(tip.style.display).toBe('none')                       // not left behind over what scrolled there
+    fireEvent.pointerLeave(tip.parentElement!)
+    expect(tip.style.display).toBe('')                           // shown again next time the pointer rests on it
+    fireEvent.pointerEnter(tip.parentElement!)
+    fireEvent.pointerLeave(tip.parentElement!)
+    fireEvent.scroll(window)
+    expect(tip.style.display).toBe('')                           // nothing hidden once the pointer has gone
+  })
+  it('5.19.1: shown for the keyboard, not for a click (a clicked "?" kept its bubble up)', async () => {
+    const css = (await import('node:fs')).readFileSync('src/styles/app.css', 'utf8')   // vitest runs from web/
+    expect(css).toContain('.tip:has(:focus-visible) > .tip-bubble')
+    expect(css).not.toContain('.tip:focus-within > .tip-bubble')
   })
 })
