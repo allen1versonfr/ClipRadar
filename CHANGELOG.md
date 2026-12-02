@@ -16,12 +16,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Streams recorded before 5.8.1 get their live moments back too.** Those sessions kept only each moment's short
   video, not where it was in the stream, so each one is found in the recording by its sound (the first time the
   recording is opened; about half a second for each minute of stream). A moment you rendered keeps its cut and title.
+- **An Export VOD of a recorded stream ("... (full VOD).mp4") opens with the same live moments.** It's the whole
+  stream with only its sound changed, so the moments are at the same times. New exports keep the link; ones made
+  before are matched to their recording by name and length.
 - A recorded stream you opened before this version gets the other half once: its live moments, or the scan's, join as
   clips to review. Nothing you did to a clip changes, and a clip you removed stays removed.
 
 ### Fixed
 - **A recording moved or copied to another folder lost its live moments.** It opened as a new video with no link to
   its live session. Now the project its first place had (same file name, same length) is found, and the link is kept.
+- **A live session's folder moved with the Projects folder (Settings › Storage) lost its moments.** The recording
+  pointed at where the folder used to be; now a folder of the same name in the project folders is used.
 - **Live moments after a missing recorded piece were a little late in the saved stream.** A piece that was gone when
   the stream was saved left a hole, and every moment after it was placed that much too late. The holes are noted
   when the stream is saved and allowed for.

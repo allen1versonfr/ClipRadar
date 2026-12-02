@@ -504,24 +504,66 @@ def _live_dir_for(workdir: str, video: str, duration: float) -> str:
     had (the same file name) does, when it was a stream of the same length. The link is copied over then."""
     meta = engine._meta(workdir)
     if meta.get("live_dir"):
-        return str(meta["live_dir"])
+        return _live_folder(str(meta["live_dir"]))
     v = Path(video)
     name = v.parent.name if v.stem.lower() == "vod" and v.parent.name else v.stem
     here = os.path.normcase(os.path.abspath(workdir))
-    for root in locations.project_roots() or [WORKROOT]:
-        wd = os.path.join(root, engine._slug(name))
+    full = FULL_VOD.fullmatch(v.stem)
+    roots = locations.project_roots() or [WORKROOT]
+    if full:
+        # an Export VOD of it ("<title> (full VOD).mp4"): the whole stream from start to end, only its sound changed
+        # (songs erased, words muted), so its moments are where the recording's are. Named after the project's title
+        # as it was then ("11/30/2026" became "11302026"), so it's matched on letters and digits, and on length
+        key = _alnum(full.group(1))
+        cands = [os.path.join(r, d) for r in roots for d in _listdir(r)]
+    else:
+        cands = [os.path.join(r, engine._slug(name)) for r in roots]
+    for wd in cands:
         if os.path.normcase(os.path.abspath(wd)) == here:
             continue
         m = engine._meta(wd)
-        if not (m.get("recorded_live") and m.get("live_dir") and os.path.isdir(str(m["live_dir"]))):
+        live_dir = _live_folder(str(m.get("live_dir") or "")) if m.get("recorded_live") else ""
+        if not live_dir:
             continue
-        if os.path.basename(str(m.get("source") or "")).lower() != v.name.lower():
+        if full:
+            names = {_alnum(str(m.get("title") or "")), _alnum(Path(str(m.get("source") or "")).stem)}
+            if key not in names or not duration:
+                continue
+        elif os.path.basename(str(m.get("source") or "")).lower() != v.name.lower():
             continue
         if duration and abs(float(m.get("duration") or 0) - duration) > 2.0:
             continue
-        engine._save_meta(workdir, recorded_live=True, live_dir=m["live_dir"], vod_gaps=m.get("vod_gaps") or [])
-        return str(m["live_dir"])
+        engine._save_meta(workdir, recorded_live=True, live_dir=live_dir, vod_gaps=m.get("vod_gaps") or [])
+        return live_dir
     return ""
+
+
+def _live_folder(path: str) -> str:
+    """A live session's folder, also after the Projects folder moved (Settings › Storage): the same folder name in
+    one of the project folders. '' when it's gone."""
+    if not path:
+        return ""
+    if os.path.isdir(path):
+        return path
+    for root in locations.project_roots() or [WORKROOT]:
+        p = os.path.join(root, os.path.basename(os.path.normpath(path)))
+        if os.path.isdir(p):
+            return p
+    return ""
+
+
+FULL_VOD = re.compile(r"(.+) \(full VOD\)(?: \(\d+\))?")      # vodexport.output_name
+
+
+def _alnum(s: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", s.lower())
+
+
+def _listdir(root: str) -> list:
+    try:
+        return os.listdir(root)
+    except OSError:
+        return []
 
 
 def _queued_moments(live_dir: str) -> dict:

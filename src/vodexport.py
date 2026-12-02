@@ -1359,10 +1359,27 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     S.job_logger(job)(f"Saved {name} in {engine.fmt_ts(took)}.")
     pr["vod_out"] = path
     pr.pop("vod_yt", None)
+    _link_live(S, pr, video, path, dur)
     return {"path": path, "name": name, "folder": outdir, "srt": os.path.basename(srt) if srt else "",
             "muted_words": r["muted_words"], "muted_music": r["muted_music"], "voice_music": r["voice_music"],
             "copied": r["copied"], "took": round(took, 1), "captions": bool(r["words"]) and o["captions"] != "off",
             "warning": job.get("warning", "")}
+
+
+def _link_live(S, pr: dict, video: str, path: str, dur: float) -> None:
+    """5.17.0: an export of a stream saved while it was live keeps its link to the live session, so opening the export
+    brings back the moments found live, as opening the recording does (the whole stream, start to end: same times)."""
+    try:
+        live_dir = S._live_dir_for(pr["workdir"], video, dur)
+        if live_dir:
+            wd = engine.local_workdir(S.WORKROOT, path)
+            os.makedirs(wd, exist_ok=True)
+            engine._save_meta(wd, source=path, local=True, title=pr.get("title", ""),
+                              duration=round(dur, 1), recorded_live=True, live_dir=live_dir,
+                              vod_gaps=engine._meta(pr["workdir"]).get("vod_gaps") or [])
+    except Exception:
+        import errorlog
+        errorlog.exc("vodexport:live-link")
 
 
 def run_preview(S, job: dict, pid: str, o: dict, at: float) -> dict:

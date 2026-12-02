@@ -225,6 +225,49 @@ def test_a_project_reviewed_before_gets_the_other_half_once():
         server.projects.pop(pid, None)
 
 
+def test_a_full_vod_export_finds_the_live_session_of_its_recording():
+    import server
+    import locations
+    import vodexport
+    live_dir = tempfile.mkdtemp(prefix="vc_live_")
+    root = locations.project_roots()[0] if locations.project_roots() else server.WORKROOT
+    rec = os.path.join(root, engine._slug("cinna stream 12-01-2026 10-48 PM"))
+    os.makedirs(rec, exist_ok=True)
+    # the title has changed form since the export was named after it ("12/01/2026 10:48" made "12012026 1048")
+    engine._save_meta(rec, recorded_live=True, live_dir=live_dir, duration=16939.3, title="cinna stream 12-01-2026 10-48 PM",
+                      source=r"D:\Exported VODs\cinna stream 12-01-2026 10-48 PM.mp4")
+    here = tempfile.mkdtemp(prefix="vc_vod_")
+    assert server._live_dir_for(here, r"D:\Exported VODs\cinna stream 12012026 1048 PM (full VOD).mp4", 16939.36) == live_dir
+    again = tempfile.mkdtemp(prefix="vc_vod_")
+    assert server._live_dir_for(again, r"D:\x\cinna stream 12012026 1048 PM (full VOD) (2).mp4", 16939.0) == live_dir
+    other = tempfile.mkdtemp(prefix="vc_vod_")
+    assert server._live_dir_for(other, r"D:\x\cinna stream 12012026 1048 PM (full VOD).mp4", 900.0) == "", \
+        "a Segments-length export isn't the whole stream"
+    assert server._live_dir_for(other, r"D:\x\cinna stream 11302026 1048 PM (full VOD).mp4", 16939.3) == ""
+
+    # a new export writes the link itself
+    out = os.path.join(tempfile.mkdtemp(prefix="vc_out_"), "cinna stream 12-01-2026 10-48 PM (full VOD).mp4")
+    vodexport._link_live(server, {"workdir": rec, "title": "cinna stream"}, rec + ".mp4", out, 16939.3)
+    m = engine._meta(engine.local_workdir(server.WORKROOT, out))
+    assert m.get("live_dir") == live_dir and m.get("recorded_live") and m.get("source") == out, m
+    plain = os.path.join(tempfile.mkdtemp(prefix="vc_out_"), "just a vod (full VOD).mp4")
+    vodexport._link_live(server, {"workdir": tempfile.mkdtemp(), "title": "x"}, "just a vod.mp4", plain, 60.0)
+    assert not engine._meta(engine.local_workdir(server.WORKROOT, plain)).get("live_dir"), "not a live recording: no link"
+
+
+def test_a_live_folder_that_moved_with_the_projects_is_found():
+    import server
+    import locations
+    root = locations.project_roots()[0] if locations.project_roots() else server.WORKROOT
+    moved = os.path.join(root, "live_meily_2026-11-23 01-17")
+    os.makedirs(moved, exist_ok=True)
+    wd = tempfile.mkdtemp(prefix="vc_vod_")
+    engine._save_meta(wd, recorded_live=True, live_dir=os.path.join(tempfile.gettempdir(), "gone", "live_meily_2026-11-23 01-17"))
+    assert server._live_dir_for(wd, "x.mp4", 60.0) == moved
+    engine._save_meta(wd, live_dir=os.path.join(tempfile.gettempdir(), "gone", "live_nobody"))
+    assert server._live_dir_for(wd, "x.mp4", 60.0) == "", "gone for good: no live moments, no error"
+
+
 def test_a_moved_recording_still_finds_its_live_session():
     import server
     import locations
@@ -241,7 +284,8 @@ def test_a_moved_recording_still_finds_its_live_session():
         "the link is copied, so it's found straight away next time"
     other = tempfile.mkdtemp(prefix="vc_vod_")
     assert server._live_dir_for(other, moved, 1800.0) == "", "a different length is a different video"
-    assert server._live_dir_for(other, r"E:\meily stream 11-30-2026 10-51 PM (full VOD).mp4", 3600.0) == ""
+    assert server._live_dir_for(other, r"E:\meily stream 11-30-2026 10-51 PM (full VOD).mp4", 3600.0) == live_dir, \
+        "its Export VOD too (the whole stream: same times)"
 
 
 def _tone(path, secs, ss=0.0):
