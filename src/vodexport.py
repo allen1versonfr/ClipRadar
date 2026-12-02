@@ -34,6 +34,7 @@ from typing import Optional
 import numpy as np
 
 import audio_events
+import autoexport
 import engine
 import render
 import whisper
@@ -1746,6 +1747,8 @@ def view(S) -> dict:
             "flags": load_flags(pr), "words_job": job("vod_words_job"), "hear_job": job("vod_hear_job"),
             "preview_job": job("vod_preview_job"), "export_job": job("vodexport_job"),
             "exported": bool(out and os.path.isfile(out)), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
+            # 5.18.0: a saved live stream exported on its own (Export when saved)
+            "auto": autoexport.view_of(autoexport.for_video(pr.get("workdir") or "")),
         })
     cfg = safety.load_config()
     return {"videos": vids, "library": library(S), "music_model": audio_events.available(),

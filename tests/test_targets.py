@@ -44,8 +44,12 @@ check("and a YouTube channel, watched on its /live page", p and p["platform"] ==
 check("a single video or a VOD isn't", targets.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ") is None
       and targets.parse("https://www.twitch.tv/videos/123456789") is None)
 s = targets.clean_settings({"mode": "review", "frequency": "lots", "min_quality": 500, "length": "45", "save_vod": False, "x": 1})
+import autoexport  # noqa: E402
 check("settings are checked", s == {"mode": "review", "frequency": "lots", "preset": "any", "min_quality": 100, "length": 45,
-                                    "save_vod": False, "prep_songs": True}, s)
+                                    "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS}, s)
+check("Export when saved is off unless turned on (5.18.0)", targets.clean_settings({})["auto_export"]["on"] is False
+      and targets.clean_settings({"auto_export": {"on": True, "music": "mute", "size": "9000"}})["auto_export"]
+      == dict(autoexport.DEFAULTS, on=True, music="mute"))
 check("Recognise songs while recording is on unless turned off (5.8)",
       targets.clean_settings({"prep_songs": False})["prep_songs"] is False and targets.clean_settings({})["prep_songs"] is True)
 
@@ -110,7 +114,8 @@ TW["shroud"] = "111"
 round_()
 check("a target that goes live starts clipping with its own settings", len(started) == 1
       and started[0].source == "https://www.twitch.tv/shroud" and started[0].body["hands_free"] is True
-      and started[0].body["save_vod"] is False and started[0].body["prep_songs"] is True and started[0].body["opts"] == {"layout": "split"} and started[0].body["target"] == a["id"],
+      and started[0].body["save_vod"] is False and started[0].body["prep_songs"] is True and started[0].body["opts"] == {"layout": "split"} and started[0].body["target"] == a["id"]
+      and started[0].body["auto_export"]["on"] is False,
       started[0].body if started else None)
 round_()
 check("and only once while it's being clipped", len(started) == 1)
@@ -194,6 +199,11 @@ check("its list comes back without what Live clipping sends", all(t.get("params"
 tid = next(t["id"] for t in api("/api/targets")["targets"] if t["channel"] == "pokimane")
 r = api("/api/targets/update", {"id": tid, "settings": {"mode": "review"}})
 check("changes its settings", next(t for t in r["targets"] if t["id"] == tid)["settings"]["mode"] == "review")
+api("/api/targets/update", {"id": tid, "settings": {"auto_export": {"on": True, "words": "bleep"}}})
+r = api("/api/targets/update", {"id": tid, "settings": {"auto_export": {"music": "mute"}}})
+ae = next(t for t in r["targets"] if t["id"] == tid)["settings"]["auto_export"]
+check("one choice of Export when saved changes and the others stay (5.18.0)", ae["on"] is True and ae["words"] == "bleep"
+      and ae["music"] == "mute", ae)
 check("a bad one says what to type", api("/api/targets/add", {"source": "??"}).get("status") == 400)
 api("/api/targets/update", {"id": "*", "params": {"opts": {"layout": "full"}, "model": "medium"}})
 check("Home brings every target up to date with the style you use now", all(

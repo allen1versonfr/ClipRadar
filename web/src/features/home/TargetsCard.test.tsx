@@ -56,7 +56,7 @@ describe('Targets', () => {
     await waitFor(() => expect(sent('/api/targets/add')).toHaveLength(1))
     const b = sent('/api/targets/add')[0]!
     expect(b.source).toBe('twitch.tv/pokimane')
-    expect(b.settings).toMatchObject({ frequency: 'lots', save_vod: false, prep_songs: false, mode: 'hands' })
+    expect(b.settings).toMatchObject({ frequency: 'lots', save_vod: false, prep_songs: false, mode: 'hands', auto_export: { on: false, music: 'erase' } })
     expect(b.params.opts).toBeDefined()
     expect(await screen.findAllByTestId('target')).toHaveLength(3)
   })
@@ -96,6 +96,36 @@ describe('Targets', () => {
     expect(songs.disabled).toBe(true)
     expect(songs.checked).toBe(false)
     expect(songs.closest('label')?.textContent).toMatch(/Needs Save the whole stream/)
+  })
+
+  it('a target can export each stream once it is saved, with its own choices (5.18.0)', async () => {
+    show()
+    const rows = await screen.findAllByTestId('target')
+    fireEvent.click(within(rows[0]!).getByTestId('target-edit'))
+    const form = await screen.findByTestId('target-settings')
+    const on = within(form).getByTestId('target-auto-on') as HTMLInputElement
+    expect(on.checked).toBe(false)
+    expect(within(form).queryByTestId('target-auto-set')).toBeNull()
+    expect(on.closest('label')?.textContent).toMatch(/exported on its own/)
+    list[0] = { ...list[0], settings: { ...SET, auto_export: { on: true } } }     // what the server answers with
+    fireEvent.click(on)
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { on: true } } }))
+    const set = await within(form).findByTestId('target-auto-set')
+    fireEvent.click(within(set).getByRole('radio', { name: 'Mute all music' }))
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { music: 'mute' } } }))
+    fireEvent.click(within(set).getByRole('radio', { name: 'Bleep' }))
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { words: 'bleep' } } }))
+    fireEvent.click(within(set).getByTestId('target-auto-yt'))
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { youtube: true } } }))
+  })
+
+  it("exporting when saved needs the whole stream saved", async () => {
+    show()
+    const rows = await screen.findAllByTestId('target')
+    fireEvent.click(within(rows[1]!).getByTestId('target-edit'))
+    const on = within(await screen.findByTestId('target-settings')).getByTestId('target-auto-on') as HTMLInputElement
+    expect(on.disabled).toBe(true)
+    expect(on.closest('label')?.textContent).toMatch(/Needs Save the whole stream/)
   })
 
   it('opening Home brings every target up to date with your render style', async () => {

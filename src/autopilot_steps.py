@@ -166,6 +166,26 @@ def keep_watching(ctx: Ctx):
         return "failed", f"{type(e).__name__}: {e}"
 
 
+def auto_export_on(ctx: Ctx) -> bool:
+    """Export when saved (5.18.0) is on for this session."""
+    return ctx.sess is not None and bool(((getattr(ctx.sess, "extra", None) or {}).get("auto_export") or {}).get("on"))
+
+
+def auto_export(ctx: Ctx):
+    """The saved stream goes to Export VOD and is exported with the choices made before (autoexport.py). Not outward:
+    the file is made on this PC; putting it in YouTube Studio, when asked, leaves Publish to you."""
+    import autoexport
+    import server
+    return autoexport.from_session(server, ctx.sess)
+
+
+def auto_export_start(ctx: Ctx):
+    """The exports still waiting when Clip Radar closed go on."""
+    import autoexport
+    import server
+    autoexport.start(server)
+
+
 # ---------------------------------------------------------------- app_started
 
 def cleanup_start(ctx: Ctx):
@@ -246,6 +266,9 @@ STEPS = (
     Step("delete_skipped_render", CLIP_SKIPPED, enabled=skipped_on, run=delete_skipped_render, concerns=_hands_free_item),
     Step("keep_watching", SESSION_ENDED, enabled=keep_watching_on, run=keep_watching,
          concerns=lambda ctx: ctx.sess is not None),
+    # 5.18.0: off, the session's end isn't its business at all: nothing is recorded
+    Step("auto_export", SESSION_ENDED, enabled=lambda ctx: True, run=auto_export, concerns=auto_export_on),
+    Step("auto_export_start", APP_STARTED, enabled=lambda ctx: True, run=auto_export_start),
     Step("cleanup_start", APP_STARTED, enabled=lambda ctx: True, run=cleanup_start),
     Step("views_start", APP_STARTED, enabled=lambda ctx: True, run=views_start),
 )

@@ -59,6 +59,7 @@ import segments
 import vodexport
 import voicekeep
 import songerase
+import autoexport
 import targets
 import ytclips
 import remote
@@ -1108,6 +1109,11 @@ class Handler(BaseHTTPRequestHandler):
                         sess.extra[k] = bool(body[k])
                 if "hands_free" in body:
                     sess.extra["auto_render"] = bool(body["hands_free"])
+                if "auto_export" in body:
+                    # Export when saved (5.18.0): changed while it records, and for its next stream with Keep watching
+                    c = autoexport.clean(body["auto_export"]) if sess.save_vod else autoexport.clean(None)
+                    sess.extra["auto_export"] = c
+                    sess.extra.setdefault("params", {})["auto_export"] = c
                 for k in ("model", "language"):
                     if k in body:
                         sess.extra[k] = body[k]
@@ -1118,6 +1124,11 @@ class Handler(BaseHTTPRequestHandler):
             cfg = ytclips.save(body) if body else ytclips.load()
             _uploads_cache["at"] = 0.0
             return self._json(dict(cfg, tokens=list(ytclips.TOKENS), defaults=ytclips.DEFAULTS))
+
+        if p == "/api/autoexport/remove":
+            # Export VOD: a stream waiting to be exported on its own isn't (5.18.0)
+            autoexport.remove(str(body.get("id") or ""))
+            return self._json({"ok": True})
 
         m = re.fullmatch(r"/api/targets/(add|update|remove)", p)
         if m:

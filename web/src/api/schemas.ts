@@ -255,11 +255,21 @@ export const JobStarted = z.looseObject({ job: z.string(), already: z.boolean().
 /** Just enough of a project or live session to hand it to Review. */
 export const Ref = z.looseObject({ pid: z.string().optional(), id: z.string().optional(), title: z.string().optional() })
 
+/** Export when saved (5.18.0): a saved live stream exported on its own once it's saved (autoexport.py) */
+export const AutoExport = z.object({
+  on: z.boolean().default(false), music: z.enum(['erase', 'mute', 'off']).catch('erase'), everywhere: z.boolean().default(true),
+  claim_check: z.boolean().default(true), words: z.enum(['off', 'mute', 'bleep']).catch('off'),
+  size: z.enum(['source', '1080', '720', '480']).catch('source'), quality: z.enum(['fast', 'balanced', 'high']).catch('balanced'),
+  youtube: z.boolean().default(false),
+})
+export type AutoExport = z.infer<typeof AutoExport>
+
 /** Home › Targets (5.5): streamers clipped on their own as soon as they go live */
 export const TargetSettings = z.object({
   mode: z.enum(['hands', 'review']).catch('hands'), frequency: z.string().default('normal'), preset: z.string().default('any'),
   min_quality: z.number().default(0), length: z.number().default(0), save_vod: z.boolean().default(true),
   prep_songs: z.boolean().default(true),         // Recognise songs while recording (5.8)
+  auto_export: AutoExport.default(AutoExport.parse({})),
 })
 export type TargetSettings = z.infer<typeof TargetSettings>
 export const Target = z.looseObject({
@@ -901,6 +911,9 @@ export const VodExportVideo = z.looseObject({
   exported: z.boolean().default(false),
   youtube: z.looseObject({ state: z.string().default(''), error: z.string().default('') }).nullable().optional(),
   youtube_job: VodJob,
+  /** 5.18.0: exported on its own once the live stream was saved (Export when saved) */
+  auto: z.looseObject({ id: z.string(), state: z.string().default(''), step: z.string().default(''), note: z.string().default(''),
+    out: z.string().default('') }).nullable().optional(),
 })
 export type VodExportVideo = z.infer<typeof VodExportVideo>
 export const VodLibraryItem = z.looseObject({

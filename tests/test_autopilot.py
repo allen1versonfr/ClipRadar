@@ -512,8 +512,8 @@ check("13: each recorded as skipped, shutting down", [o for _s, o in outcomes(it
 autopilot.reset()
 autopilot_steps.register()
 check("13: the steps, one per new event", [s.name for s in autopilot.steps(CLIP_SKIPPED)] == ["delete_skipped_render"]
-      and [s.name for s in autopilot.steps(SESSION_ENDED)] == ["keep_watching"]
-      and [s.name for s in autopilot.steps(APP_STARTED)] == ["cleanup_start", "views_start"])   # 5.9.0: the view collector
+      and [s.name for s in autopilot.steps(SESSION_ENDED)] == ["keep_watching", "auto_export"]      # 5.18.0: Export when saved
+      and [s.name for s in autopilot.steps(APP_STARTED)] == ["auto_export_start", "cleanup_start", "views_start"])   # 5.9.0: the view collector
 check("13: none outward, none background (each ran where it does today)",
       not any(s.outward or s.background for e in (CLIP_SKIPPED, SESSION_ENDED, APP_STARTED) for s in autopilot.steps(e)))
 check("13: the old Keep watching thread is gone", not hasattr(server, "_watch_for_next"))

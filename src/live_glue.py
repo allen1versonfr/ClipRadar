@@ -26,6 +26,7 @@ import os
 import threading
 import time
 import uuid
+import autoexport
 import engine
 import live
 import hotkey
@@ -266,6 +267,8 @@ def start_live_session(src: str, body: dict):
     sess.extra = {"auto_render": hands_free, "opts": dict(body.get("opts") or {}),
                   "model": body.get("model") or "small", "language": body.get("language") or "",
                   "keep_watching": bool(body.get("keep_watching")),
+                  # 5.18.0: Export when saved (autoexport.py), only with the whole stream saved
+                  "auto_export": autoexport.clean(body.get("auto_export")) if save_vod else autoexport.clean(None),
                   "params": dict(body, source=src), "user_stopped": False}
     S.live_sessions[sid] = sess
     sess.start()
@@ -278,6 +281,7 @@ def live_view(sess) -> dict:
     v["auto_render"] = bool(sess.extra.get("auto_render"))
     v["hands_free"] = v["auto_render"]
     v["keep_watching"] = bool(sess.extra.get("keep_watching"))
+    v["auto_export"] = bool((sess.extra.get("auto_export") or {}).get("on"))
     v["held"] = sum(1 for c in v["clips"] if c.get("held"))
     v["hotkey_clips"] = getattr(sess, "hotkey_clips", 0)
     v["next"] = sess.extra.get("next", "")

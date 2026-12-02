@@ -57,6 +57,24 @@ describe('Export VOD', () => {
     expect(await screen.findByText('Cleared 1 video. 1 video with something running stayed.')).toBeTruthy()
   })
 
+  it('5.18.0: a saved live stream being exported on its own says what it is doing, and can be left unexported', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, auto: { id: 'a1', state: 'working', step: 'Looking for songs everywhere', note: '', out: '' } }] }))
+    render(<ToastProvider><ConfirmProvider><VodExportView /></ConfirmProvider></ToastProvider>)
+    const b = await screen.findByTestId('vodx-auto')
+    expect(b.textContent).toMatch(/Exporting on its own.*Looking for songs everywhere/)
+    fireEvent.click(within(b).getByRole('button', { name: "Don't export it" }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/autoexport/remove', { id: 'a1' }]))
+  })
+
+  it('5.18.0: one exported on its own says so, and a failed one says why', async () => {
+    vi.stubGlobal('fetch', server([], { ...VIEW, videos: [{ ...VIDEO, auto: { id: 'a1', state: 'failed', step: '', note: 'The export failed: No space left', out: '' } }] }))
+    render(<ToastProvider><ConfirmProvider><VodExportView /></ConfirmProvider></ToastProvider>)
+    const b = await screen.findByTestId('vodx-auto')
+    expect(b.textContent).toBe("Couldn't export it on its own when the stream was saved. The export failed: No space left")
+    expect(within(b).queryByRole('button')).toBeNull()
+  })
+
   it('5.8.7: with nothing open there is nothing to clear', async () => {
     vi.stubGlobal('fetch', server([], { ...VIEW, videos: [] }))
     render(<ToastProvider><VodExportView /></ToastProvider>)

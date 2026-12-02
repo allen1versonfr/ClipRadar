@@ -161,9 +161,10 @@ USE
     If chat disconnects or goes quiet, moments are found from the stream's
     sound until chat is back. When several moments wait to be captioned or
     rendered, a clip you asked for goes first, then the strongest.
-    Wait for the stream to start: start before the channel goes live and
-    recording begins by itself. Keep watching: after the stream ends,
-    Clip Radar waits for the channel's next stream and starts again.
+    Live stream clips a channel that's live now. To clip a streamer as soon
+    as they go live, add them under Targets instead (5.18.0: Live stream no
+    longer waits for an offline channel). Keep watching: after the stream
+    ends, Clip Radar waits for the channel's next stream and starts again.
       Ctrl+Alt+C          clip the last 30 seconds from ANY window (a sound
                           confirms it). Turn it off in Settings > Live clipping.
       Clip last 30s (C)   the same, from inside Clip Radar
@@ -177,6 +178,18 @@ USE
     raw stream are kept on disk; moments are cut out as they happen either
     way. If the connection drops it reconnects, and it notices when the
     stream ends.
+    Export the stream when it's saved (5.18.0, on the Live card and on each
+    target's Settings; needs Save the whole stream): once the stream ends
+    and is saved, it's exported on its own the way Export VOD would, after
+    the songs still being recognised are in. Choose what happens to the
+    music (Erase songs as Export VOD suggests, Mute all music, or Leave it),
+    Look for songs everywhere, Check YouTube won't still hear them, flagged
+    words (Don't check, Mute or Bleep: hearing the whole stream takes a
+    while), the size and quality, and Then put it in YouTube Studio (you
+    still choose the audience and visibility and press Publish). Export VOD
+    shows each step as it runs, with Don't export it; one waiting when
+    Clip Radar closes goes on when it opens. With a target, a stream is
+    clipped, recorded, its songs muted and exported without you.
     Ads: Twitch stitches ads into live streams for viewers without Turbo.
     Clip Radar recognises those ad breaks and leaves them out of the recording,
     so they never end up in a clip (the header shows "Ads skipped"). Sign in
