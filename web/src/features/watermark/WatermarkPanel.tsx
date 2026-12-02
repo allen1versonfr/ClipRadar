@@ -82,13 +82,8 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   if (!draft) return <section className="panel set" data-testid="set-watermark"><header><h2>Watermark</h2></header></section>
   const marks = draft.marks
   const at = Math.max(0, Math.min(sel, marks.length - 1))
-  const m = marks[at]
   const setMarks = (ms: Mark[], now = true) => save({ on: camp ? true : draft.on || ms.length > 0, marks: ms }, now)
-  const edit = (patch: Partial<Mark>, now = false) => setMarks(marks.map((x, i) => (i === at ? { ...x, ...patch } : x)), now)
-  function add(mark: Partial<Mark>) {
-    setMarks([...marks, { ...NEW_MARK, ...mark }])
-    setSel(marks.length)
-  }
+  const add = (mark: Partial<Mark>) => { setMarks([...marks, { ...NEW_MARK, ...mark }]); setSel(marks.length) }
   function use(ms: Mark[]) {
     setMarks(structuredClone(ms))
     setSel(0)
@@ -157,7 +152,6 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
     }
   }
   const presets = ex.data?.prefs.wm_presets ?? []
-  const free = m?.pos === 'free'
 
   return (
     <section className="panel set" aria-labelledby="set-watermark" data-testid="set-watermark">
@@ -207,13 +201,33 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
               <button className="btn sm ghost" type="button" onClick={() => setAsk(undefined)}>Cancel</button>
             </form>
           )}
-          <div className="wm-grid">
-            <WatermarkPreview marks={marks} sel={at} onSelect={setSel}
-                              onMove={(i, p) => {
-                                edits.current ||= 1          // being dragged: the server's copy waits
-                                setDraft({ ...draft, marks: marks.map((x, j) => (j === i ? { ...x, ...p } : x)) })
-                              }}
-                              onDrop={() => { if (latest.current) save(latest.current, true) }} />
+          <Layers marks={marks} sel={at} setSel={setSel} setMarks={setMarks} pickImage={pickImage}
+                  onMove={ms => { edits.current ||= 1; setDraft({ ...draft, marks: ms }) }}
+                  onDrop={() => { if (latest.current) save(latest.current, true) }} />
+        </>
+      )}
+      {ex.data && <YouTubeWatermark prefs={ex.data.prefs.yt_watermark} clipsOn={!!camp || draft.on} pickImage={pickImage} refresh={ex.refresh} />}
+    </section>
+  )
+}
+
+/** The layers of one watermark: where they go on a frame (drag to move), their list, and the chosen one's settings.
+ *  wide: on a 16:9 frame (the YouTube watermark). */
+function Layers({ marks, sel, setSel, setMarks, pickImage, onMove, onDrop, wide = false }: {
+  marks: Mark[]; sel: number; setSel: (i: number) => void; setMarks: (ms: Mark[], now?: boolean) => void
+  pickImage: () => Promise<string>; onMove: (ms: Mark[]) => void; onDrop: () => void; wide?: boolean
+}) {
+  const at = Math.max(0, Math.min(sel, marks.length - 1))
+  const m = marks[at]
+  const free = m?.pos === 'free'
+  const edit = (patch: Partial<Mark>, now = false) => setMarks(marks.map((x, i) => (i === at ? { ...x, ...patch } : x)), now)
+  const add = (mark: Partial<Mark>) => { setMarks([...marks, { ...NEW_MARK, ...mark }]); setSel(marks.length) }
+  return (
+    <>
+          <div className={`wm-grid${wide ? ' wide' : ''}`}>
+            <WatermarkPreview marks={marks} sel={at} onSelect={setSel} wide={wide}
+                              onMove={(i, p) => onMove(marks.map((x, j) => (j === i ? { ...x, ...p } : x)))}   // being dragged: saved on drop
+                              onDrop={onDrop} />
             <div className="wm-side">
               {marks.length ? (
                 <ul className="wm-layers" aria-label="Layers, bottom to top">
@@ -283,9 +297,58 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
               </div>
             </div>
           )}
-        </>
+    </>
+  )
+}
+
+type YtWm = { mode: 'same' | 'own' | 'none'; marks: Mark[]; long: boolean }
+const YT_MODES: Array<[YtWm['mode'], string, string]> = [
+  ['same', 'Same as clips', 'YouTube videos get the watermark above (or the active campaign\'s), placed the same way on the 16:9 frame.'],
+  ['own', 'Its own', 'YouTube videos get a watermark of their own, made below on a 16:9 frame: a different @handle, logo or place.'],
+  ['none', 'None', 'No watermark on YouTube videos at all.']]
+
+/** 5.19.0: Settings › Watermark › On YouTube videos: the YouTube edits of clips (Shorts and 16:9), and with "Export VOD
+ *  and Segments too", whole streams and their parts. The clips' watermark, one of their own, or none. */
+function YouTubeWatermark({ prefs, clipsOn, pickImage, refresh }: { prefs: YtWm; clipsOn: boolean; pickImage: () => Promise<string>; refresh: () => Promise<void> }) {
+  const toast = useToast()
+  const [d, setD] = useState<YtWm>(prefs)
+  const [sel, setSel] = useState(0)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const edits = useRef(0)
+  const latest = useRef(d)
+  latest.current = d
+  useEffect(() => { if (!edits.current) setD(prefs) }, [prefs])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  function save(next: YtWm, now = false) {
+    setD(next)
+    const mine = ++edits.current
+    clearTimeout(timer.current)
+    timer.current = setTimeout(async () => {
+      if (next.marks.some(m => m.kind === 'text' && !m.text.trim())) return
+      try { await api(ExportFormat, '/api/export', { yt_watermark: next }) } catch (e) { toast(err(e), 'err') }
+      await refresh()
+      if (mine === edits.current) edits.current = 0
+    }, now ? 0 : 400)
+  }
+  return (
+    <div className="wm-yt" data-testid="wm-yt">
+      <h3>On YouTube videos</h3>
+      <div className="fld">Watermark
+        <Seg label="Watermark on YouTube videos" value={d.mode} options={YT_MODES} onChange={v => save({ ...d, mode: v as YtWm['mode'] }, true)} />
+        <span className="hint">The YouTube edit of each clip (Moments › YouTube too){d.long ? ', Export VOD and Segments' : ''}.</span>
+      </div>
+      <label className="chk">
+        <input type="checkbox" checked={d.long} disabled={d.mode === 'none'} data-testid="wm-yt-long" onChange={e => save({ ...d, long: e.target.checked }, true)} />
+        <span>On Export VOD and Segments too<small>Whole streams and the parts you send to YouTube get it as well. Their picture is then made again
+          instead of copied, which takes much longer (the estimate under Export says how long).</small></span>
+      </label>
+      {d.mode === 'same' && !clipsOn && <p className="hint">The clips have no watermark now, so YouTube videos have none either.</p>}
+      {d.mode === 'own' && (
+        <Layers wide marks={d.marks} sel={sel} setSel={setSel} pickImage={pickImage}
+                setMarks={(ms, now = true) => save({ ...d, marks: ms }, now)}
+                onMove={ms => { edits.current ||= 1; setD({ ...d, marks: ms }) }} onDrop={() => save(latest.current, true)} />
       )}
-    </section>
+    </div>
   )
 }
 

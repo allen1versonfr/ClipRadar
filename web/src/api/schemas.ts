@@ -701,6 +701,9 @@ export const ExportFormat = z.looseObject({
     sounds: z.boolean().default(true), denoise: z.boolean().default(false), voice: z.boolean().default(false),
     template: z.string().default('{title}'),
     watermark: z.looseObject({ on: z.boolean().default(false), marks: z.array(Mark).default([]) }).default({ on: false, marks: [] }),
+    /** 5.19.0: the watermark on YouTube videos: the clips' one, its own, or none; long: on Export VOD and Segments too */
+    yt_watermark: z.looseObject({ mode: z.enum(['same', 'own', 'none']).catch('same'), marks: z.array(Mark).default([]),
+      long: z.boolean().default(false) }).default({ mode: 'same', marks: [], long: false }),
     wm_presets: z.array(WmPreset).default([]),
     replace: z.array(z.tuple([z.string(), z.string()])).default([]),
     cap_presets: z.array(z.looseObject({ name: z.string(), opts: z.record(z.string(), z.unknown()) })).default([]),
@@ -927,6 +930,8 @@ export const VodExport = z.looseObject({
   voice_model_mb: z.number().default(64),
   whisper: z.boolean().default(false),
   browser: z.boolean().default(false),
+  /** 5.19.0: the YouTube watermark goes on Export VOD and Segments exports */
+  watermark: z.boolean().default(false),
   censor: z.string().default('off'),
   censor_categories: z.array(z.string()).default([]),
 })

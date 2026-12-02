@@ -191,7 +191,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   const canHear = v.has_audio && (view.whisper || v.has_yt_words)
   const exporting = v.export_job?.status === 'running'
   // 5.1.2: no captions (YouTube makes its own), so the picture is copied whenever the size is the video's own
-  const fast = v.copyable && c.size === 'source'
+  const fast = v.copyable && c.size === 'source' && !view.watermark
 
   // the player: where you are, so the exact preview starts there
   const vid = useRef<HTMLVideoElement>(null)
@@ -373,6 +373,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
         <p className="hint" data-testid="vodx-speed">{fast
           ? 'The picture is copied as it is and only the sound is made again, so this is quick: a few minutes for a long stream.'
           : !v.copyable ? "This video's picture can't be copied into an .mp4 as it is, so every frame is made again."
+          : view.watermark && c.size === 'source' ? 'Your YouTube watermark goes on it (Settings › Watermark), so every frame is made again. That takes much longer than copying the picture.'
           : 'A new size means every frame is made again. Original skips that.'} Saved in the Exported VODs folder
           (<a href="#settings/storage">Settings › Storage</a>), apart from your clips.</p>
       </section>

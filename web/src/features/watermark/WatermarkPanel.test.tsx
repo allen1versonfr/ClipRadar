@@ -121,6 +121,28 @@ describe('Watermark', () => {
   })
 })
 
+describe('On YouTube videos (5.19.0)', () => {
+  it('YouTube videos get the clips\' watermark, their own, or none, and Export VOD and Segments only when asked', async () => {
+    renderPanel()
+    const yt = await screen.findByTestId('wm-yt')
+    expect(within(yt).getByRole('radio', { name: 'Same as clips' }).getAttribute('aria-checked')).toBe('true')
+    expect(within(yt).queryByTestId('wm-preview-yt')).toBeNull()
+    expect((within(yt).getByTestId('wm-yt-long') as HTMLInputElement).checked).toBe(false)
+    expect(within(yt).getByTestId('wm-yt-long').closest('label')!.textContent).toMatch(/made again/)
+    fireEvent.click(within(yt).getByRole('radio', { name: 'Its own' }))
+    await waitFor(() => expect(posted('/api/export')).toContainEqual({ yt_watermark: { mode: 'own', marks: [], long: false } }))
+    expect(await within(yt).findByTestId('wm-preview-yt')).toBeTruthy()            // a 16:9 frame to place it on
+    fireEvent.click(within(yt).getByRole('button', { name: '+ Text layer' }))
+    await waitFor(() => expect(posted('/api/export').some(b => b.yt_watermark?.marks?.[0]?.text === '@yourchannel')).toBe(true))
+    expect(prefs.watermark.marks.map((m: any) => m.text)).toEqual(['@kai'])        // the clips' watermark is untouched
+    fireEvent.click(within(yt).getByTestId('wm-yt-long'))
+    await waitFor(() => expect(posted('/api/export').some(b => b.yt_watermark?.long === true && b.yt_watermark.mode === 'own')).toBe(true))
+    fireEvent.click(within(yt).getByRole('radio', { name: 'None' }))
+    await waitFor(() => expect(posted('/api/export').some(b => b.yt_watermark?.mode === 'none')).toBe(true))
+    expect((within(yt).getByTestId('wm-yt-long') as HTMLInputElement).disabled).toBe(true)
+  })
+})
+
 describe('placement', () => {
   it('matches the renderer: corners clear of the bars, kept inside, centre', () => {
     expect(markAnchor(mark({ pos: 'tl', margin: 40 }), 1080, 1920, 200, 50)).toEqual([40, 1920 * 0.13])

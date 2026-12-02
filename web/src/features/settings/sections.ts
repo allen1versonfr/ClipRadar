@@ -6,7 +6,7 @@ export interface Section { id: string; title: string; group: Group; words: strin
 
 export const SECTIONS: Section[] = [
   { id: 'export', title: 'Export format', group: 'Clips', words: 'preset quality resolution size codec h264 h265 vp9 fps frame rate bitrate captions srt subtitles loudness volume noise voice file name template' },
-  { id: 'watermark', title: 'Watermark', group: 'Clips', words: 'logo text image overlay position opacity handle channel name' },
+  { id: 'watermark', title: 'Watermark', group: 'Clips', words: 'logo text image overlay position opacity handle channel name youtube vod segments' },
   { id: 'titles', title: 'Titles and captions', group: 'Clips', words: 'title a b streamer name chat post caption hashtags description' },
   { id: 'words', title: 'Caption words', group: 'Clips', words: 'replacements spelling vocabulary names emotes whisper' },
   { id: 'tags', title: 'Hashtags', group: 'Clips', words: 'hashtags tags file name post caption streamer' },

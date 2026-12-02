@@ -103,6 +103,42 @@ describe('Review', () => {
     expect(screen.getByTestId('rv-no-captions').getAttribute('aria-pressed')).toBe('false')
   })
 
+  it('5.19.0: Remove watermark sits under the TikTok edit and YouTube edit switch, one for each edit', async () => {
+    localStorage.setItem('vc_ytToo', 'true')
+    renderReview()
+    await waitFor(() => expect((screen.getByTestId('rv-title-input') as HTMLInputElement).value).toBe('Clip 1'))
+    const edition = screen.getByTestId('rv-edition')
+    const btn = screen.getByTestId('rv-no-watermark')
+    expect(btn.textContent).toBe('Remove watermark')
+    expect(edition.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()      // under it
+    expect(screen.getByTestId('rv-editor').contains(btn)).toBe(false)                                 // not in the editor bar any more
+    fireEvent.click(screen.getByTestId('rv-edition-youtube'))
+    fireEvent.click(screen.getByTestId('rv-no-watermark'))
+    expect(screen.getByTestId('rv-no-watermark').textContent).toBe('Put watermark back')
+    expect(screen.getByTestId('rv-wm-removed').textContent).toBe('No watermark on the YouTube edit.')
+    fireEvent.click(screen.getByTestId('rv-edition-tiktok'))
+    expect(screen.getByTestId('rv-no-watermark').textContent).toBe('Remove watermark')               // the TikTok edit keeps it
+    await waitFor(() => expect(posted('/api/clip_state').some(b => b.id === 1 && b.yt?.noWatermark === true && !b.noWatermark)).toBe(true), { timeout: 2000 })
+  })
+
+  it('5.19.0: the YouTube edit has no captions or title: none drawn, none to set, none sent', async () => {
+    localStorage.setItem('vc_ytToo', 'true')
+    renderReview()
+    await waitFor(() => expect((screen.getByTestId('rv-title-input') as HTMLInputElement).value).toBe('Clip 1'))
+    fireEvent.click(screen.getByTestId('rv-edition-youtube'))
+    expect(screen.queryByTestId('rv-no-captions')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Captions' }))
+    expect(screen.getByTestId('rv-yt-no-text').textContent).toMatch(/no captions or title/)
+    fireEvent.click(screen.getByRole('tab', { name: 'Text' }))
+    expect(screen.getByTestId('rv-yt-no-text')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('rv-keep'))
+    await waitFor(() => expect(posted('/api/queue/add')).toHaveLength(1))
+    const sent = posted('/api/queue/add')[0]!
+    expect(sent.youtube.opts.captions).toBe(false)
+    expect(sent.opts.captions).not.toBe(false)                    // the TikTok edit keeps its captions
+    expect(sent.youtube.clip.title).toBe('Clip 1')                 // still the video's title on YouTube
+  })
+
   it('without YouTube too there is only the one edit', async () => {
     renderReview()
     await screen.findAllByTestId('rv-row')

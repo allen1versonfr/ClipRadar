@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Mark } from '../../api/schemas'
 import { dragTo, fontCss, imageBox, markAnchor, textSize, wmUrl } from './geometry'
 
-const W = 360, H = 640          // drawn at a third of 1080 × 1920; every size scales with the width
+const TALL = { W: 360, H: 640 }        // drawn at a third of 1080 × 1920; every size scales with the width
+const WIDE = { W: 640, H: 360 }        // 5.19.0: a third of 1920 × 1080, for the YouTube watermark
 const images = new Map<string, HTMLImageElement>()
 
 type Box = { x: number; y: number; w: number; h: number }
 
-/** The layers on a 9:16 frame, where the export puts them. Drag one to place it by hand. */
-export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
-  marks: Mark[]; sel: number
+/** The layers on a 9:16 frame (16:9 with wide), where the export puts them. Drag one to place it by hand. */
+export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop, wide = false }: {
+  marks: Mark[]; sel: number; wide?: boolean
   onSelect: (i: number) => void
   onMove: (i: number, at: Pick<Mark, 'pos' | 'x' | 'y'>) => void
   onDrop: (i: number) => void
@@ -18,6 +19,9 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
   const boxes = useRef<Box[]>([])
   const drag = useRef<{ i: number; ox: number; oy: number; moved: boolean }>(undefined)
   const [loaded, setLoaded] = useState(0)
+  const { W, H } = wide ? WIDE : TALL
+  // text is drawn in pixels of the real frame (engine._mark_dialogue), so on a 1920-wide frame it's that much smaller
+  const textW = wide ? W * 1080 / 1920 : W
 
   useEffect(() => {
     const g = cv.current?.getContext('2d')
@@ -25,9 +29,11 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
     g.clearRect(0, 0, W, H)
     g.fillStyle = '#26282d'
     g.fillRect(0, 0, W, H)
-    g.fillStyle = 'rgba(255,255,255,.04)'        // TikTok's top bar and caption area, roughly
-    g.fillRect(0, 0, W, H * 0.13)
-    g.fillRect(0, H * 0.8, W, H * 0.2)
+    if (!wide) {
+      g.fillStyle = 'rgba(255,255,255,.04)'        // TikTok's top bar and caption area, roughly
+      g.fillRect(0, 0, W, H * 0.13)
+      g.fillRect(0, H * 0.8, W, H * 0.2)
+    }
     boxes.current = marks.map((m, i) => {
       g.save()
       let bw: number, bh: number, im: HTMLImageElement | undefined, fs = 0, pad = 0
@@ -43,7 +49,7 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
         if (!im.complete || !im.naturalWidth) { g.restore(); return { x: 0, y: 0, w: 0, h: 0 } }
         ;({ bw, bh } = imageBox(m, W, im.naturalWidth, im.naturalHeight))
       } else {
-        ;({ fs, pad } = textSize(m, W))
+        ;({ fs, pad } = textSize(m, textW))
         g.font = fontCss(m.font, fs)
         bw = g.measureText(m.text).width + 2 * pad
         bh = fs * 1.2 + 2 * pad
@@ -77,7 +83,7 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
       }
       return { x, y, w: bw, h: bh }
     })
-  }, [marks, sel, loaded])
+  }, [marks, sel, loaded, W, H, textW, wide])
 
   useEffect(() => { void document.fonts?.ready.then(() => setLoaded(n => n + 1)) }, [])
 
@@ -110,8 +116,8 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop }: {
     if (d?.moved) onDrop(d.i)
   }
   return (
-    <canvas ref={cv} className="wm-preview" width={W} height={H} data-testid="wm-preview"
-            role="img" aria-label="Where the watermark goes on a 9:16 clip. Drag a layer to move it."
+    <canvas ref={cv} className={`wm-preview${wide ? ' wide' : ''}`} width={W} height={H} data-testid={wide ? 'wm-preview-yt' : 'wm-preview'}
+            role="img" aria-label={`Where the watermark goes on a ${wide ? '16:9 YouTube video' : '9:16 clip'}. Drag a layer to move it.`}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
   )
 }

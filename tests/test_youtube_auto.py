@@ -169,6 +169,22 @@ try:
           and r["published"] is False and "not made for kids" in r["left"], (pub, r))
     srv.shutdown()
 
+    # 5.19.0: the title went into the description box and the video kept its file's name as its title
+    for mode, what in (("latename", "YouTube puts the file's name back after the title is typed"),
+                       ("renamedboxes", "the title box without the id and label looked for first")):
+        srv = start(mode)
+        r = youtube_auto.upload_youtube(video, "Big clutch at the end", "From the stream #clips", srv.url, lambda s: None)
+        page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
+        try:
+            import time as _t
+            _t.sleep(1.5)                       # past when the stand-in puts the file's name back
+            boxes = page.eval("[...document.querySelectorAll('#textbox')].map(e => e.innerText)")
+        finally:
+            page.close()
+        srv.shutdown()
+        check(f"{what}: the title is the title", boxes and boxes[0] == "Big clutch at the end" and r["title"] is True, (boxes, r))
+        check(f"{what}: the description is only the description", boxes and boxes[-1] == "From the stream #clips", boxes)
+
     srv = start("channel")
     try:
         youtube_auto.upload_youtube(video, "Zanzibar marathon recap", "Quokka giveaway tonight", srv.url, lambda s: None)

@@ -49,6 +49,14 @@ YT = {
                     " || document.querySelector('ytcp-video-description [contenteditable=true]')"
                     " || document.querySelector('[contenteditable=true][aria-label*=viewers i]')"),
 }
+# 5.19.0: the title box, never the description's. The title was typed into the description box (one of the title's
+# ways in found it) and the title kept the name YouTube gives a video from its file. The title is the first text box
+# of the details step; the description's own box is never taken for it.
+TITLE_BOX = ("(() => { const d = " + YT["description"] + "; "
+             "const all = [" + YT["title"].replace(" || ", ", ") + ", "
+             "...document.querySelectorAll('ytcp-uploads-dialog [contenteditable=true], #textbox[contenteditable=true]')]; "
+             "return all.find(e => e && e !== d) || null })()")
+TITLE_SETTLE = 3            # times the title is looked at again after the description: YouTube may put the file's name back
 # 5.1: the rest of the dialog, for a clip uploaded with Settings › YouTube's choices. Kept apart from YT because the
 # saved fingerprint of YouTube's real page (tests/assets/studio_fingerprints/2026-11-17-youtube.json) was taken before
 # these were looked for: a fingerprint records both (studio_auto._site_selectors), and the next one saved on the owner's
@@ -132,6 +140,20 @@ def _yt_put(page: cdp.Page, box: str, text: str) -> bool:
         if studio_auto._caption_words(page.eval(f"(({box}) || {{}}).innerText || ''", timeout=10) or "") == want:
             return True
     return False
+
+
+def _keep_title(page: cdp.Page, title: str, check: Callable[[], None], wait: float = 1.0) -> bool:
+    """5.19.0: the title still says what was typed once the description is in. YouTube names a new video after its file
+    while it reads it, sometimes after the title was typed: that name is replaced again. True when the title is right."""
+    want = studio_auto._caption_words(title)
+    ok = False
+    for _ in range(TITLE_SETTLE):
+        check()
+        time.sleep(wait)
+        ok = studio_auto._caption_words(page.eval(f"(({TITLE_BOX}) || {{}}).innerText || ''", timeout=10) or "") == want
+        if not ok:
+            ok = _yt_put(page, TITLE_BOX, title)
+    return ok
 
 
 def _click(page: cdp.Page, what: str) -> bool:
@@ -272,16 +294,18 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if node.get("subtype") == "null" or "objectId" not in node:
             raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box. YouTube may have changed the page.")
         page.call("DOM.setFileInputFiles", files=[os.path.abspath(path)], objectId=node["objectId"])
-        if not studio_auto._wait(page, YT["title"], 120, check):
+        if not studio_auto._wait(page, TITLE_BOX, 120, check):
             raise studio_auto.StudioError("details", "The video went in, but YouTube's title box didn't appear. Finish it in the "
                                          "YouTube window.")
         step("Typing the title")
         time.sleep(0.5)                                # YouTube fills the title with the file's name first
-        typed = bool(title) and _yt_put(page, YT["title"], title)
+        typed = bool(title) and _yt_put(page, TITLE_BOX, title)
         wrote = False
         if description.strip():
             step("Typing the description")
             wrote = _yt_put(page, YT["description"], description.strip())
+        if title:
+            typed = _keep_title(page, title, check) and typed
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
         rest = _finish(page, opts, step, check) if opts is not None else {"url": ""}
         page.call("Page.bringToFront")
