@@ -5,6 +5,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.16.0] - 12/2/2026
+
+### Added
+- **Results: Find links in TikTok Studio and Find links in YouTube Studio.** Each opens that Studio in Clip Radar's own
+  window, where you're already signed in to upload, reads your newest 60 posts and takes their links. A clip waiting for
+  its link gets it when one post matches its caption. Clips posted before Clip Radar kept links (before 5.9.0) are
+  matched the same way. Your other posts there are added too, so "your usual" is ready sooner. A post past its first
+  week is read once, for the views it has by then. It only reads: it never clicks a post or changes anything, and it
+  waits for an upload in that window to finish first. A clip whose link is needed has **Find it in TikTok Studio** (or
+  YouTube Studio) next to the posts found for it.
+- **Results says something before a full week.** Once 3 posts have been checked at 1 day (or 3 days), each newer post
+  is compared with them at that point. These reads are marked **early**: they're rougher and change when the post's
+  week is done. Until 5 posts have a week, "Your usual" is given at 1 or 3 days, and says so.
+- **Results has charts:** every post's views by the day it went up (log scale, with your usual on each platform; click
+  a mark to open that post), how views build up over the first week on TikTok and YouTube Shorts, and what did better
+  (the middle post by title, length and what the moment had, against your usual).
+
+### Fixed
+- **A TikTok post's link could be for the wrong post.** After an upload, the new post was picked out of TikTok
+  Studio's list by its caption alone, so an older or pinned post with the same hashtags could be taken for it (seen on a
+  clip posted on 2 Dec linked to a post from 10 Nov). TikTok's post ids carry the time they were made, so a post older
+  than the upload is never taken now, and of several that match the newest is. Links read wrong before are dropped once,
+  at start, and found again.
+- **The look on your profile for a missing link often found nothing.** It left out every post whose listing had no
+  time, which TikTok's listing often doesn't give; the time now comes from the post's id. On a busy day the look could
+  also wait behind readings for hours: it now gets a turn at least every 10 minutes.
+- **Fix spelling barely showed.** It only knew about 200 common mistakes. It now also asks Windows' own spell checker
+  (the one that underlines words in the window), so any typo Windows has a close fix for shows, while slang, names,
+  emotes, shouting and hashtags are left alone. The suggestion is easier to see, and each caption line in Moments ›
+  Captions shows one too when it has a typo.
+
 ## [5.15.1] - 12/2/2026
 
 ### Changed

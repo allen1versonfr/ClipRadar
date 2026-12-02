@@ -599,7 +599,18 @@ def set_schedule(page: cdp.Page, local: str, sels: dict, check: Callable[[], Non
 _POST_LINKS_JS = """[...document.querySelectorAll('a[href*="/video/"]')].filter(a => /\\/video\\/\\d{8,}/.test(a.href))
   .slice(0, 9).map(a => { let e = a, t = ''; for (let i = 0; i < 6 && e; i++) { t = e.innerText || ''; if (t.length > 12) break;
   e = e.parentElement } return {href: a.href, text: t.slice(0, 600)} })"""
-POST_LINK_WAIT = 20          # seconds TikTok's list of posts gets to show the new one
+POST_LINK_WAIT = 30          # seconds TikTok's list of posts gets to show the new one (5.16.0: was 20)
+POST_LINK_SLACK = 15 * 60    # a post on the list made this long before the upload started can still be it (clock skew)
+
+
+def tiktok_time(vid) -> Optional[float]:
+    """When a TikTok post was made, from its id: TikTok's ids start with the Unix time in their top 32 bits
+    (7714741545034861855 >> 32 is 2 Dec 2026, 11:17). None for something that isn't one."""
+    try:
+        t = int(str(vid)) >> 32
+    except (TypeError, ValueError):
+        return None
+    return float(t) if 1.45e9 < t < time.time() + 2 * 86400 else None
 
 
 def _same_caption(caption: str, text: str) -> bool:
@@ -609,9 +620,18 @@ def _same_caption(caption: str, text: str) -> bool:
     return bool(want) and sum(w in have for w in want) >= max(1, round(0.75 * len(want)))
 
 
-def post_link(page: cdp.Page, caption: str, check: Callable[[], None], seconds: float = POST_LINK_WAIT) -> str:
+def _video_id(href: str) -> str:
+    m = re.search(r"/video/(\d{8,25})", href or "")
+    return m.group(1) if m else ""
+
+
+def post_link(page: cdp.Page, caption: str, check: Callable[[], None], seconds: float = POST_LINK_WAIT,
+              after: float = 0.0) -> str:
     """The new post's link from TikTok Studio's list of posts, once the caption that was typed shows there; '' if it
-    doesn't in time (the post is then found or pasted later). Only reads the page: never clicks or navigates."""
+    doesn't in time (the post is then found or pasted later). Only reads the page: never clicks or navigates.
+    5.16.0: a post made before `after` (the upload's start, less POST_LINK_SLACK) is never it, however alike its
+    caption: a pinned or older post with the same hashtags was taken for the new one. Of several that match, the
+    newest is picked."""
     end = time.time() + seconds
     while time.time() < end:
         check()
@@ -619,9 +639,18 @@ def post_link(page: cdp.Page, caption: str, check: Callable[[], None], seconds: 
             rows = page.eval(_POST_LINKS_JS, timeout=10) or []
         except cdp.CDPError:
             rows = []
+        best, best_t = "", -1.0
         for r in rows if isinstance(rows, list) else []:
-            if isinstance(r, dict) and _same_caption(caption, str(r.get("text") or "")):
-                return str(r.get("href") or "")
+            if not isinstance(r, dict) or not _same_caption(caption, str(r.get("text") or "")):
+                continue
+            href = str(r.get("href") or "")
+            made = tiktok_time(_video_id(href))
+            if after and made is not None and made < after - POST_LINK_SLACK:
+                continue
+            if (made or 0.0) > best_t:
+                best, best_t = href, made or 0.0
+        if best:
+            return best
         time.sleep(1.0)
     return ""
 
@@ -704,6 +733,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
     schedule_at (5.13.0, 'YYYY-MM-DDTHH:MM'): TikTok's own schedule instead of posting now. Set and read back before
     anything final is pressed; a box that isn't there or a time that reads back different raises ScheduleRefused."""
     at = at if at is not None else {}
+    started = time.time()
     step("Opening TikTok Studio")
     port = open_browser(url)
     page = _tab(port, url)
@@ -781,7 +811,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         link = ""
         if posted:
             try:
-                link = post_link(page, caption, check)          # 5.9.0: where it went, to read its views later
+                link = post_link(page, caption, check, after=started)   # 5.9.0: where it went, to read its views later
             except cdp.CDPError:
                 link = ""
         page.call("Page.bringToFront")

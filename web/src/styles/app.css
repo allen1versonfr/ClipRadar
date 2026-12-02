@@ -70,7 +70,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 /* exports */
 .view-head { display: flex; align-items: center; gap: var(--gap); padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .empty { padding: 40px 16px; color: var(--tx1); text-align: center; }
-.spell { gap: 8px; margin: -4px 0 6px; }
+.spell { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 2px 0 8px;
+  padding: 6px 6px 6px 12px; border: 1px solid var(--warn); border-left-width: 3px; border-radius: var(--r);
+  background: rgba(227, 163, 59, .08); color: var(--tx0); font-size: 13px; }
+.spell b { color: var(--warn); font-weight: 650; margin-right: 6px; }
 .errlist { margin: 6px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
 /* a Windows log path has no spaces to wrap at: let it break anywhere, so a narrow window never scrolls sideways */
 .errpath { overflow-wrap: anywhere; word-break: break-all; }
@@ -479,6 +482,8 @@ p.notice { margin: 0; }
 .rv-details[hidden] { display: none; }
 .rv-caplines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: calc(50 * var(--vh)); overflow-y: auto; }
 .rv-caplines li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 2px 4px; border-left: 2px solid transparent; border-radius: 4px; }
+.rv-capline { display: flex; flex-direction: column; min-width: 0; }
+.rv-capline .spell { margin: 4px 0 2px; }
 .rv-caplines li.on { border-left-color: var(--accent); background: var(--bg2); }
 .rv-caplines li.edited .input { border-color: #6b5a24; }
 .rv-caplines li.flag .input { border-color: var(--warn); }
@@ -900,3 +905,45 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .sched-held { margin-top: 12px; }
 .sched-held-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sched-held-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); }
+
+/* Results (5.16.0): the charts (two series: TikTok blue, YouTube Shorts orange, from the dataviz palette's dark steps,
+   checked with its validator on --bg1; each also has its own shape), the Studio row and early reads */
+:root { --viz-tt: #338ced; --viz-yt: #e76624; }
+.rs-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.rs-charts .rs-wide { grid-column: 1 / -1; }
+.rs-fig figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.rs-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--tx1); }
+.rs-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rs-legend .mk { display: inline-block; width: 9px; height: 9px; }
+.rs-legend .mk.tiktok { background: var(--viz-tt); border-radius: 50%; }
+.rs-legend .mk.youtube { background: var(--viz-yt); border-radius: 2px; }
+.rs-legend .mk.usual { width: 14px; height: 0; border-top: 1px dashed var(--tx1); }
+.rs-plot { position: relative; }
+.rs-chart .pt { stroke: var(--bg1); stroke-width: 2; }
+.rs-chart .pt.tiktok { fill: var(--viz-tt); }
+.rs-chart .pt.youtube { fill: var(--viz-yt); }
+.rs-chart .ln { fill: none; stroke-width: 2; }
+.rs-chart .ln.tiktok { stroke: var(--viz-tt); }
+.rs-chart .ln.youtube { stroke: var(--viz-yt); }
+.rs-chart .usual.tiktok { stroke: var(--viz-tt); opacity: .7; }
+.rs-chart .usual.youtube { stroke: var(--viz-yt); opacity: .7; }
+.rs-chart .target { fill: transparent; }
+.rs-chart .hit { cursor: pointer; }
+.rs-chart .hit:hover .pt { stroke: var(--tx0); }
+.rs-tip { position: absolute; transform: translate(-50%, calc(-100% - 12px)); pointer-events: none; z-index: 5; max-width: 260px;
+  padding: 6px 9px; background: var(--bg3); border: 1px solid var(--line2); border-radius: var(--r); font-size: 12px; color: var(--tx1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
+.rs-tip .t1 { color: var(--tx0); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.rs-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.rs-bars li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) 40px; gap: 10px; align-items: center; }
+.rs-bars .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-bars .bar { position: relative; height: 10px; background: var(--bg3); border-radius: 2px; }
+.rs-bars .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--viz-tt); border-radius: 0 4px 4px 0; }
+.rs-bars .bar u { position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px dashed var(--tx1); }
+.rs-bars .tnum { text-align: right; }
+.rs-studio { display: flex; flex-direction: column; gap: 8px; }
+.rs-studio .row { gap: 8px; flex-wrap: wrap; align-items: center; }
+.rs-studio .st { font-size: 12px; color: var(--tx1); }
+.rs-studio .st.err { color: var(--danger); }
+.rs-early { color: var(--tx2); font-size: 11px; }
+.rs-wide .rs-chart text { font-size: 12px; }

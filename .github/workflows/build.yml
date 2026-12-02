@@ -155,6 +155,7 @@ jobs:
           python tests/test_engine_split.py
           python tests/test_studio_fingerprints.py
           python tests/test_performance.py
+          python tests/test_results_links.py
           python tests/test_reliability_report.py
           python tests/test_spelling.py
           python tests/test_ci_coverage.py

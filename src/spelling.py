@@ -121,6 +121,17 @@ def fix(text: str) -> tuple:
     return out, changes
 
 
+def check(text: str) -> dict:
+    """POST /api/spelling/check (5.16.0): {word: fix} for text, from the list above and from Windows' own spell
+    checker (winspell.py), which catches the typos the list doesn't have. The list wins where both have a word."""
+    try:
+        import winspell
+        found = winspell.fixes(text)
+    except Exception:
+        found = {}
+    return {w.lower(): f for w, f in found.items() if w.lower() not in FIXES}
+
+
 def view() -> dict:
     """GET /api/spelling: the fixes, for the UI's suggestions as you type."""
     return {"fixes": FIXES}

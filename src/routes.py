@@ -906,6 +906,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "key": k})
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
+        if p == "/api/performance/studio":
+            # 5.16.0: Results › Find links in TikTok Studio / YouTube Studio (studio_links.py), in the background
+            import studio_links
+            platform = str(body.get("platform") or "")
+            if platform not in performance.PLATFORMS:
+                return self._err("Pick TikTok or YouTube.")
+            if not studio_links.start(platform, lambda pl, rows: performance.from_studio(pl, rows)):
+                return self._json({"ok": True, "already": True})
+            return self._json({"ok": True})
+        if p == "/api/spelling/check":
+            # 5.16.0: Windows' own spell checker on a title, caption or description, for Fix spelling
+            return self._json({"fixes": spelling.check(str(body.get("text") or "")[:6000])})
 
         if p == "/api/queue/post_url":
             # Exports › Submit: where you posted the clip, for the campaign's Discord channel

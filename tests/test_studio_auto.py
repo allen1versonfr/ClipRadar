@@ -177,7 +177,7 @@ try:
     steps.clear()
     r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
     check("5.9.0: after posting, the new post's link is read from TikTok's list of posts",
-          r.get("url", "").startswith("https://www.tiktok.com/@fake.account/video/7714"), r)
+          r.get("url", "") == f"https://www.tiktok.com/@fake.account/video/{srv.posted[0]['vid'] if srv.posted else ''}", r)
     check("with Press Post for me, it posts", {k: r[k] for k in ("posted", "pressed")} == {"posted": True, "pressed": True} and len(srv.posted) == 1, (r, srv.posted))
     check("what TikTok got is the clip and the caption", srv.posted and srv.posted[0]["name"] == os.path.basename(clip)
           and srv.posted[0]["caption"].split() == CAPTION.split(), srv.posted)

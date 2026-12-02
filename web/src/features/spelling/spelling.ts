@@ -15,6 +15,23 @@ export function loadFixes(): Promise<Fixes> {
   return loading
 }
 
+export const Checked = z.looseObject({ fixes: z.record(z.string(), z.string()).default({}) })
+const checked = new Map<string, Fixes>()
+/** 5.16.0: the typos in text that Windows' own spell checker has a close fix for ({} when it can't be asked). The
+ *  answer for a text is kept, so typing back and forth doesn't ask again. */
+export async function checkSpelling(text: string): Promise<Fixes> {
+  const hit = checked.get(text)
+  if (hit) return hit
+  try {
+    const f = (await api(Checked, '/api/spelling/check', { text })).fixes
+    if (checked.size > 200) checked.clear()
+    checked.set(text, f)
+    return f
+  } catch {
+    return {}
+  }
+}
+
 const cased = (src: string, fix: string) =>
   src.length > 1 && src === src.toUpperCase() ? fix.toUpperCase() : src[0] === src[0]!.toUpperCase() ? fix[0]!.toUpperCase() + fix.slice(1) : fix
 
