@@ -15,3 +15,5 @@ web/dist/
 audit_runs/
 audit_speed_*/
 src/temp/
+# Clip Radar's own browser window for YouTube/TikTok Studio (sign-ins, cache): never committed
+src/studio-browser/
