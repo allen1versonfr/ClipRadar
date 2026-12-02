@@ -8,7 +8,7 @@ type Call = [string, Record<string, any> | undefined]
 let calls: Call[]
 let queue: Array<Record<string, unknown>>
 const CLIPS = [1, 2, 3].map(id => ({ id, pid: 'p1', start: id * 20, end: id * 20 + 15, title: `Clip ${id}`, quality: 90 - id * 20,
-  vod: '/vod/p1', thumb: '', listened: true, titles: [`Clip ${id}`, `Other ${id}`] }))
+  vod: '/vod/p1', thumb: '', listened: true, titles: [`Clip ${id}`, `Other ${id}`], ...(id === 2 ? { live_moment: 4 } : {}) }))
 
 beforeEach(() => {
   calls = []
@@ -38,6 +38,15 @@ const renderReview = () => render(<ToastProvider><ConfirmProvider><ReviewView pi
 const posted = (path: string) => calls.filter(([p, b]) => p === path && b).map(([, b]) => b!)
 
 describe('Review', () => {
+  it('a saved live stream marks the clips found while it was live, and says where they came from on hover', async () => {
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    const tags = screen.getAllByTestId('rv-live')
+    expect(tags).toHaveLength(1)
+    expect(tags[0]!.closest('[data-testid="rv-row"]')!.textContent).toContain('Clip 2')
+    expect(tags[0]!.getAttribute('title')).toMatch(/^Live moment 4: found while the stream was live/)
+  })
+
   it('keeps a clip with its title and moves on; X skips the next and asks why', async () => {
     renderReview()
     const rows = await screen.findAllByTestId('rv-row')

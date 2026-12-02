@@ -50,6 +50,7 @@ import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -73,6 +74,7 @@ import twitchclips
 import cleanup
 import checkflow
 import detect
+import livefind
 import livemoments
 import discordhook
 import emotes
@@ -496,20 +498,148 @@ def save_live_moments(sid: str, workdir: str):
         print(f"  Couldn't save the live moments: {e}", flush=True)
 
 
-def _live_clips(pid: str, workdir: str) -> list:
-    """A saved live stream opened for the first time: the moments found while it was live, as its clips."""
+def _live_dir_for(workdir: str, video: str, duration: float) -> str:
+    """The live session a saved stream was recorded by ('' when it wasn't). Moved or copied somewhere else, the file
+    opens with a project folder of its own (acquire.local_workdir) that doesn't know: the folder its first place
+    had (the same file name) does, when it was a stream of the same length. The link is copied over then."""
+    meta = engine._meta(workdir)
+    if meta.get("live_dir"):
+        return _live_folder(str(meta["live_dir"]))
+    v = Path(video)
+    name = v.parent.name if v.stem.lower() == "vod" and v.parent.name else v.stem
+    here = os.path.normcase(os.path.abspath(workdir))
+    full = FULL_VOD.fullmatch(v.stem)
+    roots = locations.project_roots() or [WORKROOT]
+    if full:
+        # an Export VOD of it ("<title> (full VOD).mp4"): the whole stream from start to end, only its sound changed
+        # (songs erased, words muted), so its moments are where the recording's are. Named after the project's title
+        # as it was then ("11/30/2026" became "11302026"), so it's matched on letters and digits, and on length
+        key = _alnum(full.group(1))
+        cands = [os.path.join(r, d) for r in roots for d in _listdir(r)]
+    else:
+        cands = [os.path.join(r, engine._slug(name)) for r in roots]
+    for wd in cands:
+        if os.path.normcase(os.path.abspath(wd)) == here:
+            continue
+        m = engine._meta(wd)
+        live_dir = _live_folder(str(m.get("live_dir") or "")) if m.get("recorded_live") else ""
+        if not live_dir:
+            continue
+        if full:
+            names = {_alnum(str(m.get("title") or "")), _alnum(Path(str(m.get("source") or "")).stem)}
+            if key not in names or not duration:
+                continue
+        elif os.path.basename(str(m.get("source") or "")).lower() != v.name.lower():
+            continue
+        if duration and abs(float(m.get("duration") or 0) - duration) > 2.0:
+            continue
+        engine._save_meta(workdir, recorded_live=True, live_dir=live_dir, vod_gaps=m.get("vod_gaps") or [])
+        return live_dir
+    return ""
+
+
+def _live_folder(path: str) -> str:
+    """A live session's folder, also after the Projects folder moved (Settings › Storage): the same folder name in
+    one of the project folders. '' when it's gone."""
+    if not path:
+        return ""
+    if os.path.isdir(path):
+        return path
+    for root in locations.project_roots() or [WORKROOT]:
+        p = os.path.join(root, os.path.basename(os.path.normpath(path)))
+        if os.path.isdir(p):
+            return p
+    return ""
+
+
+FULL_VOD = re.compile(r"(.+) \(full VOD\)(?: \(\d+\))?")      # vodexport.output_name
+
+
+def _alnum(s: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", s.lower())
+
+
+def _listdir(root: str) -> list:
+    try:
+        return os.listdir(root)
+    except OSError:
+        return []
+
+
+def _queued_moments(live_dir: str) -> dict:
+    """The render queue's items for a live session's moment videos, by video path (what livefind.recover keeps)."""
+    key = os.path.normcase(os.path.abspath(live_dir))
+    with queue_lock:
+        return {it["video"]: dict(it) for it in queue if it.get("video") and it.get("workdir")
+                and os.path.normcase(os.path.abspath(it["workdir"])) == key}
+
+
+def _live_clips(pid: str, workdir: str, taken: Optional[set] = None, check=lambda: None, log=lambda m: None) -> list:
+    """A saved live stream: the moments found while it was live, as its clips (live_moment: the moment's number in
+    the session). Sessions before 5.8.1 kept no times, so their moments are found in the stream by their sound."""
     pr = projects[pid]
-    ms = livemoments.to_vod(livemoments.load(engine._meta(workdir).get("live_dir", "")), pr["analysis"].duration)
+    an = pr["analysis"]
+    live_dir = _live_dir_for(workdir, pr["video"], float(an.duration or 0))
+    if not live_dir:
+        return []
+    raw, gaps = livemoments.load(live_dir), engine._meta(workdir).get("vod_gaps") or ()
+    if not raw:
+        try:
+            raw = livefind.recover(live_dir, pr["video"], getattr(an, "score", None), _queued_moments(live_dir),
+                                   check=check, log=log)
+        except engine.Cancelled:
+            raise
+        except Exception:
+            errorlog.exc("live:recover", what=live_dir)
+            raw = []
+        gaps = ()                   # found in the saved stream itself
+    ms = livemoments.to_vod(raw, an.duration, gaps)
     if not ms:
         return []
-    clips = [analysis.Clip(0, m["start"], m["end"], m["peak"], float(m.get("score") or 0), m.get("reason", ""),
+    score = getattr(an, "score", None)
+
+    def score_at(m: dict) -> float:
+        if m.get("score") is not None or score is None or not len(score):
+            return float(m.get("score") or 0)
+        return float(score[min(max(int(m["peak"]), 0), len(score) - 1)])
+    clips = [analysis.Clip(0, m["start"], m["end"], m["peak"], score_at(m), m.get("reason") or "Found while it was live",
                            m.get("feat"), quality=int(m.get("quality") or 0), parts=m.get("parts")) for m in ms]
-    _number(pr, clips)
+    _number(pr, clips, taken=set(taken or ()))
     ds = clip_dicts(pid, clips)
     for d, m in zip(ds, ms):
-        d.update({k: v for k, v in m.items() if k not in ("start", "end", "peak")})
+        d.update({k: v for k, v in m.items() if k not in ("start", "end", "peak", "score")})
         d["orig"] = [d["start"], d["end"]]
     return ds
+
+
+def _live_found(pid: str, have: list, count: int, length: float, progress=None) -> list:
+    """5.17.0: the saved stream's own scan, less the moments already in have (the live ones win: a moment found
+    both ways keeps what you did to it while it was live)."""
+    pr = projects[pid]
+    found = livemoments.merge_out(_pick(pr, count, length), have)
+    _number(pr, found, taken={d["id"] for d in have if d.get("id") is not None})
+    return clip_dicts(pid, found, progress=progress) if found else []
+
+
+def _merge_live_into_saved(pid: str, workdir: str, count: int, length: float, check, log):
+    """A saved live stream reviewed before 5.17.0 had either its live moments or a scan of its own, never both:
+    the other half joins once, as clips to review. Nothing you did to a clip changes, and a clip you removed stays
+    removed."""
+    pr = projects[pid]
+    pr["live_merged"] = True
+    if not _live_dir_for(workdir, pr["video"], float(pr["analysis"].duration or 0)):
+        return
+    have = list(pr["clips"]) + list(pr.get("removed") or [])
+    live = livemoments.merge_out(_live_clips(pid, workdir, taken={d["id"] for d in pr["clips"]}, check=check, log=log),
+                                 have)
+    found = _live_found(pid, have + live, int(pr.get("count") or count), float(pr.get("length") or length))
+    for d in live + found:
+        d["len_mode"] = pr.get("length", length)
+    if live or found:
+        pr["clips"] = sorted(pr["clips"] + live + found, key=lambda d: d["start"])
+        regrade(pr)
+        log(f"Added {len(live)} moment{'s' if len(live) != 1 else ''} found while it was live and "
+            f"{len(found)} more from scanning the recording, to review.")
 
 
 def save_project_soon(pid: str, delay: float = 1.0):
@@ -970,6 +1100,10 @@ def do_analyze(job, body: dict):
                   deep_lang=saved.get("deep_lang", ""), restored=True)
         r = persist.summary(pr["clips"])
         log(f"Picked up where you left off: {r['kept']} kept, {r['skipped']} skipped, {r['todo']} to review.")
+        if not saved.get("live_merged"):
+            _merge_live_into_saved(pid, s.workdir, count, length, check, log)
+        else:
+            pr["live_merged"] = True
     elif _precut(body, s, an):
         # already a clip (an X post someone cut, a clip you saved): the whole video is the one clip, ready
         # for captions and a layout; nothing to find
@@ -985,13 +1119,19 @@ def do_analyze(job, body: dict):
         pr["pick_note"] = ("This video is already a clip, so it's one clip from start to end. "
                            "Add captions and pick a layout, then Keep and render.")
         log(f"Already a clip ({engine.fmt_ts(an.duration)}): using the whole video, no moments to find.")
-    elif engine._meta(s.workdir).get("recorded_live") and (live_ds := _live_clips(pid, s.workdir)):
-        # a stream saved while it was live: the moments it found then, kept, skipped and titled as you left them
-        pr["clips"] = live_ds
+    elif live_ds := _live_clips(pid, s.workdir, check=check, log=log):
+        # a stream saved while it was live: the moments it found then, kept, skipped and titled as you left them,
+        # and the ones this scan finds that it didn't (5.17.0)
+        timer.mark("Picking clips")
+        step("Making thumbnails")
+        found = _live_found(pid, live_ds, count, length, progress=job_progress(job, an_end, 1.0))
+        pr["clips"] = sorted(live_ds + found, key=lambda d: d["start"])
         for d in pr["clips"]:
             d["len_mode"] = length
         regrade(pr)
-        log(f"Brought back the {len(live_ds)} moment{'s' if len(live_ds) != 1 else ''} found while it was live.")
+        pr["live_merged"] = True
+        log(f"Brought back the {len(live_ds)} moment{'s' if len(live_ds) != 1 else ''} found while it was live"
+            + (f", and found {len(found)} more." if found else "."))
     else:
         timer.mark("Picking clips")
         clips = _pick(pr, count, length)
