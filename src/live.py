@@ -1372,6 +1372,9 @@ class LiveSession:
         if not segs:
             self.vod.update(state="off")
             return False
+        # a kept piece that's gone isn't in the saved stream: the moments after it are that much earlier there
+        gaps = [[round(g["start"], 2), round(g["dur"], 2)] for i, g in enumerate(self.segments)
+                if self._kept(i) and not os.path.exists(g["path"])]
         self.vod["state"] = "saving"
         self.log("Saving the full stream as one video")
         lst = os.path.join(self.seg_dir, ".concat_vod.txt")
@@ -1396,7 +1399,7 @@ class LiveSession:
             title = self._vod_title()
             os.makedirs(wd, exist_ok=True)
             engine._save_meta(wd, source=out, local=True, title=title, duration=round(dur, 1),
-                              streamer=self.channel or "", recorded_live=True, live_dir=self.dir)
+                              streamer=self.channel or "", recorded_live=True, live_dir=self.dir, vod_gaps=gaps)
         except Exception as e:
             import errorlog
             errorlog.exc("live:save-vod", channel=self.channel or self.source)

@@ -731,6 +731,8 @@ export const Clip = z.looseObject({
   fps: z.number().default(30), orig: z.tuple([z.number(), z.number()]).optional(),
   title_a: z.string().optional(), title_b: z.string().optional(), title_b_named: z.boolean().optional(),
   abs_start: z.number().optional(),            // a live moment: where it starts in the stream
+  /** a saved live stream's clip that was found while it was live: the moment's number in that session (5.17.0) */
+  live_moment: z.number().optional(),
   safety: z.looseObject({ enabled: z.boolean().optional(), status: z.string().optional(), level: z.string().optional(),
     flags: z.array(Flag).default([]), open: z.number().default(0) }).optional(),
   check: z.looseObject({ excluded: z.boolean().default(false), fixes: z.array(z.unknown()).default([]) }).optional(),

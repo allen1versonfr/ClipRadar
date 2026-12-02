@@ -7,9 +7,16 @@ while it was live weren't there.
 
   save(live_dir, clips)   every moment of the session, written to <live folder>/moments.json as they change
   load(live_dir)          those moments again (also after a restart)
-  to_vod(clips, dur)      the same moments as clips of the saved stream: where each sits in the stream, and what
+  to_vod(clips, dur, gaps) the same moments as clips of the saved stream: where each sits in the stream, and what
                           you did to it (kept or skipped, titles, post text). Captions are heard again, since
                           their word times belong to the moment's own short video.
+  merge_out(found, live)  5.17.0: the saved stream is scanned as well, and its moments join the live ones; a moment
+                          found both ways is the live one (what you did to it while live stays)
+
+The saved stream is the recording's pieces joined, so recording time is its time. A piece that was gone when the
+stream was saved left a hole: everything after it is that much earlier in the saved stream (gaps, from
+live.LiveSession._save_vod). Moments of sessions before 5.8.1 kept no times at all: livefind.py finds those by
+their sound.
 """
 import os
 from typing import Optional
@@ -56,15 +63,29 @@ def _span(d: dict) -> Optional[tuple]:
     return start, end, peak
 
 
-def to_vod(clips: list, duration: float) -> list:
+def _shift(t: float, gaps) -> float:
+    """Recording time t in the saved stream, which lacks the pieces in gaps ([at, length] in recording time)."""
+    out = t
+    for at, length in gaps or ():
+        if t >= at + length:
+            out -= length
+        elif t > at:
+            out -= t - at           # inside a missing piece: where the stream picks up again
+    return out
+
+
+def to_vod(clips: list, duration: float, gaps=()) -> list:
     """The live moments as clips of the saved stream (dicts with start, end, peak and what carries over), in
-    stream order. The saved stream starts where the recording did, so stream time is its time."""
+    stream order. The saved stream starts where the recording did, so stream time is its time, less any piece
+    that was missing when it was saved (gaps)."""
     out = []
     for d in clips:
         span = _span(d)
         if not span:
             continue
-        start, end, peak = span
+        start, end, peak = (_shift(t, gaps) for t in span)
+        if end - start < 1.0:
+            continue                # all of it was in a missing piece
         # the disk filled up and the saved stream stops early: a moment after its end isn't in it; one that runs
         # past the end is cut short there, unless too little is left (a moment you kept stays while any is)
         if duration and end > duration:
@@ -75,3 +96,26 @@ def to_vod(clips: list, duration: float) -> list:
                         peak=round(min(max(peak, start), end), 2), live_moment=d.get("moment")))
     out.sort(key=lambda c: c["start"])
     return out
+
+
+SAME_OVERLAP = 0.5   # two clips are one moment when they share at least this much of the shorter one,
+SAME_PEAK = 8.0      # or their peaks are this close (seconds)
+
+
+def _times(c) -> tuple:
+    if isinstance(c, dict):
+        return float(c["start"]), float(c["end"]), float(c.get("peak", (c["start"] + c["end"]) / 2))
+    return float(c.start), float(c.end), float(c.peak)
+
+
+def same(a, b) -> bool:
+    """a and b (clip dicts or analysis.Clips) are the same moment of the stream."""
+    s1, e1, p1 = _times(a)
+    s2, e2, p2 = _times(b)
+    shorter = max(0.1, min(e1 - s1, e2 - s2))
+    return min(e1, e2) - max(s1, s2) >= SAME_OVERLAP * shorter or abs(p1 - p2) <= SAME_PEAK
+
+
+def merge_out(found: list, have: list) -> list:
+    """The clips of found that aren't a moment already in have (the live moments, or a project's clips)."""
+    return [c for c in found if not any(same(c, h) for h in have)]

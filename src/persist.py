@@ -116,6 +116,7 @@ def project_payload(pr: dict, video_sig: str) -> dict:
         "removed": [strip(d) for d in pr.get("removed", [])],
         "deep_done": bool(pr.get("deep_done")), "deep_model": pr.get("deep_model", ""),
         "deep_lang": pr.get("deep_lang", ""),
+        "live_merged": bool(pr.get("live_merged")),
     }
 
 

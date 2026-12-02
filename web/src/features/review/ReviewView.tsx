@@ -42,7 +42,10 @@ const extrasKey = (c: Clip, o: RenderOpts) => JSON.stringify([c.pid, c.start.toF
 /** Only asked for when the preview can use it: punch-in on, or a Whole frame clip that may follow a face. */
 const wantsExtras = (o: RenderOpts) => (o.punch && o.punch !== 'off') || (layoutOf(o) === 'full' && o.track !== 'off')
 
-const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** A saved live stream's clip found while it was live (5.17.0): the hover says where it came from. */
+export const liveTip = (n: number) => `Live moment ${n}: found while the stream was live and brought back from the live session. `
+  + 'Anything you did to it then (kept, skipped, its title) is kept. The other clips come from scanning the recording.'
+const err = (e: unknown) =>(e instanceof Error ? e.message : String(e))
 const save = (c: Clip) => { api(Ok, '/api/clip_state', snapshot(c)).catch(() => {}) }
 const feedback = (c: Clip, action: string, extra: object = {}) => { api(Ok, '/api/feedback', { pid: c.pid, clip: c.id, action, ...extra }).catch(() => {}) }
 
@@ -944,6 +947,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                         <span className="rv-row-m muted small">
                           {x.quality > 0 && <span className={`qpill ${qClass(x.quality)}`} title={`Score ${x.quality} of 100`}>{x.quality}</span>}
                           <span>#{x.id}</span><span>{fmt(x.start)}</span><span>{Math.round(x.end - x.start)}s</span>
+                          {x.live_moment != null && <span data-testid="rv-live" title={liveTip(x.live_moment)}>Live</span>}
                           {state && <span className={xq?.status === 'error' ? 'err-tx' : ''}>{state}</span>}
                         </span>
                       </span>
@@ -1070,6 +1074,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   <b>{isGem(c) ? `Quiet gem #${c.id}` : `Clip #${c.id}`}</b>
                   <span className="muted">{fmtA(c.start)} to {fmtA(c.end)} ({(c.end - c.start).toFixed(1)}s)</span>
                   {c.quality > 0 && <span className={`qpill ${qClass(c.quality)}`}>Score {c.quality}</span>}
+                  {c.live_moment != null && <span className="muted" title={liveTip(c.live_moment)}>Found live</span>}
                   {st && st !== 'clean' && st !== 'off' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
                 </div>
               <div className="rv-acts">
