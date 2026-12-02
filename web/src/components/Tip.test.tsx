@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { FREQS } from '../features/home/LiveCard'
 import { LAYOUTS } from '../features/review/StylePanels'
 import { Seg } from './Seg'
-import { Help, Tip } from './Tip'
+import { Help, placeTip, Tip } from './Tip'
 
 afterEach(cleanup)
 
@@ -33,6 +33,14 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
     // its name doesn't repeat the setting's: looking the setting up by name finds the setting, not the "?"
     expect(screen.queryByLabelText(/Size/)).toBeNull()
     expect(document.getElementById(dot.getAttribute('aria-describedby')!)?.textContent).toBe('Original copies the picture.')
+  })
+  it('5.15.1: the bubble stays inside the window, and goes below a control at the top', () => {
+    const at = { left: 100, right: 120, top: 300, bottom: 316 }
+    expect(placeTip(at, 200, 60, 1200, 800)).toEqual({ x: 10, y: 232 })                  // above, centred
+    expect(placeTip({ ...at, left: 0, right: 16 }, 200, 60, 1200, 800).x).toBe(8)       // not past the left edge
+    expect(placeTip({ ...at, left: 1180, right: 1196 }, 200, 60, 1200, 800).x).toBe(992) // nor the right one
+    expect(placeTip({ ...at, top: 20, bottom: 36 }, 200, 60, 1200, 800).y).toBe(44)     // no room above: below
+    expect(placeTip(at, 200, 60, 1200, 800, true).x).toBe(100)                          // start: from its left edge
   })
   it('no text: just the control', () => {
     render(<Tip text=""><button>Go</button></Tip>)

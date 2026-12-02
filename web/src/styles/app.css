@@ -161,8 +161,6 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .chk input { margin-top: 3px; accent-color: var(--accent); }
 .chk span { display: flex; flex-direction: column; }
 .chk small, .hint, .fine { color: var(--tx2); font-size: 12px; }
-/* 5.15.0: an option the exported VOD already did (Segments): shown ticked and greyed, still readable (--tx2 meets AA) */
-.chk.done { cursor: default; color: var(--tx2); }
 .fine { margin: 0; }
 /* links are text, not actions: the green is kept for the main action, the selection and progress */
 .fine a, .not-ported p a, :where(.main, .status-bar) a:not([class]) { color: var(--tx0); text-decoration: underline; text-underline-offset: 2px; }
@@ -370,6 +368,19 @@ p.notice { margin: 0; }
 .rv-decide .btn { justify-content: center; min-height: 44px; }
 /* beside the inspector, a shorter preview leaves the timeline in view */
 .rv-main.has-insp .rv-phone { height: min(46 * var(--vh), 520px); }
+/* 5.15.1: with a clip open, the screen is the window's height and each column scrolls by itself, so the preview
+   stays in view while you scroll through the inspector's settings (and the other way round). Only the title row
+   above them stays put. */
+@media (min-width: 1001px) {
+  .keep-alive:has(> .review .rv-main.has-insp) { height: 100%; }   /* Moments' wrapper in App.tsx */
+  .review:has(.rv-main.has-insp) { height: 100%; padding-bottom: 12px; }
+  .review:has(.rv-main.has-insp) > .rv-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .rv-grid > .rv-main.has-insp { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .rv-main.has-insp > .rv-stagecol, .rv-main.has-insp > .rv-insp {
+    max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable;
+  }
+  .rv-main.has-insp > .rv-stagecol > *, .rv-main.has-insp > .rv-insp > * { flex-shrink: 0; }
+}
 @media (max-width: 1000px) {
   .rv-main.has-insp { grid-template-columns: minmax(0, 1fr); }
 }
@@ -712,10 +723,11 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 
 /* 5.7.4: a setting's explanation, when the pointer rests on it or it has the keyboard's focus (components/Tip.tsx).
    Not laid out at all until it's shown (display: none): a hidden bubble still widened the page, so a narrow window
-   scrolled sideways. */
+   scrolled sideways. 5.15.1: fixed to the window, placed by Tip.tsx, so a panel that scrolls (Moments' inspector,
+   Exports' clip panel) no longer cuts it off; it shows below the control when there's no room above. */
 .tip { position: relative; display: inline-flex; }
 .tip-bubble {
-  display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  display: none; position: fixed; left: 0; top: 0;
   width: max-content; max-width: min(260px, 80vw); padding: 7px 10px; border-radius: var(--r);
   background: var(--bg4); color: var(--tx0); border: 1px solid var(--line2); box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
   font-size: 12px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; letter-spacing: 0;
@@ -723,7 +735,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 }
 .tip-wide .tip-bubble { max-width: min(320px, 80vw); }
 .tip:hover > .tip-bubble, .tip:focus-within > .tip-bubble { display: block; animation: tip-in .12s ease .35s both; }
-@keyframes tip-in { from { opacity: 0; transform: translateX(-50%) translateY(2px); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
 .help-dot {
   width: 16px; height: 16px; border-radius: 50%; padding: 0; margin-left: 4px; border: 1px solid var(--line2);
   background: transparent; color: var(--tx2); font-size: 10px; font-weight: 700; line-height: 14px; cursor: help;
@@ -748,9 +760,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .hd-nums div { background: var(--bg1); border-radius: var(--r); padding: 6px 8px; display: flex; flex-direction: column; }
 .hd-nums b { font-size: 16px; }
 .hd-nums small { color: var(--tx2); font-size: 11px; }
-.tip-start > .tip-bubble { left: 0; transform: none; }
-.tip-start:hover > .tip-bubble, .tip-start:focus-within > .tip-bubble { animation-name: tip-in-start; }
-@keyframes tip-in-start { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 
 /* 5.10.0: Results (docs/plans/learning-from-views.md, phase 2). Data in greys; green only for progress and the main
    action; the warning yellow for a link that's needed or a post that couldn't be read. */

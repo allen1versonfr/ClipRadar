@@ -529,7 +529,7 @@ def _rm(p: str) -> None:
 
 def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     """What an export of the edit makes: (mode, [(segment, [(segment, start, end)])], ids of the segments whose picture
-    is copied, the export's options, the video the parts are made from). snap: move copied stretches onto keyframes (the export; an estimate skips it)."""
+    is copied, the export's options). snap: move copied stretches onto keyframes (the export; an estimate skips it)."""
     dur = vodexport._duration(pr)
     one = str(body.get("segment") or "")
     mode = "join" if body.get("mode") == "join" and not one else "each"
@@ -541,11 +541,6 @@ def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     if not groups:
         raise RuntimeError("Nothing to export: tick at least one segment." if not one else "This segment is all cut out.")
     o = vodexport.clean_options(body, dur)
-    # 5.15.0: when the full VOD export already took the music or flagged words out (and nothing was changed on Export
-    # VOD since), the parts are made from that file, and what it took out isn't taken out again
-    orig, done = pr, vodexport.cleaned(pr) or {}
-    if done:
-        pr = dict(pr, video=done["path"])
     # 5.1.1: with nothing drawn on the picture (no burned-in captions, the video's own size) each stretch's picture is
     # copied as it is and only the sound is made again: many times faster. A copied picture starts on a keyframe, so
     # a segment starts on the keyframe just before where you set it (a second or two more, nothing lost), and after a
@@ -572,16 +567,13 @@ def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     both = body.get("cleanup", True) is not False
     music_on = body.get("clean_music", both) is not False
     words_on = body.get("clean_words", both) is not False
-    music_on = music_on and not done.get("music")
-    words_on = words_on and not done.get("words")
     if music_on or words_on:
-        music, words = vodexport.suggested(orig)      # the lists belong to the original video, not the copy
+        music, words = vodexport.suggested(pr)
         if music_on:
-            o["music"], o["songs"] = music, vodexport.suggested_songs(orig)
+            o["music"], o["songs"] = music, vodexport.suggested_songs(pr)
         if words_on:
             o["word_spans"] = words
-    o["from_export"] = bool(done)
-    return mode, groups, copied, o, pr
+    return mode, groups, copied, o
 
 
 def _plans(S, pr: dict, o: dict, files: list) -> list:
@@ -595,7 +587,7 @@ def estimate_export(S, eid: str, body: dict) -> dict:
     import exporteta
     e = _find(eid)
     pr = ensure_open(S, e)
-    _, groups, copied, o, pr = _prepare(S, e, pr, body, snap=False)
+    _, groups, copied, o = _prepare(S, e, pr, body, snap=False)
     files = [{"plan": g, "copy": s["id"] in copied} for s, g in groups]
     plans = [p for row in _plans(S, pr, o, files) for p in row]
     workers = AT_ONCE_PARTS if (os.cpu_count() or 1) >= 4 else 1
@@ -611,7 +603,7 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
     e = _find(eid)
     pr = ensure_open(S, e)
     one = str(body.get("segment") or "")
-    mode, groups, copied, o, pr = _prepare(S, e, pr, body, snap=True)
+    mode, groups, copied, o = _prepare(S, e, pr, body, snap=True)
     total = sum(b - a for _, g in groups for _, a, b in g)
     outdir = locations.segments_dir()      # Settings › Storage › Segment exports, apart from the clips (5.0)
     if mode == "each" and not one:
@@ -652,8 +644,7 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
     took = time.time() - t0
     log(f"Saved {len(files)} video{'s' if len(files) != 1 else ''} ({engine.fmt_ts(total)} in all) in {engine.fmt_ts(took)}"
-        + (", the picture copied as it is" if copied else "")
-        + (", made from the exported VOD" if o.get("from_export") else "") + ".")
+        + (", the picture copied as it is" if copied else "") + ".")
     first = files[0]
     return {"path": first["path"], "name": first["name"], "srt": first["srt"], "folder": outdir, "files": files,
             "mode": mode, "copied": len(copied), "length": round(total, 1), "parts": sum(len(g) for _, g in groups), "took": round(took, 1),
@@ -694,9 +685,7 @@ def view(S) -> dict:
     for e in sorted(_load(), key=lambda x: -float(x.get("updated") or x.get("created") or 0)):
         pr = S.projects.get(e["pid"])
         job = lambda key: vodexport._job_view(S, _job(S, e["id"], key))     # noqa: E731
-        done = vodexport.cleaned(pr) if vodexport.usable(pr) else None
         out.append(dict(e, length=round(edit_len(e), 1), open=vodexport.usable(pr),
-                        vod_clean={"music": bool(done["music"]), "words": bool(done["words"])} if done else None,
                         exists=os.path.isfile(e.get("video") or ""),
                         export_job=job("export"), hear_job=job("hear")))
     return {"edits": out, "youtube": youtube_states()}

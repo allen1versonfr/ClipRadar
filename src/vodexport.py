@@ -1359,7 +1359,6 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     S.job_logger(job)(f"Saved {name} in {engine.fmt_ts(took)}.")
     pr["vod_out"] = path
     pr.pop("vod_yt", None)
-    save_cleaned(pr, path, o)
     return {"path": path, "name": name, "folder": outdir, "srt": os.path.basename(srt) if srt else "",
             "muted_words": r["muted_words"], "muted_music": r["muted_music"], "voice_music": r["voice_music"],
             "copied": r["copied"], "took": round(took, 1), "captions": bool(r["words"]) and o["captions"] != "off",
@@ -1788,67 +1787,3 @@ def suggested(pr: dict) -> tuple:
         music = [(a, b, "mute" if m == "voice" and not can_erase() and (a, b) not in named else m) for a, b, m in sorted(music)]
     flags = (load_flags(pr) or {}).get("flags") or []
     return music, [(max(0.0, f["start"] - 0.05), f["end"] + 0.05) for f in flags if f.get("on")]
-
-
-# ---------------------------------------------------------------- the exported VOD, for Segments (5.15.0)
-
-def _cleaned_file(pr: dict) -> str:
-    return os.path.join(pr["workdir"], "vod_clean.json")
-
-
-def _file_sig(path: str) -> str:
-    try:
-        st = os.stat(path)
-        return f"{st.st_size}:{int(st.st_mtime)}"
-    except OSError:
-        return ""
-
-
-def _span_key(spans) -> list:
-    """Stretches as a comparable list: [[start, end]] to the hundredth of a second, in order (what was done to each
-    music stretch, erased or muted, doesn't matter here: either way the song is out)."""
-    return sorted([round(float(s[0]), 2), round(float(s[1]), 2)] for s in spans)
-
-
-def save_cleaned(pr: dict, path: str, o: dict) -> None:
-    """What the full VOD export at `path` took out (music stretches, flagged words), so Segments can make its parts
-    from it instead of taking the same things out of the original again."""
-    rec = {"video": _sig(pr), "path": path, "out": _file_sig(path), "at": time.time(),
-           "music": _span_key(o.get("music") or []), "words": _span_key(o.get("word_spans") or [])}
-    pr["vod_clean"] = rec
-    _write_json(_cleaned_file(pr), rec)
-
-
-def load_cleaned(pr: dict) -> Optional[dict]:
-    """The last full VOD export's record, if the video and the exported file are both as they were."""
-    if "vod_clean" not in pr:
-        pr["vod_clean"] = None
-        try:
-            with open(_cleaned_file(pr), encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("music"), list) and isinstance(data.get("words"), list):
-                pr["vod_clean"] = data
-        except (OSError, ValueError, TypeError):
-            pass
-    rec = pr["vod_clean"]
-    if not rec or rec.get("video") != _sig(pr) or not rec.get("out") or rec.get("out") != _file_sig(rec.get("path") or ""):
-        return None
-    return rec
-
-
-def cleaned(pr: Optional[dict]) -> Optional[dict]:
-    """Whether Segments can make its parts from the exported VOD: {"path", "music", "words"}, where music / words say
-    which of the two the export already took out (so Segments leaves them alone), or None to use the original video.
-    The record is compared with what Export VOD has set now: a list changed after the export means that file is out
-    of date for it."""
-    rec = load_cleaned(pr) if pr else None
-    if not rec:
-        return None
-    music_now, words_now = suggested(pr)
-    m_rec, w_rec = rec["music"], rec["words"]
-    if not (m_rec or w_rec):
-        return None                     # the export took nothing out: nothing to gain from it
-    # what the export took out must still be what's set: a list changed since means that file is out of date
-    if (m_rec and m_rec != _span_key(music_now)) or (w_rec and w_rec != _span_key(words_now)):
-        return None
-    return {"path": rec["path"], "music": bool(m_rec), "words": bool(w_rec)}

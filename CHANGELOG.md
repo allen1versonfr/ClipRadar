@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.15.1] - 12/2/2026
+
+### Changed
+- **Moments: the preview and the settings scroll separately.** With a clip open on a wide enough window, the player
+  with its timeline and the panel of settings on its right each scroll by themselves, so the preview stays in view
+  while you change things further down the panel.
+
+### Fixed
+- **The explanations behind the "?" are no longer cut off.** One near the edge of a panel that scrolls, or near the
+  top or side of the window, was clipped and couldn't be read. It now always shows in full inside the window, and
+  goes below the "?" when there isn't room above it.
+
 ## [5.15.0] - 12/1/2026
 
 ### Changed

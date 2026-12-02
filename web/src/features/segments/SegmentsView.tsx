@@ -14,8 +14,6 @@ import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
 import { addCut, editLen, gainToVolume, kept, move, pastCut, playlist, segLen, step, type Segment } from './model'
 
-const DONE_TIP = 'The full VOD exported from Export VOD already has this taken out, so the segments are made from that file instead of'
-  + ' the original. Change the list on Export VOD and export the VOD again to redo it.'
 const loadView = () => api(Segments, '/api/segments')
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 interface Draft { name: string; segments: Segment[]; ver: number }
@@ -207,8 +205,6 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const base = renderOpts()
   const model = c.model || String(base.whisper_model || 'small'), language = c.language || String(base.language || '')
 
-  // 5.15.0: the full VOD export already took these out, so the parts are made from it and they aren't done twice
-  const doneMusic = !!edit.vod_clean?.music, doneWords = !!edit.vod_clean?.words
   const tl = useRef<VodTimelineHandle>(null)
   const exporting = edit.export_job?.status === 'running'
   const ticked = segs.filter(s => s.on && segLen(s) > 0)
@@ -344,18 +340,11 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         <p className="hint" data-testid="segv-speed">{c.size === 'source'
           ? 'Quick: the picture is copied as it is and only the sound is made again. Each segment starts on the nearest keyframe up to 2.5 seconds before where you set it. No captions: YouTube adds its own.'
           : 'A new size means every frame is made again. Original makes the export many times quicker.'}</p>
-        <Tip start wide text={doneMusic ? DONE_TIP : 'Erases or mutes the music the copyright scan found, as set on Export VOD. Takes longer to export; leave it off for parts with no music.'}>
-          <label className={`chk${doneMusic ? ' done' : ''}`}><input type="checkbox" checked={doneMusic || c.clean_music} disabled={doneMusic} data-testid="segv-clean-music"
-                                       onChange={e => set({ clean_music: e.target.checked })} />
-            <span>Deal with music<small>{doneMusic ? 'Already taken out in the exported VOD.'
-              : 'Music the copyright scan found is erased or muted, as set on Export VOD. Scan the video in Export VOD first.'}</small></span></label>
-        </Tip>
-        <Tip start wide text={doneWords ? DONE_TIP : 'Mutes the flagged words ticked on Export VOD. Quick: only those moments are silenced.'}>
-          <label className={`chk${doneWords ? ' done' : ''}`}><input type="checkbox" checked={doneWords || c.clean_words} disabled={doneWords} data-testid="segv-clean-words"
-                                       onChange={e => set({ clean_words: e.target.checked })} />
-            <span>Mute flagged words<small>{doneWords ? 'Already muted in the exported VOD.'
-              : <>Words in the categories <a href="#settings/safety">Settings › Content check</a> mutes, as ticked on Export VOD.</>}</small></span></label>
-        </Tip>
+        <label className="chk"><input type="checkbox" checked={c.clean_music} data-testid="segv-clean-music" onChange={e => set({ clean_music: e.target.checked })} />
+          <span>Deal with music<small>Music the copyright scan found is erased or muted, as set on Export VOD. Scan the video in Export VOD first.</small></span></label>
+        <label className="chk"><input type="checkbox" checked={c.clean_words} data-testid="segv-clean-words" onChange={e => set({ clean_words: e.target.checked })} />
+          <span>Mute flagged words<small>Words in the categories <a href="#settings/safety">Settings › Content check</a> mutes, as ticked on
+            Export VOD.</small></span></label>
         <footer className="vodx-go">
           {exporting
             ? <><JobBar job={edit.export_job!} label="Exporting" />
