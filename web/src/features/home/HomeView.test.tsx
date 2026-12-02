@@ -136,6 +136,34 @@ describe('Home', () => {
     expect(within(rows[1]!).queryByTestId('rec-badge')).toBeNull()
   })
 
+  it("Live stream doesn't wait for an offline channel (Targets does), and can export the saved stream when it ends", async () => {
+    renderHome()
+    expect(screen.queryByText('Wait for the stream to start')).toBeNull()
+    const live = screen.getByRole('region', { name: 'Live stream' })
+    expect(within(live).queryByTestId('live-auto-set')).toBeNull()
+    fireEvent.click(within(live).getByTestId('live-auto-on'))
+    const set = within(live).getByTestId('live-auto-set')
+    fireEvent.click(within(set).getByRole('radio', { name: 'Mute all music' }))
+    fireEvent.click(within(set).getByRole('radio', { name: '720p' }))
+    fireEvent.change(within(live).getByLabelText('Twitch channel or YouTube livestream'), { target: { value: 'twitch.tv/kai' } })
+    fireEvent.click(within(live).getByRole('button', { name: 'Start live clipping' }))
+    await waitFor(() => expect(calls.some(c => c[0] === '/api/live/start')).toBe(true))
+    const body = calls.find(c => c[0] === '/api/live/start')![1]!
+    expect(body.wait_for_live).toBe(false)
+    expect(body.auto_export).toEqual({ on: true, music: 'mute', everywhere: true, claim_check: true, words: 'off', size: '720', quality: 'balanced', youtube: false })
+    expect(JSON.parse(localStorage.getItem('vc_liveAutoExport')!)).toMatchObject({ on: true, music: 'mute' })   // kept for next time
+  })
+
+  it("exporting when saved is off without saving the whole stream", () => {
+    localStorage.setItem('vc_liveSaveVod', JSON.stringify(false))
+    localStorage.setItem('vc_liveAutoExport', JSON.stringify({ on: true }))
+    renderHome()
+    const on = screen.getByTestId('live-auto-on') as HTMLInputElement
+    expect(on.disabled).toBe(true)
+    expect(on.checked).toBe(false)
+    expect(screen.queryByTestId('live-auto-set')).toBeNull()
+  })
+
   it('describes each source in one line', () => {
     const base = { title: '', source: '', label: '', step: '', progress: 0, pid: '', error: '', recorded: 0, moments: 0, chat_state: '', todo: 0, duration: 0, vod: 'off' }
     expect(sourceDetail({ ...base, type: 'vod', id: 'a', status: 'running', step: 'Reading chat', progress: 0.25, eta: 40 }))

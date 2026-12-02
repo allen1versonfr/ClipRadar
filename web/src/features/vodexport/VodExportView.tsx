@@ -225,6 +225,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   return (
     <div className="vodx-body vodx-two">
       {!v.exists && <p className="banner err vodx-wide" role="alert">This video's file was deleted, so it can't be exported.</p>}
+      {v.auto && <AutoBanner a={v.auto} refresh={refresh} />}
 
       <div className="vodx-stagecol">
         <PreviewPanel v={v} vid={vid} now={now} setNow={setNow} seek={seek} songs={songs} setSongs={setSongs} addSong={addSong}
@@ -734,6 +735,24 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
       {job.warning && <p className="hint">{job.warning}</p>}
       <button className="btn" onClick={show}>Show in folder</button>
     </div>
+  )
+}
+
+/** Export when saved (5.18.0): this saved live stream is being exported on its own, or was. */
+function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; refresh: () => Promise<void> }) {
+  const waiting = a.state === 'waiting' || a.state === 'queued' || a.state === 'working'
+  const dontExport = () => api(Ok, '/api/autoexport/remove', { id: a.id }).then(refresh).catch(() => {})
+  if (waiting) {
+    return (
+      <p className="banner vodx-wide row" data-testid="vodx-auto">
+        <span className="grow">Exporting on its own, as set when the stream was clipped live: {a.step || (a.state === 'queued' ? 'waiting for another export to finish' : 'waiting for the songs to be recognised')}.
+          {' '}What it does is below, as it goes. Changes you make here don't change it.</span>
+        <Tip text="It isn't exported on its own. Anything already running on it (a scan, the export) carries on: stop that below."><button className="btn sm ghost" onClick={() => void dontExport()}>Don't export it</button></Tip>
+      </p>)
+  }
+  const what = a.state === 'done' ? 'Exported on its own when the stream was saved.' : a.state === 'cancelled' ? '' : "Couldn't export it on its own when the stream was saved."
+  return (
+    <p className={`banner vodx-wide${a.state === 'failed' ? ' err' : ''}`} data-testid="vodx-auto">{[what, a.note].filter(Boolean).join(' ')}</p>
   )
 }
 

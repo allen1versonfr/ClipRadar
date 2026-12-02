@@ -6,6 +6,7 @@ import { useToast } from '../../components/Toasts'
 import { go, liveUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, renderOpts, setPref } from '../../prefs'
+import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
 import { PRESETS } from './VodCard'
 
 export const MODES: Array<[string, string]> = [['hands', 'Hands-free'], ['review', 'Review each clip']]
@@ -26,10 +27,11 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   const [preset, setPreset] = useState(() => pref('livePreset', 'any'))
   const [minQ, setMinQ] = useState(() => pref('liveMinQ', '0'))
   const [length, setLength] = useState(() => pref('liveLength2', '0'))
-  const [wait, setWait] = useState(() => pref('liveWait', true))
   const [keep, setKeep] = useState(() => pref('liveKeep', false))
   const [saveVod, setSaveVod] = useState(() => pref('liveSaveVod', true))
   const [prepSongs, setPrepSongs] = useState(() => pref('livePrepSongs', true))
+  const [auto, setAuto] = useState<Choices>(() => ({ ...AUTO_DEFAULTS, ...pref<Partial<Choices>>('liveAutoExport', {}) }))
+  const changeAuto = (p: Partial<Choices>) => setAuto(cur => { const n = { ...cur, ...p }; setPref('liveAutoExport', n); return n })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const twitch = usePoll(loadTwitch, 60_000).data
@@ -47,7 +49,9 @@ export function LiveCard({ status }: { status: Status | undefined }) {
     try {
       const v = await api(Ref, '/api/live/start', {
         source, length: Number(length), frequency: freq, events: getPref('events', true), hands_free: mode === 'hands',
-        wait_for_live: wait, keep_watching: keep, save_vod: saveVod, prep_songs: saveVod && prepSongs, opts, model: opts.whisper_model, language: opts.language,
+        // 5.18.0: no waiting for an offline channel any more (Targets does that); Keep watching still waits for the next stream
+        wait_for_live: false, keep_watching: keep, save_vod: saveVod, prep_songs: saveVod && prepSongs,
+        auto_export: { ...auto, on: auto.on && saveVod }, opts, model: opts.whisper_model, language: opts.language,
         max_height: Number(getPref('maxh', '1080')), cookies: getPref('cookies', ''),
         chat_delay: delay === '' ? 'auto' : Number(delay), preset, emotes: getPref('useEmotes', true), min_quality: Number(minQ),
       })
@@ -63,7 +67,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
     <section className="panel source" aria-labelledby="live-h">
       <header>
         <h2 id="live-h">Live stream</h2>
-        <p className="muted">Clip a Twitch or YouTube stream while it's on air, so you can just watch. You can clip more than one at once.</p>
+        <p className="muted">Clip a Twitch or YouTube stream that's on air now, so you can just watch. You can clip more than one at once. To clip a streamer as soon as they go live, add them under Targets.</p>
       </header>
       <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
              spellCheck={false} autoComplete="off" value={src} onChange={e => setSrc(e.target.value)}
@@ -94,8 +98,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           </select>
         </label>
       </div>
-      <label className="chk"><input type="checkbox" checked={wait} onChange={e => save('liveWait', setWait)(e.target.checked)} />
-        <span>Wait for the stream to start<small>Start now even if the channel is offline. Recording begins when it goes live.</small></span></label>
       <label className="chk"><input type="checkbox" checked={keep} onChange={e => save('liveKeep', setKeep)(e.target.checked)} />
         <span>Keep watching after the stream ends<small>Waits for the channel's next stream and starts again.</small></span></label>
       <label className="chk"><input type="checkbox" checked={saveVod} onChange={e => save('liveSaveVod', setSaveVod)(e.target.checked)} />
@@ -104,6 +106,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
                                     onChange={e => save('livePrepSongs', setPrepSongs)(e.target.checked)} data-testid="live-songs" />
         <span>Recognise songs while recording<small>{saveVod ? 'Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam.'
           : 'Needs Save the whole stream.'}</small></span></label>
+      <AutoExportForm c={auto} onChange={changeAuto} needsVod={!saveVod} testid="live-auto" />
       <p className="fine">
         {twitch?.signed_in
           ? twitch.turbo ? <>Signed in to Twitch as <b>{twitch.login}</b> with Turbo: recordings come without ads.</>

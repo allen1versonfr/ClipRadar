@@ -1,0 +1,311 @@
+"""
+Export when saved (5.18.0): a live stream saved whole is exported on its own as soon as it's saved, with its songs dealt
+with, the way Export VOD would with the choices made beforehand.
+
+  - Chosen on Home › Live stream and on each target (Home › Targets): what to do with the music (erase the songs, mute
+    every music stretch, or leave it), whether to look for songs everywhere, check YouTube won't still hear them,
+    mute or bleep flagged words, the size and quality, and whether to put the export in YouTube Studio after.
+  - When the session ends and its stream is saved (live.LiveSession._save_vod), the saved stream waits for the songs
+    still being recognised from the recording (livesongs.merge_later, up to half an hour), is opened in Export VOD,
+    and goes through the same jobs the screen starts: the copyright scan or what's missing of it, the flagged words,
+    then the export. Each shows on Export VOD as it runs, like one you started, and can be cancelled there.
+  - One at a time, in the order the streams ended. Kept in autoexport.json, so one waiting when Clip Radar closes
+    is done when it opens again.
+
+The music is dealt with as Export VOD starts it (vodexport.suggested): each stretch as you left it there, or as the scan
+suggests (Erase song where the song eraser is installed or the song was recognised, muted otherwise).
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+import uuid
+from typing import Callable, Optional
+
+import paths
+import persist
+
+MUSIC = ("erase", "mute", "off")      # erase the songs (as Export VOD suggests) | mute every music stretch | leave it
+WORDS = ("off", "mute", "bleep")      # flagged words: not checked | muted | bleeped
+SIZES = ("source", "1080", "720", "480")
+QUALITY = ("fast", "balanced", "high")
+DEFAULTS = {"on": False, "music": "erase", "everywhere": True, "claim_check": True, "words": "off",
+            "size": "source", "quality": "balanced", "youtube": False}
+KEEP_DONE = 20           # finished ones kept for the screen
+POLL = 2.0               # seconds between looks at a running job
+WAIT_SONGS = 31 * 60.0   # the longest the songs still being recognised are waited for (livesongs.DRAIN_WAIT, and some)
+
+
+class Gone(Exception):
+    """Taken off the list while it was being done."""
+
+_lock = threading.RLock()
+_wake = threading.Event()
+_thread: list = [None]
+_waits: dict = {}        # entry id -> wait(seconds) -> True once the songs still being recognised are in (this run only)
+
+
+def _file() -> str:
+    return os.path.join(str(paths.DATA_DIR), "autoexport.json")
+
+
+def clean(s: Optional[dict]) -> dict:
+    """The choices as the screens send them, checked: anything unknown is the default."""
+    s = s if isinstance(s, dict) else {}
+    out = dict(DEFAULTS)
+    out["on"] = s.get("on") is True
+    for k, ok in (("music", MUSIC), ("words", WORDS), ("size", SIZES), ("quality", QUALITY)):
+        if str(s.get(k)) in ok:
+            out[k] = str(s.get(k))
+    for k in ("everywhere", "claim_check"):
+        out[k] = s.get(k, DEFAULTS[k]) is not False
+    out["youtube"] = s.get("youtube") is True
+    return out
+
+
+# ---------------------------------------------------------------- the list
+
+def load() -> list:
+    d = persist.read_json(_file(), {}) or {}
+    return [e for e in d.get("items") or [] if isinstance(e, dict) and e.get("id") and e.get("video")]
+
+
+def _save(items: list) -> None:
+    os.makedirs(str(paths.DATA_DIR), exist_ok=True)
+    done = [e for e in items if e.get("state") in ("done", "failed", "cancelled")]
+    keep = [e for e in items if e not in done] + done[-KEEP_DONE:]
+    persist.write_json(_file(), {"items": sorted(keep, key=lambda e: e.get("at", 0))})
+
+
+def _set(eid: str, **kv) -> Optional[dict]:
+    with _lock:
+        items = load()
+        e = next((x for x in items if x["id"] == eid), None)
+        if e is None:
+            return None
+        e.update(kv)
+        _save(items)
+        return e
+
+
+def add(video: str, workdir: str, title: str, choices: dict, model: str = "small", language: str = "",
+        hw_encode: bool = True, session: str = "", wait: Optional[Callable] = None) -> dict:
+    """Export this saved stream on its own once it's ready. wait(seconds): waits that long at most for the songs still
+    being recognised from the recording to be in its scan, and says whether they are."""
+    e = {"id": uuid.uuid4().hex[:8], "video": video, "workdir": workdir, "title": title, "choices": clean(dict(choices, on=True)),
+         "model": str(model or "small")[:40], "language": str(language or "")[:10], "hw_encode": bool(hw_encode),
+         "session": session, "at": time.time(), "state": "waiting" if wait else "queued", "step": "", "note": "",
+         "pid": "", "out": ""}
+    with _lock:
+        items = load()
+        items.append(e)
+        _save(items)
+        if wait:
+            _waits[e["id"]] = wait
+    _wake.set()
+    return e
+
+
+def for_video(workdir: str) -> Optional[dict]:
+    """The newest one for this video's project folder, for Export VOD."""
+    wd = os.path.normcase(os.path.abspath(workdir or ""))
+    found = [e for e in load() if os.path.normcase(os.path.abspath(e.get("workdir") or "")) == wd]
+    return found[-1] if found else None
+
+
+def view_of(e: Optional[dict]) -> Optional[dict]:
+    if not e:
+        return None
+    return {k: e.get(k) for k in ("id", "state", "step", "note", "out", "at", "choices")}
+
+
+# ---------------------------------------------------------------- doing it
+
+def _wait_job(job: Optional[dict], stop: threading.Event) -> str:
+    """Wait for a job to finish: its status."""
+    while job and job.get("status") == "running" and not stop.is_set():
+        stop.wait(POLL)
+    return (job or {}).get("status") or "error"
+
+
+def music_rows(pr: dict, how: str) -> list:
+    """The music stretches to send to the export, as the Export VOD screen sends them."""
+    import vodexport
+    if how == "off":
+        return []
+    if how == "mute":
+        scan = vodexport.load_scan(pr) or {}
+        return [[s["start"], s["end"], "mute"] for s in scan.get("spans", [])]
+    music, _ = vodexport.suggested(pr)
+    songs = {(a, b): src for a, b, src in vodexport.suggested_songs(pr)}
+    return [[a, b, m] + ([songs[(a, b)]] if m == "voice" and songs.get((a, b)) else []) for a, b, m in music]
+
+
+def export_body(pr: dict, e: dict) -> dict:
+    import vodexport
+    c = e["choices"]
+    words = []
+    if c["words"] != "off":
+        words = vodexport.suggested(pr)[1]
+    return {"captions": "off", "words": c["words"] if c["words"] != "off" else "mute", "word_spans": [list(w) for w in words],
+            "music": music_rows(pr, c["music"]), "size": c["size"], "quality": c["quality"],
+            "whisper_model": e.get("model") or "small", "language": e.get("language") or "",
+            "hw_encode": e.get("hw_encode", True), "claim_check": c["claim_check"]}
+
+
+def run(S, e: dict, stop: threading.Event) -> dict:
+    """One saved stream, from opening it to the exported file (and YouTube Studio when asked). Returns the entry."""
+    import vodexport
+    eid, c = e["id"], e["choices"]
+    notes: list = []
+
+    def step(s: str):
+        if _set(eid, state="working", step=s) is None:
+            raise Gone()          # Don't export it, on Export VOD
+
+    wait = _waits.pop(eid, None)
+    if wait is not None:
+        step("Waiting for the last songs to be recognised")
+        until = time.time() + WAIT_SONGS
+        while not stop.is_set() and time.time() < until:
+            try:
+                if wait(5.0):
+                    break
+            except Exception:  # noqa: BLE001  the songs found so far are used
+                break
+            step("Waiting for the last songs to be recognised")
+    if not os.path.isfile(e["video"]):
+        return _set(eid, state="failed", step="", note="The saved stream isn't there any more.")
+    step("Opening the saved stream")
+    pid = vodexport.open_known(S, e["workdir"], e["video"], e.get("title") or os.path.splitext(os.path.basename(e["video"]))[0])
+    _set(eid, pid=pid)
+    pr = S.projects[pid]
+    if c["music"] != "off":
+        scan = vodexport.load_scan(pr)
+        can_name = vodexport._can_recognise()
+        if not scan:
+            step("Looking for music")
+            st = _wait_job(vodexport.start_scan(S, pid), stop)
+            if st != "done":
+                return _end(S, eid, pr, "copyright_job", st, "The music scan")
+        else:
+            if can_name and not scan.get("named"):
+                step("Recognising the songs")
+                _wait_job(vodexport.start_scan(S, pid, recognise_only=True), stop)
+            if can_name and c["everywhere"] and not (vodexport.load_scan(pr) or {}).get("everywhere"):
+                step("Looking for songs everywhere")
+                if _wait_job(vodexport.start_scan(S, pid, everywhere=True), stop) == "error":
+                    notes.append("Couldn't look for songs everywhere: only the music the scan heard is dealt with.")
+    if stop.is_set():
+        return _set(eid, state="queued", step="")
+    if c["words"] != "off":
+        fl = vodexport.load_flags(pr)
+        if not fl or fl.get("stale"):
+            step("Listening for flagged words")
+            job = vodexport.start_words(S, pid, {"whisper_model": e.get("model"), "language": e.get("language")})
+            if _wait_job(job, stop) != "done":
+                notes.append(f"Flagged words weren't checked: {(job or {}).get('error') or 'cancelled'}")
+    if stop.is_set():
+        return _set(eid, state="queued", step="")
+    step("Exporting")
+    job = vodexport.start_export(S, pid, export_body(pr, e))
+    st = _wait_job(job, stop)
+    if st != "done":
+        return _end(S, eid, pr, "vodexport_job", st, "The export", notes)
+    out = (job.get("result") or {}).get("path") or pr.get("vod_out") or ""
+    if job.get("warning"):
+        notes.append(job["warning"])
+    if c["youtube"]:
+        step("Putting it in YouTube Studio")
+        try:
+            r = vodexport.to_youtube(S, pid, {"auto": True, "title": pr.get("title") or ""})
+            yj = S.jobs.get(r.get("job") or "")
+            if yj is not None and _wait_job(yj, stop) != "done":
+                notes.append(f"YouTube Studio: {yj.get('error') or 'cancelled'}")
+            elif yj is not None:
+                notes.append("It's in YouTube Studio: finish the details and publish it there.")
+        except Exception as x:      # noqa: BLE001
+            notes.append(f"YouTube Studio: {x}")
+    return _set(eid, state="done", step="", out=out, note=" ".join(notes))
+
+
+def _end(S, eid: str, pr: dict, key: str, status: str, what: str, notes: Optional[list] = None) -> Optional[dict]:
+    job = S.jobs.get(pr.get(key) or "") or {}
+    if status == "cancelled":
+        return _set(eid, state="cancelled", step="", note=f"{what} was cancelled, so it wasn't exported. Export it from Export VOD.")
+    why = job.get("error") or "it stopped"
+    return _set(eid, state="failed", step="", note=" ".join((notes or []) + [f"{what} failed: {why}"]))
+
+
+def _next() -> Optional[dict]:
+    with _lock:
+        for e in load():
+            if e.get("state") in ("waiting", "queued", "working"):
+                return e
+    return None
+
+
+def _loop(S, stop: threading.Event) -> None:
+    while not stop.is_set():
+        e = _next()
+        if e is None:
+            _wake.wait(30)
+            _wake.clear()
+            continue
+        try:
+            run(S, e, stop)
+        except Gone:
+            pass
+        except Exception as x:      # noqa: BLE001  said on the entry; the next one goes on
+            import errorlog
+            errorlog.exc("autoexport")
+            _set(e["id"], state="failed", step="", note=f"Couldn't export it: {str(x)[:200]}")
+
+
+_stop = threading.Event()
+
+
+def start(S) -> None:
+    """The worker, once Clip Radar has started (one waiting when it closed goes on)."""
+    if _thread[0] is None or not _thread[0].is_alive():
+        _stop.clear()
+        _thread[0] = threading.Thread(target=_loop, args=(S, _stop), daemon=True, name="autoexport")
+        _thread[0].start()
+
+
+def remove(eid: str) -> None:
+    """Take one off the list (a waiting one isn't exported)."""
+    with _lock:
+        _save([e for e in load() if e["id"] != eid])
+        _waits.pop(eid, None)
+
+
+# ---------------------------------------------------------------- from a live session
+
+def from_session(S, sess) -> tuple:
+    """A live session that ended: its saved stream is exported if Export when saved is on. ("ran" | "skipped", why)."""
+    extra = getattr(sess, "extra", None) or {}
+    c = clean(extra.get("auto_export"))
+    if not c["on"]:
+        return "skipped", "off"
+    vod = getattr(sess, "vod", None) or {}
+    if vod.get("state") != "saved" or not vod.get("path"):
+        msg = "The whole stream wasn't saved, so there's nothing to export."
+        sess.log(msg)
+        return "skipped", msg
+    import engine
+    path = vod["path"]
+    merge = getattr(sess, "songs_merge", None)
+    wait = None
+    if merge is not None and merge.is_alive():
+        def wait(secs: float, t=merge) -> bool:
+            t.join(secs)
+            return not t.is_alive()
+    opts = extra.get("opts") or {}
+    add(path, engine.local_workdir(S.WORKROOT, path), vod.get("title") or "", c, model=extra.get("model") or "small",
+        language=extra.get("language") or "", hw_encode=opts.get("hw_encode", True) is not False, session=sess.id, wait=wait)
+    sess.log("The saved stream will be exported on its own (Export VOD shows it as it goes).")
+    start(S)
+    return "ran", path

@@ -8,6 +8,7 @@ import { liveUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, renderOpts } from '../../prefs'
 import { FREQS, MODES } from './LiveCard'
+import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
 import { PRESETS } from './VodCard'
 
 /** What Live clipping sends besides a target's own settings: your render style, captions model and the rest. Sent to
@@ -24,7 +25,8 @@ function liveParams() {
 function liveDefaults(): TargetSettings {
   return { mode: getPref<string>('liveMode', 'hands') === 'review' ? 'review' : 'hands', frequency: getPref('liveFreq', 'normal'),
     preset: getPref('livePreset', 'any'), min_quality: Number(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
-    save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true) }
+    save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true),
+    auto_export: { ...AUTO_DEFAULTS, ...getPref<Partial<Choices>>('liveAutoExport', {}) } }
 }
 
 const load = () => api(Targets, '/api/targets')
@@ -62,7 +64,8 @@ export function TargetsCard() {
       <header>
         <h2 id="targets-h">Targets</h2>
         <p className="muted">Streamers Clip Radar watches for you. As soon as one goes live it starts clipping them on its own, with
-          their settings below, and starts again on their next stream. Clip Radar has to be open.</p>
+          their settings below, and starts again on their next stream. With Export the stream when it's saved on, each stream is also
+          exported on its own once it ends, its songs erased. Clip Radar has to be open.</p>
       </header>
       <div className="row">
         <input className="input grow" aria-label="Streamer to add: a Twitch channel or a YouTube channel" data-testid="target-input"
@@ -98,7 +101,7 @@ export function TargetsCard() {
   )
 }
 
-function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: string; onChange: (p: Partial<TargetSettings>) => void }) {
+function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: string; onChange: (p: Partial<TargetSettings> | { auto_export: Partial<Choices> }) => void }) {
   return (
     <div className="target-set" data-testid="target-settings">
       <div className="fld">Mode
@@ -133,6 +136,7 @@ function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: st
                                     onChange={e => onChange({ prep_songs: e.target.checked })} data-testid="target-songs" />
         <span>Recognise songs while recording<small>{s.save_vod ? 'Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam.'
           : 'Needs Save the whole stream.'}</small></span></label>
+      <AutoExportForm c={s.auto_export} onChange={p => onChange({ auto_export: p })} needsVod={!s.save_vod} name={name} testid="target-auto" />
     </div>
   )
 }

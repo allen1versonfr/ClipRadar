@@ -323,6 +323,7 @@ class LiveSession:
         # Recognise songs while recording (5.8, livesongs.py): only for a stream that's saved whole, and with the
         # sound model, which is what hears the music
         self.prep_songs = bool(prep_songs)
+        self.songs_merge = None           # the songs still being recognised once the stream is saved (Export when saved)
         self.songs = None
         if self.prep_songs and self.save_vod and self.events is not None:
             try:
@@ -664,7 +665,10 @@ class LiveSession:
                 else:
                     self._set_status("error")
                     self.error = str(e)
-                    self.log(str(e))
+                    if e.kind == "offline":
+                        # 5.18.0: Live stream no longer waits for a channel to go live; that's what Targets is for
+                        self.error += " To clip them as soon as they go live, add them under Home › Targets."
+                    self.log(self.error)
                     import errorlog
                     errorlog.record("live:not-live", str(e), channel=self.channel or self.source)
                 break
@@ -1073,7 +1077,7 @@ class LiveSession:
             return
         self.songs.video = out                 # the pieces are let go next: the rest is read from the saved stream
         livesongs.write(wd, out, livesongs.scan_for(music, speech, dur, self.songs.results(), complete=False))
-        livesongs.merge_later(wd, out, self.songs, music, speech, dur, log=self.log)
+        self.songs_merge = livesongs.merge_later(wd, out, self.songs, music, speech, dur, log=self.log)
 
     def _detect(self, final: bool = False):
         n = len(self.loud)

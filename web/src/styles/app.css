@@ -147,6 +147,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .target .dot.live { background: var(--danger); box-shadow: 0 0 0 3px rgba(240, 90, 94, .2); }
 .target .dot.off { background: transparent; border: 1px solid var(--tx1); }
 .target-set { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--line); }
+.auto-export { display: flex; flex-direction: column; gap: 10px; }
+.auto-export-set { display: flex; flex-direction: column; gap: 10px; margin-left: 26px; padding-left: 12px; border-left: 2px solid var(--line); }
 .panel header p { margin: 4px 0 0; }
 .panel footer { display: flex; justify-content: flex-end; }
 .input { background: var(--bg1); border: 1px solid var(--line2); border-radius: var(--r); padding: 6px 9px; min-width: 0; }

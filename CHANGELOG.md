@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.18.0] - 12/2/2026
+
+### Added
+- **Export the stream when it's saved.** A new choice on Home › Live stream and in each target's Settings (it needs
+  Save the whole stream): once the stream ends and is saved, it's exported on its own, the way Export VOD would.
+  It waits for the songs still being recognised from the recording, then deals with the music (**Erase songs** as
+  Export VOD suggests, **Mute all music**, or **Leave it**), with **Look for songs everywhere** and **Check YouTube
+  won't still hear them** if you want them. Flagged words can be muted or bleeped (the whole stream is heard for
+  them, which takes a while), and the size and quality are yours to pick. **Then put it in YouTube Studio** puts the
+  export in and types its title; the audience, visibility and Publish are still yours. Hover any choice for what it does.
+- **A target goes from live to exported without you.** With Export the stream when it's saved on, each of a target's
+  streams is clipped as it airs, recorded whole, its songs erased or muted, and exported once it ends.
+- Export VOD shows a stream being exported on its own: each step as it runs (the same jobs as when you start them),
+  with **Don't export it**, and afterwards whether it worked and why not. Exports still waiting when Clip Radar closes
+  go on the next time it opens, one at a time in the order the streams ended.
+
+### Changed
+- **Live stream no longer has "Wait for the stream to start".** Targets watches a streamer and starts clipping as
+  soon as they go live, so Live stream is now for a channel that's live now. Starting it on an offline channel says
+  so and points to Targets. Keep watching after the stream ends still waits for the channel's next stream.
+
 ## [5.17.0] - 12/2/2026
 
 ### Added

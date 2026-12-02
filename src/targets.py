@@ -9,6 +9,8 @@ Targets (5.5): streamers Clip Radar watches on its own and starts clipping as so
   - When one goes live, an ordinary live session starts for it (live_glue.start_live_session) with its settings, and
     shows under Home › Running now like any other. When the stream ends, the target goes back to being watched, and
     its next stream starts a new session.
+  - Export when saved (5.18.0, autoexport.py): with the whole stream saved, each stream is exported on its own once
+    it's saved, its songs erased or muted, so a target goes from live to clipped, recorded and exported unattended.
   - Stop on a target's session stops it for that stream only: it's started again on the streamer's next stream.
   - No free slot when one goes live: it says so and starts as soon as a slot frees up, while the stream is still on.
 
@@ -83,6 +85,8 @@ def clean_settings(s: Optional[dict]) -> dict:
             pass
     out["save_vod"] = s.get("save_vod", True) is not False
     out["prep_songs"] = s.get("prep_songs", True) is not False      # Recognise songs while recording (5.8)
+    import autoexport
+    out["auto_export"] = autoexport.clean(s.get("auto_export"))     # Export when saved (5.18.0)
     return out
 
 
@@ -142,7 +146,10 @@ def update(tid: str, patch: dict) -> dict:
         if "on" in patch:
             t["on"] = patch["on"] is True
         if "settings" in patch:
-            t["settings"] = clean_settings(dict(t["settings"], **(patch.get("settings") or {})))
+            p = dict(patch.get("settings") or {})
+            if isinstance(p.get("auto_export"), dict):    # one choice of Export when saved changed: the rest stay
+                p["auto_export"] = dict(t["settings"].get("auto_export") or {}, **p["auto_export"])
+            t["settings"] = clean_settings(dict(t["settings"], **p))
         if "params" in patch:
             t["params"] = {k: v for k, v in (patch.get("params") or {}).items() if k in PARAM_KEYS}
         _save(ts)
@@ -225,7 +232,7 @@ def _start(S, t: dict, stream: str) -> str:
     s = t["settings"]
     body = dict(t.get("params") or {}, source=t["source"], hands_free=s["mode"] == "hands", frequency=s["frequency"],
                 preset=s["preset"], min_quality=s["min_quality"], length=s["length"], save_vod=s["save_vod"],
-                prep_songs=s["prep_songs"],
+                prep_songs=s["prep_songs"], auto_export=s["auto_export"],
                 wait_for_live=True, keep_watching=False, target=t["id"])
     sess = live_glue.start_live_session(t["source"], body)
     st.update(session=sess.id, stream=stream, started=time.time())
