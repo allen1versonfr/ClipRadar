@@ -15,7 +15,8 @@ describe('5.8.5: spelling in Exports', () => {
     ]
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       const body = path === '/api/queue' ? { items: two, eta: null, workers: 1, uploads: { tiktok: true, youtube: true, press_post: false, publish: false } }
-        : path === '/api/spelling' ? { fixes: { dont: "don't", teh: 'the' } } : { ok: true }
+        : path === '/api/spelling' ? { fixes: { dont: "don't", teh: 'the' } }
+        : path === '/api/spelling/check' ? { fixes: {} } : { ok: true }
       return new Response(JSON.stringify(body), { status: 200 })
     }))
     render(<ToastProvider><ExportsView /></ToastProvider>)

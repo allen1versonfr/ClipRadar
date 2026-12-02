@@ -506,6 +506,10 @@ export const PerfPost = z.looseObject({
   /** better than this % of the account's earlier posts on the platform, at 7 days; null until it can be said */
   pct: z.number().nullish(), v7: z.number().nullish(),
   signals: z.array(z.string()).default([]), snaps: z.array(PerfSnap).default([]), item: z.string().default(''),
+  /** 5.16.0: '1d' / '3d' when pct is an early read at that point (it firms up at 7 days); '' when it's the 7-day one */
+  early: z.string().default(''),
+  /** 5.16.0: a post found in Studio after its first week: read once, for its views by then */
+  old: z.boolean().default(false),
 })
 export type PerfPost = z.infer<typeof PerfPost>
 export const PerfCandidate = z.looseObject({
@@ -520,13 +524,21 @@ export const PerfNeeded = z.looseObject({
   candidates: z.array(PerfCandidate).default([]),
 })
 export type PerfNeeded = z.infer<typeof PerfNeeded>
+export const StudioFind = z.looseObject({
+  running: z.boolean().default(false), step: z.string().default(''), at: z.number().nullish(), error: z.string().default(''),
+  result: z.looseObject({ linked: z.number().default(0), offered: z.number().default(0), added: z.number().default(0),
+    read: z.number().default(0) }).nullish(),
+})
+export type StudioFind = z.infer<typeof StudioFind>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),
   usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''),
-    views: z.number().nullish(), n: z.number().default(0) })).default([]),
+    views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d') })).default([]),
   progress: z.looseObject({ week: z.number().default(0), collecting: z.number().default(0), min: z.number().default(20),
     full: z.number().default(100), eta: z.number().nullish(), per_week: z.number().default(0) }),
+  /** 5.16.0: Find links in TikTok Studio / YouTube Studio, per platform: going (its step), or how it ended */
+  studio: z.record(z.string(), StudioFind).default({}),
 })
 export type PerfResults = z.infer<typeof PerfResults>
 export const PerfChecked = z.looseObject({ queued: z.number().default(0) })

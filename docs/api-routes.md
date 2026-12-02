@@ -77,6 +77,8 @@
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |
 | POST | `/api/performance/check` |
+| POST | `/api/performance/studio` |
+| POST | `/api/spelling/check` |
 | POST | `/api/queue/post_url` |
 | POST | `/api/discord/send` |
 | POST | `/api/pick_file` |

@@ -181,6 +181,10 @@ def views_start(ctx: Ctx):
     with server.queue_lock:
         items = list(server.queue)
     performance.import_campaign_links(items)
+    try:
+        performance.repair_links(items)          # 5.16.0: links read for the wrong (older) TikTok post
+    except Exception:
+        pass
     server.save_queue_soon()
     # 5.10.0: the clips whose post's link is needed, to look for on the account's profile (performance.find_links)
     performance.ITEMS = lambda: list(server.queue)

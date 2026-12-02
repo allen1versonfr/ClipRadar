@@ -8,12 +8,14 @@ import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
-import { MILESTONES, SHORTS, SITE, against, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, summary, usualFor, whyNeeded, type PostGroup } from './results'
+import { BuildUp, ViewsByDay, WhatWorked } from './Charts'
+import { MILESTONES, SHORTS, SITE, against, atWords, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, studioResult, summary, usualFor, whyExtra, whyNeeded, type PostGroup } from './results'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLATFORMS: Array<[string, string]> = [['', 'Both'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']]
 const PERIODS: Array<[string, string]> = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['0', 'Everything']]
 const needKey = (n: PerfNeeded) => `need:${n.item}:${n.platform}`
+const STUDIO: Record<string, string> = { tiktok: 'TikTok Studio', youtube: 'YouTube Studio' }
 
 /** Results (5.10.0, docs/plans/learning-from-views.md phase 2): how your posted clips did on TikTok and YouTube
  *  Shorts, each against your own usual, and the posts whose link Clip Radar still needs. */
@@ -28,6 +30,21 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (select) setSel(select) }, [select])
   const r = poll.data
+  // 5.16.0: while Find links in Studio is going, its step and result are shown as they come
+  const finding = Object.values(r?.studio ?? {}).some(x => x.running)
+  useEffect(() => {
+    if (!finding) return
+    const t = setInterval(() => void poll.refresh(), 2000)
+    return () => clearInterval(t)
+  }, [finding])                                            // eslint-disable-line react-hooks/exhaustive-deps
+  async function findInStudio(platform: string) {
+    try {
+      await api(Ok, '/api/performance/studio', { platform })
+    } catch (e) {
+      toast(err(e), 'err')
+    }
+    await poll.refresh()
+  }
 
   function pick(key: string) {
     setSel(key)
@@ -90,6 +107,8 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           <p>No posted clips yet. When you post a clip from Exports (Upload to TikTok, Upload to YouTube, or Open TikTok
             Studio), its views show up here.</p>
           <a className="btn" href="#exports">Go to Exports</a>
+          <p className="hint">Posted before? Clip Radar can read your posts from TikTok Studio or YouTube Studio:</p>
+          <StudioFind r={r} onFind={p => void findInStudio(p)} />
         </div>
       </section>
     )
@@ -116,21 +135,25 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           {r.needed.length > 0 && (
             <div className="notice" role="status" data-testid="results-needed">
               <span>{r.needed.length === 1 ? '1 posted clip has no link, so its views can’t be checked.'
-                : `${r.needed.length} posted clips have no link, so their views can’t be checked.`} Pick the post or paste its link on the right.</span>
+                : `${r.needed.length} posted clips have no link, so their views can’t be checked.`} Pick the post, paste its link, or let Clip Radar find it in Studio (below).</span>
               <button className="btn sm" onClick={() => pick(needKey(r.needed[0]!))}>Show</button>
             </div>
           )}
           {notEnough && <NotEnough r={r} />}
+          <StudioFind r={r} onFind={p => void findInStudio(p)} />
           <div className="rs-tiles">
             <Tile k="Posts tracked" v={String(r.items.length)}
                   s={`${nTT} TikTok · ${r.items.length - nTT} YouTube Shorts`} />
-            <Tile k="Your usual on TikTok" help v={tt?.views != null ? fmtCount(tt.views) : 'Not yet'}
-                  s={tt?.views != null ? `views at 7 days (middle of your last ${tt.n})` : 'needs 5 posts with a week of views'} />
-            <Tile k="Your usual on YouTube Shorts" v={yt?.views != null ? fmtCount(yt.views) : 'Not yet'}
-                  s={yt?.views != null ? `views at 7 days (middle of your last ${yt.n})` : 'needs 5 posts with a week of views'} />
+            <Tile k="Your usual on TikTok" help v={tt?.views != null ? fmtCount(tt.views) : 'Not yet'} s={usualLine(tt)} />
+            <Tile k="Your usual on YouTube Shorts" v={yt?.views != null ? fmtCount(yt.views) : 'Not yet'} s={usualLine(yt)} />
             {r.needed.length > 0
               ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
+          </div>
+          <div className="rs-charts">
+            <ViewsByDay r={r} account={account} onPick={pick} />
+            <BuildUp items={r.items} />
+            <WhatWorked items={r.items} />
           </div>
           <h2>Your posts</h2>
           <div className="table-scroll">
@@ -158,13 +181,46 @@ export function ResultsView({ select }: { select?: string | undefined }) {
         </div>
         {need
           ? <NeededDetail n={need} accountName={r.accounts.find(a => a.platform === need.platform)?.name ?? ''}
-                          onDone={() => void poll.refresh()} />
+                          onDone={() => void poll.refresh()} onFind={() => void findInStudio(need.platform)}
+                          finding={!!r.studio[need.platform]?.running} />
           : post
             ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)?.views} others={shownGroup?.posts ?? [post]} onPick={pick}
                           onChanged={async k => { if (k) pick(k); await poll.refresh() }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
       </div>
+    </section>
+  )
+}
+
+/** The small line under a "Your usual" tile (5.16.0: an early one says so). */
+function usualLine(u: { views?: number | null | undefined; n: number; at: string } | undefined): string {
+  if (u?.views == null) return 'needs 5 posts with a week of views, or 3 with a day'
+  return u.at === '7d' ? `views at 7 days (middle of your last ${u.n})` : `early: views at ${atWords(u.at)} (middle of ${u.n}), until 5 posts have a week`
+}
+
+/** 5.16.0: Find links in TikTok Studio / YouTube Studio, with what each run is doing or found. */
+function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) => void }) {
+  return (
+    <section className="rs-studio" aria-label="Find links in Studio" data-testid="results-studio">
+      <div className="row">
+        {(['tiktok', 'youtube'] as const).map(p => {
+          const st = r.studio[p]
+          return (
+            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload), reads your newest 60 posts there and takes their links: for clips waiting for one, and for clips posted before Clip Radar kept links. Your other posts there are added too, so "your usual" is ready sooner. It only reads; it never changes or posts anything. About half a minute.`}>
+              <button className="btn sm" disabled={st?.running} onClick={() => onFind(p)} data-testid={`results-studio-${p}`}>
+                {st?.running ? `Reading ${STUDIO[p]}…` : `Find links in ${STUDIO[p]}`}
+              </button>
+            </Tip>
+          )
+        })}
+      </div>
+      {(['tiktok', 'youtube'] as const).map(p => {
+        const st = r.studio[p]
+        if (!st) return null
+        const text = st.running ? st.step : st.error ? st.error : st.result ? studioResult(st.result, STUDIO[p]!) : ''
+        return text ? <span key={p} className={`st${st.error ? ' err' : ''}`} role="status">{STUDIO[p]}: {text}</span> : null
+      })}
     </section>
   )
 }
@@ -198,6 +254,9 @@ function NotEnough({ r }: { r: PerfResults }) {
         versions. The nudge grows until {r.progress.full} posts. {etaText(r)}</p>
       <p className="rs-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about
         1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
+      <p className="rs-box">You don't have to wait a week to see something: once 3 posts have been checked at 1 day (or 3 days), each newer
+        post is compared with them at that point. Those reads are marked <b>early</b>: they're rougher, and change when the week
+        is done. Find links in Studio adds your older posts, which count right away.</p>
     </section>
   )
 }
@@ -229,9 +288,9 @@ function Against({ p }: { p: PerfPost }) {
   return (
     <div className="rs-against">
       {a.pct != null
-        ? <div className="rs-vs" title={`Compared with your last 60 posts on ${SITE[p.platform]}, at 7 days`}>
+        ? <div className="rs-vs" title={`Compared with your last 60 posts on ${SITE[p.platform]}, at ${p.early ? `${atWords(p.early)} (an early read: it changes when the week is done)` : '7 days'}`}>
             <span className="track" aria-hidden="true"><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
-            <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}</span>
+            <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}{p.early && <span className="rs-early"> · early, at {atWords(p.early)}</span>}</span>
           </div>
         : <span className={a.tone === 'warn' ? 'warn-tx small' : 'muted small'}>{a.text}</span>}
     </div>
@@ -324,9 +383,12 @@ function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
           : p.state === 'public_wait'
             ? <p className="rs-box">Uploaded, but not public yet. Clip Radar looks once a day for a week.</p>
             : null}
-      <h2>Views in its first week</h2>
-      <PostChart p={p} usual={usual} />
-      {a.pct != null && <p className="fine">Better than {a.pct}% of your last 60 {SHORTS[p.platform]} posts at 7 days. Counts are
+      {p.old
+        ? <p className="rs-box">An older post, found in {STUDIO[p.platform]} after its first week: it's read once, for the views it has
+            now{p.views != null ? ` (${fmtCount(p.views)})` : ''}, and counts toward your usual.</p>
+        : <><h2>Views in its first week</h2>
+          <PostChart p={p} usual={usual} /></>}
+      {a.pct != null && <p className="fine">Better than {a.pct}% of your last 60 {SHORTS[p.platform]} posts at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
       {facts.length > 0 && <>
         <h2>What the moment had</h2>
@@ -355,7 +417,9 @@ function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
   )
 }
 
-function NeededDetail({ n, accountName, onDone }: { n: PerfNeeded; accountName: string; onDone: () => void }) {
+function NeededDetail({ n, accountName, onDone, onFind, finding }: {
+  n: PerfNeeded; accountName: string; onDone: () => void; onFind: () => void; finding: boolean
+}) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   useEffect(() => { setUrl(''); setError('') }, [n.item, n.platform])
@@ -376,7 +440,7 @@ function NeededDetail({ n, accountName, onDone }: { n: PerfNeeded; accountName: 
           n.length ? `${Math.round(n.length)} s` : ''].filter(Boolean).join(' · ')}</div></div>
       <section className="post-panel tt-top" aria-labelledby={`wp-${n.item}`}>
         <h3 id={`wp-${n.item}`}>Which post is it?</h3>
-        <p className="muted small">{whyNeeded(n)} {searchNote(n, accountName)}</p>
+        <p className="muted small">{whyExtra(n.why, n.platform) || whyNeeded(n)} {searchNote(n, accountName)}</p>
         {n.candidates.length > 0 && (
           <ul className="rs-cand" data-testid="results-candidates">
             {n.candidates.map((c, i) => (
@@ -388,6 +452,12 @@ function NeededDetail({ n, accountName, onDone }: { n: PerfNeeded; accountName: 
             ))}
           </ul>
         )}
+        <span className="row">
+          <Tip start text={`Reads your newest posts in ${STUDIO[n.platform]}, in Clip Radar's own window where you're signed in, and takes this clip's link from there when one post matches it.`}>
+            <button className="btn sm" disabled={finding} onClick={onFind} data-testid="results-need-studio">
+              {finding ? `Reading ${STUDIO[n.platform]}…` : `Find it in ${STUDIO[n.platform]}`}</button>
+          </Tip>
+        </span>
       </section>
       <section className="post-panel">
         <label className="fld">{n.candidates.length ? 'Or paste the link to the post' : 'Paste the link to the post'}

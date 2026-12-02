@@ -3,6 +3,7 @@ import type { Clip } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
 import { fmtT } from './captions'
 import { chunksFor } from './draw'
+import { SpellHint } from '../spelling/SpellHint'
 
 /** Review › Captions: each line of the clip's captions, to fix what Whisper heard. Click a line's time to
  *  jump there; type to fix it, then Enter (Escape puts it back); × deletes it. */
@@ -50,12 +51,16 @@ export function CaptionsPanel({ clip, opts, whisper, now, onEdit, onAdd, onReset
 function Line({ text, disabled, label, onFocus, onCommit }: { text: string; disabled: boolean; label: string; onFocus: () => void; onCommit: (v: string) => void }) {
   const [v, setV] = useState(text)
   useEffect(() => setV(text), [text])
+  // 5.16.0: a line with a typo shows its fix right under it (Whisper rarely misspells, but a line you typed can)
   return (
-    <input className="input" value={v} disabled={disabled} spellCheck aria-label={label} onFocus={onFocus}
-           onChange={e => setV(e.target.value)} onBlur={() => onCommit(v)}
-           onKeyDown={e => {
-             if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
-             else if (e.key === 'Escape') { setV(text); requestAnimationFrame(() => (e.target as HTMLInputElement).blur()) }
-           }} />
+    <span className="rv-capline">
+      <input className="input" value={v} disabled={disabled} spellCheck aria-label={label} onFocus={onFocus}
+             onChange={e => setV(e.target.value)} onBlur={() => onCommit(v)}
+             onKeyDown={e => {
+               if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+               else if (e.key === 'Escape') { setV(text); requestAnimationFrame(() => (e.target as HTMLInputElement).blur()) }
+             }} />
+      <SpellHint text={v} disabled={disabled} onFix={t => { setV(t); onCommit(t) }} />
+    </span>
   )
 }

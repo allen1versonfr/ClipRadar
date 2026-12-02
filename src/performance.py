@@ -44,6 +44,8 @@ SITE_NAME = {"tiktok": "TikTok", "youtube": "YouTube"}
 # (name, hours after posting it's taken, hours after posting it still counts): a reading outside every window is
 # not taken, and a milestone whose window passed while Clip Radar was closed is "missed", never faked
 MILESTONES = (("1h", 1, 6), ("1d", 24, 36), ("3d", 72, 108), ("7d", 168, 240))
+LIFE = "life"                 # 5.16.0: the one reading of an older post found in Studio (its views by then)
+OLD_AFTER = 240 * 3600        # a post found in Studio this long after it went up is past every window: read once
 GAP = 20.0                    # seconds between two requests to one site, at least
 JITTER = 10.0                 # plus up to this much, so the requests don't tick like a clock
 PER_HOUR = 60                 # requests an hour to one site, at most
@@ -56,11 +58,12 @@ PUBLIC_WAIT = 7 * 86400       # a YouTube upload left private or unlisted: looke
 BATCH = 3                     # TikTok: this many of one account's posts due at once are read from its profile in one go
 TIMEOUT = 60
 MAX_SNAPS = 8
+FIND_EVERY = 10 * 60          # a look for missing links gets a turn at least this often, even with readings due
 
 _lock = threading.RLock()
 _cache: dict = {}
 _wake = threading.Event()
-_state: dict = {"thread": None, "last": {}, "hour": {}, "gap": {}, "checked": 0.0}
+_state: dict = {"thread": None, "last": {}, "hour": {}, "gap": {}, "checked": 0.0, "found": {}}
 
 # the request itself, swappable for tests: reader(kind, url) -> (info dict or None, error text). kind: post | profile
 READER: Optional[Callable[[str, str], tuple]] = None
@@ -97,7 +100,7 @@ def reset_cache():
     """Read performance.json again next time (tests that swap the data folder)."""
     with _lock:
         _cache.clear()
-        _state.update(last={}, hour={}, gap={}, checked=0.0)
+        _state.update(last={}, hour={}, gap={}, checked=0.0, found={})
 
 
 # ---------------------------------------------------------------- links
@@ -145,6 +148,15 @@ def _follow(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}, method="GET")
     with urllib.request.urlopen(req, timeout=15) as r:
         return r.geturl()
+
+
+def id_time(vid) -> Optional[int]:
+    """When a TikTok post was made, from its id (the Unix time is its top 32 bits); None if it isn't a TikTok id."""
+    try:
+        t = int(str(vid)) >> 32
+    except (TypeError, ValueError):
+        return None
+    return t if 1_450_000_000 < t < time.time() + 2 * 86400 else None
 
 
 def key_of(platform: str, vid: str) -> str:
@@ -370,6 +382,10 @@ def _milestone(post: dict, now: float) -> Optional[tuple]:
     there's nothing left to read."""
     t0 = float(post.get("posted_at") or now)
     taken = {s.get("m") for s in post.get("snaps", [])}
+    if post.get("old"):
+        # 5.16.0: a post from before Clip Radar knew it (Find links in Studio) is past its first week: it's read
+        # once, for the views it has now
+        return None if LIFE in taken else (LIFE, t0, float("inf"))
     for name, at, until in MILESTONES:
         if name in taken or name in post.get("missed", []):
             continue
@@ -506,6 +522,17 @@ def tick(now: Optional[float] = None) -> list:
             if m:
                 due[post["platform"]].append((m[1] if m[0] != "again" else float(post.get("next") or 0), k, m))
     for site in PLATFORMS:
+        # 5.16.0: looking for a missing link takes a turn every FIND_EVERY even while readings are due. Before, with a
+        # post due on that site every round (a busy day), the look on your profile never came round
+        if due[site] and now - _state["found"].get(site, 0.0) >= FIND_EVERY:
+            with _lock:
+                go = _find_due(site, now) and _site_ok(site, now)
+                if go:
+                    _spent(site, now)
+            if go:
+                _state["found"][site] = now
+                done.append((site, find_links(site, now)))
+                continue
         if not due[site]:
             with _lock:
                 if _find_due(site, now) and _site_ok(site, now):
@@ -514,6 +541,7 @@ def tick(now: Optional[float] = None) -> list:
                 else:
                     go = False
             if go:
+                _state["found"][site] = now
                 done.append((site, find_links(site, now)))
             continue
         with _lock:
@@ -527,8 +555,12 @@ def tick(now: Optional[float] = None) -> list:
             if site == "tiktok":
                 acct = post.get("account")
                 handles = (d["accounts"].get(acct) or {}).get("handles") or []
-                same = [x for x in due[site] if acct and d["posts"][x[1]].get("account") == acct and x[2][0] != "again"]
-                if handles and len(same) >= BATCH:
+                # 5.16.0: an older post found in Studio isn't among the profile's newest, and nor is one the profile
+                # already left out (solo): each is read from its own page. The most overdue post must be in the batch,
+                # or it would wait behind it for ever
+                same = [x for x in due[site] if acct and d["posts"][x[1]].get("account") == acct
+                        and x[2][0] not in ("again", LIFE) and not d["posts"][x[1]].get("solo")]
+                if handles and len(same) >= BATCH and any(x[1] == k for x in same):
                     batch = same
             url = f"https://www.tiktok.com/@{handles[-1]}" if batch else post["url"]
         info, err = read("profile" if batch else "post", url)
@@ -541,6 +573,8 @@ def tick(now: Optional[float] = None) -> list:
                     pp = d["posts"].get(kk)
                     if pp and pp["video_id"] in got and _record(pp, got[pp["video_id"]], mm, now, "profile"):
                         n += 1
+                    elif pp and info is not None:
+                        pp["solo"] = True          # not on the profile's list: read from its own page from now on
                 kind = "ok" if n else classify(err) if info is None else "unknown"
                 if not n and kind in ("private", "gone"):
                     kind = "unknown"          # a profile that didn't list them says nothing about one post
@@ -608,6 +642,46 @@ def _loop():
                 pass
         _wake.wait(60)
         _wake.clear()
+
+
+WRONG_BY = 86400          # a TikTok post this much older than the upload that read its link can't be that upload's
+
+
+def repair_links(items: list) -> int:
+    """5.16.0, once at start: links TikTok Studio's list gave for the wrong post. Before 5.16.0 the new post was told
+    apart only by its caption, so an older or pinned post with the same hashtags could be taken for it (seen on the
+    owner's PC: a clip posted on 2 Dec linked to a post from 10 Nov). Such a clip's link is asked for again (Results
+    finds it like any other) and the wrong post's readings are dropped, unless another clip really is that post.
+    Returns how many were put right."""
+    n = 0
+    with _lock:
+        d = _load()
+        owners: dict = {}
+        for it in items:
+            ln = (it.get("posts") or {}).get("tiktok") or {}
+            if ln.get("key"):
+                owners.setdefault(ln["key"], []).append(it)
+        for it in items:
+            ln = (it.get("posts") or {}).get("tiktok") or {}
+            post = d["posts"].get(ln.get("key") or "")
+            if not post or ln.get("how") not in ("studio", "") or post.get("how") != "studio":
+                continue
+            made = id_time(post.get("video_id"))
+            handed = float(ln.get("at") or 0)
+            if made is None or not handed or made >= handed - WRONG_BY:
+                continue
+            k = ln["key"]
+            if len(owners.get(k, [])) <= 1 and post.get("item") == it.get("id"):
+                d["posts"].pop(k, None)
+            ln.update(key="", url="", state="needed", why="wrong_post", finds=0)
+            ln.pop("candidates", None)
+            n += 1
+        if n:
+            _save()
+    if n:
+        ON_CHANGE()
+        _wake.set()
+    return n
 
 
 def import_campaign_links(items: list):
@@ -756,9 +830,19 @@ SCORED_OUT = ("gone", "private", "stopped")
 
 
 def v7(post: dict) -> Optional[int]:
-    """The post's views at its 7-day reading, or None."""
+    """The post's views at its 7-day reading, or None. 5.16.0: for an older post found in Studio, the views it had
+    when it was read (past its first week, most of a short's views are in)."""
     for s in post.get("snaps", []):
-        if s.get("m") == "7d" and s.get("views") is not None:
+        if s.get("m") in ("7d", LIFE) and s.get("views") is not None:
+            return int(s["views"])
+    return None
+
+
+def at_milestone(post: dict, m: str) -> Optional[int]:
+    if m == "7d":
+        return v7(post)
+    for s in post.get("snaps", []):
+        if s.get("m") == m and s.get("views") is not None:
             return int(s["views"])
     return None
 
@@ -767,30 +851,58 @@ def _group(post: dict) -> str:
     return post.get("account") or f"?:{post.get('platform', '')}"
 
 
+EARLY = ("3d", "1d")       # 5.16.0: before a post's week is done it's compared at the latest of these it has
+EARLY_WARMUP = 3          # ... with at least this many earlier posts read at the same point (a rough read)
+
+
 def scores(d: Optional[dict] = None) -> tuple:
-    """({post key: "better than N%"}, {account key: {"views": its usual at 7 days, "n"}}). Each post is ranked against the
-    same account's posts on the same platform that went up before it (the newest USUAL_OF), so a post's number never
-    changes later and a growing account is judged against what was usual then. Gone, private and stopped posts
-    count for neither."""
+    """(pct, usual) of scored(): what each post is compared with."""
+    return scored(d)[:2]
+
+
+def scored(d: Optional[dict] = None) -> tuple:
+    """({post key: "better than N%"}, {account key: {"views": its usual at 7 days, "n", "at", "early_views"}},
+    {post key: the milestone its N% is at, for the ones compared early}). Each post is ranked against the same
+    account's posts on the same platform that went up before it (the newest USUAL_OF), so a post's number never
+    changes later and a growing account is judged against what was usual then. Gone, private and stopped posts count
+    for neither.
+    5.16.0: a post still in its first week is compared too, at 3 days or 1 day (the latest it has), with the earlier
+    posts' views at that same point, once EARLY_WARMUP of them have one. Its number then moves once its week is done.
+    An account without a usual at 7 days yet gets one at 3 days or 1 day ("at"), said to be early."""
     d = d or _load()
     groups: dict = {}
     for k, p in d["posts"].items():
-        if p.get("state") in SCORED_OUT or v7(p) is None:
+        if p.get("state") in SCORED_OUT:
             continue
-        groups.setdefault(_group(p), []).append((float(p.get("posted_at") or 0), k, v7(p)))
+        groups.setdefault(_group(p), []).append((float(p.get("posted_at") or 0), k, p))
     pct: dict = {}
     usual: dict = {}
+    early: dict = {}
     for g, rows in groups.items():
-        rows.sort()
-        for i, (_, k, v) in enumerate(rows):
-            base = [x[2] for x in rows[:i]][-USUAL_OF:]
-            if len(base) >= WARMUP:
-                below = sum(1 for b in base if b < v)
-                same = sum(1 for b in base if b == v)
-                pct[k] = int(round(100 * (below + 0.5 * same) / len(base)))
-        last = [x[2] for x in rows][-USUAL_OF:]
-        usual[g] = {"views": int(statistics.median(last)) if len(last) >= WARMUP else None, "n": len(last)}
-    return pct, usual
+        rows.sort(key=lambda r: (r[0], r[1]))
+        by_m = {m: [(t, k, at_milestone(p, m)) for t, k, p in rows if at_milestone(p, m) is not None] for m in ("7d",) + EARLY}
+        for m, need in (("7d", WARMUP),) + tuple((e, EARLY_WARMUP) for e in EARLY):
+            line = by_m[m]
+            for i, (_, k, v) in enumerate(line):
+                if k in pct:
+                    continue
+                base = [x[2] for x in line[:i]][-USUAL_OF:]
+                if len(base) >= need:
+                    below = sum(1 for b in base if b < v)
+                    same = sum(1 for b in base if b == v)
+                    pct[k] = int(round(100 * (below + 0.5 * same) / len(base)))
+                    if m != "7d":
+                        early[k] = m
+        last = [x[2] for x in by_m["7d"]][-USUAL_OF:]
+        u = {"views": int(statistics.median(last)) if len(last) >= WARMUP else None, "n": len(last), "at": "7d"}
+        if u["views"] is None:
+            for m in EARLY:
+                vals = [x[2] for x in by_m[m]][-USUAL_OF:]
+                if len(vals) >= EARLY_WARMUP:
+                    u.update(views=int(statistics.median(vals)), n=len(vals), at=m)
+                    break
+        usual[g] = u
+    return pct, usual, early
 
 
 def progress(d: Optional[dict] = None, now: Optional[float] = None) -> dict:
@@ -828,7 +940,7 @@ def signals(feat: dict) -> list:
     return [label for k, at_least, label in SIGNALS if float((feat or {}).get(k) or 0) >= at_least]
 
 
-def _results_post(k: str, p: dict, pct: dict, d: dict, now: float) -> dict:
+def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Optional[dict] = None) -> dict:
     clip = p.get("clip") or {}
     acct = d["accounts"].get(p.get("account") or "") or {}
     return dict(_post_view(k, p, now), platform=p["platform"], account=p.get("account", ""),
@@ -837,7 +949,7 @@ def _results_post(k: str, p: dict, pct: dict, d: dict, now: float) -> dict:
                 title_kind=TITLE_FROM.get(clip.get("title_from", ""), ""), score=clip.get("score"),
                 thumb=clip.get("thumb", ""), pct=pct.get(k), v7=v7(p), signals=signals(clip.get("feat") or {}),
                 snaps=[{x: s.get(x) for x in ("m", "age_h", "views", "likes", "comments", "t")} for s in p.get("snaps", [])],
-                item=p.get("item", ""))
+                item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")))
 
 
 def needed(items: list) -> list:
@@ -865,7 +977,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
     now = now or time.time()
     with _lock:
         d = _load()
-        pct, usual = scores(d)
+        pct, usual, early = scored(d)
         posts = []
         for k, p in d["posts"].items():
             if platform and p.get("platform") != platform:
@@ -874,13 +986,102 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
                 continue
             if days and now - float(p.get("posted_at") or now) > days * 86400:
                 continue
-            posts.append(_results_post(k, p, pct, d, now))
+            posts.append(_results_post(k, p, pct, d, now, early))
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
         prog = progress(d, now)
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
     need = [n for n in needed(items) if not platform or n["platform"] == platform]
     usual_rows = [dict(u, key=g, name=names.get(g, ""), platform=g.split(":", 1)[0]) for g, u in usual.items()]
-    return dict(view(now), items=posts, needed=need, usual=usual_rows, progress=prog)
+    try:
+        import studio_links
+        studio = studio_links.status()
+    except Exception:
+        studio = {}
+    return dict(view(now), items=posts, needed=need, usual=usual_rows, progress=prog, studio=studio)
+
+
+# ---------------------------------------------------------------- 5.16.0: links read from Studio's own list
+
+def _handed(it: dict, platform: str) -> float:
+    """When the clip was handed to platform's Studio (an upload, or Open TikTok Studio / Open YouTube Studio), or 0.
+    An upload that failed or is still going doesn't count."""
+    rec = (it.get("handoff") if platform == "tiktok" else it.get("yt")) or {}
+    if not isinstance(rec, dict) or rec.get("auto") in ("failed", "working"):
+        return 0.0
+    try:
+        return float(rec.get("at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Optional[float] = None) -> dict:
+    """What Find links in Studio read (studio_links.rows_of: [{id, url, caption, at}], newest first), put to use:
+    - a clip in Exports waiting for its post's link gets it when one post matches its caption well (and on TikTok went
+      up after it was handed over); otherwise the closest are offered under "Which post is it?";
+    - a clip handed to Studio before Clip Radar kept links (before 5.9.0), with no link, is matched the same way;
+    - the rest of your posts on the list that aren't tracked are added, so Results has your usual to compare with
+      sooner. A post past its first week is read once, for the views it has now; a newer one from its next reading on.
+    Returns {"linked", "offered", "added"}."""
+    if platform not in PLATFORMS:
+        raise ValueError("Pick TikTok or YouTube.")
+    now = now or time.time()
+    items = ITEMS() if items is None else items
+    entries = [{"id": r["id"], "description": r.get("caption") or "", "timestamp": r.get("at"), "studio": True}
+               for r in rows if isinstance(r, dict) and r.get("id")]
+    by_id = {r["id"]: r for r in rows if isinstance(r, dict) and r.get("id")}
+    linked_n = offered = added = 0
+    with _lock:
+        for it in items:
+            ln = (it.get("posts") or {}).get(platform)
+            if ln is None and _handed(it, platform):
+                _set_link(it, platform, state="needed", how="", why="before_links", at=_handed(it, platform))
+        d = _load()
+        taken = set(d["posts"])
+        waiting = [it for it in items if ((it.get("posts") or {}).get(platform) or {}).get("state") == "needed"]
+    for it in waiting:
+        cands = candidates(it, platform, entries, taken)
+        sure = [c for c in cands if c["sure"]]
+        ln = it["posts"][platform]
+        if len(sure) == 1:
+            c = sure[0]
+            _add(it, parse_url(by_id[c["video_id"]]["url"]), "studio_list", c["at"])
+            taken.add(key_of(platform, c["video_id"]))
+            with _lock:
+                it["posts"][platform].pop("candidates", None)
+            linked_n += 1
+        elif cands:
+            with _lock:
+                ln["candidates"] = cands
+            offered += 1
+    with _lock:
+        d = _load()
+        for r in rows:
+            if not isinstance(r, dict) or not r.get("id") or not r.get("at"):
+                continue
+            k = key_of(platform, r["id"])
+            if k in d["posts"] or k in taken:
+                continue
+            p = parse_url(r["url"])
+            if not p:
+                continue
+            old = now - float(r["at"]) > OLD_AFTER
+            post = d["posts"][k] = {
+                "platform": platform, "video_id": p["id"], "url": p["url"], "account": "", "how": "studio_list",
+                "posted_at": float(r["at"]), "posted_at_from": "studio", "item": "", "snaps": [], "state": "waiting",
+                "next": 0.0, "tries": 0, "confirm": 0, "fails": [], "missed": [],
+                "clip": {"streamer": "", "source": "", "key": "", "title": str(r.get("caption") or "")[:120],
+                         "title_from": "", "length": None, "score": None, "feat": {}, "thumb": ""},
+            }
+            if old:
+                post["old"] = True
+            if p.get("handle"):
+                post["handle"] = p["handle"]
+            added += 1
+        _save()
+    ON_CHANGE()
+    _wake.set()
+    outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added)
+    return {"linked": linked_n, "offered": offered, "added": added}
 
 
 def relink(key: str, url: str) -> str:
@@ -1010,6 +1211,8 @@ def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
         if key_of(platform, vid) in linked:
             continue
         ts = _num(e.get("timestamp"))
+        if ts is None and platform == "tiktok":
+            ts = id_time(vid)          # 5.16.0: a flat profile listing often has no time; the id carries it
         if platform == "tiktok" and (ts is None or not at + FIND_WINDOW[0] <= ts <= at + FIND_WINDOW[1]):
             continue
         text = str(e.get("description") or e.get("title") or "")
@@ -1017,7 +1220,8 @@ def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
         if sim < MAYBE:
             continue
         dur = _num(e.get("duration"))
-        fits = dur is not None and abs(dur - length) <= LENGTH_SLACK
+        # Studio's list (5.16.0) has no length: its caption and time are enough there, as it's your own posts
+        fits = abs(dur - length) <= LENGTH_SLACK if dur is not None else bool(e.get("studio"))
         sure = sim >= SURE and (fits if platform == "tiktok" else True)
         out.append({"video_id": vid, "caption": text[:200], "at": ts, "length": dur, "sim": round(sim, 2), "sure": sure})
     out.sort(key=lambda c: (-c["sure"], -c["sim"]))
