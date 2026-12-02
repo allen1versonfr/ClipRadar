@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.15.0] - 12/1/2026
+
+### Changed
+- **Segments uses the exported VOD instead of cleaning the music and words again.** When Export VOD has exported the
+  full VOD with the music taken out or flagged words muted, Segments makes its parts from that file. It doesn't erase
+  the same songs or mute the same words a second time, which was slower and could make voices sound worse.
+  **Deal with music** or **Mute flagged words** is then shown ticked and greyed, with "Already taken out in the
+  exported VOD". Whatever the export didn't do is still a choice: for example, an export that only took the music out
+  still lets Segments mute the flagged words.
+- The exported VOD is only used while it still matches Export VOD. If a music stretch or a flagged word was changed
+  there after the export, or the exported file was changed or deleted, Segments goes back to the original video and
+  does both itself. Clip Radar remembers this after a restart (vod_clean.json, next to the video's other data).
+
 ## [5.14.0] - 12/1/2026
 
 ### Changed
