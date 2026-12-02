@@ -82,8 +82,8 @@ def play_sound(event: str, it: dict):
 
 def youtube_opts(opts: dict, info: Optional[dict] = None) -> dict:
     """The YouTube edit of a moment (5.1): the same clip in standard YouTube shape, 16:9, the whole picture (on a
-    blurred background when the stream isn't 16:9 itself), with nothing cropped, followed or zoomed. Captions and their
-    style stay as set for the clip."""
+    blurred background when the stream isn't 16:9 itself), with nothing cropped, followed or zoomed. 5.19.0: no captions
+    and no title drawn on it (queue_add)."""
     sw, sh = (info or {}).get("width") or 1920, (info or {}).get("height") or 1080
     wide = abs(sw / max(1, sh) - 16 / 9) < 0.03
     return dict(opts or {}, aspect="16:9", layout="full" if wide else "blur", track="off", punch="off")
@@ -155,9 +155,17 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         # Settings › Campaigns: the active campaign's watermark and post rules go with the clip
         ex["watermark"] = campaigns.watermark_for(camp, ex["watermark"])
         it["campaign"] = {k: camp[k] for k in ("id", "name", "caption", "caption_where", "tags")}
+    if platform == "youtube":
+        # 5.19.0: Settings › Watermark › On YouTube videos: the clip's watermark, the YouTube one, or none
+        ex["watermark"] = exports.youtube_watermark(ex["watermark"], prefs)
     if c.get("no_watermark"):
         # Moments › No watermark (5.6): this clip without Settings › Watermark's (or the campaign's) marks
         ex["watermark"] = {"on": False, "marks": []}
+    if platform == "youtube":
+        # 5.19.0: the YouTube edit has no captions (YouTube makes its own) and its title isn't drawn on it (it's the
+        # video's title there); bleeping and muting still hear the words
+        it["opts"]["captions"] = False
+        it["no_title"] = True
     if c.get("no_captions"):
         # Moments › No captions (5.6): this clip without burned-in captions (bleeping and muting still hear the words)
         it["opts"]["captions"] = False
@@ -544,7 +552,7 @@ def _render_item(it: dict):
         it["progress"] = 0.0
         t_start = time.time()
         enc_t0[0] = None
-        render.render_clip(pr["video"], it["start"], it["end"], path, ro, title=title,
+        render.render_clip(pr["video"], it["start"], it["end"], path, ro, title="" if it.get("no_title") else title,
                            progress=prog, check=check, words=words, censor=spans, censor_mode=mode,
                            log=lambda m: print("  " + m, flush=True), framing=fr,
                            warn=lambda m: it.__setitem__("warning", m), diag=diag)

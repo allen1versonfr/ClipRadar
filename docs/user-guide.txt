@@ -536,6 +536,13 @@ EXPORT FORMAT
   with the layers and their images (in the projects folder's Shared folder)
   to drop into Discord. Import... and From link... bring in a watermark or
   campaign file, or a logo image, from your PC or a Discord link.
+  On YouTube videos (5.19.0): Same as clips, Its own (a second set of
+  layers, placed on a 16:9 frame: another @handle, logo or place) or None.
+  It goes on the YouTube edit of each clip. With On Export VOD and Segments
+  too, whole streams and their parts get it as well; their picture is then
+  made again instead of copied, which takes much longer.
+  Remove watermark (under TikTok edit / YouTube edit in Moments): this edit
+  without its watermark; the other edit keeps its own.
   Volume (Clip tab): make one clip quieter or louder than the rest.
   A sound plays when you add a clip to the render queue (a radar blip) and
   when it's ready (two pings locking on). Ctrl+Alt+C blips when it grabs a
@@ -543,8 +550,9 @@ EXPORT FORMAT
 
 YOUTUBE (5.1)
   YouTube too, next to Keep in Moments: each clip you keep is also made as
-  a YouTube video, 1920 x 1080, the whole picture, captions as styled, no
-  title card. It's named like the clip with "(YouTube)".
+  a YouTube video, 1920 x 1080, the whole picture, with no captions and no
+  title drawn on it (5.19.0: YouTube makes its own captions, and the title
+  is the video's title there). It's named like the clip with "(YouTube)".
   Exports: the Platform list shows TikTok, YouTube or both. A YouTube edit
   has Upload to YouTube (Clip Radar's own browser window puts it in and
   fills in the title, description, who it's for, tags and visibility;

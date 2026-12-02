@@ -127,11 +127,12 @@ export function fromYtView(c: Clip, v: Clip): Clip {
   return out
 }
 
-/** The Text and Layout settings of the YouTube edit: the TikTok edit's, in YouTube's shape (16:9, the whole picture,
+/** The Layout settings of the YouTube edit: the TikTok edit's, in YouTube's shape (16:9, the whole picture,
  *  on a blurred background when the stream isn't 16:9 itself, nothing followed or zoomed), with what you changed
- *  for YouTube over them. */
+ *  for YouTube over them. 5.19.0: never captions, and its title isn't drawn on it (it's the video's title on YouTube). */
 export function ytOpts(o: RenderOpts, over: Partial<RenderOpts>, wideSource: boolean): RenderOpts {
-  return { ...o, layout: wideSource ? 'full' : 'blur', layout_auto: false, track: 'off', punch: 'off', ...over, aspect: '16:9' } as RenderOpts
+  // 5.19.0: no captions on the YouTube edit (YouTube makes its own), whatever the TikTok edit has
+  return { ...o, layout: wideSource ? 'full' : 'blur', layout_auto: false, track: 'off', punch: 'off', ...over, aspect: '16:9', captions: false } as RenderOpts
 }
 
 /** A clip from the server, merged into the one on screen: titles and checks arrive in the background,

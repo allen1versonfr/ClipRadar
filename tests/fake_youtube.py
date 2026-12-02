@@ -3,7 +3,8 @@ A stand-in for YouTube Studio's upload dialog, for tests of youtube_auto (the re
 out of tests/test_youtube_auto.py (5.13.0) so the scheduling tests use the same page. Modes: login, channel,
 renamedlink, deafkids, nodetails (see the page's script); 5.13.0: "schedule" (the visibility step's Schedule section,
 in English: "Dec 1, 2026" and "6:30 PM"), "schedule-de" (German: "01.12.2026" and "18:30"), "schedule-off" (no
-Schedule section), "schedule-wrong" (the time box keeps its own value: what was typed isn't what it shows).
+Schedule section), "schedule-wrong" (the time box keeps its own value: what was typed isn't what it shows); 5.19.0:
+"renamedboxes" and "latename" (see the page's script).
 
     srv = fake_youtube.start(mode)     # srv.url, srv.shutdown(); the page sets window.__scheduled = {date, time}
 """
@@ -70,12 +71,23 @@ function done(b) {
   else window.__published = true;
   b.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'));
 }
+// 5.19.0: 'renamedboxes': the title and description boxes without the ids and labels looked for first (the description
+// in its own ytcp-video-description); 'latename': YouTube names the video after its file again a moment after the
+// title was typed (as it does while it reads a long file)
+const titleBox = document.querySelector('#title-textarea #textbox');
+if (MODE === 'renamedboxes') {
+  const t = document.getElementById('title-textarea'), d = document.getElementById('description-textarea');
+  t.removeAttribute('id'); titleBox.removeAttribute('aria-label');
+  const w = document.createElement('ytcp-video-description'); d.replaceWith(w); w.append(d); d.removeAttribute('id');
+}
 const f = document.getElementById('f');
 f.addEventListener('change', () => {
   if (MODE === 'nodetails') return;
+  const name = f.files[0].name.replace(/\\.[^.]+$/, '');
   setTimeout(() => {
     document.getElementById('details').hidden = false;
-    document.querySelector('#title-textarea #textbox').innerText = f.files[0].name.replace(/\\.[^.]+$/, '');
+    titleBox.innerText = name;
+    if (MODE === 'latename') setTimeout(() => { titleBox.innerText = name; }, 1200);
   }, 300);
 });
 </script>"""

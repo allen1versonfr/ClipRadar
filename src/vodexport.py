@@ -495,6 +495,8 @@ def clean_options(body: dict, duration: float) -> dict:
         "hw_encode": body.get("hw_encode", True) is not False,
         # 5.7: after erasing, what Shazam still recognises is muted, so YouTube doesn't catch it either
         "claim_check": body.get("claim_check", True) is not False,
+        # 5.19.0: Settings › Watermark › On YouTube videos, with On Export VOD and Segments on: its layers
+        "marks": exports.long_watermark(),
     }
 
 
@@ -507,6 +509,7 @@ def render_opts(S, o: dict, info: dict) -> render.RenderOpts:
     ro = S._ropts(dict(o["style"], whisper_model=o["whisper_model"], language=o["language"]))
     return replace(ro, layout="full" if wide else "blur", aspect="16:9", track="off", punch="off",
                    captions=o["captions"] in ("burn", "both"), hw_encode=o["hw_encode"], speed="wide_" + o["quality"], scale=scale,
+                   wm_marks=list(o.get("marks") or []),     # 5.19.0: the YouTube watermark, when it goes on these
                    loudness=0.0,           # a whole stream keeps its own volume; only peaks are limited
                    gain_db=float(o.get("gain_db") or 0))   # a segment made louder or quieter (Segments)
 
@@ -514,7 +517,8 @@ def render_opts(S, o: dict, info: dict) -> render.RenderOpts:
 def can_copy(o: dict, info: dict) -> bool:
     """Whether the picture can go into the export untouched: nothing drawn on it, its own size, and a kind
     of video an .mp4 holds."""
-    return o["size"] == "source" and o["captions"] not in ("burn", "both") and info.get("vcodec") in COPY_CODECS
+    return (o["size"] == "source" and o["captions"] not in ("burn", "both") and not o.get("marks")
+            and info.get("vcodec") in COPY_CODECS)
 
 
 def output_name(pr: dict, outdir: str) -> str:
@@ -1754,6 +1758,7 @@ def view(S) -> dict:
     return {"videos": vids, "library": library(S), "music_model": audio_events.available(),
             "voice_model": can_erase(), "voice_model_mb": songerase.MODEL_MB, "song_eraser": songerase.available(),
             "whisper": whisper.whisper_available(), "browser": studio_auto.available(),
+            "watermark": bool(exports.long_watermark()),      # 5.19.0: the YouTube watermark goes on these exports
             "censor": cfg.get("censor", "off"), "censor_categories": [safety.CATEGORIES[c]["label"] for c in
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
 

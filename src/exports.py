@@ -83,7 +83,40 @@ DEFAULTS = {
     "sounds": True,
     # watermark on exports (the source is never changed): layers, and saved sets of layers (watermarks.py)
     "watermark": {"on": False, "marks": []}, "wm_presets": [],
+    # 5.19.0: the watermark on YouTube videos (YouTube edits, Export VOD, Segments): the clips' one, its own, or none;
+    # long: on Export VOD and Segments too (their picture is then made again instead of copied)
+    "yt_watermark": {"mode": "same", "marks": [], "long": False},
 }
+
+YT_WM_MODES = ("same", "own", "none")
+
+
+def _yt_wm(d) -> dict:
+    d = d if isinstance(d, dict) else {}
+    return {"mode": d.get("mode") if d.get("mode") in YT_WM_MODES else "same",
+            "marks": watermarks.clean_marks(d.get("marks")) if isinstance(d.get("marks"), list) else [],
+            "long": d.get("long") is True}
+
+
+def youtube_watermark(clip_wm: dict, prefs: Optional[dict] = None) -> dict:
+    """The watermark a YouTube video gets (5.19.0, Settings › Watermark › On YouTube videos): clip_wm (the one a clip
+    gets: yours, or the active campaign's) with "same", the YouTube layers with "own", nothing with "none"."""
+    y = (prefs or load())["yt_watermark"]
+    if y["mode"] == "none":
+        return {"on": False, "marks": []}
+    if y["mode"] == "own":
+        return {"on": bool(y["marks"]), "marks": y["marks"]}
+    return clip_wm or {"on": False, "marks": []}
+
+
+def long_watermark(prefs: Optional[dict] = None) -> list:
+    """The watermark layers on Export VOD and Segments exports: none unless On Export VOD and Segments is on."""
+    p = prefs or load()
+    if not p["yt_watermark"]["long"]:
+        return []
+    import campaigns
+    w = youtube_watermark(campaigns.watermark_for(campaigns.active(), p["watermark"]), p)
+    return list(w["marks"]) if w["on"] else []
 
 
 def _wm(d) -> dict:
@@ -171,6 +204,7 @@ def clean(d: dict) -> dict:
     out["frame_presets"] = frames
     out["sounds"] = bool(d.get("sounds", True))
     out["watermark"] = _wm(d.get("watermark"))
+    out["yt_watermark"] = _yt_wm(d.get("yt_watermark"))
     out["wm_presets"] = watermarks.clean_presets(d.get("wm_presets"))
     return out
 

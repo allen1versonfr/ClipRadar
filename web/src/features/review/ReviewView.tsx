@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { Campaigns, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
+import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { plural } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
@@ -158,6 +159,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const wmServer = camp ? { on: true, marks: camp.watermark.marks } : exp.data?.prefs.watermark
   const [dragMarks, setDragMarks] = useState<Mark[]>()
   const marksAll = wmServer?.on ? dragMarks ?? wmServer.marks : []
+  // 5.19.0: Settings › Watermark › On YouTube videos: the clips' watermark, the YouTube one, or none
+  const ytWm = exp.data?.prefs.yt_watermark
+  const ytMarks = ytWm?.mode === 'none' ? [] : ytWm?.mode === 'own' ? ytWm.marks : marksAll
   const replace = useMemo(() => Object.fromEntries((exp.data?.prefs.replace ?? []).map(([a, b]) => [a.toLowerCase(), b])), [exp.data])
   async function saveMarks(ms: Mark[]) {
     try {
@@ -345,6 +349,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const eo0 = yt ? ytOpts(opts, ytOver, wideSrc) : opts
   const eo = c?.noCaptions ? { ...eo0, captions: false } : eo0
   const setEo = yt ? setYtOver : setOpts
+  /** The edit on screen, in words: "the YouTube edit", "the TikTok edit", or "this clip" without YouTube too. */
+  const editName = (cap: boolean) => { const n = yt ? 'the YouTube edit' : ytToo ? 'the TikTok edit' : 'this clip'; return cap ? n[0]!.toUpperCase() + n.slice(1) : n }
   function setEdition(v: 'tiktok' | 'youtube') {
     if (v === edition) return
     setEditionState(v)
@@ -773,7 +779,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   /** Exact preview: a few seconds around the playhead rendered by the real export pipeline. */
   async function exactPreview(x: Clip) {
     if (exactStep) return
-    const clip: Record<string, unknown> = { id: x.id, start: x.start, end: x.end, title: x.title.trim() }
+    // 5.19.0: the YouTube edit has no title drawn on it
+    const clip: Record<string, unknown> = { id: x.id, start: x.start, end: x.end, title: yt ? '' : x.title.trim() }
     if (x.wordsEdited) clip.words = x.words.filter(w => w.start >= x.start - 0.2 && w.start < x.end)
     setExactStep('Getting ready…')
     try {
@@ -978,7 +985,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
             <>
               <div className="rv-stagecol">
               <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end}>
-                <Preview clip={shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : marksAll} safety={safety} replace={replace}
+                <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
                          track={tracks[trackKey(c, eo)] ?? null} guides={guides}
                          extras={wantsExtras(eo) ? extras[extrasKey(c, eo)] ?? null : null}
                          onOpts={(patch, persist) => setEo(patch, persist)}
@@ -1010,12 +1017,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     {SPEEDS.map(v => <option key={v} value={v}>{v}×</option>)}
                   </select>
                   {/* this clip without captions or without the watermark (5.6): the preview shows it at once, Keep renders it */}
-                  <button className={`btn sm${c.noCaptions ? ' on' : ''}`} aria-pressed={!!c.noCaptions} disabled={kept} data-testid="rv-no-captions"
+                  {!yt && <button className={`btn sm${c.noCaptions ? ' on' : ''}`} aria-pressed={!!c.noCaptions} disabled={kept} data-testid="rv-no-captions"
                           title={c.noCaptions ? 'This clip has no captions. Press to put them back.' : 'Render this clip without captions'}
-                          onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>
-                  <button className={`btn sm${c.noWatermark ? ' on' : ''}`} aria-pressed={!!c.noWatermark} disabled={kept} data-testid="rv-no-watermark"
-                          title={c.noWatermark ? 'This clip has no watermark. Press to put it back.' : 'Render this clip without your watermark'}
-                          onClick={() => edit(c, c.noWatermark ? 'watermark back' : 'no watermark', { noWatermark: !c.noWatermark })}>No watermark</button>
+                          onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>}
                   <button className="btn sm" disabled={!!exactStep} onClick={() => void exactPreview(c)} data-testid="rv-exact-btn"
                           title="Render a few seconds around the playhead exactly like the export">{exactStep || 'Exact preview'}</button>
                   <span className="grow" />
@@ -1101,19 +1105,32 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                               data-testid={`rv-edition-${v}`} onClick={() => setEdition(v)}>{l}</button>
                     ))}
                   </div>
-                  {yt && <small className="muted">Changes here are for the YouTube video only.</small>}
+                  {yt && <small className="muted">Changes here are for the YouTube video only. It has no captions or title drawn on it.</small>}
                 </div>)}
+              {/* 5.19.0: under the TikTok edit and YouTube edit switch: this edit without its watermark (5.6's No watermark) */}
+              <div className="row wrap rv-wm-row">
+                <Tip text={c.noWatermark ? `${editName(true)} renders without a watermark. Press to put it back.`
+                  : `Renders ${editName(false)} without your watermark (Settings › Watermark).${ytToo ? ' The other edit keeps its own.' : ''}`}>
+                  <button className={`btn sm${c.noWatermark ? ' on' : ''}`} aria-pressed={!!c.noWatermark} disabled={kept} data-testid="rv-no-watermark"
+                          onClick={() => edit(c, c.noWatermark ? 'watermark back' : 'no watermark', { noWatermark: !c.noWatermark })}>
+                    {c.noWatermark ? 'Put watermark back' : 'Remove watermark'}</button></Tip>
+                {c.noWatermark && <small className="muted" data-testid="rv-wm-removed">No watermark on {editName(false)}.</small>}
+              </div>
               <div className="seg rv-tabs" role="tablist" aria-label="Clip, text or layout">
                 {([['clip', 'Clip'], ['captions', 'Captions'], ['text', 'Text'], ['layout', 'Layout']] as const).map(([v, l]) => (
                   <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>{l}</button>
                 ))}
               </div>
-              {tab === 'captions' && <CaptionsPanel clip={c} opts={eo} whisper={whisper} now={now}
+              {/* 5.19.0: the YouTube edit has no captions and no title drawn on it, so nothing to set for them */}
+              {yt && (tab === 'captions' || tab === 'text') && <p className="muted rv-yt-none" data-testid="rv-yt-no-text">
+                The YouTube edit has no captions or title on the video: YouTube makes its own captions, and the title is the
+                video's title there (set it under Clip). Switch to the TikTok edit to change these for TikTok.</p>}
+              {tab === 'captions' && !yt && <CaptionsPanel clip={c} opts={eo} whisper={whisper} now={now}
                     onEdit={(i, text) => { if (kept) return; const p = editLine(c, i, text, eo); if (p) edit(c, text.trim() ? 'caption edit' : 'caption deleted', p) }}
                     onAdd={() => { const vid = getVideo(); if (!kept && vid) edit(c, 'caption added', addLine(c, vid.currentTime, eo)) }}
                     onReset={() => { edit(c, 'caption reset', resetLines(c)); toast('Captions are back to what Whisper heard.') }}
                     onSeek={t => { const vid = getVideo(); if (vid) { vid.pause(); vid.currentTime = clamp(t, c.start, c.end - 0.05) } }} />}
-              {tab === 'text' && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
+              {tab === 'text' && !yt && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
                                             guides={guides} onGuides={v => { setGuides(v); setPref('guides', v) }} onRelisten={relisten}
                                             onSavePresets={async l => { await savePresets('cap_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
               {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} frameAt={c.start + (c.end - c.start) * 0.6} wideOnly={yt}

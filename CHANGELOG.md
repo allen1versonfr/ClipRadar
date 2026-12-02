@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.19.0] - 12/2/2026
+
+### Added
+- **A watermark for YouTube videos.** Settings › Watermark › On YouTube videos: **Same as clips**, **Its own** (a
+  second set of layers, placed on a 16:9 frame: a different @handle, logo or place) or **None**. It goes on the
+  YouTube edit of each clip. **On Export VOD and Segments too** puts it on whole streams and their parts as well; their
+  picture is then made again instead of copied, which takes much longer, and Export VOD says so.
+- **Remove watermark, under the TikTok edit and YouTube edit switch in Moments.** It used to be "No watermark" in the
+  editor's toolbar. Each edit has its own: removing it from the YouTube edit leaves the TikTok edit's.
+
+### Changed
+- **The YouTube edit has no captions or title drawn on it.** YouTube makes its own captions, and the title is the
+  video's title there. In Moments its Captions and Text tabs say so instead of offering settings that did nothing
+  useful. The TikTok edit is unchanged.
+
+### Fixed
+- **Upload to YouTube put the title in the wrong place.** The video kept the name YouTube gives it from its file
+  (like "clip") and the title text ended up in the description. YouTube names the video after its file while it reads
+  it, sometimes after the title was typed, and the title box could be missed for the description's. The title box is
+  now never the description's, and the title is checked again once the description is in, and typed again if YouTube
+  replaced it.
+
 ## [5.18.0] - 12/2/2026
 
 ### Added
