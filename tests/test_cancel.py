@@ -432,12 +432,13 @@ class FakeRead:
 
 
 segscan.subprocess = types.SimpleNamespace(Popen=FakeRead, PIPE=-1, DEVNULL=-3)
+real_ffmpeg, engine.ffmpeg = engine.ffmpeg, lambda: "ffmpeg"      # the CI machine has none; FakeRead stands in for it
 job = job_running(lambda j: segscan.read("x.mp4", 6 * 3600.0, check=server.job_check(j)))
 time.sleep(0.7)
 took = cancel_and_time(job)
 check("reading the picture: Cancel stops it at the next frame", job["status"] == "cancelled" and took < 1.0, (job["status"], took))
 check("... and doesn't start reading it all again", len(reads) == 1, len(reads))
-segscan.subprocess = subprocess
+segscan.subprocess, engine.ffmpeg = subprocess, real_ffmpeg
 
 # ---------------------------------------------------------------- 7. the song eraser and the music remover
 
@@ -638,8 +639,10 @@ job = job_running(lambda j: engine.run(cmd))
 pids = pids_of(pidfile)
 t0 = time.time()
 status, got = post("/api/cancel", {"job": job["id"]})
-check("/api/cancel answers with the job, cancelling", status == 200 and got.get("ok") and (got.get("job") or {}).get("cancelling") is True
-      and (got.get("job") or {}).get("step") == "Cancelling", got)
+answer = got.get("job") or {}
+# the job as the press left it: still stopping, or (Windows' taskkill waits for the tool to go) already cancelled
+check("/api/cancel answers with the job, cancelling", status == 200 and got.get("ok") and answer.get("id") == job["id"]
+      and ((answer.get("cancelling") is True and answer.get("step") == "Cancelling") or answer.get("status") == "cancelled"), got)
 wait_status(job)
 check("... and the job ends as cancelled within seconds, its tool gone", job["status"] == "cancelled" and time.time() - t0 < FAST and gone(pids),
       (job["status"], time.time() - t0))
