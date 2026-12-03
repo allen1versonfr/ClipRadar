@@ -462,8 +462,9 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
           <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
       </p>
       {!canHear && <p className="hint">Without the speech model (Whisper), the picture, pauses and game changes split it, but topics don't. Get it in {toolsLink}.</p>}
-      {canHear && !found && <p className="hint">The whole video is listened to first, which takes a while on a long stream. What's
-        already been heard (captions, the flagged words check) is reused.</p>}
+      {canHear && !found && <p className="hint">The whole video is listened to first, quickly, the way Deep scan does: it only
+        needs the topics, not exact captions. On a long stream that still takes a while, and the time left shows as it goes.
+        What's already been heard (a Deep scan, captions, the flagged words check) is reused.</p>}
       {running && <JobBar job={job!} label="Finding the segments" />}
       {job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>}
       {found && !running && (parts.length === 0 ? <p>No parts found.</p> : <>
@@ -713,6 +714,9 @@ export function JobBar({ job, label }: { job: NonNullable<VodExportVideo['export
       {/* 5.7.4: what the time left rests on, and what's notable about why it takes as long as it does */}
       {job.eta_note && <small className="muted" data-testid="vodx-eta-note">{job.eta_note}</small>}
       <Held items={job.held ?? []} />
+      {/* 5.23.1: as Deep scan's (5.21.0), instead of a bar that just sits there */}
+      {job.stalled && <span className="warn-tx small" role="status" data-testid="vodx-stalled">
+        Nothing has moved for 5 minutes. Stop it and start it again: what's been heard and seen so far is kept.</span>}
     </div>
   )
 }

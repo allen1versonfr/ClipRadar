@@ -546,8 +546,12 @@ def hear_all(S, pr: dict, model: str, lang: str, a: float, b: float, progress, c
     for k in range(n):
         check()
         x, y = a + k * CHUNK, min(b, a + (k + 1) * CHUNK)
-        step(f"Listening for {what} ({engine.fmt_ts(x)} to {engine.fmt_ts(y)} of {engine.fmt_ts(total)})")
-        words += listening.ensure_words(pr, x, y, model, lang, check)
+        say = f"Listening for {what} ({engine.fmt_ts(x)} to {engine.fmt_ts(y)} of {engine.fmt_ts(total)})"
+        step(say)
+        # 5.23.1: the bar moves while a stretch is heard (it moved once every 10 minutes of stream), and a wait for
+        # another job's Whisper says so
+        words += listening.ensure_words(pr, x, y, model, lang, check, progress=lambda f, k=k: (progress((k + f) / n), step(say)),
+                                        waiting=lambda holder: step(listening.waiting_text(holder)))
         progress((k + 1) / n)
     listening._save_transcripts(pr)
     return words
@@ -1654,6 +1658,120 @@ def your_segments(pr: dict) -> list:
     return out
 
 
+# ---- 5.23.1: Find segments' listening. On 5.22.0 it heard the whole stream the careful way (beam 5, the captions'
+#      model, and a quiet stretch heard a second time on the graphics card), 10 minutes at a time with the bar moving only
+#      when each was done: measured on 4 processor cores, 141 s per 10 minutes of stream with "small", 85 minutes for a
+#      6-hour VOD, and a Deep scan's words heard again. It only needs the topics: now it hears the way Deep scan does.
+
+TOPIC_STEP = 300.0       # seconds of the stream heard in one go (as Deep scan: listening.SCAN_STEP)
+TOPIC_REUSE = 0.5        # words of another Whisper size already cover this share of the video: that size is used
+SAVE_EVERY = 120.0       # what's been heard is saved at least this often, so Stop keeps it
+
+
+def _covered(pr: dict, key: str, a: float, b: float) -> float:
+    """Seconds of a..b heard already under key ("small|en")."""
+    lock = pr.get("tx_lock")
+    if lock is None:
+        return 0.0
+    with lock:
+        cov = list(((pr.get("tx") or {}).get(key) or {}).get("covered", []))
+    return sum(max(0.0, min(b, cb) - max(a, ca)) for ca, cb in cov)
+
+
+def topic_model(pr: dict, lang: str) -> str:
+    """The Whisper size Find segments hears with: the one that has already heard most of this video (a Deep scan, the
+    flagged words check), if it covers TOPIC_REUSE of it, so nothing is heard twice; else Deep scan's choice for this
+    PC ("small" where Whisper runs on the graphics card, "base" on the processor: 32x as fast as the stream there,
+    measured, against 4x for "small" the careful way)."""
+    dur = _duration(pr)
+    best, got = "", 0.0
+    for key in list((pr.get("tx") or {}).keys()):
+        size, _, k_lang = key.partition("|")
+        c = _covered(pr, key, 0.0, dur) if k_lang == lang else 0.0
+        if c > got:
+            best, got = size, c
+    if best and dur > 0 and got >= TOPIC_REUSE * dur:
+        return best
+    return listening._deep_model("auto")
+
+
+def _where_text(where: str) -> str:
+    return "the graphics card" if where in ("cuda", "vulkan") else "the processor"
+
+
+def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tuple:
+    """The words of the whole video for Find segments, heard TOPIC_STEP at a time the quick way (beam 1, as Deep scan:
+    words for topics, not captions), reusing whatever's been heard. The bar and the time left move while each stretch
+    is heard, and a wait for another job's Whisper says what it's waiting for. Returns (words, size, seconds
+    unreadable)."""
+    check, step, log = S.job_check(job), S.job_step(job), S.job_logger(job)
+    dur = _duration(pr)
+    yt = pr.get("yt") or {}
+    if yt.get("words"):
+        return ytextra.words_in(yt, 0.0, dur), "youtube", 0.0
+    model = topic_model(pr, lang)
+    key, where = f"{model}|{lang}", listening._where()
+    unheard = dur - _covered(pr, key, 0.0, dur)
+    rate0 = listening.speed(model, where)
+    if unheard >= 1:
+        log(f"Listening for the topics with Whisper '{model}' on {_where_text(where)}: {engine.fmt_ts(unheard)} of the "
+            f"stream to hear, {listening.fmt_left(unheard / max(rate0, 0.01))} on this PC.")
+    else:
+        log(f"The whole stream has been heard already (Whisper '{model}'): nothing to listen to.")
+    heard_s, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
+    held = [0.0]                                 # seconds the stretch being heard waited for another job's Whisper
+    lost, last_save = 0.0, time.time()
+
+    def show(at: float):
+        at = min(dur, max(0.0, at))
+        job["progress"] = round(lo + (hi - lo) * (at / dur if dur else 1.0), 4)
+        job["moved"] = time.time()
+        rate = heard_s / spent if heard_s >= 120 and spent > 0 else rate0
+        job["eta"] = round((dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
+        job["eta_note"] = (f"Whisper '{model}' on {_where_text(where)}, hearing quickly: Find segments only needs the topics. "
+                           + ("Time left from how fast it's going." if heard_s >= 120 and spent > 0
+                              else "Time left from this PC's earlier Deep scans (a guess until it has heard a few minutes)."))
+        step(f"Listening for the topics ({engine.fmt_ts(at)} of {engine.fmt_ts(dur)})")
+
+    def wait(holder: str):
+        step(listening.waiting_text(holder))
+        job["moved"] = time.time()                # waiting, and saying so: not a stall
+        held[0] += whisper.WAIT_POLL
+
+    show(0.0)
+    a = 0.0
+    while a < dur:
+        check()
+        b = min(dur, a + TOPIC_STEP)
+        todo = (b - a) - _covered(pr, key, a, b)
+        stats: dict = {}
+        t0, held[0] = time.time(), 0.0
+        listening.ensure_words(pr, a, b, model, lang, check, stats, task="scan", who="Find segments", waiting=wait,
+                               progress=lambda f, a=a, b=b: show(a + f * (b - a)))
+        took = max(0.0, time.time() - t0 - held[0])
+        if stats.get("unreadable"):
+            lost += todo
+        elif todo >= 30 and not first:
+            heard_s += todo
+            spent += took
+        # the first stretch also loads Whisper (and may download it): it doesn't count toward this PC's speed
+        first = first and todo < 30
+        show(b)
+        if time.time() - last_save >= SAVE_EVERY:
+            listening._save_transcripts(pr)       # stopped part way, the next Find segments carries on from here
+            last_save = time.time()
+        a = b
+    if heard_s >= 300 and spent > 0:
+        listening._remember(model, heard_s / spent, where)    # the same speed Deep scan's time left uses
+    listening._save_transcripts(pr)
+    job["eta"] = None
+    if heard_s and spent >= 1:
+        log(f"Heard {engine.fmt_ts(heard_s)} of the stream in {engine.fmt_ts(spent)} ({heard_s / spent:.0f}x as fast as it plays).")
+    if lost:
+        log(f"Couldn't read the sound in {engine.fmt_ts(lost)} of it: those parts are split by the picture.")
+    return heard(pr, model, lang, 0.0, dur)["words"], model, lost
+
+
 def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     """Find segments (segfind.py): split the video into its activities, as long as each one goes on (5.22.0).
     The picture is read first (segscan.py: keyframes, quick), then the whole video is listened to when it can be (the
@@ -1665,29 +1783,42 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     dur = _duration(pr)
     if dur <= 0:
         raise RuntimeError("Couldn't read the video's length.")
-    model, lang = str(body.get("whisper_model") or "small")[:40], str(body.get("language") or "")[:10]
+    lang = str(body.get("language") or "")[:10]
     sig = _sig(pr)
-    S.job_step(job)("Looking at the picture")
-    frames = segscan.frames_for(pr, sig, S.job_progress(job, 0, 0.15), S.job_check(job))
+    step = S.job_step(job)
+    job["moved"] = time.time()
+
+    def at(x: float):
+        job["progress"] = round(x, 4)
+        job["moved"] = time.time()
+    step("Looking at the picture")
+    frames = segscan.frames_for(pr, sig, lambda f: at(0.15 * max(0.0, min(1.0, f))), S.job_check(job))
     has_audio = (pr.get("info") or {}).get("has_audio", True)
     if has_audio and (whisper.whisper_available() or (pr.get("yt") or {}).get("words")):
-        words = hear_all(S, pr, model, lang, 0.0, dur, S.job_progress(job, 0.15, 0.95), S.job_check(job), S.job_step(job), "the topics")
-        got = "all"
+        words, _model, lost = hear_topics(S, job, pr, lang, 0.15, 0.95)
+        got = "all" if not lost or lost < 0.5 * dur else "some"
     else:
-        words = heard(pr, model, lang, 0.0, dur)["words"] if has_audio else []
+        # 5.23.1: what's been heard, in whichever Whisper size heard most of it (the captions' size only, before)
+        words = heard(pr, topic_model(pr, lang), lang, 0.0, dur)["words"] if has_audio else []
         got = "some" if words else "none"
-    S.job_step(job)("Finding where each part starts and ends")
+    at(0.95)
+    step("Finding where each part starts and ends")
     meta = engine._meta(pr["workdir"])
     games = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []
              if float(g.get("start", 0)) > 0]
     games += [{"start": float(a), "game": str(title)} for a, b, title in ((pr.get("yt") or {}).get("chapters") or []) if float(a) > 0]
     desc = segscan.describe(frames) if len(frames) else None
     ev = segfind.Evidence.build(words, dur, desc, games, heard=got == "all" or bool(words))
+    at(0.96)
     seglearn.save_evidence(pr["workdir"], sig, ev)
+    step("Learning from your segments on this video")
     seglearn.resolve(only=pr["workdir"])          # the segments you made on this video before: learned from first
+    at(0.97)
+    step("Finding where each part starts and ends")
     an = pr.get("analysis")
     parts = segfind.find(words, dur, desc, score=getattr(an, "score", None), games=games, model=seglearn.model(),
-                         bank=seglearn.bank(streamer_of(pr)), mine=your_segments(pr), ev=ev)
+                         bank=seglearn.bank(streamer_of(pr)), mine=your_segments(pr), ev=ev,
+                         progress=lambda f: at(0.97 + 0.03 * f))
     for i, p in enumerate(parts):
         p["name"] = p["name"] or f"Part {i + 1}"
         p["on"] = not p["quiet"]
@@ -1756,8 +1887,15 @@ def start_preview(S, pid: str, body: dict) -> dict:
     return _start(S, pid, "vod_preview_job", "vodpreview", lambda job: run_preview(S, job, pid, o, at))
 
 
+STALL_AFTER = listening.STALL_AFTER      # 5.23.1: a job that says how far it's got and hasn't moved for this long
+
+
 def _job_view(S, job: Optional[dict]) -> Optional[dict]:
-    return dict(S.job_public(job), warning=job.get("warning", "")) if job else None
+    """stalled (5.23.1, as Deep scan's in 5.21.0): a running job that reports how far it's got hasn't for STALL_AFTER."""
+    if not job:
+        return None
+    stalled = job.get("status") == "running" and "moved" in job and time.time() - float(job["moved"]) > STALL_AFTER
+    return dict(S.job_public(job), warning=job.get("warning", ""), stalled=stalled)
 
 
 def view(S) -> dict:

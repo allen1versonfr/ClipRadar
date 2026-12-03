@@ -250,6 +250,28 @@ seglearn.save_evidence(wd2, "v2", segfind.Evidence.build([], 2700.0, segscan.des
 check("and is learned from once it has", seglearn.resolve(only=wd2) == 1 and seglearn.summary()["waiting"] == 0)
 check("Forget clears it all", seglearn.forget()["segments"] == 0 and seglearn.model() is None and seglearn.bank("streamer_a") == [])
 
+# ---- 5.23.1: the steps after listening, on a 6-hour VOD (10,800 frames at 2 s): fast, and saying how far they've got
+import time  # noqa: E402
+PLAN6 = [("chat", 1200), ("react", 3000), ("tiktok", 1800), ("game", 7200), ("lobby", 300), ("game", 6000), ("chat", 2100)]
+DUR6 = sum(s for _, s in PLAN6)
+words6: list = []
+t = 0
+for (kind_, secs), topic in zip(PLAN6, ["life", "trip", "mix", "game", "cook", "alien", "life"]):
+    talk(t, t + secs, topic, words6)
+    t += secs
+frames6 = stream(PLAN6)
+t0 = time.time()
+desc6 = segscan.describe(frames6)
+ev6 = segfind.Evidence.build(words6, DUR6, desc6)
+ticks: list = []
+parts6 = segfind.find(words6, DUR6, desc6, ev=ev6, progress=ticks.append)
+took = time.time() - t0
+print(f"  6-hour VOD, {len(frames6)} frames, {len(words6)} words: {took:.1f} s; parts", [(p["start"], p["end"]) for p in parts6])
+check("a 6-hour VOD's parts are found in well under a minute (measured about 5 s)", len(frames6) == 10_800 and took < 60, took)
+check("... and its activities are the parts", near([p["start"] for p in parts6], edges_of(PLAN6)[1:], 30)
+      and len(parts6) == len(PLAN6), [p["start"] for p in parts6])
+check("finding the parts says how far it's got, to the end", ticks == sorted(ticks) and ticks[-1] == 1.0 and len(ticks) >= 3, ticks)
+
 for d in (DATA, wd, wd2):
     shutil.rmtree(d, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
