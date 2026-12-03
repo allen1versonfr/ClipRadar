@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.19.1] - 12/2/2026
+
+### Fixed
+- **Explanations that got stuck on screen.** A "?" or a setting that was clicked kept its explanation up after the
+  pointer left, and it stayed where it was when the page scrolled, or sat in the window's top corner once its setting
+  was gone (another page of Settings). An explanation now shows while the pointer rests on its setting (or the
+  keyboard is on it), goes when anything scrolls under it, and never shows for a setting that isn't on screen.
+
 ## [5.19.0] - 12/2/2026
 
 ### Added

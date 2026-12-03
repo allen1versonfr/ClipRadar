@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useId, useRef, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
 
 type Box = { left: number; top: number; right: number; bottom: number }
 
@@ -21,23 +21,44 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
   const id = useId()
   const wrap = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLSpanElement>(null)
+  // one handler for the life of the tip, so it can be taken off again (and is, when the tip goes)
+  const hide = useRef(() => {
+    if (bubble.current) bubble.current.style.display = 'none'
+    removeEventListener('scroll', hide.current, { capture: true })
+  })
+  useEffect(() => () => removeEventListener('scroll', hide.current, { capture: true }), [])
   if (!text || !isValidElement(children)) return children
   const child = cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
   const place = () => {
     const b = bubble.current, t = wrap.current
     if (!b || !t || !b.offsetWidth) return            // not shown (display: none), or no layout (tests)
+    const at = t.getBoundingClientRect()
+    // 5.19.1: a control that isn't on screen any more (its section closed, its page left) has no bubble: it was left
+    // in the window's top corner
+    if (!at.width && !at.height) { b.style.display = 'none'; return }
     // measured from where it lands at 0,0: the app's zoom on big screens (tokens.css) and a screen still easing in
     // (a transform) both move and scale a fixed box, and this takes both into account
     b.style.left = '0px'; b.style.top = '0px'
     const o = b.getBoundingClientRect(), k = o.width / b.offsetWidth || 1
-    const { x, y } = placeTip(t.getBoundingClientRect(), o.width, o.height, innerWidth, innerHeight, start)
+    const { x, y } = placeTip(at, o.width, o.height, innerWidth, innerHeight, start)
     b.style.left = `${(x - o.left) / k}px`; b.style.top = `${(y - o.top) / k}px`
+  }
+  // 5.19.1: the bubble is fixed to the window, so when anything scrolls under it, it goes until the pointer comes back
+  // (or the keyboard does): it used to stay where it was, over whatever scrolled there
+  const show = () => {
+    bubble.current?.style.removeProperty('display')
+    place(); requestAnimationFrame(place)
+    addEventListener('scroll', hide.current, { capture: true, passive: true })
+  }
+  const done = (e: { type: string }) => {
+    if (e.type === 'blur' && wrap.current?.matches(':hover')) return   // still under the pointer: still shown
+    bubble.current?.style.removeProperty('display')
+    removeEventListener('scroll', hide.current, { capture: true })
   }
   return (
     // start (5.9.0): the bubble starts at the control's left edge instead of centring on it
-    <span ref={wrap} className={'tip' + (wide ? ' tip-wide' : '')} onPointerEnter={() => { place(); requestAnimationFrame(place) }} onFocus={place}
-          onWheel={() => bubble.current && (bubble.current.style.display = 'none')}
-          onPointerLeave={() => bubble.current?.style.removeProperty('display')}>
+    <span ref={wrap} className={'tip' + (wide ? ' tip-wide' : '')} onPointerEnter={show} onFocus={show}
+          onWheel={hide.current} onPointerLeave={done} onBlur={done}>
       {child}
       <span ref={bubble} role="tooltip" id={id} className="tip-bubble">{text}</span>
     </span>
