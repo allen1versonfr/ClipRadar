@@ -1039,8 +1039,9 @@ def _cover_from(post: dict, url: str):
 
 # ---------------------------------------------------------------- phase 2: scoring (plan §7.1)
 
-USUAL_OF = 60          # a post is compared with this many of the account's earlier posts on that platform, at most
-WARMUP = 5             # ... and needs at least this many: an account's first posts set its usual
+USUAL_SPANS = (7, 14, 21, 30, 0)   # 5.26.0: days of posts "your usual" is taken from, the buttons on Results (0: all)
+USUAL_SPAN = 30        # ... a month unless you pick another
+WARMUP = 5             # a usual (and a post's "better than N%") needs at least this many posts to go on
 MIN_WEEK = 20          # posts with a week of views before Clip Radar says what's working (later versions)
 FULL_WEEK = 100        # ... and before ranking uses views fully (later versions)
 SCORED_OUT = ("gone", "private", "stopped")
@@ -1072,21 +1073,37 @@ EARLY = ("3d", "1d")       # 5.16.0: before a post's week is done it's compared 
 EARLY_WARMUP = 3          # ... with at least this many earlier posts read at the same point (a rough read)
 
 
-def scores(d: Optional[dict] = None) -> tuple:
+AT_H = {"7d": 168, "3d": 72, "1d": 24}     # hours old a post is at each point it's compared at
+
+
+def _band(vals: list) -> dict:
+    """Where the middle half of these views lands (low, high) and the middle one (views)."""
+    lo, mid, hi = statistics.quantiles(sorted(vals), n=4, method="inclusive")
+    return {"low": int(round(lo)), "views": int(statistics.median(vals)), "high": int(round(hi))}
+
+
+def scores(d: Optional[dict] = None, span: int = 0, now: Optional[float] = None) -> tuple:
     """(pct, usual) of scored(): what each post is compared with."""
-    return scored(d)[:2]
+    return scored(d, span, now)[:2]
 
 
-def scored(d: Optional[dict] = None) -> tuple:
-    """({post key: "better than N%"}, {account key: {"views": its usual at 7 days, "n", "at", "early_views"}},
-    {post key: the milestone its N% is at, for the ones compared early}). Each post is ranked against the same
-    account's posts on the same platform that went up before it (the newest USUAL_OF), so a post's number never
-    changes later and a growing account is judged against what was usual then. Gone, private and stopped posts count
-    for neither.
+def scored(d: Optional[dict] = None, span: int = 0, now: Optional[float] = None) -> tuple:
+    """({post key: "better than N%"}, {account key: {"views": its usual at 7 days, "low", "high", "n", "at", "need"}},
+    {post key: the milestone its N% is at, for the ones compared early}, {post keys with too few posts to compare}).
+    Each post is ranked against the same account's posts on the same platform that went up before it, so a post's
+    number never changes later and a growing account is judged against what was usual then. Gone, private and stopped
+    posts count for neither.
+    5.26.0: span (days, 0 for all) is which of those posts count, picked on Results: the posts that went up in the span
+    before it (it was the newest 60, whatever their dates). Your usual now is the posts that reached 7 days old in
+    the last span days, as a range (the middle half of them: low to high) and the middle one. Too few in the span
+    and there's no usual: Results says so instead of reaching further back.
     5.16.0: a post still in its first week is compared too, at 3 days or 1 day (the latest it has), with the earlier
     posts' views at that same point, once EARLY_WARMUP of them have one. Its number then moves once its week is done.
-    An account without a usual at 7 days yet gets one at 3 days or 1 day ("at"), said to be early."""
+    An account with fewer than WARMUP posts with a week of views gets a usual at 3 days or 1 day ("at"), said to be
+    early."""
     d = d or _load()
+    now = now or time.time()
+    sp = float(span or 0) * 86400
     groups: dict = {}
     for k, p in d["posts"].items():
         if p.get("state") in SCORED_OUT:
@@ -1095,31 +1112,40 @@ def scored(d: Optional[dict] = None) -> tuple:
     pct: dict = {}
     usual: dict = {}
     early: dict = {}
+    few: set = set()
     for g, rows in groups.items():
         rows.sort(key=lambda r: (r[0], r[1]))
         by_m = {m: [(t, k, at_milestone(p, m)) for t, k, p in rows if at_milestone(p, m) is not None] for m in ("7d",) + EARLY}
         for m, need in (("7d", WARMUP),) + tuple((e, EARLY_WARMUP) for e in EARLY):
             line = by_m[m]
-            for i, (_, k, v) in enumerate(line):
-                if k in pct:
+            for i, (t, k, v) in enumerate(line):
+                if k in pct or k in few:
                     continue
-                base = [x[2] for x in line[:i]][-USUAL_OF:]
+                base = [x[2] for x in line[:i] if not sp or x[0] >= t - sp]
                 if len(base) >= need:
                     below = sum(1 for b in base if b < v)
                     same = sum(1 for b in base if b == v)
                     pct[k] = int(round(100 * (below + 0.5 * same) / len(base)))
                     if m != "7d":
                         early[k] = m
-        last = [x[2] for x in by_m["7d"]][-USUAL_OF:]
-        u = {"views": int(statistics.median(last)) if len(last) >= WARMUP else None, "n": len(last), "at": "7d"}
-        if u["views"] is None:
+                elif m == "7d" and sp and i >= need:
+                    few.add(k)          # enough posts before it, just not in the span
+
+        def recent(m: str) -> list:
+            # the posts that reached this point (7 days old, or 3 or 1) in the last span days
+            return [v for t, _, v in by_m[m] if not sp or t + AT_H[m] * 3600 >= now - sp]
+        last = recent("7d")
+        u = {"views": None, "low": None, "high": None, "n": len(last), "at": "7d", "need": WARMUP, "total": len(by_m["7d"])}
+        if len(last) >= WARMUP:
+            u.update(_band(last))
+        elif len(by_m["7d"]) < WARMUP:          # a new account: an early usual, until 5 posts have a week
             for m in EARLY:
-                vals = [x[2] for x in by_m[m]][-USUAL_OF:]
+                vals = recent(m)
                 if len(vals) >= EARLY_WARMUP:
-                    u.update(views=int(statistics.median(vals)), n=len(vals), at=m)
+                    u.update(_band(vals), n=len(vals), at=m, need=EARLY_WARMUP)
                     break
         usual[g] = u
-    return pct, usual, early
+    return pct, usual, early, few
 
 
 def progress(d: Optional[dict] = None, now: Optional[float] = None) -> dict:
@@ -1189,12 +1215,15 @@ def _why(ln: dict) -> str:
     return "no_link_read" if w in ("studio", "youtube_dialog") else w
 
 
-def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None) -> dict:
-    """Everything the Results screen shows (GET /api/performance/results)."""
+def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None,
+            span: int = USUAL_SPAN) -> dict:
+    """Everything the Results screen shows (GET /api/performance/results). span: days of posts your usual is from."""
     now = now or time.time()
+    if span not in USUAL_SPANS:
+        span = USUAL_SPAN
     with _lock:
         d = _load()
-        pct, usual, early = scored(d)
+        pct, usual, early, few = scored(d, span, now)
         posts = []
         for k, p in d["posts"].items():
             if platform and p.get("platform") != platform:
@@ -1203,7 +1232,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
                 continue
             if days and now - float(p.get("posted_at") or now) > days * 86400:
                 continue
-            posts.append(_results_post(k, p, pct, d, now, early))
+            posts.append(dict(_results_post(k, p, pct, d, now, early), few=k in few))
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
         prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
@@ -1214,7 +1243,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         studio = studio_links.status()
     except Exception:
         studio = {}
-    return dict(view(now), items=posts, needed=need, usual=usual_rows, progress=prog, studio=studio)
+    return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list

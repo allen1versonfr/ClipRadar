@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     check("Settings is a screen of the new UI", page.locator("[data-testid=not-ported-settings]").count() == 0
           and page.locator("h1", has_text="Settings").count() == 1)
 
-    # 5.25.2: no explanation is up before its setting is hovered. Open Clip Radar when Windows starts had its explanation
+    # 5.26.1: no explanation is up before its setting is hovered. Open Clip Radar when Windows starts had its explanation
     # in a checkbox row, whose style for its text (.chk span) showed it all the time, in the window's top-left corner
     page.wait_for_selector("[data-testid=sched-autostart]", timeout=15000)
     page.wait_for_timeout(600)
@@ -144,7 +144,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     top = page.evaluate("document.querySelector('[data-testid=set-twitch]').getBoundingClientRect().top")
     check("the menu jumps to a section", 0 <= top < 200, top)
-    # 5.25.1: the sections at the bottom can't scroll up to the top, and the one above was marked instead
+    # 5.26.1: the sections at the bottom can't scroll up to the top, and the one above was marked instead
     for name in ("Server mode", "Updates", "About", "Storage"):
         nav.get_by_role("link", name=name).click()
         page.wait_for_timeout(400)
@@ -165,7 +165,7 @@ with sync_playwright() as pw:
     visible = [x for x in ("set-campaigns", "set-export", "set-storage") if page.get_by_test_id(x).is_visible()]
     check("a search shows only the sections that match", visible == ["set-campaigns"], visible)
     page.get_by_test_id("set-search").fill("")
-    # 5.25.2: a link to a section from another screen lands on it, though the sections above it load after the jump
+    # 5.26.1: a link to a section from another screen lands on it, though the sections above it load after the jump
     page.evaluate("location.hash = '#home'")
     page.wait_for_timeout(800)
     page.evaluate("location.hash = '#settings/about'")

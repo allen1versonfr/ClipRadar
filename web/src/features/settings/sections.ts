@@ -35,7 +35,7 @@ export function matches(s: Section, query: string, text = ''): boolean {
   return q.split(/\s+/).every(w => hay.includes(w))
 }
 
-/** Which section the menu marks as the one you're reading (5.25.1): the last one whose top has come up past 40% of the
+/** Which section the menu marks as the one you're reading (5.26.1): the last one whose top has come up past 40% of the
  *  way down the view. Scrolled all the way down, the last one on screen: the sections at the bottom (Server mode,
  *  Updates, About) can't come up that far, so before they were never marked, and clicking one marked Storage.
  *  `tops` are the shown sections' tops, in page order, measured like the view's top and bottom. */

@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [5.25.2] - 12/3/2026
+## [5.26.1] - 12/3/2026
 
 ### Fixed
 - **Open Clip Radar when Windows starts: its explanation was always on screen** (Settings › Posting schedule, on
@@ -20,10 +20,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `tests/test_web_settings.py`: with Open Clip Radar when Windows starts shown (kept in memory, never the registry), no
   explanation is up before anything is hovered, its explanation shows next to its box on hover and goes after a click
   and a key, the box turns it on and off; `#settings/about` from another screen lands on About.
-
-## [5.25.1] - 12/3/2026
-
-### Fixed
 - **Settings' menu marked the wrong section near the bottom.** Clicking Server mode marked Storage, and scrolling to the
   end never marked Server mode, Updates or About. The page can't scroll the last sections up to the top, and the menu
   marked whichever section was highest on screen. Now a section you click stays marked until you scroll yourself, and
@@ -34,6 +30,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `web/src/features/settings/sections.test.ts`: which section is marked, mid-page and at the end;
   `tests/test_web_settings.py`: clicking Server mode, Updates, About and Storage marks each, the mark stays in sight in
   the menu, and scrolling to the end marks About.
+
+## [5.26.0] - 12/3/2026
+
+### Changed
+- **Your usual is a range, not one number** (Results). The tiles show where the middle half of your posts landed at
+  7 days old ("4.7k – 14k": a quarter of your posts did better, a quarter worse), with the middle one underneath. It
+  was only the middle one, which says nothing about how far apart your posts are: 1.5k is a sure thing on an account
+  whose posts all get about 1.5k, and almost meaningless on one that swings from 200 to 40k. On the charts it's a
+  shaded band around the dashed middle line.
+- **Each post says Above usual, Normal or Below usual** next to "Better than N%": better than 75% of the posts it's
+  compared with is above, worse than 75% of them below. The bar under it shows the middle half.
+
+### Added
+- **Your usual from: 1 wk, 2 wks, 3 wks, 1 month, All time** (Results, a month unless you pick another). Which of your
+  posts count: the ones that reached 7 days old in that time, however many there are. It was your newest 60 posts,
+  whatever their dates, so an account that grew was held against posts from when it was smaller. Each post's "Better
+  than N%" is against the posts that went up in the same stretch of time before it, so it still never changes later.
+  Too few posts in the time picked and the tile says so ("only 3 posts reached 7 days old in the last week: pick a
+  longer range") instead of reaching further back; a post with too few before it says "Too few posts before it".
+  Each button explains itself on hover.
 
 ## [5.25.0] - 12/3/2026
 

@@ -351,9 +351,14 @@ class Handler(BaseHTTPRequestHandler):
                 days = int((q.get("days") or ["90"])[0])
             except ValueError:
                 days = 90
+            try:        # 5.26.0: days of posts your usual is from (0: all)
+                span = int((q.get("span") or [str(performance.USUAL_SPAN)])[0])
+            except ValueError:
+                span = performance.USUAL_SPAN
             with S.queue_lock:
                 items = list(S.queue)
-            return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days))
+            return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days,
+                                                  span=span))
         if p == "/api/titles":
             return self._json(dict(S.title_prefs(), learned=titlelearn.summary()))
         if p == "/api/hashtags":

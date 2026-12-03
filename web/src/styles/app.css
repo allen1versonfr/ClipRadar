@@ -169,7 +169,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .tiny { font-size: 11px; color: var(--tx2); }
 .chk { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .chk input { margin-top: 3px; accent-color: var(--accent); }
-/* 5.25.2: the text beside the box, not an explanation. `.chk span` reached the explanation bubble inside it too (Open Clip Radar when
+/* 5.26.1: the text beside the box, not an explanation. `.chk span` reached the explanation bubble inside it too (Open Clip Radar when
    Windows starts): its display: flex beat the bubble's display: none, so the explanation was always up, in the window's
    top-left corner, and stuck next to the setting once hovered */
 .chk span:not(.tip, .tip-bubble, .tip-bubble *) { display: flex; flex-direction: column; }
@@ -768,7 +768,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* 5.24.0: and only once Tip.tsx has placed it on its setting (data-placed). Opened with nothing to place it on (its
    setting not laid out at that moment), it stayed at left 0, top 0 and showed there when its setting came back */
 .tip-bubble[data-open] { display: block; visibility: hidden; }
-/* 5.25.2: whatever row or box it's in, a style for that row's spans (.chk span, .rs-legend span, .rv-cambox span…) never
+/* 5.26.1: whatever row or box it's in, a style for that row's spans (.chk span, .rs-legend span, .rv-cambox span…) never
    shows a closed bubble or moves an open one off the window's own coordinates */
 .tip-bubble:not([data-open]) { display: none !important; }
 .tip-bubble { position: fixed !important; }
@@ -831,6 +831,15 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-vs .track { position: relative; width: 84px; height: 4px; border-radius: 2px; background: var(--bg4); }
 .rs-vs .track b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--tx0); border-radius: 1px; }
 .rs-vs .track u { position: absolute; left: 50%; top: -2px; width: 1px; height: 8px; background: var(--tx2); }
+/* 5.26.0: your usual as a range: the middle half of your posts, on the track and on the charts */
+.rs-vs .track i { position: absolute; left: 25%; width: 50%; top: 0; bottom: 0; background: var(--tx2); opacity: .35; }
+.rs-chart .band { fill: var(--tx2); opacity: .12; }
+.rs-chart .band.tiktok { fill: var(--viz-tt); opacity: .12; }
+.rs-chart .band.youtube { fill: var(--viz-yt); opacity: .12; }
+.rs-legend .mk.band { width: 14px; height: 9px; background: var(--tx2); opacity: .3; }
+.rs-band { font-weight: 600; }
+.rs-band.hi { color: var(--ok); }
+.rs-span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--tx1); }
 .rs-vs span:last-child { font-size: 12px; }
 .rs-detail { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @media (max-width: 900px) { .rs-detail { border-left: 0; border-top: 1px solid var(--line); } }

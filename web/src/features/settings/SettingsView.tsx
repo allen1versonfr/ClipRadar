@@ -55,7 +55,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
 
   const root = useRef<HTMLElement>(null)
   const nav = useRef<HTMLElement>(null)
-  // 5.25.1: a section picked in the menu stays marked until you scroll yourself. Near the bottom the page can't
+  // 5.26.1: a section picked in the menu stays marked until you scroll yourself. Near the bottom the page can't
   // scroll it up to the top, and the section above it was marked instead (Server mode clicked, Storage marked)
   const picked = useRef<string | null>(null)
   const go = (id: string) => {
@@ -65,7 +65,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
   }
   useEffect(() => { if (section) go(section) }, [section])
 
-  // the menu follows the section you're reading (5.25.1: by where each section is on screen, so the last ones get
+  // the menu follows the section you're reading (5.26.1: by where each section is on screen, so the last ones get
   // marked too when you scroll to the end)
   useEffect(() => {
     const el = root.current
@@ -90,14 +90,14 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow) }
     // your own scrolling (the wheel, a finger, the keyboard, the scrollbar) lets the menu follow again
     const mine = () => { picked.current = null }
-    // and so does any click or key: you're using a setting, and one that grows mustn't pull the page back (5.25.2).
+    // and so does any click or key: you're using a setting, and one that grows mustn't pull the page back (5.26.1).
     // A click in the menu picks again, after this (the click comes after the press)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('wheel', mine, { passive: true })
     el.addEventListener('touchmove', mine, { passive: true })
     el.addEventListener('keydown', mine)
     scroller.addEventListener('pointerdown', mine)
-    // 5.25.2: a section opened by link (#settings/about) or the menu stays in place while the sections above it load
+    // 5.26.1: a section opened by link (#settings/about) or the menu stays in place while the sections above it load
     // and grow; it was scrolled to while they were still short, and they pushed it down off the screen
     const ro = typeof ResizeObserver === 'undefined' ? null
       : new ResizeObserver(() => { if (picked.current) wraps.current.get(picked.current)?.scrollIntoView({ block: 'start' }) })
@@ -114,7 +114,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     }
   }, [])
 
-  // 5.25.1: the menu scrolls by itself when it's taller than the window; the marked section is kept in it, so reading
+  // 5.26.1: the menu scrolls by itself when it's taller than the window; the marked section is kept in it, so reading
   // Storage or About doesn't leave the mark out of sight below the menu's edge
   useEffect(() => {
     const n = nav.current, a = n?.querySelector<HTMLElement>('a.on')

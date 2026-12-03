@@ -42,6 +42,47 @@ export function basis(p: PerfPost): string {
   return note.charAt(0).toLowerCase() + note.slice(1)
 }
 
+/** 5.26.0: which of your posts "your usual" is from, the buttons on Results: [days, label, what it means]. */
+export const SPANS: Array<[string, string, string]> = [
+  ['7', '1 wk', 'Your usual is the posts that reached 7 days old in the last week, and each post is compared with the ones that went up in the week before it. The most up to date, but if you post a few times a week there may be too few to go on.'],
+  ['14', '2 wks', 'The posts from the last 2 weeks (that reached 7 days old in them). Each post is compared with the ones that went up in the 2 weeks before it.'],
+  ['21', '3 wks', 'The posts from the last 3 weeks (that reached 7 days old in them). Each post is compared with the ones that went up in the 3 weeks before it.'],
+  ['30', '1 month', 'The posts from the last month (that reached 7 days old in it). Each post is compared with the ones that went up in the month before it. Recent, and usually enough posts.'],
+  ['0', 'All time', 'Every post you have, however old. Steadiest, but if your account has grown, old posts from when you were smaller pull your usual down.'],
+]
+const SPAN_WORDS: Record<number, string> = { 7: 'the last week', 14: 'the last 2 weeks', 21: 'the last 3 weeks', 30: 'the last month' }
+/** "the last month", "all time" */
+export const spanWords = (span: number) => SPAN_WORDS[span] ?? 'all time'
+/** "posts in the week before it", "all earlier posts": what a post was compared with. */
+export const spanBefore = (span: number) => (span ? `posts that went up in ${spanWords(span).replace('the last ', 'the ')} before it` : 'all your earlier posts')
+
+type Usual = { views?: number | null | undefined; low?: number | null | undefined; high?: number | null | undefined; n: number; at: string; need?: number; total?: number }
+/** No usual only because the time picked is too short: there are enough older posts. */
+export const tooShort = (u: Usual | undefined, span: number) => !!span && u?.views == null && u?.at === '7d' && (u.total ?? 0) >= (u.need ?? 5)
+/** "900 – 4,000": where the middle half of your posts lands, or null while there's no usual. */
+export function usualRange(u: Usual | undefined): string | null {
+  if (u?.views == null) return null
+  return u.low != null && u.high != null && u.low !== u.high ? `${fmtCount(u.low)} – ${fmtCount(u.high)}` : fmtCount(u.views)
+}
+
+/** The small line under a "Your usual" tile: what the range is from, or why there isn't one. */
+export function usualLine(u: Usual | undefined, span: number): string {
+  const when = span ? ` in ${spanWords(span)}` : ''
+  if (u?.views == null) {
+    if (tooShort(u, span)) return u!.n ? `only ${plural(u!.n, 'post')} reached 7 days old${when}: pick a longer range`
+      : `no posts reached 7 days old${when}: pick a longer range`
+    return 'needs 5 posts with a week of views, or 3 with a day'
+  }
+  const mid = `middle ${fmtCount(u.views)}`
+  return u.at === '7d' ? `views at 7 days · ${mid} · from ${plural(u.n, 'post')}${when}`
+    : `early: views at ${atWords(u.at)} · ${mid} · from ${plural(u.n, 'post')}, until 5 posts have a week`
+}
+
+/** Above / within / below your usual: past the middle half of the posts it was compared with, or in it. */
+export function bandWord(pct: number): { word: string; tone: 'hi' | '' | 'lo' } {
+  return pct > 75 ? { word: 'Above usual', tone: 'hi' } : pct < 25 ? { word: 'Below usual', tone: 'lo' } : { word: 'Normal', tone: '' }
+}
+
 /** The "Against your usual" column, or the post's state while there's nothing to compare yet. */
 export function against(p: PerfPost): { text: string; tone: '' | 'warn' | 'lo'; pct: number | null } {
   if (p.state === 'gone') return { text: 'Post gone', tone: '', pct: null }
@@ -50,6 +91,7 @@ export function against(p: PerfPost): { text: string; tone: '' | 'warn' | 'lo'; 
   if (p.state === 'unreadable') return { text: "Couldn't read", tone: 'warn', pct: null }
   if (p.state === 'public_wait') return { text: 'Not public yet', tone: '', pct: null }
   if (p.pct != null) return { text: `Better than ${p.pct}%`, tone: p.pct < 50 ? 'lo' : '', pct: p.pct }
+  if (p.few) return { text: 'Too few posts before it', tone: '', pct: null }
   if (p.v7 != null) return { text: 'Week done', tone: '', pct: null }
   return { text: p.views != null ? 'Collecting' : 'Waiting', tone: '', pct: null }
 }
