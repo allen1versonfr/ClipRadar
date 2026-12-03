@@ -142,4 +142,13 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
     expect(tip.style.left).toBe('270px')
     w.mockRestore(); box.mockRestore()
   })
+  it("5.24.1: a setting's name with a \"?\" in it still names its box, and clicking the \"?\" leaves the box alone", () => {
+    render(<label><span>At most a day <Help label="At most a day" text="The most clips a day." /></span><input type="checkbox" /></label>)
+    const box = screen.getByRole('checkbox', { name: /At most a day/ })                 // the label is the box's
+    expect(box.closest('label')!.control).toBe(box)
+    fireEvent.click(screen.getByText('At most a day', { exact: false }))
+    expect((box as HTMLInputElement).checked).toBe(true)                               // its name goes to the box
+    fireEvent.click(screen.getByRole('button', { name: 'What this does' }))
+    expect((box as HTMLInputElement).checked).toBe(true)                               // the "?" doesn't
+  })
 })

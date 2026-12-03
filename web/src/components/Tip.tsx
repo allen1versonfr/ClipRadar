@@ -92,11 +92,16 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
 
 /** A small "?" next to a setting's name, for a setting whose control can't carry the explanation itself.
  *  Its own name never repeats the setting's ("What this does", the explanation read with it): a name with the setting
- *  in it would be found in place of the setting itself by anything looking the setting up by its name. */
+ *  in it would be found in place of the setting itself by anything looking the setting up by its name.
+ *  5.24.1: not a <button>. A setting's name and its box are often one <label>, and a label belongs to the first
+ *  button, box or list inside it: the "?" took the label, so the box had no name (a screen reader read "At most a day"
+ *  as nothing) and clicking the setting's name went to the "?" instead of its box. A click on the "?" itself doesn't
+ *  go on to the label's box either (preventDefault). */
 export function Help({ text, label }: { text: ReactNode; label: string }) {
   return (
     <Tip text={text} wide>
-      <button type="button" className="help-dot" aria-label="What this does" data-help={label}>?</button>
+      <span role="button" tabIndex={0} className="help-dot" aria-label="What this does" data-help={label}
+            onClick={e => e.preventDefault()}>?</span>
     </Tip>
   )
 }
