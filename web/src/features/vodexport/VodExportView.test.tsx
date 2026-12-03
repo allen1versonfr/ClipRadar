@@ -370,7 +370,7 @@ describe('Export VOD', () => {
 
   it('Find segments: the parts found are listed, ticked as found, renamed and sent to Segments together', async () => {
     const calls: Array<[string, unknown]> = []
-    const found = { at: 3, length: 'medium', heard: 'all', parts: [
+    const found = { at: 3, heard: 'all', parts: [
       { start: 0, end: 870, name: 'friends · sister', on: true, why: 'Talking' },
       { start: 870, end: 1560, name: 'nyc · trip', on: true, why: 'Talking' },
       { start: 1560, end: 1650, name: 'Part 3', on: false, quiet: true, why: 'Mostly quiet (a break?)' }] }
@@ -384,12 +384,35 @@ describe('Export VOD', () => {
       parts: [{ start: 870, end: 1560, name: 'emily talks abt her nyc trip' }] }))
   })
 
-  it('Find segments asks for the length chosen', async () => {
+  it('Find segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))
     render(<ToastProvider><VodExportView /></ToastProvider>)
-    fireEvent.click(within(await screen.findByTestId('vodx-find')).getByRole('radio', { name: 'Long (10 to 30 min)' }))
+    const panel = await screen.findByTestId('vodx-find')
+    expect(within(panel).queryByRole('radio')).toBeNull()
     fireEvent.click(screen.getByTestId('vodx-find-btn'))
-    await waitFor(() => expect(sent(calls, '/api/vodexport/segfind')).toMatchObject({ pid: 'p1', length: 'long' }))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/segfind')).toMatchObject({ pid: 'p1' }))
+    expect(sent(calls, '/api/vodexport/segfind')).not.toHaveProperty('length')
+  })
+
+  it('Find segments says why each part starts where it does, which took your names, and what it learned', async () => {
+    const calls: Array<[string, unknown]> = []
+    const found = { at: 3, heard: 'all', picture: true, parts: [
+      { start: 0, end: 240, name: 'Emily just chatting', on: true, edge: 'start', named: 'Emily just chatting' },
+      { start: 240, end: 10_800, name: 'Emily plays Valorant', on: true, edge: 'screen', named: 'Emily plays Valorant' },
+      { start: 10_800, end: 11_400, name: 'pasta · chef', on: true, edge: 'topic' }] }
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }],
+      seglearn: { enabled: true, segments: 12, waiting: 0, names: ['Emily just chatting', 'Emily plays Valorant'] } }))
+    render(<ConfirmProvider><ToastProvider><VodExportView /></ToastProvider></ConfirmProvider>)
+    const [, game, talked] = (await screen.findAllByTestId('vodx-part')).map(r => r.textContent ?? '')
+    expect(game).toContain('(2:56:00)')
+    expect(game).toContain('starts where the screen changes')
+    expect(game).toContain('named like your segments')
+    expect(talked).toContain('starts where the topic changes')
+    expect(talked).not.toContain('named like')
+    expect(screen.getByTestId('vodx-learned').textContent).toContain('Learned from 12 of your segments, 2 names.')
+    fireEvent.click(screen.getByTestId('vodx-forget'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(sent(calls, '/api/seglearn/forget')).toEqual({}))
   })
 })

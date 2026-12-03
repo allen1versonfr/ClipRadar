@@ -1,0 +1,266 @@
+"""
+What's on screen, for Find segments (5.22.0): where a stream changes from one activity to the next.
+
+A stream is a run of activities: chatting with the camera, reacting to a video, scrolling TikTok, a game. Each one looks
+its own way all the way through (a game fills the screen with its HUD, TikTok is a tall video between black bars, a
+react is a browser with a video in it), however long it goes on, so that's what splits it here, with no length limits:
+a part is as long as the activity is.
+
+  - The picture is read 1 frame every STEP seconds, decoding keyframes only (a 6-hour VOD in a minute or two), each
+    shrunk to 32 x 18. Kept in the video's folder (segscan.npz), so it's read once.
+  - Each frame becomes a short description: its layout in grey, its colours, and where on it things move.
+  - novelty(): how new the screen after a point is, against the screen before it. Every frame after the point is matched
+    with the nearest-looking frame before it, and the other way round; that is compared with how far each side's frames
+    are from their own side's (a busy game is far from itself, a still chat close). Over 6 minutes each side, so a game's
+    lobby between two matches, a TikTok swiped, or a cut inside a video never counts: what comes after it was there
+    before too. Over 30 s each side it catches a short change: the browser's home page between two videos.
+  - signature() / likeness(): how alike two stretches look, for the names learned from your segments (seglearn.py).
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+from typing import Callable, Optional
+
+import numpy as np
+
+import engine
+
+STEP = 2.0                 # seconds between the frames looked at (Twitch VODs have a keyframe every 2 s)
+W, H = 32, 18              # each frame shrunk to this
+LONG = 180                 # frames each side (6 minutes): is this another activity? (a lobby, a BRB screen, an
+                           # alt-tab shorter than half of it that goes back to the same thing never is)
+SHORT = 15                 # frames each side (30 s): did the screen just change?
+DIMS = 24                  # what novelty() compares: the main ways the frames of this video differ
+_VERSION = 1
+
+
+# ---------------------------------------------------------------- reading the picture
+
+def read(video: str, duration: float, progress: Optional[Callable] = None, check: Optional[Callable] = None,
+         step: float = STEP, keyframes: bool = True) -> np.ndarray:
+    """The video's frames, one every `step` seconds, as (n, H, W, 3) uint8. Keyframes only (fast): a frame between
+    keyframes repeats the last one, which is close enough for telling a game from a browser."""
+    n_want = max(1, int(duration / step) + 1)
+    seek = ["-skip_frame", "nokey"] if keyframes else []
+    cmd = [engine.ffmpeg(), "-v", "error", "-nostdin", *seek, "-i", video, "-an", "-sn", "-dn",
+           "-vf", f"fps=1/{step:g},scale={W}:{H}:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                             creationflags=engine.CREATE_NO_WINDOW)
+    except OSError:
+        return np.zeros((0, H, W, 3), np.uint8)
+    try:
+        import procjob
+        procjob.adopt(p)
+    except Exception:       # noqa: BLE001  only for stopping it with Clip Radar
+        pass
+    # a stuck read (a damaged file, a network drive gone) ends: a keyframe-only read runs far faster than the video plays
+    timer = threading.Timer(max(300.0, duration * (0.5 if keyframes else 3.0)), p.kill)
+    timer.daemon = True
+    timer.start()
+    size, out = W * H * 3, []
+    try:
+        while len(out) < n_want:
+            raw = p.stdout.read(size)
+            if len(raw) < size:
+                break
+            out.append(np.frombuffer(raw, dtype=np.uint8).reshape(H, W, 3))
+            if len(out) % 60 == 0:
+                if check:
+                    check()
+                if progress:
+                    progress(len(out) / n_want)
+    finally:
+        timer.cancel()
+        try:
+            p.kill()
+        except OSError:
+            pass
+        p.wait()
+    if keyframes and len(out) < n_want * 0.5 and n_want > 20:
+        # keyframes that aren't marked (or none at all): every frame decoded instead, slower but it works
+        return read(video, duration, progress, check, step, keyframes=False)
+    if progress:
+        progress(1.0)
+    return np.stack(out) if out else np.zeros((0, H, W, 3), np.uint8)
+
+
+def _cache(workdir: str) -> str:
+    return os.path.join(workdir, "segscan.npz")
+
+
+def load(workdir: str, sig: str) -> Optional[np.ndarray]:
+    """The frames read before for this video (sig: its size and time), or None."""
+    try:
+        with np.load(_cache(workdir), allow_pickle=False) as z:
+            if str(z["sig"]) == sig and int(z["version"]) == _VERSION and float(z["step"]) == STEP:
+                return np.asarray(z["frames"])
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+def save(workdir: str, sig: str, frames: np.ndarray) -> None:
+    tmp = _cache(workdir) + ".tmp.npz"
+    try:
+        np.savez_compressed(tmp, frames=frames, sig=np.array(sig), version=np.array(_VERSION), step=np.array(STEP))
+        os.replace(tmp, _cache(workdir))
+    except OSError:
+        pass
+
+
+def frames_for(pr: dict, sig: str, progress=None, check=None) -> np.ndarray:
+    """This video's frames: read before, or read now and kept."""
+    got = load(pr["workdir"], sig)
+    if got is not None:
+        if progress:
+            progress(1.0)
+        return got
+    dur = float(pr.get("duration") or (pr.get("info") or {}).get("duration") or 0)
+    got = read(pr["video"], dur, progress, check)
+    if len(got):
+        save(pr["workdir"], sig, got)
+    return got
+
+
+# ---------------------------------------------------------------- describing them
+
+def describe(frames: np.ndarray) -> np.ndarray:
+    """Each frame as numbers that say what it looks like: its layout in grey (16 x 9), its colours (4 x 3) and where
+    on it things move (8 x 6: a game moves everywhere, a react only in the video, a chat hardly at all)."""
+    n = len(frames)
+    if not n:
+        return np.zeros((0, 144 + 36 + 48), np.float32)
+    f = frames.astype(np.float32) / 255.0
+    grey = f.mean(-1)
+    layout = grey.reshape(n, 9, 2, 16, 2).mean((2, 4))
+    colour = f.reshape(n, 3, 6, 4, 8, 3).mean((2, 4))
+    # where it moves: the change since the frame before, the larger of it and the frame after's (a still frame in a
+    # game is still a game), on a coarse grid
+    d = np.abs(np.diff(layout, axis=0))
+    d = np.concatenate([d[:1], d], 0) if len(d) else np.zeros_like(layout)
+    d = np.maximum(d, np.concatenate([d[1:], d[-1:]], 0))
+    motion = d.reshape(n, 9, 16)[:, :8, :].reshape(n, 4, 2, 8, 2).mean((2, 4))
+    return np.concatenate([layout.reshape(n, -1), 0.8 * colour.reshape(n, -1), 2.0 * motion.reshape(n, -1)], 1).astype(np.float32)
+
+
+def reduce(desc: np.ndarray, dims: int = DIMS) -> np.ndarray:
+    """The descriptions down to their main `dims` directions (principal components), for quick comparing."""
+    if len(desc) < 3:
+        return desc
+    x = desc - desc.mean(0)
+    k = min(dims, x.shape[1], len(x) - 1)
+    try:
+        _, _, vt = np.linalg.svd(x[:: max(1, len(x) // 4000)], full_matrices=False)
+    except np.linalg.LinAlgError:
+        return desc
+    return (x @ vt[:k].T).astype(np.float32)
+
+
+def _dist(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    aa, bb = (a * a).sum(1)[:, None], (b * b).sum(1)[None, :]
+    return np.sqrt(np.maximum(aa + bb - 2.0 * a @ b.T, 0.0))
+
+
+def _own(s: np.ndarray, gap: int) -> float:
+    """How far a stretch's frames are from their nearest-looking other frame in it, leaving out the `gap` frames next
+    to each (a still chat: close; a game, TikTok being swiped: far)."""
+    d = _dist(s, s)
+    i = np.arange(len(s))
+    d[np.abs(i[:, None] - i[None, :]) < min(gap, max(1, len(s) // 3))] = np.inf
+    m = d.min(1)
+    m = m[np.isfinite(m)]
+    return float(np.median(m)) if len(m) else 0.0
+
+
+def _floor(x: np.ndarray) -> float:
+    """How different this video's frames ever are from the next one: a floor, so a still screen (a chat with nothing
+    moving) doesn't make the smallest change look huge."""
+    return float(np.percentile(np.linalg.norm(np.diff(x, axis=0), axis=1), 50)) + 1e-3
+
+
+def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0) -> np.ndarray:
+    """How new the screen is after each frame index in `at`, against the `half` frames before it: log of (how far the
+    frames on one side are from the nearest-looking frame on the other) / (how far they are from their own side's,
+    leaving out the `gap` frames next to each). 0: the same activity; 1 and up: something else."""
+    out = np.zeros(len(at), np.float32)
+    if len(x) < 6:
+        return out
+    gap = gap or max(2, half // 8)
+    floor = _floor(x)
+    for j, k in enumerate(at):
+        k = int(k)
+        a, b = x[max(0, k - half):k], x[k:k + half]
+        if len(a) < 3 or len(b) < 3:
+            continue
+        cross = _dist(b, a)
+        ab = float(np.median(cross.min(1)))
+        ba = float(np.median(cross.min(0)))
+        own = 0.5 * (_own(a, gap) + _own(b, gap))
+        out[j] = np.log((0.5 * (ab + ba) + floor) / (own + floor))
+    return np.maximum(out, 0.0)
+
+
+def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG) -> np.ndarray:
+    """How new the `short` frames after each index in `at` are against the `long` frames before it: log of the distance
+    to the nearest-looking frame before, over how far the frames of the minutes either side are from each other (so a
+    TikTok swiped to a video not seen before is TikTok's usual, and a game arriving isn't). Something new arriving."""
+    out = np.zeros(len(at), np.float32)
+    if len(x) < 6:
+        return out
+    gap = max(2, long // 8)
+    floor = _floor(x)
+    for j, k in enumerate(at):
+        k = int(k)
+        a, b = x[max(0, k - long):k], x[k:k + short]
+        if len(a) < 3 or len(b) < 3:
+            continue
+        nb = float(np.median(_dist(b, a).min(1)))
+        own = 0.5 * (_own(a, gap) + _own(x[k:k + long], gap))
+        out[j] = np.log((nb + floor) / (own + floor))
+    return np.maximum(out, 0.0)
+
+
+def switch(x: np.ndarray, at: np.ndarray) -> np.ndarray:
+    """Where one activity switches to another, exactly: the screen for minutes after is new against the minutes before
+    (novelty, LONG), something new arrives right here (arrival), and nothing had in the minute and a half before (a shot
+    changing inside a video, or the first minutes of an activity, aren't a switch: the screen was already new then)."""
+    at = np.asarray(at, int)
+    new = novelty(x, LONG, at)
+    here = arrival(x, at)
+    # the minute and a half before (the middle of three looks back, so one real change in it doesn't hide this one): in
+    # the first minutes of an activity each new shot still arrives as "new" against the minutes before, but so did the
+    # ones before it
+    before = np.median([arrival(x, np.maximum(0, at - k * SHORT)) for k in (1, 2, 3)], axis=0)
+    return np.maximum(0.0, np.minimum(new, here) - before).astype(np.float32)
+
+
+# ---------------------------------------------------------------- how alike two stretches look
+
+SIG_FRAMES = 12
+
+
+def signature(desc: np.ndarray, a: int, b: int, k: int = SIG_FRAMES) -> list:
+    """A stretch (frames a..b) kept as `k` of its frames' descriptions, spread through it: what learning stores."""
+    a, b = max(0, int(a)), min(len(desc), int(b))
+    if b - a < 1:
+        return []
+    idx = np.unique(np.linspace(a, b - 1, num=min(k, b - a)).astype(int))
+    return [[round(float(v), 3) for v in desc[i]] for i in idx]
+
+
+def likeness(desc: np.ndarray, a: int, b: int, sig: list) -> float:
+    """How far frames a..b are from a stored signature: the typical distance from one of its frames to the nearest
+    frame of the signature, per number (so it doesn't grow with the description's size). About 0.05 to 0.15 for the
+    same kind of screen (a game against another day's game), 0.2 and up for another kind (a game against TikTok)."""
+    a, b = max(0, int(a)), min(len(desc), int(b))
+    s = np.asarray(sig, np.float32)
+    if b - a < 1 or not len(s) or s.shape[1] != desc.shape[1]:
+        return float("inf")
+    idx = np.unique(np.linspace(a, b - 1, num=min(40, b - a)).astype(int))
+    d = _dist(desc[idx], s).min(1) / np.sqrt(desc.shape[1])
+    return float(np.median(d))
+

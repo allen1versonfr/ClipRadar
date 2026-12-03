@@ -1,0 +1,128 @@
+"""
+Find segments on real video (5.22.0), with FFmpeg: a made-up stream (tests/fake_stream.py: chatting, two reacts with the
+browser's home page between them, TikTok swiped every 16 s, a game with its lobby between two matches) opened in
+Export VOD and split into its activities, each as long as it goes on; then the segments you name sent to Segments, and
+the next day's stream (other videos, other TikToks, another match, in another order) given your names.
+
+  python tests/test_segscan.py
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, HERE)
+
+import engine  # noqa: E402
+import fake_stream  # noqa: E402
+import segments  # noqa: E402
+import seglearn  # noqa: E402
+import segscan  # noqa: E402
+import vodexport  # noqa: E402
+import whisper  # noqa: E402
+vodexport._can_recognise = lambda: False
+import server  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+if not shutil.which(engine.ffmpeg()) and not os.path.isfile(engine.ffmpeg()):
+    print("FFmpeg isn't installed: skipped")
+    sys.exit(0)
+
+whisper.whisper_available = lambda: False          # the picture alone (the talk is tests/test_segfind.py's)
+work = tempfile.mkdtemp(prefix="vc_segscan_")
+DAY1 = [("chatting", 200), ("react", 420, "a"), ("browse", 30), ("react", 360, "b"), ("tiktok", 360),
+        ("game", 300), ("lobby", 90), ("game", 300)]
+DAY2 = [("tiktok", 300, "b"), ("game", 360, "b"), ("chatting", 240, "b"), ("react", 360, "b")]
+t0 = time.time()
+v1 = fake_stream.make(os.path.join(work, "emily day 1.mp4"), DAY1)
+v2 = fake_stream.make(os.path.join(work, "emily day 2.mp4"), DAY2)
+print(f"  made the two streams in {time.time() - t0:.0f} s")
+
+
+def find(path):
+    pid = vodexport.open_video(server, path=path)
+    pr = server.projects[pid]
+    t = time.time()
+    job = vodexport.start_segfind(server, pid, {})
+    while job["status"] == "running" and time.time() - t < 300:
+        time.sleep(0.1)
+    return pid, pr, job, time.time() - t
+
+
+# ---- day 1: the activities, found from the picture
+pid1, pr1, job, took = find(v1)
+parts = (vodexport.load_found(pr1) or {}).get("parts") or []
+print("  day 1:", [(p["start"], p["end"], p["edge"]) for p in parts], f"in {took:.1f} s")
+truth = fake_stream.edges(DAY1)             # 0, 200, 620, 650, 1010, 1370, 1670, 1760
+
+
+def at(t, within=12):
+    return any(abs(p["start"] - t) <= within for p in parts)
+
+
+check("Find segments runs on the picture alone (no speech model)", job["status"] == "done", job.get("error"))
+check("a part starts where the react starts, the next video, TikTok and the game", at(200) and (at(620) or at(650))
+      and at(1010) and at(1370), [p["start"] for p in parts])
+check("the game is one part to the end: its lobby doesn't split it", any(p["start"] >= 1360 and p["end"] >= 2059 for p in parts)
+      and not at(1670, 30) and not at(1760, 30))
+check("TikTok swiped every 16 s is one part", not any(1030 < p["start"] < 1360 for p in parts))
+check("5 parts: chat, react, react, TikTok, game", len(parts) == 5, len(parts))
+check("the picture was read once and kept with the video", os.path.isfile(os.path.join(pr1["workdir"], "segscan.npz"))
+      and segscan.load(pr1["workdir"], vodexport._sig(pr1)) is not None)
+check("found from the picture, which the screen says", vodexport.load_found(pr1)["picture"] is True
+      and vodexport.load_found(pr1)["heard"] == "none")
+
+# ---- you name them and send them to Segments: that's learned
+NAMES = ["Emily just chatting", "Emily reacts to a mystery video", "Emily reacts to a mystery video",
+         "Emily scrolls TikTok", "Emily plays Valorant"]
+e = segments.add_many(server, pid1, [{"start": p["start"], "end": p["end"], "name": n} for p, n in zip(parts, NAMES)],
+                      name="Day 1")
+t = time.time()
+while seglearn.summary()["segments"] < 5 and time.time() - t < 30:
+    time.sleep(0.1)
+s = seglearn.summary()
+check("the segments you sent are learned from, with the names you typed", s["segments"] == 5
+      and s["names"] == sorted(set(NAMES)), s)
+
+# ---- day 2: another stream, in another order: your names
+pid2, pr2, job2, _ = find(v2)
+parts2 = (vodexport.load_found(pr2) or {}).get("parts") or []
+print("  day 2:", [(p["start"], p["end"], p["name"]) for p in parts2])
+want = {0: "Emily scrolls TikTok", 300: "Emily plays Valorant", 660: "Emily just chatting", 900: "Emily reacts to a mystery video"}
+got = {w: next((p["name"] for p in parts2 if abs(p["start"] - w) <= 12), None) for w in want}
+check("the next stream's parts are found and take the names you gave that kind of part", got == want, got)
+
+# ---- your own segments on the video stay as you made them
+segments.add(server, pid2, 320.0, 600.0, "Emily's second match")
+time.sleep(0.5)
+pid2, pr2, job2, _ = find(v2)
+parts3 = (vodexport.load_found(pr2) or {}).get("parts") or []
+mine = [p for p in parts3 if p["start"] == 320.0 and p["end"] == 600.0]
+check("a segment you made by hand is kept exactly, with its name", mine and mine[0]["name"] == "Emily's second match",
+      [(p["start"], p["end"], p["name"]) for p in parts3])
+
+shutil.rmtree(work, ignore_errors=True)
+print(f"\n{len(failures)} failed" if failures else "\nall passed")
+sys.exit(1 if failures else 0)
