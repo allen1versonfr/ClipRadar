@@ -24,20 +24,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   had a place on screen kept the window's corner as its place and showed there once the setting came back. Now an
   explanation only shows once it's been placed on its setting, and it goes when the window loses the front, the page
   changes, the window is resized, or there's a click.
-
-### Changed
-- **Find links in Studio says how far back it read**: "Read 900 posts, back to Mar 2024: …", and as it goes ("412 so
-  far, back to Jul 2026"). If it stops before the end of the list (the 20-minute limit, or 3000 posts), it says so and
-  which posts weren't read, in the warning colour, instead of looking complete.
-
-### Added
-- **`scripts/studio_check.py --list`** (a developer tool): reads your list of posts as Find links in Studio does, adding
-  and changing nothing, and says how many it read, how far back, the most the page held at once, and how many came
-  with their cover.
-
-## [5.23.1] - 12/3/2026
-
-### Fixed
 - **Erasing songs went from about 5 minutes to over an hour, and stayed that way.** The song eraser runs about 14
   times quicker on the graphics card than on the processor. One failure on the card (a driver hiccup, or the card
   shared with Whisper at that moment) made Clip Radar keep it on the processor for every export after, for good,
@@ -54,16 +40,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     while Whisper had the card could send an export to the processor long after;
   - a note about a failure on the card was repeated as a warning on every export after it. It's only on the export
     it happened in.
-
-### Added
-- **The export says when the song eraser runs on the processor on a PC whose card has done it**, why, and how long
-  that takes against the card ("about 44 min. The graphics card took about 3 min for this much on this PC"), and when
-  the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
-  the eraser really runs.
-
-## [5.23.1] - 12/3/2026
-
-### Fixed
 - **Find segments looked stuck at 15%.** It wasn't stuck: after reading the picture (0 to 15%) it listened to the
   whole stream the careful way captions are heard (Whisper's beam 5, the captions' size), 10 minutes of stream at a
   time, and the bar only moved when each 10 minutes was done. Measured on 4 processor cores with "small": 141 s for
@@ -89,6 +65,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Flagged words and captions heard for Export VOD** move their bar while each 10 minutes is heard, and say when
   they're waiting for another job's Whisper.
 - **Deep scan's time left** no longer counts time spent waiting for another job's Whisper as slowness.
+
+### Changed
+- **Find links in Studio says how far back it read**: "Read 900 posts, back to Mar 2024: …", and as it goes ("412 so
+  far, back to Jul 2026"). If it stops before the end of the list (the 20-minute limit, or 3000 posts), it says so and
+  which posts weren't read, in the warning colour, instead of looking complete.
+
+### Added
+- **`scripts/studio_check.py --list`** (a developer tool): reads your list of posts as Find links in Studio does, adding
+  and changing nothing, and says how many it read, how far back, the most the page held at once, and how many came
+  with their cover.
+- **The export says when the song eraser runs on the processor on a PC whose card has done it**, why, and how long
+  that takes against the card ("about 44 min. The graphics card took about 3 min for this much on this PC"), and when
+  the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
+  the eraser really runs.
 
 ## [5.23.0] - 12/3/2026
 
