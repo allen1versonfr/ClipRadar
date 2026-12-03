@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FREQS } from '../features/home/LiveCard'
 import { LAYOUTS } from '../features/review/StylePanels'
 import { Seg } from './Seg'
@@ -50,18 +50,40 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
     render(<Tip text="Starts with Windows."><button>Start</button></Tip>)
     const tip = screen.getByRole('tooltip')
     fireEvent.pointerEnter(tip.parentElement!)
+    expect(tip.hasAttribute('data-open')).toBe(true)
     fireEvent.scroll(window)
-    expect(tip.style.display).toBe('none')                       // not left behind over what scrolled there
+    expect(tip.hasAttribute('data-open')).toBe(false)              // not left behind over what scrolled there
     fireEvent.pointerLeave(tip.parentElement!)
-    expect(tip.style.display).toBe('')                           // shown again next time the pointer rests on it
     fireEvent.pointerEnter(tip.parentElement!)
+    expect(tip.hasAttribute('data-open')).toBe(true)               // shown again next time the pointer rests on it
     fireEvent.pointerLeave(tip.parentElement!)
-    fireEvent.scroll(window)
-    expect(tip.style.display).toBe('')                           // nothing hidden once the pointer has gone
+    expect(tip.hasAttribute('data-open')).toBe(false)
   })
-  it('5.19.1: shown for the keyboard, not for a click (a clicked "?" kept its bubble up)', async () => {
+  it('5.20.1: only ever shown when opened (and placed), never by the stylesheet on its own', async () => {
     const css = (await import('node:fs')).readFileSync('src/styles/app.css', 'utf8')   // vitest runs from web/
-    expect(css).toContain('.tip:has(:focus-visible) > .tip-bubble')
-    expect(css).not.toContain('.tip:focus-within > .tip-bubble')
+    expect(css).toContain('.tip-bubble[data-open] { display: block')
+    expect(css).not.toMatch(/\.tip:(hover|focus-within|has\([^)]*\)) > \.tip-bubble/)
+  })
+  it('5.20.1: a clicked checkbox keeps no bubble once the pointer has gone, whatever happens to its focus later', () => {
+    render(<label><Tip text="Adds Clip Radar to the programs Windows opens."><input type="checkbox" /></Tip>Open when Windows starts</label>)
+    const box = screen.getByRole('checkbox'), tip = screen.getByRole('tooltip')
+    // as in the browser: a click's focus isn't the keyboard's (jsdom counts any focus as :focus-visible)
+    const real = Element.prototype.matches
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, q: string) {
+      return q === ':focus-visible' ? false : real.call(this, q)
+    })
+    fireEvent.pointerEnter(tip.parentElement!)
+    box.focus()
+    fireEvent.click(box)
+    fireEvent.pointerLeave(tip.parentElement!)
+    expect(tip.hasAttribute('data-open')).toBe(false)
+    spy.mockRestore()                                               // a key pressed later, the window back in front:
+    fireEvent.keyDown(box, { key: 'Shift' })                        // now it's the keyboard's focus, with no focus event
+    expect(tip.hasAttribute('data-open')).toBe(false)
+  })
+  it("5.20.1: the keyboard's focus arriving opens it", () => {
+    render(<Tip text="Explains."><button>Go</button></Tip>)
+    screen.getByRole('button').focus()                              // jsdom: :focus-visible, as a Tab would be
+    expect(screen.getByRole('tooltip').hasAttribute('data-open')).toBe(true)
   })
 })

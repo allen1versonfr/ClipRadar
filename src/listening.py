@@ -51,7 +51,8 @@ def _deep_model(choice: str) -> str:
 def deep_status(pr: dict) -> dict:
     j = S.jobs.get(pr.get("deep_job", ""))
     st = {"state": "none", "progress": 0.0, "step": "", "model": pr.get("deep_model", ""), "error": "",
-          "gems": len(pr.get("gems", [])), "can": whisper.whisper_available() and pr["info"].get("has_audio", False)}
+          "gems": len(pr.get("gems", [])), "can": whisper.whisper_available() and pr["info"].get("has_audio", False),
+          "eta": None, "estimate": None, "stalled": False}
     if pr.get("deep_done"):
         st["state"] = "done"
         st["progress"] = 1.0
@@ -59,11 +60,94 @@ def deep_status(pr: dict) -> dict:
         st.update(progress=j["progress"], step=j["step"])
         if j["status"] == "running":
             st["state"] = "running"
+            st["eta"] = j.get("eta")
+            # 5.21.0: no progress for a while says so, instead of a bar that just sits there
+            st["stalled"] = time.time() - float(j.get("moved") or j.get("started") or time.time()) > STALL_AFTER
         elif j["status"] == "error":
             st.update(state="error", error=j.get("error") or "")
         elif j["status"] == "cancelled" and not pr.get("deep_done"):
             st["state"] = "cancelled"
+    if st["state"] != "running" and st["state"] != "done" and st["can"] and "analysis" in pr:
+        try:
+            model = pr.get("deep_model") or _deep_model("auto")
+            st["estimate"] = round(_left(pr, model, pr.get("deep_lang", ""), 0.0) / speed(model), 0)
+        except Exception:
+            pass
     return st
+
+
+# ---- 5.21.0: how long a Deep scan takes on this PC
+
+SCAN_STEP = 300.0       # seconds of the stream heard in one go (it was 60: a fresh read of the sound, and Whisper's speech
+                        # detector, every minute)
+SMALL_STEP = 60.0       # a stretch whose sound can't be read is tried again a minute at a time, so only those minutes go
+LISTEN_WAIT = 120.0     # at most this long waiting for the clips' titles before the scan starts anyway (it waited for ever)
+STALL_AFTER = 300.0     # no progress for this long: Results says so, with what to do
+SAVE_EVERY = 120.0      # what's been heard is saved at least this often, so a scan stopped part way carries on from there
+TOO_MUCH_BAD = 0.5      # more than this share of the stream unreadable: an error; less: skipped, and said in the log
+# seconds of stream heard per second, before this PC has been measured (beam 1, with the speech detector skipping quiet)
+GUESS = {"cuda": {"tiny": 80, "base": 60, "small": 35, "medium": 15, "large-v3": 8},
+         "vulkan": {"tiny": 40, "base": 30, "small": 15, "medium": 6, "large-v3": 3},
+         "cpu": {"tiny": 35, "base": 20, "small": 7, "medium": 2.5, "large-v3": 1}}
+# (measured 5.21.0, base on 4 CPU cores: 40x with half the stretch quiet, 23x the old way; a stream talks more than that)
+
+
+def _where() -> str:
+    import gpu
+    try:
+        if gpu.whisper_gpu_ok():
+            return "cuda"
+        if gpu.mode() != "cpu" and gpu.vulkan_usable():
+            return "vulkan"
+    except Exception:
+        pass
+    return "cpu"
+
+
+def _speed_file() -> str:
+    import paths
+    return os.path.join(str(paths.DATA_DIR), "deepscan_speed.json")
+
+
+def speed(model: str, where: str = "") -> float:
+    """Seconds of stream a Deep scan hears per second on this PC with this model: measured on earlier scans, or a guess."""
+    where = where or _where()
+    got = persist.read_json(_speed_file(), {})
+    v = got.get(f"{where}|{model}") if isinstance(got, dict) else None
+    if isinstance(v, (int, float)) and v > 0:
+        return float(v)
+    return float(GUESS.get(where, GUESS["cpu"]).get(model, 4))
+
+
+def _remember(model: str, rate: float, where: str = ""):
+    where = where or _where()
+    got = persist.read_json(_speed_file(), {})
+    got = got if isinstance(got, dict) else {}
+    k = f"{where}|{model}"
+    old = got.get(k)
+    got[k] = round(rate if not isinstance(old, (int, float)) else 0.5 * old + 0.5 * rate, 2)
+    try:
+        persist.write_json(_speed_file(), got)
+    except OSError:
+        pass
+
+
+def _left(pr: dict, model: str, lang: str, at: float) -> float:
+    """Seconds of the stream from at to its end that haven't been heard with model yet."""
+    dur = pr["analysis"].duration
+    tx = pr.get("tx", {}).get(f"{model}|{lang}") or {}
+    done = sum(max(0.0, min(b, dur) - max(a, at)) for a, b in tx.get("covered", []))
+    return max(0.0, dur - at - done)
+
+
+def fmt_left(seconds: float) -> str:
+    """"about 25 min", "about 1 h 10 min", "under a minute"."""
+    m = int(round(seconds / 60))
+    if m < 1:
+        return "under a minute"
+    if m < 60:
+        return f"about {m} min"
+    return f"about {m // 60} h" + (f" {m % 60} min" if m % 60 else "")
 
 
 def _covered(pr: dict, model: str, lang: str) -> float:
@@ -118,46 +202,93 @@ def start_deep_scan(pid: str, model: str, lang: str):
         return old
     model = _deep_model(model)
     job = S.new_job("deepscan")
+    job["started"] = job["moved"] = time.time()
     pr.update(deep_job=job["id"], deep_model=model, deep_lang=lang, deep_done=False)
     dur = pr["analysis"].duration
 
     def go():
         check, log = S.job_check(job), S.job_logger(job)
-        log(f"Deep scan with Whisper '{model}': transcribing the whole stream.")
-        step_s = 60.0
-        a, last_gems, t0 = 0.0, 0.0, time.time()
-        stats, bad_run, bad_from = {}, 0, 0.0
+        where = _where()
+        log(f"Deep scan with Whisper '{model}' ({where}): transcribing the whole stream.")
+        # titles for the suggested clips come first, but not for ever: a titling job that's slow (or stuck) used to
+        # hold the scan at "getting Whisper ready" with nothing moving
+        waited = time.time()
+        while ((S.jobs.get(pr.get("listen_job", "")) or {}).get("status") == "running"
+               and time.time() - waited < LISTEN_WAIT):
+            job["step"] = "Deep scan: letting the clips' titles finish first"
+            job["moved"] = time.time()
+            check()
+            time.sleep(0.5)
         job["step"] = "Deep scan: getting Whisper ready"
+        job["moved"] = time.time()
+        stats: dict = {}
+        heard, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
+        bad: list = []                             # stretches whose sound couldn't be read
+        last_gems, last_save = 0.0, time.time()
+
+        def show(at: float):
+            job["progress"] = round(min(1.0, at / dur), 4) if dur else 1.0
+            job["moved"] = time.time()
+            rate = heard / spent if heard >= 120 and spent > 0 else speed(model, where)
+            left = _left(pr, model, lang, at) / max(rate, 0.01)
+            job["eta"] = round(left)
+            job["step"] = f"Deep scan {int(job['progress'] * 100)}% · {fmt_left(left)} left"
+
+        def hear(a: float, b: float) -> bool:
+            """[a, b] heard (or already heard); False when its sound couldn't be read."""
+            nonlocal heard, spent, first
+            todo = _left(pr, model, lang, a) - _left(pr, model, lang, b)
+            before = stats.get("unreadable", 0)
+            t0 = time.time()
+            ensure_words(pr, a, b, model, lang, check, stats, task="scan", progress=lambda f: show(a + f * (b - a)))
+            took = time.time() - t0
+            if stats.get("unreadable", 0) > before:
+                return False
+            # the first stretch also loads Whisper (and may download it): it doesn't count toward this PC's speed
+            if todo >= 30 and not first:
+                heard += todo
+                spent += took
+            first = first and todo < 30
+            return True
+
+        a = 0.0
         while a < dur:
             check()
-            # titles for the suggested clips come first: let a running listening job finish
-            while (S.jobs.get(pr.get("listen_job", "")) or {}).get("status") == "running":
-                check()
-                time.sleep(0.5)
-            b = min(dur, a + step_s)
-            before = stats.get("unreadable", 0)
-            ensure_words(pr, a, b, model, lang, check, stats, task="scan")
-            if stats.get("unreadable", 0) > before:
-                bad_from = a if not bad_run else bad_from
-                bad_run += 1
-            else:
-                bad_run = 0
-            if bad_run >= 3:
-                # not "done, no gems": say the sound couldn't be read, so Retry means something
-                raise RuntimeError(f"Couldn't read the video's sound from {engine.fmt_ts(bad_from)}. "
-                                   "The file may be damaged or still downloading.")
-            job["progress"] = round(b / dur, 4)
-            took = time.time() - t0
-            left = took / max(b, 1) * (dur - b)
-            job["step"] = f"Deep scan {int(b / dur * 100)}%" + (f", about {engine.fmt_ts(left)} left" if b > 120 else "")
+            b = min(dur, a + SCAN_STEP)
+            if not hear(a, b):
+                # a minute at a time, so only the minutes that really can't be read are skipped
+                x = a
+                while x < b:
+                    check()
+                    y = min(b, x + SMALL_STEP)
+                    if not hear(x, y):
+                        if bad and abs(bad[-1][1] - x) < 0.01:
+                            bad[-1] = (bad[-1][0], y)
+                        else:
+                            bad.append((x, y))
+                    x = y
+            show(b)
             if b - last_gems >= 900 or b >= dur:
                 _update_gems(pid, model, lang)           # gems show up while the scan goes on
                 last_gems = b
+            if time.time() - last_save >= SAVE_EVERY:
+                _save_transcripts(pr)                    # stopped part way, the next scan carries on from here
+                last_save = time.time()
             a = b
-        pr["deep_done"] = True
+        if heard >= 300 and spent > 0:
+            _remember(model, heard / spent, where)
         _save_transcripts(pr)
-        if stats.get("unreadable"):
-            log(f"Couldn't read the sound in {stats['unreadable']} short stretch(es); they were skipped.")
+        lost = sum(y - x for x, y in bad)
+        if dur and lost >= TOO_MUCH_BAD * dur:
+            # not "done, no gems": say the sound couldn't be read, so Retry means something
+            raise RuntimeError(f"Couldn't read the video's sound from {engine.fmt_ts(bad[0][0])}. "
+                               "The file may be damaged or still downloading.")
+        pr["deep_done"] = True
+        job["eta"] = 0
+        if bad:
+            end = bad[-1][1] >= dur - 0.01
+            log(f"Couldn't read the sound in {len(bad)} stretch(es), {engine.fmt_ts(lost)} in all; they were skipped"
+                + (f" (the sound stops at {engine.fmt_ts(bad[-1][0])}: the file may still be downloading)." if end else "."))
         n = len(pr.get("gems", []))
         log(f"Deep scan done: {n} quiet gems.")
         return {"gems": n}
@@ -228,7 +359,8 @@ def _without(spans: list, cut: list) -> list:
 
 
 def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lambda: None,
-                 stats: Optional[dict] = None, task: str = "captions", timer: Optional[timing.Timer] = None) -> list:
+                 stats: Optional[dict] = None, task: str = "captions", timer: Optional[timing.Timer] = None,
+                 progress=None) -> list:
     """Transcript words (absolute times) for [a, b] of the VOD, transcribing any missing parts.
     A stretch whose sound can't be read isn't marked as done (so it's tried again later) and is
     counted in stats["unreadable"]. task: "titles", "scan" or "captions" (gpu.choose). Words from the
@@ -239,6 +371,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     import gpu
     pick = gpu.choose(task, model, lambda m: print(f"  {m}", flush=True))
     on_card = pick["engine"] == "vulkan"
+    rough = on_card or task == "scan"
     timer = timer or timing.Timer("words")
     heard = "Whisper (card)" if on_card or gpu.whisper_gpu_ok() else "Whisper (CPU)"
     # the lock covers the transcript, not the listening: a title being heard mustn't hold up a render's captions (measured,
@@ -273,16 +406,21 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
         new = []
         if audio.size >= 1600:
             t0 = time.time()
-            found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check)
+            kw = {}
+            if progress is not None:
+                # how far into [a, b] Whisper has got (5.21.0: Deep scan's bar moves while a stretch is heard)
+                kw["progress"] = lambda f, ga=ga, gb=gb: progress(min(1.0, (ga - a + f * (gb - ga)) / max(1e-6, b - a)))
+            found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check, **kw)
             timer.add(heard, time.time() - t0)
             new = [{"start": round(w["start"] + pad_a, 3), "end": round(w["end"] + pad_a, 3), "word": w["word"]} for w in found]
         with pr["tx_lock"]:
             # heard on the card, it gives way to any part a caption finished meanwhile
-            for sa, sb in _without([(ga, gb)], _without(tx["covered"], tx.get("rough", []))) if on_card else [(ga, gb)]:
+            # 5.21.0: Deep scan's words are rough too (heard quickly, beam 1): a caption hears its stretch again
+            for sa, sb in _without([(ga, gb)], _without(tx["covered"], tx.get("rough", []))) if rough else [(ga, gb)]:
                 tx["words"] = sorted([w for w in tx["words"] if not (sa <= (w["start"] + w["end"]) / 2 < sb)]
                                      + [w for w in new if sa <= (w["start"] + w["end"]) / 2 < sb], key=lambda w: w["start"])
                 tx["covered"].append((sa, sb))
-                tx["rough"] = _without(tx.get("rough", []), [(sa, sb)]) + ([(sa, sb)] if on_card else [])
+                tx["rough"] = _without(tx.get("rough", []), [(sa, sb)]) + ([(sa, sb)] if rough else [])
             # merge intervals
             merged = []
             for ca, cb in sorted(tx["covered"]):
