@@ -77,7 +77,7 @@ describe('Watermark', () => {
     }
   })
 
-  it('a save that finishes late does not put back older text you typed after it (5.26.1)', async () => {
+  it('a save that finishes late does not put back older text you typed after it (5.26.2)', async () => {
     renderPanel()
     await screen.findByDisplayValue('@kai')
     let release = () => {}

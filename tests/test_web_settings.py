@@ -77,6 +77,13 @@ if not (server.WEB_DIR / "index.html").is_file():
 
 from browser import launch  # noqa: E402
 
+# Open Clip Radar when Windows starts shows on Windows only: shown here everywhere, kept in memory (never the registry)
+import autostart  # noqa: E402
+_autostart = {"on": False}
+autostart.can = lambda: True
+autostart.enabled = lambda: _autostart["on"]
+autostart.set = lambda on: _autostart.update(on=bool(on)) or True
+
 srv, url = server.start(7992)
 
 with sync_playwright() as pw:
@@ -100,6 +107,36 @@ with sync_playwright() as pw:
     check("Settings is a screen of the new UI", page.locator("[data-testid=not-ported-settings]").count() == 0
           and page.locator("h1", has_text="Settings").count() == 1)
 
+    # 5.26.1: no explanation is up before its setting is hovered. Open Clip Radar when Windows starts had its explanation
+    # in a checkbox row, whose style for its text (.chk span) showed it all the time, in the window's top-left corner
+    page.wait_for_selector("[data-testid=sched-autostart]", timeout=15000)
+    page.wait_for_timeout(600)
+    SHOWN = """() => [...document.querySelectorAll('.tip-bubble')].filter(b => getComputedStyle(b).display !== 'none'
+        && getComputedStyle(b).visibility === 'visible').map(b => b.textContent.slice(0, 40))"""
+    up = page.evaluate(SHOWN)
+    check("no explanation is up before anything is hovered", up == [], up)
+    box = page.get_by_test_id("sched-autostart")
+    box.scroll_into_view_if_needed()
+    page.wait_for_timeout(400)
+    box.hover()
+    page.wait_for_timeout(700)
+    near = page.evaluate("""() => { const i = document.querySelector('[data-testid=sched-autostart]'), b = i.closest('.tip').querySelector('.tip-bubble');
+        const a = i.getBoundingClientRect(), c = b.getBoundingClientRect();
+        return getComputedStyle(b).visibility === 'visible' && c.width > 0 && Math.min(Math.abs(c.bottom - a.top), Math.abs(c.top - a.bottom)) < 20
+               && c.left <= a.right && c.right >= a.left }""")
+    check("Open Clip Radar when Windows starts explains itself next to its box when hovered", near)
+    box.click()
+    page.mouse.move(5, 850)
+    page.wait_for_timeout(800)
+    up = page.evaluate(SHOWN)
+    check("and the explanation goes once it's clicked and the pointer leaves", up == [], up)
+    check("the box turns it on", _autostart["on"])
+    box.click()
+    page.wait_for_timeout(500)
+    page.keyboard.press("Shift")
+    page.wait_for_timeout(500)
+    check("and off, with no explanation left up after a key", not _autostart["on"] and page.evaluate(SHOWN) == [], page.evaluate(SHOWN))
+
     # finding your way: the menu jumps to a section, a search narrows to what matches, a link opens a section
     nav = page.get_by_role("navigation", name="Settings sections")
     check("the sections are in four groups", all(nav.get_by_text(g, exact=True).count() == 1 for g in ("Clips", "Posting", "Finding clips", "App")))
@@ -107,11 +144,34 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     top = page.evaluate("document.querySelector('[data-testid=set-twitch]').getBoundingClientRect().top")
     check("the menu jumps to a section", 0 <= top < 200, top)
+    # 5.26.1: the sections at the bottom can't scroll up to the top, and the one above was marked instead
+    for name in ("Server mode", "Updates", "About", "Storage"):
+        nav.get_by_role("link", name=name).click()
+        page.wait_for_timeout(400)
+        marked = nav.locator("a[aria-current=true]").all_inner_texts()
+        check(f"clicking {name} in the menu marks {name}", marked == [name], marked)
+    inside = page.evaluate("""() => { const n = document.querySelector('.set-nav'), a = n.querySelector('a.on');
+        const x = n.getBoundingClientRect(), y = a.getBoundingClientRect(); return y.top >= x.top && y.bottom <= x.bottom }""")
+    check("the marked section is in sight in the menu", inside)
+    page.mouse.move(900, 500)
+    for _ in range(80):
+        page.mouse.wheel(0, 400)
+        page.wait_for_timeout(30)
+    page.wait_for_timeout(400)
+    marked = nav.locator("a[aria-current=true]").all_inner_texts()
+    check("scrolled to the end, the menu marks the last section", marked == ["About"], marked)
     page.get_by_test_id("set-search").fill("webhook")
     page.wait_for_timeout(300)
     visible = [x for x in ("set-campaigns", "set-export", "set-storage") if page.get_by_test_id(x).is_visible()]
     check("a search shows only the sections that match", visible == ["set-campaigns"], visible)
     page.get_by_test_id("set-search").fill("")
+    # 5.26.1: a link to a section from another screen lands on it, though the sections above it load after the jump
+    page.evaluate("location.hash = '#home'")
+    page.wait_for_timeout(800)
+    page.evaluate("location.hash = '#settings/about'")
+    page.wait_for_timeout(2000)
+    top = page.evaluate("document.querySelector('[data-testid=settings] [data-section=about]').getBoundingClientRect().top")
+    check("#settings/about from another screen lands on About", 0 <= top < 860, top)
     page.goto(url + "/next/#settings/tiktok")
     page.wait_for_selector("[data-testid=set-tiktok]", timeout=15000)
     page.wait_for_timeout(500)

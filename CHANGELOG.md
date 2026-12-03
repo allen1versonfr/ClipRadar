@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [5.26.1] - 12/3/2026
+## [5.26.2] - 12/3/2026
 
 ### Fixed
 - **Settings › Watermark could put back text you had just typed.** Typing a text layer's words and then quickly
@@ -13,6 +13,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   campaign made from it got the old text too. A save that finished late was mistaken for your newest one, so the
   screen took the server's older copy before your typing was saved. Each change now has its own number that never
   repeats, and only the newest one's save counts as done. The same fix is in On YouTube videos.
+
+## [5.26.1] - 12/3/2026
+
+### Fixed
+- **Open Clip Radar when Windows starts: its explanation was always on screen** (Settings › Posting schedule, on
+  Windows). From the moment Settings opened it sat in the window's top-left corner, over the menu, and once you'd
+  hovered the box it stayed next to it for good: clicking, moving away or pressing a key didn't close it. The style for
+  the words beside a checkbox applied to the explanation inside the row too, and it was stronger than the one that
+  hides an explanation until you hover. Now that style is only for the words, and nothing on any screen can show a
+  closed explanation or move an open one away from its setting.
+- **A link to a Settings section from another screen landed above it** (`#settings/about` and the like). It scrolled
+  to the section while the ones above it were still loading, and they pushed it down off the screen. Now the section
+  you went to stays in place while they load, until you scroll, click or press a key.
+- `tests/test_web_settings.py`: with Open Clip Radar when Windows starts shown (kept in memory, never the registry), no
+  explanation is up before anything is hovered, its explanation shows next to its box on hover and goes after a click
+  and a key, the box turns it on and off; `#settings/about` from another screen lands on About.
+- **Settings' menu marked the wrong section near the bottom.** Clicking Server mode marked Storage, and scrolling to the
+  end never marked Server mode, Updates or About. The page can't scroll the last sections up to the top, and the menu
+  marked whichever section was highest on screen. Now a section you click stays marked until you scroll yourself, and
+  the menu goes by the section that's come up past 40% of the window, or, scrolled all the way down, the last one on
+  screen. Opening Settings no longer flashes Titles and captions in the menu for a moment while the sections load.
+- **The marked section could be out of sight in the menu** (a window too short for the whole menu): reading Storage or
+  About left the mark below the menu's bottom edge. The menu now scrolls itself to keep it in view.
+- `web/src/features/settings/sections.test.ts`: which section is marked, mid-page and at the end;
+  `tests/test_web_settings.py`: clicking Server mode, Updates, About and Storage marks each, the mark stays in sight in
+  the menu, and scrolling to the end marks About.
 
 ## [5.26.0] - 12/3/2026
 

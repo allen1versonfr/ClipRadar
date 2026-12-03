@@ -37,7 +37,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   const [ask, setAsk] = useState<Ask>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Every edit gets the next number, and the numbers never go back: a save that finishes only marks things saved
-  // when it carries the newest number. (5.26.1: a counter that went back to 0 on each save let an older save that
+  // when it carries the newest number. (5.26.2: a counter that went back to 0 on each save let an older save that
   // finished late pass for the newest edit, so the server's older copy replaced text you had just typed.)
   const seq = useRef(0)
   const dirty = useRef(false)           // edits not yet saved: the server's copy doesn't replace them
