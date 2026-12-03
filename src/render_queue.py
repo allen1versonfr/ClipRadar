@@ -35,6 +35,7 @@ import procjob
 import render
 import whisper
 import safety
+import screen
 import campaigns
 import ytextra
 import cleanup
@@ -394,7 +395,7 @@ def _wait_prehear(it: dict, check, timer: Optional[timing.Timer]):
         timer.add("waiting for captions heard ahead", time.time() - t0)
 
 
-def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] = None) -> tuple:
+def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] = None, preview: bool = False) -> tuple:
     """Captions, title and censoring for a render of it['start']..it['end'] (a clip, or a few seconds
     of one for the exact preview). Returns (words, title, post, spans, mode)."""
     cfg = safety.load_config()
@@ -432,7 +433,10 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
     title, post = it["title"], it.get("post", "")
     spans, mode = [], "off"
     if cfg.get("enabled", True):
-        res = safety.scan(words or [], title, post, cfg)
+        # 5.29.0: the text on screen too (read once for this start and end; Review's Check now may have already)
+        if not preview:                     # the exact preview doesn't wait for it: what was read already counts
+            screen.ensure(it, pr["video"], cfg)
+        res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
         it["safety"] = {"level": res["level"], "flags": res["flags"][:20]}
         if censoring:
             # flags you left alone or dismissed in Review aren't censored

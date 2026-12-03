@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.29.0] - 12/3/2026
+
+### Added
+- **The content check reads the text on screen.** A frame every 2 seconds of the clip is read with Windows' own text
+  reader (Windows 10 and 11, nothing to download), and every line on it is checked like the words said: a chat
+  overlay, an alert's message, a username, a website, an email or a street address. A flag says "on screen" and when
+  (click the time to play from there). Text that stays up (an overlay, a game's HUD) is one line, flagged once. What's
+  on screen can't be bleeped, so its fixes are ending the clip before it shows or starting it after it's gone. A
+  scoreboard's digits aren't taken for a phone number: on screen, only one written like one ("555-123-4567") is. It's
+  read when you press Check now in Review and when a clip renders (not for the quick preview), and again only when
+  the clip's start or end changes. A post keeps its clip's text on screen, so posts that were taken down are learned
+  from with it too.
+- **Settings › Content check › Read the text on screen** (on by default). Where Windows' text reader isn't there it
+  can't be switched on, and its explanation says why.
+
+### Changed
+- **Words written to get past a filter are caught.** Fancy fonts (𝐟𝐮𝐜𝐤, ⓕⓤⓒⓚ, full-width letters), letters from
+  other alphabets that look the same (a Cyrillic "с" in "fuсk"), accents ("fûck"), hidden zero-width characters, and
+  words spelled out a letter at a time ("k y s", "f u c k") now read as the word they spell, in what's said, on
+  screen, in titles and in captions. Single letters that don't spell a flagged word ("a b c") stay plain.
+- `tests/test_screen.py`: the tricks above, and what stays plain; lines merged across frames; flags from the screen
+  (a game's HUD and a scoreboard aren't, a written phone number and a scam are), switched off, through Review (the
+  clip's own lines, times from its start, the fixes, the fingerprint, End the clip before it), kept with a post and
+  learned from; a real video's frames read every 2 s, kept on the clip and read again only once it's trimmed. Web
+  tests for the setting.
+
 ## [5.28.0] - 12/3/2026
 
 ### Added

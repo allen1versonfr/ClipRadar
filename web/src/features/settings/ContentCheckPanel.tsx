@@ -83,7 +83,7 @@ export function ContentCheckPanel() {
         <h2 id="set-safety" className="grow">Content check</h2>
         <label className="chk"><input type="checkbox" checked={c?.enabled ?? true} disabled={!c} onChange={toggle('enabled')} /><span>Check clips</span></label>
       </header>
-      <p className="muted">Checks what each clip says, its title and its post caption for things that get TikTok videos taken down or held back, before anything is posted.</p>
+      <p className="muted">Checks what each clip says, the text on its screen, its title and its post caption for things that get TikTok videos taken down or held back, before anything is posted.</p>
       {c?.enabled && (
         <>
           <div className="table-scroll"><table className="table compact static sf-table" data-testid="sf-table">
@@ -115,6 +115,12 @@ export function ContentCheckPanel() {
             <Seg label="When something is flagged" value={c.censor} options={CENSOR} onChange={v => void save({ censor: v as Safety['censor'] })} />
             <span className="hint">{CENSOR_HINT[c.censor]}</span>
           </div>
+          <Tip start text={c.screen_available
+            ? "Reads the words written on screen too (a chat overlay, alerts, usernames, a website, an email or address), a frame every 2 seconds, with Windows' own text reader. It adds a few seconds to Check now and to each render. It can't tell what a picture shows."
+            : "Needs Windows 10 or 11: it uses Windows' own text reader. It isn't there on this computer, so only words said, the title and the caption are checked."}>
+            <label className="chk"><input type="checkbox" checked={c.screen && c.screen_available} disabled={!c.screen_available}
+                                          onChange={toggle('screen')} /><span>Read the text on screen</span></label>
+          </Tip>
           <label className="chk"><input type="checkbox" checked={c.hold} onChange={toggle('hold')} /><span>Hands-free: hold back clips with serious flags</span></label>
           <h3 className="sub">Reviewing flags</h3>
           <label className="chk"><input type="checkbox" checked={c.auto} onChange={toggle('auto')} /><span>Check clips by themselves</span></label>
@@ -143,7 +149,7 @@ export function ContentCheckPanel() {
           </label>
         </>
       )}
-      <p className="fine">The check reads words only. It can't see what's on screen or recognise music, so it's a safety net, not a guarantee.</p>
+      <p className="fine">The check reads words only: said, written on screen, in the title and caption. It can't tell what a picture shows or recognise music, so it's a safety net, not a guarantee.</p>
     </section>
   )
 }

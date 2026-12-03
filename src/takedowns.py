@@ -112,7 +112,7 @@ def phrases(text: str) -> set:
 
 def text_of(post: dict) -> str:
     c = post.get("clip") or {}
-    return " ".join(str(c.get(k) or "") for k in ("said", "title", "post"))
+    return " ".join(str(c.get(k) or "") for k in ("said", "title", "post", "screen"))
 
 
 def _cats_of(post: dict) -> set:

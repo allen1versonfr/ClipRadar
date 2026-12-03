@@ -645,6 +645,9 @@ export const Safety = z.looseObject({
   auto_recheck: z.boolean().default(true),
   /** 5.28.0: learn from posts that were taken down (takedowns.py), and the learned words you said to forget */
   learn_takedowns: z.boolean().default(true),
+  /** 5.29.0: read the text on screen too (Windows' own text reader); screen_available: it's there on this PC */
+  screen: z.boolean().default(true),
+  screen_available: z.boolean().default(false),
   unlearn: z.array(z.string()).default([]),
   taught: z.looseObject({ removed: z.number().default(0), kept: z.number().default(0), ready_words: z.boolean().default(false),
     words: z.array(z.looseObject({ term: z.string(), posts: z.number().default(0), kept: z.number().default(0) })).default([]),

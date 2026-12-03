@@ -14,8 +14,13 @@ It can also censor: flagged words are masked in captions and titles ("f***")
 and muted or bleeped in the audio. In hands-free live mode, clips with
 serious flags are held back for you to look at instead of rendering.
 
-It only works on words. It can't see what's on screen or recognise music, so
-treat it as a safety net, not a guarantee.
+5.29.0: it also reads the text on screen (screen.py: Windows' own text reader,
+a frame every 2 seconds), and words written to get past a filter: fancy
+fonts, letters from other alphabets that look the same, accents, hidden
+characters and spaced-out letters ("k y s").
+
+It only works on words. It can't tell what a picture shows or recognise music,
+so treat it as a safety net, not a guarantee.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ import codecs
 import json
 import re
 import threading
+import unicodedata
 from typing import Optional
 
 import paths
@@ -86,6 +92,7 @@ DEFAULTS = {
     "auto_recheck": True,                              # re-check a clip after you edit or fix it
     "learn_takedowns": True,                           # 5.28.0: learn from posts that were taken down (takedowns.py)
     "unlearn": [],                                     # 5.28.0: learned words you said to forget
+    "screen": True,                                    # 5.29.0: read the text on screen too (screen.py)
 }
 SENSITIVITY = {"all": 1, "skip_mild": 2, "serious": 3}    # lowest severity that gets flagged
 NOTIFY = ("now", "later")
@@ -135,7 +142,7 @@ def _clean(d: dict) -> dict:
         return out
     if "enabled" in d:
         out["enabled"] = bool(d["enabled"])
-    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns"):
+    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen"):
         if k in d:
             out[k] = bool(d[k])
     if d.get("sensitivity") in SENSITIVITY:
@@ -179,9 +186,22 @@ def taught(cfg: Optional[dict] = None) -> dict:
 
 # ---------------------------------------------------------------- matching
 
+# 5.29.0: letters from other alphabets that look like Latin ones ("fuсk" with a Cyrillic с), read as those
+LOOKALIKE = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t",
+    "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g", "ո": "n", "ս": "u",
+    "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u",
+    "χ": "x", "ω": "w", "ł": "l", "ø": "o", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i",
+})
+
+
 def norm(token: str) -> str:
-    """Lowercase, undo leetspeak, drop everything but letters and digits."""
-    t = token.lower().translate(LEET)
+    """Lowercase, undo leetspeak, drop everything but letters and digits. 5.29.0: fancy fonts (𝐟𝐮𝐜𝐤, Ⓕ, full-width)
+    are plain letters, accents are dropped (fûck), lookalike letters from other alphabets are Latin ones, and hidden
+    characters (zero-width spaces) are gone."""
+    t = unicodedata.normalize("NFKD", token)
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = t.lower().translate(LOOKALIKE).translate(LEET)
     return re.sub(r"[^0-9a-zÀ-ɏ]", "", t)
 
 
@@ -298,6 +318,20 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
                 if cat not in ("custom", "learned") and all(k in safe for k in range(i, i + n)):
                     continue                     # "suicide squad", "terrorists win"
                 hits.append((cat, sev, i, i + n - 1, term))
+    # 5.29.0: spelled out a letter at a time ("k y s", "f u c k"): three or more one-letter words in a row, read as one
+    taken_ = {k for h in hits for k in range(h[2], h[3] + 1)}
+    i = 0
+    while i < len(normed):
+        j = i
+        while j < len(normed) and len(normed[j]) == 1:
+            j += 1
+        if j - i >= 3 and not any(k in taken_ for k in range(i, j)):
+            joined = "".join(normed[i:j])
+            for cat, sev, regs, term in _terms(cfg):
+                if len(regs) == 1 and regs[0].match(joined):
+                    hits.append((cat, sev, i, j - 1, term))
+                    break
+        i = max(j, i + 1)
     if speech and (cfg.get("categories") or {}).get("profanity", True):
         for i, t in enumerate(tokens):
             if MASKED.match(t) and not any(h[2] <= i <= h[3] for h in hits):
@@ -327,8 +361,13 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
     return sorted(out, key=lambda h: h[2])
 
 
-def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None) -> dict:
-    """words: [{start, end, word}] (any time base). Returns {level, flags, enabled}."""
+# on screen, a number is only a phone or card number written like one: a game's scoreboard has strings of digits too
+WRITTEN_NUMBER = re.compile(r"\d[-.)(]\s?\d|\(\d{3}\)|\+\d")
+
+
+def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None) -> dict:
+    """words: [{start, end, word}] (any time base). screen: [{start, end, text}] the text on screen (screen.py), in the
+    same time base. Returns {level, flags, enabled}."""
     cfg = cfg or load_config()
     if not cfg.get("enabled", True):
         return {"level": "clean", "flags": [], "enabled": False}
@@ -339,6 +378,17 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
         flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "speech",
                       "text": said if cat in ("personal", "custom") else " ".join(mask(t) for t in toks[a:b + 1]),
                       "start": words[a]["start"], "end": words[b]["end"], "first": a, "last": b, "term": term})
+    # 5.29.0: the text on screen, each line once, with when it shows
+    if cfg.get("screen", True):
+        for line in screen or []:
+            parts = re.findall(r"\S+", str(line.get("text") or ""))
+            for cat, sev, a, b, term in _scan_tokens(parts, cfg):
+                if cat == "personal" and term in ("phone number", "card number") and not WRITTEN_NUMBER.search(line["text"]):
+                    continue
+                flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "screen",
+                              "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
+                              else " ".join(mask(t) for t in parts[a:b + 1]),
+                              "start": float(line.get("start") or 0), "end": float(line.get("end") or 0), "term": term})
     for source, text in (("title", title or ""), ("post", post or "")):
         parts = re.findall(r"\S+", text)
         for cat, sev, a, b, term in _scan_tokens(parts, cfg):
@@ -366,7 +416,7 @@ def rules_sig(cfg: Optional[dict] = None) -> str:
     cfg = cfg or load_config()
     key = json.dumps([cfg.get("categories"), sorted(w.lower() for w in cfg.get("custom", [])),
                       cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern,
-                      _taught_sig(cfg)], sort_keys=True)
+                      _taught_sig(cfg), cfg.get("screen", True), sorted(LOOKALIKE)], sort_keys=True)
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
 
 
@@ -420,4 +470,9 @@ def public_config() -> dict:
                      "words": t["words"], "bumps": [{"key": k, "label": CATEGORIES[k]["label"], "posts": n}
                                                     for k, n in t["bumps"].items() if k in CATEGORIES]}
     cfg["rules"] = rules_sig(cfg)
+    try:
+        import screen
+        cfg["screen_available"] = screen.available()
+    except Exception:
+        cfg["screen_available"] = False
     return cfg

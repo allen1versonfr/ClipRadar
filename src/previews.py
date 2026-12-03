@@ -192,7 +192,7 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
             except OSError:
                 pass
         job["step"] = "Getting captions ready"
-        words, title, _post, spans, mode = render_queue._render_inputs(it, pr, ro, check)
+        words, title, _post, spans, mode = render_queue._render_inputs(it, pr, ro, check, preview=True)
         if not ro.captions:
             words = []
         fr = None

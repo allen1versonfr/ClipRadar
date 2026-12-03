@@ -98,4 +98,24 @@ describe('Content check', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Learn from posts that were taken down' }))
     await waitFor(() => expect(posted()).toContainEqual({ learn_takedowns: false }))
   })
+
+  it("reads the text on screen where Windows can, and says why not where it can't (5.29.0)", async () => {
+    cfg.screen = true
+    cfg.screen_available = true
+    renderPanel()
+    const box = await screen.findByRole('checkbox', { name: 'Read the text on screen' }) as HTMLInputElement
+    expect(box.checked).toBe(true)
+    expect(box.closest('[aria-describedby]')).toBeTruthy()          // its explanation on hover
+    fireEvent.click(box)
+    await waitFor(() => expect(posted()).toContainEqual({ screen: false }))
+  })
+
+  it("can't be switched on without Windows' text reader (5.29.0)", async () => {
+    cfg.screen = true
+    cfg.screen_available = false
+    renderPanel()
+    const box = await screen.findByRole('checkbox', { name: 'Read the text on screen' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.disabled).toBe(true)
+  })
 })

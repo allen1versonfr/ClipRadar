@@ -195,11 +195,21 @@ def clip_info(it: dict) -> dict:
             # 5.28.0: what it said, its caption and the content check's flags, so a post that's taken down can be
             # learned from (takedowns.py) after the clip leaves Exports
             "said": str(it.get("said") or "")[:SAID_MOST], "post": str(it.get("post") or "")[:600],
+            "screen": _screen_text(it),
             "flags": sorted({(str(f.get("cat") or ""), str(f.get("term") or ""))
                              for f in ((it.get("safety") or {}).get("flags") or []) if isinstance(f, dict) and f.get("cat")})}
 
 
 SAID_MOST = 4000
+
+
+def _screen_text(it: dict) -> str:
+    """5.29.0: what the clip showed written on screen, once each line (screen.py)."""
+    try:
+        import screen
+        return screen.text(it) if it.get("screen") and "start" in it and "end" in it else ""
+    except Exception:
+        return ""
 
 
 def set_takedown(key: str, verdict: str, why: str = "", how: str = "you") -> dict:
