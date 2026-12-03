@@ -93,6 +93,11 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 @media (max-width: 520px) { .ex-table th, .ex-table td { padding: 8px 6px; } }
 .vt { display: block; width: 30px; aspect-ratio: 9 / 16; border-radius: 3px; overflow: hidden; background: #000; }
 .vt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 5.24.0: a post with no cover: a picture outline on a panel grey, not a black box */
+.no-cover { background: var(--bg3); color: var(--tx2); border: 1px solid var(--line2); display: grid; place-items: center; align-content: center; gap: 6px; }
+.vt.no-cover svg { width: 16px; height: 16px; }
+.rs-phone.no-cover svg { width: 36px; height: 36px; }
+.rs-phone.no-cover span { font-size: 12px; }
 .t1 { font-weight: 500; }
 .t2 { color: var(--tx2); font-size: 12px; }
 .st-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -750,7 +755,10 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* 5.20.1: shown only when Tip.tsx opens it (pointer on the control, or the keyboard's focus arriving), placed as it opens.
    The stylesheet used to show it by itself on :focus-visible, which a clicked checkbox gets back when a key is pressed or
    the window returns to the front: shown unplaced, in the window's top corner */
-.tip-bubble[data-open] { display: block; animation: tip-in .12s ease .35s both; }
+/* 5.24.0: and only once Tip.tsx has placed it on its setting (data-placed). Opened with nothing to place it on (its
+   setting not laid out at that moment), it stayed at left 0, top 0 and showed there when its setting came back */
+.tip-bubble[data-open] { display: block; visibility: hidden; }
+.tip-bubble[data-open][data-placed] { visibility: visible; animation: tip-in .12s ease .35s both; }
 @keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
 .help-dot {
   width: 16px; height: 16px; border-radius: 50%; padding: 0; margin-left: 4px; border: 1px solid var(--line2);
@@ -762,7 +770,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
   .help-dot { width: 44px; height: 44px; margin: -14px -12px -14px -8px; border: none; line-height: 44px;
               background: radial-gradient(circle, transparent 0 7px, var(--line2) 7px 8px, transparent 8.5px); }
 }
-@media (prefers-reduced-motion: reduce) { .tip-bubble[data-open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tip-bubble[data-open][data-placed] { animation: none; } }
 /* 5.9.0: Exports › Views, How it's doing, Links to the posts (docs/plans/learning-from-views.md). Greys for numbers;
    the warning yellow only for a link that's needed or a post that couldn't be read. */
 .th-help { display: inline-flex; align-items: center; gap: 2px; }

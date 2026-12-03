@@ -5,6 +5,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.24.0] - 12/3/2026
+
+### Fixed
+- **Find links in TikTok Studio read only about 34 posts.** TikTok Studio's list only keeps the rows near the screen in
+  the page (about 30) and drops the rest as they scroll away, and Clip Radar kept only the most the page held at once:
+  the newest 34 posts, though it scrolled all the way down. Now it adds up every post as it goes past, scrolls the
+  list's own box less than a screen at a time so none is skipped, and stops only when the bottom of the list stops
+  loading more (or says there are no more), not after a pause. 900 posts take about 3 minutes; a read gets 20.
+- **YouTube Studio was read one page at a time.** Find links in YouTube Studio sets Rows per page to 50 and reads every
+  page of your Shorts with Next page; before, it only read the first page of 30.
+- **Black boxes for older posts in Results.** Posts that weren't made from a Clip Radar clip (found in Studio or on your
+  profile) had no picture. Now each gets its own cover: the one Studio's list shows, read while its row is on screen,
+  else YouTube's own image of the video or TikTok's. It's saved in Clip Radar's folder, as TikTok's addresses stop
+  working after a few hours, and removed with the post. Posts found before this version get theirs in the background,
+  one every few seconds; a post whose cover can't be had shows a placeholder instead of a black box.
+- **An explanation that could still show in the window's top corner** (Settings). One that opened before its setting
+  had a place on screen kept the window's corner as its place and showed there once the setting came back. Now an
+  explanation only shows once it's been placed on its setting, and it goes when the window loses the front, the page
+  changes, the window is resized, or there's a click.
+
+### Changed
+- **Find links in Studio says how far back it read**: "Read 900 posts, back to Mar 2024: …", and as it goes ("412 so
+  far, back to Jul 2026"). If it stops before the end of the list (the 20-minute limit, or 3000 posts), it says so and
+  which posts weren't read, in the warning colour, instead of looking complete.
+
+### Added
+- **`scripts/studio_check.py --list`** (a developer tool): reads your list of posts as Find links in Studio does, adding
+  and changing nothing, and says how many it read, how far back, the most the page held at once, and how many came
+  with their cover.
+
 ## [5.23.0] - 12/3/2026
 
 ### Added

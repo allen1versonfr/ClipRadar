@@ -14,8 +14,14 @@ Backspace straight after Ctrl+A deletes one letter instead of the caption TikTok
 document.documentElement. 5.13.0: every page has When to post (Now / Schedule) with a date and a time box, in English
 (12/01/2026, 6:30 PM) or Spanish with "es" or "sched-es" (01/12/2026, 18:30); "schedoff" has no Schedule, "schedwrong"
 puts its own time back. A scheduled post is recorded with scheduled_for (what the boxes showed). Every page shows a signed-in account (ACCOUNT_NAME, ACCOUNT_HANDLE) in its header.
+5.24.0: start(listed=[{"vid", "caption"}, …], newest first) makes the content page TikTok Studio's real list of posts:
+virtualised (only the rows near the screen are in the page, about 30, the rest are dropped as they scroll away) inside
+a scrolling box of its own, loading PAGE more each time it's scrolled to its bottom (after LOAD_MS, as TikTok's
+requests take a moment); srv.most is the most rows it ever had in the page at once. Each row has its cover image (/cover/<id>.jpg; srv.covers counts the requests). end_marker=True
+shows "No more videos" once everything is loaded. list_page() is that page, for tests that only need the HTML.
 
     srv = fake_studio.start()          # srv.url, srv.posted (what was posted), srv.shutdown()
+    srv = fake_studio.start(listed=fake_studio.many(900))     # srv.list_url: the content page
 """
 
 from __future__ import annotations
@@ -162,6 +168,68 @@ THROWS = CHANGED + ("<script>Object.defineProperty(document, 'documentElement', 
                     "{ get() { throw new Error('page broke') } })</script>")
 
 
+PAGE = 30          # posts the list loads at a time
+LOAD_MS = 400      # how long loading the next ones takes
+ROW_PX = 40        # a row's height
+OVER = 8           # rows kept in the page above and below the screen (TikTok's list keeps about 30 in all)
+# TikTok Studio's list of posts, as it behaves: only the rows near the screen exist; scrolling its own box to the bottom
+# loads the next PAGE. Captions and ids are filled in from window.ALL
+LIST = """<!doctype html><html lang=en><meta charset=utf-8><title>Posts | TikTok Studio</title>
+<style>body{margin:0;font:14px sans-serif} #box{position:absolute;top:60px;bottom:0;left:0;right:0;overflow-y:auto}
+.row{position:absolute;left:0;right:0;height:%(row)dpx;display:flex;gap:8px;align-items:center}
+.row img{width:22px;height:36px;background:#333} #more{position:absolute;left:0;height:40px}</style>
+<body>%(header)s<div id=box><div id=inner></div></div>
+<script>
+const ALL = %(all)s, PAGE = %(page)d, LOAD_MS = %(load)d, ROW = %(row)d, OVER = %(over)d, END_MARKER = %(end)s;
+let loaded = Math.min(PAGE, ALL.length), loading = false;
+const box = document.getElementById('box'), inner = document.getElementById('inner');
+window.__most = 0;                       // the most rows the page ever had at once
+function render() {
+  inner.style.height = (loaded * ROW + (loaded < ALL.length || END_MARKER ? 40 : 0)) + 'px';
+  const first = Math.max(0, Math.floor(box.scrollTop / ROW) - OVER);
+  const last = Math.min(loaded, Math.ceil((box.scrollTop + box.clientHeight) / ROW) + OVER);
+  inner.innerHTML = '';
+  for (let i = first; i < last; i++) {
+    const p = ALL[i], r = document.createElement('div');
+    r.className = 'row'; r.style.top = (i * ROW) + 'px';
+    r.innerHTML = `<a href="https://www.tiktok.com/@fake.account/video/${p.vid}"><img src="/cover/${p.vid}.jpg" alt=""></a>` +
+      `<div><p class=cap></p><span>${new Date(p.at * 1000).toDateString()}</span></div>`;
+    r.querySelector('.cap').innerText = p.caption;
+    inner.append(r);
+  }
+  if (loaded < ALL.length || END_MARKER) {
+    const m = document.createElement('div'); m.id = 'more'; m.style.top = (loaded * ROW) + 'px';
+    m.innerText = loaded < ALL.length ? 'Loading…' : 'No more videos';
+    if (loaded >= ALL.length) m.setAttribute('data-e2e', 'no-more-videos');
+    inner.append(m);
+  }
+  const n = document.querySelectorAll('a[href*="/video/"]').length;
+  if (n > window.__most) { window.__most = n; fetch('/most?n=' + n); }
+}
+box.addEventListener('scroll', () => {
+  render();
+  if (!loading && loaded < ALL.length && box.scrollTop + box.clientHeight >= box.scrollHeight - 10) {
+    loading = true;
+    setTimeout(() => { loaded = Math.min(ALL.length, loaded + PAGE); loading = false; render(); }, LOAD_MS);
+  }
+});
+render();
+</script>"""
+
+
+def many(n: int, every: float = 4 * 3600, now: float = 0.0) -> list:
+    """n posts, newest first, one every `every` seconds going back from now: [{vid, caption, at}] with TikTok-style ids
+    (the time in their top 32 bits)."""
+    now = int(now or time.time()) - 600
+    return [{"vid": str(((now - int(i * every)) << 32) + 7 + i), "caption": f"Clip number {n - i} #fortnite #clips",
+             "at": now - int(i * every)} for i in range(n)]
+
+
+def list_page(listed: list, end_marker: bool = False) -> str:
+    return LIST % {"row": ROW_PX, "header": HEADER, "all": json.dumps(listed), "page": PAGE, "load": LOAD_MS,
+                   "over": OVER, "end": "true" if end_marker else "false"}
+
+
 class _H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -196,6 +264,20 @@ class _H(BaseHTTPRequestHandler):
             return self._send(UPLOAD.replace("<body>", f"<body data-mode={srv.mode or 'none'}>", 1))
         if u.path == "/login":
             return self._send(LOGIN)
+        if u.path.startswith("/cover/"):
+            srv.covers += 1
+            b = COVER
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        if u.path == "/most":            # the most rows the list had in the page at once
+            srv.most = max(srv.most, int(parse_qs(u.query).get("n", ["0"])[0]))
+            return self._send("ok")
+        if u.path == "/tiktokstudio/content" and srv.listed:
+            return self._send(list_page(srv.listed, srv.end_marker))
         if u.path == "/tiktokstudio/content":
             # 5.9.0: the list of your posts, newest first, each with its link and caption (studio_auto.post_link)
             rows = "".join(f'<div class=row><a href="https://www.tiktok.com/@fake.account/video/{p.get('vid') or ((int(time.time()) << 32) + i)}">'
@@ -211,10 +293,18 @@ class _H(BaseHTTPRequestHandler):
         self._send("ok")
 
 
-def start(mode: str = "") -> ThreadingHTTPServer:
+# the smallest JPEG there is: what a cover request gets
+COVER = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c"
+                      "20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100ffc4001f00000105010101010101"
+                      "0000000000000000010203040506070809000affda0008010100003f00d2cf20ffd9")
+
+
+def start(mode: str = "", listed: list | None = None, end_marker: bool = False) -> ThreadingHTTPServer:
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.posted, srv.mode = [], mode
+    srv.listed, srv.end_marker, srv.covers, srv.most = list(listed or []), end_marker, 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/tiktokstudio/upload"
+    srv.list_url = f"http://127.0.0.1:{srv.server_address[1]}/tiktokstudio/content"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

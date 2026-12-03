@@ -43,6 +43,10 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
+# without a browser: what --list says
+said = studio_check.list_report("tiktok", [{"id": "1"}] * 34, {"complete": False, "stopped": "time", "widest": 34, "covers": 34})
+check("--list: a read stopped early fails, and says so", "STOPPED EARLY (time)" in said and said.endswith("FAIL"), said)
+
 # without a browser: the verdict on a fingerprint
 sel = {"file": {"match": True, "visible": False, "enabled": True}, "login": {"match": False},
        "upload_error": {"match": False}, "posted": {"match": False}}
@@ -146,6 +150,22 @@ try:
     srv = fake_studio.start(mode="changed")
     code = studio_check.main(["--url", srv.url, "--no-save", "--wait", "3"])
     check("a changed page: the script exits 1", code == 1, code)
+    srv.shutdown()
+
+    # 5.24.0: --list reads the list of posts as Find links in Studio does, and says how the page behaved
+    import io
+    from contextlib import redirect_stdout
+    srv = fake_studio.start(listed=fake_studio.many(120))
+    out_list = tempfile.mkdtemp(prefix="vc_check_list_")
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = studio_check.main(["--list", "--url", srv.list_url, "--save-dir", out_list])
+    said = buf.getvalue()
+    check("--list: every post read, the whole list, exit 0", code == 0 and "read 120 posts, back to " in said and "the whole list" in said
+          and said.rstrip().endswith("PASS"), said[-400:])
+    check("... it says the page held only some at once (virtualised), and how many had a cover",
+          "(a virtualised list: added up as it scrolled)" in said and "120 of 120 came with their cover image" in said, said[-400:])
+    check("... and saves nothing", os.listdir(out_list) == [])
     srv.shutdown()
 finally:
     p = studio_auto._state.get("proc")

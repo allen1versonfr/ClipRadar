@@ -548,7 +548,10 @@ export type PerfNeeded = z.infer<typeof PerfNeeded>
 export const StudioFind = z.looseObject({
   running: z.boolean().default(false), step: z.string().default(''), at: z.number().nullish(), error: z.string().default(''),
   result: z.looseObject({ linked: z.number().default(0), offered: z.number().default(0), added: z.number().default(0),
-    read: z.number().default(0) }).nullish(),
+    read: z.number().default(0),
+    // 5.24.0: when the oldest post read went up; whether the whole list was read, and if not why (time, cap, stuck)
+    oldest: z.number().nullish(), complete: z.boolean().default(true), stopped: z.string().default(''),
+    most: z.number().nullish(), minutes: z.number().nullish() }).nullish(),
 })
 export type StudioFind = z.infer<typeof StudioFind>
 export const PerfResults = Performance.extend({

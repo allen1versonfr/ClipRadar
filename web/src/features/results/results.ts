@@ -139,11 +139,24 @@ export function whyExtra(why: string, platform: string): string {
 }
 
 /** What a Find links in Studio run says when it's done. */
-export function studioResult(r: { linked: number; offered: number; added: number; read: number }, site: string): string {
+/** 'Mar 2024' for a time in seconds. */
+export const monthYear = (t: number) => new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+
+/** What Find links in Studio did: "Read 900 posts, back to Mar 2024: 2 links found, 898 older posts added." 5.24.0: how far
+ *  back it got, and, when it stopped before the end of the list, that it did and why, so it never looks complete. */
+export function studioResult(r: { linked: number; offered: number; added: number; read: number; oldest?: number | null | undefined;
+  complete?: boolean | undefined; stopped?: string | undefined; most?: number | null | undefined; minutes?: number | null | undefined }, site: string): string {
   if (!r.read) return `No posts showed in ${site}'s list. Are you signed in to the right account?`
   const parts = [r.linked ? plural(r.linked, 'link') + ' found' : '', r.offered ? plural(r.offered, 'clip') + ' to pick a post for' : '',
     r.added ? plural(r.added, 'older post') + ' added' : ''].filter(Boolean)
-  return `Read ${plural(r.read, 'post')}: ${parts.join(', ') || 'nothing new'}.`
+  const back = r.oldest ? `, back to ${monthYear(r.oldest)}` : ''
+  const said = `Read ${plural(r.read, 'post')}${back}: ${parts.join(', ') || 'nothing new'}.`
+  if (r.complete !== false) return said
+  const before = r.oldest ? `Posts from before ${monthYear(r.oldest)} weren't read` : 'Older posts weren\'t read'
+  const why = r.stopped === 'cap' ? `it reads at most ${r.most ?? 3000} posts`
+    : r.stopped === 'time' ? `it ran out of time (${r.minutes ?? 20} minutes)`
+      : `${site}'s list stopped loading more`
+  return `${said} It stopped before the end of the list: ${why}. ${before}${r.stopped === 'stuck' ? '; try again later' : ''}.`
 }
 
 /** The best number a post has: its 7-day (or older post's) views, else its latest reading. */
