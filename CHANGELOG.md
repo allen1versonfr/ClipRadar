@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.23.1] - 12/3/2026
+
+### Fixed
+- **Erasing songs went from about 5 minutes to over an hour, and stayed that way.** The song eraser runs about 14
+  times quicker on the graphics card than on the processor. One failure on the card (a driver hiccup, or the card
+  shared with Whisper at that moment) made Clip Radar keep it on the processor for every export after, for good,
+  with no second try: on the owner's PC, an export's songs took 1 h 9 min instead of 5 min. Now:
+  - a failure on the card is remembered with when it happened. The card is tried again on an export after Clip Radar
+    restarts, or 24 hours later. After 3 failures in a row it's left for a week. An export that finishes on the card
+    forgives earlier failures. A failure partway through an export still goes on on the processor, as before;
+  - a PC that's already stuck this way (a failure remembered by an earlier version) gets the card back on its next
+    export;
+  - Clip Radar's own Whisper on the card (Find segments, Deep scan, titles) no longer counts as "the card is busy":
+    the song eraser shares the card with it, which takes about as long as one after the other and far less than the
+    processor would. A game with the card busy still sends it to the processor;
+  - the card's load is read fresh when the eraser starts. It used the last reading taken, however old, so one taken
+    while Whisper had the card could send an export to the processor long after;
+  - a note about a failure on the card was repeated as a warning on every export after it. It's only on the export
+    it happened in.
+
+### Added
+- **The export says when the song eraser runs on the processor on a PC whose card has done it**, why, and how long
+  that takes against the card ("about 44 min. The graphics card took about 3 min for this much on this PC"), and when
+  the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
+  the eraser really runs.
+
 ## [5.23.0] - 12/3/2026
 
 ### Added

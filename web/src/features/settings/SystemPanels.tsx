@@ -136,19 +136,22 @@ export function GpuSupport() {
         <>
           <div className="fld">{d.vulkan ? 'Whisper and the song eraser run on' : 'The song eraser runs on'}
             <Seg label="Whisper runs on" value={d.mode} onChange={v => void setMode(v)}
-                 options={[['auto', 'Automatic', 'The graphics card where it helps, the processor where words have to be right or the card is busy.'],
+                 options={[['auto', 'Automatic', 'The graphics card where it helps, the processor where words have to be right or a game has the card busy. The song eraser is about 10 times quicker on the card, and goes back to it after a failure.'],
                            ['gpu', 'Graphics card', 'Everything on the graphics card: quickest, caption timing a little looser.'],
                            ['cpu', 'CPU', 'Everything on the processor: slower, leaves the graphics card to games.']]} />
           </div>
           <p className="fine" data-testid="gpu-routes">
             {d.mode === 'auto' && (d.vulkan ? 'Automatic puts titles and Deep scan on the card, keeps captions on the CPU, and moves titles to the CPU while the card is busy.' : '')}
-            {d.mode === 'auto' && d.song_eraser.can_gpu && ' The song eraser goes on the card when it was quicker there, and not while a game has the card busy.'}
+            {d.mode === 'auto' && d.song_eraser.can_gpu && ' The song eraser goes on the card when it was quicker there, and not while a game has the card busy (it shares the card with Clip Radar\'s own Whisper). If it fails on the card, the card is tried again on a later export.'}
             {d.mode === 'gpu' && 'Everything goes on the card. Caption timing is looser there.'}
             {d.mode === 'cpu' && 'Everything stays on the CPU.'}
             {' '}Right now: CPU {Math.round(d.cpu_load)}%, card {Math.round(d.gpu_load)}%.
             {TASKS.map(([k, label]) => { const r = d.routes[k]; return r ? ` ${label}: ${ON[r.on]}, ${r.why}.` : '' }).join('')}
           </p>
         </>
+      )}
+      {d.song_eraser.slow && (
+        <p className="fine" data-testid="gpu-eraser-slow">{d.song_eraser.slow}</p>
       )}
       {d.vulkan_off && (
         <p className="fine" data-testid="gpu-off">Whisper on the graphics card kept failing or ran slower than the sound, so the CPU has it for now. The card gets another try within 10 minutes.</p>

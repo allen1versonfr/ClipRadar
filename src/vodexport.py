@@ -1144,6 +1144,27 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             fn = songerase.erase if eraser else voicekeep.keep_voice
             # it may have grown: parts the recording wasn't heard in (5.7.8: grow, not set on the plan alone, which failed
             # the eraser's first move; and at the card's speed when it runs there)
+            if eraser and songerase.needs_trial():
+                # 5.7.6: said, since the bar stands still while it happens (it looked stuck)
+                step("Trying the song eraser on the graphics card (once, up to a minute or two)")
+                log("Trying the song eraser on the graphics card: it's used if it works and is quicker than the processor.")
+            if eraser:
+                # 5.23.1: placed before the estimate, so the estimate is for where it runs; and a run on the processor on
+                # a PC whose card has done it says why, and how much longer (69 min against 5 went unexplained)
+                try:
+                    songerase.prepare()
+                except engine.Cancelled:
+                    raise
+                except Exception:       # noqa: BLE001  the erase below fails the same way, and that's handled there
+                    pass
+                slow = songerase.slow_note(total)
+                if slow:
+                    log(slow)
+                    _warn(job, slow)
+                elif songerase.status().get("shared"):
+                    log(f"The song eraser shares the graphics card with {songerase.status()['shared']}: a little slower than "
+                        "with the card to itself, far quicker than the processor.")
+                step(f"Erasing songs from {engine.fmt_ts(total)}" + (" on the processor (slower: see the note)" if slow else ""))
             blk = exporteta._eraser_block() if eraser else None
             tr.grow("erase", total / (10.0 / blk if blk else exporteta.rate("voderase")[0]))
             to_erase = tr.step("erase")
@@ -1151,10 +1172,6 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             doing = f"Erasing songs from {engine.fmt_ts(total)}" if eraser else f"Taking the music out of {engine.fmt_ts(total)} (voices stay)"
             wait_model = lambda on: step((("Waiting for the song eraser" if eraser else "Waiting for the music remover")   # noqa: E731
                                           + ": another segment is using it, one at a time") if on else doing)
-            if eraser and songerase.needs_trial():
-                # 5.7.6: said, since the bar stands still while it happens (it looked stuck)
-                step("Trying the song eraser on the graphics card (once, up to a minute or two)")
-                log("Trying the song eraser on the graphics card: it's used if it works and is quicker than the processor.")
             try:
                 if known_src:       # on top of the sound the named songs were already taken out of
                     got = fn(known_src, [rel(x, y) for x, y in voice], voice_src, start=0.0, length=0.0,
