@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { against, basis, chartLabel, etaText, groupPosts, niceMax, searchNote, summary, usualFor, whyNeeded } from './results'
+import { SPANS, against, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -18,10 +18,29 @@ describe('Results wording', () => {
     expect(against(post({ pct: 91 }))).toEqual({ text: 'Better than 91%', tone: '', pct: 91 })
     expect(against(post({ pct: 22 })).tone).toBe('lo')
     expect(against(post({ v7: 900, pct: null })).text).toBe('Week done')            // one of the account's first 5
+    expect(against(post({ v7: 900, pct: null, few: true })).text).toBe('Too few posts before it')   // 5.26.0
     expect(against(post({ views: 40 })).text).toBe('Collecting')
     expect(against(post({})).text).toBe('Waiting')
     expect(against(post({ state: 'gone', pct: 80 })).text).toBe('Post gone')
     expect(against(post({ state: 'unreadable' }))).toEqual({ text: "Couldn't read", tone: 'warn', pct: null })
+  })
+
+  it('shows your usual as a range from the posts in the time picked (5.26.0)', () => {
+    expect(SPANS.map(s => s[1])).toEqual(['1 wk', '2 wks', '3 wks', '1 month', 'All time'])
+    expect(SPANS.every(s => s[2].length > 20)).toBe(true)                            // each button explains itself
+    const u = { views: 1500, low: 900, high: 4000, n: 23, at: '7d', need: 5 }
+    expect(usualRange(u)).toBe('900 – 4k')
+    expect(usualRange({ ...u, low: 1500, high: 1500 })).toBe('1.5k')
+    expect(usualRange({ ...u, views: null })).toBeNull()
+    expect(usualLine(u, 30)).toBe('views at 7 days · middle 1.5k · from 23 posts in the last month')
+    expect(usualLine(u, 0)).toBe('views at 7 days · middle 1.5k · from 23 posts')
+    expect(usualLine({ views: null, n: 3, at: '7d', need: 5, total: 40 }, 7)).toBe('only 3 posts reached 7 days old in the last week: pick a longer range')
+    expect(usualLine({ views: null, n: 0, at: '7d', need: 5, total: 40 }, 14)).toBe('no posts reached 7 days old in the last 2 weeks: pick a longer range')
+    expect(usualLine({ views: null, n: 2, at: '7d', need: 5, total: 2 }, 7)).toBe('needs 5 posts with a week of views, or 3 with a day')   // a new account
+    expect(usualLine(undefined, 30)).toBe('needs 5 posts with a week of views, or 3 with a day')
+    expect(spanBefore(30)).toBe('posts that went up in the month before it')
+    expect(spanBefore(0)).toBe('all your earlier posts')
+    expect([bandWord(91).word, bandWord(50).word, bandWord(25).word, bandWord(10).word]).toEqual(['Above usual', 'Normal', 'Normal', 'Below usual'])
   })
 
   it('says why a link is needed, and what the search found', () => {

@@ -35,7 +35,8 @@ function Legend({ platforms, usual = true }: { platforms: string[]; usual?: bool
   return (
     <div className="rs-legend" aria-hidden="true">
       {platforms.length > 1 && SERIES.filter(([p]) => platforms.includes(p)).map(([p, l]) => <span key={p}><i className={`mk ${p}`} />{l}</span>)}
-      {usual && <span><i className="mk usual" />your usual</span>}
+      {usual && <span><i className="mk usual" />your usual (middle)</span>}
+      {usual && <span><i className="mk band" />middle half of your posts</span>}
     </div>
   )
 }
@@ -64,7 +65,7 @@ function barPath(x: number, y: number, w: number, h: number, r = 4) {
 const DAY = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 /** Every post's views by the day it went up, on an ordinary scale. A post far above the rest (a viral one) sits on the
- *  top line with its count, so it doesn't flatten everything else. Your usual on each platform is dashed and named at
+ *  top line with its count, so it doesn't flatten everything else. Your usual on each platform is dashed (5.26.0: in a shaded band, the middle half of your posts) and named at
  *  its end. Click a mark to open that post. */
 export function ViewsByDay({ r, account, onPick }: { r: PerfResults; account: string; onPick: (key: string) => void }) {
   const [tip, setTip] = useState<Tip>(null)
@@ -75,7 +76,7 @@ export function ViewsByDay({ r, account, onPick }: { r: PerfResults; account: st
   const t0 = Math.min(...pts.map(p => p.posted_at!)), t1 = Math.max(...pts.map(p => p.posted_at!))
   const span = Math.max(t1 - t0, 86400)
   const plats = SERIES.map(([p]) => p).filter(p => pts.some(q => q.platform === p))
-  const usual = plats.map(p => ({ p, v: usualFor(r, p, account)?.views ?? null }))
+  const usual = plats.map(p => { const u = usualFor(r, p, account); return { p, v: u?.views ?? null, lo: u?.low ?? null, hi: u?.high ?? null } })
   const cap = viewsCap(pts.map(p => bestViews(p)!), usual.map(u => u.v ?? 0))
   const ticks = niceTicks(cap.top)
   const top = ticks.at(-1)!
@@ -105,6 +106,9 @@ export function ViewsByDay({ r, account, onPick }: { r: PerfResults; account: st
           ))}
           {dateTicks(t0, t0 + span, Math.max(2, Math.floor((W - L - R) / 90))).map(t =>
             <text key={t} x={x(t)} y={H - 6} textAnchor="middle">{DAY(t)}</text>)}
+          {labels.map(u => u.lo != null && u.hi != null && u.hi > u.lo && (
+            <rect key={`b${u.p}`} className={`band ${u.p}`} x={L} width={W - L - R} y={y(u.hi)} height={y(u.lo) - y(u.hi)} />
+          ))}
           {labels.map(u => (
             <g key={u.p}>
               <line className={`usual ${u.p}`} x1={L} x2={W - R} y1={y(u.v!)} y2={y(u.v!)} />

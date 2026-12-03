@@ -824,6 +824,15 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-vs .track { position: relative; width: 84px; height: 4px; border-radius: 2px; background: var(--bg4); }
 .rs-vs .track b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--tx0); border-radius: 1px; }
 .rs-vs .track u { position: absolute; left: 50%; top: -2px; width: 1px; height: 8px; background: var(--tx2); }
+/* 5.26.0: your usual as a range: the middle half of your posts, on the track and on the charts */
+.rs-vs .track i { position: absolute; left: 25%; width: 50%; top: 0; bottom: 0; background: var(--tx2); opacity: .35; }
+.rs-chart .band { fill: var(--tx2); opacity: .12; }
+.rs-chart .band.tiktok { fill: var(--viz-tt); opacity: .12; }
+.rs-chart .band.youtube { fill: var(--viz-yt); opacity: .12; }
+.rs-legend .mk.band { width: 14px; height: 9px; background: var(--tx2); opacity: .3; }
+.rs-band { font-weight: 600; }
+.rs-band.hi { color: var(--ok); }
+.rs-span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--tx1); }
 .rs-vs span:last-child { font-size: 12px; }
 .rs-detail { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @media (max-width: 900px) { .rs-detail { border-left: 0; border-top: 1px solid var(--line); } }

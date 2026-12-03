@@ -415,8 +415,31 @@ pct, usual = P.scores()
 check("gone and stopped posts count for nothing: too few left to score", not pct and usual["tiktok:A"]["views"] is None, (pct, usual))
 fresh()
 ks = seeded(70, views=list(range(1, 71)))
-pct, _ = P.scores()
-check(f"only the newest {P.USUAL_OF} earlier posts count", pct[ks[69]] == 100 and pct[ks[65]] == 100, (pct[ks[69]], pct[ks[65]]))
+pct, usual = P.scores()
+check("all time: every earlier post counts (no cap at 60)", pct[ks[69]] == 100 and usual["tiktok:A"]["n"] == 70, (pct[ks[69]], usual))
+check("your usual is a range: the middle half of the posts, and the middle one",
+      (usual["tiktok:A"]["low"], usual["tiktok:A"]["views"], usual["tiktok:A"]["high"]) == (18, 35, 53), usual)
+# 5.26.0: which posts count is picked by time
+fresh()
+ks = seeded(40, views=[1000] * 30 + list(range(1, 11)))           # one a day; the last 10 days far lower
+NOW = T0 + 39 * D + 7 * D                                         # the newest post has just reached 7 days
+pct, usual = P.scores(span=0, now=NOW)
+check("all time: the newest post is near the bottom", pct[ks[39]] < 30, pct[ks[39]])
+pct, usual = P.scores(span=7, now=NOW)
+check("1 week: compared with the posts that went up in the week before it", pct[ks[39]] == 100, pct[ks[39]])
+check("1 week: your usual is the posts that reached 7 days old in the last week",
+      usual["tiktok:A"]["n"] == 8 and usual["tiktok:A"]["views"] in (6, 7), usual)
+pct, usual = P.scores(span=30, now=NOW)
+check("1 month: the older posts count again", usual["tiktok:A"]["n"] == 31 and usual["tiktok:A"]["views"] == 1000, usual)
+fresh()
+ks = seeded(10, views=list(range(1, 11)), gap=3 * D)               # one every 3 days
+pct, usual = P.scores(span=7, now=T0 + 9 * 3 * D + 7 * D)
+check("too few posts in the span: no usual, and how many there were", usual["tiktok:A"]["views"] is None
+      and usual["tiktok:A"]["n"] == 3 and usual["tiktok:A"]["need"] == P.WARMUP and usual["tiktok:A"]["total"] == 10, usual)
+_, _, _, few = P.scored(span=7, now=T0 + 9 * 3 * D + 7 * D)
+check("... and posts with too few before them in the span say so instead of a number",
+      ks[9] not in pct and ks[9] in few and ks[2] not in few, few)
+check("a post's number doesn't change with time passing", P.scores(span=7, now=T0 + 400 * D)[0] == pct)
 fresh()
 a = seeded(6, views=[1, 1, 1, 1, 1, 1000])
 b = seeded(6, acct="youtube:B", platform="youtube", views=[5000] * 5 + [10])

@@ -269,7 +269,7 @@ d = P._load()
 for i in range(5):
     d["posts"][f"tiktok:e{i}"] = {"platform": "tiktok", "video_id": str(i), "account": "tiktok:A", "posted_at": NOW - (10 - i) * D,
                                   "snaps": [{"m": "1d", "views": 100 * (i + 1)}], "state": "collecting", "missed": []}
-pct, usual, early = P.scored(d)
+pct, usual, early, _ = P.scored(d)
 check("early: with 3 earlier posts read at 1 day, a newer one is compared at 1 day", pct.get("tiktok:e3") == 100
       and early.get("tiktok:e3") == "1d", (pct, early))
 check("... the first 3 aren't", all(f"tiktok:e{i}" not in pct for i in range(3)), pct)
@@ -278,10 +278,12 @@ check("scores() still answers (pct, usual)", len(P.scores(d)) == 2)
 d["posts"]["tiktok:e4"]["snaps"].append({"m": "3d", "views": 50})
 for i in range(3):
     d["posts"][f"tiktok:e{i}"]["snaps"].append({"m": "3d", "views": 1000})
-pct, _, early = P.scored(d)
+pct, _, early, _ = P.scored(d)
 check("... at 3 days once it has that, the later reading", early.get("tiktok:e4") == "3d" and pct["tiktok:e4"] == 0, (pct, early))
 res = P.results([], now=NOW)
 check("results carry each post's early point", any(p["early"] == "3d" for p in res["items"]) and "studio" in res, res["items"][:1])
+check("results say which span your usual is from: a month unless picked", res["span"] == 30
+      and P.results([], now=NOW, span=7)["span"] == 7 and P.results([], now=NOW, span=5)["span"] == 30, res["span"])
 
 
 # ---------------------------------------------------------------- spelling: Windows' own checker
