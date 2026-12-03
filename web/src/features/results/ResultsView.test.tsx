@@ -68,6 +68,31 @@ describe('Results (5.10.0)', () => {
     expect(helps.some(t => /not with other accounts/.test(t))).toBe(true)
   })
 
+  it('shows your usual as a range, with buttons for which posts count (5.26.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, span: 30,
+      usual: [{ key: 'tiktok:A', platform: 'tiktok', views: 18000, low: 9000, high: 40000, n: 23 },
+        { key: 'youtube:B', platform: 'youtube', views: null, n: 2, need: 5, total: 30 }] }))
+    show()
+    const rows = await screen.findAllByTestId('results-row')
+    expect(calls[0]![0]).toMatch(/&span=30$/)                                    // a month unless picked
+    expect(screen.getByText('9k – 40k')).toBeTruthy()
+    expect(screen.getByText('views at 7 days · middle 18k · from 23 posts in the last month')).toBeTruthy()
+    expect(screen.getByText('only 2 posts reached 7 days old in the last month: pick a longer range')).toBeTruthy()
+    expect(screen.getByText('Too few posts')).toBeTruthy()
+    expect(within(rows[0]!).getByText(/Above usual/)).toBeTruthy()               // better than 91%: past the middle half
+    expect(screen.getByTestId('results-band')).toBeTruthy()                      // the range, shaded on the post's chart
+    const spans = within(screen.getByTestId('results-span')).getAllByRole('radio')
+    expect(spans.map(b => b.textContent)).toEqual(['1 wk', '2 wks', '3 wks', '1 month', 'All time'])
+    expect(spans[3]!.getAttribute('aria-checked')).toBe('true')
+    const tips = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby')!)?.textContent ?? ''
+    expect(tips(spans[0]!)).toMatch(/last week/)
+    expect(tips(spans[4]!)).toMatch(/Every post you have/)
+    fireEvent.click(spans[0]!)
+    await waitFor(() => expect(calls.at(-1)![0]).toMatch(/&span=7$/))
+    expect(localStorage.getItem('vc_resultsSpan')).toBe('"7"')
+  })
+
   it('opens the post a link points at (#results/<key>), and remembers the one you pick', async () => {
     vi.stubGlobal('fetch', server([]))
     show('youtube:2')

@@ -9,8 +9,9 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, against, atWords, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, studioResult, summary, usualFor, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, against, atWords, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
 
+type UsualRow = PerfResults['usual'][number]
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLATFORMS: Array<[string, string]> = [['', 'Both'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']]
 const PERIODS: Array<[string, string]> = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['0', 'Everything']]
@@ -25,7 +26,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const [account, setAccount] = useState('')
   // 5.20.0: everything by default (it was the last 90 days, which left your older posts from Studio out of sight)
   const [days, setDays] = useState(() => getPref<string>('resultsDays', '0'))
-  const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}`
+  // 5.26.0: which of your posts your usual is from (a month unless picked)
+  const [span, setSpan] = useState(() => getPref<string>('resultsSpan', '30'))
+  const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}&span=${span}`
   const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
   const [sel, setSel] = useState<string | undefined>(select)
   useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,11 +145,15 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           )}
           {notEnough && <NotEnough r={r} />}
           <StudioFind r={r} onFind={p => void findInStudio(p)} />
+          <div className="rs-span" data-testid="results-span">
+            <span className="th-help">Your usual from<Help label="Your usual from" text="Which of your posts count as your usual: only the recent ones, or all of them. Your usual is shown as a range: where the middle half of those posts landed at 7 days old (a quarter did better, a quarter worse). Each post's Better than N% is against the posts in the same stretch of time before it went up, so it never changes later." /></span>
+            <Seg label="Your usual from" value={span} options={SPANS} onChange={v => { setSpan(v); setPref('resultsSpan', v) }} />
+          </div>
           <div className="rs-tiles">
             <Tile k="Posts tracked" v={String(r.items.length)}
                   s={`${nTT} TikTok · ${r.items.length - nTT} YouTube Shorts`} />
-            <Tile k="Your usual on TikTok" help v={tt?.views != null ? fmtCount(tt.views) : 'Not yet'} s={usualLine(tt)} />
-            <Tile k="Your usual on YouTube Shorts" v={yt?.views != null ? fmtCount(yt.views) : 'Not yet'} s={usualLine(yt)} />
+            <Tile k="Your usual on TikTok" help v={usualRange(tt) ?? (tooShort(tt, r.span) ? 'Too few posts' : 'Not yet')} s={usualLine(tt, r.span)} />
+            <Tile k="Your usual on YouTube Shorts" v={usualRange(yt) ?? (tooShort(yt, r.span) ? 'Too few posts' : 'Not yet')} s={usualLine(yt, r.span)} />
             {r.needed.length > 0
               ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
@@ -162,7 +169,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             <table className="ex-table rs-table" data-testid="results-table">
               <thead><tr>
                 <th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
-                <th><span className="th-help">Against your usual<Help label="Against your usual" text="Better than 91%: this post had more views at 7 days than 91% of your last 60 posts on the same platform. 50% is an ordinary post for you. It needs 5 earlier posts with a week of views to compare with." /></span></th>
+                <th><span className="th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(r.span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span></th>
               </tr></thead>
               <tbody>
                 {r.needed.map(n => (
@@ -175,7 +182,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                     <td><span className="warn-tx small">Link needed</span></td>
                   </tr>
                 ))}
-                {groups.map(g => <PostRow key={g.key} g={g} selected={g.posts.some(p => p.key === shownKey)}
+                {groups.map(g => <PostRow key={g.key} g={g} span={r.span} selected={g.posts.some(p => p.key === shownKey)}
                                           onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />)}
               </tbody>
             </table>
@@ -186,19 +193,13 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           onDone={() => void poll.refresh()} onFind={() => void findInStudio(need.platform)}
                           finding={!!r.studio[need.platform]?.running} />
           : post
-            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)?.views} others={shownGroup?.posts ?? [post]} onPick={pick}
+            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
                           onChanged={async k => { if (k) pick(k); await poll.refresh() }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
       </div>
     </section>
   )
-}
-
-/** The small line under a "Your usual" tile (5.16.0: an early one says so). */
-function usualLine(u: { views?: number | null | undefined; n: number; at: string } | undefined): string {
-  if (u?.views == null) return 'needs 5 posts with a week of views, or 3 with a day'
-  return u.at === '7d' ? `views at 7 days (middle of your last ${u.n})` : `early: views at ${atWords(u.at)} (middle of ${u.n}), until 5 posts have a week`
 }
 
 /** 5.16.0: Find links in TikTok Studio / YouTube Studio, with what each run is doing or found. */
@@ -242,7 +243,7 @@ export function oldWaiting(n: number, platform: string): string {
 function Tile({ k, v, s, help }: { k: string; v: string; s: string; help?: boolean }) {
   return (
     <div className="rs-tile">
-      <span className="k">{k}{help && <Help label={k} text="Half of your last 60 posts on this platform got more views than this by their 7th day, half got fewer. Each post is compared with this, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
+      <span className="k">{k}{help && <Help label={k} text="Where the middle half of your posts on this platform landed by their 7th day: a quarter got more views than the higher number, a quarter fewer than the lower one. Middle is the one in the very middle. Only the posts from the time picked under Your usual from count. Each post is compared with your own posts, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
       <span className="v tnum">{v}</span>
       <span className="s">{s}</span>
     </div>
@@ -286,7 +287,7 @@ function NotEnough({ r }: { r: PerfResults }) {
   )
 }
 
-function PostRow({ g, selected, onSelect }: { g: PostGroup; selected: boolean; onSelect: () => void }) {
+function PostRow({ g, span, selected, onSelect }: { g: PostGroup; span: number; selected: boolean; onSelect: () => void }) {
   const p = g.posts[0]!
   const two = g.posts.length > 1
   return (
@@ -303,19 +304,20 @@ function PostRow({ g, selected, onSelect }: { g: PostGroup; selected: boolean; o
           </div>
         ))}
       </td>
-      <td>{g.posts.map(x => <Against key={x.platform} p={x} />)}</td>
+      <td>{g.posts.map(x => <Against key={x.platform} p={x} span={span} />)}</td>
     </tr>
   )
 }
 
-function Against({ p }: { p: PerfPost }) {
+function Against({ p, span }: { p: PerfPost; span: number }) {
   const a = against(p)
+  const b = a.pct != null ? bandWord(a.pct) : null
   return (
     <div className="rs-against">
       {a.pct != null
-        ? <div className="rs-vs" title={`Compared with your last 60 posts on ${SITE[p.platform]}, at ${p.early ? `${atWords(p.early)} (an early read: it changes when the week is done)` : '7 days'}`}>
-            <span className="track" aria-hidden="true"><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
-            <span className={a.tone === 'lo' ? 'muted' : ''}>{a.text}{p.early && <span className="rs-early"> · early, at {atWords(p.early)}</span>}</span>
+        ? <div className="rs-vs" title={`Compared with the ${spanBefore(span)} on ${SITE[p.platform]}, at ${p.early ? `${atWords(p.early)} (an early read: it changes when the week is done)` : '7 days'}`}>
+            <span className="track" aria-hidden="true"><i /><u /><b style={{ left: `calc(${a.pct}% - 1px)` }} /></span>
+            <span className={a.tone === 'lo' ? 'muted' : ''}><b className={`rs-band ${b!.tone}`}>{b!.word} ·</b> {a.text}{p.early && <span className="rs-early"> · early, at {atWords(p.early)}</span>}</span>
           </div>
         : <span className={a.tone === 'warn' ? 'warn-tx small' : 'muted small'}>{a.text}</span>}
     </div>
@@ -325,9 +327,10 @@ function Against({ p }: { p: PerfPost }) {
 const X = [40, 120, 200, 276] as const
 
 /** A post's first week: one line through its readings, the account's usual dashed, and the same numbers as a table. */
-export function PostChart({ p, usual }: { p: PerfPost; usual: number | null | undefined }) {
+export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | null | undefined; band?: { low?: number | null | undefined; high?: number | null | undefined } | undefined }) {
+  const lo = usual != null ? band?.low : null, hi = usual != null ? band?.high : null
   const pts = MILESTONES.map(([m], i) => ({ x: X[i]!, s: p.snaps.find(s => s.m === m) })).filter(d => d.s?.views != null)
-  const top = niceMax(Math.max(usual ?? 0, ...pts.map(d => d.s!.views!)) * 1.05)
+  const top = niceMax(Math.max(usual ?? 0, hi ?? 0, ...pts.map(d => d.s!.views!)) * 1.05)
   const y = (v: number) => 110 - (v / top) * 100
   const grid = [0, top / 2, top]
   const last = pts.at(-1)
@@ -340,6 +343,7 @@ export function PostChart({ p, usual }: { p: PerfPost; usual: number | null | un
             <text x="28" y={y(g) + 3} textAnchor="end">{fmtCount(Math.round(g))}</text>
           </g>
         ))}
+        {lo != null && hi != null && hi > lo && <rect className="band" x="34" width="248" y={y(hi)} height={y(lo) - y(hi)} data-testid="results-band" />}
         {usual != null && <>
           <line className="usual" x1="34" x2="282" y1={y(usual)} y2={y(usual)} />
           <text x="120" y={y(usual) - 4}>your usual at 7 days: {fmtCount(usual)}</text>
@@ -367,8 +371,8 @@ export function PostChart({ p, usual }: { p: PerfPost; usual: number | null | un
   )
 }
 
-function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
-  p: PerfPost; usual: number | null | undefined; others: PerfPost[]; onPick: (key: string) => void
+function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
+  p: PerfPost; usual: UsualRow | undefined; span: number; others: PerfPost[]; onPick: (key: string) => void
   onChanged: (key?: string) => Promise<void>; onStop: () => void
 }) {
   const toast = useToast()
@@ -412,8 +416,8 @@ function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
         ? <p className="rs-box">An older post, found in {STUDIO[p.platform]} after its first week: it's read once, for the views it has
             now{p.views != null ? ` (${fmtCount(p.views)})` : ''}, and counts toward your usual.</p>
         : <><h2>Views in its first week</h2>
-          <PostChart p={p} usual={usual} /></>}
-      {a.pct != null && <p className="fine">Better than {a.pct}% of your last 60 {SHORTS[p.platform]} posts at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
+          <PostChart p={p} usual={usual?.views} band={usual} /></>}
+      {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
       {facts.length > 0 && <>
         <h2>What the moment had</h2>

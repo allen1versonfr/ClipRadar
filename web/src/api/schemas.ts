@@ -537,6 +537,8 @@ export const PerfPost = z.looseObject({
   early: z.string().default(''),
   /** 5.16.0: a post found in Studio after its first week: read once, for its views by then */
   old: z.boolean().default(false),
+  /** 5.26.0: no pct because too few posts went up in the picked span before it (there are enough before that) */
+  few: z.boolean().default(false),
 })
 export type PerfPost = z.infer<typeof PerfPost>
 export const PerfCandidate = z.looseObject({
@@ -564,7 +566,13 @@ export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),
   usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''),
-    views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d') })).default([]),
+    views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d'),
+    /** 5.26.0: where the middle half of the posts lands, and how many posts a usual needs */
+    low: z.number().nullish(), high: z.number().nullish(), need: z.number().default(5),
+    /** posts with a week of views, of any age: enough of them and a short span is why there's no usual */
+    total: z.number().default(0) })).default([]),
+  /** 5.26.0: days of posts your usual is from (0: all time) */
+  span: z.number().default(30),
   progress: z.looseObject({ week: z.number().default(0), collecting: z.number().default(0), min: z.number().default(20),
     full: z.number().default(100), eta: z.number().nullish(), per_week: z.number().default(0),
     old_waiting: z.record(z.string(), z.number()).default({}) }),
