@@ -13,6 +13,11 @@ export function placeTip(at: Box, w: number, h: number, vw: number, vh: number, 
   return { x, y }
 }
 
+/** What closes an open bubble, and where it's heard: anything scrolling, the window losing the front or changing size,
+ *  the page changing, the app hidden, a click anywhere (on the setting too: it's been read, and the click does something). */
+const GONE: Array<[string, () => EventTarget]> = [['scroll', () => window], ['blur', () => window], ['resize', () => window],
+  ['hashchange', () => window], ['popstate', () => window], ['visibilitychange', () => document], ['pointerdown', () => document]]
+
 /** A short explanation that comes up when the pointer rests on a setting, or it has the keyboard's focus (5.7.4).
  *  Wraps the control itself; the text is also read out with it (aria-describedby). No text: the control as it is.
  *  5.15.1: the bubble is fixed to the window and placed when it shows, so a panel that scrolls or the window's edge
@@ -21,12 +26,16 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
   const id = useId()
   const wrap = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLSpanElement>(null)
-  // one handler for the life of the tip, so it can be taken off again (and is, when the tip goes)
+  // one handler for the life of the tip, so it can be taken off again (and is, when the tip goes).
+  // 5.24.0: it also goes when the window loses the front, the page changes (another screen, another Settings page),
+  // the window is resized, or there's a click somewhere else: none of those moves the pointer off the setting, so the
+  // bubble could be left up over whatever came next
   const hide = useRef(() => {
     bubble.current?.removeAttribute('data-open')
-    removeEventListener('scroll', hide.current, { capture: true })
+    bubble.current?.removeAttribute('data-placed')
+    for (const [what, on] of GONE) on().removeEventListener(what, hide.current, { capture: true })
   })
-  useEffect(() => () => removeEventListener('scroll', hide.current, { capture: true }), [])
+  useEffect(() => () => { for (const [what, on] of GONE) on().removeEventListener(what, hide.current, { capture: true }) }, [])
   if (!text || !isValidElement(children)) return children
   const child = cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
   const place = () => {
@@ -41,6 +50,7 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
     const o = b.getBoundingClientRect(), k = o.width / b.offsetWidth || 1
     const { x, y } = placeTip(at, o.width, o.height, innerWidth, innerHeight, start)
     b.style.left = `${(x - o.left) / k}px`; b.style.top = `${(y - o.top) / k}px`
+    b.setAttribute('data-placed', '')   // 5.24.0: only now can it show (app.css): never unplaced, in the window's corner
   }
   // 5.20.1: the bubble shows only when it's opened here, and it's placed as it opens. Before, the stylesheet showed it
   // on its own whenever its control had the keyboard's focus: a checkbox clicked earlier gets that as soon as a key is
@@ -49,7 +59,7 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
   const open = () => {
     bubble.current?.setAttribute('data-open', '')
     place(); requestAnimationFrame(place)
-    addEventListener('scroll', hide.current, { capture: true, passive: true })
+    for (const [what, on] of GONE) on().addEventListener(what, hide.current, { capture: true, passive: true })
   }
   const keyboard = (el: EventTarget) => {
     try { return (el as Element).matches(':focus-visible') } catch { return false }

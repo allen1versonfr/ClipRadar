@@ -7,6 +7,12 @@ Schedule section), "schedule-wrong" (the time box keeps its own value: what was 
 "renamedboxes" and "latename" (see the page's script).
 
     srv = fake_youtube.start(mode)     # srv.url, srv.shutdown(); the page sets window.__scheduled = {date, time}
+
+5.24.0: start(shorts=[{"id", "title", "at"}, …], newest first) adds YouTube Studio's channel pages: srv.home_url is the
+channel's dashboard (/channel/<CHANNEL>/), and /channel/<CHANNEL>/videos/short its list of Shorts, in pages of 30 rows
+(10, 30 or 50, chosen in the footer's "Rows per page", #page-size) with a Next page button (#navigate-after, aria-disabled
+on the last page). Each row is a ytcp-video-row with its link, title, date and cover image (/cover/<id>.jpg; srv.covers
+counts the requests). srv.sizes records the page sizes chosen.
 """
 
 from __future__ import annotations
@@ -93,6 +99,57 @@ f.addEventListener('change', () => {
 </script>"""
 
 
+CHANNEL = "UCfakechannel0000000000a"
+HOME = "<!doctype html><meta charset=utf-8><title>Channel dashboard - YouTube Studio</title><body><h1>Channel dashboard</h1>"
+SHORTS = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube Studio</title>
+<body><h1>Channel content</h1><div id=tabs><a href="#">Videos</a> <b>Shorts</b></div>
+<div id=rows></div>
+<ytcp-table-footer>Rows per page:
+  <ytcp-select id=page-size><div id=trigger role=button tabindex=0></div></ytcp-select>
+  <span class=page-description></span>
+  <ytcp-icon-button id=navigate-before aria-label="Previous page" role=button>&lt;</ytcp-icon-button>
+  <ytcp-icon-button id=navigate-after aria-label="Next page" role=button>&gt;</ytcp-icon-button>
+</ytcp-table-footer>
+<script>
+const ALL = %(all)s;
+let size = 30, page = 0;
+const fmt = t => new Date(t * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+function show() {        // YouTube redraws the table a moment after a change, as it fetches the page
+  document.getElementById('rows').innerHTML = '';
+  setTimeout(() => {
+    const rows = document.getElementById('rows');
+    for (const v of ALL.slice(page * size, (page + 1) * size)) {
+      const r = document.createElement('ytcp-video-row');
+      r.innerHTML = `<a href="/video/${v.id}/edit"><img src="/cover/${v.id}.jpg" alt=""></a>` +
+        `<div id=video-title></div><div class="tablecell-date">${fmt(v.at)}<br>Published</div>`;
+      r.querySelector('#video-title').innerText = v.title;
+      rows.append(r);
+    }
+    const last = (page + 1) * size >= ALL.length;
+    document.querySelector('.page-description').innerText = `${page * size + 1}–${Math.min(ALL.length, (page + 1) * size)} of ${ALL.length}`;
+    document.getElementById('navigate-after').setAttribute('aria-disabled', String(last));
+    document.getElementById('trigger').innerText = String(size);
+  }, 250);
+}
+document.getElementById('navigate-after').onclick = e => {
+  if (e.currentTarget.getAttribute('aria-disabled') === 'true') return;
+  page++; show();
+};
+document.getElementById('trigger').onclick = () => {      // the menu opens in a popup at the end of the page
+  const box = document.createElement('tp-yt-paper-listbox');
+  box.setAttribute('role', 'listbox');
+  for (const n of [10, 30, 50]) {
+    const it = document.createElement('tp-yt-paper-item');
+    it.setAttribute('role', 'option'); it.innerText = String(n);
+    it.onclick = () => { size = n; page = 0; box.remove(); fetch('/size?n=' + n); show(); };
+    box.append(it);
+  }
+  document.body.append(box);
+};
+show();
+</script>"""
+
+
 class _H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -100,6 +157,17 @@ class _H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         mode = self.server.mode
+        if u.path.startswith("/cover/"):
+            self.server.covers += 1
+            return self._send("", content_type="image/jpeg")
+        if u.path == "/size":
+            self.server.sizes.append(int(u.query.split("=")[-1]))
+            return self._send("ok")
+        if u.path == f"/channel/{CHANNEL}/":
+            return self._send(HOME)
+        if u.path == f"/channel/{CHANNEL}/videos/short":
+            import json
+            return self._send(SHORTS % {"all": json.dumps(self.server.shorts)})
         if u.path == "/signin":
             self.server.signed = True
             return self._send("<!doctype html><title>Signed in</title><script>location.href='/upload'</script>")
@@ -123,18 +191,28 @@ class _H(BaseHTTPRequestHandler):
             return self._send(page)
         self._send("not found", 404)
 
-    def _send(self, html, code=200):
+    def _send(self, html, code=200, content_type="text/html; charset=utf-8"):
         b = html.encode()
         self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
 
 
-def start(mode=""):
+def many(n: int, every: float = 2 * 86400, now: float = 0.0) -> list:
+    """n Shorts, newest first, one every `every` seconds going back from now: [{id, title, at}] (11-character ids)."""
+    import time
+    now = int(now or time.time()) - 3600
+    return [{"id": f"s{i:010d}", "title": f"Short number {n - i}", "at": now - int(i * every)} for i in range(n)]
+
+
+def start(mode="", shorts=None):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    srv.daemon_threads = True
     srv.mode, srv.signed = mode, False
+    srv.shorts, srv.covers, srv.sizes = list(shorts or []), 0, []
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
+    srv.home_url = f"http://127.0.0.1:{srv.server_address[1]}/channel/{CHANNEL}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

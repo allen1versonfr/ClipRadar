@@ -209,7 +209,7 @@ function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) 
         {(['tiktok', 'youtube'] as const).map(p => {
           const st = r.studio[p]
           return (
-            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload) and reads every post on your account there, scrolling to the oldest: the links for clips waiting for one, and all your other posts, including the ones from before Clip Radar (or Results) was around, so "your usual" and the charts cover your whole account. It only reads; it never changes or posts anything. A minute or two for a big account.`}>
+            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload) and reads every post on your account there, scrolling to the oldest: the links for clips waiting for one, and all your other posts, including the ones from before Clip Radar (or Results) was around, so "your usual" and the charts cover your whole account, and each post's cover. It only reads; it never changes or posts anything. A few minutes for a big account (about 3 for 900 posts).`}>
               <button className="btn sm" disabled={st?.running} onClick={() => onFind(p)} data-testid={`results-studio-${p}`}>
                 {st?.running ? `Reading ${STUDIO[p]}…` : `Find links in ${STUDIO[p]}`}
               </button>
@@ -221,7 +221,8 @@ function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) 
         const st = r.studio[p]
         if (!st) return null
         const text = st.running ? st.step : st.error ? st.error : st.result ? studioResult(st.result, STUDIO[p]!) : ''
-        return text ? <span key={p} className={`st${st.error ? ' err' : ''}`} role="status">{STUDIO[p]}: {text}</span> : null
+        const short = !st.running && !st.error && st.result && !st.result.complete   // 5.24.0: stopped before the end
+        return text ? <span key={p} className={`st${st.error ? ' err' : short ? ' warn-tx' : ''}`} role="status" data-testid={`results-studio-said-${p}`}>{STUDIO[p]}: {text}</span> : null
       })}
       {(['tiktok', 'youtube'] as const).map(p => {
         const n = r.progress.old_waiting[p] ?? 0
@@ -248,8 +249,19 @@ function Tile({ k, v, s, help }: { k: string; v: string; s: string; help?: boole
   )
 }
 
-function Thumb({ src }: { src: string }) {
-  return <span className="vt">{src && <img src={src} alt="" />}</span>
+/** A post's cover. 5.24.0: a post with none (an older one whose cover couldn't be fetched, or not yet), or one that
+ *  doesn't load, shows a placeholder instead of a black box. */
+export function Thumb({ src, big }: { src: string; big?: boolean }) {
+  const [broken, setBroken] = useState('')
+  const ok = !!src && broken !== src
+  const cls = big ? 'phone rs-phone' : 'vt'
+  if (ok) return <span className={cls}><img src={src} alt="" onError={() => setBroken(src)} /></span>
+  return (
+    <span className={`${cls} no-cover`} data-testid="no-cover" role="img" aria-label="No cover image">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+      {big && <span>No cover image</span>}
+    </span>
+  )
 }
 
 function NotEnough({ r }: { r: PerfResults }) {
@@ -380,7 +392,7 @@ function PostDetail({ p, usual, others, onPick, onChanged, onStop }: {
   ].filter(([, v]) => v) as Array<[string, string]>
   return (
     <aside className="rs-detail" aria-label="Selected post" data-testid="results-detail">
-      <div className="phone rs-phone">{p.thumb && <img src={p.thumb} alt="" />}</div>
+      <Thumb src={p.thumb} big />
       <div><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div>
         <div className="t2">{[p.streamer, p.posted_at ? `posted ${postedAt(p.posted_at)}` : '', p.account_name].filter(Boolean).join(' · ')}</div></div>
       {others.length > 1 && (
