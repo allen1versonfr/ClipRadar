@@ -148,7 +148,9 @@ check("that cut says the topic changed", any(p["edge"] == "topic" and abs(p["sta
       [(p["start"], p["edge"]) for p in parts2])
 check("each part named from its own words", any(w in parts2[1]["name"] for w in TOPICS["cook"])
       and any(w in parts2[2]["name"] for w in TOPICS["alien"]), [p["name"] for p in parts2])
-check("no part's name is filler", all(not any(f == w for f in FILL for w in p["name"].split(" · ")) for p in parts2))
+check("no part's name is filler", all(not any(f == w for f in FILL for w in p["about"].replace(" and ", " ").split()) for p in parts2))
+check("5.25.0: each says what's done in it, and no two are alike", all(p["name"].startswith("Talks about ") for p in parts2)
+      and len({p["name"] for p in parts2}) == len(parts2), [p["name"] for p in parts2])
 check("a part starts in a pause, not mid-word", all(not any(w["start"] < p["start"] < w["end"] for w in words) for p in parts2))
 
 # ---- 3. without the picture (sound only): the talk and pauses split it, still with no length limits
@@ -172,7 +174,8 @@ check("a stretch where nothing is said is its own part, marked quiet", quiet and
       [(p["start"], p["end"], p["quiet"]) for p in parts4])
 check("a new game is always a place to cut", any(abs(p["start"] - 3300) <= 45 for p in segfind.find(words3, 6000.0, games=[{"start": 3300, "game": "Elden Ring"}])))
 named = segfind.find(words3, 6000.0, games=[{"start": 3300, "game": "Elden Ring"}])
-check("and that part is named after it", any(p["name"].startswith("Elden Ring") for p in named), [p["name"] for p in named])
+check("and that part is named after it (5.25.0: what's done in it)", any(p["name"] == "Plays Elden Ring" for p in named),
+      [p["name"] for p in named])
 check("a short video is one part", len(segfind.find(words[:100], 400.0)) == 1)
 check("filler and short words are never topic words", segfind.tokens("So yeah I mean the NYC trip was like LOL") == ["nyc", "trip"])
 
@@ -239,6 +242,21 @@ check("the next stream's TikTok, chat and react take the names you gave them",
 game = [p for p in partsB if p["start"] >= 1780]
 check("a game you never named isn't given one of your names", game and not game[0]["named"], [(p["start"], p["name"]) for p in game])
 check("names are per streamer: someone else's stream doesn't get these", seglearn.bank("someone_else") == [])
+
+# 5.25.0: with one name learned, it isn't given to every part (a facecam made a whole stream look alike)
+one = [x for x in seglearn.bank("streamer_a") if x["name"] == "Just chatting"][:1]
+partsC = segfind.find([], 2700.0, segscan.describe(frames2), model=mod, bank=one)
+check("with only one name learned, only the part that looks like it gets it",
+      [p["name"] for p in partsC].count("Just chatting") == 1, [(p["start"], p["name"]) for p in partsC])
+# a learned name with what it's about added was made up, not typed: it isn't learned as a name of its own
+pr3 = {"workdir": wd, "duration": 2500.0, "vod_found": {"parts": [
+    {"start": 0.0, "end": 900.0, "name": "Just chatting: lunch", "named": "Just chatting"},
+    {"start": 900.0, "end": 2500.0, "name": "Just chatting", "named": "Just chatting"}]}}
+seglearn.remember({"id": "e3", "duration": 2500.0, "segments": [{"start": 0.0, "end": 900.0, "name": "Just chatting: lunch"},
+                                                                {"start": 900.0, "end": 2500.0, "name": "Just chatting"}]},
+                  pr3, "v1", "streamer_a")
+check("a learned name with the topic added isn't learned as a new name",
+      "Just chatting: lunch" not in seglearn.summary()["names"], seglearn.summary()["names"])
 
 # an edit on a video Find segments hasn't looked at waits, then is learned from once it has
 wd2 = tempfile.mkdtemp(prefix="vc_segfind_v2_")

@@ -5,6 +5,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.25.0] - 12/3/2026
+
+### Changed
+- **Find segments names each part after what the streamer is doing in it** (Export VOD). A part was named after the
+  words said most in it ("nyc · trip · flight"), or, once you'd named one segment, after that one name with words
+  tacked on, so a stream's parts all read alike. Now each says what's going on, in a sentence: "Pokimane plays League
+  of Legends", "Pokimane talks about ordering lunch", "Pokimane reacts to a video about aliens", "Pokimane scrolls
+  TikTok", "Pokimane takes a break". It goes by the stream's Twitch category (a game is "plays …"; the stream's first
+  category counts too, it was left out), then what's said: TikTok talk, react talk ("this video", "let's watch"), a
+  game said by name with its own words around it ("jungle", "baron" for League), else what they talk about, two words
+  said side by side when there are some ("ordering lunch"). With no streamer known (a file on this PC with no Twitch
+  chat), it starts with what's done: "Plays Minecraft". Nothing leaves the PC. A name you gave a kind of segment still
+  wins.
+- **No two parts have the same name.** A name more than one part would get has what that part's about added
+  ("… plays League of Legends: baron"), then a number.
+
+### Added
+- **Merge ↓ in Segments.** Each segment but the last has a Merge ↓ button that joins it with the one under it, named
+  like the first. It runs from the earlier start to the later end; anything between them that wasn't in either is cut
+  out, so it plays the same, and stretches cut out stay cut. Its explanation shows on hover.
+- **Merge ↓ in Find segments' parts.** Joins a part with the next when Find segments split one activity in two, kept
+  with the video (the timeline shows it too) and learned from like any part you fix. Find again undoes it.
+
+### Fixed
+- **Segments side by side ran together into one grey bar** (Export VOD's and Segments' timeline, Segments' strip).
+  A part's outline was the same grey as its fill, so back-to-back parts read as one. Now every other part is a lighter
+  shade, there's a dark seam between two parts, and a bright line where one ends and the next starts. Parts and
+  segments are numbered, the same number in the list and on the timeline, with a line between rows in the lists.
+- **One learned name could end up on a whole stream.** With only one name learned there's nothing to tell it from,
+  and a facecam over everything makes a stream look a little alike: a part now has to look twice as close to get it.
+  And a learned name with words added ("Just chatting · lunch") was learned as a new name of its own, so the next
+  stream got more of them; a made-up name is no longer learned.
+- `docs/api-routes.md` lists the new `/api/vodexport/found_merge`. `tests/test_segname.py` (new): each kind of part is named for what's done in it, none twice, Merge with next in
+  Find segments' list is kept; `tests/test_segfind.py`: one learned name doesn't spread, a name with words added isn't
+  learned; `web/src/features/segments/model.test.ts`, `SegmentsView.test.tsx`, `VodExportView.test.tsx`,
+  `VodTimeline.test.ts`: merging, numbering, and segments drawn apart.
+
 ## [5.24.1] - 12/3/2026
 
 ### Fixed

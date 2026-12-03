@@ -685,7 +685,9 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .segv-head { align-items: flex-end; }
 .segv-name { font-size: 15px; font-weight: 650; }
 .segv-head .grow, .segv-lines .grow { min-width: 0; }
-.segv-strip i.sg { background: var(--bg4); box-shadow: inset 0 0 0 1px var(--line2); }
+/* 5.25.0: segments side by side read as separate: a seam of the strip's own colour between them, every other one lighter */
+.segv-strip i.sg { background: var(--bg4); box-shadow: inset 0 0 0 1px var(--line2); border-left: 2px solid var(--bg0); border-right: 1px solid var(--bg0); }
+.segv-strip i.sg.alt { background: var(--line2); }
 .segv-strip i.sg.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .segv-strip i.sg.off { background: transparent; }
 .meter i.over { background: var(--danger); }
@@ -697,7 +699,12 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .segv-seg input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
 .segv-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; background: transparent; color: var(--tx0); padding: 4px; cursor: pointer; }
 .segv-pick .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.segv-acts { display: flex; flex: none; }
+.segv-acts { display: flex; flex: none; align-items: center; gap: 2px; }
+/* 5.25.0: each segment numbered, the same number as on the timeline; a line between them so they don't run together */
+.segv-num { flex: none; min-width: 22px; height: 22px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 650; background: var(--bg3); color: var(--tx1); }
+.segv-segs > li + li { border-top: 1px solid var(--line); }
+.vodx-found > li + li { border-top: 1px solid var(--line); padding-top: 6px; }
 .segv-acts .ibtn:disabled { opacity: .35; }
 .segv-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 600px) { .segv-ends { grid-template-columns: 1fr; } }
@@ -983,3 +990,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-studio .st.err { color: var(--danger); }
 .rs-early { color: var(--tx2); font-size: 11px; }
 .rs-wide .rs-chart text { font-size: 12px; }
+/* 5.25.0: Find segments' parts numbered like their boxes on the timeline, each with Merge with next */
+.vodx-part-num { margin-top: 8px; }
+.vodx-merge { flex: none; align-self: flex-start; margin-top: 4px; }

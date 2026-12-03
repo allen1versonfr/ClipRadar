@@ -1798,6 +1798,7 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     What's been learned from your segments (seglearn.py) decides where to cut and what the parts are called."""
     import segfind
     import seglearn
+    import segname
     import segscan
     dur = _duration(pr)
     if dur <= 0:
@@ -1828,6 +1829,8 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     games = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []
              if float(g.get("start", 0)) > 0]
     games += [{"start": float(a), "game": str(title)} for a, b, title in ((pr.get("yt") or {}).get("chapters") or []) if float(a) > 0]
+    # 5.25.0: what each part is called comes from the category it's in, the stream's first one included
+    chapters = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []]
     desc = segscan.describe(frames) if len(frames) else None
     check()
     # 5.24.0: these look at Cancel as they go (segscan, segfind, seglearn: the running job's check), a 6-hour VOD's
@@ -1843,7 +1846,8 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     an = pr.get("analysis")
     parts = segfind.find(words, dur, desc, score=getattr(an, "score", None), games=games, model=seglearn.model(),
                          bank=seglearn.bank(streamer_of(pr)), mine=your_segments(pr), ev=ev,
-                         progress=lambda f: at(0.97 + 0.03 * f))
+                         progress=lambda f: at(0.97 + 0.03 * f), who=segname.who_from(streamer_of(pr)),
+                         chapters=chapters)
     check()
     for i, p in enumerate(parts):
         p["name"] = p["name"] or f"Part {i + 1}"
@@ -1852,6 +1856,30 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     _write_json(_segfind_file(pr), dict(pr["vod_found"], video=sig))
     S.job_logger(job)(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
                       + ("" if got == "all" else " (without the whole video heard: from the picture, pauses and games)") + ".")
+    return {"parts": len(parts)}
+
+
+def merge_found(pr: dict, body: dict) -> dict:
+    """Merge with next (5.25.0): part i of the last Find segments and the one after it as one part, named like part i
+    (or the name given, the one typed on the screen), kept with the video. Returns {"parts": how many now}."""
+    found = load_found(pr)
+    parts = list((found or {}).get("parts") or [])
+    try:
+        i = int(body.get("index"))
+    except (TypeError, ValueError):
+        raise ValueError("Which part to merge?")
+    if not 0 <= i < len(parts) - 1:
+        raise ValueError("That part has no part after it to merge with. Press Find segments again if the list changed.")
+    a, b = parts[i], parts[i + 1]
+    name = str(body.get("name") or "").strip()[:80] or a.get("name") or b.get("name") or ""
+    both = dict(a, start=min(a["start"], b["start"]), end=max(a["end"], b["end"]), name=name,
+                on=bool(a.get("on", True) or b.get("on", True)), quiet=bool(a.get("quiet") and b.get("quiet")),
+                words=int(a.get("words") or 0) + int(b.get("words") or 0), merged=True)
+    if name != a.get("name"):
+        both["named"] = "mine" if name else ""
+    parts[i:i + 2] = [both]
+    pr["vod_found"] = dict(found or {}, parts=parts)
+    _write_json(_segfind_file(pr), dict(pr["vod_found"], video=_sig(pr)))
     return {"parts": len(parts)}
 
 

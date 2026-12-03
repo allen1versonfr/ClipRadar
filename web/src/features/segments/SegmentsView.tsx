@@ -13,7 +13,7 @@ import { YouTubeBox } from '../exports/Posting'
 import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
-import { addCut, editLen, gainToVolume, kept, move, pastCut, playlist, segLen, step, type Segment } from './model'
+import { addCut, editLen, gainToVolume, kept, mergeNext, move, pastCut, playlist, segLen, step, type Segment } from './model'
 
 const loadView = () => api(Segments, '/api/segments')
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -218,7 +218,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   }
   const boxes: Box[] = [
     ...segs.map((s, i): Box => ({ id: s.id, start: s.start, end: s.end, lane: 0, kind: s.on ? 'seg' : 'off', edit: s.id === seg?.id,
-      label: s.name || `Segment ${i + 1}` })),
+      label: `${i + 1}. ${s.name || `Segment ${i + 1}`}` })),
     ...(seg ? seg.cuts.map(([a, b], k): Box => ({ id: `cut${k}`, start: a!, end: b!, lane: 1, kind: 'cut', edit: true, label: 'Cut' })) : []),
   ]
   function onBox(id: string, a: number, b: number) {
@@ -228,6 +228,16 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
       return update(seg.id, { cuts: seg.cuts.map((c, j) => (j === k ? [Math.max(seg.start, a), Math.min(seg.end, b)] : c)) })
     }
     update(id, { start: a, end: b })
+  }
+  // 5.25.0: every other segment in time order a lighter shade on the strip, so two side by side don't read as one
+  const stripAlt = new Set([...segs].sort((p, q) => p.start - q.start).filter((_, i) => i % 2 === 1).map(s => s.id))
+  /** Merge with next (5.25.0): segment i and the one after it become one, named like i. */
+  function mergeWithNext(i: number) {
+    const a = segs[i], b = segs[i + 1]
+    if (!a || !b) return
+    setSegs(ss => mergeNext(ss, i))
+    setSelId(a.id)
+    toast(`Merged ${b.name || `segment ${i + 2}`} into ${a.name || `segment ${i + 1}`}.`)
   }
   function addSeg(a: number, b: number) {
     const s: Segment = { id: Math.random().toString(36).slice(2, 10), name: `Segment ${segs.length + 1}`, start: a, end: b, cuts: [], gain_db: 0, on: true, lines: null }
@@ -269,8 +279,8 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         </div>
         <div className="vodx-strip segv-strip" role="img" aria-label={`Where the segments are in ${edit.title || 'the video'}`}
              onClick={e => { const r = e.currentTarget.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * d; setMode(''); seek(t); tl.current?.show(Math.max(0, t - 60), t + 120) }}>
-          {segs.map(s => (
-            <i key={s.id} className={`sg${s.on ? '' : ' off'}${s.id === seg?.id ? ' sel' : ''}`} title={s.name}
+          {segs.map((s, i) => (
+            <i key={s.id} className={`sg${s.on ? '' : ' off'}${s.id === seg?.id ? ' sel' : ''}${stripAlt.has(s.id) ? ' alt' : ''}`} title={`${i + 1}. ${s.name}`}
                style={{ left: `${s.start / d * 100}%`, width: `${Math.max(0.3, (s.end - s.start) / d * 100)}%` }} />
           ))}
           <b style={{ left: `${Math.min(100, now / d * 100)}%` }} />
@@ -309,6 +319,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
                     draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(-1)}
                     onDragOver={e => e.preventDefault()} onDrop={() => { if (drag >= 0) moveSeg(drag, i); setDrag(-1) }}>
                   <input type="checkbox" checked={s.on} aria-label={`Use ${s.name} in the export`} onChange={e => update(s.id, { on: e.target.checked })} />
+                  <span className="segv-num tnum" aria-hidden>{i + 1}</span>
                   <button className="segv-pick" aria-current={s.id === seg?.id} onClick={() => { setSelId(s.id); setMode(''); seek(s.start); tl.current?.show(s.start, s.end) }}>
                     <span className="t1">{s.name || `Segment ${i + 1}`}</span>
                     <span className="t2 tnum">{fmtTime(s.start)} to {fmtTime(s.end)} · {fmtTime(segLen(s))}{s.cuts.length ? ` · ${plural(s.cuts.length, 'cut')}` : ''}</span>
@@ -316,12 +327,18 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
                   <span className="segv-acts">
                     <button className="ibtn" aria-label={`Move ${s.name} up`} disabled={i === 0} onClick={() => moveSeg(i, i - 1)}>↑</button>
                     <button className="ibtn" aria-label={`Move ${s.name} down`} disabled={i === segs.length - 1} onClick={() => moveSeg(i, i + 1)}>↓</button>
+                    {i < segs.length - 1 && (
+                      <Tip text={`Joins this segment and the one under it (${segs[i + 1]!.name || `segment ${i + 2}`}) into one, named ${s.name || `segment ${i + 1}`}. It runs from the earlier start to the later end. Anything between them that wasn't in either is cut out, so it plays the same as before. Cut stretches stay cut.`}>
+                        <button className="btn sm ghost segv-merge" data-testid="segv-merge" aria-label={`Merge ${s.name || `segment ${i + 1}`} with the next segment`}
+                                onClick={() => mergeWithNext(i)}>Merge ↓</button>
+                      </Tip>)}
                     <button className="ibtn" aria-label={`Remove ${s.name}`} onClick={() => setSegs(ss => ss.filter(x => x.id !== s.id))}>×</button>
                   </span>
                 </li>
               ))}
             </ol>}
-        <p className="hint">Drag a segment, or use the arrows, to change the order. Unticked segments stay here but aren't exported.</p>
+        <p className="hint">Drag a segment, or use the arrows, to change the order. <b>Merge ↓</b> joins a segment with the one under it.
+          Unticked segments stay here but aren't exported.</p>
       </section>
 
       {seg && <SegmentPanel key={seg.id} seg={seg} now={now} seek={seek} update={p => update(seg.id, p)} edit={edit}

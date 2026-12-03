@@ -912,11 +912,12 @@ const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean(
 export const VodExportVideo = z.looseObject({
   pid: z.string(),
   /** Find segments: the video split into its activities, each part as long as the activity goes on (5.22.0)
-   *  edge: why a part starts there (screen, topic, pause, game, kind, mine); named: the name of yours it was given */
+   *  edge: why a part starts there (screen, topic, pause, game, kind, mine); named: the name of yours it was given;
+   *  kind (5.25.0): what the streamer does in it (talk, game, react, tiktok, quiet, ...) */
   found: z.object({ at: z.number().default(0), heard: z.string().default('all'), picture: z.boolean().default(false),
     parts: z.array(z.object({ start: z.number(), end: z.number(), name: z.string().default(''), score: z.number().default(0),
       talk: z.number().default(0), quiet: z.boolean().default(false), why: z.string().default(''), on: z.boolean().default(true),
-      edge: z.string().default(''), named: z.string().default('') })).default([]) }).nullish(),
+      edge: z.string().default(''), named: z.string().default(''), kind: z.string().default('') })).default([]) }).nullish(),
   found_job: VodJob,
   /** the music as you last left it on the screen (5.0): moved edges, what to do, the stretches you marked */
   music: z.object({ at: z.number().default(0), songs: z.array(z.object({ start: z.number(), end: z.number(),

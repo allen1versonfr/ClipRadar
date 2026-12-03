@@ -125,7 +125,10 @@ def remember(edit: dict, pr: Optional[dict], sig: str, streamer: str = "") -> No
     if not pr or not edit.get("id"):
         return
     found = (pr.get("vod_found") or {}).get("parts") or []
-    auto = {str(p.get("name") or "") for p in found if not p.get("named")}
+    # 5.25.0: a learned name with what the part's about added ("Just chatting: lunch") was made up too, not typed: it
+    # was learned as a name of its own, and the next stream's parts all got some "Just chatting: ..."
+    auto = {str(p.get("name") or "") for p in found if not p.get("named")
+            or (p.get("named") != "mine" and p.get("name") != p.get("named"))}
     # 5.23.0: a smaller part inside a segment (one round of the game) isn't where an activity starts or ends
     every = list(edit.get("segments") or []) + _video_segments(pr, edit["id"])
     segs = [{"start": float(s["start"]), "end": float(s["end"]), "name": str(s.get("name") or ""),

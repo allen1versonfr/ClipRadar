@@ -85,3 +85,27 @@ export function linesFrom(words: Word[], per: number, a: number, b: number): Lin
 
 /** A player can only turn the sound down; louder than the original is heard in the export. */
 export const gainToVolume = (db: number) => Math.min(1, 10 ** (db / 20))
+
+/** Two segments as one (5.25.0, Merge with next): from the earlier start to the later end, named and set like the
+ *  first. Anything between them that neither played (a gap, or a stretch either cut out) is cut out of the merged one,
+ *  so it plays what the two played, in time order. */
+export function merge(first: Segment, second: Segment): Segment {
+  const start = Math.min(first.start, second.start), end = Math.max(first.end, second.end)
+  const playing = [...kept(first), ...kept(second)].sort((p, q) => p[0] - q[0])
+  let out: Segment = { ...first, start, end, cuts: [], on: first.on || second.on,
+    lines: first.lines && second.lines ? [...first.lines, ...second.lines].sort((p, q) => p.start - q.start) : null }
+  let at = start
+  for (const [a, b] of playing) {
+    if (a > at) out = addCut(out, at, a)
+    at = Math.max(at, b)
+  }
+  if (at < end) out = addCut(out, at, end)
+  return out
+}
+
+/** The list with segment i and the one after it merged into one, in i's place. */
+export function mergeNext(segs: Segment[], i: number): Segment[] {
+  const a = segs[i], b = segs[i + 1]
+  if (!a || !b) return segs
+  return [...segs.slice(0, i), merge(a, b), ...segs.slice(i + 2)]
+}

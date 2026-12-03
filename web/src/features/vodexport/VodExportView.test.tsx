@@ -384,6 +384,22 @@ describe('Export VOD', () => {
       parts: [{ start: 870, end: 1560, name: 'talks abt the nyc trip' }] }))
   })
 
+  it('5.25.0: Merge ↓ joins a found part with the next, keeping the name you typed; the parts are numbered', async () => {
+    const calls: Array<[string, unknown]> = []
+    const found = { at: 3, heard: 'all', parts: [
+      { start: 0, end: 870, name: 'Pokimane talks about ordering lunch', on: true },
+      { start: 870, end: 1560, name: 'Pokimane plays League of Legends', on: false },
+      { start: 1560, end: 3000, name: 'Pokimane plays League of Legends: baron', on: true }] }
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    const rows = await screen.findAllByTestId('vodx-part')
+    expect(rows.map(r => r.querySelector('.vodx-part-num')?.textContent)).toEqual(['1', '2', '3'])
+    expect(screen.getAllByTestId('vodx-merge')).toHaveLength(2)                      // the last part has none after it
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of part 2' }), { target: { value: 'League' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Merge part 2 with part 3' }))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/found_merge')).toEqual({ pid: 'p1', index: 1, name: 'League' }))
+  })
+
   it('Find segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))

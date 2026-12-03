@@ -52,6 +52,19 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/export')?.[1]).toMatchObject({ id: 'e1', mode: 'each', segment: '' }))
   })
 
+  it('5.25.0: Merge ↓ joins a segment with the one under it, the gap between them left out; each is numbered', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', server(calls))
+    renderIt()
+    const rows = await screen.findAllByTestId('segv-seg')
+    expect(rows.map(r => r.querySelector('.segv-num')?.textContent)).toEqual(['1', '2', '3'])
+    expect(screen.getAllByTestId('segv-merge')).toHaveLength(2)                      // none on the last one
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Opening with the next segment' }))
+    expect(screen.getAllByTestId('segv-seg')).toHaveLength(2)
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/save')?.[1]).toMatchObject({ id: 'e1',
+      segments: [{ id: 'a', name: 'Opening', start: 10, end: 120, cuts: [[40, 100]] }, { id: 'c' }] }), { timeout: 3000 })
+  })
+
   it('one segment can be exported on its own', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))
