@@ -333,9 +333,25 @@ def status() -> dict:
     }
 
 
+def own_card_work() -> str:
+    """What of Clip Radar's own has the graphics card right now ('' for nothing): Whisper, which Find segments, Deep scan
+    and titles run there (5.23.1: the song eraser shares the card with it instead of going to the processor). Only
+    modules already loaded are looked at: one that isn't can't be running."""
+    wc, wh = sys.modules.get("whispercpp"), sys.modules.get("whisper")
+    try:
+        if wc is not None and wc._lock.locked():
+            return "Clip Radar's own Whisper"
+        if wh is not None and wh._whisper_busy[0] and wh.whisper_device() == "cuda":
+            return "Clip Radar's own Whisper"
+    except Exception:       # noqa: BLE001
+        pass
+    return ""
+
+
 def song_eraser_status() -> dict:
     """Where the song eraser runs (5.7.5): {"can_gpu": this copy has DirectML and there's a card, "where": "gpu"/"cpu"/""
-    (not used yet), "why"}. Settings › Performance's "runs on" choice covers it too."""
+    (not used yet), "why", "slow": on the processor when the card has done it, how much slower and when the card is
+    tried again (5.23.1)}. Settings › Performance's "runs on" choice covers it too."""
     try:
         import onnxruntime as ort
         dml = "DmlExecutionProvider" in (ort.get_available_providers() or [])
@@ -343,13 +359,11 @@ def song_eraser_status() -> dict:
         dml = False
     try:
         import songerase
-        st = songerase.status()
-        seen = songerase._remembered()
+        st = songerase.planned()
+        slow = songerase.slow_note()
     except Exception:       # noqa: BLE001
-        st, seen = {}, {}
-    where = st.get("where") or seen.get("device") or ""
-    why = st.get("why") or seen.get("why") or ("" if not seen.get("block") else f"about {seen['block']:.1f} s a block on the graphics card")
-    return {"can_gpu": dml and bool(card()["vendor"]), "where": where, "why": why}
+        st, slow = {}, ""
+    return {"can_gpu": dml and bool(card()["vendor"]), "where": st.get("where") or "", "why": st.get("why") or "", "slow": slow}
 
 
 def installed() -> bool:

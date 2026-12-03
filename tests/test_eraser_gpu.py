@@ -144,7 +144,7 @@ try:
     check("a card that stops partway: the block is done on the processor, and the export goes on",
           m.where == "cpu" and out1.shape == out2.shape and np.isfinite(out2).all(), m.where)
     check("and it says so", "goes on on the processor" in songerase.status()["note"], songerase.status())
-    check("and the processor is used from then on for this card", songerase._remembered().get("device") == "cpu")
+    check("and the processor is used for now on this card", songerase._remembered().get("device") == "cpu")
     # 5.7.6: a run that never comes back (a wedged driver) is given up on, never waited for for good
     import threading as _th  # noqa: E402
     import time as _tm  # noqa: E402
@@ -203,6 +203,134 @@ try:
     MODE[0] = "auto"
     st = gpu.song_eraser_status()
     check("Settings says where it runs and why", st["can_gpu"] and st["where"] == "cpu" and st["why"], st)
+
+    # ---- 5.23.1: a card that failed once isn't left for good (an export went from 5 min to 1 h 9 min on the processor)
+    import json  # noqa: E402
+    import threading  # noqa: E402
+    import time as _wall  # noqa: E402
+    dev = songerase._device_file()
+
+    def write(d):
+        with open(dev, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+
+    def fresh_start(ago=0.0):
+        songerase._STARTED = _wall.time() - ago
+    _status_reset = lambda: songerase._status.update(where="", why="", note="", shared="")  # noqa: E731
+    os.remove(dev) if os.path.exists(dev) else None
+    CARD.update(block=3.0, dies_after=0, broken=False)
+    _time.perf_counter = lambda: fake_clock[0]
+    fresh_start(3600)
+    m = place()
+    check("retry: the card is timed and used", m.where == "gpu" and songerase._remembered().get("block") == 3.0, songerase._remembered())
+    m.sess.runs = 99
+    CARD["dies_after"] = 1
+    m.run(np.zeros((1, 2, 1025, 1034), dtype=np.float32))
+    CARD["dies_after"] = 0
+    rec = songerase._remembered()
+    check("a failure is remembered with when, how many in a row, and the card's speed",
+          rec.get("device") == "cpu" and rec.get("fails") == 1 and rec.get("at") and rec.get("gpu", {}).get("block") == 3.0, rec)
+    m = place()
+    check("in the same run of Clip Radar, the next export stays on the processor", m.where == "cpu", m.where)
+    check("and says it's on the processor because it failed there", "failed" in songerase.status()["why"], songerase.status())
+    note = songerase.slow_note(600)
+    check("the export says how long the processor takes against the card, for this much song",
+          "about 44 min" in note and "about 3 min" in note and "restarts" in note, note)
+    check("the export's estimate goes by the processor once it's placed there", songerase.expected_block_seconds() is None,
+          songerase.expected_block_seconds())
+    st = gpu.song_eraser_status()
+    check("Settings says how much slower and when the card is tried again",
+          st["where"] == "cpu" and "15 times as long" in st["slow"] and "tried again" in st["slow"], st)
+
+    fresh_start(-1)             # Clip Radar restarted after the failure
+    _status_reset()
+    songerase.release()
+    check("after a restart, Settings says the card is tried again on the next export", songerase.planned()["where"] == "gpu",
+          songerase.planned())
+    check("without timing it again first (its speed is known)", not songerase.needs_trial())
+    m = place()
+    check("the next export is on the card again, without timing it", m.where == "gpu" and FakeSession.made == [("gpu", 0)],
+          FakeSession.made)
+    check("and says it's a second try", "tried again" in songerase.status()["why"], songerase.status())
+    check("the failures in a row are kept until an export finishes on the card", songerase._remembered().get("fails") == 1,
+          songerase._remembered())
+    m.run(np.zeros((1, 2, 1025, 1034), dtype=np.float32))
+    songerase.release()
+    check("an export finished on the card forgives the failure", not songerase._remembered().get("fails"), songerase._remembered())
+
+    fresh_start(3 * 86400)      # the same run of Clip Radar, a day and more after the failure
+    write({"device": "cpu", "why": "failed on the graphics card", "failed": True, "fails": 1, "at": _wall.time() - 25 * 3600,
+           "card": gpu.card()["name"], "gpu": {"id": 0, "block": 3.0, "cpu_block": 44.0}})
+    m = place()
+    check("24 hours after a failure the card is tried again, restart or not", m.where == "gpu", m.where)
+    write({"device": "cpu", "why": "failed on the graphics card", "failed": True, "fails": 1, "at": _wall.time() - 3600,
+           "card": gpu.card()["name"], "gpu": {"id": 0, "block": 3.0}})
+    m = place()
+    check("an hour after, in the same run, it isn't", m.where == "cpu", m.where)
+
+    fresh_start(-1)
+    write({"device": "cpu", "why": "failed on the graphics card", "failed": True, "fails": 3, "at": _wall.time() - 3600,
+           "card": gpu.card()["name"], "gpu": {"id": 0, "block": 3.0}})
+    m = place()
+    check("after 3 failures in a row the processor keeps it, restart or not", m.where == "cpu", m.where)
+    check("and the export says when the card is tried again", "3 times in a row" in songerase.slow_note(60), songerase.slow_note(60))
+    write({"device": "cpu", "why": "failed on the graphics card", "failed": True, "fails": 3, "at": _wall.time() - 8 * 86400,
+           "card": gpu.card()["name"], "gpu": {"id": 0, "block": 3.0}})
+    m = place()
+    check("and after a week it gets another try", m.where == "gpu", m.where)
+    m.sess.runs = 99
+    CARD["dies_after"] = 1
+    m.run(np.zeros((1, 2, 1025, 1034), dtype=np.float32))
+    CARD["dies_after"] = 0
+    check("failing that try counts a 4th in a row", songerase._remembered().get("fails") == 4, songerase._remembered())
+
+    # what the owner's PC has: a record from before 5.23.1, with no time on it
+    write({"device": "cpu", "why": "failed on the graphics card", "card": gpu.card()["name"]})
+    fresh_start(3600)
+    songerase.release()
+    _status_reset()
+    check("a failure remembered before 5.23.1 is tried again, timed first (its speed wasn't kept)", songerase.needs_trial())
+    m = place()
+    check("and the card is used again", m.where == "gpu" and ("gpu", 0) in FakeSession.made, (m.where, FakeSession.made))
+    write({"device": "cpu", "why": "the processor is quicker on this PC (44 s a block against 60 s)", "card": gpu.card()["name"]})
+    m = place()
+    check("a card measured slower than the processor stays measured slower (no failure to forgive)", m.where == "cpu", m.where)
+
+    # the card busy: a game sends it to the processor; Clip Radar's own Whisper on the card doesn't
+    os.remove(dev)
+    write({"device": "gpu", "id": 0, "block": 3.0, "cpu_block": 44.0, "card": gpu.card()["name"]})
+    asked = []
+    gpu.gpu_load = lambda wait=True: asked.append(wait) or LOAD[0]
+    LOAD[0] = 97.0
+    m = place()
+    check("a fresh reading of the card's load, not the last one taken however old", asked and all(asked), asked)
+    check("busy with a game: the processor this time", m.where == "cpu" and "busy" in songerase.status()["why"], songerase.status())
+    note = songerase.slow_note(600)
+    check("and the export says why, how long, and what the card would take", "busy" in note and "44 min" in note and "3 min" in note, note)
+    fake_wc = types.SimpleNamespace(_lock=threading.Lock())
+    sys.modules["whispercpp"] = fake_wc
+    try:
+        with fake_wc._lock:     # Find segments' Whisper is on the card
+            check("Clip Radar's own Whisper on the card is seen", gpu.own_card_work() != "")
+            m = place()
+        check("the card busy with Clip Radar's own Whisper: shared, not left for the processor",
+              m.where == "gpu" and songerase.status()["shared"], (m.where, songerase.status()))
+        check("and that export isn't warned about a slow run", songerase.slow_note(600) == "", songerase.slow_note(600))
+        check("nothing of ours on the card when Whisper isn't running", gpu.own_card_work() == "")
+    finally:
+        sys.modules.pop("whispercpp", None)
+    fake_wh = types.SimpleNamespace(_whisper_busy=[1], whisper_device=lambda: "cuda")
+    sys.modules["whisper"] = fake_wh
+    try:
+        check("faster-whisper on an NVIDIA card counts as ours too", gpu.own_card_work() != "")
+        fake_wh.whisper_device = lambda: "cpu"
+        check("not when it runs on the processor", gpu.own_card_work() == "")
+    finally:
+        sys.modules.pop("whisper", None)
+    LOAD[0] = 5.0
+    gpu.gpu_load = lambda wait=True: LOAD[0]
+    m = place()
+    check("a note from an earlier export's failure isn't repeated on the next one", songerase.status()["note"] == "", songerase.status())
 finally:
     _time.perf_counter = real_pc
     songerase.release()
