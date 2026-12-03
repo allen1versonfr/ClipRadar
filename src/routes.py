@@ -1415,6 +1415,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/vodexport/clear":
             # Export VOD › Clear list: every video off the list, files kept, one with a job running left (5.8.7)
             return self._json(vodexport.clear(S))
+        if p == "/api/seglearn/forget":
+            # Find segments › Forget: what it learned from your segments (5.22.0)
+            import seglearn
+            return self._json(seglearn.forget())
         if p.startswith("/api/segments/"):
             # Segments: a part of a video sent from Export VOD, an edit saved, opened (its video), deleted,
             # one segment listened to for its captions, and the edit exported as one video
@@ -1434,7 +1438,7 @@ class Handler(BaseHTTPRequestHandler):
                     # an exported segment to YouTube: Upload to YouTube or Open YouTube Studio (5.1.3)
                     return self._json(segments.to_youtube(S, eid, body))
                 if act == "save":
-                    return self._json({"ver": segments.save(body)["ver"]})
+                    return self._json({"ver": segments.save(body, S)["ver"]})
                 if act == "delete":
                     segments.delete(eid)
                     return self._json({"ok": True})

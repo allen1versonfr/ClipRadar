@@ -182,7 +182,23 @@ def clean_segment(s: dict, duration: float) -> Optional[dict]:
 
 # ---------------------------------------------------------------- edits
 
-def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = "") -> dict:
+def learn(S, e: dict) -> None:
+    """Find segments learns from the edit as it is now (seglearn.py), in the background: saving stays instant."""
+    pr = S.projects.get(e.get("pid")) if S is not None else None
+    if not vodexport.usable(pr):
+        return
+    import seglearn
+    snap = json.loads(json.dumps(e))
+
+    def go():
+        try:
+            seglearn.remember(snap, pr, vodexport._sig(pr), vodexport.streamer_of(pr))
+        except Exception:       # noqa: BLE001  learning is a bonus: an edit is saved all the same
+            pass
+    threading.Thread(target=go, name="seglearn", daemon=True).start()
+
+
+def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = "", _learn: bool = True) -> dict:
     """A part of a video sent from Export VOD: added to the end of an edit of that video (edit_id, or a new
     edit when it's empty). Returns the edit."""
     pr = S.projects.get(pid)
@@ -212,7 +228,9 @@ def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = ""
         e["ver"] += 1
         e["updated"] = time.time()
         _save()
-        return e
+    if _learn:
+        learn(S, e)
+    return e
 
 
 def add_many(S, pid: str, parts: list, edit_id: str = "", name: str = "") -> dict:
@@ -223,18 +241,20 @@ def add_many(S, pid: str, parts: list, edit_id: str = "", name: str = "") -> dic
         raise ValueError("Tick at least one part to send.")
     e = None
     for p in rows:
-        e = add(S, pid, p.get("start"), p.get("end"), str(p.get("name") or ""), edit_id or (e["id"] if e else ""))
+        e = add(S, pid, p.get("start"), p.get("end"), str(p.get("name") or ""), edit_id or (e["id"] if e else ""), _learn=False)
     if name and not edit_id:
         with _lock:
             e["name"] = " ".join(str(name).split())[:NAME_MAX] or e["name"]
             e["ver"] += 1
             _save()
+    learn(S, e)
     return e
 
 
-def save(body: dict) -> dict:
+def save(body: dict, S=None) -> dict:
     """The edit as the Segments screen has it now: its name and segments (order, trims, cuts, volume,
-    captions). ver: the version it was loaded at; if the edit has moved on since, nothing is saved (Conflict)."""
+    captions). ver: the version it was loaded at; if the edit has moved on since, nothing is saved (Conflict).
+    Find segments learns from it (5.22.0)."""
     with _lock:
         e = _find(str(body.get("id") or ""))
         if int(_num(body.get("ver"), -1)) != e["ver"]:
@@ -246,7 +266,8 @@ def save(body: dict) -> dict:
         e["ver"] += 1
         e["updated"] = time.time()
         _save()
-        return e
+    learn(S, e)
+    return e
 
 
 class Conflict(Exception):

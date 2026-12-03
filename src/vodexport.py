@@ -49,6 +49,7 @@ import studio_auto
 import youtube_auto
 import ytextra
 import voicekeep
+import seglearn
 import session
 import songerase
 import listening
@@ -1618,51 +1619,78 @@ def _segfind_file(pr: dict) -> str:
 
 
 def load_found(pr: dict) -> Optional[dict]:
-    """The last Find segments of this video ({"parts", "at", "length", "heard"}), if the video hasn't changed since."""
+    """The last Find segments of this video ({"parts", "at", "heard", "picture"}), if the video hasn't changed since."""
     if "vod_found" not in pr:
         pr["vod_found"] = None
         try:
             with open(_segfind_file(pr), encoding="utf-8") as f:
                 data = json.load(f)
             if data.get("video") == _sig(pr) and isinstance(data.get("parts"), list):
-                pr["vod_found"] = {k: data.get(k) for k in ("parts", "at", "length", "heard")}
+                pr["vod_found"] = {k: data.get(k) for k in ("parts", "at", "heard", "picture")}
         except (OSError, ValueError, TypeError):
             pass
     return pr["vod_found"]
 
 
+def streamer_of(pr: dict) -> str:
+    """Whose stream this is (Twitch login), '' when not known: what's learned from your segments is per streamer."""
+    try:
+        return str(engine._meta(pr["workdir"]).get("streamer") or "").lower()
+    except Exception:       # noqa: BLE001
+        return ""
+
+
+def your_segments(pr: dict) -> list:
+    """The segments you've made of this video in Segments: [{"start", "end", "name"}]."""
+    import segments
+    out = []
+    for e in segments._load():
+        if os.path.normcase(os.path.abspath(e.get("video") or "")) == os.path.normcase(os.path.abspath(pr["video"])):
+            out += [{"start": s["start"], "end": s["end"], "name": s.get("name") or ""} for s in e.get("segments") or []]
+    return out
+
+
 def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
-    """Find segments (5.0.3, segfind.py): split the video into its parts, by topic, pauses and games.
-    The whole video is listened to first when it can be (the same transcript captions and flagged words use);
-    without the speech model, what's been heard already is used, and pauses and games do the rest."""
+    """Find segments (segfind.py): split the video into its activities, as long as each one goes on (5.22.0).
+    The picture is read first (segscan.py: keyframes, quick), then the whole video is listened to when it can be (the
+    same transcript captions and flagged words use); without the speech model, what's been heard already is used.
+    What's been learned from your segments (seglearn.py) decides where to cut and what the parts are called."""
     import segfind
+    import seglearn
+    import segscan
     dur = _duration(pr)
     if dur <= 0:
         raise RuntimeError("Couldn't read the video's length.")
     model, lang = str(body.get("whisper_model") or "small")[:40], str(body.get("language") or "")[:10]
-    length = body.get("length") if body.get("length") in segfind.LENGTHS else "medium"
+    sig = _sig(pr)
+    S.job_step(job)("Looking at the picture")
+    frames = segscan.frames_for(pr, sig, S.job_progress(job, 0, 0.15), S.job_check(job))
     has_audio = (pr.get("info") or {}).get("has_audio", True)
     if has_audio and (whisper.whisper_available() or (pr.get("yt") or {}).get("words")):
-        words = hear_all(S, pr, model, lang, 0.0, dur, S.job_progress(job, 0, 0.95), S.job_check(job), S.job_step(job), "the topics")
+        words = hear_all(S, pr, model, lang, 0.0, dur, S.job_progress(job, 0.15, 0.95), S.job_check(job), S.job_step(job), "the topics")
         got = "all"
     else:
         words = heard(pr, model, lang, 0.0, dur)["words"] if has_audio else []
         got = "some" if words else "none"
-    S.job_step(job)("Finding where the topic changes")
+    S.job_step(job)("Finding where each part starts and ends")
     meta = engine._meta(pr["workdir"])
     games = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []
              if float(g.get("start", 0)) > 0]
     games += [{"start": float(a), "game": str(title)} for a, b, title in ((pr.get("yt") or {}).get("chapters") or []) if float(a) > 0]
+    desc = segscan.describe(frames) if len(frames) else None
+    ev = segfind.Evidence.build(words, dur, desc, games, heard=got == "all" or bool(words))
+    seglearn.save_evidence(pr["workdir"], sig, ev)
+    seglearn.resolve(only=pr["workdir"])          # the segments you made on this video before: learned from first
     an = pr.get("analysis")
-    parts = segfind.find(words, dur, length, score=getattr(an, "score", None), games=games)
-    for i, p in enumerate(parts):            # a part that starts with a game or chapter takes its name
-        g = next((x["game"] for x in games if abs(x["start"] - p["start"]) <= 60 and x["game"]), "")
-        p["name"] = (f"{g}: {p['name']}" if g and p["name"] else g) or p["name"] or f"Part {i + 1}"
+    parts = segfind.find(words, dur, desc, score=getattr(an, "score", None), games=games, model=seglearn.model(),
+                         bank=seglearn.bank(streamer_of(pr)), mine=your_segments(pr), ev=ev)
+    for i, p in enumerate(parts):
+        p["name"] = p["name"] or f"Part {i + 1}"
         p["on"] = not p["quiet"]
-    pr["vod_found"] = {"parts": parts, "at": time.time(), "length": length, "heard": got}
-    _write_json(_segfind_file(pr), dict(pr["vod_found"], video=_sig(pr)))
+    pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames))}
+    _write_json(_segfind_file(pr), dict(pr["vod_found"], video=sig))
     S.job_logger(job)(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
-                      + ("" if got == "all" else " (without the whole video heard: from pauses and games)") + ".")
+                      + ("" if got == "all" else " (without the whole video heard: from the picture, pauses and games)") + ".")
     return {"parts": len(parts)}
 
 
@@ -1759,6 +1787,7 @@ def view(S) -> dict:
             "voice_model": can_erase(), "voice_model_mb": songerase.MODEL_MB, "song_eraser": songerase.available(),
             "whisper": whisper.whisper_available(), "browser": studio_auto.available(),
             "watermark": bool(exports.long_watermark()),      # 5.19.0: the YouTube watermark goes on these exports
+            "seglearn": seglearn.summary(),                   # 5.22.0: what Find segments learned from your segments
             "censor": cfg.get("censor", "off"), "censor_categories": [safety.CATEGORIES[c]["label"] for c in
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
 

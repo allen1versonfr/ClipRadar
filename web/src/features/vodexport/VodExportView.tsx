@@ -234,7 +234,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       </div>
       <div className="vodx-panels">
       <FindSegments v={v} view={view} model={model} language={language} seek={seek} tl={tl} cancel={cancel}
-                    start={start} toolsLink={toolsLink} />
+                    start={start} toolsLink={toolsLink} refresh={refresh} />
 
 
       <section className="panel set" aria-labelledby="vodx-cr" data-testid="vodx-copyright">
@@ -395,23 +395,26 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   )
 }
 
-const LENGTHS: Array<[string, string, string]> = [
-  ['short', 'Short (2 to 8 min)', 'More, shorter parts: a split at each smaller change of topic.'],
-  ['medium', 'Medium (5 to 15 min)', 'Parts about the length of a YouTube video.'],
-  ['long', 'Long (10 to 30 min)', 'Fewer, longer parts: split only where the stream really changes (a new game, a long break).']]
 type Part = NonNullable<VodExportVideo['found']>['parts'][number]
+/** why a part starts where it does (5.22.0), from what Find segments saw there */
+const EDGE: Record<string, string> = {
+  screen: 'the screen changes', topic: 'the topic changes', pause: 'after a long pause', game: 'the game changes',
+  kind: 'looks like another of your segments', mine: 'your segment',
+}
 
-/** Find segments (5.0.3): the video split into the parts it's made of (where the topic changes, long pauses, a new
- *  game), each named from its own words, to tick and send to Segments, where each is a video of its own. */
-function FindSegments({ v, view, model, language, seek, tl, cancel, start, toolsLink }: {
+/** Find segments: the video split into the activities it's made of (5.22.0: each as long as it goes on, no length
+ *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or its words,
+ *  to tick and send to Segments, where each is a video of its own. Learns from the segments you make. */
+function FindSegments({ v, view, model, language, seek, tl, cancel, start, toolsLink, refresh }: {
   v: VodExportVideo; view: VodExport; model: string; language: string; seek: (t: number) => void
   tl: RefObject<VodTimelineHandle | null>; cancel: (job: string) => void
-  start: (path: string, body: object, what: string) => Promise<void>; toolsLink: React.ReactNode
+  start: (path: string, body: object, what: string) => Promise<void>; toolsLink: React.ReactNode; refresh: () => Promise<void>
 }) {
   const toast = useToast()
-  const [length, setLength] = useState(() => getPref('segLen', 'medium'))
+  const confirm = useConfirm()
   const found = v.found, job = v.found_job, running = job?.status === 'running'
   const at = found?.at ?? 0
+  const learned = view.seglearn
   // ticks and names you changed, kept with the search they were made on: a new search starts over
   const [mineFor, setMineFor] = useState<{ at: number; on: Record<number, boolean>; names: Record<number, string> }>({ at, on: {}, names: {} })
   const mine = mineFor.at === at ? mineFor : { at, on: {}, names: {} }
@@ -430,6 +433,10 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
     } catch (e) { toast(err(e), 'err') }
     setSending(false)
   }
+  async function forget() {
+    if (!await confirm({ title: 'Forget what Find segments learned?', body: 'Where you start and end parts, and the names you gave them, from every segment you made. Your edits in Segments stay.', ok: 'Forget' })) return
+    try { await api(Ok, '/api/seglearn/forget', {}); await refresh() } catch (e) { toast(err(e), 'err') }
+  }
   const canHear = v.has_audio && (view.whisper || v.has_yt_words)
   return (
     <section className="panel set" aria-labelledby="vodx-find" data-testid="vodx-find">
@@ -438,14 +445,23 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
         {running
           ? <button className="btn ghost sm" onClick={() => cancel(job!.id)}>Stop</button>
           : <button className="btn" data-testid="vodx-find-btn" disabled={!v.exists}
-                    onClick={() => void start('/api/vodexport/segfind', { pid: v.pid, length, whisper_model: model, language }, 'Finding the segments…')}>
+                    onClick={() => void start('/api/vodexport/segfind', { pid: v.pid, whisper_model: model, language }, 'Finding the segments…')}>
               {found ? 'Find again' : 'Find segments'}</button>}
       </header>
-      <p className="muted">Splits the stream into the parts it's made of: where the topic changes, at long pauses and when the game
-        changes. Each part is named from what was said in it. Send the ones you want to Segments, where each is a video of its own.</p>
-      <div className="row wrap"><span className="muted">Length</span>
-        <Seg label="How long the segments are" value={length} options={LENGTHS} onChange={x => { setLength(x); setPref('segLen', x) }} /></div>
-      {!canHear && <p className="hint">Without the speech model (Whisper) only pauses and game changes split it, not topics. Get it in {toolsLink}.</p>}
+      <p className="muted">Splits the stream into what it's made of: chatting, reacting to a video, scrolling TikTok, a game. Each
+        part lasts as long as that activity does, whether that's 3 minutes or 3 hours. It sees where the screen changes to
+        something else, where the topic changes, long pauses and game changes. Send the parts you want to Segments, where
+        each is a video of its own.</p>
+      <p className="row wrap small" data-testid="vodx-learned">
+        {learned.segments
+          ? <span>Learned from {learned.segments} of your segments{learned.names.length ? `, ${plural(learned.names.length, 'name')}` : ''}.</span>
+          : <span className="muted">Learns from the segments you make.</span>}
+        <Help label="How Find segments learns" text={'Every segment a minute or longer that you make in Segments, or send there and fix (move its edges, join parts, rename it), teaches it where you start and end parts. A name you type ("Emily plays Valorant") is given to a part that looks like it later on, on streams of the same streamer. Your own segments on this video are always kept as you made them.'
+          + (learned.waiting ? ` ${plural(learned.waiting, 'segment')} made on videos it hasn't looked at yet will be learned from when you press Find segments on them.` : '')} />
+        {learned.segments > 0 && <Tip text="Forgets where you start and end parts, and the names you gave them. Your edits in Segments stay.">
+          <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
+      </p>
+      {!canHear && <p className="hint">Without the speech model (Whisper), the picture, pauses and game changes split it, but topics don't. Get it in {toolsLink}.</p>}
       {canHear && !found && <p className="hint">The whole video is listened to first, which takes a while on a long stream. What's
         already been heard (captions, the flagged words check) is reused.</p>}
       {running && <JobBar job={job!} label="Finding the segments" />}
@@ -456,7 +472,7 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
           <button className="btn sm ghost" onClick={() => setMineFor({ at, on: Object.fromEntries(parts.map(p => [p.i, true])), names: mine.names })}>Tick all</button>
           <button className="btn sm ghost" onClick={() => setMineFor({ at, on: Object.fromEntries(parts.map(p => [p.i, false])), names: mine.names })}>Untick all</button>
         </div>
-        {found.heard !== 'all' && <p className="hint">Split by pauses and game changes only: the whole video hasn't been listened to.</p>}
+        {found.heard !== 'all' && <p className="hint">{found.picture ? 'Split by the picture, pauses and game changes' : 'Split by pauses and game changes only'}: the whole video hasn't been listened to.</p>}
         <ul className="vodx-found" aria-label="Parts found">
           {parts.map(p => (
             <li key={p.i} className="vodx-part" data-testid="vodx-part">
@@ -465,6 +481,8 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
                 <input className="input" value={p.name} maxLength={80} spellCheck aria-label={`Name of part ${p.i + 1}`} onChange={e => change(p.i, { name: e.target.value })} />
                 <span className="small muted">
                   <button className="link tnum" onClick={() => { seek(p.start); tl.current?.show(p.start, p.end) }}>{spanLabel(p)}</button>
+                  {p.i > 0 && EDGE[p.edge] ? ` · starts where ${EDGE[p.edge]}` : ''}
+                  {p.named && p.named !== 'mine' && p.name === p.named ? ' · named like your segments' : ''}
                   {p.why ? ` · ${p.why}` : ''}</span>
               </span>
             </li>

@@ -107,6 +107,7 @@
 | POST | `/api/clip_restore` |
 | POST | `/api/vodexport/open` |
 | POST | `/api/vodexport/clear` |
+| POST | `/api/seglearn/forget` |
 | POST | `/api/segments/add` |
 | POST | `/api/segments/add_many` |
 | POST | `/api/segments/youtube` |

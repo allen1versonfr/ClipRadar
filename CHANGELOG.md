@@ -5,6 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.22.0] - 12/3/2026
+
+### Changed
+- **Find segments splits a stream into its activities, each as long as it really is.** Chatting, reacting to one
+  video, scrolling TikTok, a game: a part starts where the activity starts and ends where it ends, whether that's
+  3 minutes or 3 hours. There's no length to choose any more (Short / Medium / Long made every part 2 to 30 minutes
+  long, so a 3-hour game came out as a dozen parts, and two short reacts as one).
+- **It looks at the picture**, not only at what's said. Where the screen switches to something it hasn't shown in the
+  last 6 minutes (a browser with a video in it, TikTok's tall video between black bars, a game's HUD), a new part
+  starts. A game's lobby between two matches, a TikTok swiped, a cut inside a video, a minute picking the next video
+  don't split anything: what comes after was there before. The picture is read once (keyframes only, a minute or two
+  for a 6-hour VOD) and kept with the video. It also works without the speech model now: the picture, pauses and game
+  changes split the stream, and the talk tells apart two reacts that look alike.
+- **A long silence (a BRB) is a place to cut** unless the picture says it's the same activity (a quiet stretch of a
+  game).
+- Each part says why it starts there: the screen changes, the topic changes, after a long pause, the game changes.
+
+### Added
+- **Find segments learns from your segments.** Every segment a minute or longer that you make in Segments, or send
+  there from Find segments and fix (move its edges, join parts, rename it), teaches it where you start and end parts.
+  A name you type ("Emily plays Valorant", "Emily scrolls TikTok") is given to the parts of later streams that look
+  like it, for that streamer. The panel says how many of your segments it has learned from, and Forget clears it.
+  Nothing leaves the PC.
+- **Your own segments on a video are kept** when you press Find segments on it again: exactly where you put them, with
+  your names, and nothing is cut inside them.
+- **Credits in the README.** Every creator whose streams or videos Clip Radar was built and tested on is named, with
+  links: the screenshots' and title tests' VODs, the stream Find segments was checked on, the speed audit's video
+  and the ranking tests' Twitch VODs.
+
 ## [5.21.0] - 12/3/2026
 
 ### Added

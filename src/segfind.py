@@ -1,21 +1,33 @@
 """
-Find segments (5.0.3): Export VOD splits a stream into the parts it's made of, each a video of its own in Segments.
+Find segments: Export VOD splits a stream into the parts it's made of, each a video of its own in Segments.
 
-A stream is a run of topics: talking about the day, a story, a game, a reaction, a break. The parts are found where
-the topic changes, from what was said (Whisper's words, the same transcript captions and the flagged words check
-use), where there's a long pause (a break, BRB), and where the game changes (Twitch's chapters in the chat file).
+5.22.0: a part is one activity, as long as that activity goes on: chatting, reacting to one video, scrolling TikTok,
+a game. There are no length limits any more (it was 2 to 30 minutes, set by Short / Medium / Long, so a 3-hour game
+came out as a dozen parts and two short reacts as one). And it learns from the segments you make (seglearn.py).
 
-  - Topic changes: TextTiling (Hearst, 1997). The words of each minute are compared with the minutes around it;
-    where the words used before and after a point have little in common, the topic moved there. That needs no model
-    and works in any language Whisper writes.
-  - Each part is between `min_len` and `max_len` long: the strongest changes are taken first, a part too long is
-    split at its strongest change, and a part too short is joined to its neighbour.
-  - Each edge is moved to the longest pause near it, so a part never starts or ends mid-sentence.
-  - Each part is named from the words that set it apart from the rest of the stream ("nyc · trip · flight"), and
-    scored by how much happens in it (chat and the moments Moments found, when the video was opened there) and how
-    much is said. Parts that are mostly quiet (a break) start unticked.
+Where a part can start (candidates), each judged on everything known about that moment:
 
-  find(words, duration, ...) -> [{"start", "end", "name", "words", "score", "talk", "quiet", "why"}]
+  - screen:  the picture switching to another activity right there (segscan.switch): for minutes after, it's new
+             against the 6 minutes before, and it wasn't half a minute earlier. A game's lobby between two matches, a
+             TikTok swiped, a cut inside a video aren't: what comes after was there before.
+  - flash:   how much the picture changes right there (30 s each side): where exactly the switch is.
+  - topic:   where what's said changes (TextTiling, Hearst 1997, on Whisper's words): the words of the minutes before
+             and after have little in common. No model needed, any language Whisper writes.
+  - pause:   where a long silence starts or ends (a break, BRB, walking off to pick the next video).
+  - game:    Twitch's chapters (the stream's game changed) or the video's chapters.
+  - same:    the picture says it's clearly the same activity, so the talk alone has to be very sure.
+  - kind:    the picture before looks like one of the segments you named and after like another (seglearn.py).
+
+Those make a chance the part changes there (a small logistic model, its weights PRIOR until learning moves them).
+The likeliest places are cut first, a minute apart at least, and a part under MIN_PART is joined to its neighbour.
+Your own segments on the video (at least a minute long) are always kept as you made them.
+
+Each part is named after the segment you named that it looks like ("Emily plays Valorant"), else the game, else the
+words that set it apart ("nyc · trip · flight"); scored by how much happens and how much is said; one that's mostly
+quiet (a break) starts unticked.
+
+  find(words, duration, desc=..., ...) -> [{"start", "end", "name", "words", "score", "talk", "quiet", "why", "edge",
+                                            "named", "chance"}]
 """
 
 from __future__ import annotations
@@ -27,13 +39,26 @@ from typing import Optional
 
 import numpy as np
 
-STEP = 30.0               # seconds between the points where a part can start
+import segscan
+
+STEP = 30.0               # seconds between the points the topic is judged at
 BLOCK = 60.0              # seconds of words a point is judged on, each side (times WINDOW)
 WINDOW = 3                # blocks each side compared
 PAUSE = 12.0              # silence at least this long (seconds without a word) is a natural place to cut
 QUIET_TALK = 0.25         # words cover less than this share of a part: a break, starts unticked
-SNAP = 30.0               # an edge moves at most this far to a pause
-LENGTHS = {"short": (120.0, 480.0), "medium": (300.0, 900.0), "long": (600.0, 1800.0)}
+SNAP = 30.0               # an edge found by what's said moves at most this far to a pause
+SNAP_SCREEN = 8.0         # an edge found by the picture moves at most this far (the switch itself is where it is)
+MIN_GAP = 60.0            # two cuts at least this far apart
+MIN_PART = 120.0          # a part shorter than this joins its neighbour (a minute in a browser picking the next video)
+MINE_MIN = 60.0           # your segments at least this long are kept, and learned from
+
+FEATS = ("screen", "flash", "topic", "pause", "game", "same")
+# the weights before anything is learned: the picture switching to something new (screen 0.9 and up) cuts on its own,
+# a clear change of topic (1.2) does too, a smaller one with a pause, a silence of 2 minutes (a BRB) unless the
+# picture says it's the same activity (a quiet stretch of a game), and a new game always does.
+# Checked on made-up streams and a real 1h42 Twitch VOD (chatting, Discord, a browser game, YouTube reacts).
+PRIOR = {"bias": -4.0, "screen": 4.5, "flash": 0.3, "topic": 3.5, "pause": 4.5, "game": 6.0, "same": -1.0}
+KIND = 2.5                # a change from one of your named kinds of segment to another
 
 _WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
 # words that say nothing about the topic (English; other languages' fillers weigh little anyway, being everywhere)
@@ -115,63 +140,9 @@ def pauses(words: list, duration: float, at_least: float = PAUSE) -> list:
     return out
 
 
-def strength(words: list, duration: float, games: Optional[list] = None, step: float = STEP) -> np.ndarray:
-    """How good a place each point i * step is to start a new part: a topic change, a long pause, a new game."""
-    s = topic_shifts(words, duration, step)
-    n = len(s)
-    for a, b in pauses(words, duration):
-        k = int(round(((a + b) / 2) / step))
-        if 0 < k < n:
-            s[k] += min(1.0, (b - a) / 60.0) + 0.3        # a minute of silence counts as much as a clear topic change
-    for g in games or []:
-        k = int(round(float(g.get("start", 0)) / step))
-        if 0 < k < n:
-            s[k] += 1.5                                   # the stream changed game: always a good place
-    s[0] = 0.0
-    return s
-
-
-def split(s: np.ndarray, duration: float, min_len: float, max_len: float, step: float = STEP,
-          forced: Optional[list] = None) -> list:
-    """Where to cut [0, duration] into parts min_len..max_len long, strongest places first: [cut seconds].
-    forced: places always cut (the game changed), unless one would leave a part under a minute."""
-    cuts: list = []
-    for t in sorted(forced or []):
-        if 60 <= t <= duration - 60 and all(abs(t - c) >= 60 for c in cuts):
-            cuts.append(round(t / step) * step)
-    order = [int(i) for i in np.argsort(-s) if s[i] > 0]
-    thresh = float(np.mean(s[s > 0]) + 0.5 * np.std(s[s > 0])) if (s > 0).any() else math.inf
-
-    def ok(t: float) -> bool:
-        pts = sorted(cuts + [t])
-        edges = [0.0] + pts + [duration]
-        return all(b - a >= min_len for a, b in zip(edges, edges[1:]))
-    for i in order:                                       # clear changes: anywhere they leave long enough parts
-        if s[i] < thresh:
-            break
-        t = i * step
-        if ok(t):
-            cuts.append(t)
-    changed = True
-    while changed:                                        # parts still too long: cut at their strongest place
-        changed = False
-        edges = [0.0] + sorted(cuts) + [duration]
-        for a, b in zip(edges, edges[1:]):
-            if b - a <= max_len:
-                continue
-            inside = [i for i in range(int(math.ceil((a + min_len) / step)), int((b - min_len) // step) + 1) if 0 < i < len(s)]
-            if not inside:
-                continue
-            best = max(inside, key=lambda i: s[i])
-            cuts.append(best * step)
-            changed = True
-            break
-    return sorted(cuts)
-
-
 def snap(t: float, words: list, duration: float, within: float = SNAP) -> float:
     """t moved to the middle of the longest pause near it (never into a sentence)."""
-    if t <= 0 or t >= duration:
+    if t <= 0 or t >= duration or within <= 0:
         return t
     near = sorted((w for w in words if t - within - 30 <= float(w["start"]) <= t + within + 30), key=lambda w: w["start"])
     best, gap = t, 0.0
@@ -193,21 +164,237 @@ def name_for(counts: Counter, others: Counter, n_parts: int, df: Counter, k: int
     return " · ".join(w for _, w in scored[:k])
 
 
-def find(words: list, duration: float, length: str = "medium", score: Optional[np.ndarray] = None,
-         games: Optional[list] = None) -> list:
-    """The parts of a stream: [{"start", "end", "name", "words", "score", "talk", "quiet", "why"}], in order.
-    words: [{"start", "end", "word"}] (absolute seconds). score: per-second interest (Moments' score), optional."""
+# ---------------------------------------------------------------- what's known about each moment
+
+class Evidence:
+    """Everything Find segments knows about a video, to judge any moment of it (features_at). Kept with the video
+    (to_dict, without the picture, which segscan keeps), so the segments you make on it later can be learned from."""
+
+    def __init__(self, duration: float, topic: np.ndarray, silences: list, games: list, heard: bool,
+                 desc: Optional[np.ndarray] = None):
+        self.duration = float(duration)
+        self.topic = np.asarray(topic, np.float32)
+        self.silences = [(float(a), float(b)) for a, b in silences]
+        self.games = sorted(float(g) for g in games)
+        self.heard = bool(heard)
+        self.desc = desc if desc is not None and len(desc) >= 10 else None
+        self.x = segscan.reduce(self.desc) if self.desc is not None else None
+        self._flash: Optional[np.ndarray] = None
+
+    @classmethod
+    def build(cls, words: list, duration: float, desc: Optional[np.ndarray] = None, games: Optional[list] = None,
+              heard: Optional[bool] = None):
+        """heard: the whole video was listened to (so no words is silence); by default, whether any words are known."""
+        return cls(duration, topic_shifts(words, duration), pauses(words, duration), [float(g.get("start", 0)) for g in games or []],
+                   bool(words) if heard is None else heard, desc)
+
+    def to_dict(self) -> dict:
+        return {"duration": self.duration, "topic": [round(float(v), 3) for v in self.topic], "silences": self.silences,
+                "games": self.games, "heard": self.heard}
+
+    @classmethod
+    def from_dict(cls, d: dict, desc: Optional[np.ndarray] = None):
+        return cls(d["duration"], d.get("topic") or [], d.get("silences") or [], d.get("games") or [], d.get("heard", False), desc)
+
+    def _frame(self, t) -> np.ndarray:
+        n = len(self.x) if self.x is not None else 0
+        return np.clip(np.round(np.asarray(t, np.float64) / segscan.STEP).astype(int), 0, max(0, n - 1))
+
+    def features_at(self, times) -> np.ndarray:
+        """FEATS at each time, as rows."""
+        t = np.asarray(list(times), np.float64)
+        out = np.zeros((len(t), len(FEATS)), np.float32)
+        if not len(t):
+            return out
+        if self.x is not None:
+            k = self._frame(t)
+            out[:, 0] = segscan.switch(self.x, k)
+            out[:, 1] = segscan.novelty(self.x, segscan.SHORT, k)
+            out[:, 5] = (segscan.novelty(self.x, segscan.LONG, k) < 0.3).astype(np.float32)
+        if len(self.topic):
+            # the topic changing here: the top of a peak of the topic curve within 30 s (a minute or two either side
+            # of a change the curve is still high, but the change isn't there)
+            tp = self.topic
+            tops = [(i * STEP, float(tp[i])) for i in range(len(tp))
+                    if tp[i] > 0.05 and tp[i] >= (tp[i - 1] if i else 0) and tp[i] >= (tp[i + 1] if i + 1 < len(tp) else 0)]
+            for j, tt in enumerate(t):
+                out[j, 2] = max([v for at, v in tops if abs(at - tt) <= 30] or [0.0])
+        for j, tt in enumerate(t):
+            if self.heard:                     # nothing heard at all: no word isn't silence
+                # where a long silence starts or ends (or anywhere in a short one): not deep inside a long one
+                out[j, 3] = max([min(1.0, (b - a) / 120.0) for a, b in self.silences
+                                 if (b - a < 60 and a - 10 <= tt <= b + 10) or abs(tt - a) <= 10 or abs(tt - b) <= 10] or [0.0])
+            out[j, 4] = 1.0 if any(abs(g - tt) <= 60 for g in self.games) else 0.0
+        return out
+
+    def flash(self) -> np.ndarray:
+        """How much the picture changes at every frame (30 s each side)."""
+        if self._flash is None:
+            self._flash = (segscan.novelty(self.x, segscan.SHORT, np.arange(len(self.x)), gap=3) if self.x is not None
+                           else np.zeros(0, np.float32))
+        return self._flash
+
+    def candidates(self) -> list:
+        """The moments a part could start at: where the picture switches, where the picture is newest, where the topic
+        changes most, the middle of each long pause, a new game. In seconds, in order, a few seconds apart at least."""
+        d, at = self.duration, []
+        if self.x is not None:
+            f = self.flash()
+            for k in _peaks(f, 10, 0.6):                      # the picture switches (20 s apart at least)
+                at.append(k * segscan.STEP)
+            grid = np.arange(5, len(self.x), 5)               # the picture newest: every 10 s, peaks 2 minutes apart
+            sc = segscan.novelty(self.x, segscan.LONG, grid)
+            at += [float(grid[i]) * segscan.STEP for i in _peaks(sc, 12, 0.8)]
+        if len(self.topic):
+            at += [i * STEP for i in _peaks(self.topic, 2, 0.2)]
+        for a, b in self.silences:                            # a short pause: its middle; a long one: its ends
+            at += [(a + b) / 2] if b - a < 60 else [a + 2, b - 2]
+        at += list(self.games)
+        out: list = []
+        for t in sorted(at):
+            if MIN_PART / 2 <= t <= d - MIN_PART / 2 and (not out or t - out[-1] >= 4):
+                out.append(round(t, 2))
+        return out
+
+
+def _peaks(v: np.ndarray, radius: int, floor: float) -> list:
+    """Indexes of v that are the highest within `radius` either side, and at least `floor`."""
+    out = []
+    for i in np.argsort(-v):
+        if v[i] < floor:
+            break
+        if all(abs(int(i) - j) > radius for j in out):
+            out.append(int(i))
+    return sorted(out)
+
+
+def chance(feats: np.ndarray, model: Optional[dict] = None, kind: Optional[np.ndarray] = None) -> np.ndarray:
+    """The chance a part changes at each row of FEATS, with the learned weights (or PRIOR)."""
+    w = dict(PRIOR, **(model or {}))
+    z = np.full(len(feats), w["bias"], np.float64)
+    for j, f in enumerate(FEATS):
+        z += w[f] * feats[:, j]
+    if kind is not None:
+        z += KIND * kind
+    return 1.0 / (1.0 + np.exp(-z))
+
+
+# ---------------------------------------------------------------- the kinds of segment you named
+
+def kind_of(ev: Evidence, a: float, b: float, bank: list, limit: float) -> tuple:
+    """Which of your named segments a..b looks like: (index into bank, how far), or (-1, inf). The nearest one, if it's
+    near enough (limit) and clearly nearer than any segment you named something else (NAME_RATIO): a kind of part you
+    never named stays unnamed rather than taking the least unlike name."""
+    if ev.desc is None or not bank:
+        return -1, math.inf
+    fa, fb = int(a / segscan.STEP), int(math.ceil(b / segscan.STEP))
+    per: dict = {}
+    for i, ex in enumerate(bank):
+        d = segscan.likeness(ev.desc, fa, fb, ex["sig"])
+        if d < per.get(ex["name"], (math.inf, -1))[0]:
+            per[ex["name"]] = (d, i)
+    ranked = sorted(per.values())
+    far, best = ranked[0]
+    if far > limit or (len(ranked) > 1 and far > NAME_RATIO * ranked[1][0]):
+        return -1, math.inf
+    return best, far
+
+
+def _kind_changes(ev: Evidence, times: list, bank: list, limit: float) -> np.ndarray:
+    """1 where the 2 minutes before a time look like one of your named kinds and the 2 after like another."""
+    out = np.zeros(len(times), np.float32)
+    if len({x["name"] for x in bank}) < 2 or ev.desc is None:
+        return out
+    for j, t in enumerate(times):
+        before = kind_of(ev, max(0.0, t - 120), t, bank, limit)[0]
+        after = kind_of(ev, t, min(ev.duration, t + 120), bank, limit)[0]
+        if before >= 0 and after >= 0 and bank[before]["name"] != bank[after]["name"]:
+            out[j] = 1.0
+    return out
+
+
+# ---------------------------------------------------------------- the parts
+
+EDGE_WHY = {"screen": "The screen changes here", "flash": "The screen changes here", "topic": "The topic changes here",
+            "pause": "After a long pause", "game": "The game changes here", "kind": "Looks like another of your segments",
+            "mine": "Where your segment starts"}
+
+
+def _edge_reason(row: np.ndarray, kind: float, model: Optional[dict]) -> str:
+    w = dict(PRIOR, **(model or {}))
+    parts = {f: w[f] * float(row[j]) for j, f in enumerate(FEATS) if f != "same"}
+    parts["kind"] = KIND * kind
+    best = max(parts, key=lambda k: parts[k])
+    return "screen" if best == "flash" else best
+
+
+def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score: Optional[np.ndarray] = None,
+         games: Optional[list] = None, model: Optional[dict] = None, bank: Optional[list] = None,
+         mine: Optional[list] = None, ev: Optional[Evidence] = None, name_limit: float = 0.0) -> list:
+    """The parts of a stream, in order: [{"start", "end", "name", "words", "score", "talk", "quiet", "why", "edge",
+    "named", "chance"}].
+    words: [{"start", "end", "word"}] (absolute seconds). desc: segscan.describe() of its frames, if read.
+    score: per-second interest (Moments' score), optional. games: [{"start", "game"}].
+    model: learned weights (seglearn.model). bank: your named segments' signatures [{"name", "sig"}].
+    mine: your own segments on this video [{"start", "end", "name"}], kept as they are."""
     if duration <= 0:
         return []
-    min_len, max_len = LENGTHS.get(length, LENGTHS["medium"])
-    if duration <= min_len * 1.5:
-        cuts: list = []
-    else:
-        cuts = split(strength(words, duration, games), duration, min_len, max_len,
-                     forced=[float(g.get("start", 0)) for g in games or []])
-    edges = [0.0] + [snap(c, words, duration) for c in cuts] + [round(duration, 2)]
-    edges = sorted(set(edges))
+    games = games or []
+    bank = bank or []
+    limit = name_limit or NAME_LIMIT
+    ev = ev or Evidence.build(words, duration, desc, games)
+    # your segments: their edges are cuts, and nothing is cut inside them
+    mine = sorted(({"start": max(0.0, float(m["start"])), "end": min(duration, float(m["end"])), "name": str(m.get("name") or "")}
+                   for m in mine or [] if float(m["end"]) - float(m["start"]) >= MINE_MIN), key=lambda m: m["start"])
+    inside = lambda t: any(m["start"] + 1 < t < m["end"] - 1 for m in mine)       # noqa: E731
+    fixed = {}
+    for m in mine:
+        for t, why in ((m["start"], "mine"), (m["end"], "end")):
+            if 1.0 < t < duration - 1.0 and not inside(t):
+                fixed.setdefault(round(t, 2), why)
+
+    cand = [t for t in ev.candidates() if not inside(t) and all(abs(t - f) >= MIN_GAP for f in fixed)]
+    feats = ev.features_at(cand)
+    kind = _kind_changes(ev, cand, bank, limit)
+    p = chance(feats, model, kind)
+    chosen: dict = {}
+    for i in np.argsort(-p):
+        if p[i] < 0.5:
+            break
+        t = cand[i]
+        if all(abs(t - c) >= MIN_GAP for c in list(chosen) + list(fixed)):
+            chosen[t] = (float(p[i]), _edge_reason(feats[i], float(kind[i]), model))
+    # each found edge moved into a pause near it, so a part doesn't start mid-sentence
+    cuts: dict = {}
+    for t, (pp, why) in chosen.items():
+        tt = snap(t, words, duration, SNAP_SCREEN if why in ("screen", "kind") else SNAP)
+        cuts[tt] = (pp, why)
+    for t, why in fixed.items():
+        cuts[t] = (2.0, "mine" if why == "mine" else "screen")     # yours: never dropped
+    # a part too short: the weaker of its edges goes
+    while True:
+        edges = [0.0] + sorted(cuts) + [round(duration, 2)]
+        short = [(a, b) for a, b in zip(edges, edges[1:]) if b - a < MIN_PART and not any(abs(m["start"] - a) < 1 and abs(m["end"] - b) < 1 for m in mine)]
+        drop = None
+        for a, b in short:
+            opts = [t for t in (a, b) if t in cuts and cuts[t][0] <= 1.0]
+            if opts:
+                drop = min(opts, key=lambda t: cuts[t][0])
+                break
+        if drop is None:
+            break
+        cuts.pop(drop)
+    edges = [0.0] + sorted(cuts) + [round(duration, 2)]
     parts = [(a, b) for a, b in zip(edges, edges[1:]) if b - a >= 1.0]
+    return _describe_parts(parts, cuts, words, duration, score, games, bank, mine, ev, limit)
+
+
+NAME_LIMIT = 0.15        # segscan.likeness under this: maybe the same kind of screen as one of your named segments
+NAME_RATIO = 0.6         # and at most this much as far as from any segment named something else
+
+
+def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score, games: list, bank: list, mine: list,
+                    ev: Evidence, limit: float) -> list:
     counts = [Counter() for _ in parts]
     talked = [0.0 for _ in parts]
     for w in words:
@@ -222,13 +409,29 @@ def find(words: list, duration: float, length: str = "medium", score: Optional[n
         df.update(set(c))
     sc = None if score is None or not len(score) else np.nan_to_num(np.asarray(score, dtype=np.float32))
     base = float(np.median(sc)) if sc is not None else 0.0
-    out = []
+    out, used = [], Counter()
     for i, (a, b) in enumerate(parts):
         talk = min(1.0, talked[i] / max(1.0, b - a))
-        busy = float(np.clip(sc[int(a):int(math.ceil(b))] - base, 0, None).mean()) if sc is not None and b > a else 0.0
-        quiet = talk < QUIET_TALK and busy < 0.3
-        name = name_for(counts[i], Counter(), len(parts), df)
+        busy = float(np.clip(sc[int(a):int(math.ceil(b))] - base, 0, None).mean()) if sc is not None and b > a and len(sc[int(a):int(math.ceil(b))]) else 0.0
+        quiet = talk < QUIET_TALK and busy < 0.3 and ev.heard
+        words_name = name_for(counts[i], Counter(), len(parts), df)
+        yours = next((m for m in mine if abs(m["start"] - a) < 1 and abs(m["end"] - b) < 1), None)
+        named = ""
+        if yours and yours["name"]:
+            name, named = yours["name"], "mine"
+        else:
+            k, _ = kind_of(ev, a, b, bank, limit)
+            game = next((g["game"] for g in games if abs(float(g.get("start", 0)) - a) <= 60 and g.get("game")), "")
+            if k >= 0:
+                name, named = bank[k]["name"], bank[k]["name"]
+                if used[name]:                       # the second react to a video: told apart by what's said in it
+                    name = f"{name} · {words_name}" if words_name else f"{name} {used[name] + 1}"
+                used[bank[k]["name"]] += 1
+            else:
+                name = (f"{game}: {words_name}" if game and words_name else game) or words_name
         why = "Mostly quiet (a break?)" if quiet else ("Lots happening" if busy >= 1.0 else "Talking" if talk >= 0.5 else "")
+        edge = "start" if i == 0 else cuts.get(a, (0.0, "screen"))[1]
         out.append({"start": round(a, 2), "end": round(b, 2), "name": name, "words": sum(counts[i].values()),
-                    "score": round(busy + talk, 2), "talk": round(talk, 2), "quiet": quiet, "why": why})
+                    "score": round(busy + talk, 2), "talk": round(talk, 2), "quiet": quiet, "why": why,
+                    "edge": edge, "named": named, "chance": round(min(1.0, cuts.get(a, (1.0, ""))[0]), 2)})
     return out
