@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.24.1] - 12/3/2026
+
+### Fixed
+- **An explanation could jump away from its setting** (Settings, and any other screen). Each screen slides in for a
+  moment as it opens, and an explanation that came up during that moment was placed from the sliding screen's corner,
+  not the window's. When the slide ended it jumped by as much as the screen is from the window's corner, and by how far
+  the screen was scrolled: off to the side, near the bottom, or into the window's top corner. Now an open explanation
+  is placed again whenever something on the screen finishes moving, so it stays on its setting.
+- `web/src/components/Tip.test.tsx`: an explanation opened while its screen slides in is placed again on its setting
+  when the slide ends, and a closed one isn't moved.
+
 ## [5.24.0] - 12/3/2026
 
 ### Fixed

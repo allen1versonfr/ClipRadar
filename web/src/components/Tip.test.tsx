@@ -118,4 +118,28 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
       happen()
       expect(tip.hasAttribute('data-open') || tip.hasAttribute('data-placed')).toBe(false)
     })
+  it("5.24.1: placed again when its screen finishes sliding in, so it doesn't jump away from its setting", () => {
+    render(<Tip text="Explains."><button>Go</button></Tip>)
+    const tip = screen.getByRole('tooltip'), wrap = tip.parentElement!
+    const w = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    // mid-slide the screen has a transform, so the bubble at 0,0 lands at the screen's corner (here 200, -500: Settings
+    // scrolled down); once the slide ends it lands at the window's corner
+    let origin = { x: 200, y: -500 }
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === wrap) return { left: 300, right: 340, top: 400, bottom: 420, width: 40, height: 20 } as DOMRect
+      const x = parseFloat(tip.style.left) + origin.x, y = parseFloat(tip.style.top) + origin.y
+      return { left: x, right: x + 100, top: y, bottom: y + 30, width: 100, height: 30 } as DOMRect
+    })
+    fireEvent.pointerEnter(wrap)
+    expect([tip.style.left, tip.style.top]).toEqual(['70px', '862px'])         // right for the sliding screen
+    origin = { x: 0, y: 0 }
+    fireEvent.animationEnd(document.body)                                       // the slide ends
+    expect([tip.style.left, tip.style.top]).toEqual(['270px', '362px'])        // still on its setting
+    // closed, it no longer listens
+    fireEvent.pointerLeave(wrap)
+    origin = { x: 200, y: -500 }
+    fireEvent.animationEnd(document.body)
+    expect(tip.style.left).toBe('270px')
+    w.mockRestore(); box.mockRestore()
+  })
 })
