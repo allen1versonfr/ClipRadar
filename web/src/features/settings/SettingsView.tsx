@@ -90,23 +90,27 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow) }
     // your own scrolling (the wheel, a finger, the keyboard, the scrollbar) lets the menu follow again
     const mine = () => { picked.current = null }
-    const keys = (e: KeyboardEvent) => {
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) mine()
-    }
-    const bar = (e: Event) => { if (e.target === box) mine() }
+    // and so does any click or key: you're using a setting, and one that grows mustn't pull the page back (5.25.2).
+    // A click in the menu picks again, after this (the click comes after the press)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('wheel', mine, { passive: true })
     el.addEventListener('touchmove', mine, { passive: true })
-    el.addEventListener('keydown', keys)
-    scroller.addEventListener('pointerdown', bar)
+    el.addEventListener('keydown', mine)
+    scroller.addEventListener('pointerdown', mine)
+    // 5.25.2: a section opened by link (#settings/about) or the menu stays in place while the sections above it load
+    // and grow; it was scrolled to while they were still short, and they pushed it down off the screen
+    const ro = typeof ResizeObserver === 'undefined' ? null
+      : new ResizeObserver(() => { if (picked.current) wraps.current.get(picked.current)?.scrollIntoView({ block: 'start' }) })
+    ro?.observe(el)
     // not measured as it opens: the sections are still loading then, short, and the mark flashed on Titles
     return () => {
       if (frame) cancelAnimationFrame(frame)
+      ro?.disconnect()
       scroller.removeEventListener('scroll', onScroll)
       el.removeEventListener('wheel', mine)
       el.removeEventListener('touchmove', mine)
-      el.removeEventListener('keydown', keys)
-      scroller.removeEventListener('pointerdown', bar)
+      el.removeEventListener('keydown', mine)
+      scroller.removeEventListener('pointerdown', mine)
     }
   }, [])
 

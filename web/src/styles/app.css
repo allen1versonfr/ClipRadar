@@ -169,7 +169,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .tiny { font-size: 11px; color: var(--tx2); }
 .chk { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .chk input { margin-top: 3px; accent-color: var(--accent); }
-.chk span { display: flex; flex-direction: column; }
+/* 5.25.2: the text beside the box, not an explanation. `.chk span` reached the explanation bubble inside it too (Open Clip Radar when
+   Windows starts): its display: flex beat the bubble's display: none, so the explanation was always up, in the window's
+   top-left corner, and stuck next to the setting once hovered */
+.chk span:not(.tip, .tip-bubble, .tip-bubble *) { display: flex; flex-direction: column; }
 .chk small, .hint, .fine { color: var(--tx2); font-size: 12px; }
 .fine { margin: 0; }
 /* links are text, not actions: the green is kept for the main action, the selection and progress */
@@ -765,6 +768,10 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* 5.24.0: and only once Tip.tsx has placed it on its setting (data-placed). Opened with nothing to place it on (its
    setting not laid out at that moment), it stayed at left 0, top 0 and showed there when its setting came back */
 .tip-bubble[data-open] { display: block; visibility: hidden; }
+/* 5.25.2: whatever row or box it's in, a style for that row's spans (.chk span, .rs-legend span, .rv-cambox span…) never
+   shows a closed bubble or moves an open one off the window's own coordinates */
+.tip-bubble:not([data-open]) { display: none !important; }
+.tip-bubble { position: fixed !important; }
 .tip-bubble[data-open][data-placed] { visibility: visible; animation: tip-in .12s ease .35s both; }
 @keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
 .help-dot {
