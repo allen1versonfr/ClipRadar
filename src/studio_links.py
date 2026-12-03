@@ -58,7 +58,11 @@ LIST_JS = {
   for (const a of document.querySelectorAll('a[href*="/video/"]')) {
     const m = a.href.match(/\/video\/(\d{8,25})/); if (!m || seen.has(m[1])) continue; seen.add(m[1]);
     let e = a, t = ''; for (let i = 0; i < 6 && e; i++) { t = e.innerText || ''; if (t.length > 12) break; e = e.parentElement }
-    out.push({id: m[1], href: a.href, text: t.slice(0, 600), thumb: cover(a) || cover(e)}) }
+    // 5.28.0: the whole row too (the widest box with only this post in it), for its status: a violation, not on For You
+    let row = e; for (let i = 0; i < 8 && row && row.parentElement; i++) { const p = row.parentElement;
+      const ids = new Set([...p.querySelectorAll('a[href*="/video/"]')].map(x => (x.href.match(/\/video\/(\d{8,25})/) || [])[1]));
+      if (ids.size > 1) break; row = p }
+    out.push({id: m[1], href: a.href, text: t.slice(0, 600), all: ((row && row.innerText) || t).slice(0, 800), thumb: cover(a) || cover(e)}) }
   """ + _WHERE,
     "youtube": r"""(() => { const out = [], seen = new Set(); """ + _SCROLLER + _COVER + r"""
   for (const a of document.querySelectorAll('a[href*="/video/"]')) {
@@ -117,7 +121,10 @@ def rows_of(platform: str, raw) -> list:
             at = r.get("at") if isinstance(r.get("at"), (int, float)) else None
             url = f"https://www.youtube.com/shorts/{vid}"
         thumb = str(r.get("thumb") or "")
-        out.append({"id": vid, "url": url, "caption": re.sub(r"\s+", " ", str(r.get("text") or "")).strip()[:300],
+        text = re.sub(r"\s+", " ", str(r.get("text") or "")).strip()
+        # 5.28.0: status_text: the row's whole text, for what Studio says about the post (takedowns.status_of)
+        whole = re.sub(r"\s+", " ", str(r.get("all") or "")).strip() or text
+        out.append({"id": vid, "url": url, "caption": text[:300], "status_text": whole[:800],
                     "at": float(at) if at else None, "thumb": thumb if re.match(r"^https?://", thumb) else ""})
     if platform == "tiktok":
         out.sort(key=lambda x: -(x["at"] or 0))

@@ -79,4 +79,23 @@ describe('Content check', () => {
     expect(screen.queryByTestId('sf-table')).toBeNull()
     expect(screen.getByText(/safety net, not a guarantee/)).toBeTruthy()
   })
+
+  it('explains each kind of flag on hover and lists what it learned from taken-down posts, with Forget (5.28.0)', async () => {
+    cfg.category_info = [{ key: 'gambling', label: 'Gambling', severity: 1, hint: 'Casinos, betting sites.', learned: 2 }]
+    cfg.taught = { removed: 2, kept: 6, ready_words: true, words: [{ term: 'shadyskins', posts: 2, kept: 0 }],
+      bumps: [{ key: 'gambling', label: 'Gambling', posts: 2 }] }
+    cfg.learn_takedowns = true
+    cfg.unlearn = []
+    renderPanel()
+    const table = await screen.findByTestId('sf-table')
+    expect(within(table).getByText('Gambling').closest('[aria-describedby]')).toBeTruthy()
+    expect(screen.getByTestId('sf-learned-gambling')).toBeTruthy()
+    const taught = screen.getByTestId('sf-taught')
+    expect(taught.textContent).toContain('2 posts taken down or held back, 6 posts that stayed up')
+    expect(taught.textContent).toContain('Counts more serious now: Gambling (2 posts)')
+    fireEvent.click(within(taught).getByRole('button', { name: 'Forget shadyskins' }))
+    await waitFor(() => expect(posted()).toContainEqual({ unlearn: ['shadyskins'] }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Learn from posts that were taken down' }))
+    await waitFor(() => expect(posted()).toContainEqual({ learn_takedowns: false }))
+  })
 })

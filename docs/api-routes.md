@@ -76,6 +76,7 @@
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |
+| POST | `/api/performance/takedown` |
 | POST | `/api/performance/check` |
 | POST | `/api/performance/studio` |
 | POST | `/api/spelling/check` |

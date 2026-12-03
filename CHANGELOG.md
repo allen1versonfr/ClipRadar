@@ -5,6 +5,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.28.0] - 12/3/2026
+
+### Added
+- **Clip Radar learns from posts TikTok takes down.** Results now asks, on a post that's gone, whether TikTok (or
+  YouTube) took it down or you deleted it yourself; on a post that's still up you can say it's held back (kept off the
+  For You feed, or 18+ only), and pick the reason the notice gave. Find links in TikTok Studio also reads each post's
+  status on Studio's list ("Violation", "Not eligible for For You", age-restricted) and marks it for you, and unmarks a
+  post that's no longer held back; what you said yourself always wins. A post that comes back up (an appeal won) is
+  unmarked on its own. The list shows "Taken down", "Held back" or "You deleted it" instead of "Post gone".
+- **What it learns.** From the posts taken down or held back, and the ones that stayed up:
+  - a word or two-word phrase that came up in 2 or more taken-down posts and in none (or almost none) of the ones that
+    stayed up is flagged from then on, as "Like a post that was taken down" (Medium). It waits for 5 posts that stayed
+    up 2 days to compare with, so your name, your game or your catchphrase isn't taken for the reason;
+  - a kind of flag (Gambling, Drugs, …) that 2 or more taken-down posts had, and that isn't just in everything you
+    post, counts one step more serious (Mild is Medium, Medium is Serious), so "Skip mild" no longer leaves it out and
+    hands-free mode can hold it back. The reason TikTok gave counts twice.
+  Posts you deleted yourself are never learned from. To keep this, a post now keeps what its clip said, its caption and
+  its flags (from clips rendered from now on).
+- **Settings › Content check › Learning from posts that were taken down**: on/off, how many posts it has learned from,
+  the kinds of flag that count more serious now, and each learned word with × to forget it (and a button to learn the
+  forgotten ones again).
+- **More of TikTok's rules** (Community Guidelines released Aug 25, 2026), as new kinds of flag: Dangerous challenge or
+  stunt (blackout challenge, subway surfing, tide pods…), Disordered eating (pro-ana, thinspo, laxatives, fat burners),
+  Spam or fake engagement (follow for follow, like for like, begging for gifts), Scam or money off TikTok ("cashapp me",
+  free Robux or V-Bucks, fake giveaways), Hate group or extremism (their slogans and numbers). And in the old ones:
+  "algospeak" self-harm ("unalive myself", "sewer slide"), doxxing and swatting; selling or making real guns; asking
+  for pictures, sextortion; pills and drug slang by name; skin gambling and case-opening sites. Ordinary stream talk
+  stays plain ("gift me a sub", "send pics of your setup", a game's guns, history class).
+- Every kind of flag in Settings › Content check explains what it looks for, and what TikTok does about it, on hover.
+- `tests/test_takedowns.py`: the new kinds of flag and what stays plain; Studio's status words; learning words and
+  more serious kinds (2 posts needed, not from posts you deleted, not your usual words, forgotten words stay
+  forgotten, the reason counts twice); through the content check, Skip mild and the on/off switch; marking a post and
+  Studio's list marking it (never over what you said, not from a caption that says "removed"). Web tests for
+  Results' question and Settings' list.
+
 ## [5.27.0] - 12/3/2026
 
 ### Changed

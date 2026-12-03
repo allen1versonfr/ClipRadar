@@ -39,6 +39,7 @@ from typing import Callable, Optional
 import outcome
 import paths
 import persist
+import takedowns
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 PLATFORMS = ("tiktok", "youtube")
@@ -190,7 +191,40 @@ def clip_info(it: dict) -> dict:
             "key": str(it.get("learn_key") or ""), "title": str(it.get("title") or ""),
             "title_from": str(it.get("title_from") or ""),
             "length": round(float(it.get("end", 0)) - float(it.get("start", 0)), 2),
-            "score": it.get("score"), "feat": dict(it.get("feat") or {}), "thumb": str(it.get("thumb") or "")}
+            "score": it.get("score"), "feat": dict(it.get("feat") or {}), "thumb": str(it.get("thumb") or ""),
+            # 5.28.0: what it said, its caption and the content check's flags, so a post that's taken down can be
+            # learned from (takedowns.py) after the clip leaves Exports
+            "said": str(it.get("said") or "")[:SAID_MOST], "post": str(it.get("post") or "")[:600],
+            "flags": sorted({(str(f.get("cat") or ""), str(f.get("term") or ""))
+                             for f in ((it.get("safety") or {}).get("flags") or []) if isinstance(f, dict) and f.get("cat")})}
+
+
+SAID_MOST = 4000
+
+
+def set_takedown(key: str, verdict: str, why: str = "", how: str = "you") -> dict:
+    """5.28.0: Results › "Was it taken down?": removed (the site took it down), restricted (held back: not on For You,
+    18+ only), mine (you deleted it yourself) or "" (none of those: forget it). why: the content check category the
+    site gave as the reason, or "". Returns the post's view; raises ValueError."""
+    import safety
+    if verdict not in takedowns.VERDICTS + ("",):
+        raise ValueError("Pick taken down, held back or deleted it myself.")
+    why = why if why in safety.CATEGORIES and why not in ("custom", "learned") else ""
+    with _lock:
+        d = _load()
+        post = d["posts"].get(key)
+        if post is None:
+            raise ValueError("That post isn't tracked any more.")
+        if verdict:
+            post["takedown"] = {"verdict": verdict, "why": why if verdict != "mine" else "", "how": how,
+                                "at": round(time.time())}
+        else:
+            post.pop("takedown", None)
+        _save()
+        out = _post_view(key, post, time.time())
+    takedowns.reset()
+    outcome.log("views", "takedown", site=post["platform"], verdict=verdict or "none", how=how)
+    return out
 
 
 def _set_link(it: dict, platform: str, **kw):
@@ -485,10 +519,22 @@ def _record(post: dict, info: dict, m: tuple, now: float, via: str) -> bool:
     if not (post.get("clip") or {}).get("thumb") and not (post.get("clip") or {}).get("thumb_src"):
         _cover_from(post, str(info.get("thumbnail") or ""))      # 5.24.0: what yt-dlp says the cover is
     post["last"] = dict(nums, t=round(now))
+    # 5.28.0: back up after all (an appeal won, or it was only hidden for a while): it wasn't taken down
+    if (post.get("takedown") or {}).get("verdict") in ("removed", "mine") and post.get("state") in ("gone", "private", "confirming"):
+        post.pop("takedown", None)
+        _takedowns_changed()
     post.update(state="collecting", tries=0, confirm=0, next=0.0, fail="")
     if _milestone(post, now) is None:
         post["state"] = "done"
     return True
+
+
+def _takedowns_changed():
+    try:
+        import takedowns
+        takedowns.reset()
+    except Exception:
+        pass
 
 
 def _failed(post: dict, kind: str, err: str, now: float):
@@ -762,7 +808,9 @@ def _post_view(k: str, post: dict, now: float) -> dict:
             "comments": (lastany or {}).get("comments"),
             "milestone": (last or {}).get("m", ""), "age_h": (last or {}).get("age_h"),
             "checked": (lastany or {}).get("t"), "next": next_check(post, now), "fail": post.get("fail", ""),
-            "posted_at": post.get("posted_at")}
+            "posted_at": post.get("posted_at"),
+            # 5.28.0: taken down, held back or deleted by you (set_takedown, or what Studio's list said)
+            "takedown": dict(post["takedown"]) if isinstance(post.get("takedown"), dict) else None}
 
 
 def views_for(it: dict, now: Optional[float] = None) -> list:
@@ -1323,6 +1371,28 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             if p.get("handle"):
                 post["handle"] = p["handle"]
             added += 1
+        # 5.28.0: what Studio's list says about a post (a violation, not eligible for For You): taken down or held back,
+        # unless you've said otherwise. Its own caption is taken out of the row first
+        flagged = 0
+        for r in rows:
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            post = d["posts"].get(key_of(platform, r["id"]))
+            if post is None or (post.get("takedown") or {}).get("how") == "you":
+                continue
+            text = str(r.get("status_text") or r.get("caption") or "")
+            title = str((post.get("clip") or {}).get("title") or "")
+            if title:
+                text = text.replace(title, " ")
+            st = takedowns.status_of(text)
+            if st and (post.get("takedown") or {}).get("verdict") != st:
+                post["takedown"] = {"verdict": st, "why": "", "how": "studio", "at": round(now)}
+                flagged += 1
+            elif not st and (post.get("takedown") or {}).get("how") == "studio" and post["takedown"].get("verdict") == "restricted":
+                post.pop("takedown", None)            # held back no more
+                flagged += 1
+        if flagged:
+            _takedowns_changed()
         # 5.24.0: the cover Studio's list showed, for every post on it that has none yet (fetched in the background)
         for r in rows:
             if isinstance(r, dict) and r.get("id") and r.get("thumb"):
@@ -1333,8 +1403,8 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
     ON_CHANGE()
     _wake.set()
     _thumb_wake.set()
-    outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added)
-    return {"linked": linked_n, "offered": offered, "added": added}
+    outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added, flagged=flagged)
+    return {"linked": linked_n, "offered": offered, "added": added, "flagged": flagged}
 
 
 def relink(key: str, url: str) -> str:

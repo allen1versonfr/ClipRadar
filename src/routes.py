@@ -911,6 +911,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             S.save_queue_soon()
             return self._json({"ok": True, "key": k})
+        if p == "/api/performance/takedown":
+            # 5.28.0: Results › Was it taken down? (takedowns.py learns from the answer)
+            try:
+                return self._json(performance.set_takedown(str(body.get("key") or ""), str(body.get("verdict") or ""),
+                                                           str(body.get("why") or "")))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
         if p == "/api/performance/studio":

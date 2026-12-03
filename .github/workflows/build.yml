@@ -93,6 +93,7 @@ jobs:
           # stop at the first suite that fails: by default only the last command's exit code counts
           $PSNativeCommandUseErrorActionPreference = $true
           python tests/test_safety.py
+          python tests/test_takedowns.py
           python tests/test_signals.py
           python tests/test_persist.py
           python tests/test_studio_settings.py

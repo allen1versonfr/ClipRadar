@@ -9,7 +9,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, SPANS, against, atWords, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
 
 type UsualRow = PerfResults['usual'][number]
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -403,6 +403,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
         <Seg label="Which post" value={p.key} onChange={onPick}
              options={others.map(x => [x.key, `${SITE[x.platform]}${x.views != null ? ` · ${fmtCount(x.views)}` : ''}`] as [string, string])} />
       )}
+      <Takedown p={p} onChanged={onChanged} />
       {p.state === 'gone' || p.state === 'private'
         ? <p className="rs-box">This post is gone or private now. Its numbers so far are kept, and it's left out of your usual. If it's
             back, press Check now.</p>
@@ -443,6 +444,44 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
         </div>
       )}
     </aside>
+  )
+}
+
+/** 5.28.0: was the post taken down, held back, or deleted by you? The content check learns from the first two. Asked on
+ *  its own when a post is gone; on a post that's up, it's there for one TikTok holds back. */
+function Takedown({ p, onChanged }: { p: PerfPost; onChanged: (key?: string) => Promise<void> }) {
+  const toast = useToast()
+  const site = SITE[p.platform] ?? 'TikTok'
+  const v = p.takedown?.verdict ?? ''
+  async function send(verdict: string, why = '') {
+    try {
+      await api(Ok, '/api/performance/takedown', { key: p.key, verdict, why })
+      await onChanged(p.key)
+    } catch (e) {
+      toast(err(e), 'err')
+    }
+  }
+  const opts: Array<[string, string, string]> = [
+    ['', p.state === 'gone' ? "Don't know" : 'No', 'Nothing to learn from this post.'],
+    ['removed', 'Taken down', `${site} removed it for breaking its rules (you got a notice or a strike). The content check learns from what it said.`],
+    ['restricted', 'Held back', `Still up, but ${site} keeps it off the For You feed or made it 18+ only. The content check learns from what it said.`],
+  ]
+  if (p.state === 'gone' || v === 'mine') opts.push(['mine', 'I deleted it', "You took it down yourself: it says nothing about the rules, so it isn't learned from."])
+  return (
+    <div className="fld" data-testid="results-takedown">
+      {p.state === 'gone' && !p.takedown ? `Was it taken down by ${site}?` : `Taken down or held back by ${site}?`}
+      <Seg label="Taken down" value={v} options={opts} onChange={x => void send(x, x === 'mine' ? '' : p.takedown?.why ?? '')} />
+      {(v === 'removed' || v === 'restricted') && (
+        <label className="fld">The reason {site} gave
+          <Tip text={`What ${site}'s notice said it broke. It counts twice for that kind of flag, so the content check learns it sooner.`}>
+            <select className="input" value={p.takedown?.why ?? ''} onChange={e => void send(v, e.target.value)} data-testid="results-takedown-why">
+              {TAKEDOWN_WHY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </Tip>
+        </label>
+      )}
+      {p.takedown && <span className="hint">{takedownLine(p, site)}</span>}
+    </div>
   )
 }
 

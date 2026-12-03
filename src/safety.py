@@ -5,7 +5,10 @@ Reads what a clip says (Whisper words), its title and its post caption, and
 flags things that get TikTok videos removed, age-restricted or held back:
 hate slurs, telling someone to hurt themselves, threats, sexual terms, drugs,
 gambling, personal info (phone numbers, email and street addresses) and any
-words you add yourself.
+words you add yourself. 5.28.0: also what TikTok's Community Guidelines (Aug
+2026) name that words can show: dangerous challenges, disordered eating, spam
+and fake engagement, scams, hate groups' slogans; and what it learned from your
+own posts that were taken down (takedowns.py).
 
 It can also censor: flagged words are masked in captions and titles ("f***")
 and muted or bleeped in the audio. In hands-free live mode, clips with
@@ -36,6 +39,33 @@ CATEGORIES = {
     "drugs": {"label": "Drugs", "severity": 2},
     "profanity": {"label": "Swearing", "severity": 1},
     "gambling": {"label": "Gambling", "severity": 1},
+    # 5.28.0: from TikTok's Community Guidelines (Aug 2026)
+    "extremism": {"label": "Hate group or extremism", "severity": 3},
+    "dangerous": {"label": "Dangerous challenge or stunt", "severity": 2},
+    "eating": {"label": "Disordered eating", "severity": 2},
+    "scams": {"label": "Scam or money off TikTok", "severity": 2},
+    "spam": {"label": "Spam or fake engagement", "severity": 1},
+    # 5.28.0: words learned from your posts that were taken down (takedowns.py)
+    "learned": {"label": "Like a post that was taken down", "severity": 2},
+}
+# what each one looks for, shown when you hover it in Settings › Content check
+HINTS = {
+    "slurs": "Slurs against a race, religion, sexuality or other group. TikTok takes these down, and repeats can ban the account.",
+    "harassment": "Telling someone to hurt or kill themselves, talk of suicide or self-harm (\"unalive\" too), doxxing and swatting.",
+    "personal": "Phone numbers, email and street addresses, card numbers: said out loud or written.",
+    "custom": "The words you add below.",
+    "violence": "Real threats, school shootings, terrorism, selling or making real guns. A game's guns and kills aren't flagged.",
+    "sexual": "Sexual words, asking for pictures, OnlyFans. TikTok takes some down and keeps the rest off For You.",
+    "drugs": "Drugs and pills by name and slang. TikTok removes promoting or selling them.",
+    "profanity": "Swearing. TikTok rarely takes it down, but a lot of it can keep a clip off For You.",
+    "gambling": "Casinos, betting sites, slots streams, skin gambling. TikTok treats these as regulated: removed or held back.",
+    "extremism": "Hate groups' slogans and numbers (\"1488\", \"sieg heil\"). Talking about history isn't flagged.",
+    "dangerous": "Challenges and stunts people copy and get hurt doing (blackout challenge, subway surfing). TikTok removes them.",
+    "eating": "Promoting starving, purging or risky weight loss (pro-ana, thinspo, laxatives). TikTok removes it.",
+    "scams": "Asking for money off TikTok (\"cashapp me\"), fake giveaways, free Robux or V-Bucks, get-rich-quick.",
+    "spam": "Follow for follow, like for like, begging for gifts. TikTok keeps these off For You.",
+    "learned": "Words that came up in your posts that were taken down and not in the ones that stayed up. "
+               "See What it learned below.",
 }
 LEVELS = ["clean", "low", "medium", "high"]
 CENSOR_MODES = ("off", "mask", "mute", "bleep")
@@ -54,6 +84,8 @@ DEFAULTS = {
     "export_flagged": "ask",                           # rendering a clip with unreviewed flags: ask | block | allow
     "remember_dismissed": True,                        # a dismissed flag stays dismissed next time
     "auto_recheck": True,                              # re-check a clip after you edit or fix it
+    "learn_takedowns": True,                           # 5.28.0: learn from posts that were taken down (takedowns.py)
+    "unlearn": [],                                     # 5.28.0: learned words you said to forget
 }
 SENSITIVITY = {"all": 1, "skip_mild": 2, "serious": 3}    # lowest severity that gets flagged
 NOTIFY = ("now", "later")
@@ -103,7 +135,7 @@ def _clean(d: dict) -> dict:
         return out
     if "enabled" in d:
         out["enabled"] = bool(d["enabled"])
-    for k in ("hold", "auto", "remember_dismissed", "auto_recheck"):
+    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns"):
         if k in d:
             out[k] = bool(d[k])
     if d.get("sensitivity") in SENSITIVITY:
@@ -128,7 +160,21 @@ def _clean(d: dict) -> dict:
                 seen.add(w.lower())
                 words.append(w)
         out["custom"] = words[:300]
+    if isinstance(d.get("unlearn"), list):
+        out["unlearn"] = sorted({re.sub(r"\s+", " ", str(w)).strip().lower()[:60] for w in d["unlearn"] if str(w).strip()})[:500]
     return out
+
+
+def taught(cfg: Optional[dict] = None) -> dict:
+    """What your taken-down posts taught (takedowns.learned), or nothing when that's switched off."""
+    cfg = cfg or load_config()
+    if not cfg.get("learn_takedowns", True):
+        return {"removed": 0, "kept": 0, "bumps": {}, "words": [], "ready_words": False}
+    try:
+        import takedowns
+        return takedowns.learned(cfg.get("unlearn") or [])
+    except Exception:
+        return {"removed": 0, "kept": 0, "bumps": {}, "words": [], "ready_words": False}
 
 
 # ---------------------------------------------------------------- matching
@@ -156,13 +202,15 @@ _compiled: dict = {}
 
 def _terms(cfg: dict) -> list:
     """[(category, severity, [token regexes], term)] for the enabled categories."""
-    key = json.dumps([cfg.get("categories"), cfg.get("custom")], sort_keys=True)
+    lw = [w["term"] for w in taught(cfg)["words"]] if (cfg.get("categories") or {}).get("learned", True) else []
+    key = json.dumps([cfg.get("categories"), cfg.get("custom"), lw], sort_keys=True)
     if key in _compiled:
         return _compiled[key]
     out = []
     lists = dict(TERMS)
     lists["slurs"] = [codecs.decode(t, "rot13") for t in lists.pop("slurs_rot13")]
     lists["custom"] = [w for w in cfg.get("custom", []) if norm(w.split()[0] if w.split() else "")]
+    lists["learned"] = lw
     cats = cfg.get("categories") or {}
     for cat, terms in lists.items():
         if cat not in CATEGORIES or not cats.get(cat, True):
@@ -170,7 +218,7 @@ def _terms(cfg: dict) -> list:
         for term in terms:
             sev = CATEGORIES[cat]["severity"]
             m = re.match(r"^(.*):([123])$", term)
-            if m and cat != "custom":
+            if m and cat not in ("custom", "learned"):
                 term, sev = m.group(1), int(m.group(2))
             toks = [t for t in term.split() if norm(t.rstrip("~*"))]
             if not toks:
@@ -247,7 +295,7 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
             if all(regs[k].match(normed[i + k]) for k in range(n)):
                 if n == 1 and normed[i] in NOT_FLAGGED:
                     continue                     # "spicy" isn't a slur
-                if cat != "custom" and all(k in safe for k in range(i, i + n)):
+                if cat not in ("custom", "learned") and all(k in safe for k in range(i, i + n)):
                     continue                     # "suicide squad", "terrorists win"
                 hits.append((cat, sev, i, i + n - 1, term))
     if speech and (cfg.get("categories") or {}).get("profanity", True):
@@ -297,6 +345,14 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
             flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": source,
                           "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
                           else " ".join(mask(t) for t in parts[a:b + 1]), "term": term})
+    # 5.28.0: a kind of flag your taken-down posts had counts a step more serious
+    bumps = taught(cfg)["bumps"]
+    for f in flags:
+        if f["cat"] in bumps and f["severity"] < 3:
+            f["severity"] += 1
+            f["learned"] = bumps[f["cat"]]
+        elif f["cat"] == "learned":
+            f["learned"] = next((w["posts"] for w in taught(cfg)["words"] if w["term"] == f["term"]), 0)
     floor = SENSITIVITY.get(cfg.get("sensitivity", "all"), 1)
     flags = [f for f in flags if f["severity"] >= floor]
     level = LEVELS[max([f["severity"] for f in flags], default=0)]
@@ -309,8 +365,14 @@ def rules_sig(cfg: Optional[dict] = None) -> str:
     import hashlib
     cfg = cfg or load_config()
     key = json.dumps([cfg.get("categories"), sorted(w.lower() for w in cfg.get("custom", [])),
-                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern], sort_keys=True)
+                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern,
+                      _taught_sig(cfg)], sort_keys=True)
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
+
+
+def _taught_sig(cfg: dict) -> list:
+    t = taught(cfg)
+    return [sorted(t["bumps"]), [w["term"] for w in t["words"]]]
 
 
 def censored(words: list, result: dict, cfg: Optional[dict] = None) -> tuple:
@@ -350,6 +412,12 @@ def mask_text(text: str, cfg: Optional[dict] = None) -> str:
 
 def public_config() -> dict:
     cfg = load_config()
-    cfg["category_info"] = [{"key": k, **v} for k, v in CATEGORIES.items()]
+    t = taught(cfg)
+    cfg["category_info"] = [{"key": k, **v, "hint": HINTS.get(k, ""), "learned": t["bumps"].get(k, 0)}
+                            for k, v in CATEGORIES.items()]
+    # 5.28.0: Settings › Content check › What it learned from taken-down posts
+    cfg["taught"] = {"removed": t["removed"], "kept": t["kept"], "ready_words": t["ready_words"],
+                     "words": t["words"], "bumps": [{"key": k, "label": CATEGORIES[k]["label"], "posts": n}
+                                                    for k, n in t["bumps"].items() if k in CATEGORIES]}
     cfg["rules"] = rules_sig(cfg)
     return cfg

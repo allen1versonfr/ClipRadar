@@ -425,6 +425,9 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
                 it["captions_skipped"] = True
         words = [{"start": w["start"] - it["start"], "end": w["end"] - it["start"], "word": w["word"]}
                  for w in abs_words if w["start"] < it["end"]]
+    # 5.28.0: what the clip says, kept with its post so a post that's taken down can be learned from (takedowns.py)
+    if words:
+        it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:4000]
     # content check: flag, and (if switched on) mask and bleep what it finds
     title, post = it["title"], it.get("post", "")
     spans, mode = [], "off"
