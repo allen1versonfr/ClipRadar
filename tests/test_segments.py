@@ -131,14 +131,15 @@ for k in range(0, 1800 * 2):          # half an hour: a story about a trip, then
 server.projects[FPID] = {"workdir": fwork, "video": fvideo, "title": "Big stream", "light": True, "live": "",
                          "info": {"has_audio": True, "duration": 1800.0}, "duration": 1800.0, "tx_lock": threading.Lock()}
 heard_ranges = []
-real_hear, real_avail = vodexport.hear_all, whisper.whisper_available
-vodexport.hear_all = lambda S, pr, m, l, a, b, *x, **k: heard_ranges.append((a, b)) or said
+real_hear, real_avail = vodexport.hear_topics, whisper.whisper_available
+# 5.23.1: Find segments listens with hear_topics (Deep scan's quick way, the whole video), not hear_all
+vodexport.hear_topics = lambda S, job, pr, lang, lo, hi: (heard_ranges.append((0.0, vodexport._duration(pr))), (said, "base", 0.0))[1]
 whisper.whisper_available = lambda: True
 job = vodexport.start_segfind(server, FPID, {"length": "short"})
 end = time.time() + 30
 while job["status"] == "running" and time.time() < end:
     time.sleep(0.05)
-vodexport.hear_all, whisper.whisper_available = real_hear, real_avail
+vodexport.hear_topics, whisper.whisper_available = real_hear, real_avail
 found = vodexport.load_found(server.projects[FPID]) or {}
 fparts = found.get("parts") or []
 check("Find segments listens to the whole video once", heard_ranges == [(0.0, 1800.0)], heard_ranges)

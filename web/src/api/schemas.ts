@@ -899,7 +899,8 @@ export const VodFlag = z.looseObject({
   cat: z.string().default(''), context: z.string().default(''), on: z.boolean().default(false),
 })
 export type VodFlag = z.infer<typeof VodFlag>
-const VodJob = Job.extend({ warning: z.string().default('') }).nullable().optional()
+/** stalled (5.23.1): a job that says how far it's got (Find segments) hasn't moved for 5 minutes */
+const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean().default(false) }).nullable().optional()
 export const VodExportVideo = z.looseObject({
   pid: z.string(),
   /** Find segments: the video split into its activities, each part as long as the activity goes on (5.22.0)

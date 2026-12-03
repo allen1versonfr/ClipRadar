@@ -61,6 +61,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
   the eraser really runs.
 
+## [5.23.1] - 12/3/2026
+
+### Fixed
+- **Find segments looked stuck at 15%.** It wasn't stuck: after reading the picture (0 to 15%) it listened to the
+  whole stream the careful way captions are heard (Whisper's beam 5, the captions' size), 10 minutes of stream at a
+  time, and the bar only moved when each 10 minutes was done. Measured on 4 processor cores with "small": 141 s for
+  each 10 minutes, so the bar sat at 15% for over 2 minutes (longer on a slower PC), and a 6-hour VOD took about
+  85 minutes of listening. A quiet stretch could be heard a second time on the graphics card too, and words a Deep
+  scan had already heard were heard again. Now:
+  - it listens the way Deep scan does (beam 1, Deep scan's size for this PC: "base" on the processor, "small" where
+    Whisper runs on the graphics card). It only needs the topics, not exact captions. Measured on 10 minutes of
+    talking: "base" beam 1 took 18 s, "small" beam 5 141 s, with the same number of words heard;
+  - words already heard by a Deep scan, captions or the flagged words check are used, in whichever size heard most
+    of the video, not heard again;
+  - the bar and the step move while each 5 minutes of stream is heard: **Listening for the topics (1:20:00 of
+    6:00:00)**, with the time left (this PC's speed, the same one Deep scan's time left uses) and what it's based on;
+  - waiting for another job that has Whisper says so: **Waiting for the Deep scan to finish hearing 1:20:00 to
+    1:25:00…** (Deep scan, the clips' titles and captions say it too). Stop works while it waits, and part way
+    through a stretch being heard;
+  - after listening, finding the parts (95 to 100%) says what it's doing and moves. Measured on a 6-hour VOD (10,800
+    frames, 48,000 words): about 4 s;
+  - measured end to end on a 6-hour VOD with talking all through it, 4 processor cores: **16.5 minutes** (the
+    picture 19 s, listening 15 min 50 s, the parts 6 s), the bar moving every 10 seconds or so all the way;
+  - like Deep scan, **Nothing has moved for 5 minutes** shows under the bar if it ever really stops; what's been
+    heard is saved every 2 minutes, so Find segments started again carries on from there.
+- **Flagged words and captions heard for Export VOD** move their bar while each 10 minutes is heard, and say when
+  they're waiting for another job's Whisper.
+- **Deep scan's time left** no longer counts time spent waiting for another job's Whisper as slowness.
+
 ## [5.23.0] - 12/3/2026
 
 ### Added

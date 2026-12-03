@@ -94,6 +94,39 @@ check("the picture was read once and kept with the video", os.path.isfile(os.pat
 check("found from the picture, which the screen says", vodexport.load_found(pr1)["picture"] is True
       and vodexport.load_found(pr1)["heard"] == "none")
 
+# ---- 5.23.1: with the speech model, the bar moves through every step, and says which
+seen: list = []
+old_avail, old_tx, old_extract = whisper.whisper_available, whisper.transcribe, whisper.extract_audio
+whisper.whisper_available = lambda: True
+whisper.extract_audio = lambda video, start, length: __import__("numpy").zeros(16000, "float32")
+
+
+def fake_tx(audio, model, lang, log, prompt="", **kw):
+    seen.append((kw.get("pick") or {}).get("task"))
+    for f in (0.3, 0.6, 0.9):
+        kw.get("progress", lambda f: None)(f)
+        time.sleep(0.01)
+    return []
+
+
+whisper.transcribe = fake_tx
+pid1b = vodexport.open_video(server, path=v1)
+samples: list = []
+job = vodexport.start_segfind(server, pid1b, {})
+t = time.time()
+while job["status"] == "running" and time.time() - t < 300:
+    samples.append((job["progress"], job["step"]))
+    time.sleep(0.002)
+whisper.whisper_available, whisper.transcribe, whisper.extract_audio = old_avail, old_tx, old_extract
+listened = [p for p, st in samples if st.startswith("Listening for the topics")]
+check("Find segments listened the quick way (Deep scan's setting)", job["status"] == "done" and seen and set(seen) == {"scan"},
+      (job.get("error"), set(seen)))
+check("... and its bar moved within the listening (15% to 95%), not stuck at 15%",
+      len(set(listened)) >= 6 and min(listened) >= 0.15 and max(listened) <= 0.95 and listened == sorted(listened),
+      sorted(set(listened))[:12])
+check("... then through finding the parts, to the end", job["progress"] == 1.0
+      and any(st == "Finding where each part starts and ends" for _, st in samples), sorted({st for _, st in samples})[:8])
+
 # ---- you name them and send them to Segments: that's learned
 NAMES = ["Just chatting", "Reacts to a mystery video", "Reacts to a mystery video",
          "Scrolls TikTok", "Plays Valorant"]
