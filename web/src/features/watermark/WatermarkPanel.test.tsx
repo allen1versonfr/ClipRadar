@@ -12,12 +12,14 @@ let camps: Record<string, any>
 type Call = [string, Record<string, any> | undefined]
 let calls: Call[]
 let slowExport = 0
+let holdNextRead: Promise<void> | undefined     // the next read of the settings waits for this
 
 beforeEach(() => {
   calls = []
   prefs = { watermark: { on: true, marks: [mark({ text: '@kai' })] }, wm_presets: [{ name: 'Mafia', marks: [mark({ text: '@mafia', pos: 'br' })] }] }
   camps = { list: [], active: '' }
   slowExport = 0
+  holdNextRead = undefined
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, any> : undefined
     calls.push([path, body])
@@ -31,6 +33,7 @@ beforeEach(() => {
     if (path === '/api/watermark/image') answer = { image: 'D:/data/watermarks/ab12.png' }
     if (path === '/api/watermark/share') answer = { name: `${body?.name} - watermark.json`, path: 'x' }
     if (path === '/api/export' && !body && slowExport) await new Promise(r => setTimeout(r, slowExport))
+    if (path === '/api/export' && !body && holdNextRead) { const h = holdNextRead; holdNextRead = undefined; await h }
     return new Response(JSON.stringify(answer), { status: 200 })
   }))
 })
@@ -72,6 +75,25 @@ describe('Watermark', () => {
       expect(screen.queryByRole('button', { name: 'Remove layer 2' })).not.toBeNull()
       await new Promise(r => setTimeout(r, 10))
     }
+  })
+
+  it('a save that finishes late does not put back older text you typed after it (5.26.2)', async () => {
+    renderPanel()
+    await screen.findByDisplayValue('@kai')
+    let release = () => {}
+    holdNextRead = new Promise<void>(r => { release = r })
+    fireEvent.click(screen.getByRole('button', { name: '+ Text layer' }))         // save 1: its read-back is held
+    await waitFor(() => expect(prefs.watermark.marks).toHaveLength(2))
+    fireEvent.click(screen.getByRole('radio', { name: 'Bottom right' }))          // save 2 finishes first
+    await waitFor(() => expect(prefs.watermark.marks[1].pos).toBe('br'))
+    await new Promise(r => setTimeout(r, 50))                                        // save 2 is read back and settled
+    fireEvent.change(screen.getByDisplayValue('@yourchannel'), { target: { value: '@clipradar' } })   // not saved yet (400 ms)
+    release()                                                                        // save 1 finishes now, late
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByDisplayValue('@clipradar')).toBeTruthy()                      // the server's older copy didn't replace it
+    fireEvent.click(screen.getByRole('radio', { name: 'Centre' }))
+    await waitFor(() => expect(prefs.watermark.marks[1].pos).toBe('c'))
+    expect(prefs.watermark.marks[1].text).toBe('@clipradar')
   })
 
   it('an empty text layer is not saved while you type', async () => {

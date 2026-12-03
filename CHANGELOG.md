@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.26.2] - 12/3/2026
+
+### Fixed
+- **Settings › Watermark could put back text you had just typed.** Typing a text layer's words and then quickly
+  clicking where it goes (Centre, say) sometimes saved the old text ("@yourchannel") with the new place, and a
+  campaign made from it got the old text too. A save that finished late was mistaken for your newest one, so the
+  screen took the server's older copy before your typing was saved. Each change now has its own number that never
+  repeats, and only the newest one's save counts as done. The same fix is in On YouTube videos.
+
 ## [5.26.1] - 12/3/2026
 
 ### Fixed
