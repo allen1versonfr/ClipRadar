@@ -177,12 +177,21 @@ check("a short video is one part", len(segfind.find(words[:100], 400.0)) == 1)
 check("filler and short words are never topic words", segfind.tokens("So yeah I mean the NYC trip was like LOL") == ["nyc", "trip"])
 
 # ---- 4. your segments on the video stay as you made them
-mine = [{"start": 300.0, "end": 1500.0, "name": "Emily cooks along"}]
+mine = [{"start": 300.0, "end": 1500.0, "name": "Cooking along"}]
 parts5 = segfind.find(words, 2500.0, desc2, mine=mine)
 yours = [p for p in parts5 if p["start"] == 300.0 and p["end"] == 1500.0]
-check("a segment you made on this video is a part, exactly, with your name", yours and yours[0]["name"] == "Emily cooks along"
+check("a segment you made on this video is a part, exactly, with your name", yours and yours[0]["name"] == "Cooking along"
       and yours[0]["named"] == "mine" and yours[0]["edge"] == "mine", [(p["start"], p["end"], p["name"]) for p in parts5])
 check("nothing is cut inside it", not any(300 < p["start"] < 1500 for p in parts5))
+# 5.23.0: a smaller part marked inside it (Export VOD's third row) doesn't split it
+parts5b = segfind.find(words, 2500.0, desc2, mine=mine + [{"start": 600.0, "end": 900.0, "name": "The best bit"}])
+check("a smaller part inside your segment doesn't split it: the segment is still one part",
+      any(p["start"] == 300.0 and p["end"] == 1500.0 for p in parts5b) and not any(300 < p["start"] < 1500 for p in parts5b),
+      [(p["start"], p["end"], p["name"]) for p in parts5b])
+check("inside(): shorter and held by a longer one, with a second's slack; not an overlap or itself",
+      segfind.inside({"start": 600, "end": 900}, mine) and segfind.inside({"start": 299.5, "end": 900}, mine)
+      and not segfind.inside({"start": 200, "end": 900}, mine) and not segfind.inside(mine[0], mine)
+      and segfind.outer_only(mine + [{"start": 600, "end": 900}]) == mine)
 
 # ---- 5. learning where you cut
 x = np.array([[0.0, 0.2, 0.6, 0.5, 0, 1]] * 6 + [[0.0, 0.1, 0.1, 0.0, 0, 1]] * 30, np.float32)   # a weak topic + a pause
@@ -203,15 +212,16 @@ ev1 = segfind.Evidence.build(words, 2500.0, segscan.describe(frames1))
 seglearn.save_evidence(wd, "v1", ev1)
 pr1 = {"workdir": wd, "duration": 2500.0, "vod_found": {"parts": [dict(p, named="") for p in parts2]}}
 edit = {"id": "e1", "duration": 2500.0, "segments": [
-    {"start": 0.0, "end": 240.0, "name": "Emily just chatting"},
-    {"start": 240.0, "end": 1140.0, "name": "Emily reacts to a mystery video"},
+    {"start": 0.0, "end": 240.0, "name": "Just chatting"},
+    {"start": 240.0, "end": 1140.0, "name": "Reacts to a mystery video"},
     {"start": 1140.0, "end": 2000.0, "name": parts2[2]["name"]},          # kept the name it was given: not learned
-    {"start": 2000.0, "end": 2500.0, "name": "Emily scrolls TikTok"},
-    {"start": 2010.0, "end": 2030.0, "name": "A funny bit"}]}               # a 20 s highlight: not a part of the stream
-seglearn.remember(edit, pr1, "v1", "emily")
+    {"start": 2000.0, "end": 2500.0, "name": "Scrolls TikTok"},
+    {"start": 2010.0, "end": 2030.0, "name": "A funny bit"},                # a 20 s highlight: not a part of the stream
+    {"start": 500.0, "end": 800.0, "name": "The craziest video"}]}          # 5.23.0: 5 min inside the react: not an activity
+seglearn.remember(edit, pr1, "v1", "streamer_a")
 s = seglearn.summary()
-check("an edit is learned from: its segments a minute or longer, the names you typed", s["segments"] == 4 and s["waiting"] == 0
-      and s["names"] == ["Emily just chatting", "Emily reacts to a mystery video", "Emily scrolls TikTok"], s)
+check("an edit is learned from: its segments a minute or longer, not those inside another, the names you typed", s["segments"] == 4 and s["waiting"] == 0
+      and s["names"] == ["Just chatting", "Reacts to a mystery video", "Scrolls TikTok"], s)
 check("what it learned is kept on disk", os.path.isfile(os.path.join(DATA, "seglearn.json")))
 seglearn._cache.clear()
 check("and comes back after a restart", seglearn.summary()["segments"] == 4)
@@ -220,25 +230,25 @@ check("a model is fitted to it, close to where it started from one edit", mod an
 
 PLAN_B = [("tiktok", 600), ("chat", 400), ("react", 800), ("game", 900)]     # the next day: another order, other content
 frames2 = stream(PLAN_B, seed=40)
-partsB = segfind.find([], 2700.0, segscan.describe(frames2), model=mod, bank=seglearn.bank("emily"))
+partsB = segfind.find([], 2700.0, segscan.describe(frames2), model=mod, bank=seglearn.bank("streamer_a"))
 print("  next stream:", [(p["start"], p["end"], p["name"], p["named"]) for p in partsB])
 byname = {p["start"]: p["name"] for p in partsB}
 check("the next stream's TikTok, chat and react take the names you gave them",
-      byname.get(0.0) == "Emily scrolls TikTok" and any(abs(t - 600) <= 20 and n == "Emily just chatting" for t, n in byname.items())
-      and any(abs(t - 1000) <= 20 and n == "Emily reacts to a mystery video" for t, n in byname.items()), byname)
+      byname.get(0.0) == "Scrolls TikTok" and any(abs(t - 600) <= 20 and n == "Just chatting" for t, n in byname.items())
+      and any(abs(t - 1000) <= 20 and n == "Reacts to a mystery video" for t, n in byname.items()), byname)
 game = [p for p in partsB if p["start"] >= 1780]
 check("a game you never named isn't given one of your names", game and not game[0]["named"], [(p["start"], p["name"]) for p in game])
-check("names are per streamer: someone else's stream doesn't get Emily's", seglearn.bank("someone_else") == [])
+check("names are per streamer: someone else's stream doesn't get these", seglearn.bank("someone_else") == [])
 
 # an edit on a video Find segments hasn't looked at waits, then is learned from once it has
 wd2 = tempfile.mkdtemp(prefix="vc_segfind_v2_")
-seglearn.remember({"id": "e2", "duration": 2700.0, "segments": [{"start": 0.0, "end": 600.0, "name": "Emily scrolls TikTok"}]},
-                  {"workdir": wd2, "duration": 2700.0}, "v2", "emily")
+seglearn.remember({"id": "e2", "duration": 2700.0, "segments": [{"start": 0.0, "end": 600.0, "name": "Scrolls TikTok"}]},
+                  {"workdir": wd2, "duration": 2700.0}, "v2", "streamer_a")
 check("an edit of a video Find segments hasn't looked at waits", seglearn.summary()["waiting"] == 1)
 segscan.save(wd2, "v2", frames2)
 seglearn.save_evidence(wd2, "v2", segfind.Evidence.build([], 2700.0, segscan.describe(frames2)))
 check("and is learned from once it has", seglearn.resolve(only=wd2) == 1 and seglearn.summary()["waiting"] == 0)
-check("Forget clears it all", seglearn.forget()["segments"] == 0 and seglearn.model() is None and seglearn.bank("emily") == [])
+check("Forget clears it all", seglearn.forget()["segments"] == 0 and seglearn.model() is None and seglearn.bank("streamer_a") == [])
 
 for d in (DATA, wd, wd2):
     shutil.rmtree(d, ignore_errors=True)

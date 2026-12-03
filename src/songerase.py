@@ -578,13 +578,31 @@ def _erase_unlocked(video: str, spans: list, out_path: str, start: float = 0.0, 
 _run_lock = threading.Lock()
 
 
-def erase(*args, **kw) -> dict:
+def erase(*args, waiting=None, **kw) -> dict:
     """The song eraser over a sound track (_erase_unlocked), one at a time (5.7.3): Segments makes two
     stretches at once, and the model already uses every core and a few GB of memory, so a second one alongside would
     only add memory, not speed (measured: 40 s a block two at a time, 44 s one at a time). The other stretch's
     picture goes on being made meanwhile."""
-    with _run_lock:
-        return _erase_unlocked(*args, **kw)
+    return _one_at_a_time(_erase_unlocked, args, kw, waiting)
+
+
+def _one_at_a_time(fn, args, kw, waiting) -> dict:
+    """5.23.0: waiting for the model, Stop still stops it, and the wait is said (waiting(), once): a Segments stretch
+    waiting for the other one's songs sat with its bar still and nothing said, and Stop did nothing until it got
+    its turn, an hour later on a long stretch of song. waiting(True) when it starts waiting, (False) at its turn."""
+    check = kw.get("check") or _noop
+    said = False
+    while not _run_lock.acquire(timeout=0.5):
+        check()
+        if not said and waiting:
+            said = True
+            waiting(True)
+    try:
+        if said:
+            waiting(False)          # its turn: back to what it's doing
+        return fn(*args, **kw)
+    finally:
+        _run_lock.release()
 
 
 if __name__ == "__main__":

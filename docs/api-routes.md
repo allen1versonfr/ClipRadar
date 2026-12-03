@@ -93,6 +93,7 @@
 | POST | `/api/live/{id}/{stop|clip|settings}` |
 | POST | `/api/youtube` |
 | POST | `/api/autoexport/remove` |
+| POST | `/api/targets/alerts` |
 | POST | `/api/targets/{add|update|remove}` |
 | POST | `/api/yt_handoff` |
 | POST | `/api/handoff` |

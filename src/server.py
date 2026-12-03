@@ -62,6 +62,7 @@ import analysis
 import render
 import paths
 import studio
+import titlelearn
 import titles
 import hotkey
 import safety
@@ -750,6 +751,8 @@ def _title_clip(pr: dict, d: dict, words_abs: list, used: set):
                            platform=_origin(pr)["platform"] if pr.get("workdir") else "twitch",
                            game=engine.game_at(meta, float(d.get("peak", d["start"]))), category=meta.get("category", ""),
                            viewer_titles=vt)
+    # 5.23.0: written the way you write yours (titlelearn.py: from how you changed the titles and captions it gave)
+    info = titlelearn.apply(info, _streamer_name(pr), used)
     cfg = safety.load_config()
     if not d.get("user_title") and not d.get("userTitle"):
         d["title"] = safety.mask_text(info["title"], cfg)
@@ -765,6 +768,7 @@ def _title_clip(pr: dict, d: dict, words_abs: list, used: set):
     if not d.get("user_title") and not d.get("userTitle"):
         d["post"] = safety.mask_text(titles.compose(info["description"], d["hashtags"], tp["hashtags"]), cfg)
     d["titles"] = [safety.mask_text(t, cfg) for t in info["titles"]]
+    d["auto_title"] = safety.mask_text(info["title"], cfg)        # what it gave, to learn from what you keep (5.23.0)
     # 5.9.0: where the titles came from, so a posted clip records whether its title was a line said on stream,
     # viewers' or chat's (performance.title_from)
     d["title_src"] = {"said": safety.mask_text(info["quote"], cfg) if info["quote"] else "",

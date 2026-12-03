@@ -377,11 +377,11 @@ describe('Export VOD', () => {
     vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }] }))
     render(<ToastProvider><VodExportView /></ToastProvider>)
     expect((await screen.findByTestId('vodx-found-summary')).textContent).toBe('3 parts, 2 ticked.')
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name of part 2' }), { target: { value: 'emily talks abt her nyc trip' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of part 2' }), { target: { value: 'talks abt the nyc trip' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Send part 1 to Segments' }))
     fireEvent.click(screen.getByTestId('vodx-found-send'))
     await waitFor(() => expect(sent(calls, '/api/segments/add_many')).toMatchObject({ pid: 'p1', name: 'Friday stream segments',
-      parts: [{ start: 870, end: 1560, name: 'emily talks abt her nyc trip' }] }))
+      parts: [{ start: 870, end: 1560, name: 'talks abt the nyc trip' }] }))
   })
 
   it('Find segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
@@ -398,11 +398,11 @@ describe('Export VOD', () => {
   it('Find segments says why each part starts where it does, which took your names, and what it learned', async () => {
     const calls: Array<[string, unknown]> = []
     const found = { at: 3, heard: 'all', picture: true, parts: [
-      { start: 0, end: 240, name: 'Emily just chatting', on: true, edge: 'start', named: 'Emily just chatting' },
-      { start: 240, end: 10_800, name: 'Emily plays Valorant', on: true, edge: 'screen', named: 'Emily plays Valorant' },
+      { start: 0, end: 240, name: 'Just chatting', on: true, edge: 'start', named: 'Just chatting' },
+      { start: 240, end: 10_800, name: 'Plays Valorant', on: true, edge: 'screen', named: 'Plays Valorant' },
       { start: 10_800, end: 11_400, name: 'pasta · chef', on: true, edge: 'topic' }] }
     vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }],
-      seglearn: { enabled: true, segments: 12, waiting: 0, names: ['Emily just chatting', 'Emily plays Valorant'] } }))
+      seglearn: { enabled: true, segments: 12, waiting: 0, names: ['Just chatting', 'Plays Valorant'] } }))
     render(<ConfirmProvider><ToastProvider><VodExportView /></ToastProvider></ConfirmProvider>)
     const [, game, talked] = (await screen.findAllByTestId('vodx-part')).map(r => r.textContent ?? '')
     expect(game).toContain('(2:56:00)')
@@ -414,5 +414,29 @@ describe('Export VOD', () => {
     fireEvent.click(screen.getByTestId('vodx-forget'))
     fireEvent.click(await screen.findByTestId('confirm-yes'))
     await waitFor(() => expect(sent(calls, '/api/seglearn/forget')).toEqual({}))
+  })
+
+  it('5.23.0: a third row on the timeline; a part marked inside a segment is a smaller part of it, sent on its own', async () => {
+    const calls: Array<[string, unknown]> = []
+    const found = { at: 3, heard: 'all', picture: true, parts: [
+      { start: 0, end: 600, name: 'Just chatting', on: true, edge: 'start' },
+      { start: 600, end: 4200, name: 'Plays Valorant', on: true, edge: 'screen' }] }
+    localStorage.setItem('vc_vodxMark', JSON.stringify({ p1: { a: 1200, b: 1290 } }))
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    expect((await screen.findByTestId('vodx-timeline')).dataset.rows).toBe('3')
+    expect(screen.getByTestId('vodx-inside').textContent).toContain('Plays Valorant')
+    expect(document.querySelector('[data-help="The timeline\'s three rows"]')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('vodx-send-btn'))
+    await waitFor(() => expect(sent(calls, '/api/segments/add')).toMatchObject({ pid: 'p1', start: 1200, end: 1290 }))
+  })
+
+  it('5.23.0: a part that is a segment of its own is not inside anything', async () => {
+    const found = { at: 3, heard: 'all', parts: [{ start: 600, end: 4200, name: 'Plays Valorant', on: true, edge: 'screen' }] }
+    localStorage.setItem('vc_vodxMark', JSON.stringify({ p1: { a: 100, b: 700 } }))
+    vi.stubGlobal('fetch', server([], { ...VIEW, videos: [{ ...VIDEO, found }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    await screen.findByTestId('vodx-send-btn')
+    expect(screen.queryByTestId('vodx-inside')).toBeNull()
   })
 })

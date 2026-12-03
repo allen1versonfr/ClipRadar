@@ -9,7 +9,8 @@ import { glide, wheelPixels, zoomFactor } from '../review/Timeline'
 /** A stretch drawn on the timeline: a music stretch, a segment, a cut, the part picked to send to Segments. */
 export interface Box {
   id: string; start: number; end: number
-  lane: 0 | 1                          // 0: the main row (music, segments), 1: the row under it (cuts, the picked part)
+  lane: 0 | 1 | 2                      // 0: the main row (music, segments), 1: the row under it (cuts, the picked part),
+                                       // 2 (5.23.0): smaller parts inside a segment of row 1
   kind: 'voice' | 'mute' | 'keep' | 'seg' | 'off' | 'cut' | 'pick' | 'sent'   // sent: a part already in Segments (5.14.0)
   label?: string
   edit?: boolean                       // its edges can be dragged
@@ -17,19 +18,27 @@ export interface Box {
 export interface Tick { t: number; label?: string }
 export interface VodTimelineHandle { zoom: (f: number) => void; show: (a: number, b: number) => void; fit: () => void }
 
-const H = 104
-const ROW = { ruler: 14, wave: [17, 41], lane0: [45, 75], lane1: [79, 101] } as const
+const H2 = 104, H3 = 130
+const ROW = { ruler: 14, wave: [17, 41], lane0: [45, 75], lane1: [79, 101], lane2: [105, 127] } as const
+type Lane = 0 | 1 | 2
+
+/** The row at y pixels down the timeline (-1: the ruler or the loudness). */
+export function laneAt(y: number, rows: 2 | 3): Lane | -1 {
+  if (y >= ROW.lane0[0] && y <= ROW.lane0[1]) return 0
+  if (rows === 3 && y >= ROW.lane2[0] - 2) return 2
+  return y >= ROW.lane1[0] ? 1 : -1
+}
 const MIN_BOX = 0.5                     // seconds: a stretch can't be dragged shorter than this
 const EDGE_PX = 7
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The edge or body of a box under the pointer: the selected box first, then the one drawn on top. */
-export function hitBox(boxes: Box[], t: number, lane: 0 | 1 | -1, secPerPx: number, sel?: string):
+export function hitBox(boxes: Box[], t: number, lane: Lane | -1, secPerPx: number, sel?: string):
   { box: Box; part: 's' | 'e' | 'body' } | null {
   const near = EDGE_PX * secPerPx
   const order = [...boxes].sort((a, b) => Number(b.id === sel) - Number(a.id === sel))
   for (const b of order) {
-    if (!b.edit) continue
+    if (!b.edit || (lane >= 0 && (lane === 2) !== (b.lane === 2))) continue      // the third row's edges are its own
     if (Math.abs(t - b.start) <= near && Math.abs(t - b.start) <= Math.abs(t - b.end)) return { box: b, part: 's' }
     if (Math.abs(t - b.end) <= near) return { box: b, part: 'e' }
   }
@@ -54,7 +63,8 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
   onPick?: (id: string) => void
   onBox?: (id: string, start: number, end: number) => void
   onBoxDone?: (id: string) => void
-  onCreate?: (start: number, end: number) => void
+  onCreate?: (start: number, end: number, lane: Lane) => void
+  rows?: 2 | 3                                          // 3: the third row, for parts inside a segment (5.23.0)
 }>(function VodTimeline(props, ref) {
   const cv = useRef<HTMLCanvasElement>(null)
   const view = useRef({ a: 0, b: Math.min(props.dur || 300, 300) })
@@ -62,7 +72,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
   const data = useRef<(Strip & { pid: string }) | undefined>(undefined)
   const fetching = useRef(false)
   const tried = useRef('')
-  const drag = useRef<{ kind: 'seek' | 'edge' | 'new'; id?: string; part?: 's' | 'e'; from?: number; to?: number; moved: boolean }>(undefined)
+  const drag = useRef<{ kind: 'seek' | 'edge' | 'new'; id?: string; part?: 's' | 'e'; from?: number; to?: number; lane?: Lane; moved: boolean }>(undefined)
   const hover = useRef<{ id: string; part: 's' | 'e' } | null>(null)
   const p = useRef(props)
   p.current = props
@@ -108,9 +118,9 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       last = stamp
       const el = cv.current, g = el?.getContext('2d')
       if (!el || !g) return
-      const { boxes, ticks = [], sel, dur, pid } = p.current
+      const { boxes, ticks = [], sel, dur, pid } = p.current, H = p.current.rows === 3 ? H3 : H2
       const dpr = canvasScale(), w = Math.max(100, el.clientWidth)
-      if (el.width !== Math.round(w * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(H * dpr) }
+      if (el.width !== Math.round(w * dpr) || el.height !== Math.round(H * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(H * dpr) }
       g.setTransform(dpr, 0, 0, dpr, 0, 0)
       if (view.current.a !== goal.current.a || view.current.b !== goal.current.b) view.current = glide(view.current, goal.current, dt, w)
       if (!css.accent) {
@@ -165,8 +175,11 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
           g.fillRect(px, mid - v, 1, v * 2)
         }
       }
-      for (const lane of [0, 1] as const) {                          // the stretches, the selected one on top
-        const [y0, y1] = lane ? ROW.lane1 : ROW.lane0
+      if (p.current.rows === 3) {                                      // the third row's line, so it reads as a row
+        g.fillStyle = '#16171a'; g.fillRect(0, ROW.lane2[0], w, ROW.lane2[1] - ROW.lane2[0])
+      }
+      for (const lane of [0, 1, 2] as const) {                       // the stretches, the selected one on top
+        const [y0, y1] = lane === 2 ? ROW.lane2 : lane ? ROW.lane1 : ROW.lane0
         for (const bx of [...boxes].filter(q => q.lane === lane).sort((q, r) => Number(q.id === sel) - Number(r.id === sel))) {
           if (bx.end < a || bx.start > b) continue
           const x0 = x(bx.start), x1 = Math.max(x0 + 2, x(bx.end)), on = bx.id === sel
@@ -202,9 +215,9 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       for (const tk of ticks) if (tk.t >= a && tk.t <= b) g.fillRect(Math.round(x(tk.t)) - 1, ROW.wave[0], 2, ROW.lane0[1] - ROW.wave[0])
       const dr = drag.current
       if (dr?.kind === 'new' && dr.from != null && dr.to != null) {   // the stretch being marked
-        const x0 = x(Math.min(dr.from, dr.to)), x1 = x(Math.max(dr.from, dr.to))
-        g.fillStyle = 'rgba(233,234,237,.18)'; g.fillRect(x0, ROW.lane0[0], x1 - x0, ROW.lane0[1] - ROW.lane0[0])
-        g.strokeStyle = '#e9eaed'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, ROW.lane0[0] + 0.5, x1 - x0 - 1, ROW.lane0[1] - ROW.lane0[0] - 1)
+        const x0 = x(Math.min(dr.from, dr.to)), x1 = x(Math.max(dr.from, dr.to)), [y0, y1] = dr.lane === 2 ? ROW.lane2 : ROW.lane0
+        g.fillStyle = 'rgba(233,234,237,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0)
+        g.strokeStyle = '#e9eaed'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
       }
       const ph = x(now)                                                // the playhead
       if (ph >= 0 && ph <= w) {
@@ -223,7 +236,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
   const pos = (e: PointerEvent | WheelEvent) => {
     const r = cv.current!.getBoundingClientRect(), { a, b } = view.current
     const y = e.clientY - r.top
-    const lane: 0 | 1 | -1 = y >= ROW.lane0[0] && y <= ROW.lane0[1] ? 0 : y >= ROW.lane1[0] ? 1 : -1
+    const lane = laneAt(y, p.current.rows ?? 2)
     return { w: r.width, t: clamp(a + (e.clientX - r.left) / r.width * (b - a), 0, p.current.dur), lane, spp: (b - a) / r.width }
   }
   const seek = (t: number) => {
@@ -235,7 +248,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
     if (e.button !== 0) return
     const { t, lane, spp } = pos(e)
     cv.current!.setPointerCapture?.(e.pointerId)
-    if (e.shiftKey && p.current.onCreate) { drag.current = { kind: 'new', from: t, to: t, moved: false }; return }
+    if (e.shiftKey && p.current.onCreate) { drag.current = { kind: 'new', from: t, to: t, lane: lane === 2 ? 2 : 0, moved: false }; return }
     const hit = hitBox(p.current.boxes, t, lane, spp, p.current.sel)
     if (hit && hit.part !== 'body') {
       p.current.video()?.pause()
@@ -269,7 +282,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
     drag.current = undefined
     if (!dr) return
     if (dr.kind === 'new' && dr.from != null && dr.to != null && Math.abs(dr.to - dr.from) >= MIN_BOX) {
-      p.current.onCreate?.(+Math.min(dr.from, dr.to).toFixed(2), +Math.max(dr.from, dr.to).toFixed(2))
+      p.current.onCreate?.(+Math.min(dr.from, dr.to).toFixed(2), +Math.max(dr.from, dr.to).toFixed(2), dr.lane ?? 0)
     }
     if (dr.kind === 'edge' && dr.moved && dr.id) p.current.onBoxDone?.(dr.id)
   }
@@ -288,7 +301,8 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
     return () => el.removeEventListener('wheel', stop)
   }, [])
   return (
-    <canvas ref={cv} className="vodx-timeline" height={H} data-testid="vodx-timeline" role="img"
+    <canvas ref={cv} className="vodx-timeline" height={props.rows === 3 ? H3 : H2} style={{ height: props.rows === 3 ? H3 : H2 }}
+            data-testid="vodx-timeline" data-rows={props.rows ?? 2} role="img"
             aria-label={`${props.label}. Scroll to move along it, Ctrl and scroll to zoom. The buttons below do the same.`}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
             onPointerLeave={() => { hover.current = null }} onWheel={wheel} />

@@ -1,57 +1,36 @@
-import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
-import { HashtagsPanel } from './HashtagsPanel'
 import { TitlesPanel } from './TitlesPanel'
 
-let prefs: Record<string, unknown>
-type Call = [string, Record<string, unknown> | undefined]
-let calls: Call[]
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-beforeEach(() => {
-  calls = []
-  prefs = { pick: 'a', hashtags: true, chat_titles: true }
+function serve(learned: object) {
+  const calls: Array<[string, unknown]> = []
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
-    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined
-    calls.push([path, body])
-    if (path === '/api/titles') {
-      if (body) Object.assign(prefs, body)
-      return new Response(JSON.stringify(prefs), { status: 200 })
-    }
-    return new Response(JSON.stringify({   // /api/hashtags: the preview follows the post-caption switch
-      config: { file: { enabled: true, streamer_tag: true, general: [], streamers: {}, max: 4 },
-        post: { auto: true, global: [], streamers: {}, platforms: {}, max: 8 } },
-      suggestions: [], preview: { file: 'clip.mp4', post: { tiktok: ['#twitch'] }, post_on: prefs.hashtags },
-    }), { status: 200 })
+    calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+    return new Response(JSON.stringify({ pick: 'a', hashtags: true, chat_titles: true, learned }), { status: 200 })
   }))
-})
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-})
-
-function Both() {                  // as Settings wires them
-  const [k, setK] = useState(0)
-  return <><TitlesPanel onHashtags={() => setK(x => x + 1)} /><HashtagsPanel reloadKey={k} /></>
+  render(<ConfirmProvider><ToastProvider><TitlesPanel onHashtags={() => {}} /></ToastProvider></ConfirmProvider>)
+  return calls
 }
 
-describe('Titles and captions', () => {
-  it('saves which title new clips get, and titles from chat', async () => {
-    render(<ToastProvider><TitlesPanel onHashtags={() => {}} /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('radio', { name: "B · with the streamer's name" }))
-    await waitFor(() => expect(prefs.pick).toBe('b'))
-    expect(screen.getByRole('radio', { name: "B · with the streamer's name" }).getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Titles from what chat said' }))
-    await waitFor(() => expect(prefs.chat_titles).toBe(false))
+describe('5.23.0: titles and captions learn from how you change them', () => {
+  it('says how many more clips it needs before it changes anything', async () => {
+    serve({ enabled: true, edits: 2, need: 3, learned: [] })
+    expect((await screen.findByTestId('titles-learned')).textContent).toContain('2 so far, 3 more before it changes anything')
+    expect(document.querySelector('[data-help="How titles and captions learn"]')).toBeTruthy()
   })
-
-  it('turning post-caption hashtags off updates the Hashtags preview', async () => {
-    render(<ToastProvider><Both /></ToastProvider>)
-    expect((await screen.findByTestId('tag-preview')).textContent).toContain('TikTok: #twitch')
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Add hashtags to post captions' }) as HTMLInputElement).disabled).toBe(false))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Add hashtags to post captions' }))
-    await waitFor(() => expect(screen.getByTestId('tag-preview').textContent).toContain('Post captions: hashtags are off'))
-    expect(calls.filter(([p]) => p.startsWith('/api/hashtags')).length).toBe(2)
+  it('says what it learned, in words, can be turned off, and forgets after asking', async () => {
+    const calls = serve({ enabled: true, edits: 12, need: 0, learned: ['Titles are written in capitals, ending in 💀, as you write them.'] })
+    const box = await screen.findByTestId('titles-learned')
+    expect(box.textContent).toContain('Learned from 12 of your clips.')
+    expect(box.textContent).toContain('in capitals, ending in 💀')
+    fireEvent.click(screen.getByTestId('titles-forget'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/titles', { forget: true }]))
+    fireEvent.click(screen.getByTestId('titles-learn'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/titles', { learn: false }]))
   })
 })

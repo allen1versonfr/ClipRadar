@@ -56,8 +56,8 @@ DAY1 = [("chatting", 200), ("react", 420, "a"), ("browse", 30), ("react", 360, "
         ("game", 300), ("lobby", 90), ("game", 300)]
 DAY2 = [("tiktok", 300, "b"), ("game", 360, "b"), ("chatting", 240, "b"), ("react", 360, "b")]
 t0 = time.time()
-v1 = fake_stream.make(os.path.join(work, "emily day 1.mp4"), DAY1)
-v2 = fake_stream.make(os.path.join(work, "emily day 2.mp4"), DAY2)
+v1 = fake_stream.make(os.path.join(work, "stream day 1.mp4"), DAY1)
+v2 = fake_stream.make(os.path.join(work, "stream day 2.mp4"), DAY2)
 print(f"  made the two streams in {time.time() - t0:.0f} s")
 
 
@@ -95,8 +95,8 @@ check("found from the picture, which the screen says", vodexport.load_found(pr1)
       and vodexport.load_found(pr1)["heard"] == "none")
 
 # ---- you name them and send them to Segments: that's learned
-NAMES = ["Emily just chatting", "Emily reacts to a mystery video", "Emily reacts to a mystery video",
-         "Emily scrolls TikTok", "Emily plays Valorant"]
+NAMES = ["Just chatting", "Reacts to a mystery video", "Reacts to a mystery video",
+         "Scrolls TikTok", "Plays Valorant"]
 e = segments.add_many(server, pid1, [{"start": p["start"], "end": p["end"], "name": n} for p, n in zip(parts, NAMES)],
                       name="Day 1")
 t = time.time()
@@ -110,17 +110,17 @@ check("the segments you sent are learned from, with the names you typed", s["seg
 pid2, pr2, job2, _ = find(v2)
 parts2 = (vodexport.load_found(pr2) or {}).get("parts") or []
 print("  day 2:", [(p["start"], p["end"], p["name"]) for p in parts2])
-want = {0: "Emily scrolls TikTok", 300: "Emily plays Valorant", 660: "Emily just chatting", 900: "Emily reacts to a mystery video"}
+want = {0: "Scrolls TikTok", 300: "Plays Valorant", 660: "Just chatting", 900: "Reacts to a mystery video"}
 got = {w: next((p["name"] for p in parts2 if abs(p["start"] - w) <= 12), None) for w in want}
 check("the next stream's parts are found and take the names you gave that kind of part", got == want, got)
 
 # ---- your own segments on the video stay as you made them
-segments.add(server, pid2, 320.0, 600.0, "Emily's second match")
+segments.add(server, pid2, 320.0, 600.0, "My second match")
 time.sleep(0.5)
 pid2, pr2, job2, _ = find(v2)
 parts3 = (vodexport.load_found(pr2) or {}).get("parts") or []
 mine = [p for p in parts3 if p["start"] == 320.0 and p["end"] == 600.0]
-check("a segment you made by hand is kept exactly, with its name", mine and mine[0]["name"] == "Emily's second match",
+check("a segment you made by hand is kept exactly, with its name", mine and mine[0]["name"] == "My second match",
       [(p["start"], p["end"], p["name"]) for p in parts3])
 
 shutil.rmtree(work, ignore_errors=True)

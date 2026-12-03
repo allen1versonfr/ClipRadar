@@ -8,7 +8,7 @@ typed), is how you'd have split that stream. Two things are learned from them:
     something new, the topic, a pause, a new game: segfind.FEATS) is a place that should be cut; inside your segments,
     every half minute, a place that shouldn't. A small logistic model is fitted to those, starting from segfind.PRIOR
     and moving away from it only as far as your segments show (so a handful of them nudges it, dozens steer it).
-  - What parts are called. A segment you named ("Emily plays Valorant", "Emily scrolls TikTok") is kept as a few of
+  - What parts are called. A segment you named ("plays Valorant", "scrolls TikTok") is kept as a few of
     its frames (segscan.signature). A part found later that looks like it takes that name.
 
 Only segments at least segfind.MINE_MIN long count: a 30-second highlight isn't a part of the stream.
@@ -109,15 +109,29 @@ def typed(name: str, auto: set) -> bool:
     return bool(n) and not _AUTO.match(n) and n not in auto
 
 
+def _video_segments(pr: dict, skip: str) -> list:
+    """The segments of this video in the other edits in Segments."""
+    try:
+        import segments
+        vid = os.path.normcase(os.path.abspath(pr.get("video") or ""))
+        return [s for e in segments._load() if e.get("id") != skip and pr.get("video")
+                and os.path.normcase(os.path.abspath(e.get("video") or "")) == vid for s in e.get("segments") or []]
+    except Exception:
+        return []
+
+
 def remember(edit: dict, pr: Optional[dict], sig: str, streamer: str = "") -> None:
     """An edit as it is now (made, sent from Find segments, or saved in Segments), to learn from."""
     if not pr or not edit.get("id"):
         return
     found = (pr.get("vod_found") or {}).get("parts") or []
     auto = {str(p.get("name") or "") for p in found if not p.get("named")}
+    # 5.23.0: a smaller part inside a segment (one round of the game) isn't where an activity starts or ends
+    every = list(edit.get("segments") or []) + _video_segments(pr, edit["id"])
     segs = [{"start": float(s["start"]), "end": float(s["end"]), "name": str(s.get("name") or ""),
              "typed": typed(s.get("name") or "", auto)}
-            for s in edit.get("segments") or [] if float(s["end"]) - float(s["start"]) >= segfind.MINE_MIN]
+            for s in edit.get("segments") or [] if float(s["end"]) - float(s["start"]) >= segfind.MINE_MIN
+            and not segfind.inside(s, every)]
     with _lock:
         data = _load()
         if not data.get("enabled", True):

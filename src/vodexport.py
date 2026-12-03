@@ -1147,6 +1147,10 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             blk = exporteta._eraser_block() if eraser else None
             tr.grow("erase", total / (10.0 / blk if blk else exporteta.rate("voderase")[0]))
             to_erase = tr.step("erase")
+            # 5.23.0: the model takes one stretch at a time: the other one waiting says so
+            doing = f"Erasing songs from {engine.fmt_ts(total)}" if eraser else f"Taking the music out of {engine.fmt_ts(total)} (voices stay)"
+            wait_model = lambda on: step((("Waiting for the song eraser" if eraser else "Waiting for the music remover")   # noqa: E731
+                                          + ": another segment is using it, one at a time") if on else doing)
             if eraser and songerase.needs_trial():
                 # 5.7.6: said, since the bar stands still while it happens (it looked stuck)
                 step("Trying the song eraser on the graphics card (once, up to a minute or two)")
@@ -1154,10 +1158,10 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             try:
                 if known_src:       # on top of the sound the named songs were already taken out of
                     got = fn(known_src, [rel(x, y) for x, y in voice], voice_src, start=0.0, length=0.0,
-                             progress=to_erase, check=check)
+                             progress=to_erase, check=check, waiting=wait_model)
                 else:
                     got = fn(video, [rel(x, y) for x, y in voice], voice_src, start=a, length=0.0 if whole and not part else length,
-                             progress=to_erase, check=check)
+                             progress=to_erase, check=check, waiting=wait_model)
                 if not os.path.isfile(voice_src) or os.path.getsize(voice_src) < 100:
                     raise RuntimeError("it made no sound")
             except engine.Cancelled:
@@ -1229,7 +1233,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                 step("Putting the picture and the sound together")
                 pinfo = dict(info, vcodec=engine.probe(pieces[0]).get("vcodec", "h264"))
                 tr.done("picture")
-                if not sound_work:
+                if not sound_work and not part:      # 5.23.0: a Segments stretch shares the PC with another: not this PC's speed
                     exporteta.learn("vodrender", plan["key"], length, time.time() - t_pic)
                 copy_video(video, path, pinfo, ro, spans, audio_src, tr.step("join"), check,
                            length=length, audio_start=0.0 if audio_src else a, pieces=pieces)
@@ -1289,8 +1293,8 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                 if bad:
                     log(f"Made, but {bad}.")
                     _warn(job, f"The video was made, but {bad}. Watch it through before you upload it.")
-                if not sound_work:          # timed alone (alongside the songs being erased, it shares the processor)
-                    exporteta.learn("vodrender", plan["key"], length, time.time() - t_pic)
+                if not sound_work and not part:      # timed alone (alongside the songs being erased, or another Segments
+                    exporteta.learn("vodrender", plan["key"], length, time.time() - t_pic)     # stretch, it shares the PC)
             tr.done("picture")
         tr.done("join")
     finally:

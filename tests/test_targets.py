@@ -18,6 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_targets_")
 os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_targets_w_")
 os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
+os.environ["CLIPRADAR_FAKE_NOTIFY"] = "1"
+os.environ["CLIPRADAR_FAKE_DISCORD"] = "1"
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 failures = []
@@ -46,7 +48,7 @@ check("a single video or a VOD isn't", targets.parse("https://www.youtube.com/wa
 s = targets.clean_settings({"mode": "review", "frequency": "lots", "min_quality": 500, "length": "45", "save_vod": False, "x": 1})
 import autoexport  # noqa: E402
 check("settings are checked", s == {"mode": "review", "frequency": "lots", "preset": "any", "min_quality": 100, "length": 45,
-                                    "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS}, s)
+                                    "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS, "alert": True}, s)
 check("Export when saved is off unless turned on (5.18.0)", targets.clean_settings({})["auto_export"]["on"] is False
       and targets.clean_settings({"auto_export": {"on": True, "music": "mute", "size": "9000"}})["auto_export"]
       == dict(autoexport.DEFAULTS, on=True, music="mute"))
@@ -82,7 +84,7 @@ class Sess:
     def __init__(self, src, body):
         self.id = f"s{Sess.n}"
         Sess.n += 1
-        self.source, self.body, self.status, self.extra = src, body, "recording", {}
+        self.source, self.body, self.status, self.extra, self.title = src, body, "recording", {}, src
         self.seg_dir = os.path.join(os.environ["CLIPRADAR_WORK"], self.id, "segments")
         server.live_sessions[self.id] = self
 
@@ -211,6 +213,71 @@ check("Home brings every target up to date with the style you use now", all(
 r = api("/api/targets/remove", {"id": tid})
 check("and removes it", all(t["id"] != tid for t in r["targets"]))
 check("the watcher runs with the app", api("/api/targets").get("watching") is True)
+
+# ---- 5.23.0: an alert when a target goes live
+import discordhook  # noqa: E402
+import notify  # noqa: E402
+HOOK = "https://discord.com/api/webhooks/123456789012/" + "a" * 68
+check("alerts: a Windows notification and one in Clip Radar unless turned off, no Discord until a webhook is given",
+      targets.alerts() == {"desktop": True, "app": True, "discord": ""}, targets.alerts())
+try:
+    targets.set_alerts({"discord": "https://example.com/not-a-webhook"})
+    refused = False
+except ValueError as e:
+    refused = "Discord webhook" in str(e)
+check("a Discord link that isn't a webhook is refused, saying where to find one", refused)
+check("a webhook is kept, and the targets with it", targets.set_alerts({"discord": HOOK})["discord"] == HOOK and len(targets.load()) >= 1)
+for k in list(targets.state):
+    targets.state[k].pop("alerted", None)
+notify.SENT.clear()
+discordhook.SENT.clear()
+targets.recent.clear()
+b = targets.add("twitch.tv/newstreamer")
+TW["newstreamer"] = ""
+round_()
+check("offline: no alert", not notify.SENT and not targets.recent)
+TW["newstreamer"] = "900"
+round_()
+import time as _t  # noqa: E402
+for _ in range(50):
+    if discordhook.SENT:
+        break
+    _t.sleep(0.05)
+check("live: a Windows notification, saying who and where", [x for x in notify.SENT if x[0] == "newstreamer is live"]
+      and "Twitch" in notify.SENT[-1][1], notify.SENT)
+check("a message in Clip Radar, for every screen", any(x["name"] == "newstreamer" for x in targets.recent_alerts()), targets.recent)
+check("and in Discord, with the link to the stream", any("newstreamer" in json.dumps(x) and "twitch.tv/newstreamer" in json.dumps(x)
+                                                         for x in discordhook.SENT), discordhook.SENT)
+n = len(notify.SENT)
+round_()
+round_()
+check("once for each stream, not every round it's live", len(notify.SENT) == n, notify.SENT)
+targets.state.clear()                     # Clip Radar opened again during the same stream
+round_()
+check("not again when Clip Radar is opened during the same stream", len(notify.SENT) == n, notify.SENT)
+TW["newstreamer"] = ""
+round_()
+TW["newstreamer"] = "901"
+now[0] += targets.COOLDOWN
+round_()
+check("their next stream: told again", len(notify.SENT) == n + 1, notify.SENT)
+targets.update(b["id"], {"settings": {"alert": False}})
+TW["newstreamer"] = "902"
+now[0] += targets.COOLDOWN
+round_()
+check("a target with its alert off isn't told about (it's still clipped)", len(notify.SENT) == n + 1, notify.SENT)
+targets.set_alerts({"desktop": False, "app": False, "discord": ""})
+targets.update(b["id"], {"settings": {"alert": True}})
+TW["newstreamer"] = "903"
+now[0] += targets.COOLDOWN
+round_()
+check("every way off: nothing told", len(notify.SENT) == n + 1)
+r = api("/api/targets/alerts", {"desktop": True, "app": True, "test": True})
+check("Send a test: told every way that's on, said back", r["tested"] == {"desktop": True, "app": True} and r["alerts"]["desktop"] is True
+      and notify.SENT[-1][0].endswith("(a test)"), r.get("tested"))
+check("the screens see the alerts (/api/status)", any(x.get("test") for x in api("/api/status").get("live_alerts", [])))
+r = api("/api/targets/alerts", {"discord": "nope"})
+check("the route refuses a bad webhook with what to do", "error" in r and "Webhooks" in r["error"], r)
 
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 os._exit(1 if failures else 0)

@@ -209,6 +209,7 @@ export const Status = z.looseObject({
   song_eraser: z.boolean().optional(),
   /** videos still being opened again where you left off (5.0.2) */
   restoring: z.number().optional(),
+  live_alerts: z.array(z.lazy(() => LiveAlert)).default([]),     // 5.23.0: a target went live, told on every screen
   /** 5.2: this page was opened from another device, through server mode */
   remote: z.boolean().optional(),
   twitchdownloader: z.boolean().optional(),
@@ -270,6 +271,7 @@ export const TargetSettings = z.object({
   min_quality: z.number().default(0), length: z.number().default(0), save_vod: z.boolean().default(true),
   prep_songs: z.boolean().default(true),         // Recognise songs while recording (5.8)
   auto_export: AutoExport.default(AutoExport.parse({})),
+  alert: z.boolean().default(true),               // Alert me when they go live (5.23.0)
 })
 export type TargetSettings = z.infer<typeof TargetSettings>
 export const Target = z.looseObject({
@@ -278,9 +280,18 @@ export const Target = z.looseObject({
   /** live now (null: not checked, or switched off), the live session clipping it, and what's going on in words */
   live: z.boolean().nullable().default(null), session: z.string().default(''), note: z.string().default(''),
   vod: z.string().default('off'), recording: z.boolean().default(false),
+  alert_error: z.string().default(''),            // the Discord message about it couldn't be sent (5.23.0)
 })
 export type Target = z.infer<typeof Target>
-export const Targets = z.looseObject({ targets: z.array(Target).default([]), watching: z.boolean().default(false) })
+/** 5.23.0: a target went live: how you're told, and the alerts given */
+export const TargetAlerts = z.looseObject({ desktop: z.boolean().default(true), app: z.boolean().default(true), discord: z.string().default('') })
+export type TargetAlerts = z.infer<typeof TargetAlerts>
+export const LiveAlert = z.looseObject({ id: z.string(), target: z.string().default(''), name: z.string().default(''),
+  platform: z.string().default('twitch'), source: z.string().default(''), at: z.number().default(0), test: z.boolean().default(false) })
+export type LiveAlert = z.infer<typeof LiveAlert>
+export const Targets = z.looseObject({ targets: z.array(Target).default([]), watching: z.boolean().default(false),
+  alerts: TargetAlerts.default(TargetAlerts.parse({})), recent: z.array(LiveAlert).default([]),
+  tested: z.record(z.string(), z.union([z.boolean(), z.string()])).optional() })
 
 export const Source = z.looseObject({
   type: z.enum(['vod', 'live']),
@@ -634,6 +645,9 @@ export const TitlePrefs = z.looseObject({
   pick: z.enum(['a', 'b']).catch('a'),
   hashtags: z.boolean().default(true),
   chat_titles: z.boolean().default(true),
+  /** 5.23.0: learned from how you change the titles and captions it writes (titlelearn.py) */
+  learned: z.looseObject({ enabled: z.boolean().default(true), edits: z.number().default(0), need: z.number().default(0),
+    learned: z.array(z.string()).default([]) }).optional(),
 })
 export type TitlePrefs = z.infer<typeof TitlePrefs>
 

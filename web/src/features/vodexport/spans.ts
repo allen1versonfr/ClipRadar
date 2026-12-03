@@ -76,3 +76,23 @@ export function sentParts(edits: Array<{ id: string; pid: string; name: string; 
   return edits.filter(e => e.pid === pid)
     .flatMap(e => e.segments.map((s, i) => ({ start: s.start, end: s.end, name: s.name || `Segment ${i + 1}`, edit: e.name, id: e.id })))
 }
+
+type Span = { start: number; end: number }
+const SLACK = 1                                  // seconds: an edge a second past its segment's still counts as inside
+
+/** 5.23.0: the segment a smaller part sits inside: the shortest of the others that holds it and is longer than it,
+ *  or undefined. A part inside a segment is drawn on the timeline's third row. */
+export function parentOf<T extends Span>(x: Span, others: T[]): T | undefined {
+  let best: T | undefined
+  for (const o of others) {
+    if (o === x || o.end - o.start <= x.end - x.start + SLACK) continue
+    if (x.start >= o.start - SLACK && x.end <= o.end + SLACK && (!best || o.end - o.start < best.end - best.start)) best = o
+  }
+  return best
+}
+
+/** A part marked on the third row, kept inside the segment it was started in. */
+export function clampInside(a: number, b: number, parent: Span): { a: number; b: number } {
+  const s = Math.max(parent.start, Math.min(a, b)), e = Math.min(parent.end, Math.max(a, b))
+  return { a: +s.toFixed(2), b: +e.toFixed(2) }
+}

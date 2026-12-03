@@ -38,7 +38,7 @@ Built on 8 Nov 2026 in a cloud session (video, chat and viewer clips were all re
 | 2919608075 Rating your setups | Jynxzi | Gaming (Rainbow Six Siege) | 9761–11561 s | 3,239 | 0 |
 | 2920357942 anotha one | tarik | Gaming (VALORANT) | 735–2535 s | 1,780 | 1 |
 | 2921381312 Files and trials | HasanAbi | Just Chatting (politics) | 17502–19302 s | 11,728 | 4 |
-| 2921461169 Stunt actor class | ExtraEmily | IRL | 5206–7006 s | 8,200 | 4 |
+| 2921461169 Stunt actor class | an IRL streamer | IRL | 5206–7006 s | 8,200 | 4 |
 
 84 clips, 81 with words, 22 with a viewer's clip title.
 
@@ -58,7 +58,7 @@ at this one · jasontheween's stream 😂") and 3 a quote.
    this?" (9 titles).
 3. **Whisper's spacing shows**: "Did y 'all see that?", "1 ,000 yen".
 4. **Good viewer titles lose to those lines** (20 clips): "KAI GOT SMACKED", "Jacob jumps and twists from the top
-   of the building", "Emily runs away from an exploding car", "how tf you make crack?", "theres a villager",
+   of the building", "she runs away from an exploding car", "how tf you make crack?", "theres a villager",
    "ninja", "AURA", "TKO", "scripted??", "Take that Russel". **Generic viewer titles win** when there's no line:
    "Yup", and as candidates "lol", "LMFAOOOOO", "GGS", "OMFG", "LMAOOO".
 5. **Chat's phrase is never used here.** It needs two words or more and 12% of everyone who chatted, which a big
@@ -129,8 +129,8 @@ Before → after, titles (both raters preferred the new one):
 |---|---|---|
 | KaiCenat | Three, two, one Cut it! | Kai got smacked |
 | HasanAbi | Oh Baking soda baking soda take baking | How tf you make crack? |
-| ExtraEmily | I think there's something wrong wait What is this? | Emily runs away from an exploding car |
-| ExtraEmily | Facing the ground or facing the sky? | Jacob jumps and twists from the top of the building |
+| an IRL streamer | I think there's something wrong wait What is this? | she runs away from an exploding car |
+| an IRL streamer | Facing the ground or facing the sky? | Jacob jumps and twists from the top of the building |
 | jasontheween | Did y 'all see that? | TKO |
 | jasontheween | This is too funny | Chat: "Call it" |
 | jasontheween | I'm wondering about that, she's very calm | Chat: "Next round" |

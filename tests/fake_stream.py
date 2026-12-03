@@ -27,11 +27,11 @@ import tempfile
 
 FPS = 10
 
-# (kind, seconds, variant): the 40-minute stream: Emily chats, reacts to two videos, scrolls TikTok, plays a game
-EMILY = [("chatting", 240), ("react", 480, "a"), ("browse", 40), ("react", 420, "b"), ("tiktok", 480),
+# (kind, seconds, variant): the 40-minute stream: the streamer chats, reacts to two videos, scrolls TikTok, plays a game
+STREAM = [("chatting", 240), ("react", 480, "a"), ("browse", 40), ("react", 420, "b"), ("tiktok", 480),
          ("game", 330), ("lobby", 90), ("game", 320)]
 # the next day: other videos, other TikToks, another match, in another order
-EMILY_2 = [("game", 420, "b"), ("lobby", 60), ("game", 300, "b"), ("chatting", 300, "b"), ("tiktok", 360, "b"),
+STREAM_2 = [("game", 420, "b"), ("lobby", 60), ("game", 300, "b"), ("chatting", 300, "b"), ("tiktok", 360, "b"),
            ("react", 420, "c")]
 
 
@@ -110,7 +110,7 @@ def _graph(kind: str, dur: float, variant: str, W: int, H: int) -> tuple:
     return inputs, g
 
 
-def make(path: str, plan: list = EMILY, width: int = 320, height: int = 180, ffmpeg: str = "ffmpeg") -> str:
+def make(path: str, plan: list = STREAM, width: int = 320, height: int = 180, ffmpeg: str = "ffmpeg") -> str:
     """The stream as one video at path: each (kind, seconds[, variant]) in turn, silent sound, a keyframe every 2 s."""
     tmp = tempfile.mkdtemp(prefix="fakestream_")
     try:
@@ -133,7 +133,7 @@ def make(path: str, plan: list = EMILY, width: int = 320, height: int = 180, ffm
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def edges(plan: list = EMILY) -> list:
+def edges(plan: list = STREAM) -> list:
     """Where each activity starts, in seconds: [0, 240, 720, ...]."""
     out, t = [], 0.0
     for row in plan:

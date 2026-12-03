@@ -13,6 +13,9 @@ Targets (5.5): streamers Clip Radar watches on its own and starts clipping as so
     it's saved, its songs erased or muted, so a target goes from live to clipped, recorded and exported unattended.
   - Stop on a target's session stops it for that stream only: it's started again on the streamer's next stream.
   - No free slot when one goes live: it says so and starts as soon as a slot frees up, while the stream is still on.
+  - An alert when one goes live (5.23.0): a Windows notification (notify.py), a message in Clip Radar on whatever
+    screen is open, and a message in a Discord channel when a webhook is given. Once for each stream (not again when
+    Clip Radar is opened during it), and each target can have its alert turned off.
 
 Kept in targets.json in the data folder.
 """
@@ -38,10 +41,13 @@ MAX_TARGETS = 50
 MODES = ("hands", "review")
 FREQS = ("fewer", "normal", "more", "lots")
 DEFAULTS = {"mode": "hands", "frequency": "normal", "preset": "any", "min_quality": 0, "length": 0, "save_vod": True,
-            "prep_songs": True}
+            "prep_songs": True, "alert": True}
+ALERT_DEFAULTS = {"desktop": True, "app": True, "discord": ""}     # how you're told a target went live (5.23.0)
+RECENT = 20                # alerts kept for the screen
 
 _lock = threading.RLock()
 state: dict = {}           # target id -> {"live", "stream", "checked", "note", "session", "ended", "stopped_stream"}
+recent: list = []          # the last alerts: [{"id", "target", "name", "platform", "source", "at"}], newest last
 _thread: list = [None]
 _stop = threading.Event()
 _wake = threading.Event()
@@ -85,6 +91,7 @@ def clean_settings(s: Optional[dict]) -> dict:
             pass
     out["save_vod"] = s.get("save_vod", True) is not False
     out["prep_songs"] = s.get("prep_songs", True) is not False      # Recognise songs while recording (5.8)
+    out["alert"] = s.get("alert", True) is not False                # Alert me when they go live (5.23.0)
     import autoexport
     out["auto_export"] = autoexport.clean(s.get("auto_export"))     # Export when saved (5.18.0)
     return out
@@ -115,9 +122,100 @@ def load() -> list:
     return out[:MAX_TARGETS]
 
 
-def _save(ts: list) -> None:
+def _save(ts: list, **more) -> None:
+    """The targets, keeping what else is in the file (the alerts' settings, which streams were alerted)."""
     os.makedirs(str(paths.DATA_DIR), exist_ok=True)
-    persist.write_json(_file(), {"targets": ts})
+    d = persist.read_json(_file(), {}) or {}
+    d.update(more, targets=ts)
+    persist.write_json(_file(), d)
+
+
+# ---------------------------------------------------------------- alerts (5.23.0)
+
+def clean_alerts(a: Optional[dict]) -> dict:
+    a = a if isinstance(a, dict) else {}
+    hook = str(a.get("discord") or "").strip()
+    import discordhook
+    return {"desktop": a.get("desktop", True) is not False, "app": a.get("app", True) is not False,
+            "discord": hook if discordhook.valid_webhook(hook) else ""}
+
+
+def alerts() -> dict:
+    """How you're told a target went live: {"desktop", "app", "discord"}."""
+    return clean_alerts((persist.read_json(_file(), {}) or {}).get("alerts"))
+
+
+def set_alerts(patch: dict) -> dict:
+    """Change how you're told. A Discord webhook that isn't one is refused (ValueError); "" takes it off."""
+    import discordhook
+    hook = patch.get("discord")
+    if isinstance(hook, str) and hook.strip() and not discordhook.valid_webhook(hook.strip()):
+        raise ValueError("That isn't a Discord webhook link. In Discord: Server settings › Integrations › Webhooks › Copy Webhook URL.")
+    with _lock:
+        a = dict(alerts(), **{k: v for k, v in (patch or {}).items() if k in ALERT_DEFAULTS})
+        a = clean_alerts(a)
+        _save(load(), alerts=a)
+    return a
+
+
+def _alerted() -> dict:
+    return dict((persist.read_json(_file(), {}) or {}).get("alerted") or {})
+
+
+def alert(t: dict, stream: str, how: Optional[dict] = None, test: bool = False) -> dict:
+    """Tell you a target went live, every way that's on. Returns {"desktop", "app", "discord": True or an error}."""
+    how = how or alerts()
+    where = "YouTube" if t.get("platform") == "youtube" else "Twitch"
+    name = t.get("name") or t.get("channel") or "A target"
+    title = f"{name} is live" + (" (a test)" if test else "")
+    body = f"On {where}. " + ("Clip Radar starts clipping the stream." if t.get("on", True) and not test
+                              else "This is what you'll see when a target goes live.")
+    out: dict = {}
+    if how["desktop"]:
+        import notify
+        out["desktop"] = notify.desktop(title, body)
+    if how["app"]:
+        with _lock:
+            recent.append({"id": f"{t.get('id', 'test')}:{stream or time.time()}", "target": t.get("id", ""), "name": name,
+                           "platform": t.get("platform", "twitch"), "source": t.get("source", ""), "at": time.time(), "test": test})
+            del recent[:-RECENT]
+        out["app"] = True
+    if how["discord"]:
+        import discordhook
+        msg = f"🔴 **{name}** is live on {where}" + (" (a test from Clip Radar)" if test else "") + f": <{t.get('source', '')}>"
+        if test:                        # said back to the screen: whether the webhook works
+            try:
+                discordhook.send(how["discord"], msg, timeout=20)
+                out["discord"] = True
+            except Exception as e:      # noqa: BLE001
+                out["discord"] = str(e)
+        else:                           # never holds up the watcher
+            def send():
+                try:
+                    discordhook.send(how["discord"], msg, timeout=20)
+                except Exception as e:  # noqa: BLE001
+                    state.setdefault(t["id"], {})["alert_error"] = f"Couldn't tell Discord: {str(e)[:120]}"
+            threading.Thread(target=send, daemon=True, name="target-alert").start()
+            out["discord"] = True
+    return out
+
+
+def _maybe_alert(t: dict, st: dict) -> None:
+    """Once for each stream: a new stream id, not seen before (kept on disk, so not again when Clip Radar opens
+    during the same stream)."""
+    stream = st.get("stream") or ""
+    if not st.get("live") or not stream or not t["settings"].get("alert", True):
+        return
+    done = _alerted()
+    if done.get(t["id"]) == stream:
+        return
+    done[t["id"]] = stream
+    _save(load(), alerted=done)
+    try:
+        alert(t, stream)
+    except Exception:                   # noqa: BLE001  an alert failing never stops the clipping
+        import errorlog
+        errorlog.exc("target alert")
 
 
 def add(source: str, settings: Optional[dict] = None, params: Optional[dict] = None) -> dict:
@@ -268,6 +366,8 @@ def check(S, now: Optional[float] = None, twitch: Optional[Callable] = None, you
             except Exception as e:      # noqa: BLE001
                 state.setdefault(t["id"], {}).update(error=f"Couldn't ask YouTube: {str(e)[:120]}", checked=now)
         for t in ts:
+            _maybe_alert(t, state.setdefault(t["id"], {}))
+        for t in ts:
             st = state.setdefault(t["id"], {})
             sess = _session_for(S, t)
             if sess is not None:
@@ -306,11 +406,19 @@ def view(S) -> dict:
             sess = _session_for(S, t)
             out.append(dict(t, params=None, live=bool(st.get("live")) if t["on"] else None,
                             session=sess.id if sess is not None else "", note=st.get("note") or ("Checking…" if t["on"] else "Off"),
-                            checked=st.get("checked", 0),
+                            checked=st.get("checked", 0), alert_error=st.get("alert_error", ""),
                             # its session saving the full stream (shown, so you know the recording is being kept)
                             vod=(getattr(sess, "vod", None) or {}).get("state", "off") if sess is not None else "off",
                             recording=sess is not None and getattr(sess, "status", "") in ("recording", "reconnecting")))
-    return {"targets": out, "watching": bool(_thread[0] and _thread[0].is_alive())}
+    return {"targets": out, "watching": bool(_thread[0] and _thread[0].is_alive()), "alerts": alerts(),
+            "recent": list(recent)}
+
+
+def recent_alerts(within: float = 900.0) -> list:
+    """The alerts of the last `within` seconds, for every screen (/api/status)."""
+    now = time.time()
+    with _lock:
+        return [a for a in recent if now - a["at"] <= within]
 
 
 def _loop(S) -> None:

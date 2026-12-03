@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { TitlePrefs } from '../../api/schemas'
+import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
+import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 
@@ -9,11 +11,12 @@ import { usePoll } from '../../hooks/usePoll'
  *  preview, so onHashtags tells Settings to refresh it. */
 export function TitlesPanel({ onHashtags }: { onHashtags: () => void }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const poll = usePoll(() => api(TitlePrefs, '/api/titles'), 60_000)
   // a choice shows at once, and the server's answer takes over once it's saved
   const [pending, setPending] = useState<Partial<TitlePrefs>>({})
   const t = poll.data && { ...poll.data, ...pending }
-  async function save(patch: Partial<TitlePrefs>) {
+  async function save(patch: Partial<TitlePrefs> | { learn: boolean } | { forget: true }) {
     setPending(p => ({ ...p, ...patch }))
     try {
       await api(TitlePrefs, '/api/titles', patch)
@@ -42,6 +45,26 @@ export function TitlesPanel({ onHashtags }: { onHashtags: () => void }) {
         <span>Add hashtags to post captions</span>
       </label>
       <p className="fine">Up to five tags that fit the clip (the platform, the streamer, the mood). Hashtags don't help every post, so you can leave them off. You can edit every caption before posting.</p>
+      <div className="row">
+        <label className="chk grow">
+          <input type="checkbox" checked={t?.learned?.enabled ?? true} disabled={!t} data-testid="titles-learn"
+                 onChange={e => void save({ learn: e.target.checked })} />
+          <span>Learn from how I change them</span>
+        </label>
+        <Help label="How titles and captions learn" text={'Each clip you keep is compared with the title and caption Clip Radar wrote for it: which title you go with (a line said on stream, what viewers called their clip, chat\'s phrase, title B, or your own), the ready-made titles you always replace, how you write titles (capitals, lower case, no full stop, an emoji you add), and what you take out of captions (the question, whose stream it is, the quote marks). Captions you change in Exports count too. After 5 clips, new titles and captions are written that way, for that streamer once they have 5 of their own. Nothing leaves this PC.'} />
+      </div>
+      {t?.learned?.enabled && <div className="fine" data-testid="titles-learned">
+        {t.learned.need > 0
+          ? <p>Learning from your clips: {t.learned.edits} so far, {t.learned.need} more before it changes anything.</p>
+          : <>
+              <p>Learned from {t.learned.edits} of your clips.{t.learned.learned.length === 0 ? ' Nothing to change yet: you keep them as they are.' : ''}</p>
+              {t.learned.learned.length > 0 && <ul>{t.learned.learned.map(x => <li key={x}>{x}</li>)}</ul>}
+            </>}
+        {t.learned.edits > 0 && <Tip text="Forgets every title and caption you kept or changed. New clips get titles written as before.">
+          <button className="btn sm ghost" data-testid="titles-forget" onClick={() => void (async () => {
+            if (await confirm({ title: 'Forget how you change titles and captions?', body: 'New clips get titles and captions written as before, until it learns again.', ok: 'Forget' })) await save({ forget: true })
+          })()}>Forget</button></Tip>}
+      </div>}
     </section>
   )
 }

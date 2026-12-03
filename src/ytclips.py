@@ -67,7 +67,7 @@ def save(patch: dict) -> dict:
 
 
 def _caption_words(post: str) -> str:
-    """The post caption without its hashtags: "Jason blitz Emily\\n\\n#twitch #clips" -> "Jason blitz Emily"."""
+    """The post caption without its hashtags: "Jason blitz the lobby\\n\\n#twitch #clips" -> "Jason blitz the lobby"."""
     return " ".join(w for w in post.split() if not re.fullmatch(r"#\w*[^\W\d]\w*", w))     # "#1" isn't a tag
 
 

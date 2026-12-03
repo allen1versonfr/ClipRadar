@@ -15,6 +15,7 @@ import { ReviewView } from './features/review/ReviewView'
 import { SettingsView } from './features/settings/SettingsView'
 import { SegmentsView } from './features/segments/SegmentsView'
 import { VodExportView } from './features/vodexport/VodExportView'
+import { useLiveAlerts } from './features/home/useLiveAlerts'
 
 // The screens switch by #hash, so the app works the same at /next/ (while the original page stays
 // at /) and at / (CLIPRADAR_UI=web), and a reload keeps the screen.
@@ -55,6 +56,7 @@ export function App() {
   const status = usePoll(loadStatus, 5000)
   const queue = usePoll(loadQueue, 3000)
   const todo = useReviewTodo()
+  useLiveAlerts(status.data?.live_alerts)
   useScheduleEvents(!!status.data && (status.data.next_post != null || status.data.needs_you > 0 || !!status.data.posting))
   const confirm = useConfirm()
   const [stopped, setStopped] = useState(false)
