@@ -65,6 +65,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Flagged words and captions heard for Export VOD** move their bar while each 10 minutes is heard, and say when
   they're waiting for another job's Whisper.
 - **Deep scan's time left** no longer counts time spent waiting for another job's Whisper as slowness.
+- **Cancel took minutes, or did nothing.** Cancel only raised a flag, and a job looked at it between steps; anything
+  that didn't look ran to its end first. Every long step now stops within about two seconds of Cancel, and the tools
+  it started (FFmpeg, yt-dlp, TwitchDownloader, whisper-cli) are ended at once, with whatever they started themselves:
+  - **Whisper on the processor** heard a whole stretch before stopping: 10 minutes of the VOD in Find segments, 5 in
+    Deep scan, minutes of work. It now stops at the sentence it's on, and the job ends as cancelled straight away.
+    Waiting for Whisper (a render or another listening has it) looks at Cancel too.
+  - **Find segments** after listening (the picture compared across a 6-hour VOD, the topic changes, what's learned
+    from your segments) looks at Cancel as it goes. Reading the picture no longer starts over "without keyframes"
+    when Cancel ended its FFmpeg, and the bar moves while a stretch is heard instead of sitting still. The one
+    calculation it can't stop part-way (the picture's main directions) is now several times quicker, so on a busy PC
+    it no longer holds Cancel up for seconds.
+  - **The song eraser and the music remover:** one block through the model (45 s or more on the processor) can't be
+    interrupted. The export now ends as cancelled at once, the block finishes on its own and is thrown away, and the
+    next export waits for it before using the model. A cancelled block on the graphics card is no longer taken for a
+    card that failed (which moved the eraser to the processor).
+  - **Tools run to their end** (cutting the sound out for Whisper, probing a file, a render's checks and thumbnails,
+    yt-dlp asking for a video's details): Cancel ends them at once. A tool ended by Cancel reads as cancelled, not as
+    "FFmpeg failed", and isn't tried again another way (another downloader, the processor instead of the card).
+  - **Downloads** quiet for minutes while yt-dlp joins a long VOD, and waiting for the chat download, the sound-only
+    copy or YouTube's extras, now stop at once. Pause does too.
+  - **TikTok and YouTube Studio uploads** waited up to 20 seconds on each step of the page; now half a second.
+  - **Renders:** removing a clip that's rendering ends every tool its render started, not only the encode.
+- **A step that can't stop at once says so.** "Cancelling — finishing the current step (what it's doing)" instead of a
+  bar that looks frozen.
+- **The Cancel buttons said nothing when pressed.** Every Cancel and Stop (Export VOD, Find segments, the music scan,
+  flagged words, the exact preview, Segments, Home's downloads, Deep scan) now says "Cancelling…" or "Stopping…" the
+  moment it's pressed, until the job has stopped, and comes back if the request fails. Pointing at it says what happens
+  to a step that can't be interrupted.
+- **Cancelling a step of a hands-free export didn't stop it.** Cancelling the song recognition, the look for songs
+  everywhere or the flagged words on Export VOD went on to export anyway; it now ends the hands-free export there.
+- **Cancel on a paused download** ended nothing; it now ends it as cancelled.
 
 ### Changed
 - **Find links in Studio says how far back it read**: "Read 900 posts, back to Mar 2024: …", and as it goes ("412 so
@@ -79,6 +110,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   that takes against the card ("about 44 min. The graphics card took about 3 min for this much on this PC"), and when
   the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
   the eraser really runs.
+- **Cancel for uploads.** An upload to TikTok or YouTube Studio from Exports or Segments can be cancelled while it
+  goes.
 
 ## [5.23.0] - 12/3/2026
 

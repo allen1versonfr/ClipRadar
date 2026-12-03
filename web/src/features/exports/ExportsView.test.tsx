@@ -246,4 +246,28 @@ describe('Exports', () => {
     await waitFor(() => expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('chooses Public'))
     expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('not made for kids')
   })
+
+  it('5.24.0: an upload to TikTok can be cancelled while it goes, and says so', async () => {
+    const calls: Array<[string, unknown]> = []
+    let job = { id: 'up1', kind: 'studio', status: 'running', step: 'Uploading the video to TikTok', progress: 0, log: [] as string[] }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push([path, body])
+      if (path === '/api/cancel') job = { ...job, status: 'cancelled', step: 'Cancelled' }
+      const answer = path === '/api/queue' ? { items: [items[0]], eta: null, workers: 1, uploads: { tiktok: true, youtube: true, press_post: false, publish: false } }
+        : path === '/api/studio' ? { available: true, press_post: false }
+        : path === '/api/handoff' ? { job: 'up1' }
+        : path === '/api/job/up1' ? job
+        : path === '/api/cancel' ? { ok: true, job: { ...job, status: 'running', cancelling: true } } : { ok: true }
+      return new Response(JSON.stringify(answer), { status: 200 })
+    }))
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => {}) } })
+    render(<ToastProvider><ExportsView /></ToastProvider>)
+    fireEvent.click(await screen.findByTestId('tt-auto'))
+    fireEvent.click(await screen.findByTestId('tt-cancel'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/cancel', { job: 'up1' }]))
+    expect(await screen.findByText('Upload cancelled.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('tt-cancel')).toBeNull())
+    expect((screen.getByTestId('tt-auto') as HTMLButtonElement).disabled).toBe(false)
+  })
 })

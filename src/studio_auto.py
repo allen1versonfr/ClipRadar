@@ -26,6 +26,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
@@ -156,7 +157,7 @@ def _profile_processes() -> list:
     else:
         cmd = ["ps", "-eo", "pid=,args="]
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+        out = procjob.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
                              stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW).stdout
     except (OSError, subprocess.SubprocessError):
         return []
@@ -174,7 +175,7 @@ def _end_process(pid: int, force: bool) -> bool:
     try:
         if sys.platform == "win32":
             cmd = ["taskkill", "/PID", str(pid), "/T"] + (["/F"] if force else [])
-            return subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=10,
+            return procjob.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=10,
                                   creationflags=CREATE_NO_WINDOW).returncode == 0
         os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
         return True

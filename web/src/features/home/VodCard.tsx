@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { JobStarted, Ok, Picked, Ref, type Status } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
 import { go, reviewUrl } from '../../handoff'
 import { useJob } from '../../hooks/useJob'
@@ -176,7 +177,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
           <div className="job-top">
             <span>{job?.step || 'Starting'}</span>
             <span className="tnum muted">{job ? `${Math.round(job.progress * 100)}%${job.eta != null ? ' · ' + fmtLeft(job.eta) : ''}` : ''}</span>
-            {running && <button className="link" onClick={() => api(Ok, '/api/cancel', { job: jobId }).catch(() => {})}>Cancel</button>}
+            {running && job && <CancelButton job={job} className="link" testId="vod-cancel" />}
           </div>
           <span className="meter wide" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((job?.progress ?? 0) * 100)}>
             <i style={{ width: `${Math.round((job?.progress ?? 0) * 100)}%` }} />

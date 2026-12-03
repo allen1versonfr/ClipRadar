@@ -117,7 +117,10 @@ def topic_shifts(words: list, duration: float, step: float = STEP, block: float 
     n = len(blocks)
     sims = np.zeros(n + 1, dtype=np.float32)
     span = per * window
+    check = segscan._check(None)
     for i in range(1, n):
+        if i % 200 == 0:
+            check()
         left, right = Counter(), Counter()
         for b in blocks[max(0, i - span):i]:
             left.update(b)
@@ -126,6 +129,8 @@ def topic_shifts(words: list, duration: float, step: float = STEP, block: float 
         sims[i] = _cos(left, right)
     depth = np.zeros(n + 1, dtype=np.float32)
     for i in range(1, n):
+        if i % 200 == 0:
+            check()
         lp = sims[i]
         for j in range(i - 1, 0, -1):            # climb to the peak on the left
             if sims[j] < lp:
@@ -318,7 +323,9 @@ def _kind_changes(ev: Evidence, times: list, bank: list, limit: float) -> np.nda
     out = np.zeros(len(times), np.float32)
     if len({x["name"] for x in bank}) < 2 or ev.desc is None:
         return out
+    check = segscan._check(None)
     for j, t in enumerate(times):
+        check()
         before = kind_of(ev, max(0.0, t - 120), t, bank, limit)[0]
         after = kind_of(ev, t, min(ev.duration, t + 120), bank, limit)[0]
         if before >= 0 and after >= 0 and bank[before]["name"] != bank[after]["name"]:
@@ -416,7 +423,10 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
                     ev: Evidence, limit: float) -> list:
     counts = [Counter() for _ in parts]
     talked = [0.0 for _ in parts]
-    for w in words:
+    check = segscan._check(None)
+    for n, w in enumerate(words):
+        if n % 5000 == 0:
+            check()
         mid = (float(w["start"]) + float(w["end"])) / 2
         for i, (a, b) in enumerate(parts):
             if a <= mid < b:

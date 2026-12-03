@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, Segments, VodCleared, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
@@ -214,7 +215,6 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
     } catch (e) { toast(err(e), 'err') }
     await refresh()
   }
-  const cancel = (job: string) => api(Ok, '/api/cancel', { job }).then(refresh).catch(() => {})
   const toolsLink = <a href="#settings/tools">Settings › Downloads and tools</a>
   const noSpeech = !v.has_audio ? <p className="hint">This video has no sound.</p>
     : <p className="hint">Needs the speech model (Whisper). Get it in {toolsLink}.</p>
@@ -230,10 +230,10 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       <div className="vodx-stagecol">
         <PreviewPanel v={v} vid={vid} now={now} setNow={setNow} seek={seek} songs={songs} setSongs={setSongs} addSong={addSong}
                       sel={selSong} setSel={setSelSong} tl={tl} flags={ticked}
-                      onExact={() => exactAt(now)} cancel={cancel} />
+                      onExact={() => exactAt(now)} refresh={refresh} />
       </div>
       <div className="vodx-panels">
-      <FindSegments v={v} view={view} model={model} language={language} seek={seek} tl={tl} cancel={cancel}
+      <FindSegments v={v} view={view} model={model} language={language} seek={seek} tl={tl}
                     start={start} toolsLink={toolsLink} refresh={refresh} />
 
 
@@ -241,7 +241,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
         <header className="row">
           <h2 id="vodx-cr" className="grow">Songs and music</h2>
           {v.scan_job?.status === 'running'
-            ? <button className="btn ghost sm" onClick={() => void cancel(v.scan_job!.id)}>Stop</button>
+            ? <CancelButton job={v.scan_job} label="Stop" className="btn ghost sm" onAsked={refresh} testId="vodx-scan-stop" />
             : <button className="btn" data-testid="vodx-scan" disabled={!v.has_audio || !v.exists}
                       onClick={() => void start('/api/vodexport/scan', { pid: v.pid }, 'Looking for music…')}>{v.scan ? 'Scan again' : 'Scan for music'}</button>}
         </header>
@@ -326,7 +326,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
         <header className="row">
           <h2 id="vodx-mute" className="grow">Flagged words</h2>
           {v.words_job?.status === 'running'
-            ? <button className="btn ghost sm" onClick={() => void cancel(v.words_job!.id)}>Stop</button>
+            ? <CancelButton job={v.words_job} label="Stop" className="btn ghost sm" onAsked={refresh} testId="vodx-words-stop" />
             : canHear && <button className="btn" data-testid="vodx-check-words" disabled={!v.exists}
                                  onClick={() => void start('/api/vodexport/words', { pid: v.pid, whisper_model: model, language }, 'Listening for flagged words…')}>
                 {v.flags ? 'Check again' : 'Check for flagged words'}</button>}
@@ -380,7 +380,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
 
       <footer className="vodx-go">
         {exporting
-          ? <><JobBar job={v.export_job!} label="Exporting" /><button className="btn ghost" onClick={() => void cancel(v.export_job!.id)}>Cancel</button></>
+          ? <><JobBar job={v.export_job!} label="Exporting" /><CancelButton job={v.export_job!} onAsked={refresh} testId="vodx-export-cancel" /></>
           : <button className="btn primary" data-testid="vodx-export" disabled={!v.exists}
                     onClick={() => void start('/api/vodexport/start', options(), 'Exporting the whole video…')}>
               Export {fmtTime(v.duration)}{[nVoice ? `${plural(nVoice, 'song')} erased` : '', nMute ? `${nMute} muted` : '', ticked.length ? plural(ticked.length, 'word') + ' muted' : '']
@@ -405,9 +405,9 @@ const EDGE: Record<string, string> = {
 /** Find segments: the video split into the activities it's made of (5.22.0: each as long as it goes on, no length
  *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or its words,
  *  to tick and send to Segments, where each is a video of its own. Learns from the segments you make. */
-function FindSegments({ v, view, model, language, seek, tl, cancel, start, toolsLink, refresh }: {
+function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, refresh }: {
   v: VodExportVideo; view: VodExport; model: string; language: string; seek: (t: number) => void
-  tl: RefObject<VodTimelineHandle | null>; cancel: (job: string) => void
+  tl: RefObject<VodTimelineHandle | null>
   start: (path: string, body: object, what: string) => Promise<void>; toolsLink: React.ReactNode; refresh: () => Promise<void>
 }) {
   const toast = useToast()
@@ -443,7 +443,7 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
       <header className="row">
         <h2 id="vodx-find" className="grow">Find segments</h2>
         {running
-          ? <button className="btn ghost sm" onClick={() => cancel(job!.id)}>Stop</button>
+          ? <CancelButton job={job!} label="Stop" className="btn ghost sm" onAsked={refresh} testId="vodx-find-stop" />
           : <button className="btn" data-testid="vodx-find-btn" disabled={!v.exists}
                     onClick={() => void start('/api/vodexport/segfind', { pid: v.pid, whisper_model: model, language }, 'Finding the segments…')}>
               {found ? 'Find again' : 'Find segments'}</button>}
@@ -504,12 +504,12 @@ function talk(s: Pick<MusicSpan, 'speech'> | Song): string {
 
 /** The video with the captions drawn over it as they'll look, the music and flagged words marked on its timeline,
  *  and the exact preview: ten seconds from where you are, made the way the export will be. */
-function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel, setSel, tl, flags, onExact, cancel }: {
+function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel, setSel, tl, flags, onExact, refresh }: {
   v: VodExportVideo; vid: RefObject<HTMLVideoElement | null>; now: number; setNow: (t: number) => void; seek: (t: number) => void
   songs: Song[]; setSongs: (fn: (s: Song[]) => Song[]) => void; addSong: (a: number, b: number) => void
   sel: number; setSel: (i: number) => void; tl: RefObject<VodTimelineHandle | null>
   flags: VodFlag[]
-  onExact: () => void; cancel: (job: string) => void
+  onExact: () => void; refresh: () => Promise<void>
 }) {
   const [playable, setPlayable] = useState<'yes' | 'no' | 'making'>('yes')
   const [src, setSrc] = useState(`/vod/${v.pid}`)
@@ -637,7 +637,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
       </p>
       <div className="row wrap">
         {pj?.status === 'running'
-          ? <><JobBar job={pj} label="Making the exact preview" /><button className="btn ghost sm" onClick={() => cancel(pj.id)}>Stop</button></>
+          ? <><JobBar job={pj} label="Making the exact preview" /><CancelButton job={pj} label="Stop" className="btn ghost sm" onAsked={refresh} testId="vodx-exact-stop" /></>
           : <button className="btn" data-testid="vodx-exact-btn" disabled={!v.exists} onClick={() => { setShowExact(''); onExact() }}>Exact preview from {fmtTime(now)}</button>}
       </div>
       {pj?.status === 'error' && <p className="banner err" role="alert">{pj.error}</p>}

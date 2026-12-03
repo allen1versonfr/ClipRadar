@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
@@ -242,7 +243,21 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
 
 def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop,
                 fast: bool = False, check=_noop, who: str = "", waiting=None) -> list:
+    """5.24.0: Cancel stops it within a second. Whisper on the processor heard a whole stretch (5 or 10 minutes of a
+    VOD, minutes of work) before anything looked at Cancel. Now the wait for the model looks at Cancel (and says who
+    has it, turn()), and the hearing goes on in its own thread: this one stops waiting at once, and that one stops at
+    Whisper's next sentence (it holds the model until then, so nothing else uses it meanwhile). What it heard after
+    Cancel is thrown away."""
+    if check is _noop:
+        return _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check, who, waiting)
+    return procjob.detach(lambda: _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check,
+                                                     who, waiting), check, what="whisper")
+
+
+def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress,
+                       fast: bool, check, who: str = "", waiting=None) -> list:
     with turn(_whisper_lock, "cpu", who, check, waiting):
+        check()
         model = _load_whisper(model_size, log)
         try:
             return _hear(model, audio, language, prompt, progress, fast, check)
@@ -276,7 +291,7 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
     words = []
     total = max(0.1, len(audio) / 16000)
     for seg in segs:
-        check()                            # 5.23.1: Stop part way through a stretch (it waited for the whole stretch)
+        check()                 # segs is a generator: stopping here stops Whisper at this sentence (5.23.1/5.24.0)
         progress(min(1.0, float(getattr(seg, "end", 0) or 0) / total))
         # Whisper's own check for text made up during silence or music
         if getattr(seg, "no_speech_prob", 0) > 0.6 and getattr(seg, "avg_logprob", 0) < -1.0:
@@ -294,7 +309,7 @@ def extract_audio(video: str, start: float, length: float) -> Optional[np.ndarra
     """16 kHz mono float32 samples of a stretch of the video's audio (None if unreadable)."""
     try:
         # a damaged file or a stuck network drive mustn't hold Deep Scan or a render forever
-        p = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
+        p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
                             "-t", f"{max(0.1, length):.3f}", "-i", video, "-map", "0:a:0", "-vn", "-ac", "1",
                             "-ar", "16000", "-f", "f32le", "-"], capture_output=True,
                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,

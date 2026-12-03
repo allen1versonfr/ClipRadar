@@ -62,6 +62,8 @@ def hear(path: str, check: Callable = _noop) -> np.ndarray:
     """The bands of a whole file, heard a minute at a time (a long stream's sound never sits in memory whole)."""
     p = subprocess.Popen(_cmd(path), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          creationflags=engine.CREATE_NO_WINDOW)
+    import procjob
+    procjob.adopt(p)
     parts, tail = [], np.zeros(0, np.float32)
     try:
         while True:

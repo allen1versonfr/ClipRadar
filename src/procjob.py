@@ -60,8 +60,14 @@ def _make_job():
 
 
 def adopt(p) -> bool:
-    """Tie a started subprocess.Popen to Clip Radar's lifetime. True if it was."""
-    if sys.platform != "win32" or p is None:
+    """Tie a started subprocess.Popen to Clip Radar's lifetime. True if it was.
+    5.24.0: also to the job that started it (scope()), so Cancel ends it at once."""
+    if p is None:
+        return False
+    sc = current()
+    if sc is not None:
+        sc.add(p)
+    if sys.platform != "win32":
         return False
     try:
         with _lock:
@@ -161,6 +167,257 @@ class Watch:
             raise engine.Cancelled()
         if self.why:
             raise RuntimeError(self.why)
+        # 5.24.0: a tool ended by Cancel (procjob.kill) before this watch looked: its output just stops, which reads as
+        # its end; the job's own check says it was cancelled
+        self.check()
 
     def close(self):
         self._stop.set()
+
+
+# ---------------------------------------------------------------- Cancel reaches every tool a job started (5.24.0)
+#
+# Cancel only set a flag, and a job only saw it the next time its code asked (check()). A tool run with subprocess.run
+# (an FFmpeg cutting the sound out, an ffprobe, yt-dlp asking for a VOD's details, the browser Studio uploads go
+# through) wasn't asked anything until it finished, and Whisper on the processor finished a whole 5 or 10 minute stretch
+# first. Now each job runs in a scope(): every tool it starts (adopt(), which every Popen in Clip Radar goes through,
+# and run() below) is listed there, and Cancel (kill()) ends them all at once, with whatever they started themselves.
+# What can't be interrupted (one run of a model) is waited for with detach(): the job ends as cancelled right away and
+# what the run gives back is thrown away.
+
+_tls = threading.local()
+_scopes: dict = {}
+_scopes_lock = threading.Lock()
+
+
+class Scope:
+    """One job's (or one render's) tools, and how to tell it was cancelled."""
+
+    def __init__(self, key: str, cancelled):
+        self.key, self.cancelled = key, cancelled
+        self.procs: list = []
+        self.lock = threading.Lock()
+
+    def add(self, p):
+        with self.lock:
+            self.procs = [q for q in self.procs if q.poll() is None] + [p]
+        if self.cancelled():
+            kill_tree(p)            # started after Cancel: it doesn't get to run
+
+    def kill_all(self) -> int:
+        with self.lock:
+            live = [q for q in self.procs if q.poll() is None]
+        for q in live:
+            kill_tree(q)
+        return len(live)
+
+    def check(self):
+        if self.cancelled():
+            import engine
+            raise engine.Cancelled()
+
+
+class scope:
+    """with procjob.scope(job_id, lambda: job["cancel"]): ...  The tools started in it (in this thread, or one started
+    with bind()) are this job's."""
+
+    def __init__(self, key: str, cancelled):
+        self.s = Scope(str(key), cancelled)
+
+    def __enter__(self) -> Scope:
+        self.prev = getattr(_tls, "scope", None)
+        _tls.scope = self.s
+        with _scopes_lock:
+            _scopes[self.s.key] = self.s
+        return self.s
+
+    def __exit__(self, *exc):
+        _tls.scope = self.prev
+        with _scopes_lock:
+            if _scopes.get(self.s.key) is self.s:
+                del _scopes[self.s.key]
+        return False
+
+
+def current():
+    return getattr(_tls, "scope", None)
+
+
+def current_check():
+    """The running job's check (raises engine.Cancelled once it's cancelled); does nothing outside a job."""
+    sc = current()
+    return sc.check if sc is not None else (lambda: None)
+
+
+def bind(fn):
+    """fn, to run in another thread as part of the job this thread is running (its tools are the job's too)."""
+    sc = current()
+    if sc is None:
+        return fn
+
+    def run_bound(*a, **k):
+        prev = getattr(_tls, "scope", None)
+        _tls.scope = sc
+        try:
+            return fn(*a, **k)
+        finally:
+            _tls.scope = prev
+    return run_bound
+
+
+def kill(key: str) -> int:
+    """End every tool the job `key` started (Cancel). How many were still running."""
+    with _scopes_lock:
+        sc = _scopes.get(str(key))
+    return sc.kill_all() if sc is not None else 0
+
+
+def kill_tree(p):
+    """Stop a process and everything it started (yt-dlp.exe is a launcher, FFmpeg runs under it)."""
+    try:
+        if p.poll() is not None:
+            return
+    except Exception:       # noqa: BLE001
+        return
+    import os
+    import subprocess
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=30,
+                           creationflags=0x08000000)
+        elif os.getpgid(p.pid) != os.getpgid(0):        # its own group (start_new_session): the whole group
+            import signal
+            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+    except Exception:       # noqa: BLE001
+        pass
+    try:
+        p.kill()
+    except OSError:
+        pass
+
+
+POLL = 0.25         # seconds between looks at Cancel while waiting
+
+
+def run(cmd, *, check=None, timeout=None, input=None, capture_output=False, **kw):
+    """subprocess.run, but a cancelled job ends the tool at once (engine.Cancelled) instead of waiting for it to finish.
+    check: what says it was cancelled (default: the running job's). Same arguments and result as subprocess.run."""
+    import os
+    import subprocess
+    import time
+    chk = check or current_check()
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    if input is not None:
+        kw["stdin"] = subprocess.PIPE
+    if os.name != "nt":
+        kw.setdefault("start_new_session", True)        # its own group: kill_tree ends what it starts too
+    p = subprocess.Popen(cmd, **kw)
+    adopt(p)
+    end = time.monotonic() + timeout if timeout else None
+    first = True
+    while True:
+        try:
+            out, err = p.communicate(input if first else None, timeout=POLL)
+            break
+        except subprocess.TimeoutExpired:
+            first = False
+            if p.poll() is not None and p.returncode != 0:
+                # ended by Cancel, but its pipes are still open: something it started holds them
+                _end(p)
+                out = err = None
+                break
+            try:
+                chk()
+            except BaseException:
+                _end(p)
+                raise
+            if end is not None and time.monotonic() > end:
+                _end(p)
+                raise subprocess.TimeoutExpired(cmd, timeout)
+    if p.returncode != 0:
+        chk()               # ended by Cancel (kill()): it was cancelled, not a tool that failed
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def _end(p) -> None:
+    """End a tool and stop waiting on it: its pipes are let go after a moment even if something it started still has
+    them open (the wait on them was for good, and Cancel with it)."""
+    import subprocess
+    kill_tree(p)
+    try:
+        p.communicate(timeout=2)
+    except (subprocess.TimeoutExpired, ValueError, OSError):
+        for f in (p.stdin, p.stdout, p.stderr):
+            try:
+                if f:
+                    f.close()
+            except OSError:
+                pass
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def acquire(lock, check=None, waiting=None) -> None:
+    """lock.acquire(), looking at Cancel twice a second while it waits. waiting(True) once if it has to wait,
+    waiting(False) when it gets its turn."""
+    chk = check or current_check()
+    said = False
+    while not lock.acquire(timeout=0.5):
+        chk()
+        if waiting is not None and not said:
+            said = True
+            waiting(True)
+    if said:
+        waiting(False)
+
+
+class held:
+    """with procjob.held(lock, check): ...  acquire() as a with block."""
+
+    def __init__(self, lock, check=None, waiting=None):
+        self.lock, self.check, self.waiting = lock, check, waiting
+
+    def __enter__(self):
+        acquire(self.lock, self.check, self.waiting)
+        return self
+
+    def __exit__(self, *exc):
+        self.lock.release()
+        return False
+
+
+def detach(fn, check=None, limit: float = 0.0, what: str = "", left=None):
+    """fn() in its own thread, waited for while looking at Cancel: a cancelled job ends at once (engine.Cancelled) and
+    whatever fn gives back later is thrown away. For a call that can't be interrupted (one run of a model). limit:
+    seconds before it counts as hung (TimeoutError). left: a list the thread is put in when Cancel stops the wait
+    while it's still running (so the next run can wait for it). Returns fn's result or raises what it raised."""
+    import time
+    chk = check or current_check()
+    box: dict = {}
+    done = threading.Event()
+
+    def go():
+        try:
+            box["out"] = fn()
+        except BaseException as e:      # noqa: BLE001  handed to the caller
+            box["err"] = e
+        finally:
+            done.set()
+    th = threading.Thread(target=bind(go), daemon=True, name=what or "detached")
+    th.start()
+    end = time.monotonic() + limit if limit else None
+    while not done.wait(POLL):
+        try:
+            chk()
+        except BaseException:
+            if left is not None:
+                left.append(th)
+            raise
+        if end is not None and time.monotonic() > end:
+            raise TimeoutError(f"{what or 'it'} didn't finish in {int(limit)} seconds")
+    if "err" in box:
+        raise box["err"]
+    return box.get("out")

@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import subprocess
+import procjob  # noqa: E402
 import threading
 from pathlib import Path
 from typing import Optional
@@ -158,6 +159,8 @@ def stream_frames(video: str, start: float, end: float, fps: float = SAMPLE_FPS,
             if len(buf) >= chunk:
                 yield np.stack(buf)
                 buf = []
+        import procjob
+        procjob.current_check()()       # 5.24.0: FFmpeg ended by Cancel stops short: not the clip's last frames
         if buf:
             yield np.stack(buf)
     finally:
@@ -180,7 +183,7 @@ def _spread_frame(video: str, t: float, fast: bool = True) -> Optional[np.ndarra
     cmd = [engine.ffmpeg(), "-v", "error", "-nostdin", *seek, "-ss", f"{float(t):.3f}", "-i", video, "-frames:v", "1",
            "-an", "-sn", "-dn", "-vf", f"scale={IN_W * 2}:{IN_H * 2}:flags=bilinear", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     try:
-        raw = subprocess.run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
+        raw = procjob.run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
                              creationflags=engine.CREATE_NO_WINDOW).stdout
     except Exception:
         raw = b""
@@ -323,7 +326,7 @@ def cut_time(video: str, start: float, i: int, fps: float = SAMPLE_FPS) -> float
     cmd = [engine.ffmpeg(), "-v", "error", "-nostdin", *_cut_input(video, start, i, fps), "-an", "-vf", CUT_VF,
            "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     try:
-        raw = subprocess.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+        raw = procjob.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
                              creationflags=engine.CREATE_NO_WINDOW).stdout
     except Exception:
         raw = b""
@@ -346,7 +349,7 @@ def cut_times(video: str, start: float, idx: list, fps: float = SAMPLE_FPS) -> l
         for n, out in enumerate(outs):
             cmd += ["-map", f"{n}:v:0", "-an", "-vf", CUT_VF, "-pix_fmt", "rgb24", "-f", "rawvideo", out]
         try:
-            ok = subprocess.run(cmd, capture_output=True, timeout=30 + 5 * len(idx), stdin=subprocess.DEVNULL,
+            ok = procjob.run(cmd, capture_output=True, timeout=30 + 5 * len(idx), stdin=subprocess.DEVNULL,
                                 creationflags=engine.CREATE_NO_WINDOW).returncode == 0
         except Exception:
             ok = False

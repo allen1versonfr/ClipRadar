@@ -300,7 +300,7 @@ if _ff and framing.available():
     took = time.time() - t0
     check("a facecam is found from 24 frames read at once", fr.shape[0] == 24
           and (framing.find_facecam(framing.detect_fine(fr)) or {}).get("cam", [0])[0] > 0.7, (fr.shape, took))
-    real_run = framing.subprocess.run
+    real_run = framing.procjob.run
     fast_tries = []
 
     def no_keyframes(cmd, **kw):           # as for a file whose keyframes aren't marked: the fast read gives nothing
@@ -308,11 +308,11 @@ if _ff and framing.available():
             fast_tries.append(1)
             return subprocess.CompletedProcess(cmd, 0, b"", b"")
         return real_run(cmd, **kw)
-    framing.subprocess.run = no_keyframes
+    framing.procjob.run = no_keyframes
     try:
         got = framing.read_spread(vid, 60.0, 4)
     finally:
-        framing.subprocess.run = real_run
+        framing.procjob.run = real_run
     check("a file whose keyframes can't be found the fast way is read exactly", got.shape[0] == 4 and len(fast_tries) == 4,
           (got.shape, len(fast_tries)))
     d = tempfile.mkdtemp(prefix="vc_suggest_")
@@ -340,7 +340,7 @@ if _ff:
     _idx = framing.find_cuts(_th)
     _one = [framing.cut_time(_cv, 0.5, i) for i in _idx]
     _launches = []
-    _real_run = framing.subprocess.run
+    _real_run = framing.procjob.run
 
 
     def _counting_run(cmd, *a, **kw):
@@ -348,9 +348,9 @@ if _ff:
         return _real_run(cmd, *a, **kw)
 
 
-    framing.subprocess.run = _counting_run
+    framing.procjob.run = _counting_run
     _many = framing.cut_times(_cv, 0.5, _idx)
-    framing.subprocess.run = _real_run
+    framing.procjob.run = _real_run
     check("three cuts found", len(_idx) == 3, _idx)
     check("their moments in one FFmpeg run", len(_launches) == 1, len(_launches))
     check("the same moments as one run per cut", _many == _one, (_many, _one))

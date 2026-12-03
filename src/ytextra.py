@@ -195,6 +195,8 @@ def caption_words(json3: dict) -> list:
 def fetch_comments(url: str, duration: float, log=lambda m: None, cookie_args: list = ()) -> list:
     """Timestamps from the top comments, through yt-dlp (one extra request; nothing on failure)."""
     import subprocess
+
+    import procjob
     import engine
     exe = engine.which("yt-dlp")
     if not exe:
@@ -202,7 +204,7 @@ def fetch_comments(url: str, duration: float, log=lambda m: None, cookie_args: l
     cmd = [exe, "-J", "--skip-download", "--write-comments", "--no-warnings", "--ignore-config", "--no-playlist",
            "--extractor-args", f"youtube:max_comments={MAX_COMMENTS},{MAX_COMMENTS},0,0;comment_sort=top", *cookie_args]
     try:
-        p = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
+        p = procjob.run(cmd + [url], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
                            encoding="utf-8", errors="replace", creationflags=engine.CREATE_NO_WINDOW)
         info = json.loads(p.stdout) if p.returncode == 0 and p.stdout.strip().startswith("{") else {}
     except Exception:

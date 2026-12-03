@@ -116,6 +116,7 @@ jobs:
           python tests/test_memory.py
           python tests/test_captions_ahead.py
           python tests/test_deepscan.py
+          python tests/test_cancel.py
           python tests/test_media_end.py
           python tests/test_retry.py
           python tests/test_chattitles.py

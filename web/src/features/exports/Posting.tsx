@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { type Campaigns, DiscordSent, Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
 import { SpellHint } from '../spelling/SpellHint'
 import { discordStatus, handoffStatus, submission } from './postStatus'
@@ -17,6 +18,8 @@ export function useCopy() {
 
 // uploads running, per clip: the step they're on (kept while you look at another clip)
 const uploading: Record<string, string> = {}
+/** 5.24.0: the job of each upload going on ('tt:' or 'yt:' and the clip), for its Cancel */
+const uploadJob: Record<string, string> = {}
 // what the last answer said, for a panel shown before its own answer comes
 let lastStudio: Studio = { available: false, press_post: false }
 
@@ -61,13 +64,14 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
     // 4.40: the step shows (and the button is off) on the click, not once the server answers: a second click
     // in between started a second upload of the same clip
     const set = (s?: string) => {
-      if (s) uploading[id] = s; else delete uploading[id]
+      if (s) uploading[id] = s; else { delete uploading[id]; delete uploadJob['tt:' + id] }
       if (shown.current === id) setStep(s)
     }
     set('Opening TikTok Studio')
     let job: string
     try { job = (await api(JobStarted, '/api/handoff', { item: id, caption: text, auto: true })).job }
     catch (e) { set(undefined); if (shown.current === id) setError(err(e)); return }
+    uploadJob['tt:' + id] = job
     let j
     // 4.45: one status check that failed (the app busy for a moment) ended this loop while the upload went on: the
     // button came back on and the panel said Clip Radar had been closed. Only 40 failures in a row (10 s) give up.
@@ -89,6 +93,7 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
     const r = j?.result as { posted?: boolean; pressed?: boolean } | undefined
     if (j?.status === 'done') toast(r?.posted ? 'Posted on TikTok.' : r?.pressed ? 'Clip Radar pressed Post. Check the TikTok window.'
       : 'The video and caption are in TikTok Studio. Press Post there.')
+    else if (j?.status === 'cancelled') toast('Upload cancelled.')
     else if (j?.error) toast(j.error, 'err')
   }
   async function press(on: boolean) {
@@ -107,7 +112,8 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
       {error && <p className="err-tx" role="alert">{error}</p>}
       {status && (
         <div className="post-status" aria-live="polite" data-testid="tt-status">
-          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}</span>
+          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}
+              {uploadJob['tt:' + q.id] && <CancelButton job={{ id: uploadJob['tt:' + q.id]! }} className="btn sm ghost" testId="tt-cancel" />}</span>
             : <span className={status.tone === 'err' ? 'err-tx' : ''}>{status.text}</span>}
           {status.more && <span className="muted">{status.more}</span>}
         </div>
@@ -246,13 +252,14 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
     if (ytUploading[id]) return
     setError('')
     const set = (s?: string) => {
-      if (s) ytUploading[id] = s; else delete ytUploading[id]
+      if (s) ytUploading[id] = s; else { delete ytUploading[id]; delete uploadJob['yt:' + id] }
       if (shown.current === id) setStep(s)
     }
     set('Opening YouTube Studio')
     let job: string
     try { job = (await api(YtHandoff, '/api/yt_handoff', { item: id, title: title.trim(), description: desc, auto: true })).job ?? '' }
     catch (e) { set(undefined); if (shown.current === id) setError(err(e)); return }
+    if (job) uploadJob['yt:' + id] = job
     let j
     for (let misses = 0; ;) {
       try { j = await api(Job, `/api/job/${job}`); misses = 0 } catch (e) {
@@ -267,6 +274,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
     await onChanged()
     const r = j?.result as { published?: boolean; left?: string } | undefined
     if (j?.status === 'done') toast(r?.published ? 'Published on YouTube.' : r?.left || 'The video is in YouTube Studio. Finish it there.')
+    else if (j?.status === 'cancelled') toast('Upload cancelled.')
     else if (j?.error) toast(j.error, 'err')
   }
   const actions = (
@@ -280,7 +288,8 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
       {error && <p className="err-tx" role="alert">{error}</p>}
       {(step || status) && (
         <div className="post-status" aria-live="polite" data-testid="yt-status">
-          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}</span>
+          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}
+              {uploadJob['yt:' + q.id] && <CancelButton job={{ id: uploadJob['yt:' + q.id]! }} className="btn sm ghost" testId="yt-cancel" />}</span>
             : <span className={yt?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
@@ -337,10 +346,14 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   async function upload() {
     if (ytUploading[id]) return
     setError('')
-    const set = (s?: string) => { if (s) ytUploading[id] = s; else delete ytUploading[id]; if (shown.current === id) setStep(s) }
+    const set = (s?: string) => {
+      if (s) ytUploading[id] = s; else { delete ytUploading[id]; delete uploadJob['yt:' + id] }
+      if (shown.current === id) setStep(s)
+    }
     set('Opening YouTube Studio')
     let job = ''
     try { job = (await send(true, title.trim(), desc)).job ?? '' } catch (e) { set(undefined); if (shown.current === id) setError(err(e)); return }
+    if (job) uploadJob['yt:' + id] = job
     let j
     for (let misses = 0; job;) {
       try { j = await api(Job, `/api/job/${job}`); misses = 0 } catch (e) {
@@ -355,6 +368,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
     await onDone()
     const r = j?.result as { published?: boolean; left?: string } | undefined
     if (j?.status === 'done') toast(r?.published ? 'Published on YouTube.' : r?.left || 'The video is in YouTube Studio. Finish it there.')
+    else if (j?.status === 'cancelled') toast('Upload cancelled.')
     else if (j?.error) toast(j.error, 'err')
   }
   return (
@@ -371,7 +385,8 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
       {error && <p className="err-tx" role="alert">{error}</p>}
       {(step || status) && (
         <div className="post-status" aria-live="polite" data-testid="ytb-status">
-          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}</span>
+          {step ? <span className="row"><span className="meter busy" role="progressbar" aria-label={step}><i /></span>{step}
+              {uploadJob['yt:' + id] && <CancelButton job={{ id: uploadJob['yt:' + id]! }} className="btn sm ghost" testId="ytb-cancel" />}</span>
             : <span className={state?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
