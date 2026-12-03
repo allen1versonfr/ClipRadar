@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.24.1] - 12/3/2026
+
+### Fixed
+- **An explanation could jump away from its setting** (Settings, and any other screen). Each screen slides in for a
+  moment as it opens, and an explanation that came up during that moment was placed from the sliding screen's corner,
+  not the window's. When the slide ended it jumped by as much as the screen is from the window's corner, and by how far
+  the screen was scrolled: off to the side, near the bottom, or into the window's top corner. Now an open explanation
+  is placed again whenever something on the screen finishes moving, so it stays on its setting.
+- **Nine settings had no name, and clicking their name went to the "?"** (Settings: Schedule's At most a day, At least
+  apart, Posts missed while Clip Radar was closed and Also tell me on Discord; Performance's Clips rendering, Downloads
+  and Live streams at once). A setting's name and its box are one label, and a label belongs to the first button, box
+  or list in it: that was the "?" next to the name. A screen reader read the box with no name, and clicking the name
+  went to the "?" instead of the box. The "?" is no longer a button underneath (it still shows its explanation on
+  hover, on a tap and with Tab), so the name is the box's again, and clicking the "?" doesn't change the box.
+- `web/src/components/Tip.test.tsx`: an explanation opened while its screen slides in is placed again on its setting
+  when the slide ends, and a closed one isn't moved; a name with a "?" in it names its box, and clicking the "?"
+  leaves the box alone.
+
 ## [5.24.0] - 12/3/2026
 
 ### Fixed
