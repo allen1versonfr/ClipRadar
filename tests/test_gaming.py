@@ -124,6 +124,14 @@ check("a clip that has to be short still keeps the reaction", st2 < peak < en2 a
 gap = make_an(fights=[(900, 915), (918, 945)], shouts=[(945, 4)], chat_spikes=[(946, 10, 40)])
 check("a short pause in the shooting (reloading) doesn't end the fight",
       (detect.fight_start(gap, peak, 60) or 999) <= 903, detect.fight_start(gap, peak, 60))
+late = make_an(fights=[(900, 935)], shouts=[(945, 4)], chat_spikes=[(946, 10, 40)])
+lpeak = int(np.argmax(late.score[940:970])) + 940
+check("the shout can come up to 12 s after the last shot (seen in a real Valorant stream: the round ends, then the "
+      "reaction) and the fight still counts", (detect.fight_start(late, lpeak, 60) or 999) <= 903,
+      (lpeak, detect.fight_start(late, lpeak, 60)))
+too_late = make_an(fights=[(900, 925)], shouts=[(945, 4)], chat_spikes=[(946, 10, 40)])
+check("but shooting that ended 20 s before isn't what led to it",
+      detect.fight_start(too_late, int(np.argmax(too_late.score[940:970])) + 940, 60) is None)
 calm = make_an(shouts=[(945, 4)], chat_spikes=[(946, 10, 40)])
 check("no fight before the moment: nothing changes", detect.fight_start(calm, peak, 60) is None)
 old = make_an(fights=[(900, 945)], shouts=[(945, 4)], chat_spikes=[(946, 10, 40)], game=False)

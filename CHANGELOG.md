@@ -19,8 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   clipping.
 - **A clip of a fight starts where the fight did.** When gunfire and explosions lead into a moment (a clutch, a
   1v4, a team wipe), the clip starts a few seconds before the shooting began, so it shows the play and not only the
-  shout at the end. Short pauses in the shooting (reloading, running to cover) don't end the fight, and it goes back
-  no further than the clip length allows.
+  shout at the end. The reaction may come up to 12 s after the last shot (in a real Valorant stream the shout came
+  8–12 s after it: the round ends, then the streamer reacts). Short pauses in the shooting (reloading, running to
+  cover) don't end the fight, and it goes back no further than the clip length allows.
 - **Gaming chat is read as reactions.** "CLUTCH", "clutched", "cracked", "outplayed", "1v3"–"1v5", "headshot",
   "noscope", "what a play" are hype; "threw", "choked", "griefed", "skill issue", "nice try" are a fail;
   "JUMPSCARE" is shock. "ACE", "rip", "sold", "diff", "nt" and "washed" count only as a whole message, so "an ace

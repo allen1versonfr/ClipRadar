@@ -98,6 +98,10 @@ def streamer_sound(an, audio: Optional[np.ndarray] = None, damp: float = GAME_DA
     return np.where(a > 0, a * (1 - damp * g[:len(a)]), a).astype(np.float32)
 
 
+FIGHT_LAG = 12          # seconds the shooting may stop before the moment's peak and still lead into it: in a real
+                        # Valorant stream the shout came 8-12 s after the last shot (the round ends, then the reaction)
+
+
 def fight_start(an, peak: float, limit: float = 60.0) -> Optional[float]:
     """Where the stretch of gunfire and explosions leading into a moment began (a clutch is the whole
     fight, not just the shout at the end), or None when the game wasn't in action just before it. Gaps
@@ -105,11 +109,12 @@ def fight_start(an, peak: float, limit: float = 60.0) -> Optional[float]:
     g = game_level(an)
     n = len(g)
     p = int(min(max(0, peak), n - 1)) if n else 0
-    if n == 0 or float(g[max(0, p - 8):p + 1].max()) < 0.5:
+    if n == 0 or float(g[max(0, p - FIGHT_LAG):p + 1].max()) < 0.5:
         return None
     lo = max(0, int(p - limit))
-    start, gap = p, 0
-    for i in range(p, lo - 1, -1):
+    last = max(i for i in range(max(0, p - FIGHT_LAG), p + 1) if g[i] >= 0.5)    # the last shots before the moment
+    start, gap = last, 0
+    for i in range(last, lo - 1, -1):
         if g[i] >= 0.3:
             start, gap = i, 0
         else:
