@@ -121,7 +121,11 @@ USE
     Gems tab (after a Deep scan): quiet gems, lines that landed (the streamer
     laughed after, chat reacted, the voice changed, a punchline) even though
     chat and volume stayed calm. Deep scan can also be started from the
-    header, and you can keep reviewing while it runs.
+    header, and you can keep reviewing while it runs. Next to its button is
+    how long it takes on this PC (a guess until the first scan, then from how
+    fast that one went); while it runs, the time left. Stopped part way, or if
+    Clip Radar closes, it carries on from where it got to. Sound it can't read
+    (a file still downloading) is skipped and said in the log.
       Up / Down arrows          previous / next clip
       Space play/pause, T new title, M mute, Left/Right seek, C clip (live)
     Editing timeline (under the player): the clip's stretch of the stream

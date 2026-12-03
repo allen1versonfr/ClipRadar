@@ -184,7 +184,7 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     with _busy_lock:
         _whisper_busy[0] += 1
     try:
-        words = _transcribe(audio, model_size, language, log, prompt, progress)
+        words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan")
     finally:
         with _busy_lock:
             _whisper_used[0] = time.time()
@@ -208,11 +208,12 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     return words
 
 
-def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop) -> list:
+def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop,
+                fast: bool = False) -> list:
     with _whisper_lock:
         model = _load_whisper(model_size, log)
         try:
-            return _hear(model, audio, language, prompt, progress)
+            return _hear(model, audio, language, prompt, progress, fast)
         except Exception as e:
             if _whisper_device.get(model_size) != "cuda" or not _CARD_ERROR.search(str(e)):
                 raise
@@ -223,11 +224,15 @@ def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, pr
             _whisper_cache.pop(model_size, None)
             import gc
             gc.collect()
-            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress)
+            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast)
 
 
-def _hear(model, audio, language: str, prompt: str, progress: Progress) -> list:
-    kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=5,
+SCAN_BEAM = 1          # 5.21.0: Deep scan hears with one guess at a time (about twice as fast); it only looks for gems,
+                       # and a gem's caption is heard again the careful way (beam 5) when it's made
+
+
+def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False) -> list:
+    kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=SCAN_BEAM if fast else 5,
               vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False)
     if prompt:
         kw["initial_prompt"] = prompt[:400]

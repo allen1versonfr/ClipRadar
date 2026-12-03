@@ -5,7 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [5.20.0] - 12/3/2026
+## [5.21.0] - 12/3/2026
+
+### Added
+- **Deep scan says how long it takes.** Next to its button in Moments: how long it would take on this PC (a guess the
+  first time, then from how fast your earlier scans went). While it runs: the time left, from the start (it only
+  showed once 2 minutes of the stream were done).
+- **A Deep scan that hasn't moved for 5 minutes says so**, with what to do: stop it and start it again.
+
+### Changed
+- **Deep scan is about 1.7 times faster.** It hears with Whisper's quick setting (one guess at a time instead of
+  five; measured on 4 CPU cores: 718 words heard against 722, in 12 s instead of 21.5 s). Captions of a gem still hear
+  that stretch the careful way. It also hears 5 minutes of the stream at a time instead of 1, and its bar moves while
+  each stretch is heard.
+- **What a Deep scan has heard is saved as it goes.** Stopped part way, or with Clip Radar closed, the next scan
+  carries on from where it got to. It used to be saved only at the end.
+
+### Fixed
+- **Deep scan stuck before it started.** It waited for the clips' titles to finish with no limit, showing "getting
+  Whisper ready"; now it waits at most 2 minutes, then starts anyway.
+- **Deep scan stopping with "Couldn't read the video's sound from 4:17:00".** Three unreadable minutes in a row
+  (a VOD still downloading, or sound that ends before the picture) ended the whole scan. Now the unreadable minutes
+  are skipped and the rest is scanned, and the log says where the sound stops. It's still an error when most of the
+  stream can't be read.
+- **An explanation stuck in the window's top corner** (Open Clip Radar when Windows starts, and others). A clicked
+  checkbox got the keyboard's focus back when a key was pressed or the window came back to the front, and the
+  stylesheet showed its explanation unplaced. Explanations now show only when they're opened and placed: the pointer
+  resting on the setting, or the keyboard moving to it.
+
+ - 12/3/2026
 
 ### Added
 - **Results › Views each week (or month).** All the views of the posts that went up each week, TikTok and YouTube

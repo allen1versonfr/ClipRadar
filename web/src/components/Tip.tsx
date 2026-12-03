@@ -23,7 +23,7 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
   const bubble = useRef<HTMLSpanElement>(null)
   // one handler for the life of the tip, so it can be taken off again (and is, when the tip goes)
   const hide = useRef(() => {
-    if (bubble.current) bubble.current.style.display = 'none'
+    bubble.current?.removeAttribute('data-open')
     removeEventListener('scroll', hide.current, { capture: true })
   })
   useEffect(() => () => removeEventListener('scroll', hide.current, { capture: true }), [])
@@ -31,11 +31,10 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
   const child = cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
   const place = () => {
     const b = bubble.current, t = wrap.current
-    if (!b || !t || !b.offsetWidth) return            // not shown (display: none), or no layout (tests)
+    if (!b || !t || !b.hasAttribute('data-open') || !b.offsetWidth) return   // not open, or no layout (tests)
     const at = t.getBoundingClientRect()
-    // 5.19.1: a control that isn't on screen any more (its section closed, its page left) has no bubble: it was left
-    // in the window's top corner
-    if (!at.width && !at.height) { b.style.display = 'none'; return }
+    // 5.19.1: a control that isn't on screen any more (its section closed, its page left) has no bubble
+    if (!at.width && !at.height) { hide.current(); return }
     // measured from where it lands at 0,0: the app's zoom on big screens (tokens.css) and a screen still easing in
     // (a transform) both move and scale a fixed box, and this takes both into account
     b.style.left = '0px'; b.style.top = '0px'
@@ -43,22 +42,24 @@ export function Tip({ text, children, wide, start }: { text?: ReactNode; childre
     const { x, y } = placeTip(at, o.width, o.height, innerWidth, innerHeight, start)
     b.style.left = `${(x - o.left) / k}px`; b.style.top = `${(y - o.top) / k}px`
   }
-  // 5.19.1: the bubble is fixed to the window, so when anything scrolls under it, it goes until the pointer comes back
-  // (or the keyboard does): it used to stay where it was, over whatever scrolled there
-  const show = () => {
-    bubble.current?.style.removeProperty('display')
+  // 5.20.1: the bubble shows only when it's opened here, and it's placed as it opens. Before, the stylesheet showed it
+  // on its own whenever its control had the keyboard's focus: a checkbox clicked earlier gets that as soon as a key is
+  // pressed or the window comes back to the front, with no focus event, so the bubble came up unplaced, in the window's
+  // top corner, and stayed there. It goes when the pointer leaves, the focus moves on, or anything scrolls under it.
+  const open = () => {
+    bubble.current?.setAttribute('data-open', '')
     place(); requestAnimationFrame(place)
     addEventListener('scroll', hide.current, { capture: true, passive: true })
   }
-  const done = (e: { type: string }) => {
-    if (e.type === 'blur' && wrap.current?.matches(':hover')) return   // still under the pointer: still shown
-    bubble.current?.style.removeProperty('display')
-    removeEventListener('scroll', hide.current, { capture: true })
+  const keyboard = (el: EventTarget) => {
+    try { return (el as Element).matches(':focus-visible') } catch { return false }
   }
   return (
     // start (5.9.0): the bubble starts at the control's left edge instead of centring on it
-    <span ref={wrap} className={'tip' + (wide ? ' tip-wide' : '')} onPointerEnter={show} onFocus={show}
-          onWheel={hide.current} onPointerLeave={done} onBlur={done}>
+    <span ref={wrap} className={'tip' + (wide ? ' tip-wide' : '')} onPointerEnter={open}
+          onFocus={e => { if (keyboard(e.target)) open() }}
+          onWheel={hide.current} onPointerLeave={() => { if (!wrap.current?.contains(document.activeElement) || !keyboard(document.activeElement!)) hide.current() }}
+          onBlur={() => { if (!wrap.current?.matches(':hover')) hide.current() }}>
       {child}
       <span ref={bubble} role="tooltip" id={id} className="tip-bubble">{text}</span>
     </span>

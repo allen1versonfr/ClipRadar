@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Clip, Project, DeepStatus } from '../../api/schemas'
+import { Tip } from '../../components/Tip'
 import { plural } from '../../format'
 import { fmt } from './model'
 
@@ -49,24 +50,40 @@ export function HeadTools({ meta, onDetect }: { meta: Project; onDetect: () => v
   )
 }
 
-/** Deep scan: the whole stream transcribed to find quiet funny lines chat and volume missed. */
+/** "about 25 min", "about 1 h 10 min", "under a minute" (as listening.fmt_left says it). */
+export function fmtLeft(seconds: number): string {
+  const m = Math.round(seconds / 60)
+  if (m < 1) return 'under a minute'
+  if (m < 60) return `about ${m} min`
+  return `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+}
+
+/** Deep scan: the whole stream transcribed to find quiet funny lines chat and volume missed. 5.21.0: how long it takes
+ *  before it starts (this PC's own speed, from earlier scans), the time left while it runs, and a note when it hasn't
+ *  moved for 5 minutes. */
 export function DeepBox({ deep, gems, onStart, onStop }: { deep: DeepStatus | undefined; gems: number; onStart: () => void; onStop: () => void }) {
   const d = deep
   if (!d) return null
   if (d.state === 'running') return (
     <span className="rv-deep" data-testid="rv-deep">
-      <span className="small">{d.step || 'Deep scan'}</span>
+      <span className="small" data-testid="rv-deep-step">{d.step || 'Deep scan'}</span>
       <span className="meter" role="progressbar" aria-label="Deep scan" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${Math.round(d.progress * 100)}%` }} /></span>
       <button className="link" onClick={onStop}>Stop</button>
+      {d.stalled && <span className="warn-tx small" role="status" data-testid="rv-deep-stalled">
+        Nothing has moved for 5 minutes. Stop it and start it again: it carries on from where it got to.</span>}
     </span>
   )
   if (d.state === 'done') return <span className="rv-deep muted small" data-testid="rv-deep">{gems ? plural(gems, 'quiet gem') : 'No quiet gems'}</span>
   if (!d.can) return null
+  const est = d.estimate != null ? fmtLeft(d.estimate) : ''
   return (
     <span className="rv-deep" data-testid="rv-deep">
-      <button className="btn sm" onClick={onStart} title={d.state === 'error' && d.error ? d.error : 'Transcribe the whole stream to find quiet funny lines chat and volume missed'}>
-        {d.state === 'error' ? 'Retry deep scan' : 'Deep scan'}</button>
+      <Tip text={d.state === 'error' && d.error ? d.error
+        : `Transcribes the whole stream to find quiet funny lines that chat and volume missed.${est ? ` ${est.charAt(0).toUpperCase()}${est.slice(1)} on this PC` : ''}${est ? ', from how fast its earlier scans went (a guess until the first one).' : ''} You can keep reviewing while it runs, and gems show up as it goes. Stopped part way, it carries on from there next time.`}>
+        <button className="btn sm" onClick={onStart}>{d.state === 'error' ? 'Retry deep scan' : 'Deep scan'}</button>
+      </Tip>
+      {est && d.state !== 'error' && <span className="muted small" data-testid="rv-deep-estimate">{est}</span>}
     </span>
   )
 }

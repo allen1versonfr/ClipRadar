@@ -759,7 +759,9 @@ export type Clip = z.infer<typeof Clip>
 
 /** Deep scan (the whole stream transcribed for quiet gems): where it's at. */
 export const DeepStatus = z.looseObject({ state: z.string().default('none'), progress: z.number().default(0), step: z.string().default(''),
-  error: z.string().default(''), gems: z.number().default(0), can: z.boolean().default(false) })
+  error: z.string().default(''), gems: z.number().default(0), can: z.boolean().default(false),
+  // 5.21.0: seconds left while it runs, how long it would take before it starts, and no progress for 5 minutes
+  eta: z.number().nullish(), estimate: z.number().nullish(), stalled: z.boolean().default(false) })
 export type DeepStatus = z.infer<typeof DeepStatus>
 
 export const Project = z.looseObject({

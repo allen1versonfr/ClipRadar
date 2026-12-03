@@ -146,7 +146,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
       <label className="chk">
         <input type="checkbox" checked={deep && !noWhisper} disabled={noWhisper} onChange={e => setDeep(e.target.checked)} />
         <span>Deep scan<small>{noWhisper ? "Needs Whisper, which isn't available in this install."
-          : 'Also transcribes the whole stream to find quiet funny lines that chat and volume miss. Takes longer; you can start reviewing right away.'}</small></span>
+          : 'Also transcribes the whole stream to find quiet funny lines that chat and volume miss. Takes longer (Moments shows how long, and the time left); you can start reviewing right away.'}</small></span>
       </label>
       <details className="adv">
         <summary>Advanced</summary>
