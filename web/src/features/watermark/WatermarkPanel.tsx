@@ -36,7 +36,11 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   const [preset, setPreset] = useState('')
   const [ask, setAsk] = useState<Ask>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const edits = useRef(0)               // edits not yet saved: the server's copy doesn't replace them
+  // Every edit gets the next number, and the numbers never go back: a save that finishes only marks things saved
+  // when it carries the newest number. (5.26.1: a counter that went back to 0 on each save let an older save that
+  // finished late pass for the newest edit, so the server's older copy replaced text you had just typed.)
+  const seq = useRef(0)
+  const dirty = useRef(false)           // edits not yet saved: the server's copy doesn't replace them
   const [synced, setSynced] = useState(0)
   const target = useRef(camp)
   target.current = camp
@@ -44,7 +48,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   latest.current = draft
 
   useEffect(() => {
-    if (edits.current || !ex.data || !cp.data) return
+    if (dirty.current || !ex.data || !cp.data) return
     setDraft(camp ? { on: true, marks: camp.watermark.marks } : ex.data.prefs.watermark)
   }, [ex.data, cp.data, camp, synced])
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -55,12 +59,13 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
 
   async function refresh() { await Promise.all([ex.refresh(), cp.refresh()]) }
   function settled() {
-    edits.current = 0
+    dirty.current = false
     setSynced(n => n + 1)
   }
   function save(next: Draft, now = false) {
     setDraft(next)
-    const mine = ++edits.current
+    dirty.current = true
+    const mine = ++seq.current
     clearTimeout(timer.current)
     timer.current = setTimeout(async () => {
       if (next.marks.some(m => m.kind === 'text' && !m.text.trim())) return      // still typing: an empty layer would be dropped
@@ -75,7 +80,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
         toast(err(e), 'err')
       }
       await refresh()        // both answers first: one alone would put back the other's older copy
-      if (mine === edits.current) settled()
+      if (mine === seq.current) settled()
     }, now ? 0 : 400)
   }
 
@@ -202,7 +207,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
             </form>
           )}
           <Layers marks={marks} sel={at} setSel={setSel} setMarks={setMarks} pickImage={pickImage}
-                  onMove={ms => { edits.current ||= 1; setDraft({ ...draft, marks: ms }) }}
+                  onMove={ms => { ++seq.current; dirty.current = true; setDraft({ ...draft, marks: ms }) }}
                   onDrop={() => { if (latest.current) save(latest.current, true) }} />
         </>
       )}
@@ -314,20 +319,22 @@ function YouTubeWatermark({ prefs, clipsOn, pickImage, refresh }: { prefs: YtWm;
   const [d, setD] = useState<YtWm>(prefs)
   const [sel, setSel] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const edits = useRef(0)
+  const seq = useRef(0)                 // as in WatermarkPanel: numbers that never go back, and a flag for unsaved edits
+  const dirty = useRef(false)
   const latest = useRef(d)
   latest.current = d
-  useEffect(() => { if (!edits.current) setD(prefs) }, [prefs])
+  useEffect(() => { if (!dirty.current) setD(prefs) }, [prefs])
   useEffect(() => () => clearTimeout(timer.current), [])
   function save(next: YtWm, now = false) {
     setD(next)
-    const mine = ++edits.current
+    dirty.current = true
+    const mine = ++seq.current
     clearTimeout(timer.current)
     timer.current = setTimeout(async () => {
       if (next.marks.some(m => m.kind === 'text' && !m.text.trim())) return
       try { await api(ExportFormat, '/api/export', { yt_watermark: next }) } catch (e) { toast(err(e), 'err') }
       await refresh()
-      if (mine === edits.current) edits.current = 0
+      if (mine === seq.current) dirty.current = false
     }, now ? 0 : 400)
   }
   return (
@@ -346,7 +353,7 @@ function YouTubeWatermark({ prefs, clipsOn, pickImage, refresh }: { prefs: YtWm;
       {d.mode === 'own' && (
         <Layers wide marks={d.marks} sel={sel} setSel={setSel} pickImage={pickImage}
                 setMarks={(ms, now = true) => save({ ...d, marks: ms }, now)}
-                onMove={ms => { edits.current ||= 1; setD({ ...d, marks: ms }) }} onDrop={() => save(latest.current, true)} />
+                onMove={ms => { ++seq.current; dirty.current = true; setD({ ...d, marks: ms }) }} onDrop={() => save(latest.current, true)} />
       )}
     </div>
   )
