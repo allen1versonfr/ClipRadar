@@ -1502,6 +1502,12 @@ class Handler(BaseHTTPRequestHandler):
             if act == "segfind":
                 # Find segments: the video split into its parts, by topic, pauses and games (5.0.3)
                 return self._json({"job": vodexport.start_segfind(S, pid, body)["id"]})
+            if act == "found_merge":
+                # Merge with next (5.25.0): two parts Find segments found, side by side, as one
+                try:
+                    return self._json(vodexport.merge_found(S.projects[pid], body))
+                except ValueError as e:
+                    return self._err(str(e))
             if act == "music":
                 # the music as you left it on the screen (moved, marked by hand), so Segments uses it too (5.0)
                 return self._json(vodexport.save_music(S.projects[pid], body))

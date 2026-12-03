@@ -32,6 +32,26 @@ const MIN_BOX = 0.5                     // seconds: a stretch can't be dragged s
 const EDGE_PX = 7
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** The kinds of box that are segments, drawn as a row of parts side by side (5.25.0). */
+const PART_KINDS = new Set<Box['kind']>(['seg', 'sent', 'off'])
+
+/** Every other segment in a row, in time order: drawn a lighter shade, so two side by side don't read as one (5.25.0). */
+export function altOf(boxes: Box[]): Set<string> {
+  const parts = boxes.filter(q => PART_KINDS.has(q.kind)).sort((p, q) => p.start - q.start)
+  return new Set(parts.filter((_, i) => i % 2 === 1).map(q => q.id))
+}
+
+/** Where one segment in a row ends and another starts, within a second: a line is drawn there (5.25.0). */
+export function joins(boxes: Box[]): number[] {
+  const parts = boxes.filter(q => PART_KINDS.has(q.kind)).sort((p, q) => p.start - q.start)
+  const out: number[] = []
+  for (let i = 1; i < parts.length; i++) {
+    const prev = parts[i - 1]!, cur = parts[i]!
+    if (Math.abs(cur.start - prev.end) <= 1) out.push((cur.start + prev.end) / 2)
+  }
+  return out
+}
+
 /** The edge or body of a box under the pointer: the selected box first, then the one drawn on top. */
 export function hitBox(boxes: Box[], t: number, lane: Lane | -1, secPerPx: number, sel?: string):
   { box: Box; part: 's' | 'e' | 'body' } | null {
@@ -180,14 +200,21 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       }
       for (const lane of [0, 1, 2] as const) {                       // the stretches, the selected one on top
         const [y0, y1] = lane === 2 ? ROW.lane2 : lane ? ROW.lane1 : ROW.lane0
-        for (const bx of [...boxes].filter(q => q.lane === lane).sort((q, r) => Number(q.id === sel) - Number(r.id === sel))) {
+        const inLane = boxes.filter(q => q.lane === lane)
+        const alt = altOf(inLane)                                      // 5.25.0: every other segment a lighter shade
+        for (const bx of [...inLane].sort((q, r) => Number(q.id === sel) - Number(r.id === sel))) {
           if (bx.end < a || bx.start > b) continue
-          const x0 = x(bx.start), x1 = Math.max(x0 + 2, x(bx.end)), on = bx.id === sel
-          const fill = { voice: css.accent, mute: css.warn, keep: '', seg: '#3a3d46', off: '', cut: css.danger, pick: '#e9eaed', sent: '#2a2b31' }[bx.kind]
+          const part = PART_KINDS.has(bx.kind)
+          // 5.25.0: segments side by side are drawn apart, with a dark seam between them, so it's clear where one ends
+          const seam = part && x(bx.end) - x(bx.start) > 8 ? 1.5 : 0
+          const x0 = x(bx.start) + seam, x1 = Math.max(x0 + 2, x(bx.end) - seam), on = bx.id === sel
+          const fill = { voice: css.accent, mute: css.warn, keep: '', seg: alt.has(bx.id) ? '#4d5260' : '#363943', off: '', cut: css.danger,
+            pick: '#e9eaed', sent: alt.has(bx.id) ? '#383a43' : '#26272d' }[bx.kind]
           g.globalAlpha = bx.kind === 'pick' ? 0.14 : bx.kind === 'cut' ? 0.35 : bx.kind === 'seg' || bx.kind === 'sent' ? 1 : 0.5
           if (fill) { g.fillStyle = fill; g.fillRect(x0, y0, x1 - x0, y1 - y0) }
           g.globalAlpha = 1
-          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#e9eaed' : bx.kind === 'sent' ? '#b4b7bf' : bx.kind === 'keep' || bx.kind === 'off' ? '#90939c' : fill || '#90939c'
+          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#e9eaed' : bx.kind === 'sent' ? '#b4b7bf' : bx.kind === 'keep' || bx.kind === 'off' ? '#90939c'
+            : bx.kind === 'seg' ? '#7d8190' : fill || '#90939c'
           g.lineWidth = on ? 2 : 1
           if (bx.kind === 'off' || bx.kind === 'keep') g.setLineDash([4, 3])
           g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
@@ -209,6 +236,11 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
               g.fillStyle = '#e9eaed'; g.fillRect(lx, ROW.wave[0], tw, 14); g.fillStyle = '#0e0f11'; g.textBaseline = 'middle'; g.fillText(lbl, lx + 4, ROW.wave[0] + 7)
             }
           }
+        }
+        for (const t of joins(inLane)) {                               // 5.25.0: where one segment ends and the next starts
+          if (t < a || t > b) continue
+          g.fillStyle = '#e9eaed'
+          g.fillRect(Math.round(x(t)) - 1, y0 - 2, 2, y1 - y0 + 4)
         }
       }
       g.fillStyle = css.danger                                         // flagged words

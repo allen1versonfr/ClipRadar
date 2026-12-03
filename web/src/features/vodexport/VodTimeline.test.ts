@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Box, dragEdge, hitBox, laneAt } from './VodTimeline'
+import { altOf, type Box, dragEdge, hitBox, joins, laneAt } from './VodTimeline'
 
 const B = (id: string, start: number, end: number, lane: 0 | 1 | 2 = 0, edit = true): Box => ({ id, start, end, lane, kind: 'voice', edit })
 
@@ -37,5 +37,12 @@ describe('Export VOD and Segments timeline', () => {
     expect(hitBox(boxes, 0, 2, 0.01)).toBeNull()                           // the segment's edge is on the row above
     expect(hitBox(boxes, 100, 1, 0.01)).toMatchObject({ box: { id: 'outer' }, part: 'body' })
     expect(hitBox(boxes, 150, 2, 0.01)).toMatchObject({ box: { id: 'inner' }, part: 'body' })
+  })
+
+  it('5.25.0: segments side by side are told apart: every other one lighter, a line where one ends and the next starts', () => {
+    const S = (id: string, start: number, end: number, kind: Box['kind'] = 'seg'): Box => ({ id, start, end, lane: 1, kind })
+    const row = [S('c', 600, 900), S('a', 0, 300), S('b', 300.4, 600, 'off'), S('x', 1000, 1200), S('m', 50, 80, 'voice')]
+    expect([...altOf(row)].sort()).toEqual(['b', 'x'])               // in time order: a, b, c, x; music isn't a segment
+    expect(joins(row)).toEqual([300.2, 600])                         // c to x has a gap: no line
   })
 })

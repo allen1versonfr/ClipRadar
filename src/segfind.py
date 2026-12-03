@@ -22,8 +22,9 @@ Those make a chance the part changes there (a small logistic model, its weights 
 The likeliest places are cut first, a minute apart at least, and a part under MIN_PART is joined to its neighbour.
 Your own segments on the video (at least a minute long) are always kept as you made them.
 
-Each part is named after the segment you named that it looks like ("plays Valorant"), else the game, else the
-words that set it apart ("nyc · trip · flight"); scored by how much happens and how much is said; one that's mostly
+Each part is named after the segment you named that it looks like ("plays Valorant"), else after what the streamer
+is doing in it (segname.py, 5.25.0: "Pokimane plays League of Legends", "Pokimane talks about ordering lunch"), and no
+two parts have the same name; scored by how much happens and how much is said; one that's mostly
 quiet (a break) starts unticked.
 
   find(words, duration, desc=..., ...) -> [{"start", "end", "name", "words", "score", "talk", "quiet", "why", "edge",
@@ -39,6 +40,7 @@ from typing import Optional
 
 import numpy as np
 
+import segname
 import segscan
 
 STEP = 30.0               # seconds between the points the topic is judged at
@@ -313,6 +315,10 @@ def kind_of(ev: Evidence, a: float, b: float, bank: list, limit: float) -> tuple
             per[ex["name"]] = (d, i)
     ranked = sorted(per.values())
     far, best = ranked[0]
+    # 5.25.0: with only one name learned there's nothing to tell it from, and a facecam over everything makes most of
+    # a stream look a little alike: it had to be much nearer, or every part got that one name
+    if len(ranked) == 1:
+        limit *= ONE_NAME
     if far > limit or (len(ranked) > 1 and far > NAME_RATIO * ranked[1][0]):
         return -1, math.inf
     return best, far
@@ -350,13 +356,16 @@ def _edge_reason(row: np.ndarray, kind: float, model: Optional[dict]) -> str:
 
 def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score: Optional[np.ndarray] = None,
          games: Optional[list] = None, model: Optional[dict] = None, bank: Optional[list] = None,
-         mine: Optional[list] = None, ev: Optional[Evidence] = None, name_limit: float = 0.0, progress=None) -> list:
+         mine: Optional[list] = None, ev: Optional[Evidence] = None, name_limit: float = 0.0, progress=None,
+         who: str = "", chapters: Optional[list] = None) -> list:
     """The parts of a stream, in order: [{"start", "end", "name", "words", "score", "talk", "quiet", "why", "edge",
     "named", "chance"}].
     words: [{"start", "end", "word"}] (absolute seconds). desc: segscan.describe() of its frames, if read.
     score: per-second interest (Moments' score), optional. games: [{"start", "game"}].
     model: learned weights (seglearn.model). bank: your named segments' signatures [{"name", "sig"}].
     mine: your own segments on this video [{"start", "end", "name"}], kept as they are.
+    who: the streamer's name, to start each part's name with ("" when not known). chapters: Twitch's categories over
+    the whole video [{"start", "game"}], the first one included (games is only where they change); defaults to games.
     progress: gets 0-1 as it goes (5.23.1; measured on a 6-hour VOD, 10,800 frames: about 5 s in all)."""
     progress = progress or (lambda f: None)
     if duration <= 0:
@@ -410,18 +419,21 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         cuts.pop(drop)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]
     parts = [(a, b) for a, b in zip(edges, edges[1:]) if b - a >= 1.0]
-    out = _describe_parts(parts, cuts, words, duration, score, games, bank, mine, ev, limit)
+    out = _describe_parts(parts, cuts, words, duration, score, games if chapters is None else chapters, bank, mine, ev,
+                          limit, who)
     progress(1.0)
     return out
 
 
 NAME_LIMIT = 0.15        # segscan.likeness under this: maybe the same kind of screen as one of your named segments
 NAME_RATIO = 0.6         # and at most this much as far as from any segment named something else
+ONE_NAME = 0.5           # with only one name learned, this much of NAME_LIMIT
 
 
-def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score, games: list, bank: list, mine: list,
-                    ev: Evidence, limit: float) -> list:
+def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score, chapters: list, bank: list, mine: list,
+                    ev: Evidence, limit: float, who: str = "") -> list:
     counts = [Counter() for _ in parts]
+    raw: list = [[] for _ in parts]
     talked = [0.0 for _ in parts]
     check = segscan._check(None)
     for n, w in enumerate(words):
@@ -431,6 +443,7 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         for i, (a, b) in enumerate(parts):
             if a <= mid < b:
                 counts[i].update(tokens(w.get("word", "")))
+                raw[i].append(str(w.get("word", "")))
                 talked[i] += max(0.0, float(w["end"]) - float(w["start"]))
                 break
     df = Counter()
@@ -438,29 +451,34 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         df.update(set(c))
     sc = None if score is None or not len(score) else np.nan_to_num(np.asarray(score, dtype=np.float32))
     base = float(np.median(sc)) if sc is not None else 0.0
-    out, used = [], Counter()
+    out, abouts = [], []
     for i, (a, b) in enumerate(parts):
         talk = min(1.0, talked[i] / max(1.0, b - a))
         busy = float(np.clip(sc[int(a):int(math.ceil(b))] - base, 0, None).mean()) if sc is not None and b > a and len(sc[int(a):int(math.ceil(b))]) else 0.0
         quiet = talk < QUIET_TALK and busy < 0.3 and ev.heard
-        words_name = name_for(counts[i], Counter(), len(parts), df)
         yours = next((m for m in mine if abs(m["start"] - a) < 1 and abs(m["end"] - b) < 1), None)
-        named = ""
+        named, kind = "", ""
+        # 5.25.0: what the streamer is doing ("Pokimane plays League of Legends", "... talks about ordering lunch")
+        auto, kind, about = segname.describe(raw[i], b - a, segname.chapter_at(chapters, a, b), quiet, df, len(parts),
+                                             _STOP, who)
         if yours and yours["name"]:
             name, named = yours["name"], "mine"
         else:
             k, _ = kind_of(ev, a, b, bank, limit)
-            game = next((g["game"] for g in games if abs(float(g.get("start", 0)) - a) <= 60 and g.get("game")), "")
             if k >= 0:
                 name, named = bank[k]["name"], bank[k]["name"]
-                if used[name]:                       # the second react to a video: told apart by what's said in it
-                    name = f"{name} · {words_name}" if words_name else f"{name} {used[name] + 1}"
-                used[bank[k]["name"]] += 1
             else:
-                name = (f"{game}: {words_name}" if game and words_name else game) or words_name
+                name = auto
+        abouts.append(about)
         why = "Mostly quiet (a break?)" if quiet else ("Lots happening" if busy >= 1.0 else "Talking" if talk >= 0.5 else "")
         edge = "start" if i == 0 else cuts.get(a, (0.0, "screen"))[1]
         out.append({"start": round(a, 2), "end": round(b, 2), "name": name, "words": sum(counts[i].values()),
                     "score": round(busy + talk, 2), "talk": round(talk, 2), "quiet": quiet, "why": why,
-                    "edge": edge, "named": named, "chance": round(min(1.0, cuts.get(a, (1.0, ""))[0]), 2)})
+                    "edge": edge, "named": named, "kind": kind, "about": about,
+                    "chance": round(min(1.0, cuts.get(a, (1.0, ""))[0]), 2)})
+    # no two parts with the same name: the second react to a video is told apart by what's said in it. Your own
+    # segments keep their names as you typed them.
+    free = [j for j, p in enumerate(out) if p["named"] != "mine"]
+    for j, n in zip(free, segname.distinct([out[j]["name"] for j in free], [abouts[j] for j in free])):
+        out[j]["name"] = n
     return out

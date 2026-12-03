@@ -403,7 +403,8 @@ const EDGE: Record<string, string> = {
 }
 
 /** Find segments: the video split into the activities it's made of (5.22.0: each as long as it goes on, no length
- *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or its words,
+ *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or what the
+ *  streamer does in it (5.25.0),
  *  to tick and send to Segments, where each is a video of its own. Learns from the segments you make. */
 function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, refresh }: {
   v: VodExportVideo; view: VodExport; model: string; language: string; seek: (t: number) => void
@@ -433,6 +434,24 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
     } catch (e) { toast(err(e), 'err') }
     setSending(false)
   }
+  /** Merge with next (5.25.0): part i and the one after it as one, kept with the video. What you ticked and typed here
+   *  moves with the parts: the one merged in goes, the ones after it move up one. */
+  const [merging, setMerging] = useState(false)
+  async function mergeNext(i: number) {
+    const a = parts[i], b = parts[i + 1]
+    if (!a || !b || merging) return
+    setMerging(true)
+    try {
+      await api(Ok, '/api/vodexport/found_merge', { pid: v.pid, index: i, name: mine.names[i] ?? '' })
+      // the part merged in (i + 1) goes and the ones after it move up one; part i's typed name is the merged part's now
+      const shift = <T,>(m: Record<number, T>, drop: number[]) => Object.fromEntries(Object.entries(m)
+        .filter(([k]) => !drop.includes(Number(k))).map(([k, x]) => [Number(k) > i + 1 ? Number(k) - 1 : Number(k), x]))
+      setMineFor({ at, on: { ...shift(mine.on, [i, i + 1]), [i]: a.on || b.on }, names: shift(mine.names, [i, i + 1]) })
+      toast(`Merged part ${i + 2} into part ${i + 1}.`)
+      await refresh()
+    } catch (e) { toast(err(e), 'err') }
+    setMerging(false)
+  }
   async function forget() {
     if (!await confirm({ title: 'Forget what Find segments learned?', body: 'Where you start and end parts, and the names you gave them, from every segment you made. Your edits in Segments stay.', ok: 'Forget' })) return
     try { await api(Ok, '/api/seglearn/forget', {}); await refresh() } catch (e) { toast(err(e), 'err') }
@@ -450,8 +469,9 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
       </header>
       <p className="muted">Splits the stream into what it's made of: chatting, reacting to a video, scrolling TikTok, a game. Each
         part lasts as long as that activity does, whether that's 3 minutes or 3 hours. It sees where the screen changes to
-        something else, where the topic changes, long pauses and game changes. Send the parts you want to Segments, where
-        each is a video of its own.</p>
+        something else, where the topic changes, long pauses and game changes. Each part is named after what the streamer
+        does in it ("plays League of Legends", "talks about ordering lunch", "reacts to a video about…"), from the stream's
+        Twitch category and what's said. Send the parts you want to Segments, where each is a video of its own.</p>
       <p className="row wrap small" data-testid="vodx-learned">
         {learned.segments
           ? <span>Learned from {learned.segments} of your segments{learned.names.length ? `, ${plural(learned.names.length, 'name')}` : ''}.</span>
@@ -478,6 +498,7 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
           {parts.map(p => (
             <li key={p.i} className="vodx-part" data-testid="vodx-part">
               <input type="checkbox" checked={p.on} aria-label={`Send part ${p.i + 1} to Segments`} onChange={e => change(p.i, { on: e.target.checked })} />
+              <span className="segv-num tnum vodx-part-num" aria-hidden>{p.i + 1}</span>
               <span className="vodx-part-main">
                 <input className="input" value={p.name} maxLength={80} spellCheck aria-label={`Name of part ${p.i + 1}`} onChange={e => change(p.i, { name: e.target.value })} />
                 <span className="small muted">
@@ -486,6 +507,11 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
                   {p.named && p.named !== 'mine' && p.name === p.named ? ' · named like your segments' : ''}
                   {p.why ? ` · ${p.why}` : ''}</span>
               </span>
+              {p.i < parts.length - 1 && (
+                <Tip text={`Joins part ${p.i + 1} and part ${p.i + 2} into one part, from where ${p.i + 1} starts to where ${p.i + 2} ends, named like part ${p.i + 1}. Use it when Find segments split one activity in two. To undo, press Find again.`}>
+                  <button className="btn sm ghost vodx-merge" data-testid="vodx-merge" disabled={merging}
+                          aria-label={`Merge part ${p.i + 1} with part ${p.i + 2}`} onClick={() => void mergeNext(p.i)}>Merge ↓</button>
+                </Tip>)}
             </li>
           ))}
         </ul>
@@ -550,11 +576,11 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const setMark = (m: { a: number; b: number }) => { setMarkNow(m); setPref('vodxMark', { ...getPref<Record<string, unknown>>('vodxMark', {}), [v.pid]: m }) }
   const [what, setWhat] = useState<'music' | 'part'>('music')       // what Shift+drag marks on the timeline
   // a part Find segments suggested that's in Segments now is drawn once, as sent
-  const foundBoxes = (v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: p.name }))
+  const foundBoxes = (v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: `${i + 1}. ${p.name}` }))
     .filter(b => !covered(b, sent) || !!parentOf(b, sent))
   // 5.23.0: the segments on the second row; a smaller part inside one of them goes on the third row under it
   const outer = [...foundBoxes.filter(b => !parentOf(b, sent)), ...sent.filter(s => !parentOf(s, [...foundBoxes, ...sent]))]
-  const nameOf = (x: { label?: string; name?: string }) => x.label ?? x.name ?? ''
+  const nameOf = (x: { label?: string; name?: string }) => (x.label ?? x.name ?? '').replace(/^\d+\. /, '')   // without the timeline's number
   const markParent = mark.a >= 0 && mark.b > mark.a ? parentOf({ start: mark.a, end: mark.b }, outer) : undefined
   const boxes: Box[] = [
     ...songs.map((s, i): Box => ({ id: `m${i}`, start: s.start, end: s.end, lane: 0, kind: s.act, edit: true,
