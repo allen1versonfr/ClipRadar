@@ -37,7 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and a facecam over everything makes a stream look a little alike: a part now has to look twice as close to get it.
   And a learned name with words added ("Just chatting · lunch") was learned as a new name of its own, so the next
   stream got more of them; a made-up name is no longer learned.
-- `tests/test_segname.py` (new): each kind of part is named for what's done in it, none twice, Merge with next in
+- `docs/api-routes.md` lists the new `/api/vodexport/found_merge`. `tests/test_segname.py` (new): each kind of part is named for what's done in it, none twice, Merge with next in
   Find segments' list is kept; `tests/test_segfind.py`: one learned name doesn't spread, a name with words added isn't
   learned; `web/src/features/segments/model.test.ts`, `SegmentsView.test.tsx`, `VodExportView.test.tsx`,
   `VodTimeline.test.ts`: merging, numbering, and segments drawn apart.
