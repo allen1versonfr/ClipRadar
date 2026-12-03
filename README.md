@@ -215,6 +215,18 @@ python tests/e2e.py --app "python src/app.py" --ffmpeg ffmpeg
 
 Versions follow [Semantic Versioning](https://semver.org/), and changes are recorded in [CHANGELOG.md](CHANGELOG.md). To release, bump `src/version.py`, add a section for that version to the changelog, and push to `main`. CI builds and tests the app, then publishes `vX.Y.Z` with the installer, the portable zip and that version's notes.
 
+## Credits
+
+Clip Radar was built and tested on these creators' streams and videos. Thank you to every one of them.
+
+- **[jasontheween](https://www.twitch.tv/jasontheween)**: [NMS BOXING 5](https://www.twitch.tv/videos/2910903624), the README's screenshots and the title tests (shown with permission).
+- **[caseoh_](https://www.twitch.tv/caseoh_)**: [LOSING MY MIND](https://www.twitch.tv/videos/2921768812), the title tests ([docs/plans/titles-v2.md](docs/plans/titles-v2.md)).
+- **[angeloDNC](https://www.twitch.tv/angelodnc)**: the Twitch stream of 9 November 2024 (the [Internet Archive's copy](https://archive.org/details/dnc241109)), used to check Find segments on a real stream (5.22.0).
+- **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.
+- **The ranking tests** ([scripts/ranking_corpus.txt](scripts/ranking_corpus.txt)), public Twitch VODs from [stableronaldo](https://www.twitch.tv/stableronaldo), [hasanabi](https://www.twitch.tv/hasanabi), [plaqueboymax](https://www.twitch.tv/plaqueboymax), [jinnytty](https://www.twitch.tv/jinnytty), [realkatieb](https://www.twitch.tv/realkatieb), [e11ysa](https://www.twitch.tv/e11ysa), [itskreas](https://www.twitch.tv/itskreas), [mirssadvm](https://www.twitch.tv/mirssadvm), [peereira7](https://www.twitch.tv/peereira7), [bisteconee](https://www.twitch.tv/bisteconee), [papaplatte](https://www.twitch.tv/papaplatte), [coachlim](https://www.twitch.tv/coachlim), [indoorscream](https://www.twitch.tv/indoorscream), [ster](https://www.twitch.tv/ster), [paache_](https://www.twitch.tv/paache_), [agaamuza](https://www.twitch.tv/agaamuza), [ariathome](https://www.twitch.tv/ariathome), [tarik](https://www.twitch.tv/tarik) and [BLAST Premier](https://www.twitch.tv/blastpremier), with the clips their viewers made.
+
+The "Emily" streams in the tests (`tests/fake_stream.py`) are made up: drawn by FFmpeg, no real person's stream.
+
 ---
 
 <sub>Clip Radar isn't affiliated with Twitch or TikTok. Only clip streams you own or have permission to repost.</sub>

@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Nothing leaves the PC.
 - **Your own segments on a video are kept** when you press Find segments on it again: exactly where you put them, with
   your names, and nothing is cut inside them.
+- **Credits in the README.** Every creator whose streams or videos Clip Radar was built and tested on is named, with
+  links: the screenshots' and title tests' VODs, the stream Find segments was checked on, the speed audit's video
+  and the ranking tests' Twitch VODs.
 
 ## [5.21.0] - 12/3/2026
 
