@@ -18,6 +18,10 @@ changed its page:
                                                      5.13.0: also choose Schedule under When to post and check its date
                                                      and time boxes and its button (nothing typed, nothing scheduled)
   python scripts/studio_check.py --no-save           just print
+  python scripts/studio_check.py --list              5.24.0: instead, read your list of posts as Results' Find links in
+                                                     Studio does (nothing is added or changed) and say how many posts it
+                                                     read, how far back, the most the page held at once (TikTok's list
+                                                     only keeps about 30 in the page) and how many had a cover. Not saved
 
 Commit the saved file: tests/test_studio_fingerprints.py checks the newest one has every part an upload relies on, and
 the difference between two of them shows what TikTok changed. Nothing personal is in it (see studio_auto.fingerprint).
@@ -61,6 +65,37 @@ def report(r: dict) -> str:
     return "\n".join(lines)
 
 
+def list_report(site: str, rows: list, rep: dict) -> str:
+    """What --list says: how many, how far back, whether that was all, how the page behaved."""
+    import studio_links
+    lines = [f"{site}: read {len(rows)} posts" + (f", back to {studio_links.month(rep.get('oldest'))}" if rep.get("oldest") else "")]
+    lines.append("  the whole list" if rep.get("complete") else f"  STOPPED EARLY ({rep.get('stopped') or '?'}): older posts weren't read")
+    w = int(rep.get("widest") or 0)
+    lines.append(f"  the page held at most {w} posts at once" + (" (a virtualised list: added up as it scrolled)" if 0 < w < len(rows) else ""))
+    lines.append(f"  {rep.get('covers', 0)} of {len(rows)} came with their cover image")
+    lines.append("PASS" if rows and rep.get("complete") else "FAIL")
+    return "\n".join(lines)
+
+
+def check_list(site: str, url: str = "") -> int:
+    """--list: read the list of posts as Find links in Studio does, adding and changing nothing."""
+    import studio_auto
+    import studio_links
+    if url:
+        if site == "tiktok":
+            studio_links.TT_LIST = url
+        else:
+            studio_links.YT_HOME = url
+    rep: dict = {}
+    try:
+        rows = studio_links.read_list(site, step=lambda s: print(f"  {s}", flush=True), report=rep)
+    except studio_auto.StudioError as e:
+        print(f"Couldn't read the list ({e.step}): {e}")
+        return 2
+    print(list_report(site, rows, rep))
+    return 0 if rows and rep.get("complete") else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", choices=("tiktok", "youtube"), default="tiktok")
@@ -70,6 +105,7 @@ def main(argv=None) -> int:
     ap.add_argument("--schedule", action="store_true", help="TikTok, with --file: also check its own schedule boxes")
     ap.add_argument("--save-dir", default=SAVE_DIR)
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--list", action="store_true", help="read the list of your posts (Find links in Studio) instead")
     ap.add_argument("--source", default="", help=argparse.SUPPRESS)      # tests: where the fingerprint came from
     a = ap.parse_args(argv)
     if a.schedule and not a.file:
@@ -81,6 +117,8 @@ def main(argv=None) -> int:
     if not studio_auto.available():
         print("Clip Radar's browser window needs Microsoft Edge or Google Chrome.")
         return 2
+    if a.list:
+        return check_list(a.site, a.url)
     url = a.url or URLS[a.site]
     try:
         r = studio_auto.check_page(a.site, url, file=a.file, wait=a.wait, step=lambda s: print(f"  {s}", flush=True),

@@ -68,11 +68,10 @@ def read(video: str, duration: float, progress: Optional[Callable] = None, check
             if len(raw) < size:
                 break
             out.append(np.frombuffer(raw, dtype=np.uint8).reshape(H, W, 3))
-            if len(out) % 60 == 0:
-                if check:
-                    check()
-                if progress:
-                    progress(len(out) / n_want)
+            if check:
+                check()
+            if progress and len(out) % 60 == 0:
+                progress(len(out) / n_want)
     finally:
         timer.cancel()
         try:
@@ -80,6 +79,8 @@ def read(video: str, duration: float, progress: Optional[Callable] = None, check
         except OSError:
             pass
         p.wait()
+    if check:
+        check()             # 5.24.0: FFmpeg ended by Cancel reads short: that's not a reason to read it all again
     if keyframes and len(out) < n_want * 0.5 and n_want > 20:
         # keyframes that aren't marked (or none at all): every frame decoded instead, slower but it works
         return read(video, duration, progress, check, step, keyframes=False)
@@ -153,6 +154,11 @@ def reduce(desc: np.ndarray, dims: int = DIMS) -> np.ndarray:
         return desc
     x = desc - desc.mean(0)
     k = min(dims, x.shape[1], len(x) - 1)
+    # 5.24.0: kept as an SVD. Taking the directions from the covariance with eigh was quicker (so Cancel answered sooner
+    # on a busy PC), but eigh picks each direction's sign its own way, so the reduced screens of two videos stopped
+    # lining up and the names learned from your segments weren't found on the next stream (measured: a TikTok part 0.21
+    # from your "Scrolls TikTok" instead of 0.05 to 0.09, over the 0.15 limit). One SVD can't look at Cancel; it's a few
+    # seconds at most on a 6-hour VOD.
     try:
         _, _, vt = np.linalg.svd(x[:: max(1, len(x) // 4000)], full_matrices=False)
     except np.linalg.LinAlgError:
@@ -182,7 +188,19 @@ def _floor(x: np.ndarray) -> float:
     return float(np.percentile(np.linalg.norm(np.diff(x, axis=0), axis=1), 50)) + 1e-3
 
 
-def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0) -> np.ndarray:
+def _check(check):
+    """5.24.0: these loops run a long time over a long VOD (every frame of 6 hours): the running job's Cancel is looked
+    at every CHECK_EVERY steps."""
+    if check is not None:
+        return check
+    import procjob
+    return procjob.current_check()
+
+
+CHECK_EVERY = 64
+
+
+def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0, check=None) -> np.ndarray:
     """How new the screen is after each frame index in `at`, against the `half` frames before it: log of (how far the
     frames on one side are from the nearest-looking frame on the other) / (how far they are from their own side's,
     leaving out the `gap` frames next to each). 0: the same activity; 1 and up: something else."""
@@ -191,7 +209,10 @@ def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0) -> np.ndarra
         return out
     gap = gap or max(2, half // 8)
     floor = _floor(x)
+    check = _check(check)
     for j, k in enumerate(at):
+        if j % CHECK_EVERY == 0:
+            check()
         k = int(k)
         a, b = x[max(0, k - half):k], x[k:k + half]
         if len(a) < 3 or len(b) < 3:
@@ -204,7 +225,7 @@ def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0) -> np.ndarra
     return np.maximum(out, 0.0)
 
 
-def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG) -> np.ndarray:
+def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG, check=None) -> np.ndarray:
     """How new the `short` frames after each index in `at` are against the `long` frames before it: log of the distance
     to the nearest-looking frame before, over how far the frames of the minutes either side are from each other (so a
     TikTok swiped to a video not seen before is TikTok's usual, and a game arriving isn't). Something new arriving."""
@@ -213,7 +234,10 @@ def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG)
         return out
     gap = max(2, long // 8)
     floor = _floor(x)
+    check = _check(check)
     for j, k in enumerate(at):
+        if j % CHECK_EVERY == 0:
+            check()
         k = int(k)
         a, b = x[max(0, k - long):k], x[k:k + short]
         if len(a) < 3 or len(b) < 3:
@@ -224,17 +248,18 @@ def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG)
     return np.maximum(out, 0.0)
 
 
-def switch(x: np.ndarray, at: np.ndarray) -> np.ndarray:
+def switch(x: np.ndarray, at: np.ndarray, check=None) -> np.ndarray:
     """Where one activity switches to another, exactly: the screen for minutes after is new against the minutes before
     (novelty, LONG), something new arrives right here (arrival), and nothing had in the minute and a half before (a shot
     changing inside a video, or the first minutes of an activity, aren't a switch: the screen was already new then)."""
     at = np.asarray(at, int)
-    new = novelty(x, LONG, at)
-    here = arrival(x, at)
+    check = _check(check)
+    new = novelty(x, LONG, at, check=check)
+    here = arrival(x, at, check=check)
     # the minute and a half before (the middle of three looks back, so one real change in it doesn't hide this one): in
     # the first minutes of an activity each new shot still arrives as "new" against the minutes before, but so did the
     # ones before it
-    before = np.median([arrival(x, np.maximum(0, at - k * SHORT)) for k in (1, 2, 3)], axis=0)
+    before = np.median([arrival(x, np.maximum(0, at - k * SHORT), check=check) for k in (1, 2, 3)], axis=0)
     return np.maximum(0.0, np.minimum(new, here) - before).astype(np.float32)
 
 

@@ -52,8 +52,10 @@ MOVED = {
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
-                "_transcribe", "_hear", "extract_audio", "_whisper_cache", "_whisper_device", "_whisper_said",
-                "SCAN_BEAM"],
+                "_transcribe", "_transcribe_locked", "_hear", "extract_audio", "_whisper_cache", "_whisper_device",
+                "_whisper_said", "SCAN_BEAM",
+                # 5.23.1: whose turn it is on Whisper, so a job waiting for it says what for
+                "_holder", "WAIT_POLL", "turn", "busy_with"],
     "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
@@ -86,7 +88,7 @@ MOVED = {
 
 # the same for server.py (hardening phase 5): the moved modules read server's shared state as S.<name>, never a copy
 SERVER_MOVED = {
-    "render_queue": ["queue_public", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
+    "render_queue": ["queue_public", "cancel_item", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",
@@ -101,7 +103,9 @@ SERVER_MOVED = {
                   "ensure_words", "start_listening",
                   # 5.21.0: Deep scan's speed, ETA and limits
                   "SCAN_STEP", "SMALL_STEP", "LISTEN_WAIT", "STALL_AFTER", "SAVE_EVERY", "TOO_MUCH_BAD", "GUESS",
-                  "_where", "_speed_file", "speed", "_remember", "_left", "fmt_left"],
+                  "_where", "_speed_file", "speed", "_remember", "_left", "fmt_left",
+                  # 5.23.1: what a job waiting for Whisper says
+                  "WHO", "waiting_text"],
     "live_glue": ["LIVE_ON", "live_active", "live_list", "_same_source", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "_live_rendered", "live_on_moment", "_live_delay",
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "live_view",

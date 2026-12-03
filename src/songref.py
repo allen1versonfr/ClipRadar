@@ -29,6 +29,7 @@ import hashlib
 import os
 import re
 import subprocess
+import procjob  # noqa: E402
 from typing import Callable, Optional
 
 import numpy as np
@@ -86,7 +87,7 @@ def fetch(source: str, folder: str, log: Callable = _noop) -> str:
         src = got[0]
     elif not os.path.isfile(source):
         raise RuntimeError("That song file isn't there. Paste a YouTube link, or choose the file again.")
-    p = subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-t", str(REF_MAX), "-i", src, "-vn", "-ac", "2",
+    p = procjob.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-t", str(REF_MAX), "-i", src, "-vn", "-ac", "2",
                         "-ar", str(SR), "-c:a", "flac", out], capture_output=True, text=True, encoding="utf-8",
                        errors="replace", creationflags=engine.CREATE_NO_WINDOW)
     if src != source:
@@ -111,7 +112,7 @@ def read(path: str, start: float = 0.0, length: float = 0.0) -> np.ndarray:
             "-f", "f32le", "-"]
     try:
         # 5.7.2: never waits for good on an FFmpeg that stalled (nothing read is no sound, which every caller handles)
-        raw = subprocess.run(cmd, capture_output=True, creationflags=engine.CREATE_NO_WINDOW,
+        raw = procjob.run(cmd, capture_output=True, creationflags=engine.CREATE_NO_WINDOW,
                              timeout=READ_TIMEOUT + (length or REF_MAX) / 4).stdout
     except subprocess.TimeoutExpired:
         raw = b""

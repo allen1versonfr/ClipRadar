@@ -5,6 +5,114 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.24.0] - 12/3/2026
+
+### Fixed
+- **Find links in TikTok Studio read only about 34 posts.** TikTok Studio's list only keeps the rows near the screen in
+  the page (about 30) and drops the rest as they scroll away, and Clip Radar kept only the most the page held at once:
+  the newest 34 posts, though it scrolled all the way down. Now it adds up every post as it goes past, scrolls the
+  list's own box less than a screen at a time so none is skipped, and stops only when the bottom of the list stops
+  loading more (or says there are no more), not after a pause. 900 posts take about 3 minutes; a read gets 20.
+- **YouTube Studio was read one page at a time.** Find links in YouTube Studio sets Rows per page to 50 and reads every
+  page of your Shorts with Next page; before, it only read the first page of 30.
+- **Black boxes for older posts in Results.** Posts that weren't made from a Clip Radar clip (found in Studio or on your
+  profile) had no picture. Now each gets its own cover: the one Studio's list shows, read while its row is on screen,
+  else YouTube's own image of the video or TikTok's. It's saved in Clip Radar's folder, as TikTok's addresses stop
+  working after a few hours, and removed with the post. Posts found before this version get theirs in the background,
+  one every few seconds; a post whose cover can't be had shows a placeholder instead of a black box.
+- **An explanation that could still show in the window's top corner** (Settings). One that opened before its setting
+  had a place on screen kept the window's corner as its place and showed there once the setting came back. Now an
+  explanation only shows once it's been placed on its setting, and it goes when the window loses the front, the page
+  changes, the window is resized, or there's a click.
+- **Erasing songs went from about 5 minutes to over an hour, and stayed that way.** The song eraser runs about 14
+  times quicker on the graphics card than on the processor. One failure on the card (a driver hiccup, or the card
+  shared with Whisper at that moment) made Clip Radar keep it on the processor for every export after, for good,
+  with no second try: on the owner's PC, an export's songs took 1 h 9 min instead of 5 min. Now:
+  - a failure on the card is remembered with when it happened. The card is tried again on an export after Clip Radar
+    restarts, or 24 hours later. After 3 failures in a row it's left for a week. An export that finishes on the card
+    forgives earlier failures. A failure partway through an export still goes on on the processor, as before;
+  - a PC that's already stuck this way (a failure remembered by an earlier version) gets the card back on its next
+    export;
+  - Clip Radar's own Whisper on the card (Find segments, Deep scan, titles) no longer counts as "the card is busy":
+    the song eraser shares the card with it, which takes about as long as one after the other and far less than the
+    processor would. A game with the card busy still sends it to the processor;
+  - the card's load is read fresh when the eraser starts. It used the last reading taken, however old, so one taken
+    while Whisper had the card could send an export to the processor long after;
+  - a note about a failure on the card was repeated as a warning on every export after it. It's only on the export
+    it happened in.
+- **Find segments looked stuck at 15%.** It wasn't stuck: after reading the picture (0 to 15%) it listened to the
+  whole stream the careful way captions are heard (Whisper's beam 5, the captions' size), 10 minutes of stream at a
+  time, and the bar only moved when each 10 minutes was done. Measured on 4 processor cores with "small": 141 s for
+  each 10 minutes, so the bar sat at 15% for over 2 minutes (longer on a slower PC), and a 6-hour VOD took about
+  85 minutes of listening. A quiet stretch could be heard a second time on the graphics card too, and words a Deep
+  scan had already heard were heard again. Now:
+  - it listens the way Deep scan does (beam 1, Deep scan's size for this PC: "base" on the processor, "small" where
+    Whisper runs on the graphics card). It only needs the topics, not exact captions. Measured on 10 minutes of
+    talking: "base" beam 1 took 18 s, "small" beam 5 141 s, with the same number of words heard;
+  - words already heard by a Deep scan, captions or the flagged words check are used, in whichever size heard most
+    of the video, not heard again;
+  - the bar and the step move while each 5 minutes of stream is heard: **Listening for the topics (1:20:00 of
+    6:00:00)**, with the time left (this PC's speed, the same one Deep scan's time left uses) and what it's based on;
+  - waiting for another job that has Whisper says so: **Waiting for the Deep scan to finish hearing 1:20:00 to
+    1:25:00…** (Deep scan, the clips' titles and captions say it too). Stop works while it waits, and part way
+    through a stretch being heard;
+  - after listening, finding the parts (95 to 100%) says what it's doing and moves. Measured on a 6-hour VOD (10,800
+    frames, 48,000 words): about 4 s;
+  - measured end to end on a 6-hour VOD with talking all through it, 4 processor cores: **16.5 minutes** (the
+    picture 19 s, listening 15 min 50 s, the parts 6 s), the bar moving every 10 seconds or so all the way;
+  - like Deep scan, **Nothing has moved for 5 minutes** shows under the bar if it ever really stops; what's been
+    heard is saved every 2 minutes, so Find segments started again carries on from there.
+- **Flagged words and captions heard for Export VOD** move their bar while each 10 minutes is heard, and say when
+  they're waiting for another job's Whisper.
+- **Deep scan's time left** no longer counts time spent waiting for another job's Whisper as slowness.
+- **Cancel took minutes, or did nothing.** Cancel only raised a flag, and a job looked at it between steps; anything
+  that didn't look ran to its end first. Every long step now stops within about two seconds of Cancel, and the tools
+  it started (FFmpeg, yt-dlp, TwitchDownloader, whisper-cli) are ended at once, with whatever they started themselves:
+  - **Whisper on the processor** heard a whole stretch before stopping: 10 minutes of the VOD in Find segments, 5 in
+    Deep scan, minutes of work. It now stops at the sentence it's on, and the job ends as cancelled straight away.
+    Waiting for Whisper (a render or another listening has it) looks at Cancel too.
+  - **Find segments** after listening (the picture compared across a 6-hour VOD, the topic changes, what's learned
+    from your segments) looks at Cancel as it goes. Reading the picture no longer starts over "without keyframes"
+    when Cancel ended its FFmpeg, and the bar moves while a stretch is heard instead of sitting still. One
+    calculation can't stop part-way (the picture's main directions): on a busy PC it can hold Cancel up for a few
+    seconds, and Cancel then says it's finishing that step.
+  - **The song eraser and the music remover:** one block through the model (45 s or more on the processor) can't be
+    interrupted. The export now ends as cancelled at once, the block finishes on its own and is thrown away, and the
+    next export waits for it before using the model. A cancelled block on the graphics card is no longer taken for a
+    card that failed (which moved the eraser to the processor).
+  - **Tools run to their end** (cutting the sound out for Whisper, probing a file, a render's checks and thumbnails,
+    yt-dlp asking for a video's details): Cancel ends them at once. A tool ended by Cancel reads as cancelled, not as
+    "FFmpeg failed", and isn't tried again another way (another downloader, the processor instead of the card).
+  - **Downloads** quiet for minutes while yt-dlp joins a long VOD, and waiting for the chat download, the sound-only
+    copy or YouTube's extras, now stop at once. Pause does too.
+  - **TikTok and YouTube Studio uploads** waited up to 20 seconds on each step of the page; now half a second.
+  - **Renders:** removing a clip that's rendering ends every tool its render started, not only the encode.
+- **A step that can't stop at once says so.** "Cancelling — finishing the current step (what it's doing)" instead of a
+  bar that looks frozen.
+- **The Cancel buttons said nothing when pressed.** Every Cancel and Stop (Export VOD, Find segments, the music scan,
+  flagged words, the exact preview, Segments, Home's downloads, Deep scan) now says "Cancelling…" or "Stopping…" the
+  moment it's pressed, until the job has stopped, and comes back if the request fails. Pointing at it says what happens
+  to a step that can't be interrupted.
+- **Cancelling a step of a hands-free export didn't stop it.** Cancelling the song recognition, the look for songs
+  everywhere or the flagged words on Export VOD went on to export anyway; it now ends the hands-free export there.
+- **Cancel on a paused download** ended nothing; it now ends it as cancelled.
+
+### Changed
+- **Find links in Studio says how far back it read**: "Read 900 posts, back to Mar 2024: …", and as it goes ("412 so
+  far, back to Jul 2026"). If it stops before the end of the list (the 20-minute limit, or 3000 posts), it says so and
+  which posts weren't read, in the warning colour, instead of looking complete.
+
+### Added
+- **`scripts/studio_check.py --list`** (a developer tool): reads your list of posts as Find links in Studio does, adding
+  and changing nothing, and says how many it read, how far back, the most the page held at once, and how many came
+  with their cover.
+- **The export says when the song eraser runs on the processor on a PC whose card has done it**, why, and how long
+  that takes against the card ("about 44 min. The graphics card took about 3 min for this much on this PC"), and when
+  the card is tried again. Settings › Performance › Graphics card says the same, and its time estimate is for where
+  the eraser really runs.
+- **Cancel for uploads.** An upload to TikTok or YouTube Studio from Exports or Segments can be cancelled while it
+  goes.
+
 ## [5.23.0] - 12/3/2026
 
 ### Added

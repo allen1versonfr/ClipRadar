@@ -28,9 +28,11 @@ import re
 import shutil
 import statistics
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from typing import Callable, Optional
 
@@ -291,7 +293,7 @@ def read(kind: str, url: str) -> tuple:
         cmd += (["--flat-playlist", "--playlist-end", "15"] if kind == "profile"
                 else ["--flat-playlist", "--playlist-end", str(ALL_MOST)] if kind == "all" else ["--no-playlist"])
         try:
-            pr = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
+            pr = procjob.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
                                 encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
         except subprocess.TimeoutExpired:
             return None, "timed out"
@@ -480,6 +482,8 @@ def _record(post: dict, info: dict, m: tuple, now: float, via: str) -> bool:
         post["snaps"] = [s for s in post.get("snaps", []) if s.get("m") != name]
         post["snaps"].append(dict(nums, t=round(now), age_h=round((now - t0) / 3600, 2), m=name, via=via))
         post["snaps"] = sorted(post["snaps"], key=lambda s: s["t"])[-MAX_SNAPS:]
+    if not (post.get("clip") or {}).get("thumb") and not (post.get("clip") or {}).get("thumb_src"):
+        _cover_from(post, str(info.get("thumbnail") or ""))      # 5.24.0: what yt-dlp says the cover is
     post["last"] = dict(nums, t=round(now))
     post.update(state="collecting", tries=0, confirm=0, next=0.0, fail="")
     if _milestone(post, now) is None:
@@ -675,6 +679,7 @@ def start():
         t = threading.Thread(target=_loop, name="views", daemon=True)
         _state["thread"] = t
         t.start()
+        threading.Thread(target=_thumbs_loop, name="views-covers", daemon=True).start()
 
 
 def _loop():
@@ -720,6 +725,7 @@ def repair_links(items: list) -> int:
             k = ln["key"]
             if len(owners.get(k, [])) <= 1 and post.get("item") == it.get("id"):
                 d["posts"].pop(k, None)
+                _drop_thumb(str((post.get("clip") or {}).get("thumb") or ""))
             ln.update(key="", url="", state="needed", why="wrong_post", finds=0)
             ln.pop("candidates", None)
             n += 1
@@ -865,6 +871,170 @@ def _drop_thumb(addr: str):
             os.remove(os.path.join(thumb_dir(), m.group(1)))
         except OSError:
             pass
+
+
+# ---------------------------------------------------------------- 5.24.0: covers for posts made outside Clip Radar
+# A post found in Studio (or on your profile) has no clip of Clip Radar's to take a thumbnail from. Its cover is fetched
+# in the background and kept in thumb_dir(), like a clip's (a TikTok cover's web address only works for a few hours):
+# first the one Studio's list showed (clip.thumb_src, read while the row was on screen), else YouTube's own
+# (i.ytimg.com, no sign-in) or TikTok's oEmbed answer. One at a time, THUMB_GAP apart; a post whose cover can't be had is
+# tried again later (THUMB_AGAIN), then left with none, and Results shows a placeholder.
+
+THUMB_GAP = 1.5                         # seconds between two covers fetched
+THUMB_AGAIN = (3600, 6 * 3600, 24 * 3600)   # after a failed fetch: tried again this much later; then given up
+THUMB_MAX = 4 * 1024 * 1024             # bytes a cover may have
+_thumb_wake = threading.Event()
+# the download itself, swappable for tests: fetch(url) -> (bytes, content type); raises on failure
+FETCH: Optional[Callable[[str], tuple]] = None
+
+
+def _fetch(url: str) -> tuple:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = r.read(THUMB_MAX + 1)
+        return data, r.headers.get("Content-Type", "")
+
+
+def _image_ext(data: bytes) -> str:
+    """'.jpg', '.png', '.webp' or '.gif' for an image's bytes, '' for anything else (an error page, nothing)."""
+    if data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    return ""
+
+
+def cover_sources(post: dict, handle: str = "") -> list:
+    """Where a post's cover can be had, best first: [(kind, url)], kind 'image' or 'oembed'."""
+    out = []
+    src = str((post.get("clip") or {}).get("thumb_src") or "")
+    if re.match(r"^https?://", src):
+        out.append(("image", src))
+    vid = str(post.get("video_id") or "")
+    if post.get("platform") == "youtube" and vid:
+        out.append(("image", f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"))
+    elif post.get("platform") == "tiktok" and vid:
+        h = post.get("handle") or handle
+        page = f"https://www.tiktok.com/@{h}/video/{vid}" if h else str(post.get("url") or "")
+        out.append(("oembed", "https://www.tiktok.com/oembed?url=" + urllib.parse.quote(page, safe="")))
+    return out
+
+
+def _get_cover(sources: list) -> tuple:
+    """(bytes, ext) of the first source that gives an image, or (b'', '')."""
+    fetch = FETCH or _fetch
+    for kind, url in sources:
+        try:
+            if kind == "oembed":
+                data, _ = fetch(url)
+                url = str((json.loads(data.decode("utf-8", "replace")) or {}).get("thumbnail_url") or "")
+                if not re.match(r"^https?://", url):
+                    continue
+            data, _ = fetch(url)
+        except Exception:
+            continue                         # the next source, or another time
+        ext = _image_ext(data or b"")
+        if ext and len(data) <= THUMB_MAX:
+            return data, ext
+    return b"", ""
+
+
+def _needs_cover(post: dict, now: float) -> bool:
+    clip = post.get("clip") or {}
+    return (not clip.get("thumb") and not clip.get("thumb_none") and float(clip.get("thumb_next") or 0) <= now
+            and bool(post.get("video_id")))
+
+
+def fill_thumbs(most: int = 0, now: Optional[float] = None, sleep: Callable[[float], None] = time.sleep) -> int:
+    """Fetch covers for the posts that have none (newest first), one at a time, THUMB_GAP apart, at most `most` (0: all
+    due). A failed one is tried again later and doesn't stop the rest. Returns how many were fetched."""
+    now = now if now is not None else time.time()
+    with _lock:
+        d = _load()
+        todo = sorted((k for k, p in d["posts"].items() if _needs_cover(p, now)),
+                      key=lambda k: -float(d["posts"][k].get("posted_at") or 0))
+    got = tried = 0
+    for k in todo[:most] if most else todo:
+        if STOPPED.is_set():
+            break
+        with _lock:
+            post = _load()["posts"].get(k)
+            if not post or not _needs_cover(post, now):
+                continue
+            acct = _load()["accounts"].get(post.get("account") or "") or {}
+            sources = cover_sources(post, (acct.get("handles") or [""])[-1])
+            vid = str(post["video_id"])
+        if tried:
+            sleep(THUMB_GAP)
+        tried += 1
+        data, ext = _get_cover(sources)
+        addr = ""
+        if data:
+            name = re.sub(r"\W", "", vid) + ext
+            try:
+                os.makedirs(thumb_dir(), exist_ok=True)
+                tmp = os.path.join(thumb_dir(), name + ".part")
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.replace(tmp, os.path.join(thumb_dir(), name))
+                addr = f"/files/_views/{name}"
+            except OSError:
+                addr = ""
+        with _lock:
+            post = _load()["posts"].get(k)
+            if post is None:                  # forgotten meanwhile
+                _drop_thumb(addr)
+                continue
+            clip = post.setdefault("clip", {})
+            if addr:
+                clip["thumb"] = addr
+                for x in ("thumb_src", "thumb_fails", "thumb_next", "thumb_none"):
+                    clip.pop(x, None)
+                got += 1
+            else:
+                n = int(clip.get("thumb_fails") or 0) + 1
+                clip["thumb_fails"] = n
+                clip.pop("thumb_src", None)   # a Studio address that failed has expired: the others from now on
+                if n > len(THUMB_AGAIN):
+                    clip["thumb_none"] = True
+                else:
+                    clip["thumb_next"] = now + THUMB_AGAIN[n - 1]
+            if tried % 20 == 0:
+                _save()
+    if tried:
+        with _lock:
+            _save()
+        ON_CHANGE()
+    return got
+
+
+def _thumbs_loop():
+    """5.24.0: the covers missing, fetched in the background: right away at start (every post found before this
+    version, once), after Find links in Studio adds posts, and every 10 minutes for the ones to try again."""
+    while not STOPPED.is_set():
+        try:
+            fill_thumbs()
+        except Exception as e:
+            try:
+                import errorlog
+                errorlog.record("views", f"covers: {e or type(e).__name__}", exc=e)
+            except Exception:
+                pass
+        _thumb_wake.wait(600)
+        _thumb_wake.clear()
+
+
+def _cover_from(post: dict, url: str):
+    """Remember where a post's cover can be had (Studio's list, yt-dlp), when it has none yet: tried again from scratch."""
+    clip = post.setdefault("clip", {})
+    if url and re.match(r"^https?://", url) and not clip.get("thumb"):
+        clip["thumb_src"] = url
+        for x in ("thumb_fails", "thumb_next", "thumb_none"):
+            clip.pop(x, None)
 
 
 # ---------------------------------------------------------------- phase 2: scoring (plan §7.1)
@@ -1124,9 +1294,16 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             if p.get("handle"):
                 post["handle"] = p["handle"]
             added += 1
+        # 5.24.0: the cover Studio's list showed, for every post on it that has none yet (fetched in the background)
+        for r in rows:
+            if isinstance(r, dict) and r.get("id") and r.get("thumb"):
+                post = d["posts"].get(key_of(platform, r["id"]))
+                if post is not None:
+                    _cover_from(post, str(r["thumb"]))
         _save()
     ON_CHANGE()
     _wake.set()
+    _thumb_wake.set()
     outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added)
     return {"linked": linked_n, "offered": offered, "added": added}
 

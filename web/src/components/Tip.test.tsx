@@ -86,4 +86,36 @@ describe('a setting explained when the pointer rests on it (5.7.4)', () => {
     screen.getByRole('button').focus()                              // jsdom: :focus-visible, as a Tab would be
     expect(screen.getByRole('tooltip').hasAttribute('data-open')).toBe(true)
   })
+  it('5.24.0: shown only once placed on its setting: opened with nothing to place it on, it never shows in the corner', async () => {
+    const css = (await import('node:fs')).readFileSync('src/styles/app.css', 'utf8')
+    expect(css).toContain('.tip-bubble[data-open] { display: block; visibility: hidden; }')
+    expect(css).toContain('.tip-bubble[data-open][data-placed] { visibility: visible;')
+    render(<Tip text="Explains."><button>Go</button></Tip>)
+    const tip = screen.getByRole('tooltip'), wrap = tip.parentElement!
+    // jsdom lays nothing out: opened, but not placed, so not shown
+    fireEvent.pointerEnter(wrap)
+    expect(tip.hasAttribute('data-open') && !tip.hasAttribute('data-placed')).toBe(true)
+    fireEvent.pointerLeave(wrap)
+    // laid out, as in the app: placed by its setting, then it shows
+    const w = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this === wrap ? { left: 300, right: 340, top: 400, bottom: 420, width: 40, height: 20 }
+        : { left: 0, right: 100, top: 0, bottom: 30, width: 100, height: 30 }) as DOMRect
+    })
+    fireEvent.pointerEnter(wrap)
+    expect(tip.hasAttribute('data-placed')).toBe(true)
+    expect([tip.style.left, tip.style.top]).toEqual(['270px', '362px'])        // above it, centred, not at 0, 0
+    w.mockRestore(); box.mockRestore()
+  })
+  it.each([['the window losing the front', () => fireEvent.blur(window)], ['another page', () => fireEvent(window, new HashChangeEvent('hashchange'))],
+    ['a click somewhere', () => fireEvent.pointerDown(document.body)], ['the window resized', () => fireEvent(window, new Event('resize'))],
+    ['the app hidden', () => fireEvent(document, new Event('visibilitychange'))]])(
+    '5.24.0: an open bubble goes with %s, though the pointer never left its setting', (_, happen) => {
+      render(<Tip text="Explains."><button>Go</button></Tip>)
+      const tip = screen.getByRole('tooltip')
+      fireEvent.pointerEnter(tip.parentElement!)
+      expect(tip.hasAttribute('data-open')).toBe(true)
+      happen()
+      expect(tip.hasAttribute('data-open') || tip.hasAttribute('data-placed')).toBe(false)
+    })
 })

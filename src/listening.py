@@ -24,6 +24,7 @@ import os
 import time
 from typing import Optional
 import engine
+import procjob
 import analysis
 import whisper
 import ytextra
@@ -52,7 +53,7 @@ def deep_status(pr: dict) -> dict:
     j = S.jobs.get(pr.get("deep_job", ""))
     st = {"state": "none", "progress": 0.0, "step": "", "model": pr.get("deep_model", ""), "error": "",
           "gems": len(pr.get("gems", [])), "can": whisper.whisper_available() and pr["info"].get("has_audio", False),
-          "eta": None, "estimate": None, "stalled": False}
+          "eta": None, "estimate": None, "stalled": False, "cancelling": False}
     if pr.get("deep_done"):
         st["state"] = "done"
         st["progress"] = 1.0
@@ -60,6 +61,7 @@ def deep_status(pr: dict) -> dict:
         st.update(progress=j["progress"], step=j["step"])
         if j["status"] == "running":
             st["state"] = "running"
+            st["cancelling"] = bool(j.get("cancelling"))      # 5.24.0: Stop pressed, still finishing
             st["eta"] = j.get("eta")
             # 5.21.0: no progress for a while says so, instead of a bar that just sits there
             st["stalled"] = time.time() - float(j.get("moved") or j.get("started") or time.time()) > STALL_AFTER
@@ -225,6 +227,7 @@ def start_deep_scan(pid: str, model: str, lang: str):
         heard, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
         bad: list = []                             # stretches whose sound couldn't be read
         last_gems, last_save = 0.0, time.time()
+        held = [0.0]                               # seconds the stretch being heard waited for another job's Whisper
 
         def show(at: float):
             job["progress"] = round(min(1.0, at / dur), 4) if dur else 1.0
@@ -234,14 +237,21 @@ def start_deep_scan(pid: str, model: str, lang: str):
             job["eta"] = round(left)
             job["step"] = f"Deep scan {int(job['progress'] * 100)}% · {fmt_left(left)} left"
 
+        def wait(holder: str):
+            # 5.23.1: another job has Whisper (Find segments, a render's captions): said, and not taken for a stall
+            job["step"] = "Deep scan: " + waiting_text(holder)
+            job["moved"] = time.time()
+            held[0] += whisper.WAIT_POLL           # not this PC's listening speed
+
         def hear(a: float, b: float) -> bool:
             """[a, b] heard (or already heard); False when its sound couldn't be read."""
             nonlocal heard, spent, first
             todo = _left(pr, model, lang, a) - _left(pr, model, lang, b)
             before = stats.get("unreadable", 0)
-            t0 = time.time()
-            ensure_words(pr, a, b, model, lang, check, stats, task="scan", progress=lambda f: show(a + f * (b - a)))
-            took = time.time() - t0
+            t0, held[0] = time.time(), 0.0
+            ensure_words(pr, a, b, model, lang, check, stats, task="scan", progress=lambda f: show(a + f * (b - a)),
+                         waiting=wait)
+            took = max(0.0, time.time() - t0 - held[0])
             if stats.get("unreadable", 0) > before:
                 return False
             # the first stretch also loads Whisper (and may download it): it doesn't count toward this PC's speed
@@ -358,14 +368,27 @@ def _without(spans: list, cut: list) -> list:
     return spans
 
 
+# 5.23.1: what each kind of listening is called while another job waits for Whisper ("Waiting for the Deep scan to finish
+# hearing 1:20:00 to 1:25:00…")
+WHO = {"scan": "the Deep scan", "titles": "the clips' titles", "captions": "captions"}
+
+
+def waiting_text(holder: str) -> str:
+    """"Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…": what a job waiting for Whisper says."""
+    return f"Waiting for {holder or 'another job using the speech model (Whisper)'} to finish…" if " to finish " not in holder \
+        else f"Waiting for {holder}…"
+
+
 def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lambda: None,
                  stats: Optional[dict] = None, task: str = "captions", timer: Optional[timing.Timer] = None,
-                 progress=None) -> list:
+                 progress=None, who: str = "", waiting=None) -> list:
     """Transcript words (absolute times) for [a, b] of the VOD, transcribing any missing parts.
     A stretch whose sound can't be read isn't marked as done (so it's tried again later) and is
     counted in stats["unreadable"]. task: "titles", "scan" or "captions" (gpu.choose). Words from the
     Vulkan engine are marked rough: good for a title, but a caption hears that stretch again on
-    faster-whisper, or the words the card guessed for a title would end up burned into the clip."""
+    faster-whisper, or the words the card guessed for a title would end up burned into the clip.
+    who: what this listening is called while another job waits for Whisper (by default, from task); waiting(holder):
+    called every half second while another job has Whisper (holder: what that job is doing, "" if it didn't say)."""
     dur = pr["analysis"].duration if "analysis" in pr else pr.get("duration") or b
     a, b = max(0.0, a), min(dur, b)
     import gpu
@@ -377,7 +400,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     # the lock covers the transcript, not the listening: a title being heard mustn't hold up a render's captions (measured,
     # 31 titles and a Deep scan: 35 to 62 s waiting for 15 to 52 s of Whisper)
     t0 = time.time()
-    with pr["tx_lock"]:
+    with procjob.held(pr["tx_lock"], check):
         timer.add("waiting for other listening", time.time() - t0)
         tx = _tx(pr, model, lang)
         gaps, cur = [], a
@@ -410,10 +433,12 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
             if progress is not None:
                 # how far into [a, b] Whisper has got (5.21.0: Deep scan's bar moves while a stretch is heard)
                 kw["progress"] = lambda f, ga=ga, gb=gb: progress(min(1.0, (ga - a + f * (gb - ga)) / max(1e-6, b - a)))
-            found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check, **kw)
+            label = f"{who or WHO.get(task, 'captions')} to finish hearing {engine.fmt_ts(ga)} to {engine.fmt_ts(gb)}"
+            found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check,
+                                       who=label, waiting=waiting, **kw)
             timer.add(heard, time.time() - t0)
             new = [{"start": round(w["start"] + pad_a, 3), "end": round(w["end"] + pad_a, 3), "word": w["word"]} for w in found]
-        with pr["tx_lock"]:
+        with procjob.held(pr["tx_lock"], check):
             # heard on the card, it gives way to any part a caption finished meanwhile
             # 5.21.0: Deep scan's words are rough too (heard quickly, beam 1): a caption hears its stretch again
             for sa, sb in _without([(ga, gb)], _without(tx["covered"], tx.get("rough", []))) if rough else [(ga, gb)]:
@@ -429,7 +454,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                 else:
                     merged.append((ca, cb))
             tx["covered"] = merged
-    with pr["tx_lock"]:
+    with procjob.held(pr["tx_lock"], check):
         return [w for w in tx["words"] if a <= w["start"] < b]
 
 
@@ -438,7 +463,7 @@ def start_listening(pid: str, order: list, model: str, lang: str):
     pr = S.projects[pid]
     old = S.jobs.get(pr.get("listen_job", ""))
     if old and old["status"] == "running":
-        old["cancel"] = True
+        S.cancel_job(old)
     job = S.new_job("listen")
     pr["listen_job"] = job["id"]
     yt_words = bool((pr.get("yt") or {}).get("words"))

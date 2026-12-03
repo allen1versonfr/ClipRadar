@@ -241,8 +241,12 @@ export const Job = z.looseObject({
   log: z.array(z.string()).default([]),
   error: z.string().nullable().optional(),
   result: z.unknown().optional(),
+  /** 5.24.0: Cancel (or Pause) pressed and it's still stopping; its step says what it's finishing */
+  cancelling: z.boolean().nullable().optional(),
 })
 export type Job = z.infer<typeof Job>
+/** /api/cancel (5.24.0): the job as it is right after Cancel (null: there's no such job any more) */
+export const CancelAnswer = z.looseObject({ ok: z.boolean().default(false), job: Job.nullable().optional() })
 
 /** How long an export would take before it starts (/api/vodexport/estimate, /api/segments/estimate, 5.7.4) */
 export const Estimate = z.looseObject({
@@ -306,6 +310,8 @@ export const Source = z.looseObject({
   pid: z.string().default(''),
   error: z.string().default(''),
   recorded: z.number().default(0),
+  /** 5.24.0: Cancel or Pause pressed, still stopping */
+  cancelling: z.boolean().optional(),
   moments: z.number().default(0),
   chat_state: z.string().default(''),
   vod: z.string().default('off'),       // a live stream: the full stream being saved (keeping), joined (saving), saved
@@ -399,9 +405,9 @@ export const Perf = z.looseObject({
 
 /** /api/gpu: the graphics card and what runs on it (4.36). */
 export const Gpu = z.looseObject({
-  /** 5.7.5: where the song eraser runs: on the card (DirectML) when it can and it's quicker */
-  song_eraser: z.looseObject({ can_gpu: z.boolean().default(false), where: z.string().default(''), why: z.string().default('') })
-    .default({ can_gpu: false, where: '', why: '' }),
+  /** 5.7.5: where the song eraser runs: on the card (DirectML) when it can and it's quicker; 5.23.1: slow, on the processor when the card has done it, how much slower */
+  song_eraser: z.looseObject({ can_gpu: z.boolean().default(false), where: z.string().default(''), why: z.string().default(''), slow: z.string().default('') })
+    .default({ can_gpu: false, where: '', why: '', slow: '' }),
   /** the NVIDIA card's name, '' when there's none */
   nvidia: z.string().default(''),
   /** Whisper can run on the card: the card and NVIDIA's CUDA libraries */
@@ -548,7 +554,10 @@ export type PerfNeeded = z.infer<typeof PerfNeeded>
 export const StudioFind = z.looseObject({
   running: z.boolean().default(false), step: z.string().default(''), at: z.number().nullish(), error: z.string().default(''),
   result: z.looseObject({ linked: z.number().default(0), offered: z.number().default(0), added: z.number().default(0),
-    read: z.number().default(0) }).nullish(),
+    read: z.number().default(0),
+    // 5.24.0: when the oldest post read went up; whether the whole list was read, and if not why (time, cap, stuck)
+    oldest: z.number().nullish(), complete: z.boolean().default(true), stopped: z.string().default(''),
+    most: z.number().nullish(), minutes: z.number().nullish() }).nullish(),
 })
 export type StudioFind = z.infer<typeof StudioFind>
 export const PerfResults = Performance.extend({
@@ -775,7 +784,9 @@ export type Clip = z.infer<typeof Clip>
 export const DeepStatus = z.looseObject({ state: z.string().default('none'), progress: z.number().default(0), step: z.string().default(''),
   error: z.string().default(''), gems: z.number().default(0), can: z.boolean().default(false),
   // 5.21.0: seconds left while it runs, how long it would take before it starts, and no progress for 5 minutes
-  eta: z.number().nullish(), estimate: z.number().nullish(), stalled: z.boolean().default(false) })
+  eta: z.number().nullish(), estimate: z.number().nullish(), stalled: z.boolean().default(false),
+  /** 5.24.0: Stop pressed, still stopping */
+  cancelling: z.boolean().default(false) })
 export type DeepStatus = z.infer<typeof DeepStatus>
 
 export const Project = z.looseObject({
@@ -896,7 +907,8 @@ export const VodFlag = z.looseObject({
   cat: z.string().default(''), context: z.string().default(''), on: z.boolean().default(false),
 })
 export type VodFlag = z.infer<typeof VodFlag>
-const VodJob = Job.extend({ warning: z.string().default('') }).nullable().optional()
+/** stalled (5.23.1): a job that says how far it's got (Find segments) hasn't moved for 5 minutes */
+const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean().default(false) }).nullable().optional()
 export const VodExportVideo = z.looseObject({
   pid: z.string(),
   /** Find segments: the video split into its activities, each part as long as the activity goes on (5.22.0)

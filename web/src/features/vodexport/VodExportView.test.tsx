@@ -395,6 +395,28 @@ describe('Export VOD', () => {
     expect(sent(calls, '/api/vodexport/segfind')).not.toHaveProperty('length')
   })
 
+  it('5.23.1: Find segments says where it is in the stream, the time left, what it waits for, and when it has stalled', async () => {
+    const job = (over: object) => ({ ...VIEW, videos: [{ ...VIDEO, found_job: { id: 'f1', kind: 'segfind', status: 'running', log: [],
+      step: 'Listening for the topics (1:20:00 of 6:00:00)', progress: 0.33, eta: 1500,
+      eta_note: "Whisper 'base' on the processor, hearing quickly: Find segments only needs the topics. Time left from how fast it's going.",
+      ...over } }] })
+    vi.stubGlobal('fetch', server([], job({})))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    const bar = within(await screen.findByTestId('vodx-find')).getByTestId('vodx-job')
+    expect(bar.textContent).toContain('Listening for the topics (1:20:00 of 6:00:00) · 33% · about 25 min left')
+    expect(within(bar).getByTestId('vodx-eta-note').textContent).toMatch(/hearing quickly: Find segments only needs the topics/)
+    expect(within(bar).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('33')
+    expect(screen.queryByTestId('vodx-stalled')).toBeNull()
+    cleanup()
+    vi.stubGlobal('fetch', server([], job({ step: 'Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…' })))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    expect((await screen.findByTestId('vodx-job')).textContent).toContain('Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…')
+    cleanup()
+    vi.stubGlobal('fetch', server([], job({ stalled: true })))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    expect((await screen.findByTestId('vodx-stalled')).textContent).toMatch(/Nothing has moved for 5 minutes. Stop it and start it again/)
+  })
+
   it('Find segments says why each part starts where it does, which took your names, and what it learned', async () => {
     const calls: Array<[string, unknown]> = []
     const found = { at: 3, heard: 'all', picture: true, parts: [

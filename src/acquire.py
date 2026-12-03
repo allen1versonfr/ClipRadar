@@ -215,13 +215,21 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
         if sound is not None:
             if not got_video:
                 sound.cancel.set()            # the video failed or was stopped: so does the sound
-            elif not sound.mark.wait(SOUND_GRACE_S):
-                # the video is here and the sound-only copy still isn't: it's stuck. It used to be waited
-                # for with no limit, so a wedged sound download held the whole job at "Downloading".
-                # The video itself is listened to instead.
-                log("The sound-only download is taking too long; listening to the video instead.")
-                sound.cancel.set()
-            sound.mark.wait()                 # its download is over either way (see cookie_file above)
+            else:
+                # the video is here: the sound-only copy gets SOUND_GRACE_S more. It used to be waited for with no
+                # limit, so a wedged sound download held the whole job at "Downloading"; past that the video itself
+                # is listened to instead. 5.24.0: Cancel meanwhile stops it at once.
+                end = time.monotonic() + SOUND_GRACE_S
+                while not sound.mark.wait(0.25) and not sound.cancel.is_set():
+                    try:
+                        check()
+                    except Cancelled:
+                        sound.cancel.set()
+                        break
+                    if time.monotonic() > end:
+                        log("The sound-only download is taking too long; listening to the video instead.")
+                        sound.cancel.set()
+            sound.mark.wait()                 # its download is over either way (see cookie_file above); told to stop, it does in a moment
         if got_video and handoff and os.path.exists(handoff):
             try:
                 os.remove(handoff)            # the sound came down after the video was joined: not needed
@@ -373,8 +381,13 @@ class _Soon:
     def done(self) -> bool:
         return not self._t.is_alive()
 
-    def wait(self):
-        self._t.join()
+    def wait(self, check=None):
+        """Its result, once it's done. 5.24.0: Cancel stops the waiting (the job's own check by default); the work goes
+        on, so a paused download that's resumed picks it up (the chat download, YouTube's extras)."""
+        chk = check or procjob.current_check()
+        while self._t.is_alive():
+            chk()
+            self._t.join(0.25)
         if "e" in self._box:
             raise self._box["e"]
         return self._box.get("v")
@@ -412,7 +425,7 @@ def probe_url(url: str, cookies_browser: str = "", cookie_file: str = "", fmt: s
         elif cookies_browser:
             cmd += ["--cookies-from-browser", cookies_browser]
         try:
-            p = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
+            p = procjob.run(cmd + [url], capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
                                encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
         except Exception as e:
             return None, str(e)
@@ -461,7 +474,7 @@ def _youtube_chat(url: str, workdir: str, log: Log, cookies_browser: str = "", c
     elif cookies_browser:
         cmd += ["--cookies-from-browser", cookies_browser]
     try:
-        subprocess.run(cmd + [url], capture_output=True, text=True, timeout=3600, stdin=subprocess.DEVNULL,
+        procjob.run(cmd + [url], capture_output=True, text=True, timeout=3600, stdin=subprocess.DEVNULL,
                        encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
     except Exception:
         return []
@@ -571,6 +584,8 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                     raise
         finally:
             p.wait()
+        if p.returncode != 0:
+            check()                            # 5.24.0: ended by Cancel, not a download to try another way
         if p.returncode == 0 and os.path.isfile(part) and os.path.getsize(part) > 1024:
             os.replace(part, os.path.join(dl, "vod.mp4"))
         video = _video_in(dl)
@@ -784,6 +799,8 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
                 raise
     finally:
         p.wait()
+    if p.returncode != 0:
+        check()                                # 5.24.0: ended by Cancel (it was quiet, joining), not a failed download
     if stalled[0] and not (p.returncode == 0 and _video_in(out_dir)):
         raise RuntimeError(f"The VOD download stopped for {DOWNLOAD_STALL_S // 60} minutes with nothing written. "
                            "Check your connection and retry.")
@@ -842,7 +859,7 @@ def _container(path: str) -> Optional[str]:
     """FFprobe's format name for a file ("mov,mp4,m4a,3gp,3g2,mj2", "mpegts"...), '' when FFprobe can't read
     it as a video at all (an MP4 stopped part way has no index), None when that can't be told."""
     try:
-        p = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "format=format_name,duration", "-of", "json", path],
+        p = procjob.run([ffprobe(), "-v", "error", "-show_entries", "format=format_name,duration", "-of", "json", path],
                            capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
                            encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
     except Exception:
@@ -947,21 +964,7 @@ def _join_progress(folder: str) -> Optional[float]:
 
 def kill_tree(p: subprocess.Popen):
     """Stop a process and everything it started (yt-dlp.exe is a launcher; ffmpeg runs under it)."""
-    if p.poll() is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=30,
-                           creationflags=CREATE_NO_WINDOW)
-        else:
-            import signal
-            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
-    except Exception:
-        pass
-    try:
-        p.kill()
-    except OSError:
-        pass
+    procjob.kill_tree(p)
 
 
 def _ytdlp_module(yt_dlp, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file="", out_dir=""):

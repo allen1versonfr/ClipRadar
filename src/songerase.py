@@ -29,6 +29,7 @@ import hashlib
 import os
 import subprocess
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
@@ -117,25 +118,18 @@ class Hung(RuntimeError):
     """A run of the model that never came back."""
 
 
-def timed_run(sess, spec: np.ndarray, limit: float) -> np.ndarray:
+def timed_run(sess, spec: np.ndarray, limit: float, check=None, left=None) -> np.ndarray:
     """One run of the model, given up on after `limit` seconds (5.7.6). A run is one call into ONNX Runtime that can't
     be interrupted: a graphics driver that wedges partway (or a processor run stuck behind it) never returned, and the
-    export sat at the same percent for good, Stop included. The run goes on in its own thread; this one stops waiting."""
-    box: dict = {}
-
-    def go():
-        try:
-            box["out"] = sess.run(None, {"mix_spec": spec})[0]
-        except BaseException as e:      # noqa: BLE001  handed to the caller
-            box["err"] = e
-    th = threading.Thread(target=go, daemon=True, name="song-eraser-run")
-    th.start()
-    th.join(limit)
-    if th.is_alive():
-        raise Hung(f"the song eraser's model didn't finish a block in {int(limit)} seconds")
-    if "err" in box:
-        raise box["err"]
-    return box["out"]
+    export sat at the same percent for good, Stop included. The run goes on in its own thread; this one stops waiting.
+    5.24.0: Cancel stops the waiting at once too (a run on the processor is 45 s or more): the job ends as cancelled
+    and what the run gives back is thrown away. left: gets the run's thread then, so the next run can wait for it."""
+    import procjob
+    try:
+        return procjob.detach(lambda: sess.run(None, {"mix_spec": spec})[0], check, limit=limit,
+                              what="song-eraser-run", left=left)
+    except TimeoutError:
+        raise Hung(f"the song eraser's model didn't finish a block in {int(limit)} seconds") from None
 
 
 def _limit() -> float:
@@ -147,27 +141,48 @@ class _Model:
     def __init__(self, sess, where: str = "cpu", fallback=None):
         self.sess, self.where, self._fallback = sess, where, fallback
         self._run = threading.Lock()      # DirectML can't take two runs of one session at once; the CPU doesn't mind
+        self.good = 0                     # blocks done on the graphics card
+        self._left: list = []             # 5.24.0: a run whose export was cancelled, still finishing
+
+    def _wait_left(self, check) -> None:
+        """A run left going by Cancel finishes before the next one starts: the card takes one at a time, and two on the
+        processor would only share its cores."""
+        while self._left:
+            th = self._left[0]
+            while th.is_alive():
+                check()
+                th.join(0.25)
+            self._left.pop(0)
 
     def run(self, spec: np.ndarray) -> np.ndarray:
         """[1, 2, 1025, 1034] (re, im) -> [1, 6, 1025, 1034]: dialogue, music, effects, each re and im."""
+        import engine
+        import procjob
+        check = procjob.current_check()
         lock = self._run
-        with lock:
+        with procjob.held(lock, check):
+            self._wait_left(check)
             try:
-                out = timed_run(self.sess, spec, _limit())
+                out = timed_run(self.sess, spec, _limit(), check, self._left)
                 if self.where != "cpu" and not np.isfinite(out).all():
                     raise RuntimeError("the graphics card gave numbers that aren't numbers")
+                if self.where != "cpu":
+                    self.good += 1
                 return out
+            except engine.Cancelled:
+                raise
             except Exception as e:      # noqa: BLE001  5.7.5: the card failed partway (a driver reset): the processor goes on
                 if self.where == "cpu" or self._fallback is None:
                     raise
                 why = "it stopped responding" if isinstance(e, Hung) else (str(e).strip().splitlines()[-1][:160] if str(e).strip() else type(e).__name__)
                 _note(f"The song eraser stopped working on the graphics card ({why}); it goes on on the processor.")
-                _remember({"device": "cpu", "why": "failed on the graphics card", "card": _card_name()})
+                _failed("failed on the graphics card")
                 _status.update(where="cpu", why="it failed on the graphics card" if not isinstance(e, Hung) else "it stopped responding on the graphics card")
                 # a fresh lock with the fresh session: a run that never came back still holds the old one
-                self.sess, self.where, self._run = self._fallback(), "cpu", threading.Lock()
-        with self._run:
-            return timed_run(self.sess, spec, _limit())
+                self.sess, self.where, self._run, self._left = self._fallback(), "cpu", threading.Lock(), []
+        with procjob.held(self._run, check):
+            self._wait_left(check)
+            return timed_run(self.sess, spec, _limit(), check, self._left)
 
 
 # ----------------------------------------------------------------- on the graphics card (5.7.5)
@@ -175,11 +190,13 @@ class _Model:
 # card idle. DirectML (Windows' own way to run models on any DirectX 12 card: NVIDIA, AMD and Intel alike, as Whisper's
 # Vulkan engine is for AMD and Intel) runs it on the card. It's tried once per card: one block timed and checked, and
 # used only if it gives real numbers and beats the processor; the choice is kept (song_eraser_device.json) until the
-# card changes. Settings › Performance › "Whisper runs on" is the song eraser's choice too: Automatic, the graphics
+# card changes. 5.23.1: a card that failed isn't left for good (one driver hiccup, or the card shared with Whisper at that
+# moment, had every later export erasing on the processor, 14 times slower): it's tried again on a later export.
+# Settings › Performance › "Whisper runs on" is the song eraser's choice too: Automatic, the graphics
 # card, or the CPU (and Automatic leaves the card alone while a game has it busy).
 
 DML = "DmlExecutionProvider"
-_status: dict = {"where": "", "why": "", "note": ""}
+_status: dict = {"where": "", "why": "", "note": "", "shared": ""}
 
 
 def _device_file() -> Path:
@@ -210,6 +227,52 @@ def _remember(d: dict) -> None:
         persist.write_json(str(_device_file()), d)
     except Exception:       # noqa: BLE001
         pass
+
+
+RETRY_AFTER = 24 * 3600      # a card that failed is tried again on an export this long after, or after Clip Radar restarts
+STRIKES = 3                   # failures in a row (with no export finished on the card between) before it's left longer
+RETRY_LONG = 7 * 24 * 3600    # and then this long, restarts or not
+_STARTED = time.time()
+_FAILED_WHY = ("failed on the graphics card", "the graphics card couldn't run it")   # before 5.23.1 these had no time
+
+
+def _card_info(seen: dict) -> dict:
+    """What's known of the card's own run (id, seconds a block), from a record of either kind."""
+    if seen.get("device") == "gpu":
+        return {k: seen[k] for k in ("id", "block", "cpu_block") if k in seen}
+    return dict(seen.get("gpu") or {})
+
+
+def _is_failure(seen: dict) -> bool:
+    return seen.get("device") == "cpu" and (bool(seen.get("failed")) or str(seen.get("why") or "") in _FAILED_WHY)
+
+
+def _retry_at(seen: dict) -> float:
+    """When a card that failed gets its next try (0: on the next export)."""
+    at, fails = float(seen.get("at") or 0), int(seen.get("fails") or 1)
+    if fails >= STRIKES:
+        return at + RETRY_LONG
+    return 0.0 if at < _STARTED else at + RETRY_AFTER
+
+
+def _cpu_for_now(seen: dict) -> bool:
+    """The remembered choice keeps the eraser on the processor this time. A card that was measured slower stays so; one
+    that failed is tried again on a later export (5.23.1)."""
+    if seen.get("device") != "cpu":
+        return False
+    if not _is_failure(seen):
+        return True
+    return time.time() < _retry_at(seen)
+
+
+def _failed(why: str) -> None:
+    """The card failed: remembered with when and how many times in a row, and what's known of its speed."""
+    prev = _remembered()
+    rec = {"device": "cpu", "why": why, "failed": True, "fails": int(prev.get("fails") or 0) + 1,
+           "at": round(time.time()), "card": _card_name()}
+    if _card_info(prev):
+        rec["gpu"] = _card_info(prev)
+    _remember(rec)
 
 
 def _note(m: str) -> None:
@@ -323,25 +386,40 @@ def _place(ort, p):
     want = _want()
     have_dml = DML in (ort.get_available_providers() or [])
     cpu = lambda: _cpu_session(ort, p)          # noqa: E731
+    _status.update(note="", shared="")          # a note is about this export's run, not an earlier one
     if want == "cpu" or not have_dml:
         _status.update(where="cpu", why="you chose the CPU" if want == "cpu" else "this copy of Clip Radar can't use the graphics card")
         return _Model(cpu())
+    shared = ""
     if want == "auto":
         try:
             import gpu
-            if gpu.gpu_load(wait=False) >= gpu.GPU_BUSY:
-                _status.update(where="cpu", why="the graphics card is busy (a game?)")
-                return _Model(cpu())
+            # 5.23.1: a fresh reading (wait=False gave the last one taken, however old: one from while Whisper had the
+            # card an hour ago sent the eraser to the processor), and a card busy with Clip Radar's own Whisper (Find
+            # segments, Deep scan, titles) is shared, not left: both go on at once on the card, which takes about as long
+            # as one after the other and far less than the processor (14 times slower) would
+            if gpu.gpu_load(wait=True) >= gpu.GPU_BUSY:
+                shared = gpu.own_card_work()
+                if not shared:
+                    _status.update(where="cpu", why="the graphics card is busy (a game?)")
+                    return _Model(cpu())
+                _status.update(shared=shared)
         except Exception:   # noqa: BLE001
             pass
     seen = _remembered()
-    if seen.get("device") == "cpu" and want == "auto":
-        _status.update(where="cpu", why=seen.get("why") or "the processor was quicker on this PC")
+    if want == "auto" and _cpu_for_now(seen):
+        _status.update(where="cpu", why=("it failed on the graphics card" + (f" {int(seen.get('fails') or 1)} times in a row" if int(seen.get("fails") or 1) > 1 else "")
+                                         if _is_failure(seen) else seen.get("why") or "the processor was quicker on this PC"))
         return _Model(cpu())
-    if seen.get("device") == "gpu":
+    again = _is_failure(seen)
+    fails = int(seen.get("fails") or (1 if again else 0))
+    known = _card_info(seen)
+    if known.get("block") and (seen.get("device") == "gpu" or again):
         try:
-            sess = _gpu_session(ort, p, int(seen.get("id", 0)))
-            _status.update(where="gpu", why=f"about {seen.get('block', 0):.1f} s a block on {seen.get('card') or 'the graphics card'}")
+            sess = _gpu_session(ort, p, int(known.get("id", 0)))
+            _remember({"device": "gpu", **known, "card": _card_name(), **({"fails": fails} if fails else {})})
+            _status.update(where="gpu", why=(f"tried again after it failed there; it took about {known['block']:.1f} s a block" if again
+                                             else f"about {known['block']:.1f} s a block on {seen.get('card') or 'the graphics card'}"))
             return _Model(sess, "gpu", cpu)
         except Exception:   # noqa: BLE001  the card changed under it: tried again below
             pass
@@ -349,20 +427,31 @@ def _place(ort, p):
     on_cpu = _cpu_block_seconds()
     if got and (want == "gpu" or got[2] < on_cpu * 0.9):
         sess, dev, took = got
-        _remember({"device": "gpu", "id": dev, "block": round(took, 2), "cpu_block": round(on_cpu, 1), "card": _card_name()})
+        _remember({"device": "gpu", "id": dev, "block": round(took, 2), "cpu_block": round(on_cpu, 1), "card": _card_name(),
+                   **({"fails": fails} if fails else {})})
         _status.update(where="gpu", why=f"about {took:.1f} s a block on the graphics card, against {on_cpu:.0f} s on the processor")
         return _Model(sess, "gpu", cpu)
-    why = ("the graphics card couldn't run it" if not got
-           else f"the processor is quicker on this PC ({on_cpu:.0f} s a block against {got[2]:.0f} s)")
-    _remember({"device": "cpu", "why": why, "card": _card_name()})
+    if not got:
+        why = "the graphics card couldn't run it"
+        if seen.get("device") != "cpu" or again:
+            _failed(why)            # tried again on a later export, as a failure partway is
+        else:
+            _remember({"device": "cpu", "why": why, "failed": True, "fails": 1, "at": round(time.time()), "card": _card_name()})
+    else:
+        why = f"the processor is quicker on this PC ({on_cpu:.0f} s a block against {got[2]:.0f} s)"
+        if not shared:              # timed while Whisper had the card too: not a fair race, so not kept
+            _remember({"device": "cpu", "why": why, "card": _card_name()})
     _status.update(where="cpu", why=why)
     return _Model(cpu())
 
 
 def needs_trial() -> bool:
-    """The graphics card will be tried before the first block (once per card): the export says so, since setting the
-    model up on a card can take a minute or two with the bar standing still."""
-    if session_impl[0] is not None or _session is not None or _want() == "cpu" or _remembered().get("device"):
+    """The graphics card will be tried before the first block (once per card, and again after it failed): the export
+    says so, since setting the model up on a card can take a minute or two with the bar standing still."""
+    if session_impl[0] is not None or _session is not None or _want() == "cpu":
+        return False
+    seen = _remembered()
+    if seen.get("device") and not (_is_failure(seen) and not _cpu_for_now(seen) and not _card_info(seen).get("block")):
         return False
     try:
         import onnxruntime as ort
@@ -373,11 +462,69 @@ def needs_trial() -> bool:
 
 def expected_block_seconds() -> Optional[float]:
     """Seconds a block should take where the eraser will run, when the graphics card was timed on this PC (for the
-    export's time estimate); None to go by the processor's speed."""
+    export's time estimate); None to go by the processor's speed. Once placed, where it was placed (5.23.1)."""
+    if session_impl[0] is None and _session is not None and getattr(_session, "where", "") != "gpu":
+        return None
     seen = _remembered()
     if seen.get("device") == "gpu" and _want() != "cpu" and seen.get("block"):
         return float(seen["block"])
     return None
+
+
+def card_block_seconds() -> Optional[float]:
+    """Seconds a block took on this PC's graphics card, when it has ever run there (None if never)."""
+    b = _card_info(_remembered()).get("block")
+    return float(b) if b else None
+
+
+def planned() -> dict:
+    """Where the next export's song eraser is expected to run, before one has (Settings): {"where", "why"}."""
+    if _status.get("where"):
+        return {"where": _status["where"], "why": _status.get("why", "")}
+    seen = _remembered()
+    if _want() == "cpu":
+        return {"where": "cpu", "why": "you chose the CPU"}
+    if _is_failure(seen) and not _cpu_for_now(seen):
+        return {"where": "gpu", "why": "it failed there before; it's tried again on the next export"}
+    if seen.get("device") == "gpu" and seen.get("block"):
+        return {"where": "gpu", "why": f"about {seen['block']:.1f} s a block on the graphics card"}
+    return {"where": seen.get("device") or "", "why": seen.get("why") or ""}
+
+
+def slow_note(seconds: float = 0.0) -> str:
+    """5.23.1: the eraser is on the processor on a PC whose graphics card has done it: why, and how much longer that takes
+    (for `seconds` of song when given), and when the card is tried again. '' when it isn't, or the card never ran it."""
+    st = planned()
+    card = card_block_seconds()
+    if st.get("where") != "cpu" or not card:
+        return ""
+    on_cpu = _cpu_block_seconds()
+    if on_cpu <= card * 1.5:
+        return ""
+    from exporteta import _fmt
+    why = st.get("why") or "it was chosen"
+    if seconds > 0:
+        blocks = max(1, int(np.ceil(seconds / (GEN / SR))))
+        out = (f"The song eraser runs on the processor this time because {why}: about {_fmt(blocks * on_cpu)}. "
+               f"The graphics card took about {_fmt(blocks * card)} for this much on this PC.")
+    else:
+        out = (f"On the processor because {why}: about {on_cpu / card:.0f} times as long as on the graphics card "
+               f"({on_cpu:.0f} s a block against {card:.1f} s).")
+    seen = _remembered()
+    if _is_failure(seen) and _want() == "auto":
+        at = _retry_at(seen)
+        n = int(seen.get("fails") or 1)
+        out += (" The card is tried again on the next export." if time.time() >= at
+                else f" The card is tried again on an export after Clip Radar restarts, or in about {_fmt(at - time.time())}."
+                if n < STRIKES else f" It failed {n} times in a row, so the card is tried again in about {_fmt(at - time.time())}.")
+    elif st.get("why", "").startswith("the graphics card is busy"):
+        out += " Close the game, or whatever has the card busy, before an export to have it on the card."
+    return out
+
+
+def prepare() -> None:
+    """Place the model now (the export says where, and how long that takes, before it starts erasing)."""
+    _load()
 
 
 def _load():
@@ -398,6 +545,11 @@ def release() -> None:
     """Let go of the model once an export is done (it holds a few GB while it works)."""
     global _session
     with _lock:
+        if session_impl[0] is None and _session is not None and getattr(_session, "where", "") == "gpu" and _session.good:
+            seen = _remembered()       # 5.23.1: an export finished on the card: its earlier failures are forgiven
+            if seen.get("device") == "gpu" and seen.get("fails"):
+                seen.pop("fails", None)
+                _remember(seen)
         _session = None
 
 

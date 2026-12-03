@@ -116,6 +116,7 @@ jobs:
           python tests/test_memory.py
           python tests/test_captions_ahead.py
           python tests/test_deepscan.py
+          python tests/test_cancel.py
           python tests/test_media_end.py
           python tests/test_retry.py
           python tests/test_chattitles.py
@@ -159,6 +160,7 @@ jobs:
           python tests/test_studio_fingerprints.py
           python tests/test_performance.py
           python tests/test_results_links.py
+          python tests/test_post_covers.py
           python tests/test_reliability_report.py
           python tests/test_spelling.py
           python tests/test_ci_coverage.py
@@ -220,6 +222,7 @@ jobs:
           python tests/test_web_a11y.py
           python tests/test_studio_auto.py
           python tests/test_studio_check.py
+          python tests/test_studio_list.py
           python tests/test_youtube_auto.py
           python tests/test_studio_handoff.py
           python tests/test_web_schedule.py

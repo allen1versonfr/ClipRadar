@@ -31,6 +31,7 @@ import traceback
 import uuid
 from typing import Optional
 import engine
+import procjob
 import render
 import whisper
 import safety
@@ -947,7 +948,14 @@ def queue_worker(idx: int = 0):
             t0 = time.time()
             print(f"  Rendering \"{it.get('title') or 'clip'}\" ({it['end'] - it['start']:.0f} s)...", flush=True)
             try:
-                _render_item(it)
+                try:
+                    # 5.24.0: every tool the render starts is its own, so removing it ends them at once (cancel_item)
+                    with procjob.scope("render:" + it["id"], lambda: bool(it.get("cancel")) or S.SHUTTING_DOWN[0]):
+                        _render_item(it)
+                except Exception as e:
+                    if (it.get("cancel") or S.SHUTTING_DOWN[0]) and not isinstance(e, engine.Cancelled):
+                        raise engine.Cancelled() from e      # a tool ended by the cancel fails the way a killed one does
+                    raise
                 it["status"] = "done"
                 it["progress"] = 1.0
                 set_stage(it, "done", f"Done in {time.time() - t0:.0f}s")
@@ -996,3 +1004,11 @@ def queue_worker(idx: int = 0):
                 S.save_queue_soon(0)
                 autopilot.render_failed(it, kind)
                 continue
+
+
+def cancel_item(it: dict) -> None:
+    """Stop a clip that's rendering (5.24.0): the flag the render looks at, and every tool it started ended at once."""
+    it["cancel"] = True
+    if it.get("status") == "rendering":
+        it["step"] = "Cancelling"
+        procjob.kill("render:" + it["id"])

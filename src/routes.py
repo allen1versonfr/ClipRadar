@@ -713,8 +713,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/sources/pause":
             job = S.jobs.get(body.get("job", ""))
             if job and job["kind"] == "analyze" and job["status"] == "running":
-                job["pause"] = job["cancel"] = True
-                job["step"] = "Pausing"
+                S.cancel_job(job, pause=True)
             return self._json(live_glue.sources_view())
 
         if p == "/api/sources/resume":
@@ -1010,7 +1009,7 @@ class Handler(BaseHTTPRequestHandler):
             # stop background listening so it isn't reading a VOD while it's deleted
             for j in S.jobs.values():
                 if j["kind"] in ("listen", "deepscan") and j["status"] == "running":
-                    j["cancel"] = True
+                    S.cancel_job(j)
             end_wait = time.time() + 8
             while time.time() < end_wait and any(j["kind"] in ("listen", "deepscan") and j["status"] == "running"
                                                  for j in S.jobs.values()):
@@ -1241,11 +1240,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._err("That link isn't allowed.", 400)
 
         if p == "/api/cancel":
+            # 5.24.0: every tool the job started ends at once; a paused one ends as cancelled; the job's state comes back,
+            # so the button shows "Cancelling…" from the answer, not from the next look at the job
             job = S.jobs.get(body.get("job", ""))
-            if job and job["status"] == "running":
-                job["cancel"] = True
-                job["step"] = "Cancelling"
-            return self._json({"ok": True})
+            if not job:
+                return self._json({"ok": False, "job": None})
+            S.cancel_job(job)
+            return self._json({"ok": True, "job": S.job_public(job)})
 
         if p == "/api/repick":
             pid = body.get("pid")
@@ -1651,7 +1652,7 @@ class Handler(BaseHTTPRequestHandler):
             with S.queue_lock:
                 it = next((x for x in S.queue if x["id"] == body.get("id")), None)
                 if it and it["status"] == "rendering":
-                    it["cancel"] = True          # the worker drops it once ffmpeg stops
+                    render_queue.cancel_item(it)     # the worker drops it once its tools have stopped
                 elif it:
                     S.queue.remove(it)
             S.save_queue_soon()
@@ -1738,7 +1739,7 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("cancel"):
                 j = S.jobs.get(S.projects[pid].get("deep_job", ""))
                 if j and j["status"] == "running":
-                    j["cancel"] = True
+                    S.cancel_job(j)
                 return self._json(listening.deep_status(S.projects[pid]))
             try:
                 listening.start_deep_scan(pid, body.get("model") or "auto", body.get("language") or "")

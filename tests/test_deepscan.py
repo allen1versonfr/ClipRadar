@@ -228,5 +228,125 @@ check("titles still going don't hold the scan back for ever", st["state"] == "do
 slow_titles["status"] = "done"
 listening.LISTEN_WAIT = 120.0
 
+# ---- 5.23.1: Find segments stuck at 15% (it was hearing a 10-minute stretch the careful way, with nothing moving)
+import engine  # noqa: E402
+import vodexport  # noqa: E402
+
+# 13. waiting for another job's Whisper: said, with what it's waiting for, and Stop works while waiting
+lock, seen = threading.RLock(), []
+whisper._holder["cpu"] = ""
+release = threading.Event()
+
+
+def other():
+    with whisper.turn(lock, "cpu", "the Deep scan to finish hearing 1:20:00 to 1:25:00"):
+        release.wait(5)
+
+
+t = threading.Thread(target=other)
+t.start()
+time.sleep(0.05)
+whisper.WAIT_POLL, old_poll = 0.02, whisper.WAIT_POLL
+stop = {"now": False}
+
+
+def stop_check():
+    if stop["now"]:
+        raise engine.Cancelled()
+
+
+def note(holder):
+    seen.append(holder)
+    if len(seen) >= 3:
+        stop["now"] = True
+
+
+try:
+    with whisper.turn(lock, "cpu", "Find segments", stop_check, note):
+        got_turn = True
+except engine.Cancelled:
+    got_turn = False
+check("a job waiting for Whisper is told what it waits for", seen and seen[0] == "the Deep scan to finish hearing 1:20:00 to 1:25:00", seen)
+check("... and Stop works while it waits (it waited for the other job's whole stretch)", not got_turn)
+release.set()
+t.join()
+with whisper.turn(lock, "cpu", "Find segments to finish hearing 0:00:00 to 0:05:00"):
+    check("whoever has Whisper is known while they have it", whisper.busy_with("cpu") == "Find segments to finish hearing 0:00:00 to 0:05:00")
+check("... and not after", whisper.busy_with("cpu") == "")
+whisper.WAIT_POLL = old_poll
+check("the waiting step in words", listening.waiting_text("the Deep scan to finish hearing 1:20:00 to 1:25:00")
+      == "Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…"
+      and listening.waiting_text("") == "Waiting for another job using the speech model (Whisper) to finish…",
+      listening.waiting_text(""))
+
+
+# 14. Find segments hears the quick way, moves inside each stretch, and gives the time left
+class FakeS:
+    job_check, job_step, job_logger = staticmethod(server.job_check), staticmethod(server.job_step), staticmethod(server.job_logger)
+
+
+seen_kw: list = []
+steps: list = []
+
+
+def topic_transcribe(audio, model, lang, log, prompt="", **kw):
+    seen_kw.append(dict(kw, model=model))
+    if len(seen_kw) == 2 and kw.get("waiting"):
+        kw["waiting"]("the Deep scan to finish hearing 5:00 to 10:00")
+        steps.append((job["progress"], job["step"], job.get("eta")))
+    for f in (0.25, 0.5, 0.75):
+        if kw.get("progress"):
+            kw["progress"](f)
+        steps.append((job["progress"], job["step"], job.get("eta")))
+    return [{"start": 1.0, "end": 1.4, "word": "pasta"}]
+
+
+whisper.transcribe = topic_transcribe
+listening._deep_model = lambda choice: "base"
+pid = project(1800)
+pr = server.projects[pid]
+job = server.new_job("segfind")
+words, size, lost = vodexport.hear_topics(FakeS, job, pr, "en", 0.15, 0.95)
+check("Find segments hears with the quick setting, as Deep scan (beam 1, not 5)",
+      all((k.get("pick") or {}).get("task") == "scan" for k in seen_kw), [(k.get("pick") or {}).get("task") for k in seen_kw])
+check("... 5 minutes of the stream at a time (it was 10)", len(seen_kw) == 6, len(seen_kw))
+check("... with Deep scan's size for this PC ('base' on the processor), not the captions'", size == "base" and seen_kw[0]["model"] == "base")
+inside = [p for p, _, _ in steps[:3]]
+check("the bar moves while a stretch is heard (it moved once every 10 minutes)", inside == sorted(inside) and inside[0] > 0.15
+      and inside[-1] < 0.15 + 0.8 / 6, inside)
+check("... and the step says where in the stream it is", steps[0][1] == "Listening for the topics (1:15 of 30:00)", steps[0])
+check("... with the time left", all(e is not None and e > 0 for _, _, e in steps[:3]), steps[:3])
+check("... and what it's based on", "hearing quickly" in (job.get("eta_note") or ""), job.get("eta_note"))
+check("a wait for another job's Whisper is said in the step",
+      any(st == "Waiting for the Deep scan to finish hearing 5:00 to 10:00…" for _, st, _ in steps), [st for _, st, _ in steps])
+check("the words come back, the whole video heard", len(words) == 6 and lost == 0.0, (len(words), lost))
+check("it says who it is while it has Whisper", seen_kw[0].get("who") == "Find segments to finish hearing 0:00 to 5:00",
+      seen_kw[0].get("who"))
+check("its job moved, for the stall warning", time.time() - job["moved"] < 5)
+n = len(seen_kw)
+vodexport.hear_topics(FakeS, server.new_job("segfind"), pr, "en", 0.15, 0.95)
+check("pressed again, nothing is heard twice", len(seen_kw) == n, len(seen_kw) - n)
+
+# 15. a Deep scan's words are used, not heard again (5.22.0 heard them again the careful way, as captions)
+pid = project(1800)
+pr = server.projects[pid]
+pr["tx"] = {"tiny|en": {"words": [{"start": 5.0, "end": 5.3, "word": "dragon"}], "covered": [(0.0, 1800.0)], "rough": [(0.0, 1800.0)]}}
+seen_kw.clear()
+words, size, _ = vodexport.hear_topics(FakeS, server.new_job("segfind"), pr, "en", 0.15, 0.95)
+check("words a Deep scan heard (in another size) are reused", size == "tiny" and not seen_kw and words[0]["word"] == "dragon",
+      (size, len(seen_kw)))
+
+# 16. a stalled Find segments says so on Export VOD, a moving one doesn't
+j = server.new_job("segfind")
+j["moved"] = time.time() - 400
+check("Find segments not moving for 5 minutes: stalled", vodexport._job_view(server, j)["stalled"] is True)
+j["moved"] = time.time()
+check("... and not while it moves", vodexport._job_view(server, j)["stalled"] is False)
+j2 = server.new_job("vodexport")
+j2["started"] = time.time() - 900
+check("... nor a job that doesn't say how far it's got", vodexport._job_view(server, j2)["stalled"] is False)
+for x in (j, j2, job):
+    x["status"] = "done"
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

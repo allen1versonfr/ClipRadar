@@ -19,10 +19,12 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
-from typing import Optional
+from contextlib import contextmanager
+from typing import Callable, Optional
 
 import numpy as np
 
@@ -43,6 +45,33 @@ _whisper_busy = [0]                 # transcriptions running or waiting for the 
 _busy_lock = threading.Lock()
 WHISPER_IDLE = 600                  # seconds unused before models are let go (each holds 0.3-3 GB)
 WHISPER_KEEP = 2                    # models kept loaded at most
+# 5.23.1: what each Whisper is busy with ("the Deep scan to finish hearing 1:20:00 to 1:25:00"), so a job waiting for its
+# turn says what it's waiting for. "cpu": faster-whisper (_whisper_lock), "card": whisper.cpp on the card (whispercpp._lock)
+_holder: dict = {"cpu": "", "card": ""}
+WAIT_POLL = 0.5                     # seconds between looks while waiting for a turn (Stop works while waiting)
+
+
+@contextmanager
+def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: None,
+         waiting: Optional[Callable[[str], None]] = None):
+    """Hold `lock` (one transcription at a time on that Whisper). While someone else has it, check() is called (so Stop
+    works while waiting: it used to wait for the other job's whole stretch) and waiting(what they're doing) says so."""
+    while not lock.acquire(timeout=WAIT_POLL):
+        check()
+        if waiting is not None:
+            waiting(_holder.get(slot) or "")
+    prev = _holder.get(slot, "")
+    _holder[slot] = who
+    try:
+        yield
+    finally:
+        _holder[slot] = prev
+        lock.release()
+
+
+def busy_with(slot: str = "cpu") -> str:
+    """What that Whisper is busy with now ("" when idle or not said)."""
+    return _holder.get(slot, "")
 
 
 def whisper_cpu_threads() -> int:
@@ -163,11 +192,14 @@ _HALLUCINATION = re.compile(r"thank(s| you) (so much )?for watching|please subsc
 
 
 def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = "",
-               progress: Progress = _noop, pick: Optional[dict] = None, check=_noop) -> list:
+               progress: Progress = _noop, pick: Optional[dict] = None, check=_noop, who: str = "",
+               waiting: Optional[Callable[[str], None]] = None) -> list:
     """audio: path or 16 kHz mono float32 numpy array. prompt: names and words to expect (the
     streamer, emotes, your own vocabulary), so Whisper spells them right. progress gets 0-1 as
     the transcript reaches further into the audio. pick: gpu.choose()'s answer for this task;
-    without one this is a caption, the task that stays on faster-whisper unless you chose otherwise."""
+    without one this is a caption, the task that stays on faster-whisper unless you chose otherwise.
+    who: what this is, for a job waiting its turn ("Find segments to finish hearing 0:10:00 to 0:15:00"); waiting(what):
+    called every half second while another job has Whisper."""
     if isinstance(audio, (str, os.PathLike)):
         # decode with the bundled FFmpeg: the packaged app has no PyAV (stubs/av)
         audio = extract_audio(str(audio), 0.0, probe(str(audio))["duration"] or 0.1)
@@ -178,13 +210,14 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     pick = pick or gpu.choose("captions", model_size, log)
     if pick["engine"] == "vulkan":
         try:
-            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check)
+            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting)
         except whispercpp.Failed as e:
             log(f"Whisper on the graphics card stopped ({str(e)[:140]}); this one runs on the CPU.")
     with _busy_lock:
         _whisper_busy[0] += 1
     try:
-        words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan")
+        words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan",
+                            check=check, who=who, waiting=waiting)
     finally:
         with _busy_lock:
             _whisper_used[0] = time.time()
@@ -198,7 +231,7 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     if (pick.get("task") == "captions" and seconds >= REHEAR_FROM and len(words) / seconds < FEW_WORDS
             and gpu.can_rehear(model_size)):
         try:
-            again = whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check)
+            again = whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting)
             if len(again) >= len(words) * CARD_GAIN:
                 print(f"  Whisper heard only {len(words)} words in {seconds:.0f} s on the CPU, so these captions use the "
                       f"{len(again)} heard on the graphics card.", flush=True)
@@ -209,11 +242,25 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
 
 
 def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop,
-                fast: bool = False) -> list:
-    with _whisper_lock:
+                fast: bool = False, check=_noop, who: str = "", waiting=None) -> list:
+    """5.24.0: Cancel stops it within a second. Whisper on the processor heard a whole stretch (5 or 10 minutes of a
+    VOD, minutes of work) before anything looked at Cancel. Now the wait for the model looks at Cancel (and says who
+    has it, turn()), and the hearing goes on in its own thread: this one stops waiting at once, and that one stops at
+    Whisper's next sentence (it holds the model until then, so nothing else uses it meanwhile). What it heard after
+    Cancel is thrown away."""
+    if check is _noop:
+        return _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check, who, waiting)
+    return procjob.detach(lambda: _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check,
+                                                     who, waiting), check, what="whisper")
+
+
+def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress,
+                       fast: bool, check, who: str = "", waiting=None) -> list:
+    with turn(_whisper_lock, "cpu", who, check, waiting):
+        check()
         model = _load_whisper(model_size, log)
         try:
-            return _hear(model, audio, language, prompt, progress, fast)
+            return _hear(model, audio, language, prompt, progress, fast, check)
         except Exception as e:
             if _whisper_device.get(model_size) != "cuda" or not _CARD_ERROR.search(str(e)):
                 raise
@@ -224,14 +271,14 @@ def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, pr
             _whisper_cache.pop(model_size, None)
             import gc
             gc.collect()
-            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast)
+            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast, check)
 
 
 SCAN_BEAM = 1          # 5.21.0: Deep scan hears with one guess at a time (about twice as fast); it only looks for gems,
                        # and a gem's caption is heard again the careful way (beam 5) when it's made
 
 
-def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False) -> list:
+def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False, check=_noop) -> list:
     kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=SCAN_BEAM if fast else 5,
               vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False)
     if prompt:
@@ -244,6 +291,7 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
     words = []
     total = max(0.1, len(audio) / 16000)
     for seg in segs:
+        check()                 # segs is a generator: stopping here stops Whisper at this sentence (5.23.1/5.24.0)
         progress(min(1.0, float(getattr(seg, "end", 0) or 0) / total))
         # Whisper's own check for text made up during silence or music
         if getattr(seg, "no_speech_prob", 0) > 0.6 and getattr(seg, "avg_logprob", 0) < -1.0:
@@ -261,7 +309,7 @@ def extract_audio(video: str, start: float, length: float) -> Optional[np.ndarra
     """16 kHz mono float32 samples of a stretch of the video's audio (None if unreadable)."""
     try:
         # a damaged file or a stuck network drive mustn't hold Deep Scan or a render forever
-        p = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
+        p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
                             "-t", f"{max(0.1, length):.3f}", "-i", video, "-map", "0:a:0", "-vn", "-ac", "1",
                             "-ar", "16000", "-f", "f32le", "-"], capture_output=True,
                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,

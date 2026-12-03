@@ -71,6 +71,7 @@ def sources_view() -> dict:
         pr = S.projects.get(res.get("pid", "")) or {}
         an = pr.get("analysis")
         out.append({"type": "vod", "id": j["id"], "status": j["status"], "step": j["step"], "progress": round(j["progress"], 3),
+                    "cancelling": bool(j.get("cancelling")),
                     "eta": j.get("eta"), "source": body.get("source", ""), "label": c["label"],
                     "title": res.get("title") or (os.path.basename(body.get("source", "")) if c["platform"] == "local" else c["url"]),
                     "pid": res.get("pid", ""), "error": (j.get("error") or "").splitlines()[0] if j.get("error") else "",
