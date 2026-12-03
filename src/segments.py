@@ -458,7 +458,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
     plans = _plans(S, pr, o, files)
     flat = [p for row in plans for p in row]
     whole = exporteta.combine(flat, workers)
-    steps = {f"p:{k}:{i}": p["seconds"] for k, row in enumerate(plans) for i, p in enumerate(row)}
+    steps = {f"p:{k}:{i}": p["seconds"] * whole["factor"] for k, row in enumerate(plans) for i, p in enumerate(row)}
     steps.update({f"j:{k}": 2.0 + sum(b - a for _, a, b in f["plan"]) / 3000.0 for k, f in enumerate(files) if len(f["plan"]) > 1})
     tr = exporteta.Tracker(job, steps, False, S.job_progress(job, 0.0, 1.0), basis=vodexport._basis(whole), held=whole["held"],
                            workers=workers)
@@ -484,6 +484,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
         return path, r
 
     out, futs, made = [], {}, []
+    t_start = time.time()
     pool = ThreadPoolExecutor(workers)
     nxt = 0
 
@@ -505,6 +506,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
                         path, r = fut.result(timeout=0.5)
                         break
                     except TimeoutError:
+                        tr.tick()               # the time left keeps counting while nothing reports (5.23.0)
                         continue
                 got.append(path)
                 made.append(path)
@@ -529,6 +531,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
                 render.write_srt(words, ro, srt, t)
             out.append({"path": f["path"], "name": os.path.basename(f["path"]), "srt": os.path.basename(srt) if srt else "",
                         "length": round(t, 1)})
+        exporteta.learn_seg(whole["seconds"] / whole["factor"], time.time() - t_start)    # 5.23.0: for the next estimate
     finally:
         stop["v"] = True
         pool.shutdown(wait=True, cancel_futures=True)

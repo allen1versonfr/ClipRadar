@@ -181,7 +181,7 @@ describe('Exports', () => {
     const two = [
       { id: 't1', status: 'done', stage: 'done', title: 'Big moment', duration: 12, name: 'Big moment.mp4', url: '/export/t1', history: [], platform: 'tiktok' },
       { id: 'y1', status: 'done', stage: 'done', title: 'Big moment', duration: 12, name: 'Big moment (YouTube).mp4', url: '/export/y1', history: [],
-        platform: 'youtube', yt_texts: { title: 'Big moment', description: 'From Emily\'s stream' } },
+        platform: 'youtube', yt_texts: { title: 'Big moment', description: 'From Jason\'s stream' } },
     ]
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
       calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
@@ -197,7 +197,7 @@ describe('Exports', () => {
     expect(rows.map(r => r.dataset.id)).toEqual(['y1'])
     expect(within(rows[0]!).getByTestId('export-platform').textContent).toBe('YouTube')
     expect(screen.queryByTestId('tt-panel')).toBeNull()
-    expect((screen.getByTestId('yt-desc') as HTMLTextAreaElement).value).toBe("From Emily's stream")
+    expect((screen.getByTestId('yt-desc') as HTMLTextAreaElement).value).toBe("From Jason's stream")
     fireEvent.change(screen.getByTestId('yt-title'), { target: { value: 'My title' } })
     fireEvent.click(screen.getByTestId('yt-auto'))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/yt_handoff')?.[1]).toMatchObject({ item: 'y1', title: 'My title', auto: true }))

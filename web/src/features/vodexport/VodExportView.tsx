@@ -9,7 +9,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
-import { ACTIONS, covered, isSongSource, musicSummary, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
+import { ACTIONS, clampInside, covered, isSongSource, musicSummary, parentOf, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from './VodTimeline'
 import { SpellHint } from '../spelling/SpellHint'
 
@@ -456,7 +456,7 @@ function FindSegments({ v, view, model, language, seek, tl, cancel, start, tools
         {learned.segments
           ? <span>Learned from {learned.segments} of your segments{learned.names.length ? `, ${plural(learned.names.length, 'name')}` : ''}.</span>
           : <span className="muted">Learns from the segments you make.</span>}
-        <Help label="How Find segments learns" text={'Every segment a minute or longer that you make in Segments, or send there and fix (move its edges, join parts, rename it), teaches it where you start and end parts. A name you type ("Emily plays Valorant") is given to a part that looks like it later on, on streams of the same streamer. Your own segments on this video are always kept as you made them.'
+        <Help label="How Find segments learns" text={'Every segment a minute or longer that you make in Segments, or send there and fix (move its edges, join parts, rename it), teaches it where you start and end parts. A name you type ("plays Valorant") is given to a part that looks like it later on, on streams of the same streamer. Your own segments on this video are always kept as you made them.'
           + (learned.waiting ? ` ${plural(learned.waiting, 'segment')} made on videos it hasn't looked at yet will be learned from when you press Find segments on them.` : '')} />
         {learned.segments > 0 && <Tip text="Forgets where you start and end parts, and the names you gave them. Your edits in Segments stay.">
           <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
@@ -548,15 +548,31 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const [mark, setMarkNow] = useState<{ a: number; b: number }>(() => getPref<Record<string, { a: number; b: number }>>('vodxMark', {})[v.pid] ?? { a: -1, b: -1 })
   const setMark = (m: { a: number; b: number }) => { setMarkNow(m); setPref('vodxMark', { ...getPref<Record<string, unknown>>('vodxMark', {}), [v.pid]: m }) }
   const [what, setWhat] = useState<'music' | 'part'>('music')       // what Shift+drag marks on the timeline
+  // a part Find segments suggested that's in Segments now is drawn once, as sent
+  const foundBoxes = (v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: p.name }))
+    .filter(b => !covered(b, sent) || !!parentOf(b, sent))
+  // 5.23.0: the segments on the second row; a smaller part inside one of them goes on the third row under it
+  const outer = [...foundBoxes.filter(b => !parentOf(b, sent)), ...sent.filter(s => !parentOf(s, [...foundBoxes, ...sent]))]
+  const nameOf = (x: { label?: string; name?: string }) => x.label ?? x.name ?? ''
+  const markParent = mark.a >= 0 && mark.b > mark.a ? parentOf({ start: mark.a, end: mark.b }, outer) : undefined
   const boxes: Box[] = [
     ...songs.map((s, i): Box => ({ id: `m${i}`, start: s.start, end: s.end, lane: 0, kind: s.act, edit: true,
       label: s.act === 'voice' ? 'Erase song' : s.act === 'mute' ? 'Mute all sound' : 'Keep' })),
-    // a part Find segments suggested that's in Segments now is drawn once, as sent
-    ...(v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: p.name }))
-      .filter(b => !covered(b, sent)),
-    ...sent.map((s, i): Box => ({ id: `s${i}`, start: s.start, end: s.end, lane: 1, kind: 'sent', label: s.name })),
-    ...(mark.a >= 0 && mark.b > mark.a ? [{ id: 'pick', start: mark.a, end: mark.b, lane: 1, kind: 'pick', edit: true, label: 'For Segments' } as Box] : []),
+    ...foundBoxes,
+    ...sent.map((s, i): Box => ({ id: `s${i}`, start: s.start, end: s.end, lane: parentOf(s, [...foundBoxes, ...sent]) ? 2 : 1, kind: 'sent', label: s.name })),
+    ...(mark.a >= 0 && mark.b > mark.a ? [{ id: 'pick', start: mark.a, end: mark.b, lane: markParent ? 2 : 1, kind: 'pick', edit: true,
+      label: markParent ? `For Segments, inside ${nameOf(markParent) || 'a segment'}` : 'For Segments' } as Box] : []),
   ]
+  // Shift and drag on the third row: a smaller part inside the segment it was started in
+  const create = (a: number, b: number, lane: 0 | 1 | 2) => {
+    if (lane === 2) {
+      const par = parentOf({ start: a, end: a }, outer)
+      if (par) return setMark(clampInside(a, b, par))
+      return setMark({ a, b })
+    }
+    return what === 'music' ? addSong(a, b) : setMark({ a, b })
+  }
+  const parentName = markParent ? nameOf(markParent) || 'a segment' : ''
   const onBox = (id: string, a: number, b: number) => {
     if (id === 'pick') return setMark({ a, b })
     const i = Number(id.slice(1))
@@ -599,19 +615,20 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
         )}
         <b style={{ left: `${Math.min(100, now / d * 100)}%` }} />
       </div>
-      <VodTimeline ref={tl} pid={v.pid} dur={v.duration} video={() => vid.current} boxes={boxes} sel={sel >= 0 ? `m${sel}` : undefined}
-                   ticks={flags.map(f => ({ t: f.start, label: f.text }))} label={`Timeline of the video: the music on it, the part picked for Segments${sent.length ? ` and ${plural(sent.length, 'part')} already in Segments` : ''}`}
+      <VodTimeline ref={tl} pid={v.pid} dur={v.duration} video={() => vid.current} boxes={boxes} sel={sel >= 0 ? `m${sel}` : undefined} rows={3}
+                   ticks={flags.map(f => ({ t: f.start, label: f.text }))} label={`Timeline of the video: the music on it, the segments, and smaller parts inside them on the third row${sent.length ? `, ${plural(sent.length, 'part')} already in Segments` : ''}`}
                    onSeek={t => { setNow(t); setShowExact('') }} onBox={onBox}
                    onPick={id => setSel(id.startsWith('m') ? Number(id.slice(1)) : -1)}
-                   onCreate={(a, b) => (what === 'music' ? addSong(a, b) : setMark({ a, b }))} />
+                   onCreate={create} />
       <div className="row wrap vodx-tl-bar">
         <ZoomButtons tl={tl} />
         <span className="small muted grow">Shift and drag marks</span>
         <Seg label="What Shift and drag marks" value={what} options={[['music', 'Music'], ['part', 'A part for Segments']]} onChange={w => setWhat(w as 'music' | 'part')} />
+        <Help label="The timeline's three rows" text={'Top row: the music. Second row: the segments, found by Find segments or already in Segments. Third row: smaller parts inside a segment, like one round of a game you play for hours. Shift and drag on the third row, under a segment, to mark one (it stays inside that segment), or press Start here and End here inside a segment. Send it to Segments and it is a video of its own; the segment around it stays as it is.'} />
       </div>
       {sent.length > 0 && <p className="hint" data-testid="vodx-sent">Already in Segments: {plural(sent.length, 'part')}, outlined on the
-        timeline's lower row. <a href={`#segments/${sent[0]!.id}`}>Open Segments</a></p>}
-      <SendToSegments v={v} now={now} seek={seek} mark={mark} setMark={setMark} edits={segEdits} onSent={loadEdits} />
+        timeline's second row (smaller parts inside a segment on the third). <a href={`#segments/${sent[0]!.id}`}>Open Segments</a></p>}
+      <SendToSegments v={v} now={now} seek={seek} mark={mark} setMark={setMark} edits={segEdits} onSent={loadEdits} inside={parentName} />
       <p className="hint">
         {tryingMusic >= 0 ? `Music here: ${songs[tryingMusic]!.act === 'voice' ? 'the song will be erased, talking and game sound kept' : 'this stretch will be silent'}. ` : ''}
         The video plays with its own sound. <b>Exact preview</b> (or <b>Hear it</b> on a song) makes
@@ -628,10 +645,11 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
 }
 
 /** Pick a part of the video with the player (where it starts, where it ends) and send it to an edit in Segments. */
-function SendToSegments({ v, now, seek, mark, setMark, edits, onSent }: {
+function SendToSegments({ v, now, seek, mark, setMark, edits, onSent, inside = '' }: {
   v: VodExportVideo; now: number; seek: (t: number) => void
   mark: { a: number; b: number }; setMark: (m: { a: number; b: number }) => void
   edits: Array<{ id: string; name: string }>; onSent: () => Promise<void>
+  inside?: string                                    // 5.23.0: the segment it's a smaller part of, on the third row
 }) {
   const toast = useToast()
   const [to, setTo] = useState(() => getPref('segTo', ''))
@@ -659,7 +677,8 @@ function SendToSegments({ v, now, seek, mark, setMark, edits, onSent }: {
         <span className="small tnum" data-testid="vodx-mark">
           {a < 0 ? 'Play to where a part starts, then press Start here.'
             : b < 0 ? <>From <button className="link tnum" onClick={() => seek(a)}>{fmtTime(a)}</button>. Play to where it ends, then press End here.</>
-            : <><button className="link tnum" onClick={() => seek(a)}>{spanLabel({ start: a, end: b })}</button></>}
+            : <><button className="link tnum" onClick={() => seek(a)}>{spanLabel({ start: a, end: b })}</button>
+                {inside && <span className="muted" data-testid="vodx-inside">, inside <b>{inside}</b> (third row)</span>}</>}
         </span>
         {a >= 0 && <button className="btn sm ghost" onClick={() => setMark({ a: -1, b: -1 })}>Clear</button>}
       </div>

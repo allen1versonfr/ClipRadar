@@ -204,18 +204,36 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
                            together=together, copyable=copyable)}
 
 
+SEG_KEY = "segments"            # 5.23.0: how far off Segments' own estimates have been on this PC (actual / planned)
+
+
+def seg_factor() -> float:
+    """What a Segments estimate is multiplied by: this PC's actual time over the plan on earlier Segments exports.
+    Two stretches at once share the processor, the drive and the song eraser (one at a time), which the plan,
+    from each stretch's speed alone, doesn't see: measured 4 times too short on a 4-core PC."""
+    v = _speed(SEG_KEY)
+    return max(0.25, min(8.0, v)) if v else 1.0
+
+
+def learn_seg(planned: float, took: float) -> None:
+    """A Segments export planned at `planned` seconds (before seg_factor) took `took`."""
+    if took >= MIN_TIMED and planned > 0:
+        _keep(SEG_KEY, took / planned)
+
+
 def combine(plans: list, workers: int = 1) -> dict:
     """Several stretches' plans as one export (Segments: `workers` of them made at a time): {"seconds", "basis", "held",
     "parts": [each stretch's seconds]}. What's holding it back is said once, for the whole export."""
     if not plans:
         return {"seconds": 0.0, "basis": [""], "held": [], "parts": []}
-    parts = [p["seconds"] for p in plans]
+    k = seg_factor()
+    parts = [p["seconds"] * k for p in plans]
     total = max(max(parts), sum(parts) / max(1, workers)) + 3 * len(plans) / max(1, workers)
     ins = [p["inputs"] for p in plans]
     whole = dict(ins[0], **{k: sum(i[k] for i in ins) for k in ("length", "erase_s", "known_s", "claim_s")},
                  copying=all(i["copying"] for i in ins), separate=any(i["separate"] for i in ins))
     one = plan(**whole)
-    return {"seconds": round(total, 1), "basis": one["basis"], "held": one["held"], "parts": parts}
+    return {"seconds": round(total, 1), "basis": one["basis"], "held": one["held"], "parts": parts, "factor": k}
 
 
 def summary(p: dict) -> dict:
@@ -240,6 +258,7 @@ class Tracker:
         self.frac = {k: 0.0 for k in steps}
         self.t0: dict = {}
         self.t1: dict = {}
+        self.moved: dict = {}               # when each step last moved on (5.23.0)
         self.start = time.monotonic()
         self.top = 0.0
         self.slow_said: set = set()
@@ -257,7 +276,9 @@ class Tracker:
             return 0.0
         if k not in self.t0 or f <= 0:
             return p
-        el = time.monotonic() - self.t0[k]
+        # 5.23.0: its speed while it was moving: a step standing still (a Segments stretch waiting for the song eraser
+        # the other one is using) kept its time left growing as if it were crawling: 2 hours said for 20 minutes left
+        el = self.moved.get(k, self.t0[k]) - self.t0[k]
         if el < 5 or f < 0.02:
             return max(0.0, p * (1 - f))
         seen = el * (1 - f) / f
@@ -285,7 +306,7 @@ class Tracker:
             self.job["eta"] = round(e, 1)
         for k in self.plan:                 # a step going much slower than this PC usually does
             if k in self.t0 and k not in self.slow_said and self.frac[k] >= 0.05:
-                el_k = time.monotonic() - self.t0[k]
+                el_k = self.moved.get(k, self.t0[k]) - self.t0[k]          # while it was moving: waiting isn't slowness
                 if el_k > 60 and el_k / self.frac[k] > SLOW * max(30.0, self.plan[k]):
                     self.slow_said.add(k)
                     what = {"erase": "The song eraser", "known": "Taking the recognised songs out", "claim": "The YouTube check",
@@ -294,6 +315,12 @@ class Tracker:
                                      "processor, the graphics card or the drive, or the PC may be short of memory.")
                     if self.set_eta:
                         self.job["held"] = list(self.held)
+
+    def tick(self) -> None:
+        """The time left worked out again with nothing having moved (5.23.0: it was only when a step moved, so while
+        every step waited it stood still and looked stuck)."""
+        with self.lock:
+            self._update()
 
     def grow(self, k: str, seconds: float) -> None:
         """A step planned at `seconds` now, added if it wasn't planned (5.7.8: set on the plan alone, its first move
@@ -309,8 +336,12 @@ class Tracker:
 
         def f(v: float):
             with self.lock:
-                self.t0.setdefault(k, time.monotonic())
-                self.frac[k] = max(self.frac[k], max(0.0, min(1.0, v)))
+                now = time.monotonic()
+                self.t0.setdefault(k, now)
+                v = max(0.0, min(1.0, v))
+                if v > self.frac[k]:
+                    self.frac[k] = v
+                    self.moved[k] = now
                 self._update()
         return f
 
@@ -337,6 +368,7 @@ class Tracker:
             self.plan[k] = seconds
             self.frac[k] = 0.0
             self.t0.pop(k, None)
+            self.moved.pop(k, None)
             self.t1.pop(k, None)
             self._update()
 

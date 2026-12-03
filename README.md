@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 5.22.0" src="https://img.shields.io/badge/version-5.22.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 5.23.0" src="https://img.shields.io/badge/version-5.23.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -224,8 +224,6 @@ Clip Radar was built and tested on these creators' streams and videos. Thank you
 - **[angeloDNC](https://www.twitch.tv/angelodnc)**: the Twitch stream of 9 November 2024 (the [Internet Archive's copy](https://archive.org/details/dnc241109)), used to check Find segments on a real stream (5.22.0).
 - **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.
 - **The ranking tests** ([scripts/ranking_corpus.txt](scripts/ranking_corpus.txt)), public Twitch VODs from [stableronaldo](https://www.twitch.tv/stableronaldo), [hasanabi](https://www.twitch.tv/hasanabi), [plaqueboymax](https://www.twitch.tv/plaqueboymax), [jinnytty](https://www.twitch.tv/jinnytty), [realkatieb](https://www.twitch.tv/realkatieb), [e11ysa](https://www.twitch.tv/e11ysa), [itskreas](https://www.twitch.tv/itskreas), [mirssadvm](https://www.twitch.tv/mirssadvm), [peereira7](https://www.twitch.tv/peereira7), [bisteconee](https://www.twitch.tv/bisteconee), [papaplatte](https://www.twitch.tv/papaplatte), [coachlim](https://www.twitch.tv/coachlim), [indoorscream](https://www.twitch.tv/indoorscream), [ster](https://www.twitch.tv/ster), [paache_](https://www.twitch.tv/paache_), [agaamuza](https://www.twitch.tv/agaamuza), [ariathome](https://www.twitch.tv/ariathome), [tarik](https://www.twitch.tv/tarik) and [BLAST Premier](https://www.twitch.tv/blastpremier), with the clips their viewers made.
-
-The "Emily" streams in the tests (`tests/fake_stream.py`) are made up: drawn by FFmpeg, no real person's stream.
 
 ---
 

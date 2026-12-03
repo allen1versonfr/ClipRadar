@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Box, dragEdge, hitBox } from './VodTimeline'
+import { type Box, dragEdge, hitBox, laneAt } from './VodTimeline'
 
-const B = (id: string, start: number, end: number, lane: 0 | 1 = 0, edit = true): Box => ({ id, start, end, lane, kind: 'voice', edit })
+const B = (id: string, start: number, end: number, lane: 0 | 1 | 2 = 0, edit = true): Box => ({ id, start, end, lane, kind: 'voice', edit })
 
 describe('Export VOD and Segments timeline', () => {
   it('finds the edge under the pointer, within 7 px', () => {
@@ -25,5 +25,17 @@ describe('Export VOD and Segments timeline', () => {
     expect(dragEdge({ start: 10, end: 20 }, 's', 25, 100)).toEqual({ start: 19.5, end: 20 })
     expect(dragEdge({ start: 10, end: 20 }, 'e', 150, 100)).toEqual({ start: 10, end: 100 })
     expect(dragEdge({ start: 10, end: 20 }, 'e', 3, 100)).toEqual({ start: 10, end: 10.5 })
+  })
+  it('5.23.0: the third row, for parts inside a segment, is its own row', () => {
+    expect(laneAt(60, 3)).toBe(0)
+    expect(laneAt(90, 3)).toBe(1)
+    expect(laneAt(115, 3)).toBe(2)
+    expect(laneAt(115, 2)).toBe(1)                                         // two rows: below the first is the second
+    expect(laneAt(20, 3)).toBe(-1)
+    const boxes = [B('outer', 0, 600, 1), B('inner', 100, 200, 2)]
+    expect(hitBox(boxes, 100, 2, 0.01)).toMatchObject({ box: { id: 'inner' }, part: 's' })
+    expect(hitBox(boxes, 0, 2, 0.01)).toBeNull()                           // the segment's edge is on the row above
+    expect(hitBox(boxes, 100, 1, 0.01)).toMatchObject({ box: { id: 'outer' }, part: 'body' })
+    expect(hitBox(boxes, 150, 2, 0.01)).toMatchObject({ box: { id: 'inner' }, part: 'body' })
   })
 })

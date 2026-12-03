@@ -132,4 +132,23 @@ describe('Targets', () => {
     show()
     await waitFor(() => expect(sent('/api/targets/update').some(b => b.id === '*' && b.params?.opts)).toBe(true))
   })
+
+  it('5.23.0: alerts when a target goes live: how, a Discord webhook, a test, and each target can be left out', async () => {
+    show()
+    const box = await screen.findByTestId('target-alerts')
+    expect(box.textContent).toContain('Windows notification, in Clip Radar')
+    fireEvent.click(within(box).getByTestId('alert-desktop'))
+    await waitFor(() => expect(sent('/api/targets/alerts')).toContainEqual({ desktop: false }))
+    fireEvent.change(within(box).getByTestId('alert-discord'), { target: { value: 'https://discord.com/api/webhooks/1/x' } })
+    fireEvent.blur(within(box).getByTestId('alert-discord'))
+    await waitFor(() => expect(sent('/api/targets/alerts')).toContainEqual({ discord: 'https://discord.com/api/webhooks/1/x' }))
+    fireEvent.click(within(box).getByTestId('alert-test'))
+    await waitFor(() => expect(sent('/api/targets/alerts')).toContainEqual({ test: true }))
+    expect(box.querySelectorAll('[data-help]').length).toBe(3)                 // each choice says what it does
+    fireEvent.click(screen.getAllByTestId('target-edit')[0]!)
+    const alertOn = await screen.findByTestId('target-alert') as HTMLInputElement
+    expect(alertOn.checked).toBe(true)
+    fireEvent.click(alertOn)
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual(expect.objectContaining({ id: 't1', settings: { alert: false } })))
+  })
 })

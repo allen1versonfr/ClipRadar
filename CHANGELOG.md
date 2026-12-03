@@ -5,6 +5,49 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.23.0] - 12/3/2026
+
+### Added
+- **A third row on Export VOD's timeline, for smaller parts inside a segment.** Find segments' parts and the parts
+  already in Segments are on the second row; a part inside one of them (one round of a game played for hours, the best
+  minute of a react) is on the third, under its segment. Shift and drag on the third row to mark one, which stays
+  inside the segment it was started in, or press Start here and End here inside a segment. Send to Segments says
+  which segment it's inside, and it's a video of its own; the segment around it stays as it is. Find segments keeps
+  your segment whole (a smaller part inside it doesn't split it) and doesn't learn activity edges from smaller parts.
+- **An alert when a target goes live.** Home › Targets › Alerts: a Windows notification (even with Clip Radar hidden
+  in the notification area), a message in Clip Radar on whatever screen is open, and a message in a Discord channel
+  when you give a webhook, with the link to the stream. Once for each stream, not again when Clip Radar is opened
+  during it. Each target has **Alert me when they go live** in its settings (on unless turned off), and **Send a
+  test** shows what it looks like.
+- **Titles and post captions learn from how you change them.** Each clip you keep is compared with the title and
+  caption Clip Radar wrote for it: which title you go with (a line said on stream, what viewers called their clip,
+  chat's phrase, title B, your own), the ready-made titles you always replace, how you write titles (capitals, lower
+  case, no full stop, an emoji you add) and what you take out of captions (the question, whose stream it is, the quote
+  marks, or a caption that's just the title). Captions you change in Exports count too. After 5 clips new titles and
+  captions are written that way, per streamer once they have 5 of their own. Settings › Titles and captions says
+  what it learned, in words, with **Learn from how I change them** and **Forget**. Nothing leaves the PC.
+
+### Changed
+- **The made-up test streams and the examples in the code and docs use plain names** ("plays Valorant", "scrolls
+  TikTok"), not a person's.
+
+### Fixed
+- **A segments export said 2 hours or more left, and looked stuck.** Segments makes two stretches at once, but the
+  song eraser (and the music remover) takes one at a time. The stretch waiting for it sat with nothing moving, and
+  its time left was worked out as if it were crawling: it grew by about two minutes for every minute it waited.
+  Reproduced: 93 minutes said for 20 left. Now:
+  - the time left comes from each stretch's speed while it was moving, so waiting isn't counted as slowness, and
+    isn't reported as "going slower than this PC usually does" either;
+  - the stretch says **Waiting for the song eraser: another segment is using it, one at a time**;
+  - **Stop** stops it while it waits (it did nothing until the stretch got its turn);
+  - the time left counts down while nothing reports, instead of standing still.
+- **Segments' estimate was far too short at first.** It took the two stretches made at once as running at full
+  speed each; they share the processor, the drive and the song eraser. Measured: 40 s said, 103 s taken. Segments
+  now learns how far off it was on this PC: the next export said 96 s and took 102 s. A Segments stretch no longer
+  teaches Export VOD its picture speed (it shares the PC with the other stretch, so Export VOD's estimates came out
+  too long after a Segments export).
+
+
 ## [5.22.0] - 12/3/2026
 
 ### Changed
@@ -25,7 +68,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - **Find segments learns from your segments.** Every segment a minute or longer that you make in Segments, or send
   there from Find segments and fix (move its edges, join parts, rename it), teaches it where you start and end parts.
-  A name you type ("Emily plays Valorant", "Emily scrolls TikTok") is given to the parts of later streams that look
+  A name you type ("plays Valorant", "scrolls TikTok") is given to the parts of later streams that look
   like it, for that streamer. The panel says how many of your segments it has learned from, and Forget clears it.
   Nothing leaves the PC.
 - **Your own segments on a video are kept** when you press Find segments on it again: exactly where you put them, with
@@ -560,7 +603,7 @@ Checked on the owner's own PC (Ryzen 5 5600X, RX 7600 XT, issue 139): `docs/audi
 - **A clip uploaded as a YouTube Short is called by the caption you wrote, not by the title on its cover.** A
   TikTok clip goes to YouTube as a Short, and Settings › YouTube's title (`{title}`) was filled with the clip's
   title on the video: the short yellow hook burned onto the picture ("LOL", "OME"), which became the Short's name.
-  `{title}` is now the clip's post caption without its hashtags ("Jason blitz Emily in Valorant"), and the title
+  `{title}` is now the clip's post caption without its hashtags ("Jason blitz the whole lobby in Valorant"), and the title
   on the video only when the caption is just hashtags or empty. A title you type in Exports' YouTube Shorts box
   still wins, and the YouTube edit (16:9, with no title card) keeps the title you gave it.
 

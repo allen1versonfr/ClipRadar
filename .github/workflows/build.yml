@@ -148,6 +148,7 @@ jobs:
           python tests/test_eraser_gpu.py
           python tests/test_priority.py
           python tests/test_targets.py
+          python tests/test_titlelearn.py
           python tests/test_autoexport.py
           python tests/test_youtube_watermark.py
           python tests/test_sounds.py

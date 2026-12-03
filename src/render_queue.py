@@ -45,6 +45,7 @@ import performance
 import sources
 import hashtags
 import learning
+import titlelearn
 import persist
 import timing
 import locations
@@ -137,6 +138,13 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         it["score"] = d.get("quality")
         it["title_from"] = performance.title_from(it["title"], dict(d.get("title_src") or {}, titles=d.get("titles") or []))
         it["learn_key"] = f"{pr.get('live') or pr.get('source', '')}|{int(d.get('at', d.get('peak', 0)))}"
+        if platform != "youtube":
+            # 5.23.0: the title and caption you kept, next to the ones written for it (titlelearn.py)
+            try:
+                titlelearn.record(it["streamer"], it["learn_key"], dict(d, shown_title=d.get("auto_title") or d.get("title_a", "")),
+                                  it["title"], it["post"])
+            except Exception:       # noqa: BLE001  learning never stops a clip being kept
+                pass
     try:
         it["link"] = sources.link_at(engine._meta(pr.get("workdir", "")), start_)    # back to the source, at this moment
     except Exception:

@@ -22,7 +22,7 @@ Those make a chance the part changes there (a small logistic model, its weights 
 The likeliest places are cut first, a minute apart at least, and a part under MIN_PART is joined to its neighbour.
 Your own segments on the video (at least a minute long) are always kept as you made them.
 
-Each part is named after the segment you named that it looks like ("Emily plays Valorant"), else the game, else the
+Each part is named after the segment you named that it looks like ("plays Valorant"), else the game, else the
 words that set it apart ("nyc · trip · flight"); scored by how much happens and how much is said; one that's mostly
 quiet (a break) starts unticked.
 
@@ -70,6 +70,19 @@ being does did doing going get got getting know think thing things something any
 made said say says see look looking one two lot way back over too off let let's chat guys guy man bro dude lol lmao
 okay oh uh um hmm huh ah yo hey hi bye thank thanks please sorry actually literally basically honestly maybe
 mean means kind sure stuff time today tonight people someone feel felt went come came take took tell told""".split())
+
+
+def inside(s: dict, others: list, slack: float = 1.0) -> bool:
+    """5.23.0: whether a segment is a smaller part inside another (longer) one: one round of a game played for hours,
+    marked on Export VOD's third row. Those aren't activities: they're kept out of the parts and out of learning."""
+    a, b = float(s["start"]), float(s["end"])
+    return any(float(o["end"]) - float(o["start"]) > b - a + slack and float(o["start"]) - slack <= a and b <= float(o["end"]) + slack
+               for o in others)
+
+
+def outer_only(segs: list) -> list:
+    """The segments that aren't inside another one (inside())."""
+    return [s for s in segs if not inside(s, segs)]
 
 
 def tokens(text: str) -> list:
@@ -345,7 +358,7 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
     ev = ev or Evidence.build(words, duration, desc, games)
     # your segments: their edges are cuts, and nothing is cut inside them
     mine = sorted(({"start": max(0.0, float(m["start"])), "end": min(duration, float(m["end"])), "name": str(m.get("name") or "")}
-                   for m in mine or [] if float(m["end"]) - float(m["start"]) >= MINE_MIN), key=lambda m: m["start"])
+                   for m in outer_only(list(mine or [])) if float(m["end"]) - float(m["start"]) >= MINE_MIN), key=lambda m: m["start"])
     inside = lambda t: any(m["start"] + 1 < t < m["end"] - 1 for m in mine)       # noqa: E731
     fixed = {}
     for m in mine:

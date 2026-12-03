@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import { type Target, Targets, type TargetSettings } from '../../api/schemas'
+import { type Target, type TargetAlerts, Targets, type TargetSettings } from '../../api/schemas'
 import { RecBadge } from '../../components/RecBadge'
 import { Seg } from '../../components/Seg'
+import { Help } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { liveUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
@@ -25,7 +26,7 @@ function liveParams() {
 function liveDefaults(): TargetSettings {
   return { mode: getPref<string>('liveMode', 'hands') === 'review' ? 'review' : 'hands', frequency: getPref('liveFreq', 'normal'),
     preset: getPref('livePreset', 'any'), min_quality: Number(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
-    save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true),
+    save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true), alert: true,
     auto_export: { ...AUTO_DEFAULTS, ...getPref<Partial<Choices>>('liveAutoExport', {}) } }
 }
 
@@ -74,6 +75,7 @@ export function TargetsCard() {
         <button className="btn" onClick={() => void add()} disabled={!src.trim()} data-testid="target-add">Add</button>
       </div>
       {error && <p className="err-tx" role="alert">{error}</p>}
+      {data && <AlertsForm a={data.alerts} onSaved={refresh} />}
       {list.length === 0
         ? <p className="muted small" data-testid="targets-empty">No targets yet. Add a streamer and they're clipped every time they go live.</p>
         : <ul className="targets-list" aria-label="Targets">
@@ -83,7 +85,7 @@ export function TargetsCard() {
                 <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
                 <b className="ellipsis" title={t.source}>{t.name || t.channel}</b>
                 <span className="muted small">{t.platform === 'youtube' ? 'YouTube' : 'Twitch'}</span>
-                <span className="grow small target-note" data-testid="target-note">{t.note}</span>
+                <span className="grow small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}</span>
                 {t.session && <RecBadge vod={t.vod} active={t.recording} compact />}
                 {t.session && <a className="btn sm" href={liveUrl(t.session)}>Open</a>}
                 <label className="chk inline" title={t.on ? 'Watching: clipped when they go live' : 'Not watched'}>
@@ -136,7 +138,52 @@ function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: st
                                     onChange={e => onChange({ prep_songs: e.target.checked })} data-testid="target-songs" />
         <span>Recognise songs while recording<small>{s.save_vod ? 'Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam.'
           : 'Needs Save the whole stream.'}</small></span></label>
+      <label className="chk"><input type="checkbox" checked={s.alert} onChange={e => onChange({ alert: e.target.checked })} data-testid="target-alert" />
+        <span>Alert me when they go live<small>Tells you the way chosen under Alerts above, once for each stream. Off: they're still clipped, without telling you.</small></span></label>
       <AutoExportForm c={s.auto_export} onChange={p => onChange({ auto_export: p })} needsVod={!s.save_vod} name={name} testid="target-auto" />
     </div>
+  )
+}
+
+/** 5.23.0: how you're told a target went live: a Windows notification, a message in Clip Radar, a Discord channel. */
+function AlertsForm({ a, onSaved }: { a: TargetAlerts; onSaved: () => Promise<unknown> }) {
+  const toast = useToast()
+  const [hook, setHook] = useState(a.discord)
+  const [err, setErr] = useState('')
+  useEffect(() => { setHook(a.discord) }, [a.discord])
+  async function save(patch: Partial<TargetAlerts>) {
+    setErr('')
+    try { await api(Targets, '/api/targets/alerts', patch); await onSaved() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  async function test() {
+    setErr('')
+    try {
+      const r = await api(Targets, '/api/targets/alerts', { test: true })
+      const d = r.tested?.discord
+      toast(typeof d === 'string' ? d : 'Test alert sent' + (d ? ', and to Discord.' : '.'), typeof d === 'string' ? 'err' : '')
+      await onSaved()
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  return (
+    <details className="target-alerts" data-testid="target-alerts">
+      <summary className="small">Alerts when a target goes live: {[a.desktop && 'Windows notification', a.app && 'in Clip Radar', a.discord && 'Discord']
+        .filter(Boolean).join(', ') || 'none'}</summary>
+      <div className="row wrap">
+        <label className="chk inline"><input type="checkbox" checked={a.desktop} data-testid="alert-desktop" onChange={e => void save({ desktop: e.target.checked })} />
+          <span className="small">Windows notification</span></label>
+        <Help label="Windows notification" text="A notification in the corner of the screen, and in Windows' notification centre, even with Clip Radar hidden in the notification area. Clip Radar has to be open." />
+        <label className="chk inline"><input type="checkbox" checked={a.app} data-testid="alert-app" onChange={e => void save({ app: e.target.checked })} />
+          <span className="small">In Clip Radar</span></label>
+        <Help label="In Clip Radar" text="A message at the bottom of Clip Radar's window, on whatever screen is open, with a button to open their live clipping." />
+      </div>
+      <div className="row">
+        <input className="input grow" aria-label="Discord webhook for alerts" data-testid="alert-discord" placeholder="Discord webhook (optional)"
+               spellCheck={false} autoComplete="off" value={hook} onChange={e => setHook(e.target.value)}
+               onBlur={() => { if (hook.trim() !== a.discord) void save({ discord: hook.trim() }) }} />
+        <Help label="Discord webhook for alerts" text="A message in a Discord channel (on your phone too) when a target goes live, with the link to the stream. In Discord: Server settings › Integrations › Webhooks › New Webhook › Copy Webhook URL, and paste it here. Leave it empty for none." />
+        <button className="btn sm" data-testid="alert-test" onClick={() => void test()}>Send a test</button>
+      </div>
+      {err && <p className="err-tx" role="alert">{err}</p>}
+    </details>
   )
 }

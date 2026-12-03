@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MusicSpan } from '../../api/schemas'
-import { captionAt, covered, heardAt, musicSummary, sentParts, spanLabel } from './spans'
+import { captionAt, clampInside, covered, heardAt, musicSummary, parentOf, sentParts, spanLabel } from './spans'
 
 const S = (start: number, end: number): MusicSpan => ({ start, end, confidence: 0.9, speech: 0, suggest: 'mute' })
 
@@ -56,3 +56,25 @@ describe('parts sent to Segments (5.14.0)', () => {
     expect(covered({ start: 200, end: 260 }, sent)).toBe(false)
   })
 })
+
+describe('5.23.0: smaller parts inside a segment', () => {
+  const game = { start: 600, end: 4200, name: 'plays Valorant' }, chat = { start: 0, end: 600, name: 'just chatting' }
+  it('a part is inside the shortest segment that holds it', () => {
+    const clutch = { start: 1200, end: 1290, name: 'the 1v4' }
+    expect(parentOf(clutch, [chat, game, clutch])).toBe(game)
+    expect(parentOf({ start: 1000, end: 1100 }, [chat, game, { start: 900, end: 1500 }])).toEqual({ start: 900, end: 1500 })
+  })
+  it("a segment isn't inside itself, one as long, or one it only overlaps", () => {
+    expect(parentOf(game, [chat, game])).toBeUndefined()
+    expect(parentOf({ start: 600, end: 4200 }, [game])).toBeUndefined()
+    expect(parentOf({ start: 500, end: 700 }, [chat, game])).toBeUndefined()
+  })
+  it('an edge a second past its segment still counts as inside', () => {
+    expect(parentOf({ start: 599.5, end: 700 }, [chat, game])).toBe(game)
+  })
+  it('a part marked on the third row stays inside its segment', () => {
+    expect(clampInside(500, 900, game)).toEqual({ a: 600, b: 900 })
+    expect(clampInside(4300, 4000, game)).toEqual({ a: 4000, b: 4200 })
+  })
+})
+

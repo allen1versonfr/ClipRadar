@@ -50,6 +50,7 @@ import paths
 import persist
 import safety
 import spelling
+import titlelearn
 import studio
 import studio_auto
 import tools_setup
@@ -296,6 +297,7 @@ class Handler(BaseHTTPRequestHandler):
                 "music_remover": S._has("onnxruntime", load=False) and voicekeep.model_path() is not None,
                 "song_eraser": S._has("onnxruntime", load=False) and songerase.model_path() is not None,
                 "restoring": session.state["restoring"],
+                "live_alerts": targets.recent_alerts(),   # 5.23.0: a target went live, told on every screen
                 "remote": bool(getattr(self.server, "remote", False)),   # opened from another device (server mode, 5.2)        # videos still being opened where you left off (5.0.2)
                 "twitchdownloader": ts["twitchdownloader"],
                 "can_download_tools": ts["can_download"],
@@ -353,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                 items = list(S.queue)
             return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days))
         if p == "/api/titles":
-            return self._json(S.title_prefs())
+            return self._json(dict(S.title_prefs(), learned=titlelearn.summary()))
         if p == "/api/hashtags":
             return self._json(S.hashtags_view((q.get("streamer") or [""])[0]))
         if p == "/api/cleanup":
@@ -1130,6 +1132,17 @@ class Handler(BaseHTTPRequestHandler):
             autoexport.remove(str(body.get("id") or ""))
             return self._json({"ok": True})
 
+        if p == "/api/targets/alerts":
+            # Home › Targets › Alerts (5.23.0): how you're told a target went live; test: one sent now, to see it
+            try:
+                a = targets.set_alerts(body) if any(k in body for k in targets.ALERT_DEFAULTS) else targets.alerts()
+            except ValueError as e:
+                return self._err(str(e))
+            if body.get("test"):
+                got = targets.alert({"id": "test", "name": "A streamer", "platform": "twitch", "source": "https://www.twitch.tv/",
+                                     "on": True}, "", a, test=True)
+                return self._json(dict(targets.view(S), tested=got))
+            return self._json(targets.view(S))
         m = re.fullmatch(r"/api/targets/(add|update|remove)", p)
         if m:
             # Home › Targets (5.5): add a streamer, change one's settings or switch it off, remove one
@@ -1175,6 +1188,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("That clip isn't rendered yet.")
             if isinstance(body.get("caption"), str):
                 it["post"] = body["caption"].strip()[:2200]       # the caption you wrote is kept with the clip
+                if it.get("learn_key") and it.get("platform", "tiktok") != "youtube":
+                    titlelearn.record(it.get("streamer", ""), it["learn_key"], {}, post=it["post"])   # 5.23.0
             if body.get("auto"):
                 # Clip Radar's own TikTok window: the video put in and the caption typed for you, and
                 # Post pressed when Settings › TikTok says so. A step that fails leaves it to you.
@@ -1513,7 +1528,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"job": job["id"]})
 
         if p == "/api/titles":
-            return self._json(S.set_title_prefs(body))
+            # 5.23.0: learn: on or off; forget: what was learned from your titles and captions, cleared
+            if "learn" in body:
+                titlelearn.set_enabled(body["learn"] is not False)
+            if body.get("forget"):
+                titlelearn.forget()
+            return self._json(dict(S.set_title_prefs(body), learned=titlelearn.summary()))
         if p == "/api/cleanup":
             cfg = cleanup.save(body.get("config") or {})
             if body.get("run"):

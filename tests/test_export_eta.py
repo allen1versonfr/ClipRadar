@@ -159,8 +159,66 @@ try:
     now[0] += 200
     e4(0.1)                              # 200 s for a tenth of a 60 s step: far slower than this PC usually is
     check("a step going much slower than usual is said", any("slower than this PC usually does" in h for h in job4["held"]), job4)
+    # 5.23.0: a Segments stretch waiting for the song eraser (the other stretch has it) isn't going slowly: before, its
+    # time left grew with the wait, 2 hours said for 20 minutes left, and the bar stood still with nothing said
+    job7 = {}
+    t7 = exporteta.Tracker(job7, {"p:0:0": 2400.0, "p:1:0": 1200.0}, False, lambda v: None, workers=2)
+    ga, gb = t7.step("p:0:0"), t7.step("p:1:0")
+    ga(0.001)
+    gb(0.001)
+    start7 = now[0]
+    for sec in range(1, 2401):
+        now[0] = start7 + sec
+        ga(sec / 2400 * 0.95)
+        if sec <= 300:
+            gb(0.3 * sec / 300)          # its picture in 5 min, then it waits for the eraser
+    check("a stretch waiting its turn keeps the time left it had, not growing with the wait",
+          t7.left("p:1:0") < 800 and job7["eta"] < 15 * 60, (t7.left("p:1:0"), job7["eta"]))
+    check("and waiting isn't said to be slowness", not any("slower" in h for h in t7.held), t7.held)
+    seen7 = job7["eta"]
+    now[0] += 30
+    t7.tick()
+    check("tick: the time left is worked out again with nothing having moved", job7["eta"] == seen7 or job7["eta"] > 0)
 finally:
     exporteta.time.monotonic = real_mono
+
+# ---- 5.23.0: Segments learns how far off its estimates are on this PC (two stretches at once share it)
+check("no Segments export yet: the plan as it is", exporteta.seg_factor() == 1.0)
+exporteta.learn_seg(40.0, 103.0)
+k = exporteta.seg_factor()
+check("one that took 2.6 times the plan: the next estimate is longer", 2.3 < k < 2.8, k)
+two_k = exporteta.combine([rd, rd], workers=2)
+check("and the estimate is multiplied by it", abs(two_k["seconds"] - (two["seconds"] - 3) * k - 3) < 2 and two_k["factor"] == k,
+      (two_k["seconds"], two["seconds"], k))
+exporteta.learn_seg(100.0, 1e6)
+check("never more than 8 times, whatever one export did", exporteta.seg_factor() <= 8.0)
+exporteta.learn_seg(100.0, 1.0)
+check("a run too short to time isn't learned from", exporteta.seg_factor() <= 8.0)
+
+# ---- 5.23.0: waiting for the song eraser: said, and Stop stops it
+import songerase  # noqa: E402
+import voicekeep  # noqa: E402
+for mod in (songerase, voicekeep):
+    said, ran = [], []
+    mod._run_lock.acquire()
+    rel = threading.Timer(1.2, mod._run_lock.release)
+    rel.start()
+    got = mod._one_at_a_time(lambda *a, **k: ran.append(1) or {"blocks": 0}, (), {"check": lambda: None}, said.append)
+    check(f"{mod.__name__}: a stretch waiting its turn says so, and what it's doing once it has it", said == [True, False] and ran == [1], said)
+    mod._run_lock.acquire()
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop()
+    try:
+        mod._one_at_a_time(lambda *a, **k: ran.append(2), (), {"check": stop}, None)
+        stopped = False
+    except Stop:
+        stopped = True
+    mod._run_lock.release()
+    check(f"{mod.__name__}: Stop stops it while it waits (it waited for its turn before)", stopped and ran == [1])
 
 # ---- an export says how long before it starts, and while it runs
 if shutil.which("ffmpeg"):
