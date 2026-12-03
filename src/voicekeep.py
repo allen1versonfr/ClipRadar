@@ -108,9 +108,21 @@ class _Model:
         inp = sess.get_inputs()[0]
         self.name = inp.name
         self.dim_f, self.dim_t = int(inp.shape[2]), int(inp.shape[3])
+        self._left: list = []
 
     def run(self, x: np.ndarray) -> np.ndarray:
-        return self.sess.run(None, {self.name: x})[0]
+        """One block through the model. 5.24.0: Cancel stops the wait at once (the run can't be interrupted: it goes
+        on in its own thread, and what it gives back is thrown away); the next block waits for such a run first."""
+        import procjob
+        check = procjob.current_check()
+        while self._left:
+            th = self._left[0]
+            while th.is_alive():
+                check()
+                th.join(0.25)
+            self._left.pop(0)
+        return procjob.detach(lambda: self.sess.run(None, {self.name: x})[0], check, what="music-remover-run",
+                              left=self._left)
 
 
 def _load():

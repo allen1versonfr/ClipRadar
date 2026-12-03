@@ -177,7 +177,7 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
     job = S.new_job("preview")
     old = _previews.get(pid)
     if old and old["status"] == "running":
-        old["cancel"] = True
+        S.cancel_job(old)
     _previews[pid] = job
 
     def go():

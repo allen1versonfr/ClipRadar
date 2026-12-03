@@ -155,6 +155,11 @@ def export_body(pr: dict, e: dict) -> dict:
             "hw_encode": e.get("hw_encode", True), "claim_check": c["claim_check"]}
 
 
+def _you_cancelled(S, status: str, stop: threading.Event) -> bool:
+    """A step's job was cancelled by you, not by Clip Radar closing (then it's picked up again next time)."""
+    return status == "cancelled" and not stop.is_set() and not S.SHUTTING_DOWN[0]
+
+
 def run(S, e: dict, stop: threading.Event) -> dict:
     """One saved stream, from opening it to the exported file (and YouTube Studio when asked). Returns the entry."""
     import vodexport
@@ -191,12 +196,17 @@ def run(S, e: dict, stop: threading.Event) -> dict:
             if st != "done":
                 return _end(S, eid, pr, "copyright_job", st, "The music scan")
         else:
+            # 5.24.0: a step you cancel on Export VOD ends the hands-free export there (it went on to export anyway)
             if can_name and not scan.get("named"):
                 step("Recognising the songs")
-                _wait_job(vodexport.start_scan(S, pid, recognise_only=True), stop)
+                if _you_cancelled(S, _wait_job(vodexport.start_scan(S, pid, recognise_only=True), stop), stop):
+                    return _end(S, eid, pr, "copyright_job", "cancelled", "Recognising the songs")
             if can_name and c["everywhere"] and not (vodexport.load_scan(pr) or {}).get("everywhere"):
                 step("Looking for songs everywhere")
-                if _wait_job(vodexport.start_scan(S, pid, everywhere=True), stop) == "error":
+                st = _wait_job(vodexport.start_scan(S, pid, everywhere=True), stop)
+                if _you_cancelled(S, st, stop):
+                    return _end(S, eid, pr, "copyright_job", st, "Looking for songs everywhere")
+                if st == "error":
                     notes.append("Couldn't look for songs everywhere: only the music the scan heard is dealt with.")
     if stop.is_set():
         return _set(eid, state="queued", step="")
@@ -205,7 +215,10 @@ def run(S, e: dict, stop: threading.Event) -> dict:
         if not fl or fl.get("stale"):
             step("Listening for flagged words")
             job = vodexport.start_words(S, pid, {"whisper_model": e.get("model"), "language": e.get("language")})
-            if _wait_job(job, stop) != "done":
+            st = _wait_job(job, stop)
+            if _you_cancelled(S, st, stop):
+                return _end(S, eid, pr, "vod_words_job", st, "Listening for flagged words")
+            if st != "done":
                 notes.append(f"Flagged words weren't checked: {(job or {}).get('error') or 'cancelled'}")
     if stop.is_set():
         return _set(eid, state="queued", step="")

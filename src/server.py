@@ -58,6 +58,7 @@ import numpy as np
 import autopilot
 import autopilot_steps
 import engine
+import procjob
 import analysis
 import render
 import paths
@@ -166,12 +167,12 @@ def shutdown_all(wait: float = 6.0):
     SHUTTING_DOWN[0] = True
     for j in list(jobs.values()):
         if j["status"] == "running":
-            j["cancel"] = True
+            cancel_job(j)
     for sess in list(live_sessions.values()):
         threading.Thread(target=sess.stop, daemon=True).start()
     for it in list(queue):
         if it["status"] == "rendering":
-            it["cancel"] = True
+            render_queue.cancel_item(it)
     end = time.time() + wait
     while time.time() < end and (any(j["status"] == "running" for j in jobs.values())
                                  or any(it["status"] == "rendering" for it in queue)):
@@ -324,7 +325,8 @@ def new_job(kind: str) -> dict:
     return job
 
 
-JOB_PUBLIC = ("id", "kind", "status", "step", "progress", "eta", "eta_note", "held", "log", "result", "error", "started")
+JOB_PUBLIC = ("id", "kind", "status", "step", "progress", "eta", "eta_note", "held", "log", "result", "error", "started",
+              "cancelling")
 
 
 def job_public(job: dict) -> dict:
@@ -370,38 +372,85 @@ def job_check(job):
 
 def job_step(job):
     def s(text: str):
+        if job.get("cancel"):
+            job["_doing"] = text            # Cancel pressed: the step stays "Cancelling", this is what it's finishing
+            return
         job["step"] = text
     return s
+
+
+CANCEL_SLOW = 2.0       # seconds: a job still going this long after Cancel says what it's finishing (5.24.0)
+
+
+def cancel_job(job: dict, pause: bool = False) -> bool:
+    """Cancel (or pause) a job: the flag its code looks at, and every tool it started ended at once (procjob.kill).
+    A job not running yet ends as cancelled straight away. If it's still going CANCEL_SLOW seconds later (one run of a
+    model that can't be interrupted), its step says what it's finishing, so it never looks frozen. True if it did
+    anything."""
+    word = "Pausing" if pause else "Cancelling"
+    if job["status"] == "paused" and not pause:
+        job.update(status="cancelled", step="Cancelled", cancel=True)        # paused: nothing running to stop
+        job_logger(job)("Cancelled.")
+        return True
+    if job["status"] != "running":
+        return False
+    if pause:
+        job["pause"] = True
+    if not job.get("cancel"):
+        job["_doing"] = job.get("step") or ""
+        job["cancel_at"] = time.time()
+    job["cancel"] = job["cancelling"] = True
+    job["step"] = word
+    procjob.kill(job["id"])
+
+    def slow():
+        if job["status"] == "running":
+            doing = job.get("_doing") or ""
+            job["step"] = f"{word} — finishing the current step" + (f" ({doing})" if doing else "")
+            procjob.kill(job["id"])          # anything started since
+    t = threading.Timer(CANCEL_SLOW, slow)
+    t.daemon = True
+    t.start()
+    return True
 
 
 def run_job(job, fn):
     def target():
         try:
             render_queue.background_priority()     # Keep the PC responsive: background work below normal (5.4.2)
-            job["result"] = fn()
+            # 5.24.0: every tool the job starts is its own, so Cancel ends them at once (procjob)
+            with procjob.scope(job["id"], lambda: bool(job.get("cancel"))):
+                job["result"] = fn()
             job["status"] = "done"
             job["progress"] = 1.0
             job["step"] = "Done"
-        except engine.Cancelled:
-            if job.get("pause"):
-                job["status"] = "paused"            # Resume starts it again; downloads carry on where they stopped
-                job["step"] = "Paused"
-                job_logger(job)("Paused.")
-            else:
-                job["status"] = "cancelled"
-                job["step"] = "Cancelled"
-                job_logger(job)("Cancelled.")
         except Exception as e:
-            job["status"] = "error"
-            mem = memory_error(e)
-            job["error"] = mem[1] if mem else str(e) or type(e).__name__
-            job_logger(job)(f"Error: {job['error'].splitlines()[0]}")
-            if not isinstance(e, RuntimeError):
-                traceback.print_exc()
-            # the job's last steps say what it was doing when it failed
-            errorlog.record(f"job:{job.get('kind', '')}", job["error"], exc=e, step=job.get("step", ""),
-                            log=" | ".join(job.get("log", [])[-8:]))
+            if job.get("cancel") and not isinstance(e, engine.Cancelled):
+                # a tool ended by Cancel fails the way a killed tool does ("FFmpeg failed"): it was cancelled
+                e = engine.Cancelled()
+            _job_ended(job, e)
+        finally:
+            job["cancelling"] = False
     threading.Thread(target=target, daemon=True).start()
+
+
+def _job_ended(job, e: Exception):
+    """How a job that didn't finish ends: paused, cancelled, or an error said in its own words."""
+    if isinstance(e, engine.Cancelled):
+        word = "Paused" if job.get("pause") else "Cancelled"
+        job["status"] = word.lower()        # paused: Resume starts it again; downloads carry on where they stopped
+        job["step"] = word
+        job_logger(job)(word + ".")
+        return
+    job["status"] = "error"
+    mem = memory_error(e)
+    job["error"] = mem[1] if mem else str(e) or type(e).__name__
+    job_logger(job)(f"Error: {job['error'].splitlines()[0]}")
+    if not isinstance(e, RuntimeError):
+        traceback.print_exception(e)
+    # the job's last steps say what it was doing when it failed
+    errorlog.record(f"job:{job.get('kind', '')}", job["error"], exc=e, step=job.get("step", ""),
+                    log=" | ".join(job.get("log", [])[-8:]))
 
 
 # --------------------------------------------------------------------------
@@ -1073,7 +1122,7 @@ def do_analyze(job, body: dict):
         for k in ("listen_job", "deep_job"):
             j = jobs.get(old.get(k, ""))
             if j and j["status"] == "running":
-                j["cancel"] = True
+                cancel_job(j)
     info = engine.probe(s.video)
     length = float(body.get("length", 0) or 0)
     count = int(body.get("count", 0) or 0)
@@ -1300,7 +1349,7 @@ def _drop_from_queue(pid: str, cid) -> int:
         for it in list(queue):
             if it.get("pid") == pid and it.get("clip_id") == cid and it["status"] != "done":
                 if it["status"] == "rendering":
-                    it["cancel"] = True
+                    render_queue.cancel_item(it)
                 else:
                     queue.remove(it)
                 n += 1
@@ -1878,7 +1927,7 @@ from render_queue import (  # noqa: E402,F401
     queue_public, queue_worker, RAM_SHORT, redact, _render_inputs, _render_item, _render_project, _render_projects,
     _render_projects_lock, RETRYABLE, set_stage, SOUND_LOG, start_prehear, TEST_HOOKS, _UNMEASURED,
     _validate_render, _wait_prehear, _workers, youtube_opts, background_priority, _lowered, _set_priority,
-    open_priority_gate, _priority_gate,
+    open_priority_gate, _priority_gate, cancel_item,
 )
 
 

@@ -117,25 +117,18 @@ class Hung(RuntimeError):
     """A run of the model that never came back."""
 
 
-def timed_run(sess, spec: np.ndarray, limit: float) -> np.ndarray:
+def timed_run(sess, spec: np.ndarray, limit: float, check=None, left=None) -> np.ndarray:
     """One run of the model, given up on after `limit` seconds (5.7.6). A run is one call into ONNX Runtime that can't
     be interrupted: a graphics driver that wedges partway (or a processor run stuck behind it) never returned, and the
-    export sat at the same percent for good, Stop included. The run goes on in its own thread; this one stops waiting."""
-    box: dict = {}
-
-    def go():
-        try:
-            box["out"] = sess.run(None, {"mix_spec": spec})[0]
-        except BaseException as e:      # noqa: BLE001  handed to the caller
-            box["err"] = e
-    th = threading.Thread(target=go, daemon=True, name="song-eraser-run")
-    th.start()
-    th.join(limit)
-    if th.is_alive():
-        raise Hung(f"the song eraser's model didn't finish a block in {int(limit)} seconds")
-    if "err" in box:
-        raise box["err"]
-    return box["out"]
+    export sat at the same percent for good, Stop included. The run goes on in its own thread; this one stops waiting.
+    5.24.0: Cancel stops the waiting at once too (a run on the processor is 45 s or more): the job ends as cancelled
+    and what the run gives back is thrown away. left: gets the run's thread then, so the next run can wait for it."""
+    import procjob
+    try:
+        return procjob.detach(lambda: sess.run(None, {"mix_spec": spec})[0], check, limit=limit,
+                              what="song-eraser-run", left=left)
+    except TimeoutError:
+        raise Hung(f"the song eraser's model didn't finish a block in {int(limit)} seconds") from None
 
 
 def _limit() -> float:
@@ -147,16 +140,33 @@ class _Model:
     def __init__(self, sess, where: str = "cpu", fallback=None):
         self.sess, self.where, self._fallback = sess, where, fallback
         self._run = threading.Lock()      # DirectML can't take two runs of one session at once; the CPU doesn't mind
+        self._left: list = []             # 5.24.0: a run whose export was cancelled, still finishing
+
+    def _wait_left(self, check) -> None:
+        """A run left going by Cancel finishes before the next one starts: the card takes one at a time, and two on the
+        processor would only share its cores."""
+        while self._left:
+            th = self._left[0]
+            while th.is_alive():
+                check()
+                th.join(0.25)
+            self._left.pop(0)
 
     def run(self, spec: np.ndarray) -> np.ndarray:
         """[1, 2, 1025, 1034] (re, im) -> [1, 6, 1025, 1034]: dialogue, music, effects, each re and im."""
+        import engine
+        import procjob
+        check = procjob.current_check()
         lock = self._run
-        with lock:
+        with procjob.held(lock, check):
+            self._wait_left(check)
             try:
-                out = timed_run(self.sess, spec, _limit())
+                out = timed_run(self.sess, spec, _limit(), check, self._left)
                 if self.where != "cpu" and not np.isfinite(out).all():
                     raise RuntimeError("the graphics card gave numbers that aren't numbers")
                 return out
+            except engine.Cancelled:
+                raise
             except Exception as e:      # noqa: BLE001  5.7.5: the card failed partway (a driver reset): the processor goes on
                 if self.where == "cpu" or self._fallback is None:
                     raise
@@ -165,9 +175,10 @@ class _Model:
                 _remember({"device": "cpu", "why": "failed on the graphics card", "card": _card_name()})
                 _status.update(where="cpu", why="it failed on the graphics card" if not isinstance(e, Hung) else "it stopped responding on the graphics card")
                 # a fresh lock with the fresh session: a run that never came back still holds the old one
-                self.sess, self.where, self._run = self._fallback(), "cpu", threading.Lock()
-        with self._run:
-            return timed_run(self.sess, spec, _limit())
+                self.sess, self.where, self._run, self._left = self._fallback(), "cpu", threading.Lock(), []
+        with procjob.held(self._run, check):
+            self._wait_left(check)
+            return timed_run(self.sess, spec, _limit(), check, self._left)
 
 
 # ----------------------------------------------------------------- on the graphics card (5.7.5)

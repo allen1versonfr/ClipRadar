@@ -218,8 +218,9 @@ def _words(data: dict, stop: re.Pattern) -> list:
 
 def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str], None], stop: re.Pattern = re.compile(r"$^"),
                progress: Callable[[float], None] = lambda f: None, check: Callable[[], None] = lambda: None) -> list:
-    """16 kHz mono float32 samples -> [{"start", "end", "word"}]. Raises Failed for the CPU to take over."""
-    with _lock:
+    """16 kHz mono float32 samples -> [{"start", "end", "word"}]. Raises Failed for the CPU to take over.
+    5.24.0: waiting for the card's turn looks at Cancel too."""
+    with procjob.held(_lock, check):
         work = tempfile.mkdtemp(prefix="vk_")
         started = time.time()
         p = None
@@ -237,6 +238,8 @@ def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str],
                     progress(int(m.group(1)) / 100)
                 check()
             p.wait()
+            if p.returncode != 0:
+                check()             # 5.24.0: ended by Cancel: cancelled, not a card to hand over to the CPU
             if p.returncode != 0 or not os.path.isfile(os.path.join(work, "a.json")):
                 raise Failed(f"whisper-cli stopped with code {p.returncode}")
             if not on_card:      # its speech detector says "no GPU found" on a working run: it's on the CPU on purpose

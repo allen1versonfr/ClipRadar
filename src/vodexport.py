@@ -547,7 +547,8 @@ def hear_all(S, pr: dict, model: str, lang: str, a: float, b: float, progress, c
         check()
         x, y = a + k * CHUNK, min(b, a + (k + 1) * CHUNK)
         step(f"Listening for {what} ({engine.fmt_ts(x)} to {engine.fmt_ts(y)} of {engine.fmt_ts(total)})")
-        words += listening.ensure_words(pr, x, y, model, lang, check)
+        # 5.24.0: the bar moves while a stretch is heard (it stood still for the whole stretch, minutes on the processor)
+        words += listening.ensure_words(pr, x, y, model, lang, check, progress=lambda f, k=k: progress((k + f) / n))
         progress((k + 1) / n)
     listening._save_transcripts(pr)
     return words
@@ -727,6 +728,8 @@ def _run_ffmpeg(cmd: list, cwd: str, length: float, progress, check) -> None:
         p.wait()
         reader.join(timeout=5)
         watcher.join(timeout=3)
+    if p.returncode != 0:
+        check()             # 5.24.0: ended by Cancel (procjob.kill): cancelled, not an FFmpeg to make another way
     if why["cancelled"]:
         raise engine.Cancelled()
     if why["stuck"]:
@@ -755,7 +758,7 @@ def keyframes(video: str, around: list, reach: float = 12.0) -> list:
     for k in range(0, len(times), 150):
         iv = ",".join(f"{max(0.0, zero + t - reach):.3f}%{zero + t + reach:.3f}" for t in times[k:k + 150])
         try:
-            r = subprocess.run([engine.ffprobe(), "-v", "error", "-select_streams", "v:0", "-read_intervals", iv,
+            r = procjob.run([engine.ffprobe(), "-v", "error", "-select_streams", "v:0", "-read_intervals", iv,
                                 "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", video],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
                                creationflags=engine.CREATE_NO_WINDOW)
@@ -776,7 +779,7 @@ def keyframes(video: str, around: list, reach: float = 12.0) -> list:
 def _start_time(video: str) -> float:
     """Where the file's timestamps start (seconds; 0 when they start at 0 or it can't be read)."""
     try:
-        r = subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video],
+        r = procjob.run([engine.ffprobe(), "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
                            creationflags=engine.CREATE_NO_WINDOW)
         t = float((r.stdout or "0").strip().split(",")[0] or 0)
@@ -913,7 +916,7 @@ class _Picture:
                 self.errors.append(e)
                 self.stopped = True         # the others stop too: the picture is made the usual way instead
         for k in range(n):
-            th = threading.Thread(target=one, args=(k,), daemon=True)
+            th = threading.Thread(target=procjob.bind(one), args=(k,), daemon=True)     # 5.24.0: its FFmpeg is the job's
             self._threads.append(th)
             th.start()
 
@@ -1676,18 +1679,25 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     else:
         words = heard(pr, model, lang, 0.0, dur)["words"] if has_audio else []
         got = "some" if words else "none"
+    check = S.job_check(job)
     S.job_step(job)("Finding where each part starts and ends")
+    check()
     meta = engine._meta(pr["workdir"])
     games = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []
              if float(g.get("start", 0)) > 0]
     games += [{"start": float(a), "game": str(title)} for a, b, title in ((pr.get("yt") or {}).get("chapters") or []) if float(a) > 0]
     desc = segscan.describe(frames) if len(frames) else None
+    check()
+    # 5.24.0: these look at Cancel as they go (segscan, segfind, seglearn: the running job's check), a 6-hour VOD's
+    # picture and words take a while to go through
     ev = segfind.Evidence.build(words, dur, desc, games, heard=got == "all" or bool(words))
+    check()
     seglearn.save_evidence(pr["workdir"], sig, ev)
-    seglearn.resolve(only=pr["workdir"])          # the segments you made on this video before: learned from first
+    seglearn.resolve(only=pr["workdir"], check=check)          # the segments you made on this video before: learned from first
     an = pr.get("analysis")
     parts = segfind.find(words, dur, desc, score=getattr(an, "score", None), games=games, model=seglearn.model(),
                          bank=seglearn.bank(streamer_of(pr)), mine=your_segments(pr), ev=ev)
+    check()
     for i, p in enumerate(parts):
         p["name"] = p["name"] or f"Part {i + 1}"
         p["on"] = not p["quiet"]
@@ -1751,7 +1761,7 @@ def start_preview(S, pid: str, body: dict) -> dict:
         at = 0.0
     old = _busy(S, pr, "vod_preview_job")
     if old:
-        old["cancel"] = True          # a newer preview replaces the one being made
+        S.cancel_job(old)             # a newer preview replaces the one being made
         pr.pop("vod_preview_job", None)
     return _start(S, pid, "vod_preview_job", "vodpreview", lambda job: run_preview(S, job, pid, o, at))
 

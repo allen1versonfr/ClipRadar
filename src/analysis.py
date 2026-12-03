@@ -332,6 +332,7 @@ def measure_audio(video: str, duration: float, events: bool = False, progress: P
             rest = buf[whole * blk:]
             if duration:
                 progress(min(0.999, got / sr / duration))
+        check()             # 5.24.0: FFmpeg ended by Cancel reads as the end of the sound: not a whole analysis to keep
         if scanner is not None and not ev_failed:
             try:
                 scanner.feed(np.zeros(0, dtype=np.float32), final=True)

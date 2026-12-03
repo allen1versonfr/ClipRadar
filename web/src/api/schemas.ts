@@ -241,8 +241,12 @@ export const Job = z.looseObject({
   log: z.array(z.string()).default([]),
   error: z.string().nullable().optional(),
   result: z.unknown().optional(),
+  /** 5.24.0: Cancel (or Pause) pressed and it's still stopping; its step says what it's finishing */
+  cancelling: z.boolean().nullable().optional(),
 })
 export type Job = z.infer<typeof Job>
+/** /api/cancel (5.24.0): the job as it is right after Cancel (null: there's no such job any more) */
+export const CancelAnswer = z.looseObject({ ok: z.boolean().default(false), job: Job.nullable().optional() })
 
 /** How long an export would take before it starts (/api/vodexport/estimate, /api/segments/estimate, 5.7.4) */
 export const Estimate = z.looseObject({
@@ -306,6 +310,8 @@ export const Source = z.looseObject({
   pid: z.string().default(''),
   error: z.string().default(''),
   recorded: z.number().default(0),
+  /** 5.24.0: Cancel or Pause pressed, still stopping */
+  cancelling: z.boolean().optional(),
   moments: z.number().default(0),
   chat_state: z.string().default(''),
   vod: z.string().default('off'),       // a live stream: the full stream being saved (keeping), joined (saving), saved
@@ -775,7 +781,9 @@ export type Clip = z.infer<typeof Clip>
 export const DeepStatus = z.looseObject({ state: z.string().default('none'), progress: z.number().default(0), step: z.string().default(''),
   error: z.string().default(''), gems: z.number().default(0), can: z.boolean().default(false),
   // 5.21.0: seconds left while it runs, how long it would take before it starts, and no progress for 5 minutes
-  eta: z.number().nullish(), estimate: z.number().nullish(), stalled: z.boolean().default(false) })
+  eta: z.number().nullish(), estimate: z.number().nullish(), stalled: z.boolean().default(false),
+  /** 5.24.0: Stop pressed, still stopping */
+  cancelling: z.boolean().default(false) })
 export type DeepStatus = z.infer<typeof DeepStatus>
 
 export const Project = z.looseObject({

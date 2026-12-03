@@ -73,6 +73,7 @@ class _Socket:
         if b" 101 " not in status:
             raise CDPError(f"The browser refused the connection ({status.decode(errors='replace')}).")
         self.buf = head.split(b"\r\n\r\n", 1)[1]
+        self._taken: list = []
 
     def _read(self, n: int) -> bytes:
         while len(self.buf) < n:
@@ -81,6 +82,7 @@ class _Socket:
                 raise CDPError("The browser window was closed.")
             self.buf += chunk
         out, self.buf = self.buf[:n], self.buf[n:]
+        self._taken.append(out)
         return out
 
     def send(self, text: str):
@@ -96,7 +98,16 @@ class _Socket:
         self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
     def recv(self) -> Optional[str]:
-        """The next text message (None for a control frame)."""
+        """The next text message (None for a control frame). A socket.timeout partway through a message leaves what
+        was read of it for the next recv (5.24.0: call() waits in short steps, to look at Cancel in between)."""
+        self._taken: list = []
+        try:
+            return self._recv()
+        except socket.timeout:
+            self.buf = b"".join(self._taken) + self.buf
+            raise
+
+    def _recv(self) -> Optional[str]:
         b0, b1 = self._read(2)
         n = b1 & 0x7F
         if n == 126:
@@ -148,12 +159,16 @@ class Page:
         mine = self.next
         self.ws.send(json.dumps({"id": mine, "method": method, "params": params}))
         end = time.time() + timeout
+        import procjob
+        check = procjob.current_check()
         while time.time() < end:
-            self.ws.sock.settimeout(max(0.1, end - time.time()))
+            # 5.24.0: half a second at a time, so Cancel stops an upload waiting on the page (it waited up to 20 s)
+            self.ws.sock.settimeout(max(0.1, min(0.5, end - time.time())))
             try:
                 msg = self.ws.recv()
             except socket.timeout:
-                break
+                check()
+                continue
             if msg is None:
                 continue
             m = json.loads(msg)

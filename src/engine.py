@@ -129,9 +129,10 @@ def make_preview(src: str, out: str, duration: float, progress: Callable = lambd
     return out
 
 
-def run(cmd: list, cwd: Optional[str] = None, timeout: Optional[float] = None) -> subprocess.CompletedProcess:
+def run(cmd: list, cwd: Optional[str] = None, timeout: Optional[float] = None, check: Optional[Check] = None) -> subprocess.CompletedProcess:
+    """Run a tool and wait for it. 5.24.0: a cancelled job ends it at once (procjob.run)."""
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+        p = procjob.run(cmd, check=check, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL,
                            encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
@@ -282,7 +283,7 @@ from analysis import (  # noqa: E402,F401
 # whisper: whisper.py (re-exported here, so engine.<name> still works; callers use whisper.<name>)
 from whisper import (  # noqa: E402,F401
     _busy_lock, _CARD_ERROR, CARD_GAIN, CARD_REST, _card_rest, extract_audio, FEW_WORDS, _HALLUCINATION, _hear,
-    _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe,
+    _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,
 )

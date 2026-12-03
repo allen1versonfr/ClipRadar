@@ -26,6 +26,7 @@ import uuid
 from typing import Optional
 
 import engine
+import procjob
 
 import render
 import whisper
@@ -491,7 +492,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
     def ahead(upto: int):
         nonlocal nxt
         while nxt < len(parts) and nxt <= upto:
-            futs[parts[nxt]] = pool.submit(one, *parts[nxt])
+            futs[parts[nxt]] = pool.submit(procjob.bind(one), *parts[nxt])      # 5.24.0: its tools are the job's
             nxt += 1
     try:
         at = 0

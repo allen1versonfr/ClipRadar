@@ -175,13 +175,16 @@ def _rows(ev: "segfind.Evidence", segs: list) -> tuple:
     return x, y, w
 
 
-def resolve(only: str = "") -> int:
-    """Learn from the edits waiting for their video's Find segments (only: those of that video folder). How many did."""
+def resolve(only: str = "", check=None) -> int:
+    """Learn from the edits waiting for their video's Find segments (only: those of that video folder). How many did.
+    check: Cancel (5.24.0; the running job's when not given)."""
+    check = segscan._check(check)
     did = 0
     with _lock:
         data = _load()
         todo = [(k, r) for k, r in data["records"].items() if r.get("rows") is None and (not only or r["workdir"] == only)]
     for key, r in todo:
+        check()
         ev = load_evidence(r["workdir"], r["sig"])
         if ev is None:
             continue

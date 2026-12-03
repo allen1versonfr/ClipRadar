@@ -1104,7 +1104,7 @@ def picture_check(video: str, start: float, end: float, samples: int = 5) -> dic
     for k in range(samples):
         t = start + (end - start) * (k + 0.5) / samples
         try:
-            p = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, t):.2f}", "-i", video,
+            p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, t):.2f}", "-i", video,
                                 "-frames:v", "1", "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
                                capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
         except Exception:
@@ -1132,7 +1132,7 @@ def audio_peak(path: str) -> Optional[float]:
     try:
         if not probe(path)["has_audio"]:
             return None
-        out = subprocess.run([ffmpeg(), "-v", "info", "-nostdin", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+        out = procjob.run([ffmpeg(), "-v", "info", "-nostdin", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"],
                              capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace",
                              creationflags=CREATE_NO_WINDOW).stderr     # ffmpeg echoes the file name in UTF-8
         m = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", out)
@@ -1151,7 +1151,7 @@ def read_through(path: str, audio: bool) -> tuple:
     if audio:
         cmd += ["-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace",
+        p = procjob.run(cmd, capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace",
                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)   # ffmpeg echoes the file name in UTF-8
     except (OSError, subprocess.TimeoutExpired):
         return False, None
@@ -1197,7 +1197,7 @@ def _frame_luma(path: str, at: float = 0.0, ignore_editlist: bool = False) -> Op
         cmd += ["-ss", f"{at:.3f}"]
     cmd += ["-i", path, "-frames:v", "1", "-vf", "scale=32:32,format=gray", "-f", "rawvideo", "-"]
     try:
-        p = subprocess.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+        p = procjob.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if p.returncode != 0 or len(p.stdout) < 1024:
@@ -1221,7 +1221,7 @@ def _start_lumas(path: str, at: float, editlist: bool) -> Optional[tuple]:
         for n, out in enumerate(outs):
             cmd += ["-map", f"[o{n}]", "-frames:v", "1", "-f", "rawvideo", out]
         try:
-            if subprocess.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+            if procjob.run(cmd, capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
                               creationflags=CREATE_NO_WINDOW).returncode != 0:
                 return None
         except (OSError, subprocess.TimeoutExpired):

@@ -28,6 +28,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
@@ -291,7 +292,7 @@ def read(kind: str, url: str) -> tuple:
         cmd += (["--flat-playlist", "--playlist-end", "15"] if kind == "profile"
                 else ["--flat-playlist", "--playlist-end", str(ALL_MOST)] if kind == "all" else ["--no-playlist"])
         try:
-            pr = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
+            pr = procjob.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
                                 encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
         except subprocess.TimeoutExpired:
             return None, "timed out"

@@ -4,6 +4,7 @@ import { JobStarted, Ok, Sources, type Source } from '../../api/schemas'
 import { useToast } from '../../components/Toasts'
 import { go, liveUrl, reviewUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
+import { CancelButton } from '../../components/CancelButton'
 import { RecBadge } from '../../components/RecBadge'
 import { fmtLeft, fmtTime } from '../exports/renderStatus'
 
@@ -66,8 +67,8 @@ export function RunningNow() {
                 {on ? <button className="btn sm ghost" onClick={() => act(`/api/live/${x.id}/stop`, {})}>Stop</button>
                   : <button className="btn sm ghost" onClick={() => act('/api/sources/forget', { live: x.id })}>Hide</button>}
               </> : x.status === 'running' ? <>
-                <button className="btn sm ghost" title="Stop for now; Resume carries on where it left off" onClick={() => act('/api/sources/pause', { job: x.id })}>Pause</button>
-                <button className="btn sm ghost danger-text" onClick={() => act('/api/cancel', { job: x.id })}>Cancel</button>
+                {!x.cancelling && <button className="btn sm ghost" title="Stop for now; Resume carries on where it left off" onClick={() => act('/api/sources/pause', { job: x.id })}>Pause</button>}
+                <CancelButton job={x} className="btn sm ghost danger-text" onAsked={poll.refresh} testId="source-cancel" />
               </> : x.status === 'done' ? <>
                 <button className="btn sm" onClick={() => go(reviewUrl(x.pid))}>Open</button>
                 <button className="btn sm ghost" onClick={() => act('/api/sources/forget', { job: x.id })}>Hide</button>

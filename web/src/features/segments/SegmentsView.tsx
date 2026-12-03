@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
@@ -348,7 +349,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         <footer className="vodx-go">
           {exporting
             ? <><JobBar job={edit.export_job!} label="Exporting" />
-                <button className="btn ghost" onClick={() => void api(Ok, '/api/cancel', { job: edit.export_job!.id }).then(refresh).catch(() => {})}>Cancel</button></>
+                <CancelButton job={edit.export_job!} onAsked={refresh} testId="segv-export-cancel" /></>
             : <button className="btn primary" data-testid="segv-export" disabled={!edit.exists || total < 1 || dirty}
                       onClick={() => startExport()}>
                 {c.mode === 'each' ? `Export ${plural(ticked.length, 'video')} · ${fmtTime(total)}`

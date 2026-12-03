@@ -52,7 +52,7 @@ MOVED = {
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
-                "_transcribe", "_hear", "extract_audio", "_whisper_cache", "_whisper_device", "_whisper_said",
+                "_transcribe", "_transcribe_locked", "_hear", "extract_audio", "_whisper_cache", "_whisper_device", "_whisper_said",
                 "SCAN_BEAM"],
     "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
@@ -86,7 +86,7 @@ MOVED = {
 
 # the same for server.py (hardening phase 5): the moved modules read server's shared state as S.<name>, never a copy
 SERVER_MOVED = {
-    "render_queue": ["queue_public", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
+    "render_queue": ["queue_public", "cancel_item", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",

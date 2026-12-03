@@ -24,6 +24,7 @@ import os
 import time
 from typing import Optional
 import engine
+import procjob
 import analysis
 import whisper
 import ytextra
@@ -52,7 +53,7 @@ def deep_status(pr: dict) -> dict:
     j = S.jobs.get(pr.get("deep_job", ""))
     st = {"state": "none", "progress": 0.0, "step": "", "model": pr.get("deep_model", ""), "error": "",
           "gems": len(pr.get("gems", [])), "can": whisper.whisper_available() and pr["info"].get("has_audio", False),
-          "eta": None, "estimate": None, "stalled": False}
+          "eta": None, "estimate": None, "stalled": False, "cancelling": False}
     if pr.get("deep_done"):
         st["state"] = "done"
         st["progress"] = 1.0
@@ -60,6 +61,7 @@ def deep_status(pr: dict) -> dict:
         st.update(progress=j["progress"], step=j["step"])
         if j["status"] == "running":
             st["state"] = "running"
+            st["cancelling"] = bool(j.get("cancelling"))      # 5.24.0: Stop pressed, still finishing
             st["eta"] = j.get("eta")
             # 5.21.0: no progress for a while says so, instead of a bar that just sits there
             st["stalled"] = time.time() - float(j.get("moved") or j.get("started") or time.time()) > STALL_AFTER
@@ -377,7 +379,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     # the lock covers the transcript, not the listening: a title being heard mustn't hold up a render's captions (measured,
     # 31 titles and a Deep scan: 35 to 62 s waiting for 15 to 52 s of Whisper)
     t0 = time.time()
-    with pr["tx_lock"]:
+    with procjob.held(pr["tx_lock"], check):
         timer.add("waiting for other listening", time.time() - t0)
         tx = _tx(pr, model, lang)
         gaps, cur = [], a
@@ -413,7 +415,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
             found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check, **kw)
             timer.add(heard, time.time() - t0)
             new = [{"start": round(w["start"] + pad_a, 3), "end": round(w["end"] + pad_a, 3), "word": w["word"]} for w in found]
-        with pr["tx_lock"]:
+        with procjob.held(pr["tx_lock"], check):
             # heard on the card, it gives way to any part a caption finished meanwhile
             # 5.21.0: Deep scan's words are rough too (heard quickly, beam 1): a caption hears its stretch again
             for sa, sb in _without([(ga, gb)], _without(tx["covered"], tx.get("rough", []))) if rough else [(ga, gb)]:
@@ -429,7 +431,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                 else:
                     merged.append((ca, cb))
             tx["covered"] = merged
-    with pr["tx_lock"]:
+    with procjob.held(pr["tx_lock"], check):
         return [w for w in tx["words"] if a <= w["start"] < b]
 
 
@@ -438,7 +440,7 @@ def start_listening(pid: str, order: list, model: str, lang: str):
     pr = S.projects[pid]
     old = S.jobs.get(pr.get("listen_job", ""))
     if old and old["status"] == "running":
-        old["cancel"] = True
+        S.cancel_job(old)
     job = S.new_job("listen")
     pr["listen_job"] = job["id"]
     yt_words = bool((pr.get("yt") or {}).get("words"))

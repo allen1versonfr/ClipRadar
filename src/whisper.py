@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import procjob  # noqa: E402
 import sys
 import threading
 import time
@@ -184,7 +185,7 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     with _busy_lock:
         _whisper_busy[0] += 1
     try:
-        words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan")
+        words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan", check=check)
     finally:
         with _busy_lock:
             _whisper_used[0] = time.time()
@@ -209,11 +210,25 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
 
 
 def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop,
-                fast: bool = False) -> list:
-    with _whisper_lock:
+                fast: bool = False, check=_noop) -> list:
+    """5.24.0: Cancel stops it within a second. Whisper on the processor heard a whole stretch (5 or 10 minutes of a
+    VOD, minutes of work) before anything looked at Cancel, and waiting for the model looked at nothing either. Now the
+    wait for the model looks at Cancel twice a second, and the hearing goes on in its own thread: this one stops waiting
+    at once, and that one stops at Whisper's next sentence (it holds the model until then, so nothing else uses it
+    meanwhile). What it heard after Cancel is thrown away."""
+    if check is _noop:
+        return _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check)
+    return procjob.detach(lambda: _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check),
+                          check, what="whisper")
+
+
+def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress,
+                       fast: bool, check) -> list:
+    with procjob.held(_whisper_lock, check):
+        check()
         model = _load_whisper(model_size, log)
         try:
-            return _hear(model, audio, language, prompt, progress, fast)
+            return _hear(model, audio, language, prompt, progress, fast, check)
         except Exception as e:
             if _whisper_device.get(model_size) != "cuda" or not _CARD_ERROR.search(str(e)):
                 raise
@@ -224,14 +239,14 @@ def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, pr
             _whisper_cache.pop(model_size, None)
             import gc
             gc.collect()
-            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast)
+            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast, check)
 
 
 SCAN_BEAM = 1          # 5.21.0: Deep scan hears with one guess at a time (about twice as fast); it only looks for gems,
                        # and a gem's caption is heard again the careful way (beam 5) when it's made
 
 
-def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False) -> list:
+def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False, check=_noop) -> list:
     kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=SCAN_BEAM if fast else 5,
               vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False)
     if prompt:
@@ -244,6 +259,7 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
     words = []
     total = max(0.1, len(audio) / 16000)
     for seg in segs:
+        check()                 # 5.24.0: segs is a generator: stopping here stops Whisper at this sentence
         progress(min(1.0, float(getattr(seg, "end", 0) or 0) / total))
         # Whisper's own check for text made up during silence or music
         if getattr(seg, "no_speech_prob", 0) > 0.6 and getattr(seg, "avg_logprob", 0) < -1.0:
@@ -261,7 +277,7 @@ def extract_audio(video: str, start: float, length: float) -> Optional[np.ndarra
     """16 kHz mono float32 samples of a stretch of the video's audio (None if unreadable)."""
     try:
         # a damaged file or a stuck network drive mustn't hold Deep Scan or a render forever
-        p = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
+        p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
                             "-t", f"{max(0.1, length):.3f}", "-i", video, "-map", "0:a:0", "-vn", "-ac", "1",
                             "-ar", "16000", "-f", "f32le", "-"], capture_output=True,
                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
