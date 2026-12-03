@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.27.0] - 12/3/2026
+
+### Changed
+- **Gaming streams: the game being loud no longer passes for a moment.** Loudness counted the same whether it was
+  the streamer yelling or the game's gunfire and explosions, so a long firefight nobody reacted to could come up as a
+  clip, ahead of the streamer and chat really losing it. The sound detector now also listens for gunfire, machine
+  guns, explosions and booms, and loudness that's clearly them counts for less: a quarter of itself on the Gaming
+  stream type, half on the others. The streamer screaming or laughing over the gunfire still counts in full. Gunfire
+  right after a quiet stretch is no longer a "sudden reaction", and chat going off during gunfire no longer counts as
+  chat and the streamer reacting together. A moment's breakdown shows what was taken off as its own part. A stream
+  you opened before 5.27 keeps its old sound scan, so this applies to streams opened from now on and to live
+  clipping.
+- **A clip of a fight starts where the fight did.** When gunfire and explosions lead into a moment (a clutch, a
+  1v4, a team wipe), the clip starts a few seconds before the shooting began, so it shows the play and not only the
+  shout at the end. The reaction may come up to 12 s after the last shot (in a real Valorant stream the shout came
+  8–12 s after it: the round ends, then the streamer reacts). Short pauses in the shooting (reloading, running to
+  cover) don't end the fight, and it goes back no further than the clip length allows.
+- **Gaming chat is read as reactions.** "CLUTCH", "clutched", "cracked", "outplayed", "1v3"–"1v5", "headshot",
+  "noscope", "what a play" are hype; "threw", "choked", "griefed", "skill issue", "nice try" are a fail;
+  "JUMPSCARE" is shock. "ACE", "rip", "sold", "diff", "nt" and "washed" count only as a whole message, so "an ace
+  player" and "rip my sub" stay plain talk. Stretched spellings count too ("CLUTCHHH", "riiip").
+- The Gaming stream type's explanation says what it does with gunfire and fights, and Settings › Clip ranking ›
+  What it learned lists the new rule.
+- `tests/test_gaming.py`: gunfire nobody reacted to scores less (Gaming most), a scream with chat beats a louder
+  firefight, gunfire isn't a sudden reaction or chat agreeing, a clip starts as the fight did (through a reload
+  pause, no further than allowed, unchanged without a fight or on an old analysis), and the gaming chat words, with
+  the ones that stay plain talk.
+
 ## [5.26.2] - 12/3/2026
 
 ### Fixed

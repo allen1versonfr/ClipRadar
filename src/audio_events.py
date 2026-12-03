@@ -8,6 +8,7 @@ with numpy so the model file stays small and nothing else needs installing.
 
   events = audio_events.scan_file(video, duration)    # per-second probabilities
   events["laugh"][s], events["scream"][s], events["cheer"][s]
+  events["game"][s]    gunfire and explosions: the game being loud, not the streamer
 """
 
 from __future__ import annotations
@@ -45,6 +46,9 @@ GROUPS = {
     "cheer": [66, 67, 69],                    # Cheering, Applause, Crowd
     "speech": [0],
     "music": [137],
+    # 5.27: the game's own action sounds: Explosion, Gunshot/gunfire, Machine gun, Fusillade, Artillery fire,
+    # Boom. Loud, but the game being loud, not the streamer reacting (analysis.Analysis.combine)
+    "game": [426, 427, 428, 429, 430, 436],
 }
 
 Log = Callable[[str], None]

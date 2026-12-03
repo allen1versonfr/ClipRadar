@@ -14,6 +14,8 @@ normal", so a big streamer and a small one are judged against themselves:
   noise      a loud blip nobody reacted to counts for less
   agree      chat and the stream's sound reacting together (4.32): the streamer laughs, chat laughs
   talk       a chat surge that's plain talk (everyone answering a question) counts for less (4.32)
+  game       loudness that's the game's gunfire and explosions counts for less (5.27): a firefight is loud
+             all the way through, but it's the game, not the streamer reacting
 
 None of this can promise a clip will do well. It ranks moments that look like reactions.
 """
@@ -37,7 +39,9 @@ PRESETS = {
             "hint": "Balanced. A good start for most streams."},
     "gaming": {"label": "Gaming", "chat": 55, "laugh": 3.5, "scream": 3.5, "cheer": 2.5,
                "emotes": 0.35, "surge": 0.35, "react": 1.2, "agree": 0.6, "min": 15, "max": 120, "back": 25,
-               "hint": "Clutches, fails and jump scares: screams and sudden reactions count more."},
+               "game": 0.75,
+               "hint": "Clutches, fails and jump scares: screams and sudden reactions count more, the game's "
+                       "own gunfire and explosions less. A clip starts where the fight did."},
     "irl": {"label": "IRL / Just Chatting", "chat": 65, "laugh": 4.5, "scream": 2.5, "cheer": 2.0,
             "emotes": 0.35, "surge": 0.3, "react": 0.8, "agree": 0.5, "min": 20, "max": 120, "back": 30,
             "hint": "Chat and laughter lead; a little more setup before each moment."},
@@ -61,6 +65,63 @@ SENSITIVITY = {
     "more": {"label": "More", "floor": 1.0, "rel": 0.3},
 }
 MIN_LEN_LIMIT, MAX_LEN_LIMIT = 3.0, 180.0
+
+
+GAME_DAMP = 0.5         # how much of the loudness game action (gunfire, explosions) takes away, when a preset doesn't say
+GAME_FROM, GAME_FULL = 0.15, 0.5     # the sound detector's gunfire/explosion level where that starts, and is full
+
+
+def game_level(an) -> np.ndarray:
+    """How sure the sound detector is that the game's gunfire or explosions are playing, each second, 0..1
+    (zeros when it isn't installed, or for an analysis made before 5.27, whose sound scan didn't listen for them)."""
+    n = len(an.audio_z)
+    ev = getattr(an, "events", None) or {}
+    if ev.get("game") is None or n == 0:
+        return np.zeros(n, dtype=np.float32)
+    cache = an.__dict__.setdefault("_levels", {})
+    if "_game" not in cache:
+        g = np.clip((_roll(_fit(ev["game"], n), 3) - GAME_FROM) / (GAME_FULL - GAME_FROM), 0, 1)
+        # held 2 s either side: loudness is measured over a few seconds, so a burst of gunfire's loudness
+        # runs a second or two past where the sound detector placed it
+        pad = np.pad(g, 2, mode="edge")
+        cache["_game"] = np.lib.stride_tricks.sliding_window_view(pad, 5).max(axis=1).astype(np.float32)
+    return cache["_game"]
+
+
+def streamer_sound(an, audio: Optional[np.ndarray] = None, damp: float = GAME_DAMP) -> np.ndarray:
+    """Loudness (audio_z) with what the game's gunfire and explosions added taken down by damp (0..1): only
+    the part above normal, so a quiet stretch stays as it was."""
+    a = np.asarray(an.audio_z if audio is None else audio, dtype=np.float32)
+    g = game_level(an)
+    if damp <= 0 or not g.any():
+        return a
+    return np.where(a > 0, a * (1 - damp * g[:len(a)]), a).astype(np.float32)
+
+
+FIGHT_LAG = 12          # seconds the shooting may stop before the moment's peak and still lead into it: in a real
+                        # Valorant stream the shout came 8-12 s after the last shot (the round ends, then the reaction)
+
+
+def fight_start(an, peak: float, limit: float = 60.0) -> Optional[float]:
+    """Where the stretch of gunfire and explosions leading into a moment began (a clutch is the whole
+    fight, not just the shout at the end), or None when the game wasn't in action just before it. Gaps
+    of up to 4 s (reloading, running to cover) don't end it. limit: how far back it may go (s)."""
+    g = game_level(an)
+    n = len(g)
+    p = int(min(max(0, peak), n - 1)) if n else 0
+    if n == 0 or float(g[max(0, p - FIGHT_LAG):p + 1].max()) < 0.5:
+        return None
+    lo = max(0, int(p - limit))
+    last = max(i for i in range(max(0, p - FIGHT_LAG), p + 1) if g[i] >= 0.5)    # the last shots before the moment
+    start, gap = last, 0
+    for i in range(last, lo - 1, -1):
+        if g[i] >= 0.3:
+            start, gap = i, 0
+        else:
+            gap += 1
+            if gap > 4:
+                break
+    return float(start) if start < p - 3 else None
 
 
 def preset(key: Optional[str]) -> dict:
@@ -198,11 +259,14 @@ def react_signal(an) -> np.ndarray:
     ev = np.zeros(n, dtype=np.float32)
     if an.has_events:
         ev = np.maximum(an.event_level("laugh"), an.event_level("scream"))
-    hit = (before < quiet_db) & ((an.audio_z > 2.5) | (ev > 0.35))
+    # a gunshot after a quiet stretch is the game, not the streamer exploding: what's clearly gunfire doesn't count
+    # at all here (a scream over it still does, through the sound detector)
+    az = streamer_sound(an, damp=1.0)
+    hit = (before < quiet_db) & ((az > 2.5) | (ev > 0.35))
     for i in np.flatnonzero(hit):
         if i < 8:
             continue
-        v = min(2.0, 0.4 * max(float(an.audio_z[i]) - 1.0, 0) + 1.5 * float(ev[i]))
+        v = min(2.0, 0.4 * max(float(az[i]) - 1.0, 0) + 1.5 * float(ev[i]))
         out[i:i + 4] = np.maximum(out[i:i + 4], v)
     return out
 
@@ -256,7 +320,8 @@ def agreement(an) -> np.ndarray:
     for arr in (an.emote_z, an.surge):
         if arr is not None and len(arr) >= n:
             chat = np.maximum(chat, np.clip(np.asarray(arr[:n], dtype=np.float32), 0, 6))
-    snd = np.clip(an.audio_z, 0, 6).astype(np.float32)
+    # chat going off during gunfire isn't agreeing with the streamer: the streamer's own laugh or scream over it is
+    snd = np.clip(streamer_sound(an, damp=1.0), 0, 6).astype(np.float32)
     if an.has_events and "music" in an.events:
         # a song playing isn't the streamer reacting, however loud it is
         music = np.clip(_roll(_fit(an.events["music"], n), 5) - 0.5, 0, 0.5) * 2

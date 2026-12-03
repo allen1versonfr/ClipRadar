@@ -76,6 +76,7 @@ MOVED = {
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",
+                 "GAME_REACT", "GAME_ALONE", "GAME_PHRASES", "_ONE_V", "_game_points",
                  "reaction_kind", "MOOD_LABEL", "MOOD_MIN", "chat_mood", "_awkward_word", "chat_weight",
                  "is_reaction", "FINE_HZ", "measure_audio", "_rolling", "_robust_z", "_fit", "EVENT_WEIGHTS",
                  "AGREE_WEIGHT", "Analysis", "analyze", "ANALYSIS_VERSION", "_analysis_key", "_save_analysis",

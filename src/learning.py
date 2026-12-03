@@ -263,6 +263,8 @@ RULES = [
     "Laughter, screaming and cheering, when the sound detector is installed",
     "Chat speeding up suddenly, emote waves, and \"clip it\" requests",
     "A sudden reaction right after a quiet stretch counts a bit more; a lone loud noise nobody reacted to counts less",
+    "Gunfire and explosions in the game count for less: the game being loud isn't the streamer reacting "
+    "(when the sound detector is installed)",
     "The stream type you choose (Gaming, Just chatting, ...) sets how much each of these counts",
 ]
 

@@ -78,6 +78,35 @@ LAUGH_TEXT = re.compile(
     r"l+m+f*a+o+|lo{2,}l|lu{2,}l|x+d{2,}|ro+fl|ptdr|mdr|(?:js){3,}|(?:sk){3,}|[хx]?(?:[хx]а){2,}|(?:ㅋ){3,}|(?:ㅎ){3,}|"
     r"草+|(?:哈){2,}|(?:笑){2,})$")
 _STRETCH = re.compile(r"(\w)\1{2,}")
+# 5.27: how a gaming chat reacts. A great play: "CLUTCH", "cracked", "1v4", "outplayed", "headshot". A throw:
+# "he threw", "choked", "griefed", "skill issue". A scare: "jumpscare". Kept apart from HYPE (chat titles leave
+# those words out) and only counted as reactions: none of them is a word chat uses to just talk.
+GAME_REACT = {"clutch": (1.8, "hype"), "clutched": (1.8, "hype"), "clutching": (1.5, "hype"),
+              "cracked": (1.3, "hype"), "outplayed": (1.5, "hype"), "headshot": (1.2, "hype"),
+              "onetap": (1.3, "hype"), "onetapped": (1.3, "hype"), "noscope": (1.5, "hype"), "aimbot": (1.3, "hype"),
+              "threw": (1.3, "fail"), "throwing": (1.2, "fail"), "thrower": (1.0, "fail"), "choked": (1.3, "fail"),
+              "griefed": (1.2, "fail"), "unlucky": (1.0, "fail"), "jumpscare": (1.5, "shock"),
+              "jumpscared": (1.5, "shock")}
+# words that react only as a whole message ("ACE", "rip", "sold"): inside a sentence they're ordinary words
+GAME_ALONE = {"ace": (1.5, "hype"), "diff": (1.0, "hype"), "rip": (1.2, "fail"), "sold": (1.2, "fail"),
+              "nt": (0.8, "fail"), "washed": (1.0, "fail")}
+GAME_PHRASES = (("skill issue", 1.2, "fail"), ("what a play", 1.3, "hype"), ("one tap", 1.2, "hype"),
+                ("1 tap", 1.2, "hype"), ("no scope", 1.5, "hype"), ("nice try", 0.8, "fail"))
+_ONE_V = re.compile(r"^1v[2-5]$")       # "1v3": one player against three, a clutch
+
+
+def _game_points(tok: str, alone: bool) -> tuple:
+    """(points, kind) for a gaming chat word ("clutch", "1v4", "threw", a lone "rip"), or (0, '')."""
+    for t in (tok, _STRETCH.sub(r"\1", tok)):          # "clutchhh", "riiip" too
+        if t in GAME_REACT:
+            return GAME_REACT[t]
+        if alone and t in GAME_ALONE:
+            return GAME_ALONE[t]
+    if _ONE_V.match(tok):
+        return 1.5, "hype"
+    return 0.0, ""
+
+
 TOKEN_REPEAT = 0.3          # the same reaction again in one message ("KEKW KEKW KEKW"): each one after the first
 
 
@@ -157,6 +186,9 @@ def reaction_kind(text: str) -> str:
     for p in CRINGE_PHRASES:
         if p in t:
             votes["cringe"] += 1.5
+    for p, _, kind in GAME_PHRASES:
+        if p in t:
+            votes[kind] += 1.5
     for tok in _EMOTE_TOK.findall(text):
         pe = emotes.POPULAR.get(tok)
         if pe and pe[0] in votes:
@@ -165,6 +197,8 @@ def reaction_kind(text: str) -> str:
     alone = len([x for x in toks if x.isalnum()]) <= 1
     for tok in toks:
         v, kind = _awkward_points(tok, alone)
+        if not kind:
+            v, kind = _game_points(tok, alone)
         if kind:
             votes[kind] += 1.0
             continue
@@ -230,6 +264,10 @@ def chat_weight(text: str) -> float:
         if p in t:
             w += v
             break
+    for p, v, _ in GAME_PHRASES:
+        if p in t:
+            w += v
+            break
     if _CONFUSED_ASK.match(t) and "???" not in t:
         w += 0.8                          # "?", "huh?", "what??": chat didn't get it
     if any(p in t for p in CONFUSED_PHRASES + CRINGE_PHRASES):
@@ -248,7 +286,7 @@ def chat_weight(text: str) -> float:
     for tok in toks:
         if tok in popular:
             continue                      # counted above by its exact name
-        v = _react_points(tok) or _awkward_points(tok, alone)[0]
+        v = _react_points(tok) or _awkward_points(tok, alone)[0] or _game_points(tok, alone)[0]
         if v <= 0:
             continue
         key = _STRETCH.sub(r"\1", tok)
@@ -473,6 +511,13 @@ class Analysis:
             audio = audio * (1 - 0.5 * music)
         n = len(self.audio_z)
         parts = {"chat": wc * self.chat_z, "audio": (1 - wc) * audio}
+        import detect
+        damp = float(w.get("game", detect.GAME_DAMP))
+        if damp > 0 and wc < 1 and detect.game_level(self).any():
+            game = detect.streamer_sound(self, audio, damp)
+            # 5.27: gunfire and explosions are the game being loud, not the streamer: what they added to the
+            # loudness counts for less, shown as a part of its own (taken from "audio", so the total is as said)
+            parts["game"] = ((1 - wc) * (game - audio)).astype(np.float32)
         if self.has_events:
             for k in EVENT_WEIGHTS:
                 parts[k] = float(w.get(k, EVENT_WEIGHTS[k])) * self.event_level(k)
@@ -494,7 +539,6 @@ class Analysis:
             parts["viewers"] = float(w.get("viewers", 1.0)) * twitchclips.GAIN * _fit(self.vclips, n)
         ag = float(w.get("agree", AGREE_WEIGHT))
         if ag > 0 and self.has_chat and self.has_audio and 0 < wc < 1:
-            import detect
             parts["agree"] = ag * detect.agreement(self)
         s = sum(parts.values())
         if self.noise is not None:
@@ -881,6 +925,12 @@ def smart_bounds(an: Analysis, peak: float, avail: Optional[int] = None,
         # chat reacted late: start before what it reacted to
         start = max(0.0, min(start, trigger - 6.0))
         keep_from = min(keep_from, trigger - 3.0)
+    import detect
+    fight = detect.fight_start(an, p, float(back_room))
+    if fight is not None:
+        # 5.27: the game was in action leading into the moment (gunfire, explosions): start as the fight
+        # did, so a clutch shows the play and not only the shout at the end
+        start = max(0.0, min(start, fight - 3.0), p - float(back_room))
     # reaction: walk forward until it has been calm for 4 seconds
     end = None
     quiet = 0
