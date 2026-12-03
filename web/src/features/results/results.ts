@@ -186,9 +186,89 @@ export function whatWorked(items: PerfPost[], least = 3): Array<{ label: string;
     .sort((a, b) => Math.abs(b.pct - 50) - Math.abs(a.pct - 50)).slice(0, 8)
 }
 
-/** Ticks of a log-scale views axis up to top: 1, 10, 100, 1K… (at least 10). */
-export function logTicks(top: number): number[] {
-  const out = [1]
-  while (out[out.length - 1]! < Math.max(10, top)) out.push(out[out.length - 1]! * 10)
+/** 5.20.0: the views axis: 0 and round steps (1, 2, 2.5 or 5 times a power of ten) up to at least top, 3 to 5 lines. */
+export function niceTicks(top: number, want = 4): number[] {
+  const max = Math.max(top, 10)
+  const raw = max / want, p = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw)!
+  const out = [0]
+  while (out.at(-1)! < max) out.push(Math.round((out.at(-1)! + step) * 1e6) / 1e6)
   return out
+}
+
+/** The top of the views-per-post chart: everything fits, unless one or two posts are far above the rest (a viral
+ *  post), then those sit on the top line with their count and the rest get the room. capped says so. */
+export function viewsCap(values: number[], usual: number[] = []): { top: number; capped: boolean } {
+  const s = [...values].sort((a, b) => a - b)
+  const max = Math.max(1, s.at(-1) ?? 1, ...usual)
+  if (s.length >= 8) {
+    // the posts above the 95th (90th for a few posts) are the ones that may sit on the top line
+    const hi = Math.max(s[Math.floor((s.length >= 20 ? 0.95 : 0.9) * (s.length - 1))]!, ...usual)
+    // only those far above it (2.5 times) sit on the top line; everything else fits under it
+    if (max > 2.5 * hi) return { top: Math.max(...s.filter(v => v <= 2.5 * hi), ...usual) * 1.05, capped: true }
+  }
+  return { top: max * 1.05, capped: false }
+}
+
+/** Dates along the bottom of a chart from t0 to t1 (seconds), at most n: the 1st of each month for a long span, Mondays
+ *  for a few weeks, days for a short one, thinned evenly. */
+export function dateTicks(t0: number, t1: number, n: number): number[] {
+  const days = (t1 - t0) / 86400
+  const out: number[] = []
+  const d = new Date(t0 * 1000)
+  d.setHours(0, 0, 0, 0)
+  if (days >= 60) {
+    d.setDate(1)
+    if (d.getTime() / 1000 < t0) d.setMonth(d.getMonth() + 1)
+    while (d.getTime() / 1000 <= t1) { out.push(d.getTime() / 1000); d.setMonth(d.getMonth() + 1) }
+  } else {
+    const step = days >= 10 ? 7 : 1
+    if (step === 7) d.setDate(d.getDate() + ((8 - d.getDay()) % 7))       // the next Monday
+    if (d.getTime() / 1000 < t0) d.setDate(d.getDate() + step)
+    while (d.getTime() / 1000 <= t1) { out.push(d.getTime() / 1000); d.setDate(d.getDate() + step) }
+  }
+  if (out.length <= n) return out.length ? out : [t0, t1]
+  const k = Math.ceil(out.length / n)
+  return out.filter((_, i) => i % k === 0)
+}
+
+export interface Period { start: number; label: string; tiktok: number; youtube: number; posts: number; partial: boolean }
+
+/** 5.20.0: views by the week the posts went up (by the month past half a year), from the first post to now: the best
+ *  number each post has, TikTok and YouTube apart. Weeks start on Monday; a week with no posts is 0. */
+export function periods(items: PerfPost[], now = Date.now() / 1000): { unit: 'week' | 'month'; rows: Period[] } {
+  const ps = items.filter(p => p.posted_at && bestViews(p) != null)
+  if (!ps.length) return { unit: 'week', rows: [] }
+  const first = Math.min(...ps.map(p => p.posted_at!))
+  const end = Math.max(now, ...ps.map(p => p.posted_at!))
+  const unit = end - first > 182 * 86400 ? 'month' : 'week'
+  const d = new Date(first * 1000)
+  d.setHours(0, 0, 0, 0)
+  if (unit === 'month') d.setDate(1)
+  else d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  const years = new Date(first * 1000).getFullYear() !== new Date(end * 1000).getFullYear()
+  const rows: Period[] = []
+  while (d.getTime() / 1000 <= end) {
+    const start = d.getTime() / 1000
+    if (unit === 'month') d.setMonth(d.getMonth() + 1)
+    else d.setDate(d.getDate() + 7)
+    const stop = d.getTime() / 1000
+    const label = unit === 'month'
+      ? new Date(start * 1000).toLocaleDateString('en-GB', years ? { month: 'short', year: '2-digit' } : { month: 'short' })
+      : new Date(start * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    const inP = ps.filter(p => p.posted_at! >= start && p.posted_at! < stop)
+    const sum = (pl: string) => inP.filter(p => p.platform === pl).reduce((a, p) => a + bestViews(p)!, 0)
+    rows.push({ start, label, tiktok: sum('tiktok'), youtube: sum('youtube'), posts: inP.length, partial: stop > now })
+  }
+  return { unit, rows }
+}
+
+/** 5.20.0: a What did better row in a sentence: "clips under 20 s", "titles from a line said on stream". */
+export function leadText(label: string): string {
+  const [kind, rest = ''] = label.split(/: (.*)/s)
+  const r = rest.charAt(0).toLowerCase() + rest.slice(1)
+  if (kind === 'Length') return /^\d/.test(rest) && !/over/.test(rest) ? `clips ${r} long` : `clips ${r}`
+  if (kind === 'Title') return /^your own/i.test(rest) ? 'your own titles' : `titles from ${r.replace(/ title$/, ' titles')}`
+  if (kind === 'Had') return `moments with ${r}`
+  return label
 }

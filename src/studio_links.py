@@ -21,8 +21,9 @@ from typing import Callable
 import cdp
 import studio_auto
 
-MOST = 60                     # posts read from the list, newest first (the most "your usual" looks at)
-READ_FOR = 45                 # seconds the list gets to load and scroll before what's there is used
+MOST = 3000                   # posts read from the list, newest first. 5.20.0: the whole account (it was the newest 60)
+READ_FOR = 15 * 60            # seconds the list gets to load and scroll at most (it was 45: a big account was cut short)
+STILL = 6                     # scrolls in a row that load nothing new before the list counts as read to its end
 TT_LIST = "https://www.tiktok.com/tiktokstudio/content"
 YT_HOME = "https://studio.youtube.com/"
 
@@ -98,7 +99,8 @@ def _close(port: int, page: cdp.Page) -> None:
 
 def read_list(platform: str, step: Callable[[str], None] = lambda s: None, check: Callable[[], None] = lambda: None,
               most: int = MOST) -> list:
-    """Your newest posts on platform from its Studio, read in Clip Radar's window. Raises studio_auto.StudioError
+    """Your posts on platform from its Studio, newest first, read in Clip Radar's window: the whole list (5.20.0), up
+    to most, scrolled until it stops loading more. Raises studio_auto.StudioError
     (NotSignedIn when Studio wants you to sign in first: the tab is left open on that page for you)."""
     if not studio_auto._one_at_a_time.acquire(blocking=False):
         step("Waiting for the upload in the Studio window to finish")
@@ -136,9 +138,10 @@ def read_list(platform: str, step: Callable[[str], None] = lambda s: None, check
                     got = rows
                 if len(got) > len(rows):
                     rows, still = got, 0
+                    step(f"Reading your posts in {SITE[platform]}: {len(rows)} so far")
                 else:
                     still += 1
-                if len(rows) >= most or still >= 4:
+                if len(rows) >= most or still >= STILL:
                     break
                 try:
                     page.eval(SCROLL_JS, timeout=10)

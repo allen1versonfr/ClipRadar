@@ -5,7 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [5.19.1] - 12/2/2026
+## [5.20.0] - 12/3/2026
+
+### Added
+- **Results › Views each week (or month).** All the views of the posts that went up each week, TikTok and YouTube
+  Shorts stacked, past half a year by month. Point at a bar for its numbers.
+- **What did better says what did best**, in a sentence ("Best so far: clips under 20 s"), and its bars go either
+  side of an ordinary post: better than usual to the right, worse to the left.
+- **Posted in › Last year.**
+
+### Changed
+- **Results' charts are drawn at the size they're shown.** They were a fixed drawing stretched to the panel, so their
+  text was huge in a wide window and tiny in a narrow one.
+- **Views on each post** (it was Views by the day they went up) is on an ordinary scale instead of a log one, with a
+  date every month (or week) along the bottom and your usual on each platform named where its line ends. A viral post
+  far above the rest sits on the top line with its count, so it doesn't flatten everything else.
+- **How views build up** has round numbers up its side and each line named at its end.
+- **Results reads your whole account.** Find links in TikTok Studio / YouTube Studio reads every post on the account,
+  scrolling to the oldest (it stopped at the newest 60, or after 45 seconds), so the posts from before Clip Radar or
+  Results was around count too. Results shows everything by default (it was the last 90 days, which hid those posts).
+- **Older posts' views are read together**, from your public TikTok profile or your channel's Shorts list, instead of
+  one post at a time (at most 60 an hour, so a big account took days), and after the newer posts' own checks, which
+  they used to hold up. Results says how many are still waiting.
+
+ - 12/2/2026
 
 ### Fixed
 - **Explanations that got stuck on screen.** A "?" or a setting that was clicked kept its explanation up after the

@@ -216,9 +216,51 @@ for i in range(4):
     P._load()["posts"][f"tiktok:o{i}"] = {"platform": "tiktok", "video_id": tid(NOW - 50 * D, i), "url": f"https://www.tiktok.com/@me/video/{i}",
                                           "account": "tiktok:S", "posted_at": NOW - 50 * D + i, "snaps": [], "state": "waiting",
                                           "next": 0.0, "tries": 0, "missed": [], "fails": [], "old": True}
-fake.answers.append(({"view_count": 10, "uploader": "me", "channel_id": "S"}, ""))
+# 5.20.0: older posts are read together from the whole profile (they were read one at a time: days for a big account)
+entry = lambda i, v: {"id": tid(NOW - 50 * D, i), "view_count": v, "uploader": "me", "channel_id": "S"}  # noqa: E731
+fake.answers.append(({"entries": [entry(0, 100), entry(1, 200), entry(2, 300)]}, ""))
+check("older posts waiting are counted for Results", P.waiting_old() == {"tiktok": 4}, P.waiting_old())
 P.tick(now=NOW)
-check("older posts are read from their own page, not the profile's newest 15", fake.asked and fake.asked[0][0] == "post", fake.asked)
+dd = P._load()["posts"]
+check("older posts are read together, from the whole profile", fake.asked == [("all", "https://www.tiktok.com/@me")], fake.asked)
+check("... each one found there gets its one reading", [P.v7(dd[f"tiktok:o{i}"]) for i in range(3)] == [100, 200, 300]
+      and all(dd[f"tiktok:o{i}"]["state"] == "done" for i in range(3)), [dd[f"tiktok:o{i}"] for i in range(3)])
+check("... one the list left out is read from its own page later", dd["tiktok:o3"].get("solo") is True and P.v7(dd["tiktok:o3"]) is None)
+check("... and Results says how many are left", P.waiting_old() == {"tiktok": 1}, P.waiting_old())
+fake.asked.clear()
+P._state["last"].clear()
+P._state["hour"].clear()
+fake.answers.append(({"view_count": 7, "uploader": "me", "channel_id": "S"}, ""))
+P.tick(now=NOW + 60)
+check("... which it is, on its own", fake.asked == [("post", "https://www.tiktok.com/@me/video/3")] and P.v7(P._load()["posts"]["tiktok:o3"]) == 7,
+      fake.asked)
+
+# a new post's first-week reading comes before older posts' one reading
+fresh()
+P._state["last"].clear()
+P._state["hour"].clear()
+P._state["found"].clear()
+d = P._load()
+d["accounts"]["youtube:C"] = {"platform": "youtube", "ids": ["UCabcdefghijklmnopqrstuv"], "handles": [], "name": "Me"}
+for i in range(5):
+    d["posts"][f"youtube:old{i}xxxxxx"] = {"platform": "youtube", "video_id": f"old{i}xxxxxx", "url": f"https://www.youtube.com/shorts/old{i}xxxxxx",
+                                           "account": "youtube:C", "posted_at": NOW - 300 * D, "snaps": [], "state": "waiting",
+                                           "next": 0.0, "tries": 0, "missed": [], "fails": [], "old": True}
+d["posts"]["youtube:newxxxxxxxx"] = {"platform": "youtube", "video_id": "newxxxxxxxx", "url": "https://www.youtube.com/shorts/newxxxxxxxx",
+                                      "account": "youtube:C", "posted_at": NOW - 2 * 3600, "snaps": [], "state": "waiting",
+                                      "next": 0.0, "tries": 0, "missed": [], "fails": []}
+fake.asked.clear()
+fake.answers.append(({"view_count": 50, "channel_id": "UCabcdefghijklmnopqrstuv"}, ""))
+P.tick(now=NOW)
+check("a new post's 1-hour reading goes before older posts' one reading", fake.asked == [("post", "https://www.youtube.com/shorts/newxxxxxxxx")],
+      fake.asked)
+P._state["last"].clear()
+fake.asked.clear()
+fake.answers.append(({"entries": [{"id": f"old{i}xxxxxx", "view_count": 1000 * (i + 1)} for i in range(5)]}, ""))
+P.tick(now=NOW + 60)
+check("YouTube: older posts are read together from the channel's Shorts",
+      fake.asked == [("all", "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/shorts")]
+      and [P.v7(P._load()["posts"][f"youtube:old{i}xxxxxx"]) for i in range(5)] == [1000, 2000, 3000, 4000, 5000], fake.asked)
 
 
 # ---------------------------------------------------------------- early comparisons

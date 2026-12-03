@@ -814,6 +814,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-phone img { width: 100%; height: 100%; object-fit: cover; }
 .rs-fig { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .rs-chart { display: block; width: 100%; height: auto; }
+.rs-plot > .rs-chart { width: auto; }
 .rs-chart text { fill: var(--tx2); font-size: 10px; font-family: inherit; }
 .rs-chart text.lbl { fill: var(--tx0); font-weight: 600; }
 .rs-chart .grid { stroke: var(--line); stroke-width: 1; }
@@ -949,6 +950,21 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-bars .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-bars .bar { position: relative; height: 10px; background: var(--bg3); border-radius: 2px; }
 .rs-bars .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--viz-tt); border-radius: 0 4px 4px 0; }
+/* 5.20.0: What did better, either side of an ordinary post (the middle line): better to the right, worse to the left */
+.rs-bars .bar.div b.up { background: var(--accent); border-radius: 0 4px 4px 0; }
+.rs-bars .bar.div b.down { left: auto; background: var(--tx2); border-radius: 4px 0 0 4px; }
+.rs-bars .lab { white-space: normal; overflow: visible; }
+.rs-bars li:has(.bar.div), .rs-div-head { grid-template-columns: minmax(0, 1fr) minmax(120px, 1.3fr) 40px; }
+.rs-div-head { display: grid; gap: 10px; font-size: 11px; color: var(--tx2); }
+.rs-div-head .ends { display: flex; justify-content: space-between; }
+.rs-lead { margin: 0; font-size: 13px; color: var(--tx1); }
+.rs-lead b { color: var(--tx0); }
+.rs-chart { overflow: visible; }
+.rs-chart text { font-size: 11px; }
+.rs-chart text.ulbl { fill: var(--tx1); }
+.rs-chart .bar.tiktok { fill: var(--viz-tt); }
+.rs-chart .bar.youtube { fill: var(--viz-yt); }
+.rs-chart .hit:hover .bar { filter: brightness(1.15); }
 .rs-bars .bar u { position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px dashed var(--tx1); }
 .rs-bars .tnum { text-align: right; }
 .rs-studio { display: flex; flex-direction: column; gap: 8px; }
