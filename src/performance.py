@@ -59,6 +59,8 @@ BATCH = 3                     # TikTok: this many of one account's posts due at 
 TIMEOUT = 60
 MAX_SNAPS = 8
 FIND_EVERY = 10 * 60          # a look for missing links gets a turn at least this often, even with readings due
+ALL_MOST = 3000               # 5.20.0: older posts are read from the whole profile / channel list, this many at most
+ALL_TIMEOUT = 300             # ... which takes longer than one post
 
 _lock = threading.RLock()
 _cache: dict = {}
@@ -278,16 +280,18 @@ def _ytdlp() -> str:
 
 
 def read(kind: str, url: str) -> tuple:
-    """(info, error) for a post (kind "post") or a TikTok profile's newest 15 posts ("profile"). Public pages only:
-    never cookies, never a sign-in."""
+    """(info, error) for a post (kind "post"), a TikTok profile's newest 15 posts ("profile"), or every post on a TikTok
+    profile or a YouTube channel's Shorts ("all", 5.20.0: older posts found in Studio, read together). Public pages
+    only: never cookies, never a sign-in."""
     if READER is not None:
         return READER(kind, url)
     exe = _ytdlp()
     if exe:
         cmd = [exe, "-J", "--skip-download", "--ignore-no-formats-error", "--no-warnings", "--ignore-config"]
-        cmd += ["--flat-playlist", "--playlist-end", "15"] if kind == "profile" else ["--no-playlist"]
+        cmd += (["--flat-playlist", "--playlist-end", "15"] if kind == "profile"
+                else ["--flat-playlist", "--playlist-end", str(ALL_MOST)] if kind == "all" else ["--no-playlist"])
         try:
-            pr = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL,
+            pr = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
                                 encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
         except subprocess.TimeoutExpired:
             return None, "timed out"
@@ -305,7 +309,8 @@ def read(kind: str, url: str) -> tuple:
         return None, "yt-dlp isn't installed"
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignore_no_formats_error": True,
             "socket_timeout": 30}
-    opts.update({"extract_flat": True, "playlistend": 15} if kind == "profile" else {"noplaylist": True})
+    opts.update({"extract_flat": True, "playlistend": 15} if kind == "profile"
+                else {"extract_flat": True, "playlistend": ALL_MOST} if kind == "all" else {"noplaylist": True})
     try:
         with yt_dlp.YoutubeDL(opts) as y:
             return y.extract_info(url, download=False) or {}, ""
@@ -520,7 +525,10 @@ def tick(now: Optional[float] = None) -> list:
         for k, post in d["posts"].items():
             m = _due(post, now)
             if m:
-                due[post["platform"]].append((m[1] if m[0] != "again" else float(post.get("next") or 0), k, m))
+                # 5.20.0: an older post's one reading (LIFE) comes after every first-week reading that's due: with a
+                # whole account found in Studio, hundreds of them were "due" since they went up, ahead of everything
+                at = m[1] if m[0] != "again" else float(post.get("next") or 0)
+                due[post["platform"]].append(((1 if m[0] == LIFE else 0, at), k, m))
     for site in PLATFORMS:
         # 5.16.0: looking for a missing link takes a turn every FIND_EVERY even while readings are due. Before, with a
         # post due on that site every round (a busy day), the look on your profile never came round
@@ -563,7 +571,12 @@ def tick(now: Optional[float] = None) -> list:
                 if handles and len(same) >= BATCH and any(x[1] == k for x in same):
                     batch = same
             url = f"https://www.tiktok.com/@{handles[-1]}" if batch else post["url"]
-        info, err = read("profile" if batch else "post", url)
+            kind_of = "profile" if batch else "post"
+            if not batch and m[0] == LIFE:
+                bulk_url, group = _bulk(d, site, due[site])
+                if bulk_url:
+                    batch, url, kind_of = group, bulk_url, "all"
+        info, err = read(kind_of, url)
         with _lock:
             d = _load()
             if batch:
@@ -571,7 +584,7 @@ def tick(now: Optional[float] = None) -> list:
                 n = 0
                 for _, kk, mm in batch:
                     pp = d["posts"].get(kk)
-                    if pp and pp["video_id"] in got and _record(pp, got[pp["video_id"]], mm, now, "profile"):
+                    if pp and pp["video_id"] in got and _record(pp, got[pp["video_id"]], mm, now, kind_of):
                         n += 1
                     elif pp and info is not None:
                         pp["solo"] = True          # not on the profile's list: read from its own page from now on
@@ -579,7 +592,7 @@ def tick(now: Optional[float] = None) -> list:
                 if not n and kind in ("private", "gone"):
                     kind = "unknown"          # a profile that didn't list them says nothing about one post
                 done.append((site, kind))
-                outcome.log("views", "ok" if n else "failed", site=site, via="profile", posts=n, kind="" if n else kind)
+                outcome.log("views", "ok" if n else "failed", site=site, via=kind_of, posts=n, kind="" if n else kind)
             else:
                 ok = info is not None and _record(post, info, m, now, "page")
                 kind = "ok" if ok else (classify(err) if info is None else "unknown")
@@ -591,6 +604,40 @@ def tick(now: Optional[float] = None) -> list:
             _state["checked"] = now
             _save()
     return done
+
+
+def _bulk(d: dict, site: str, due: list) -> tuple:
+    """(url, [(order, key, milestone)]) when BATCH or more older posts from one account are due their one reading: the
+    whole TikTok profile or YouTube channel's Shorts, read in one go (5.20.0; one at a time, a whole account found in
+    Studio took days). ("", []) otherwise. A post the list left out (solo) is read from its own page."""
+    groups: dict = {}
+    for x in due:
+        p = d["posts"][x[1]]
+        if x[2][0] != LIFE or p.get("solo"):
+            continue
+        acct = d["accounts"].get(p.get("account") or "") or {}
+        if site == "tiktok":
+            h = p.get("handle") or ((acct.get("handles") or [""])[-1])
+            url = f"https://www.tiktok.com/@{h}" if h else ""
+        else:
+            ch = next((i for i in acct.get("ids", []) if str(i).startswith("UC")), "")
+            url = f"https://www.youtube.com/channel/{ch}/shorts" if ch else ""
+        if url:
+            groups.setdefault(url, []).append(x)
+    if not groups:
+        return "", []
+    url, group = max(groups.items(), key=lambda g: len(g[1]))
+    return (url, group) if len(group) >= BATCH else ("", [])
+
+
+def waiting_old(d: Optional[dict] = None) -> dict:
+    """{platform: older posts found in Studio still waiting for their one reading} for Results."""
+    d = d or _load()
+    out: dict = {}
+    for p in d["posts"].values():
+        if p.get("old") and p.get("state") in ACTIVE and not any(s.get("m") == LIFE for s in p.get("snaps", [])):
+            out[p["platform"]] = out.get(p["platform"], 0) + 1
+    return out
 
 
 def check_now(key: str = "") -> int:
@@ -988,7 +1035,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
                 continue
             posts.append(_results_post(k, p, pct, d, now, early))
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
-        prog = progress(d, now)
+        prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
     need = [n for n in needed(items) if not platform or n["platform"] == platform]
     usual_rows = [dict(u, key=g, name=names.get(g, ""), platform=g.split(":", 1)[0]) for g, u in usual.items()]

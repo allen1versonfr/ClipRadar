@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PerfPost } from '../../api/schemas'
 import { ToastProvider } from '../../components/Toasts'
-import { ResultsView } from './ResultsView'
-import { buildUp, logTicks, studioResult, whatWorked, whyExtra } from './results'
+import { ResultsView, oldWaiting } from './ResultsView'
+import { buildUp, dateTicks, leadText, niceTicks, periods, studioResult, viewsCap, whatWorked, whyExtra } from './results'
 
 afterEach(() => {
   cleanup()
@@ -28,8 +28,7 @@ describe('5.16.0: Results helpers', () => {
     expect(rows.map(r => [r.label, r.pct, r.n])).toEqual([['Length: 40 s and over', 85, 3], ['Title: Your own', 20, 3], ['Length: Under 20 s', 20, 3]])
     expect(rows[0]!.early).toBe(3)
   })
-  it('log ticks, Studio results and the new reasons a link is needed', () => {
-    expect(logTicks(84200)).toEqual([1, 10, 100, 1000, 10000, 100000])
+  it('Studio results and the new reasons a link is needed', () => {
     expect(studioResult({ linked: 2, offered: 0, added: 1, read: 40 }, 'TikTok Studio')).toBe('Read 40 posts: 2 links found, 1 older post added.')
     expect(studioResult({ linked: 0, offered: 0, added: 0, read: 0 }, 'TikTok Studio')).toMatch(/signed in/)
     expect(whyExtra('wrong_post', 'tiktok')).toMatch(/older post/)
@@ -70,5 +69,62 @@ describe('5.16.0: Results', () => {
     fireEvent.click(screen.getByTestId('results-studio-youtube'))
     await waitFor(() => expect(calls).toEqual([{ platform: 'youtube' }]))
     expect(await screen.findByText('YouTube Studio: Read 30 posts: 1 link found, 4 older posts added.')).toBeTruthy()
+  })
+})
+
+describe('5.20.0: charts anyone can read, and the whole account', () => {
+  it('a views axis of round steps from 0', () => {
+    expect(niceTicks(84200)).toEqual([0, 25000, 50000, 75000, 100000])
+    expect(niceTicks(5600)).toEqual([0, 2000, 4000, 6000])
+    expect(niceTicks(3)).toEqual([0, 2.5, 5, 7.5, 10])
+  })
+  it('a viral post sits on the top line instead of flattening the rest', () => {
+    const vals = [900, 1200, 1500, 2000, 2200, 2500, 3000, 3100, 3300, 250000]
+    const c = viewsCap(vals, [2000])
+    expect(c.capped).toBe(true)
+    expect(c.top).toBeLessThan(10000)
+    expect(viewsCap([900, 1200, 1500, 2000, 2200, 2500, 3000, 3100, 3300, 5000]).capped).toBe(false)
+    expect(viewsCap([10, 250000]).capped).toBe(false)               // too few posts to call one an outlier
+  })
+  it('dates along the bottom: months for a long span, Mondays for a few weeks, never too many', () => {
+    const t0 = new Date(2026, 0, 15).getTime() / 1000, t1 = new Date(2026, 6, 20).getTime() / 1000
+    const months = dateTicks(t0, t1, 10)
+    expect(months.map(t => new Date(t * 1000).getDate())).toEqual([1, 1, 1, 1, 1, 1])
+    expect(dateTicks(t0, t1, 3).length).toBeLessThanOrEqual(3)
+    const weeks = dateTicks(t0, t0 + 30 * 86400, 10)
+    expect(weeks.every(t => new Date(t * 1000).getDay() === 1)).toBe(true)
+  })
+  it('views each week, both platforms, empty weeks as 0, the current one marked as still going', () => {
+    const mon = new Date(2026, 10, 2).getTime() / 1000          // a Monday
+    const ps = [post({ key: 'a', posted_at: mon + 3600, v7: 100 }), post({ key: 'b', platform: 'youtube', posted_at: mon + 86400, views: 50 }),
+      post({ key: 'c', posted_at: mon + 15 * 86400, v7: 300 })]
+    const r = periods(ps, mon + 17 * 86400)
+    expect(r.unit).toBe('week')
+    expect(r.rows.map(x => [x.tiktok, x.youtube, x.posts])).toEqual([[100, 50, 2], [0, 0, 0], [300, 0, 1]])
+    expect(r.rows.map(x => x.partial)).toEqual([false, false, true])
+    expect(periods(ps, mon + 300 * 86400).unit).toBe('month')
+  })
+  it('says what did best in a sentence', () => {
+    expect(leadText('Length: Under 20 s')).toBe('clips under 20 s')
+    expect(leadText('Length: 20 to 40 s')).toBe('clips 20 to 40 s long')
+    expect(leadText("Title: Viewers' clip title")).toBe("titles from viewers' clip titles")
+    expect(leadText('Title: Your own')).toBe('your own titles')
+    expect(leadText('Had: Chat reaction')).toBe('moments with chat reaction')
+  })
+  it('says how many older posts are still waiting for their views', () => {
+    expect(oldWaiting(312, 'tiktok')).toMatch(/^312 older TikTok posts are waiting for their views: .*public TikTok profile/)
+    expect(oldWaiting(1, 'youtube')).toMatch(/^1 older YouTube Shorts post is waiting for its views/)
+  })
+  it('shows everything by default, the weekly views chart and the older posts still waiting', async () => {
+    const asked: string[] = []
+    const items = [0, 1, 2].map(i => ({ ...base.items[0], key: `tiktok:${i}`, posted_at: 1790000000 + i * 7 * 86400, views: 100 * (i + 1) }))
+    const body = { ...base, items, progress: { ...base.progress, old_waiting: { tiktok: 40 } } }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => { asked.push(path); return new Response(JSON.stringify(body), { status: 200 }) }))
+    render(<ToastProvider><ResultsView /></ToastProvider>)
+    expect(await screen.findByTestId('results-by-period')).toBeTruthy()
+    expect(asked[0]).toContain('days=0')
+    expect((screen.getByTestId('results-days') as HTMLSelectElement).value).toBe('0')
+    expect(screen.getByTestId('results-old-tiktok').textContent).toMatch(/^40 older TikTok posts/)
+    expect(screen.getByTestId('results-by-day').textContent).toContain('Views on each post')
   })
 })

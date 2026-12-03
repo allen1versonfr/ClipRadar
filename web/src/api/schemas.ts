@@ -546,7 +546,8 @@ export const PerfResults = Performance.extend({
   usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''),
     views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d') })).default([]),
   progress: z.looseObject({ week: z.number().default(0), collecting: z.number().default(0), min: z.number().default(20),
-    full: z.number().default(100), eta: z.number().nullish(), per_week: z.number().default(0) }),
+    full: z.number().default(100), eta: z.number().nullish(), per_week: z.number().default(0),
+    old_waiting: z.record(z.string(), z.number()).default({}) }),
   /** 5.16.0: Find links in TikTok Studio / YouTube Studio, per platform: going (its step), or how it ended */
   studio: z.record(z.string(), StudioFind).default({}),
 })

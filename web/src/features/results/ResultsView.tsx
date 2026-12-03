@@ -8,12 +8,12 @@ import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
-import { BuildUp, ViewsByDay, WhatWorked } from './Charts'
+import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { MILESTONES, SHORTS, SITE, against, atWords, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, studioResult, summary, usualFor, whyExtra, whyNeeded, type PostGroup } from './results'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLATFORMS: Array<[string, string]> = [['', 'Both'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']]
-const PERIODS: Array<[string, string]> = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['0', 'Everything']]
+const PERIODS: Array<[string, string]> = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['0', 'Everything']]
 const needKey = (n: PerfNeeded) => `need:${n.item}:${n.platform}`
 const STUDIO: Record<string, string> = { tiktok: 'TikTok Studio', youtube: 'YouTube Studio' }
 
@@ -23,7 +23,8 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const toast = useToast()
   const [platform, setPlatform] = useState(() => getPref<string>('resultsPlatform', ''))
   const [account, setAccount] = useState('')
-  const [days, setDays] = useState(() => getPref<string>('resultsDays', '90'))
+  // 5.20.0: everything by default (it was the last 90 days, which left your older posts from Studio out of sight)
+  const [days, setDays] = useState(() => getPref<string>('resultsDays', '0'))
   const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}`
   const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
   const [sel, setSel] = useState<string | undefined>(select)
@@ -151,6 +152,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
           </div>
           <div className="rs-charts">
+            <ViewsByPeriod items={r.items} />
             <ViewsByDay r={r} account={account} onPick={pick} />
             <BuildUp items={r.items} />
             <WhatWorked items={r.items} />
@@ -207,7 +209,7 @@ function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) 
         {(['tiktok', 'youtube'] as const).map(p => {
           const st = r.studio[p]
           return (
-            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload), reads your newest 60 posts there and takes their links: for clips waiting for one, and for clips posted before Clip Radar kept links. Your other posts there are added too, so "your usual" is ready sooner. It only reads; it never changes or posts anything. About half a minute.`}>
+            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload) and reads every post on your account there, scrolling to the oldest: the links for clips waiting for one, and all your other posts, including the ones from before Clip Radar (or Results) was around, so "your usual" and the charts cover your whole account. It only reads; it never changes or posts anything. A minute or two for a big account.`}>
               <button className="btn sm" disabled={st?.running} onClick={() => onFind(p)} data-testid={`results-studio-${p}`}>
                 {st?.running ? `Reading ${STUDIO[p]}…` : `Find links in ${STUDIO[p]}`}
               </button>
@@ -221,8 +223,19 @@ function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) 
         const text = st.running ? st.step : st.error ? st.error : st.result ? studioResult(st.result, STUDIO[p]!) : ''
         return text ? <span key={p} className={`st${st.error ? ' err' : ''}`} role="status">{STUDIO[p]}: {text}</span> : null
       })}
+      {(['tiktok', 'youtube'] as const).map(p => {
+        const n = r.progress.old_waiting[p] ?? 0
+        return n > 0 ? <span key={`o-${p}`} className="st" data-testid={`results-old-${p}`}>{oldWaiting(n, p)}</span> : null
+      })}
     </section>
   )
+}
+
+/** 5.20.0: "312 older TikTok posts are waiting for their views: they're read together from your public profile while
+ *  Clip Radar is open." */
+export function oldWaiting(n: number, platform: string): string {
+  const where = platform === 'tiktok' ? 'your public TikTok profile' : "your channel's public Shorts list"
+  return `${n} older ${SHORTS[platform]} ${n === 1 ? 'post is' : 'posts are'} waiting for ${n === 1 ? 'its' : 'their'} views: they're read together from ${where} while Clip Radar is open, after the newer posts' checks.`
 }
 
 function Tile({ k, v, s, help }: { k: string; v: string; s: string; help?: boolean }) {
