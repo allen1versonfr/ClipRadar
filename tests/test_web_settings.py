@@ -107,6 +107,22 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     top = page.evaluate("document.querySelector('[data-testid=set-twitch]').getBoundingClientRect().top")
     check("the menu jumps to a section", 0 <= top < 200, top)
+    # 5.25.1: the sections at the bottom can't scroll up to the top, and the one above was marked instead
+    for name in ("Server mode", "Updates", "About", "Storage"):
+        nav.get_by_role("link", name=name).click()
+        page.wait_for_timeout(400)
+        marked = nav.locator("a[aria-current=true]").all_inner_texts()
+        check(f"clicking {name} in the menu marks {name}", marked == [name], marked)
+    inside = page.evaluate("""() => { const n = document.querySelector('.set-nav'), a = n.querySelector('a.on');
+        const x = n.getBoundingClientRect(), y = a.getBoundingClientRect(); return y.top >= x.top && y.bottom <= x.bottom }""")
+    check("the marked section is in sight in the menu", inside)
+    page.mouse.move(900, 500)
+    for _ in range(80):
+        page.mouse.wheel(0, 400)
+        page.wait_for_timeout(30)
+    page.wait_for_timeout(400)
+    marked = nav.locator("a[aria-current=true]").all_inner_texts()
+    check("scrolled to the end, the menu marks the last section", marked == ["About"], marked)
     page.get_by_test_id("set-search").fill("webhook")
     page.wait_for_timeout(300)
     visible = [x for x in ("set-campaigns", "set-export", "set-storage") if page.get_by_test_id(x).is_visible()]

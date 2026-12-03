@@ -17,7 +17,7 @@ import { YouTubePanel } from './YouTubePanel'
 import { ServerModePanel } from './ServerModePanel'
 import { TwitchPanel } from './TwitchPanel'
 import { UpdatesPanel } from './UpdatesPanel'
-import { SECTIONS, GROUPS, matches } from './sections'
+import { SECTIONS, GROUPS, matches, reading } from './sections'
 
 /** Settings: every section on one page, in four groups, with a menu that follows where you are and a search
  *  across them. #settings/<section> (twitch, updates, …) opens it at that section. */
@@ -53,24 +53,72 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     about: <AboutPanel />,
   }
 
+  const root = useRef<HTMLElement>(null)
+  const nav = useRef<HTMLElement>(null)
+  // 5.25.1: a section picked in the menu stays marked until you scroll yourself. Near the bottom the page can't
+  // scroll it up to the top, and the section above it was marked instead (Server mode clicked, Storage marked)
+  const picked = useRef<string | null>(null)
   const go = (id: string) => {
+    picked.current = id
     wraps.current.get(id)?.scrollIntoView({ block: 'start' })
     setActive(id)
   }
   useEffect(() => { if (section) go(section) }, [section])
 
-  // the menu follows the section you're reading
+  // the menu follows the section you're reading (5.25.1: by where each section is on screen, so the last ones get
+  // marked too when you scroll to the end)
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return
-    const seen = new Map<string, number>()
-    const io = new IntersectionObserver(entries => {
-      for (const e of entries) seen.set((e.target as HTMLElement).dataset.section!, e.isIntersecting ? e.boundingClientRect.top : Infinity)
-      const top = [...seen].filter(([, y]) => y !== Infinity).sort((a, b) => a[1] - b[1])[0]
-      if (top) setActive(top[0])
-    }, { rootMargin: '0px 0px -60% 0px' })
-    wraps.current.forEach(el => io.observe(el))
-    return () => io.disconnect()
+    const el = root.current
+    if (!el) return
+    let box: HTMLElement | null = el.parentElement
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    const scroller: HTMLElement | Window = box ?? window
+    let frame = 0
+    const follow = () => {
+      frame = 0
+      if (picked.current) return
+      const top = box ? box.getBoundingClientRect().top : 0
+      const bottom = box ? box.getBoundingClientRect().bottom : innerHeight
+      const atBottom = box ? box.scrollTop + box.clientHeight >= box.scrollHeight - 2
+                           : scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+      const tops = SECTIONS.map(s => [s.id, wraps.current.get(s.id)] as const)
+        .filter(([, w]) => w && !w.hidden && !w.parentElement?.hidden)
+        .map(([id, w]) => [id, w!.getBoundingClientRect().top] as [string, number])
+      const now = reading(tops, top, bottom, atBottom)
+      if (now) setActive(now)
+    }
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow) }
+    // your own scrolling (the wheel, a finger, the keyboard, the scrollbar) lets the menu follow again
+    const mine = () => { picked.current = null }
+    const keys = (e: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) mine()
+    }
+    const bar = (e: Event) => { if (e.target === box) mine() }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('wheel', mine, { passive: true })
+    el.addEventListener('touchmove', mine, { passive: true })
+    el.addEventListener('keydown', keys)
+    scroller.addEventListener('pointerdown', bar)
+    // not measured as it opens: the sections are still loading then, short, and the mark flashed on Titles
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      scroller.removeEventListener('scroll', onScroll)
+      el.removeEventListener('wheel', mine)
+      el.removeEventListener('touchmove', mine)
+      el.removeEventListener('keydown', keys)
+      scroller.removeEventListener('pointerdown', bar)
+    }
   }, [])
+
+  // 5.25.1: the menu scrolls by itself when it's taller than the window; the marked section is kept in it, so reading
+  // Storage or About doesn't leave the mark out of sight below the menu's edge
+  useEffect(() => {
+    const n = nav.current, a = n?.querySelector<HTMLElement>('a.on')
+    if (!n || !a || n.scrollHeight <= n.clientHeight) return
+    const at = a.getBoundingClientRect(), box = n.getBoundingClientRect()
+    if (at.bottom > box.bottom - 8) n.scrollTop += at.bottom - box.bottom + 8
+    else if (at.top < box.top + 8) n.scrollTop -= box.top + 8 - at.top
+  }, [active])
 
   // searching reads each section's own words too, so "opacity" finds Watermark
   useEffect(() => {
@@ -80,8 +128,8 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
   const shown = useMemo(() => new Set(SECTIONS.filter(s => matches(s, query, text[s.id] ?? '')).map(s => s.id)), [query, text])
 
   return (
-    <section className="settings" data-testid="settings" aria-labelledby="settings-title">
-      <nav className="set-nav" aria-label="Settings sections">
+    <section ref={root} className="settings" data-testid="settings" aria-labelledby="settings-title">
+      <nav ref={nav} className="set-nav" aria-label="Settings sections">
         <h1 id="settings-title">Settings</h1>
         <input className="input" type="search" placeholder="Search settings" aria-label="Search settings" value={query}
                onChange={e => setQuery(e.target.value)} data-testid="set-search" />

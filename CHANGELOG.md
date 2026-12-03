@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.25.1] - 12/3/2026
+
+### Fixed
+- **Settings' menu marked the wrong section near the bottom.** Clicking Server mode marked Storage, and scrolling to the
+  end never marked Server mode, Updates or About. The page can't scroll the last sections up to the top, and the menu
+  marked whichever section was highest on screen. Now a section you click stays marked until you scroll yourself, and
+  the menu goes by the section that's come up past 40% of the window, or, scrolled all the way down, the last one on
+  screen. Opening Settings no longer flashes Titles and captions in the menu for a moment while the sections load.
+- **The marked section could be out of sight in the menu** (a window too short for the whole menu): reading Storage or
+  About left the mark below the menu's bottom edge. The menu now scrolls itself to keep it in view.
+- `web/src/features/settings/sections.test.ts`: which section is marked, mid-page and at the end;
+  `tests/test_web_settings.py`: clicking Server mode, Updates, About and Storage marks each, the mark stays in sight in
+  the menu, and scrolling to the end marks About.
+
 ## [5.25.0] - 12/3/2026
 
 ### Changed
