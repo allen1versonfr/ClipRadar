@@ -73,9 +73,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Waiting for Whisper (a render or another listening has it) looks at Cancel too.
   - **Find segments** after listening (the picture compared across a 6-hour VOD, the topic changes, what's learned
     from your segments) looks at Cancel as it goes. Reading the picture no longer starts over "without keyframes"
-    when Cancel ended its FFmpeg, and the bar moves while a stretch is heard instead of sitting still. The one
-    calculation it can't stop part-way (the picture's main directions) is now several times quicker, so on a busy PC
-    it no longer holds Cancel up for seconds.
+    when Cancel ended its FFmpeg, and the bar moves while a stretch is heard instead of sitting still. One
+    calculation can't stop part-way (the picture's main directions): on a busy PC it can hold Cancel up for a few
+    seconds, and Cancel then says it's finishing that step.
   - **The song eraser and the music remover:** one block through the model (45 s or more on the processor) can't be
     interrupted. The export now ends as cancelled at once, the block finishes on its own and is thrown away, and the
     next export waits for it before using the model. A cancelled block on the graphics card is no longer taken for a

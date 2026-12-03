@@ -154,15 +154,16 @@ def reduce(desc: np.ndarray, dims: int = DIMS) -> np.ndarray:
         return desc
     x = desc - desc.mean(0)
     k = min(dims, x.shape[1], len(x) - 1)
-    # the main directions from the small (columns × columns) covariance rather than an SVD of thousands of rows: the
-    # same directions (up to sign, which no distance sees), several times faster, and one numpy call that can't look at
-    # Cancel stays short on a busy PC (5.24.0: the SVD took 7 s there, so Cancel on Find segments did too)
-    s = x[:: max(1, len(x) // 4000)].astype(np.float64)
+    # 5.24.0: kept as an SVD. Taking the directions from the covariance with eigh was quicker (so Cancel answered sooner
+    # on a busy PC), but eigh picks each direction's sign its own way, so the reduced screens of two videos stopped
+    # lining up and the names learned from your segments weren't found on the next stream (measured: a TikTok part 0.21
+    # from your "Scrolls TikTok" instead of 0.05 to 0.09, over the 0.15 limit). One SVD can't look at Cancel; it's a few
+    # seconds at most on a 6-hour VOD.
     try:
-        _, v = np.linalg.eigh(s.T @ s)
+        _, _, vt = np.linalg.svd(x[:: max(1, len(x) // 4000)], full_matrices=False)
     except np.linalg.LinAlgError:
         return desc
-    return (x @ v[:, ::-1][:, :k]).astype(np.float32)
+    return (x @ vt[:k].T).astype(np.float32)
 
 
 def _dist(a: np.ndarray, b: np.ndarray) -> np.ndarray:
