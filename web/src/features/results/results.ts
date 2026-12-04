@@ -30,6 +30,32 @@ export function summary(r: PerfResults, now = Date.now() / 1000): string {
     r.checked ? `checked ${ago(r.checked, now)}` : ''].filter(Boolean).join(' · ')
 }
 
+// ---------------------------------------------------------------- 5.31.0: how many posts went up each day
+
+/** "2026-12-04": the day (on this PC's clock) a time falls on, or '' for none. */
+export function dayOf(t: number | null | undefined): string {
+  if (!t) return ''
+  const d = new Date(t * 1000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** How many posts went up on each day: each post counted (a clip on TikTok and on YouTube is 2 posts), and the
+ *  ones still waiting for their link too. */
+export function postsPerDay(r: Pick<PerfResults, 'items' | 'needed'>): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const t of [...r.items.map(p => p.posted_at), ...r.needed.map(n => n.at)]) {
+    const d = dayOf(t)
+    if (d) out.set(d, (out.get(d) ?? 0) + 1)
+  }
+  return out
+}
+/** "Today", "Yesterday", or "Thu 3 Dec" for the heading over a day's posts. */
+export function dayLabel(day: string, now = Date.now() / 1000): string {
+  if (day === dayOf(now)) return 'Today'
+  if (day === dayOf(now - 86400)) return 'Yesterday'
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y!, m! - 1, d!).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
 /** The line under a post's views: "7-day", "so far · 2 days", "first check at 13:02", "at 3 days" for a gone one. */
 export function basis(p: PerfPost): string {
   if (p.views != null && p.milestone === '7d' && !['gone', 'private'].includes(p.state)) return '7-day'

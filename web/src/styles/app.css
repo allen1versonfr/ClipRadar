@@ -511,6 +511,7 @@ p.notice { margin: 0; }
 .rv-caplines li.on { border-left-color: var(--accent); background: var(--bg2); }
 .rv-caplines li.edited .input { border-color: #6b5a24; }
 .rv-caplines li.flag .input { border-color: var(--warn); }
+.rv-capbtns { display: flex; align-items: center; gap: 4px; }
 
 /* Review › content check */
 .cc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); }
@@ -830,6 +831,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-box { margin: 0; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); color: var(--tx1); font-size: 12px; }
 .nowrap { white-space: nowrap; }
 .rs-table .views { font-variant-numeric: tabular-nums; }
+.rs-table tr.rs-day td { padding-top: 12px; font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--line, #2a2a2a); cursor: default; }
 .rs-vs { display: flex; flex-direction: column; gap: 3px; }
 /* 5.14.0: a clip posted on both platforms: a line for each in Views and in Against your usual, side by side */
 .rs-pv, .rs-against { min-height: 36px; display: flex; align-items: flex-start; }

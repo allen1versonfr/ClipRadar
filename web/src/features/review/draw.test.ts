@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Clip } from '../../api/schemas'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
-import { camRects, capAnchor, captionAt, captionSize, chunksFor, dragPlace, drawLayout, fitText, layoutOf, maskWord, outSize, replaceWord, textWidth, titleSize } from './draw'
+import { camRects, capAnchor, captionAt, captionSize, chunksFor, dragPlace, drawLayout, fitText, layoutOf, maskWord, outSize, replaceWord, textWidth, titleSize, wrappedLines } from './draw'
 
 const o = (over: object = {}) => ({ ...RENDER_DEFAULTS, ...over }) as RenderOpts
 const words = 'so um what was that! no way'.split(' ').map((w, i) => ({ start: 10 + i * 0.4, end: 10.3 + i * 0.4, word: w }))
@@ -134,6 +134,14 @@ describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
     expect(fitText(longTitle, 64, 900, 'classic', 1.3, 3)).toBe(40)
     expect(fitText('UNBELIEVABLEEEEE', 192, 900, 'luckiest', 1.3, 3)).toBe(122)
     expect(fitText('ABSOLUTELY UNBELIEVABLE', 154, 940, 'classic', 1, 2)).toBe(107)
+  })
+  it('5.31.0: a very long title is kept to 3 lines instead of running over the picture (test_captions_anim.py: 31 too)', () => {
+    const huge = 'When chat finally convinced me to try the hardest boss fight in the whole game without any armour on at all and I somehow won it first try'
+    const fs = fitText(huge, 64, 900, 'classic', 1.3, 3)
+    expect(fs).toBe(31)
+    expect(wrappedLines(huge.split(' '), fs, 900 * 0.92, 'classic')).toBe(3)
+    expect(wrappedLines(huge.split(' '), Math.floor(64 * 0.6), 900 * 0.92, 'classic')).toBe(4)
+    expect(fitText(huge.repeat(4), 64, 900, 'classic', 1.3, 3)).toBeGreaterThanOrEqual(Math.floor(64 * 0.4))
   })
   it('a short title grows, a long one shrinks, and off is Text › Size', () => {
     expect(titleSize('No way', o())).toBe(83)

@@ -62,7 +62,7 @@ MOVED = {
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
                "build_filter", "_ass_color", "_ass_time", "_ass_escape", "FONTS", "FONT_SCALE",
                "CAPTION_STYLES", "TITLE_STYLES", "TITLE_YELLOW", "MAX_TEXT_SIZE", "FONT_GLYPH", "TITLE_GROW",
-               "FIT_MIN", "text_width", "fit_text", "fonts_dir", "_font", "fonts_for", "CAPTION_MOTIONS",
+               "FIT_MIN", "FIT_FLOOR", "text_width", "fit_text", "wrapped_lines", "fonts_dir", "_font", "fonts_for", "CAPTION_MOTIONS",
                "FILLER_WORDS", "EMPH_WORDS", "caption_words", "motion_of", "_emphasised", "LINE_LEADS",
                "LINE_LEADS_SOFT", "_line_cost", "_balance", "_chunks", "WM_POSITIONS", "marks_of", "_mpos",
                "mark_anchor", "watermark_anchor", "mark_window", "watermark_window", "_mark_fs",

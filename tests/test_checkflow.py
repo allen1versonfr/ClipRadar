@@ -66,7 +66,14 @@ short = clip(end=124.0)
 ph2 = next(f for f in checkflow.check(short, cfg)["flags"] if f["cat"] == "personal")
 check("flag near the end can't cut the start away", "cut_start" not in ph2["fixes"] and "cut_end" in ph2["fixes"], ph2["fixes"])
 check("title flag can be hidden in the title", title_f["fixes"] == ["mask_title"])
-check("no audio: no mute or bleep", "mute" not in checkflow.fixes_for(swear, d, has_audio=False))
+# 5.31.0: a spoken flag was heard, so it was said: Mute and Bleep are always offered (a live recording read while
+# it was still being written looked silent, and its swearing had no Mute)
+check("a spoken flag can be muted even when the video looked silent", {"mute", "bleep"} <= set(checkflow.fixes_for(swear, d, has_audio=False)))
+quiet = clip()
+checkflow.check(quiet, cfg, has_audio=False)
+check("... and it shows on the flag, and Mute all works",
+      all("mute" in f["fixes"] for f in quiet["safety"]["flags"] if f["source"] == "speech")
+      and checkflow.act(quiet, "fix_all", {"kind": "mute"}, cfg, has_audio=False)["count"] == 2)
 
 # fingerprint survives trimming, changes with the words
 d2 = clip(start=104.0)
@@ -126,12 +133,22 @@ db = clip()
 checkflow.check(db, cfg)
 check("Bleep all bleeps them", checkflow.act(db, "fix_all", {"kind": "bleep"}, cfg)["count"] == 2
       and {k for _, _, k in checkflow.render_spans(db)} == {"bleep"})
-for kind, audio, why in (("cut_end", True, "only mute and bleep"), ("mute", False, "no sound")):
+for kind, audio, why in (("cut_end", True, "only mute and bleep"),):
     try:
         checkflow.act(clip(), "fix_all", {"kind": kind}, cfg, has_audio=audio)
         check(f"Mute all refused: {why}", False)
     except ValueError:
         check(f"Mute all refused: {why}", True)
+
+# 5.31.0: Leave as is doesn't take Mute away: a flag left can still be muted
+dl = clip()
+checkflow.check(dl, cfg)
+checkflow.act(dl, "leave", {}, cfg)
+checkflow.refresh(dl, cfg)
+left = next(f for f in dl["safety"]["flags"] if f["source"] == "speech")
+check("a flag left as it is still offers Mute", left["status"] == "accepted" and "mute" in left["fixes"], (left["status"], left["fixes"]))
+checkflow.act(dl, "fix", {"fp": left["fp"], "kind": "mute"}, cfg)
+check("... and muting it works", len(checkflow.render_spans(dl)) == 1, checkflow.render_spans(dl))
 
 phone = next(f for f in checkflow.check(d, cfg)["flags"] if f["cat"] == "personal")
 fx = checkflow.act(d, "fix", {"fp": phone["fp"], "kind": "cut_end"}, cfg)

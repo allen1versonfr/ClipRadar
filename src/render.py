@@ -492,6 +492,7 @@ FONT_GLYPH = {"classic": (0.6, 0.51), "montserrat": (0.45, 0.38), "poppins": (0.
               "anton": (0.26, 0.25), "bebas": (0.28, 0.28), "bangers": (0.23, 0.23), "luckiest": (0.44, 0.45)}
 TITLE_GROW = 1.3                   # Auto size makes a short title at most this much bigger
 FIT_MIN = 0.6                      # ... and a long one (or caption) at most this much smaller, unless a word won't fit
+FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more lines than it may, down to this
 
 
 def text_width(text: str, fs: float, font: str) -> float:
@@ -514,8 +515,28 @@ def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lin
         out = min(fs * grow, one)
     else:
         out = max(fs * FIT_MIN, min(float(fs), one * lines * 0.85))            # wrapping leaves gaps at line ends
+        # 5.31.0: the guess above can still leave a long title on 4 or 5 lines, over the picture: wrap it as it
+        # will be wrapped and shrink it (down to FIT_FLOOR of fs) until it's on `lines` lines
+        floor = fs * FIT_FLOOR
+        while out > floor and wrapped_lines(words, out, width * 0.92, font) > lines:
+            out = max(floor, out * 0.94)
     out = min(out, width * 0.96 / max(1e-6, max(text_width(w, 1.0, font) for w in words)))
     return max(20, int(out))
+
+
+def wrapped_lines(words: list, fs: float, width: float, font: str) -> int:
+    """How many lines the words take at font size fs, wrapped a word at a time in a box `width` wide (5.31.0).
+    Keep in step with wrappedLines in web/src/features/review/draw.ts."""
+    space, n, cur = text_width(" ", fs, font), 1, -1.0
+    for w in words:
+        ww = text_width(w, fs, font)
+        if cur < 0:
+            cur = ww
+        elif cur + space + ww <= width:
+            cur += space + ww
+        else:
+            n, cur = n + 1, ww
+    return n
 
 
 def fonts_dir() -> Path:

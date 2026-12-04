@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, whyNeeded } from './results'
+import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
 const results = (o: Record<string, unknown> = {}) => PerfResults.parse({ progress: {}, ...o })
+
+describe('posts each day (5.31.0)', () => {
+  it('counts each post on the day it went up, the ones waiting for a link too', () => {
+    const now = Math.floor(Date.now() / 1000)
+    const r = results({ items: [post({ posted_at: now }), post({ key: 'youtube:1', platform: 'youtube', posted_at: now }),
+      post({ key: 'tiktok:2', posted_at: now - 86400 }), post({ key: 'tiktok:3', posted_at: null })], needed: [need({ at: now })] })
+    const per = postsPerDay(r)
+    expect(per.get(dayOf(now))).toBe(3)
+    expect(per.get(dayOf(now - 86400))).toBe(1)
+    expect([...per.values()].reduce((a, b) => a + b, 0)).toBe(4)                 // one without a time isn't counted
+    expect(dayLabel(dayOf(now), now)).toBe('Today')
+    expect(dayLabel(dayOf(now - 86400), now)).toBe('Yesterday')
+    expect(dayLabel('2026-12-03', Date.UTC(2026, 11, 20) / 1000)).toBe('Thu 3 Dec')
+    expect(dayOf(null)).toBe('')
+  })
+})
 
 describe('Results wording', () => {
   it('says how old a post’s number is, and why there is none', () => {
