@@ -1156,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
                     sess.set_frequency(level)
                 if "min_quality" in body:
                     try:
-                        sess.min_quality = int(min(max(int(body["min_quality"] or 0), 0), 95))
+                        sess.min_quality = engine.score_floor(body["min_quality"])
                     except (TypeError, ValueError):
                         pass
                 for k in ("keep_watching",):

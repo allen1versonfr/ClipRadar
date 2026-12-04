@@ -3,6 +3,7 @@ import { plural } from '../../format'
 import { LIVE_LABEL, LIVE_ON, liveStatus, vodNote } from './live'
 import { fmt } from './model'
 import { RecBadge } from '../../components/RecBadge'
+import { MinScoreSelect } from '../../components/ScoreSelect'
 
 /** A live session's header: its state, what's recorded, chat, moments, and the controls (lowest score, how many
  *  clips, Hands-free, Clip last 30s, Stop). */
@@ -11,7 +12,6 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
   onSettings: (body: Record<string, unknown>) => void; onClip: () => void; onStop: () => void
 }) {
   const on = ['recording', 'reconnecting'].includes(L.status), active = LIVE_ON.includes(L.status)
-  const minQ = [0, 40, 50, 60, 75].includes(L.min_quality) ? L.min_quality : 0
   const vod = vodNote(L)
   return (
     <div className="rv-live" data-testid="rv-live">
@@ -29,10 +29,7 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         </span>
       </div>
       <div className="rv-live-row">
-        <select className="input" aria-label="Lowest score a moment needs to be clipped" value={minQ}
-                onChange={e => onSettings({ min_quality: Number(e.target.value) })}>
-          <option value={0}>Any score</option>{[40, 50, 60, 75].map(v => <option key={v} value={v}>Score {v}+</option>)}
-        </select>
+        <MinScoreSelect value={L.min_quality} any="Any score" prefix="Score " onChange={v => onSettings({ min_quality: v })} />
         <select className="input" aria-label="How many clips to make" value={L.frequency} onChange={e => onSettings({ frequency: e.target.value })}>
           <option value="fewer">Fewer clips</option><option value="normal">Normal</option><option value="more">More clips</option><option value="lots">Lots of clips</option>
         </select>

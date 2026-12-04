@@ -188,6 +188,31 @@ def _fps(v: dict) -> float:
     return 30.0
 
 
+# 5.30.0: every "lowest score" list in the app offers the same steps: Any (0), then 50 to 90 in fives
+SCORE_STEPS = tuple(range(50, 91, 5))
+
+
+def score_floor(v) -> int:
+    """A lowest score as one of SCORE_STEPS, or 0 for any score. Older saved values (40, 75...) go to the nearest step."""
+    try:
+        v = float(v or 0)
+    except (TypeError, ValueError):
+        return 0
+    if v <= 0:
+        return 0
+    return int(min(SCORE_STEPS[-1], max(SCORE_STEPS[0], 5 * round(v / 5))))
+
+
+# 5.30.0: dates in file and folder names read 10/11/26. Windows won't take a real "/" in a name (it means "folder"),
+# so the slash is U+2215, which looks the same and is allowed everywhere
+NAME_SLASH = "\u2215"
+
+
+def date_text(t: Optional[float] = None) -> str:
+    """Today's date (or t's) for a file name: month/day/year, two digits each, e.g. 10∕11∕26."""
+    return time.strftime(f"%m{NAME_SLASH}%d{NAME_SLASH}%y", time.localtime(t))
+
+
 def fmt_ts(sec: float) -> str:
     sec = max(0, int(round(sec)))
     h, rem = divmod(sec, 3600)

@@ -47,7 +47,7 @@ check("a single video or a VOD isn't", targets.parse("https://www.youtube.com/wa
       and targets.parse("https://www.twitch.tv/videos/123456789") is None)
 s = targets.clean_settings({"mode": "review", "frequency": "lots", "min_quality": 500, "length": "45", "save_vod": False, "x": 1})
 import autoexport  # noqa: E402
-check("settings are checked", s == {"mode": "review", "frequency": "lots", "preset": "any", "min_quality": 100, "length": 45,
+check("settings are checked", s == {"mode": "review", "frequency": "lots", "preset": "any", "min_quality": 90, "length": 45,
                                     "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS, "alert": True}, s)
 check("Export when saved is off unless turned on (5.18.0)", targets.clean_settings({})["auto_export"]["on"] is False
       and targets.clean_settings({"auto_export": {"on": True, "music": "mute", "size": "9000"}})["auto_export"]

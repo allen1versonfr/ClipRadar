@@ -221,7 +221,7 @@ class LiveSession:
             raise ValueError("Enter a Twitch channel (twitch.tv/name) or a YouTube livestream link.")
         label = self.channel or (re.sub(r"[^\w-]", "", self.origin.get("id") or "")[:24] if self.via_ytdlp else "") or "stream"
         self.title = f"{label} (live)"
-        stamp = time.strftime("%m-%d-%Y %H-%M")
+        stamp = engine.date_text() + time.strftime(" %H-%M")
         self.workroot = workroot
         self.dir = os.path.join(workroot, f"live_{label}_{stamp}")
         n = 2
@@ -245,7 +245,7 @@ class LiveSession:
         self.chat_delay = 6.0 if self.delay_auto else float(chat_delay)
         self.delay_sure = not self.delay_auto
         self._delay_at = 0
-        self.min_quality = int(min(max(int(min_quality or 0), 0), 95))
+        self.min_quality = engine.score_floor(min_quality)
         self.chat_weight = float(chat_weight)
         self.max_height = int(max_height) or 100_000          # 0: Download quality › Best available
         self.cookies = cookies
@@ -1383,11 +1383,12 @@ class LiveSession:
 
     def _vod_target(self) -> tuple:
         """(project folder, video path) for the saved stream: the video in Exported VODs, named after the stream and
-        when it started ("name stream 11-21-2026 8-15 PM.mp4"), and its project folder the one opening that file finds
-        again (engine.local_workdir), so its scan and music are kept with it."""
+        when it started ("name stream 11∕21∕2026 8-15 PM.mp4"), and its project folder the one opening that file finds
+        again (engine.local_workdir), so its scan and music are kept with it. 5.30.0: the date keeps its slashes, as
+        the look-alike engine.NAME_SLASH (a real "/" can't go in a file name); the time's ":" is still a "-"."""
         import exports
         root = self._vod_root()
-        base = exports.safe(re.sub(r"[:/]", "-", self._vod_title()), 120) or "stream"
+        base = exports.safe(self._vod_title().replace(":", "-").replace("/", engine.NAME_SLASH), 120) or "stream"
         out, n = os.path.join(root, f"{base}.mp4"), 2
         while os.path.exists(out):
             out = os.path.join(root, f"{base} ({n}).mp4")

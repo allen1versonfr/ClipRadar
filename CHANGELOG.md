@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.30.0] - 12/4/2026
+
+### Changed
+- **Dates in file names keep their slashes: 10∕11∕26.** Exported clips (the {date} in Settings › Export format ›
+  File name), live recording folders and saved full streams ("name stream 11∕21∕2026 8-05 PM.mp4") now show the
+  date with slashes instead of dashes. Windows won't allow a real "/" in a name (it means "a folder"), so it's a
+  look-alike slash (∕) that Windows does allow. The time still uses "-", as ":" isn't allowed either.
+- **Every score list is the same: Any, then 50 to 90 in fives.** Lowest score on Home › Live and on a followed
+  channel, the score list at the top of a live stream in Moments, and Moments' "Skip scored under" all offer the
+  same choices from one shared list, with an explanation on hover. A score saved before (like 40) moves to the
+  nearest choice (50), and what the list shows is what's used.
+
+### Fixed
+- **Deep scan shows the time left from the start.** It only appeared once it had heard its first 5 minutes; while
+  it waited for the clips' titles, got Whisper ready (which can mean a download) or waited for another job's
+  Whisper, there was no time at all. It now shows one from the moment it starts, from how fast this PC went before.
+
 ## [5.29.1] - 12/4/2026
 
 ### Fixed

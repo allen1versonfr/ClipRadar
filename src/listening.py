@@ -215,13 +215,19 @@ def start_deep_scan(pid: str, model: str, lang: str):
         # titles for the suggested clips come first, but not for ever: a titling job that's slow (or stuck) used to
         # hold the scan at "getting Whisper ready" with nothing moving
         waited = time.time()
+        # 5.30.0: a time left from the start (this PC's speed), not only once the first stretch has been heard
+        job["eta"] = round(_left(pr, model, lang, 0.0) / max(speed(model, where), 0.01))
+
+        def say(text: str):
+            job["step"] = text + (f" · {fmt_left(job['eta'])} left" if job.get("eta") else "")
+
         while ((S.jobs.get(pr.get("listen_job", "")) or {}).get("status") == "running"
                and time.time() - waited < LISTEN_WAIT):
-            job["step"] = "Deep scan: letting the clips' titles finish first"
+            say("Deep scan: letting the clips' titles finish first")
             job["moved"] = time.time()
             check()
             time.sleep(0.5)
-        job["step"] = "Deep scan: getting Whisper ready"
+        say("Deep scan: getting Whisper ready")
         job["moved"] = time.time()
         stats: dict = {}
         heard, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
@@ -239,7 +245,7 @@ def start_deep_scan(pid: str, model: str, lang: str):
 
         def wait(holder: str):
             # 5.23.1: another job has Whisper (Find segments, a render's captions): said, and not taken for a stall
-            job["step"] = "Deep scan: " + waiting_text(holder)
+            say("Deep scan: " + waiting_text(holder))
             job["moved"] = time.time()
             held[0] += whisper.WAIT_POLL           # not this PC's listening speed
 

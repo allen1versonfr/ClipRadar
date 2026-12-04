@@ -246,7 +246,7 @@ def start_live_session(src: str, body: dict):
     sess = live.LiveSession(
         sid, src, S.WORKROOT, temp_root=locations.path("temp"), length=float(body.get("length", 0) or 0), events=bool(body.get("events", True)),
         sensitivity=body.get("frequency") or body.get("sensitivity", "normal"),
-        chat_delay=_live_delay(body.get("chat_delay", "auto")), min_quality=int(body.get("min_quality") or 0),
+        chat_delay=_live_delay(body.get("chat_delay", "auto")), min_quality=engine.score_floor(body.get("min_quality")),
         chat_weight=float(body.get("chat_weight", 60)), max_height=int(body.get("max_height", 1080)),
         cookies=body.get("cookies") or "", warmup=float(body.get("warmup", 90)),
         buffer_minutes=float(body.get("buffer_minutes", 15)),
