@@ -327,13 +327,14 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     return () => clearInterval(t)
   }, [listening, deepRunning, pid, toast])
 
-  useEffect(() => {                                  // the render queue decides which clips are kept
+  useEffect(() => {                                  // a clip in the render queue is kept
     if (!queue.data || queue.data.e !== epoch.current) return
     const q = queue.data.q.items
+    // 5.29.1: one taken off Exports (Remove, Clear queue) stays kept. It used to go back to To review, so clearing
+    // Exports put every clip you'd already been through back in Moments.
     setClips(cs => cs.map(c => {
       const has = !!queueFor(c, q)
       if (has && c.state !== 'kept') { const n = { ...c, state: 'kept' as const }; save(n); return n }
-      if (!has && c.state === 'kept') { const n = { ...c, state: 'todo' as const }; save(n); return n }
       return c
     }))
   }, [queue.data])
@@ -589,9 +590,10 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   }
   async function keep(x: Clip | undefined = c) {
     if (!x) return
-    if (x.state === 'kept') {
-      if (q?.status === 'error') {
-        try { await api(Ok, '/api/queue/retry', { id: q.id }); toast('Rendering again…') } catch (e) { toast(err(e), 'err') }
+    const xq = queueFor(x, items)
+    if (x.state === 'kept' && xq) {
+      if (xq.status === 'error') {
+        try { await api(Ok, '/api/queue/retry', { id: xq.id }); toast('Rendering again…') } catch (e) { toast(err(e), 'err') }
         void queue.refresh()
       }
       return
@@ -610,7 +612,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   async function skip(x: Clip | undefined = c) {
     if (!x) return
     if (x.state === 'kept') {
-      if (q?.status === 'done') return
+      if (queueFor(x, items)?.status === 'done') return
       epoch.current++
       // both edits of the moment when it was kept with YouTube too (one finished stays in Exports)
       for (const y of items.filter(i => i.pid === x.pid && i.clip_id === x.id && i.status !== 'done'))
@@ -876,7 +878,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   } : c
   const st = c && checkStatus(c, safety?.enabled !== false)
   const kept = c?.state === 'kept'
-  const keepLabel = !c ? '' : kept ? (q?.status === 'error' ? 'Retry render' : q?.status === 'done' ? 'Rendered' : 'In render queue') : 'Keep and render'
+  const keepLabel = !c ? '' : kept ? (!q ? 'Render again' : q.status === 'error' ? 'Retry render' : q.status === 'done' ? 'Rendered' : 'In render queue') : 'Keep and render'
   const done = clips.filter(x => x.state === 'kept').length
   return (
     <section className="review" aria-labelledby="rv-title" data-testid="review">
@@ -1091,9 +1093,13 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     <span>YouTube too<small>Also a 16:9 YouTube edit</small></span></label>
                   <div className="rv-decide">
                     <button className="btn" onClick={() => void skip()} disabled={kept && q?.status === 'done'} data-testid="rv-skip">
-                      {kept ? 'Remove from queue' : c.state === 'skipped' ? 'Move back to review' : 'Skip'}
+                      {kept && q ? 'Remove from queue' : kept || c.state === 'skipped' ? 'Move back to review' : 'Skip'}
                     </button>
-                    <button className="btn primary" onClick={() => void keep()} disabled={kept && q?.status !== 'error'} data-testid="rv-keep">{keepLabel}</button>
+                    {kept && !q
+                      ? <Tip text="You kept this clip and it was taken off Exports since. Renders it again, with the settings you have now.">
+                          <button className="btn primary" onClick={() => void keep()} data-testid="rv-keep">{keepLabel}</button>
+                        </Tip>
+                      : <button className="btn primary" onClick={() => void keep()} disabled={kept && q?.status !== 'error'} data-testid="rv-keep">{keepLabel}</button>}
                   </div>
                 </div>
               {ytToo && (

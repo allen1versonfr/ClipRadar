@@ -187,12 +187,66 @@ check("... a clip posted before Clip Radar kept links is linked too", older.get(
       older.get("posts"))
 check("... an upload that failed isn't counted as posted", "posts" not in failed or "tiktok" not in failed["posts"], failed.get("posts"))
 old_k, new_k = P.key_of("tiktok", tid(NOW - 40 * D, 2)), P.key_of("tiktok", tid(NOW - 5 * D, 3))
-check("... the rest of your posts are added", old_k in d["posts"] and new_k in d["posts"] and res == {"linked": 2, "offered": 0, "added": 2, "flagged": 0}, res)
+check("... the rest of your posts are added", old_k in d["posts"] and new_k in d["posts"] and res == {"linked": 2, "offered": 0, "added": 2, "flagged": 0, "retired": 0}, res)
 check("... one past its first week is read once, for its views now", d["posts"][old_k].get("old") is True
       and P._milestone(d["posts"][old_k], NOW)[0] == P.LIFE, d["posts"][old_k])
 check("... a newer one is read at its next check like any post", not d["posts"][new_k].get("old")
       and P._milestone(d["posts"][new_k], NOW)[0] == "7d", P._milestone(d["posts"][new_k], NOW))
 check("... and nothing is added twice", P.from_studio("tiktok", rows, items=[waiting, older, failed], now=NOW)["added"] == 0)
+
+# 5.29.1: a post Find links read on its own earlier (the clip's caption edited a little then) is still free: the clip
+# waiting for it gets it later, with the clip's details, instead of being asked about for good
+fresh()
+pid_ = tid(NOW - 3 * 3600, 7)
+row7 = studio_links.rows_of("tiktok", [{"id": pid_, "href": f"https://www.tiktok.com/@me/video/{pid_}",
+                                        "text": "omg he really thought that would work lmao"}])
+first = P.from_studio("tiktok", row7, items=[], now=NOW)
+k7 = P.key_of("tiktok", pid_)
+check("a post nobody claims is added on its own", first["added"] == 1 and P._orphan(P._load()["posts"][k7]))
+late = item(id="s7", posts={})
+P._set_link(late, "tiktok", state="needed", why="studio", at=NOW - 4 * 3600)
+res7 = P.from_studio("tiktok", row7, items=[late], now=NOW)
+post7 = P._load()["posts"][k7]
+check("... a clip waiting for its link gets that post later", late["posts"]["tiktok"].get("key") == k7 and res7["linked"] == 1,
+      (late["posts"], res7))
+check("... and the post takes the clip's details", post7["item"] == "s7" and post7["clip"]["title"] == late["title"]
+      and not P._orphan(post7), post7)
+
+# a good match well ahead of the rest is taken without asking; two clips after the same post are asked about
+c_ok = {"video_id": "a", "sim": 0.6, "sure": False}
+c_far = {"video_id": "b", "sim": 0.3, "sure": False}
+check("a clear best match is taken", P.choose({1: [c_ok, c_far]}) == {1: c_ok})
+check("one only just ahead isn't", P.choose({1: [c_ok, dict(c_far, sim=0.45)]}) == {})
+check("one that's another clip's best too isn't", P.choose({1: [c_ok], 2: [dict(c_ok)]}) == {})
+check("a strong match is taken as before", P.choose({1: [dict(c_ok, sure=True), c_far]})[1]["video_id"] == "a")
+
+# opened in Studio by hand days ago, nothing like it on the whole account: not posted, so no longer asked about
+fresh()
+never = item(id="s8", title="Totally different words here", post="", posts={})
+P._set_link(never, "tiktok", state="needed", how="", why="by_hand", at=NOW - 5 * D)
+recent = item(id="s9", title="Totally different words here", post="", posts={})
+P._set_link(recent, "tiktok", state="needed", how="", why="by_hand", at=NOW - 3600)
+uploaded = item(id="s10", title="Totally different words here", post="", posts={})
+P._set_link(uploaded, "tiktok", state="needed", how="", why="studio", at=NOW - 5 * D)
+res8 = P.from_studio("tiktok", rows, items=[never, recent, uploaded], now=NOW)
+check("only opened in Studio, days ago, nothing like it on the account: Results stops asking",
+      never["posts"]["tiktok"]["state"] == "dismissed" and res8["retired"] == 1, never["posts"])
+check("... not one opened an hour ago", recent["posts"]["tiktok"]["state"] == "needed")
+check("... nor one Clip Radar uploaded itself", uploaded["posts"]["tiktok"]["state"] == "needed")
+check("... and none of them are on Results' list", [n["item"] for n in P.needed([never, recent, uploaded])] == ["s9", "s10"],
+      P.needed([never, recent, uploaded]))
+P.track(never, "tiktok", how="by_hand")
+check("sent to Studio again: asked about again", never["posts"]["tiktok"]["state"] == "needed" and "auto" not in never["posts"]["tiktok"],
+      never["posts"])
+
+# opened once, posted days later: the post's time is measured from the last time it was sent
+fresh()
+twice = item(id="s11", posts={}, handoff={"at": NOW - 2 * 3600})
+P._set_link(twice, "tiktok", state="needed", why="by_hand", at=NOW - 6 * D)
+row11 = studio_links.rows_of("tiktok", [{"id": tid(NOW - 3600, 11), "href": f"https://www.tiktok.com/@me/video/{tid(NOW - 3600, 11)}",
+                                         "text": "He really thought that would work #fortnite #clips"}])
+P.from_studio("tiktok", row11, items=[twice], now=NOW)
+check("sent once, sent again days later and posted: found", twice["posts"]["tiktok"].get("state") == "found", twice["posts"])
 
 # an old post's one reading counts toward your usual
 info = {"view_count": 4200, "like_count": 1, "comment_count": 1, "uploader": "me", "channel_id": "S"}

@@ -174,7 +174,7 @@ def shutdown_all(wait: float = 6.0):
         if it["status"] == "rendering":
             render_queue.cancel_item(it)
     end = time.time() + wait
-    while time.time() < end and (any(j["status"] == "running" for j in jobs.values())
+    while time.time() < end and (any(j["status"] == "running" for j in list(jobs.values()))
                                  or any(it["status"] == "rendering" for it in queue)):
         time.sleep(0.2)
     flush_saves()
@@ -320,7 +320,10 @@ def new_job(kind: str) -> dict:
     job = {"id": jid, "kind": kind, "status": "running", "step": "Starting", "progress": 0.0,
            "log": [], "result": None, "error": None, "cancel": False, "started": time.time()}
     jobs[jid] = job
-    for old in [k for k, j in jobs.items() if j["status"] != "running" and time.time() - j["started"] > 3600]:
+    # forgotten an hour after it ended (5.29.1: it was an hour after it started, so a long download that had just
+    # finished was gone, from Running now and Review's list of open videos, as soon as anything else started)
+    for old in [k for k, j in list(jobs.items()) if j["status"] != "running"
+                and time.time() - float(j.get("ended") or j["started"]) > 3600]:
         jobs.pop(old, None)
     return job
 
@@ -380,6 +383,7 @@ def job_step(job):
 
 
 CANCEL_SLOW = 2.0       # seconds: a job still going this long after Cancel says what it's finishing (5.24.0)
+CANCEL_GIVEUP = 20.0    # seconds: a job still going this long after Cancel ends as cancelled anyway (5.29.1)
 
 
 def cancel_job(job: dict, pause: bool = False) -> bool:
@@ -389,7 +393,7 @@ def cancel_job(job: dict, pause: bool = False) -> bool:
     anything."""
     word = "Pausing" if pause else "Cancelling"
     if job["status"] == "paused" and not pause:
-        job.update(status="cancelled", step="Cancelled", cancel=True)        # paused: nothing running to stop
+        job.update(status="cancelled", step="Cancelled", cancel=True, ended=time.time())   # paused: nothing running to stop
         job_logger(job)("Cancelled.")
         return True
     if job["status"] != "running":
@@ -408,10 +412,28 @@ def cancel_job(job: dict, pause: bool = False) -> bool:
             doing = job.get("_doing") or ""
             job["step"] = f"{word} — finishing the current step" + (f" ({doing})" if doing else "")
             procjob.kill(job["id"])          # anything started since
-    t = threading.Timer(CANCEL_SLOW, slow)
-    t.daemon = True
-    t.start()
+
+    def give_up():
+        # 5.29.1: still going (a step that never looks at Cancel, a tool that won't die): the job ends as cancelled
+        # (or paused) for you now, and whatever that step finishes is thrown away. Before, it could say "Cancelling —
+        # finishing the current step" for good, stuck in Home › Running now.
+        if job["status"] == "running" and job.get("cancel"):
+            procjob.kill(job["id"])
+            job["detached"] = True
+            w = "Paused" if job.get("pause") else "Cancelled"
+            job.update(status=w.lower(), step=w, cancelling=False, ended=time.time())
+            job_logger(job)(f"{w}. The step it was on is finishing in the background; what it makes is thrown away.")
+    for delay, fn in ((CANCEL_SLOW, slow), (CANCEL_GIVEUP, give_up)):
+        t = threading.Timer(delay, fn)
+        t.daemon = True
+        t.start()
     return True
+
+
+def job_thread_alive(job: dict) -> bool:
+    """The job's own thread is still going (a job Cancel gave up waiting for is finishing a step on its own)."""
+    t = job.get("_thread")
+    return bool(t is not None and t.is_alive())
 
 
 def run_job(job, fn):
@@ -420,22 +442,31 @@ def run_job(job, fn):
             render_queue.background_priority()     # Keep the PC responsive: background work below normal (5.4.2)
             # 5.24.0: every tool the job starts is its own, so Cancel ends them at once (procjob)
             with procjob.scope(job["id"], lambda: bool(job.get("cancel"))):
-                job["result"] = fn()
+                res = fn()
+            if job.get("detached"):
+                return                             # Cancel gave up waiting (5.29.1): it stays cancelled
+            job["result"] = res
             job["status"] = "done"
             job["progress"] = 1.0
             job["step"] = "Done"
+            job["ended"] = time.time()
         except Exception as e:
+            if job.get("detached"):
+                return
             if job.get("cancel") and not isinstance(e, engine.Cancelled):
                 # a tool ended by Cancel fails the way a killed tool does ("FFmpeg failed"): it was cancelled
                 e = engine.Cancelled()
             _job_ended(job, e)
         finally:
             job["cancelling"] = False
-    threading.Thread(target=target, daemon=True).start()
+    t = threading.Thread(target=target, daemon=True)
+    job["_thread"] = t
+    t.start()
 
 
 def _job_ended(job, e: Exception):
     """How a job that didn't finish ends: paused, cancelled, or an error said in its own words."""
+    job["ended"] = time.time()
     if isinstance(e, engine.Cancelled):
         word = "Paused" if job.get("pause") else "Cancelled"
         job["status"] = word.lower()        # paused: Resume starts it again; downloads carry on where they stopped
@@ -501,8 +532,15 @@ def save_project(pid: str):
 
 
 def save_queue():
-    with queue_lock:
-        data = json.loads(json.dumps(persist.queue_payload(queue)))
+    for i in range(3):
+        try:
+            with queue_lock:
+                data = json.loads(persist._dumps(persist.queue_payload(queue)))
+            break
+        except RuntimeError:      # 5.29.1: a render changed a clip while it was read: read it again, not lose the save
+            if i == 2:
+                raise
+            time.sleep(0.05)
     try:
         persist.write_json(QUEUE_FILE, data)
     except OSError as e:
@@ -1897,7 +1935,7 @@ def busy() -> bool:
     """A download, tool setup or render is in progress (background listening doesn't count)."""
     return (render_queue.queue_busy() or live_glue.live_active() is not None
             or any(j["status"] == "running" and j["kind"] not in ("listen", "deepscan", "twitchlogin")
-                   for j in jobs.values()))
+                   for j in list(jobs.values())))
 
 
 _worker_started = [False]
@@ -1927,7 +1965,7 @@ from render_queue import (  # noqa: E402,F401
     queue_public, queue_worker, RAM_SHORT, redact, _render_inputs, _render_item, _render_project, _render_projects,
     _render_projects_lock, RETRYABLE, set_stage, SOUND_LOG, start_prehear, TEST_HOOKS, _UNMEASURED,
     _validate_render, _wait_prehear, _workers, youtube_opts, background_priority, _lowered, _set_priority,
-    open_priority_gate, _priority_gate, cancel_item, SCREEN_WAIT, _screen_done, _screen_jobs,
+    open_priority_gate, _priority_gate, cancel_item, RENDER_CANCEL_GIVEUP, SCREEN_WAIT, _screen_done, _screen_jobs,
 )
 
 

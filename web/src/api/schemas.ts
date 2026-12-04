@@ -317,6 +317,8 @@ export const Source = z.looseObject({
   vod: z.string().default('off'),       // a live stream: the full stream being saved (keeping), joined (saving), saved
   todo: z.number().default(0),          // an open video's clips left to review
   duration: z.number().default(0),      // and its length, in seconds
+  /** 5.29.1: Hide pressed on a finished one: off Home's list, still open in Review */
+  hidden: z.boolean().optional(),
 })
 export type Source = z.infer<typeof Source>
 export const Sources = z.looseObject({

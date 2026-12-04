@@ -96,8 +96,9 @@ def _load() -> dict:
 def _save():
     try:
         os.makedirs(os.path.dirname(_path()), exist_ok=True)
-        persist.write_json(_path(), _load())
-    except OSError:
+        with _lock:                         # 5.29.1: never written while another thread changes it
+            persist.write_json(_path(), _load())
+    except (OSError, RuntimeError):
         pass
 
 
@@ -255,7 +256,11 @@ def track(it: dict, platform: str, url: str = "", how: str = "", posted_at: Opti
         if not p or p["platform"] != platform or not p.get("id"):
             with _lock:
                 cur = (it.get("posts") or {}).get(platform) or {}
-                if not cur.get("key") and cur.get("state") != "dismissed":
+                # one Results stopped asking about on its own (5.29.1) is asked about again when it's sent again
+                if not cur.get("key") and (cur.get("state") != "dismissed" or cur.get("auto")):
+                    if cur.get("auto"):
+                        posts = it["posts"]
+                        posts[platform] = {k: v for k, v in cur.items() if k not in ("auto", "at_dismissed", "at")}
                     _set_link(it, platform, state="needed", how=how or "", why=how or "by_hand")
             return ""
         return _add(it, p, how or "pasted", posted_at)
@@ -283,6 +288,13 @@ def _add(it: dict, p: dict, how: str, posted_at: Optional[float]) -> str:
             post["url"] = p["url"] if p.get("handle") or not post.get("url") else post["url"]
             if post.get("state") == "stopped":
                 post["state"] = "collecting" if post["snaps"] else "waiting"
+            if _orphan(post) and it.get("id"):
+                # 5.29.1: read from your account's list before, and now known to be this clip's: it gets the clip's
+                # details (what Results compares and learns from), and keeps the time Studio gave it
+                cover = str((post.get("clip") or {}).get("thumb") or "")
+                post["item"], post["how"] = it.get("id", ""), how
+                post["clip"] = clip_info(it)
+                post["clip"]["thumb"] = _copy_thumb(it, p["id"]) or cover or post["clip"]["thumb"]
         _set_link(it, p["platform"], key=k, url=p["url"], how=how, state="found")
         _save()
     _wake.set()
@@ -1340,14 +1352,16 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             if ln is None and _handed(it, platform):
                 _set_link(it, platform, state="needed", how="", why="before_links", at=_handed(it, platform))
         d = _load()
-        taken = set(d["posts"])
+        taken = _claimed(d)
         waiting = [it for it in items if ((it.get("posts") or {}).get(platform) or {}).get("state") == "needed"]
+    found = {id(it): candidates(it, platform, entries, taken) for it in waiting}
+    picked = choose(found)
+    retired = 0
     for it in waiting:
-        cands = candidates(it, platform, entries, taken)
-        sure = [c for c in cands if c["sure"]]
+        cands = found[id(it)]
         ln = it["posts"][platform]
-        if len(sure) == 1:
-            c = sure[0]
+        c = picked.get(id(it))
+        if c is not None and key_of(platform, c["video_id"]) not in taken:
             _add(it, parse_url(by_id[c["video_id"]]["url"]), "studio_list", c["at"])
             taken.add(key_of(platform, c["video_id"]))
             with _lock:
@@ -1357,6 +1371,15 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             with _lock:
                 ln["candidates"] = cands
             offered += 1
+        else:
+            with _lock:
+                ln.pop("candidates", None)               # what was offered before has gone (or is another clip's)
+                # 5.29.1: only opened in Studio (never uploaded by Clip Radar), days ago, and nothing like it on the
+                # whole account: it wasn't posted. Results stops asking (it was asked about for good)
+                since = max(float(ln.get("at") or now), _handed(it, platform))
+                if ln.get("why") in ("by_hand", "before_links") and now - since > RETIRE_AFTER:
+                    ln.update(state="dismissed", auto="not_found", at_dismissed=round(now))
+                    retired += 1
     with _lock:
         d = _load()
         for r in rows:
@@ -1413,8 +1436,9 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
     ON_CHANGE()
     _wake.set()
     _thumb_wake.set()
-    outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added, flagged=flagged)
-    return {"linked": linked_n, "offered": offered, "added": added, "flagged": flagged}
+    outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added, flagged=flagged,
+                retired=retired)
+    return {"linked": linked_n, "offered": offered, "added": added, "flagged": flagged, "retired": retired}
 
 
 def relink(key: str, url: str) -> str:
@@ -1454,6 +1478,9 @@ FIND_WINDOW = (-10 * 60, 48 * 3600)     # TikTok: posts that went up from 10 min
 SURE = 0.8                              # this share of the caption's words found: a strong match
 MAYBE = 0.3                             # below this, not offered at all
 LENGTH_SLACK = 1.5                      # seconds a TikTok post's length may differ from the clip's
+CLEAR = 0.5                             # 5.29.1: a best match this good, well ahead of the rest, is taken too
+CLEAR_LEAD = 0.25                       # ... "well ahead": by this much
+RETIRE_AFTER = 3 * 86400                # 5.29.1: opened in Studio this long ago, and nothing like it on the account
 ITEMS: Callable[[], list] = lambda: []          # the Exports list (server.queue), set at start
 ON_CHANGE: Callable[[], None] = lambda: None    # saves it (server.save_queue_soon)
 _WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)?", re.UNICODE)
@@ -1528,14 +1555,58 @@ def _find_due(platform: str, now: float) -> bool:
     return d.get("enabled", True) and bool(_waiting(platform, now))
 
 
+def _orphan(post: dict) -> bool:
+    """A post read from your account's list (Find links in Studio) that no clip has claimed yet (5.29.1)."""
+    return post.get("how") == "studio_list" and not post.get("item")
+
+
+def _claimed(d: dict) -> set:
+    """Keys of the posts a clip already has: the ones a waiting clip can't be matched to. A post Find links in Studio
+    added on its own is still free (5.29.1): it used to count as taken, so a clip whose post had been read that way
+    before (an earlier Find links, its caption edited a little) was asked for its link for good."""
+    return {k for k, p in d["posts"].items() if not _orphan(p)}
+
+
+def choose(cands_by_item: dict) -> dict:
+    """{item id: candidate} for the clips that can be linked without asking (5.29.1): one strong match, or a good
+    one well ahead of the rest that no other clip waiting has as its own best."""
+    best = {}
+    for iid, cands in cands_by_item.items():
+        if not cands:
+            continue
+        sure = [c for c in cands if c["sure"]]
+        if len(sure) == 1:
+            best[iid] = (sure[0], True)
+        elif not sure:
+            top = cands[0]
+            lead = top["sim"] - (cands[1]["sim"] if len(cands) > 1 else 0.0)
+            if top["sim"] >= CLEAR and lead >= CLEAR_LEAD:
+                best[iid] = (top, False)
+    taken: dict = {}
+    for iid, cands in cands_by_item.items():          # every clip's own best, picked or not
+        if cands:
+            taken.setdefault(cands[0]["video_id"], []).append(iid)
+    out = {}
+    for iid, (c, sure) in best.items():
+        if sure or len(taken.get(c["video_id"], [])) <= 1:
+            out[iid] = c
+    seen: dict = {}
+    for iid, c in out.items():                       # never one post for two clips
+        seen.setdefault(c["video_id"], []).append(iid)
+    return {iid: c for iid, c in out.items() if len(seen[c["video_id"]]) == 1}
+
+
 def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
     """The posts on a profile listing that could be this clip's, best first (at most 3). sure: a strong match (most
     of the caption's words; on TikTok also its length and a time after the handoff). Pinned posts come first on
     TikTok, so posts are judged by their own time, never by their place in the list."""
     ln = (it.get("posts") or {}).get(platform) or {}
     at = float(ln.get("at") or 0)
+    # 5.29.1: handed to Studio again later (opened once, posted days after): from the first time to the last
+    last = max(at, _handed(it, platform))
     length = float(it.get("end", 0)) - float(it.get("start", 0))
     ours = _our_text(it, platform)
+    title = str(it.get("title") or "")
     out = []
     for e in entries:
         if not isinstance(e, dict) or not e.get("id"):
@@ -1546,10 +1617,11 @@ def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
         ts = _num(e.get("timestamp"))
         if ts is None and platform == "tiktok":
             ts = id_time(vid)          # 5.16.0: a flat profile listing often has no time; the id carries it
-        if platform == "tiktok" and (ts is None or not at + FIND_WINDOW[0] <= ts <= at + FIND_WINDOW[1]):
+        if platform == "tiktok" and (ts is None or not at + FIND_WINDOW[0] <= ts <= last + FIND_WINDOW[1]):
             continue
         text = str(e.get("description") or e.get("title") or "")
-        sim = similarity(ours, text)
+        # 5.29.1: the caption sent, or the clip's own title (a caption rewritten in Studio often keeps the title)
+        sim = max(similarity(ours, text), similarity(title, text) if title and title != ours else 0.0)
         if sim < MAYBE:
             continue
         dur = _num(e.get("duration"))
@@ -1583,16 +1655,17 @@ def find_links(platform: str, now: Optional[float] = None) -> str:
     linked_n = 0
     with _lock:
         d = _load()
-        linked = set(d["posts"])
+        linked = _claimed(d)
+        found = {id(it): candidates(it, platform, entries, linked) for it in waiting} if kind == "ok" else {}
+        picked = choose(found)
         for it in waiting:
             ln = it["posts"][platform]
             ln.update(finds=int(ln.get("finds") or 0) + (1 if kind == "ok" else 0), searched=round(now))
             if kind != "ok":
                 continue
-            cands = candidates(it, platform, entries, linked)
-            sure = [c for c in cands if c["sure"]]
-            if len(sure) == 1:
-                c = sure[0]
+            cands = found[id(it)]
+            c = picked.get(id(it))
+            if c is not None and key_of(platform, c["video_id"]) not in linked:
                 _add(it, parse_url(post_url(platform, handle, c["video_id"])), "matched", c["at"])
                 linked.add(key_of(platform, c["video_id"]))
                 ln = it["posts"][platform]

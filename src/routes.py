@@ -223,6 +223,20 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        # 5.29.1: a GET that failed sent no answer at all (the connection just closed), so a screen polling it (Running
+        # now, Results, Exports) showed "Failed to fetch" with nothing in the log saying why. It answers like a POST does
+        try:
+            return self._get()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            raise
+        except Exception as e:
+            errorlog.exc("request", path=urlparse(self.path).path)
+            try:
+                return self._err(f"Something went wrong: {str(e)[:200]}", 500)
+            except Exception:           # noqa: BLE001  the answer had started already
+                self.close_connection = True
+
+    def _get(self):
         if not self._local_only():
             return
         u = urlparse(self.path)
@@ -691,10 +705,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/analyze":
             src = (body.get("source") or "").strip()
-            dup = next((j for j in S.jobs.values() if j["kind"] == "analyze" and j["status"] == "running"
-                        and live_glue._same_source((j.get("body") or {}).get("source", ""), src)), None)
+            same = [j for j in list(S.jobs.values()) if j["kind"] == "analyze"
+                    and live_glue._same_source((j.get("body") or {}).get("source", ""), src)]
+            dup = next((j for j in same if j["status"] == "running" and not j.get("cancel")), None)
             if dup:
                 return self._json({"job": dup["id"], "already": True})     # opening it already
+            # 5.29.1: opened again right after Cancel or Pause: that one was handed back (and ended as cancelled), so
+            # opening it again seemed to do nothing. Now its tools are given a moment to stop, then it starts afresh
+            dying = [j for j in same if j.get("cancel") and S.job_thread_alive(j)]
+            end = time.time() + 5
+            while dying and time.time() < end and any(S.job_thread_alive(j) for j in dying):
+                time.sleep(0.1)
+            if any(S.job_thread_alive(j) and not j.get("detached") for j in dying):
+                return self._err("The last try at this video is still stopping. Open it again in a few seconds.", 409)
             job = S.new_job("analyze")
             job["body"] = dict(body)
             S.run_job(job, lambda: S.do_analyze(job, body))
@@ -725,6 +748,9 @@ class Handler(BaseHTTPRequestHandler):
             old = S.jobs.get(body.get("job", ""))
             if not old or old["kind"] != "analyze" or old["status"] not in ("paused", "error", "cancelled"):
                 return self._err("Nothing to resume.")
+            if S.job_thread_alive(old):
+                # 5.29.1: Cancel gave up waiting for its last step; starting again now would download into the same files
+                return self._err("It's still stopping the last step. Try again in a few seconds.")
             job = S.new_job("analyze")
             job["body"] = dict(old.get("body") or {})
             S.run_job(job, lambda: S.do_analyze(job, job["body"]))
@@ -732,12 +758,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"job": job["id"]})
 
         if p == "/api/sources/forget":
-            job = S.jobs.get(body.get("job", ""))
-            if job and job["status"] != "running":
-                S.jobs.pop(job["id"], None)
-            sess = S.live_sessions.get(body.get("live", ""))
-            if sess and sess.status not in live_glue.LIVE_ON:
-                sess.started = 0                    # drops out of the list
+            # Hide (5.29.1: or Clear, every one that isn't running). A finished video stays open in Review: it's only
+            # taken off Home's list; a stopped or failed one is forgotten
+            def forget(job):
+                if job["status"] == "done":
+                    job["hidden"] = True
+                elif job["status"] != "running" and not S.job_thread_alive(job):
+                    S.jobs.pop(job["id"], None)
+            def drop(sess):
+                if sess.status not in live_glue.LIVE_ON:
+                    sess.started = 0                    # drops out of the list
+            if body.get("all"):
+                for job in [j for j in list(S.jobs.values()) if j.get("kind") == "analyze"]:
+                    forget(job)
+                for sess in list(S.live_sessions.values()):
+                    drop(sess)
+            else:
+                job = S.jobs.get(body.get("job", ""))
+                if job:
+                    forget(job)
+                sess = S.live_sessions.get(body.get("live", ""))
+                if sess:
+                    drop(sess)
             return self._json(live_glue.sources_view())
 
         if p == "/api/setup_tools":
@@ -1019,12 +1061,12 @@ class Handler(BaseHTTPRequestHandler):
             if S.busy():
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
             # stop background listening so it isn't reading a VOD while it's deleted
-            for j in S.jobs.values():
+            for j in list(S.jobs.values()):
                 if j["kind"] in ("listen", "deepscan") and j["status"] == "running":
                     S.cancel_job(j)
             end_wait = time.time() + 8
             while time.time() < end_wait and any(j["kind"] in ("listen", "deepscan") and j["status"] == "running"
-                                                 for j in S.jobs.values()):
+                                                 for j in list(S.jobs.values())):
                 time.sleep(0.1)
             fn = engine.delete_vods if what == "vods" else engine.delete_clips
             res = {"deleted": 0, "freed": 0, "failed": []}
