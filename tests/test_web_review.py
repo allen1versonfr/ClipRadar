@@ -433,6 +433,7 @@ with sync_playwright() as pw:
     class _Sess:
         id, extra, moments, clipped, stopped = "lv1", {}, [pid], [], []
         status, frequency, min_quality = "recording", "normal", 0
+        title = "Test live"         # /api/status lists each live session's title: without it a poll landing now was a 500
 
         def public(self):
             return {"id": self.id, "channel": "testchannel", "title": "Test live", "status": self.status, "recorded": 300.0,
