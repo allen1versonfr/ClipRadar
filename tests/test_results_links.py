@@ -187,7 +187,7 @@ check("... a clip posted before Clip Radar kept links is linked too", older.get(
       older.get("posts"))
 check("... an upload that failed isn't counted as posted", "posts" not in failed or "tiktok" not in failed["posts"], failed.get("posts"))
 old_k, new_k = P.key_of("tiktok", tid(NOW - 40 * D, 2)), P.key_of("tiktok", tid(NOW - 5 * D, 3))
-check("... the rest of your posts are added", old_k in d["posts"] and new_k in d["posts"] and res == {"linked": 2, "offered": 0, "added": 2}, res)
+check("... the rest of your posts are added", old_k in d["posts"] and new_k in d["posts"] and res == {"linked": 2, "offered": 0, "added": 2, "flagged": 0}, res)
 check("... one past its first week is read once, for its views now", d["posts"][old_k].get("old") is True
       and P._milestone(d["posts"][old_k], NOW)[0] == P.LIFE, d["posts"][old_k])
 check("... a newer one is read at its next check like any post", not d["posts"][new_k].get("old")

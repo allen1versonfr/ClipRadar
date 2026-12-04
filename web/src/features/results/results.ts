@@ -85,6 +85,10 @@ export function bandWord(pct: number): { word: string; tone: 'hi' | '' | 'lo' } 
 
 /** The "Against your usual" column, or the post's state while there's nothing to compare yet. */
 export function against(p: PerfPost): { text: string; tone: '' | 'warn' | 'lo'; pct: number | null } {
+  // 5.28.0: what you (or Studio's list) said happened to it
+  if (p.takedown?.verdict === 'removed') return { text: 'Taken down', tone: 'warn', pct: null }
+  if (p.takedown?.verdict === 'restricted' && p.state !== 'gone') return { text: 'Held back', tone: 'warn', pct: null }
+  if (p.takedown?.verdict === 'mine' && p.state === 'gone') return { text: 'You deleted it', tone: '', pct: null }
   if (p.state === 'gone') return { text: 'Post gone', tone: '', pct: null }
   if (p.state === 'private') return { text: 'Post is private', tone: '', pct: null }
   if (p.state === 'stopped') return { text: 'Not tracked', tone: '', pct: null }
@@ -94,6 +98,25 @@ export function against(p: PerfPost): { text: string; tone: '' | 'warn' | 'lo'; 
   if (p.few) return { text: 'Too few posts before it', tone: '', pct: null }
   if (p.v7 != null) return { text: 'Week done', tone: '', pct: null }
   return { text: p.views != null ? 'Collecting' : 'Waiting', tone: '', pct: null }
+}
+
+/** 5.28.0: the reasons a site gives for taking a post down, as the content check's kinds of flag (Results › Taken down). */
+export const TAKEDOWN_WHY: Array<[string, string]> = [
+  ['', "Didn't say"], ['slurs', 'Hate speech'], ['harassment', 'Harassment or self-harm'], ['violence', 'Violence'],
+  ['sexual', 'Sexual'], ['drugs', 'Drugs'], ['gambling', 'Gambling'], ['dangerous', 'Dangerous acts'],
+  ['eating', 'Disordered eating'], ['scams', 'Scam'], ['spam', 'Spam'], ['extremism', 'Hate groups'], ['personal', 'Personal info'],
+  ['profanity', 'Swearing'],
+]
+
+/** 5.28.0: the sentence about a post that was taken down, held back or deleted, in Results. */
+export function takedownLine(p: PerfPost, site: string): string {
+  const t = p.takedown
+  if (!t) return ''
+  const by = t.how === 'studio' ? `${site} Studio's list says so` : 'you said so'
+  const why = TAKEDOWN_WHY.find(([k]) => k && k === t.why)?.[1]
+  if (t.verdict === 'removed') return `${site} took this post down${why ? ` (${why.toLowerCase()})` : ''}: ${by}. The content check learns from what it said.`
+  if (t.verdict === 'restricted') return `${site} is holding this post back (not on For You, or 18+ only): ${by}. The content check learns from what it said.`
+  return "You deleted this post yourself, so it isn't learned from."
 }
 
 /** Why a link is needed, said for what happened. */

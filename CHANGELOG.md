@@ -5,6 +5,73 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.28.0] - 12/4/2026
+
+### Added
+- **Clip Radar learns from posts TikTok takes down.** Results now asks, on a post that's gone, whether TikTok (or
+  YouTube) took it down or you deleted it yourself; on a post that's still up you can say it's held back (kept off the
+  For You feed, or 18+ only), and pick the reason the notice gave. Find links in TikTok Studio also reads each post's
+  status on Studio's list ("Violation", "Not eligible for For You", age-restricted) and marks it for you, and unmarks a
+  post that's no longer held back; what you said yourself always wins. A post that comes back up (an appeal won) is
+  unmarked on its own. The list shows "Taken down", "Held back" or "You deleted it" instead of "Post gone".
+- **What it learns.** From the posts taken down or held back, and the ones that stayed up:
+  - a word or two-word phrase that came up in 2 or more taken-down posts and in none (or almost none) of the ones that
+    stayed up is flagged from then on, as "Like a post that was taken down" (Medium). It waits for 5 posts that stayed
+    up 2 days to compare with, so your name, your game or your catchphrase isn't taken for the reason;
+  - a kind of flag (Gambling, Drugs, …) that 2 or more taken-down posts had, and that isn't just in everything you
+    post, counts one step more serious (Mild is Medium, Medium is Serious), so "Skip mild" no longer leaves it out and
+    hands-free mode can hold it back. The reason TikTok gave counts twice.
+  Posts you deleted yourself are never learned from. To keep this, a post now keeps what its clip said, its caption and
+  its flags (from clips rendered from now on).
+- **Settings › Content check › Learning from posts that were taken down**: on/off, how many posts it has learned from,
+  the kinds of flag that count more serious now, and each learned word with × to forget it (and a button to learn the
+  forgotten ones again).
+- **More of TikTok's rules** (Community Guidelines released Aug 25, 2026), as new kinds of flag: Dangerous challenge or
+  stunt (blackout challenge, subway surfing, tide pods…), Disordered eating (pro-ana, thinspo, laxatives, fat burners),
+  Spam or fake engagement (follow for follow, like for like, begging for gifts), Scam or money off TikTok ("cashapp me",
+  free Robux or V-Bucks, fake giveaways), Hate group or extremism (their slogans and numbers). And in the old ones:
+  "algospeak" self-harm ("unalive myself", "sewer slide"), doxxing and swatting; selling or making real guns; asking
+  for pictures, sextortion; pills and drug slang by name; skin gambling and case-opening sites. Ordinary stream talk
+  stays plain ("gift me a sub", "send pics of your setup", a game's guns, history class).
+- Every kind of flag in Settings › Content check explains what it looks for, and what TikTok does about it, on hover.
+- **The content check reads the text on screen.** A frame every 2 seconds of the clip is read with Windows' own text
+  reader (Windows 10 and 11, nothing to download), and every line on it is checked like the words said: a chat
+  overlay, an alert's message, a username, a website, an email or a street address. A flag says "on screen" and when
+  (click the time to play from there). Text that stays up (an overlay, a game's HUD) is one line, flagged once. What's
+  on screen can't be bleeped, so its fixes are ending the clip before it shows or starting it after it's gone. A
+  scoreboard's digits aren't taken for a phone number: on screen, only one written like one ("555-123-4567") is. It's read when you press Check now in Review, and while a clip encodes, alongside it, so a render
+  takes no longer (never for the quick preview); then again only when the clip's start or end changes. Cancelling a
+  render stops it too, and a render never waits more than 30 s past its encode for it. A post keeps its clip's text on screen, so posts that were taken down are learned
+  from with it too.
+- **Settings › Content check › Read the text on screen** (on by default). Where Windows' text reader isn't there it
+  can't be switched on, and its explanation says why.
+
+### Changed
+- **Words written to get past a filter are caught.** Fancy fonts (𝐟𝐮𝐜𝐤, ⓕⓤⓒⓚ, full-width letters), letters from
+  other alphabets that look the same (a Cyrillic "с" in "fuсk"), accents ("fûck"), hidden zero-width characters, and
+  words spelled out a letter at a time ("k y s", "f u c k") now read as the word they spell, in what's said, on
+  screen, in titles and in captions. Single letters that don't spell a flagged word ("a b c") stay plain.
+- **The content check is about three times faster.** Each word is now tried only against the flagged words that start
+  with the same letter (it was every word against every one of them), and a word it has cleaned up before isn't
+  cleaned up again. On a 4,000-word stretch it took 55 ms (171 ms before); on a clip, 2.4 ms (6.4 ms before). It flags
+  exactly what it did before: the same 3,000 test sentences give the same flags.
+- Marking a post taken down, or switching Read the text on screen, no longer brings back the flags you dismissed on
+  every clip: what's learned and what's on screen come up as flags of their own.
+- `tests/test_takedowns.py`: the new kinds of flag and what stays plain; Studio's status words; learning words and
+  more serious kinds (2 posts needed, not from posts you deleted, not your usual words, forgotten words stay
+  forgotten, the reason counts twice); through the content check, Skip mild and the on/off switch; marking a post and
+  Studio's list marking it (never over what you said, not from a caption that says "removed"). Web tests for
+  Results' question and Settings' list.
+- `tests/test_screen.py`: the tricks above, and what stays plain; lines merged across frames; flags from the screen
+  (a game's HUD and a scoreboard aren't, a written phone number and a scam are), switched off, through Review (the
+  clip's own lines, times from its start, the fixes, the fingerprint, End the clip before it), kept with a post and
+  learned from; a real video's frames read every 2 s, kept on the clip and read again only once it's trimmed. Web
+  tests for the setting.
+
+### Fixed
+- Two checks at the same moment (Review and a render, say) could both rebuild the content check's word list and one
+  of them could fail. It now reads it once.
+
 ## [5.27.0] - 12/3/2026
 
 ### Changed

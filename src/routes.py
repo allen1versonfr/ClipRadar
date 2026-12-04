@@ -911,6 +911,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             S.save_queue_soon()
             return self._json({"ok": True, "key": k})
+        if p == "/api/performance/takedown":
+            # 5.28.0: Results › Was it taken down? (takedowns.py learns from the answer)
+            try:
+                return self._json(performance.set_takedown(str(body.get("key") or ""), str(body.get("verdict") or ""),
+                                                           str(body.get("why") or "")))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
         if p == "/api/performance/studio":
@@ -1375,6 +1382,9 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "fix_all" and fix:
                     fixed += fix["count"]
                 if action in ("", "recheck") or (action in ("fix", "undo", "fix_all") and cfg.get("auto_recheck", True)):
+                    if action in ("", "recheck") and not preview:
+                        import screen
+                        screen.ensure(d, pr.get("video") or "", cfg)     # 5.28.0: the text on screen too
                     checkflow.check(d, cfg, has_audio)
                 else:
                     checkflow.refresh(d, cfg, has_audio)

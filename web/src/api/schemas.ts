@@ -539,6 +539,9 @@ export const PerfPost = z.looseObject({
   old: z.boolean().default(false),
   /** 5.26.0: no pct because too few posts went up in the picked span before it (there are enough before that) */
   few: z.boolean().default(false),
+  /** 5.28.0: taken down (removed), held back (restricted) or deleted by you (mine); how: you said, or Studio's list did */
+  takedown: z.looseObject({ verdict: z.enum(['removed', 'restricted', 'mine']).catch('removed'), why: z.string().default(''),
+    how: z.string().default('you'), at: z.number().nullish() }).nullish(),
 })
 export type PerfPost = z.infer<typeof PerfPost>
 export const PerfCandidate = z.looseObject({
@@ -627,7 +630,9 @@ export type Explain = z.infer<typeof Explain>
 export const Safety = z.looseObject({
   enabled: z.boolean().default(true),
   categories: z.record(z.string(), z.boolean()).default({}),
-  category_info: z.array(z.looseObject({ key: z.string(), label: z.string(), severity: z.number().default(1) })).default([]),
+  category_info: z.array(z.looseObject({ key: z.string(), label: z.string(), severity: z.number().default(1),
+    /** 5.28.0: what it looks for (hover); taken-down posts that had it, when that made it count a step more serious */
+    hint: z.string().default(''), learned: z.number().default(0) })).default([]),
   censor: z.enum(['off', 'mask', 'mute', 'bleep']).catch('off'),
   censor_categories: z.array(z.string()).default([]),
   hold: z.boolean().default(true),
@@ -638,6 +643,16 @@ export const Safety = z.looseObject({
   export_flagged: z.enum(['ask', 'block', 'allow']).catch('ask'),
   remember_dismissed: z.boolean().default(true),
   auto_recheck: z.boolean().default(true),
+  /** 5.28.0: learn from posts that were taken down (takedowns.py), and the learned words you said to forget */
+  learn_takedowns: z.boolean().default(true),
+  /** 5.28.0: read the text on screen too (Windows' own text reader); screen_available: it's there on this PC */
+  screen: z.boolean().default(true),
+  screen_available: z.boolean().default(false),
+  unlearn: z.array(z.string()).default([]),
+  taught: z.looseObject({ removed: z.number().default(0), kept: z.number().default(0), ready_words: z.boolean().default(false),
+    words: z.array(z.looseObject({ term: z.string(), posts: z.number().default(0), kept: z.number().default(0) })).default([]),
+    bumps: z.array(z.looseObject({ key: z.string(), label: z.string().default(''), posts: z.number().default(0) })).default([]),
+  }).default({ removed: 0, kept: 0, ready_words: false, words: [], bumps: [] }),
 })
 export type Safety = z.infer<typeof Safety>
 

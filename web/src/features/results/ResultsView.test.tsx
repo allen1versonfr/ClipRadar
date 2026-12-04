@@ -171,4 +171,27 @@ describe('Results (5.10.0)', () => {
     // a clip posted on one platform only: one count, no chip in front of it
     expect(within(screen.getAllByTestId('results-row')[1]!).getByTestId('results-views').textContent).toBe('2.2kat 3 days')
   })
+
+  it('asks whether a gone post was taken down, and sends the answer with the reason (5.28.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    show('youtube:2')
+    const box = await screen.findByTestId('results-takedown')
+    expect(box.textContent).toContain('Was it taken down by YouTube?')
+    expect(within(box).getByRole('radio', { name: 'I deleted it' })).toBeTruthy()      // only offered on a gone post
+    fireEvent.click(within(box).getByRole('radio', { name: 'Taken down' }))
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/takedown', { key: 'youtube:2', verdict: 'removed', why: '' }]))
+  })
+
+  it('shows a post Studio said was taken down, with the reason to pick (5.28.0)', async () => {
+    const calls: Array<[string, unknown]> = []
+    const items = [posts[0], { ...posts[1], takedown: { verdict: 'removed', why: '', how: 'studio' } }]
+    vi.stubGlobal('fetch', server(calls, { ...base, items }))
+    show('youtube:2')
+    const rows = await screen.findAllByTestId('results-row')
+    expect(within(rows[1]!).getByText('Taken down')).toBeTruthy()
+    expect(screen.getByTestId('results-takedown').textContent).toContain("YouTube Studio's list says so")
+    fireEvent.change(screen.getByTestId('results-takedown-why'), { target: { value: 'drugs' } })
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/takedown', { key: 'youtube:2', verdict: 'removed', why: 'drugs' }]))
+  })
 })

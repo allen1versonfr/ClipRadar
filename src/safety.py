@@ -5,22 +5,32 @@ Reads what a clip says (Whisper words), its title and its post caption, and
 flags things that get TikTok videos removed, age-restricted or held back:
 hate slurs, telling someone to hurt themselves, threats, sexual terms, drugs,
 gambling, personal info (phone numbers, email and street addresses) and any
-words you add yourself.
+words you add yourself. 5.28.0: also what TikTok's Community Guidelines (Aug
+2026) name that words can show: dangerous challenges, disordered eating, spam
+and fake engagement, scams, hate groups' slogans; and what it learned from your
+own posts that were taken down (takedowns.py).
 
 It can also censor: flagged words are masked in captions and titles ("f***")
 and muted or bleeped in the audio. In hands-free live mode, clips with
 serious flags are held back for you to look at instead of rendering.
 
-It only works on words. It can't see what's on screen or recognise music, so
-treat it as a safety net, not a guarantee.
+5.28.0: it also reads the text on screen (screen.py: Windows' own text reader,
+a frame every 2 seconds), and words written to get past a filter: fancy
+fonts, letters from other alphabets that look the same, accents, hidden
+characters and spaced-out letters ("k y s").
+
+It only works on words. It can't tell what a picture shows or recognise music,
+so treat it as a safety net, not a guarantee.
 """
 
 from __future__ import annotations
 
 import codecs
+import functools
 import json
 import re
 import threading
+import unicodedata
 from typing import Optional
 
 import paths
@@ -36,6 +46,33 @@ CATEGORIES = {
     "drugs": {"label": "Drugs", "severity": 2},
     "profanity": {"label": "Swearing", "severity": 1},
     "gambling": {"label": "Gambling", "severity": 1},
+    # 5.28.0: from TikTok's Community Guidelines (Aug 2026)
+    "extremism": {"label": "Hate group or extremism", "severity": 3},
+    "dangerous": {"label": "Dangerous challenge or stunt", "severity": 2},
+    "eating": {"label": "Disordered eating", "severity": 2},
+    "scams": {"label": "Scam or money off TikTok", "severity": 2},
+    "spam": {"label": "Spam or fake engagement", "severity": 1},
+    # 5.28.0: words learned from your posts that were taken down (takedowns.py)
+    "learned": {"label": "Like a post that was taken down", "severity": 2},
+}
+# what each one looks for, shown when you hover it in Settings › Content check
+HINTS = {
+    "slurs": "Slurs against a race, religion, sexuality or other group. TikTok takes these down, and repeats can ban the account.",
+    "harassment": "Telling someone to hurt or kill themselves, talk of suicide or self-harm (\"unalive\" too), doxxing and swatting.",
+    "personal": "Phone numbers, email and street addresses, card numbers: said out loud or written.",
+    "custom": "The words you add below.",
+    "violence": "Real threats, school shootings, terrorism, selling or making real guns. A game's guns and kills aren't flagged.",
+    "sexual": "Sexual words, asking for pictures, OnlyFans. TikTok takes some down and keeps the rest off For You.",
+    "drugs": "Drugs and pills by name and slang. TikTok removes promoting or selling them.",
+    "profanity": "Swearing. TikTok rarely takes it down, but a lot of it can keep a clip off For You.",
+    "gambling": "Casinos, betting sites, slots streams, skin gambling. TikTok treats these as regulated: removed or held back.",
+    "extremism": "Hate groups' slogans and numbers (\"1488\", \"sieg heil\"). Talking about history isn't flagged.",
+    "dangerous": "Challenges and stunts people copy and get hurt doing (blackout challenge, subway surfing). TikTok removes them.",
+    "eating": "Promoting starving, purging or risky weight loss (pro-ana, thinspo, laxatives). TikTok removes it.",
+    "scams": "Asking for money off TikTok (\"cashapp me\"), fake giveaways, free Robux or V-Bucks, get-rich-quick.",
+    "spam": "Follow for follow, like for like, begging for gifts. TikTok keeps these off For You.",
+    "learned": "Words that came up in your posts that were taken down and not in the ones that stayed up. "
+               "See What it learned below.",
 }
 LEVELS = ["clean", "low", "medium", "high"]
 CENSOR_MODES = ("off", "mask", "mute", "bleep")
@@ -54,6 +91,9 @@ DEFAULTS = {
     "export_flagged": "ask",                           # rendering a clip with unreviewed flags: ask | block | allow
     "remember_dismissed": True,                        # a dismissed flag stays dismissed next time
     "auto_recheck": True,                              # re-check a clip after you edit or fix it
+    "learn_takedowns": True,                           # 5.28.0: learn from posts that were taken down (takedowns.py)
+    "unlearn": [],                                     # 5.28.0: learned words you said to forget
+    "screen": True,                                    # 5.28.0: read the text on screen too (screen.py)
 }
 SENSITIVITY = {"all": 1, "skip_mild": 2, "serious": 3}    # lowest severity that gets flagged
 NOTIFY = ("now", "later")
@@ -103,7 +143,7 @@ def _clean(d: dict) -> dict:
         return out
     if "enabled" in d:
         out["enabled"] = bool(d["enabled"])
-    for k in ("hold", "auto", "remember_dismissed", "auto_recheck"):
+    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen"):
         if k in d:
             out[k] = bool(d[k])
     if d.get("sensitivity") in SENSITIVITY:
@@ -128,14 +168,42 @@ def _clean(d: dict) -> dict:
                 seen.add(w.lower())
                 words.append(w)
         out["custom"] = words[:300]
+    if isinstance(d.get("unlearn"), list):
+        out["unlearn"] = sorted({re.sub(r"\s+", " ", str(w)).strip().lower()[:60] for w in d["unlearn"] if str(w).strip()})[:500]
     return out
+
+
+def taught(cfg: Optional[dict] = None) -> dict:
+    """What your taken-down posts taught (takedowns.learned), or nothing when that's switched off."""
+    cfg = cfg or load_config()
+    if not cfg.get("learn_takedowns", True):
+        return {"removed": 0, "kept": 0, "bumps": {}, "words": [], "ready_words": False}
+    try:
+        import takedowns
+        return takedowns.learned(cfg.get("unlearn") or [])
+    except Exception:
+        return {"removed": 0, "kept": 0, "bumps": {}, "words": [], "ready_words": False}
 
 
 # ---------------------------------------------------------------- matching
 
+# 5.28.0: letters from other alphabets that look like Latin ones ("fuсk" with a Cyrillic с), read as those
+LOOKALIKE = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t",
+    "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g", "ո": "n", "ս": "u",
+    "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u",
+    "χ": "x", "ω": "w", "ł": "l", "ø": "o", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i",
+})
+
+
+@functools.lru_cache(maxsize=65536)
 def norm(token: str) -> str:
-    """Lowercase, undo leetspeak, drop everything but letters and digits."""
-    t = token.lower().translate(LEET)
+    """Lowercase, undo leetspeak, drop everything but letters and digits. 5.28.0: fancy fonts (𝐟𝐮𝐜𝐤, Ⓕ, full-width)
+    are plain letters, accents are dropped (fûck), lookalike letters from other alphabets are Latin ones, and hidden
+    characters (zero-width spaces) are gone."""
+    t = unicodedata.normalize("NFKD", token)
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = t.lower().translate(LOOKALIKE).translate(LEET)
     return re.sub(r"[^0-9a-zÀ-ɏ]", "", t)
 
 
@@ -156,13 +224,16 @@ _compiled: dict = {}
 
 def _terms(cfg: dict) -> list:
     """[(category, severity, [token regexes], term)] for the enabled categories."""
-    key = json.dumps([cfg.get("categories"), cfg.get("custom")], sort_keys=True)
-    if key in _compiled:
-        return _compiled[key]
+    lw = [w["term"] for w in taught(cfg)["words"]] if (cfg.get("categories") or {}).get("learned", True) else []
+    key = json.dumps([cfg.get("categories"), cfg.get("custom"), lw], sort_keys=True)
+    got = _compiled.get(key)            # one read: another thread may clear it between a check and a read
+    if got is not None:
+        return got
     out = []
     lists = dict(TERMS)
     lists["slurs"] = [codecs.decode(t, "rot13") for t in lists.pop("slurs_rot13")]
     lists["custom"] = [w for w in cfg.get("custom", []) if norm(w.split()[0] if w.split() else "")]
+    lists["learned"] = lw
     cats = cfg.get("categories") or {}
     for cat, terms in lists.items():
         if cat not in CATEGORIES or not cats.get(cat, True):
@@ -170,7 +241,7 @@ def _terms(cfg: dict) -> list:
         for term in terms:
             sev = CATEGORIES[cat]["severity"]
             m = re.match(r"^(.*):([123])$", term)
-            if m and cat != "custom":
+            if m and cat not in ("custom", "learned"):
                 term, sev = m.group(1), int(m.group(2))
             toks = [t for t in term.split() if norm(t.rstrip("~*"))]
             if not toks:
@@ -179,6 +250,24 @@ def _terms(cfg: dict) -> list:
     _compiled.clear()
     _compiled[key] = out
     return out
+
+
+_by_first: dict = {}
+
+
+def _first_index(terms: list) -> dict:
+    """5.28.0: {first letter: [(order, category, severity, regexes, term)]}: a term can only match where a word starts
+    with its first letter, so each word is tried against those terms only (it was every term, at every word)."""
+    got = _by_first.get(id(terms))
+    if got is not None and got[0] is terms:
+        return got[1]
+    idx: dict = {}
+    for n, (cat, sev, regs, term) in enumerate(terms):
+        first = norm(term.split()[0].rstrip("~*"))[:1]
+        idx.setdefault(first, []).append((n, cat, sev, regs, term))
+    _by_first.clear()
+    _by_first[id(terms)] = (terms, idx)
+    return idx
 
 
 def mask(word: str) -> str:
@@ -240,16 +329,32 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
     said (words written with stars count there; in a title they're a fix already made)."""
     normed = [norm(t) for t in tokens]
     safe = _safe_spans(normed)
-    hits = []
-    for cat, sev, regs, term in _terms(cfg):
-        n = len(regs)
-        for i in range(len(normed) - n + 1):
-            if all(regs[k].match(normed[i + k]) for k in range(n)):
+    found = []
+    idx = _first_index(_terms(cfg))
+    for i, w in enumerate(normed):
+        for order, cat, sev, regs, term in idx.get(w[:1], ()) if w else ():
+            n = len(regs)
+            if i + n <= len(normed) and all(regs[k].match(normed[i + k]) for k in range(n)):
                 if n == 1 and normed[i] in NOT_FLAGGED:
                     continue                     # "spicy" isn't a slur
-                if cat != "custom" and all(k in safe for k in range(i, i + n)):
+                if cat not in ("custom", "learned") and all(k in safe for k in range(i, i + n)):
                     continue                     # "suicide squad", "terrorists win"
-                hits.append((cat, sev, i, i + n - 1, term))
+                found.append((order, i, (cat, sev, i, i + n - 1, term)))
+    hits = [h for _, _, h in sorted(found, key=lambda x: (x[0], x[1]))]      # in the order every term was tried before
+    # 5.28.0: spelled out a letter at a time ("k y s", "f u c k"): three or more one-letter words in a row, read as one
+    taken_ = {k for h in hits for k in range(h[2], h[3] + 1)}
+    i = 0
+    while i < len(normed):
+        j = i
+        while j < len(normed) and len(normed[j]) == 1:
+            j += 1
+        if j - i >= 3 and not any(k in taken_ for k in range(i, j)):
+            joined = "".join(normed[i:j])
+            for cat, sev, regs, term in _terms(cfg):
+                if len(regs) == 1 and regs[0].match(joined):
+                    hits.append((cat, sev, i, j - 1, term))
+                    break
+        i = max(j, i + 1)
     if speech and (cfg.get("categories") or {}).get("profanity", True):
         for i, t in enumerate(tokens):
             if MASKED.match(t) and not any(h[2] <= i <= h[3] for h in hits):
@@ -279,8 +384,13 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
     return sorted(out, key=lambda h: h[2])
 
 
-def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None) -> dict:
-    """words: [{start, end, word}] (any time base). Returns {level, flags, enabled}."""
+# on screen, a number is only a phone or card number written like one: a game's scoreboard has strings of digits too
+WRITTEN_NUMBER = re.compile(r"\d[-.)(]\s?\d|\(\d{3}\)|\+\d")
+
+
+def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None) -> dict:
+    """words: [{start, end, word}] (any time base). screen: [{start, end, text}] the text on screen (screen.py), in the
+    same time base. Returns {level, flags, enabled}."""
     cfg = cfg or load_config()
     if not cfg.get("enabled", True):
         return {"level": "clean", "flags": [], "enabled": False}
@@ -291,12 +401,31 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
         flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "speech",
                       "text": said if cat in ("personal", "custom") else " ".join(mask(t) for t in toks[a:b + 1]),
                       "start": words[a]["start"], "end": words[b]["end"], "first": a, "last": b, "term": term})
+    # 5.28.0: the text on screen, each line once, with when it shows
+    if cfg.get("screen", True):
+        for line in screen or []:
+            parts = re.findall(r"\S+", str(line.get("text") or ""))
+            for cat, sev, a, b, term in _scan_tokens(parts, cfg):
+                if cat == "personal" and term in ("phone number", "card number") and not WRITTEN_NUMBER.search(line["text"]):
+                    continue
+                flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "screen",
+                              "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
+                              else " ".join(mask(t) for t in parts[a:b + 1]),
+                              "start": float(line.get("start") or 0), "end": float(line.get("end") or 0), "term": term})
     for source, text in (("title", title or ""), ("post", post or "")):
         parts = re.findall(r"\S+", text)
         for cat, sev, a, b, term in _scan_tokens(parts, cfg):
             flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": source,
                           "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
                           else " ".join(mask(t) for t in parts[a:b + 1]), "term": term})
+    # 5.28.0: a kind of flag your taken-down posts had counts a step more serious
+    bumps = taught(cfg)["bumps"]
+    for f in flags:
+        if f["cat"] in bumps and f["severity"] < 3:
+            f["severity"] += 1
+            f["learned"] = bumps[f["cat"]]
+        elif f["cat"] == "learned":
+            f["learned"] = next((w["posts"] for w in taught(cfg)["words"] if w["term"] == f["term"]), 0)
     floor = SENSITIVITY.get(cfg.get("sensitivity", "all"), 1)
     flags = [f for f in flags if f["severity"] >= floor]
     level = LEVELS[max([f["severity"] for f in flags], default=0)]
@@ -305,7 +434,9 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
 
 def rules_sig(cfg: Optional[dict] = None) -> str:
     """Changes whenever what counts as a flag changes (categories, your words, sensitivity, the word
-    lists themselves), so earlier decisions about flags are looked at again."""
+    lists themselves), so earlier decisions about flags are looked at again. 5.28.0: not what was learned from posts
+    that were taken down, nor reading the screen: those bring new flags of their own (open), and marking one post
+    taken down mustn't bring back every flag you dismissed on every clip."""
     import hashlib
     cfg = cfg or load_config()
     key = json.dumps([cfg.get("categories"), sorted(w.lower() for w in cfg.get("custom", [])),
@@ -350,6 +481,17 @@ def mask_text(text: str, cfg: Optional[dict] = None) -> str:
 
 def public_config() -> dict:
     cfg = load_config()
-    cfg["category_info"] = [{"key": k, **v} for k, v in CATEGORIES.items()]
+    t = taught(cfg)
+    cfg["category_info"] = [{"key": k, **v, "hint": HINTS.get(k, ""), "learned": t["bumps"].get(k, 0)}
+                            for k, v in CATEGORIES.items()]
+    # 5.28.0: Settings › Content check › What it learned from taken-down posts
+    cfg["taught"] = {"removed": t["removed"], "kept": t["kept"], "ready_words": t["ready_words"],
+                     "words": t["words"], "bumps": [{"key": k, "label": CATEGORIES[k]["label"], "posts": n}
+                                                    for k, n in t["bumps"].items() if k in CATEGORIES]}
     cfg["rules"] = rules_sig(cfg)
+    try:
+        import screen
+        cfg["screen_available"] = screen.available()
+    except Exception:
+        cfg["screen_available"] = False
     return cfg

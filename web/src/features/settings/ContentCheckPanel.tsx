@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react'
 import { api } from '../../api/client'
 import { Safety } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
+import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { SEV } from '../review/checks'
@@ -18,6 +19,41 @@ const CENSOR_HINT: Record<string, string> = {
   mask: 'Flagged words show as f*** in captions and titles. The audio is left alone.',
   mute: 'Flagged words are hidden in captions and silenced in the audio.',
   bleep: 'Flagged words are hidden in captions and bleeped in the audio.',
+}
+
+/** 5.28.0: what it learned from your taken-down posts, with Forget on each learned word. */
+function Taught({ c, onForget, onReset }: { c: Safety; onForget: (term: string) => void; onReset: () => void }) {
+  const t = c.taught
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
+  return (
+    <div className="fld" data-testid="sf-taught">
+      <span className="hint">
+        {t.removed === 0
+          ? 'No posts marked as taken down yet. In Results, pick a post that was and say so; Find links in TikTok Studio marks the ones Studio shows as a violation.'
+          : `${n(t.removed, 'post')} taken down or held back, ${n(t.kept, 'post')} that stayed up to compare with.`}
+        {t.removed > 0 && t.removed < 2 && ' It learns once 2 posts were taken down.'}
+        {t.removed >= 2 && !t.ready_words && ` Words are learned once ${5 - t.kept > 0 ? 5 - t.kept : 0} more posts have been up 2 days, so your usual words aren't taken for the reason.`}
+      </span>
+      {t.bumps.length > 0 && <span className="hint">Counts more serious now: {t.bumps.map(b => `${b.label} (${n(b.posts, 'post')})`).join(', ')}.</span>}
+      {t.words.length > 0 && (
+        <div className="chips" role="list" aria-label="Learned words">
+          {t.words.map(w => (
+            <span key={w.term} className="chip" role="listitem">
+              <span>{w.term}</span><span className="muted small"> · {n(w.posts, 'post')}</span>
+              <Tip text="Forget this word: it isn't flagged any more, and isn't learned again.">
+                <button className="ibtn" aria-label={`Forget ${w.term}`} onClick={() => onForget(w.term)}>×</button>
+              </Tip>
+            </span>
+          ))}
+        </div>
+      )}
+      {c.unlearn.length > 0 && (
+        <Tip start text={`Words you told it to forget (${c.unlearn.join(', ')}) can be learned again.`}>
+          <button className="btn sm ghost" onClick={onReset}>Learn forgotten words again ({c.unlearn.length})</button>
+        </Tip>
+      )}
+    </div>
+  )
 }
 
 /** Settings › Content check: the same settings, and the same server, as the current UI's. */
@@ -47,7 +83,7 @@ export function ContentCheckPanel() {
         <h2 id="set-safety" className="grow">Content check</h2>
         <label className="chk"><input type="checkbox" checked={c?.enabled ?? true} disabled={!c} onChange={toggle('enabled')} /><span>Check clips</span></label>
       </header>
-      <p className="muted">Checks what each clip says, its title and its post caption for things that get TikTok videos taken down or held back, before anything is posted.</p>
+      <p className="muted">Checks what each clip says, the text on its screen, its title and its post caption for things that get TikTok videos taken down or held back, before anything is posted.</p>
       {c?.enabled && (
         <>
           <div className="table-scroll"><table className="table compact static sf-table" data-testid="sf-table">
@@ -57,7 +93,10 @@ export function ContentCheckPanel() {
                 const on = !!c.categories[k.key]
                 return (
                   <tr key={k.key}>
-                    <td>{k.label}<span className="muted small"> · {SEV[k.severity] ?? ''}</span></td>
+                    <td><Tip start text={k.hint || undefined}><span tabIndex={k.hint ? 0 : undefined}>{k.label}</span></Tip>
+                      <span className="muted small"> · {SEV[k.severity] ?? ''}</span>
+                      {k.learned > 0 && <Tip start text={`${k.learned} of your posts that were taken down had this, so it now counts one step more serious (Mild is Medium, Medium is Serious).`}>
+                        <span className="muted small" tabIndex={0} data-testid={`sf-learned-${k.key}`}> · learned: one step more serious</span></Tip>}</td>
                     <td className="c"><label className="cell-chk"><input type="checkbox" aria-label={`Check ${k.label}`} checked={on}
                       onChange={e => void save({ categories: { ...c.categories, [k.key]: e.target.checked } })} /></label></td>
                     <td className="c"><label className="cell-chk"><input type="checkbox" aria-label={`Censor ${k.label}`} disabled={!on} checked={c.censor_categories.includes(k.key)}
@@ -76,6 +115,12 @@ export function ContentCheckPanel() {
             <Seg label="When something is flagged" value={c.censor} options={CENSOR} onChange={v => void save({ censor: v as Safety['censor'] })} />
             <span className="hint">{CENSOR_HINT[c.censor]}</span>
           </div>
+          <Tip start text={c.screen_available
+            ? "Reads the words written on screen too (a chat overlay, alerts, usernames, a website, an email or address), a frame every 2 seconds, with Windows' own text reader. It adds a few seconds to Check now and to each render. It can't tell what a picture shows."
+            : "Needs Windows 10 or 11: it uses Windows' own text reader. It isn't there on this computer, so only words said, the title and the caption are checked."}>
+            <label className="chk"><input type="checkbox" checked={c.screen && c.screen_available} disabled={!c.screen_available}
+                                          onChange={toggle('screen')} /><span>Read the text on screen</span></label>
+          </Tip>
           <label className="chk"><input type="checkbox" checked={c.hold} onChange={toggle('hold')} /><span>Hands-free: hold back clips with serious flags</span></label>
           <h3 className="sub">Reviewing flags</h3>
           <label className="chk"><input type="checkbox" checked={c.auto} onChange={toggle('auto')} /><span>Check clips by themselves</span></label>
@@ -90,6 +135,12 @@ export function ContentCheckPanel() {
           </div>
           <label className="chk"><input type="checkbox" checked={c.remember_dismissed} onChange={toggle('remember_dismissed')} /><span>Remember flags I dismiss</span></label>
           <label className="chk"><input type="checkbox" checked={c.auto_recheck} onChange={toggle('auto_recheck')} /><span>Check a clip again after I edit or fix it</span></label>
+          <h3 className="sub">Learning from posts that were taken down</h3>
+          <Tip start text="When TikTok or YouTube takes a post down or holds it back (mark it in Results, or Find links in TikTok Studio reads it), the check learns from what that post said: words that keep coming up in those posts and not in the ones that stayed up get flagged, and a kind of flag they had counts one step more serious.">
+            <label className="chk"><input type="checkbox" checked={c.learn_takedowns} onChange={toggle('learn_takedowns')} /><span>Learn from posts that were taken down</span></label>
+          </Tip>
+          {c.learn_takedowns && <Taught c={c} onForget={term => void save({ unlearn: [...c.unlearn, term] })}
+                                        onReset={() => void save({ unlearn: [] })} />}
           <label className="fld">Your own blocked words
             <textarea className="input" rows={2} placeholder="Your real name, your town, a friend's gamertag… separated by commas"
                       value={custom ?? c.custom.join(', ')} onChange={e => setCustom(e.target.value)}
@@ -98,7 +149,7 @@ export function ContentCheckPanel() {
           </label>
         </>
       )}
-      <p className="fine">The check reads words only. It can't see what's on screen or recognise music, so it's a safety net, not a guarantee.</p>
+      <p className="fine">The check reads words only: said, written on screen, in the title and caption. It can't tell what a picture shows or recognise music, so it's a safety net, not a guarantee.</p>
     </section>
   )
 }

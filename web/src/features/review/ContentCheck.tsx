@@ -48,8 +48,9 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
               <li key={f.fp} className={`cc-flag ${f.status}`}>
                 <div className="cc-flag-h">
                   <b>{f.label}</b><span className={`cc-sev sev${f.severity ?? 1}`}>{SEV[f.severity ?? 1]}</span><span className="cc-text">“{f.text}”</span>
-                  {f.source === 'speech'
-                    ? <button className="link tnum" title="Play from here" onClick={() => onSeek(c.start + (f.start ?? 0) - 1)}>{fmtT(Math.max(0, f.start ?? 0))}</button>
+                  {f.source === 'speech' || f.source === 'screen'
+                    ? <>{f.source === 'screen' && <span className="muted" data-testid="cc-on-screen">on screen</span>}
+                      <button className="link tnum" title="Play from here" onClick={() => onSeek(c.start + (f.start ?? 0) - 1)}>{fmtT(Math.max(0, f.start ?? 0))}</button></>
                     : <span className="muted">{f.source === 'title' ? 'in the title' : 'in the post caption'}</span>}
                   {state && <span className="muted small">{state}</span>}
                 </div>
