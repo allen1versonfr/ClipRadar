@@ -33,6 +33,7 @@ quiet (a break) starts unticked.
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
 from collections import Counter
@@ -397,10 +398,15 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         t = cand[i]
         if all(abs(t - c) >= MIN_GAP for c in list(chosen) + list(fixed)):
             chosen[t] = (float(p[i]), _edge_reason(feats[i], float(kind[i]), model))
-    # each found edge moved into a pause near it, so a part doesn't start mid-sentence
+    # each found edge moved into a pause near it, so a part doesn't start mid-sentence. 5.32.0: only the words near it
+    # are looked through (every word of the stream was, for every edge: seconds on a long VOD, the bar standing still)
+    by_start = sorted(words, key=lambda w: float(w["start"]))
+    starts = [float(w["start"]) for w in by_start]
     cuts: dict = {}
     for t, (pp, why) in chosen.items():
-        tt = snap(t, words, duration, SNAP_SCREEN if why in ("screen", "kind") else SNAP)
+        within = SNAP_SCREEN if why in ("screen", "kind") else SNAP
+        near = by_start[bisect.bisect_left(starts, t - within - 30):bisect.bisect_right(starts, t + within + 30)]
+        tt = snap(t, near, duration, within)
         cuts[tt] = (pp, why)
     for t, why in fixed.items():
         cuts[t] = (2.0, "mine" if why == "mine" else "screen")     # yours: never dropped
@@ -436,16 +442,16 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
     raw: list = [[] for _ in parts]
     talked = [0.0 for _ in parts]
     check = segscan._check(None)
+    firsts = [a for a, _ in parts]          # parts are in order and don't overlap: the one a word is in by bisection
     for n, w in enumerate(words):
         if n % 5000 == 0:
             check()
         mid = (float(w["start"]) + float(w["end"])) / 2
-        for i, (a, b) in enumerate(parts):
-            if a <= mid < b:
-                counts[i].update(tokens(w.get("word", "")))
-                raw[i].append(str(w.get("word", "")))
-                talked[i] += max(0.0, float(w["end"]) - float(w["start"]))
-                break
+        i = bisect.bisect_right(firsts, mid) - 1
+        if i >= 0 and parts[i][0] <= mid < parts[i][1]:
+            counts[i].update(tokens(w.get("word", "")))
+            raw[i].append(str(w.get("word", "")))
+            talked[i] += max(0.0, float(w["end"]) - float(w["start"]))
     df = Counter()
     for c in counts:
         df.update(set(c))

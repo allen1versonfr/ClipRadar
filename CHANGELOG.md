@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.32.0] - 12/4/2026
+
+### Added
+- **Total views on Results, for 1 wk, 2 wks, 3 wks, 1 month or all time.** A **Views from** row picks which posts
+  count, and the **Total views** box adds up the views they have now (TikTok and YouTube Shorts shown apart). It's
+  worked out on your PC, so switching is instant, and your pick is kept for next time.
+- **Views a day on Results.** Next to it, **Views a day** is that total over the days picked: on average, how many
+  views a day your posts bring in. If you started posting more recently than the time picked, it counts from your
+  first post, so it isn't made to look lower than it is.
+
+### Fixed
+- **Find segments no longer sits at "Looking at the picture" for hours.** When FFmpeg stopped giving frames part way
+  (a damaged file, a network drive gone), the read waited for half the video's length (3 hours on a 6-hour VOD) and
+  then tried decoding every frame, which sat there again. It now gives up after 2 minutes without a frame, says where
+  the picture stopped, and splits the rest by what's said, pauses and game changes.
+- **A picture read that got stuck isn't kept as the whole video.** It was saved and reused, so everything after where
+  it stopped looked like one frozen frame and was never split, on every Find again. It's now read again next time.
+- **Find segments and a Deep scan at the same time no longer hear everything twice.** Each waited for the other's
+  5 minutes of the stream, then heard those same 5 minutes again: twice the work, twice as long. A stretch the other
+  one heard while it waited is now skipped, and doesn't count toward this PC's listening speed.
+- **Find segments finishes listening in the quickest Whisper size.** It used whichever size had heard half the video,
+  so captions heard in a big, slow size had it hear the rest in that size too (on the processor, about as long as the
+  stream itself). It now picks the size that gets the whole video heard soonest, counting what each has heard.
+- **Whisper failing part way no longer ends Find segments with an error.** (Out of memory, a model that won't load.)
+  It says so and splits with what's been heard, the picture, pauses and game changes.
+- **The bar no longer jumps back to the start** while Find segments reads a video whose keyframes aren't marked.
+- Find segments works out where each part starts a little quicker on a long VOD (the same parts as before).
+
 ## [5.31.0] - 12/4/2026
 
 ### Added

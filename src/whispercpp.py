@@ -218,12 +218,13 @@ def _words(data: dict, stop: re.Pattern) -> list:
 
 def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str], None], stop: re.Pattern = re.compile(r"$^"),
                progress: Callable[[float], None] = lambda f: None, check: Callable[[], None] = lambda: None,
-               who: str = "", waiting: Optional[Callable[[str], None]] = None) -> list:
+               who: str = "", waiting: Optional[Callable[[str], None]] = None,
+               still: Optional[Callable[[], bool]] = None) -> list:
     """16 kHz mono float32 samples -> [{"start", "end", "word"}]. Raises Failed for the CPU to take over.
-    who / waiting: as whisper.transcribe (what this is, and called while another job has the card's Whisper).
-    Waiting for the card's turn looks at Cancel too."""
+    who / waiting / still: as whisper.transcribe (what this is, called while another job has the card's Whisper, and
+    whether it still needs hearing after that wait). Waiting for the card's turn looks at Cancel too."""
     import whisper
-    with whisper.turn(_lock, "card", who, check, waiting):
+    with whisper.turn(_lock, "card", who, check, waiting, still):
         work = tempfile.mkdtemp(prefix="vk_")
         started = time.time()
         p = None

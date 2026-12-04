@@ -72,6 +72,42 @@ describe('Results (5.10.0)', () => {
     expect(days[1]).toMatch(/· 1 post$/)
   })
 
+  it('5.32.0: Total views and Views a day, for 1 wk, 2 wks, 3 wks, 1 month or all time, kept for next time', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const items = [{ ...posts[0]!, key: 'tiktok:a', views: 7000, posted_at: now - 3600 },
+      { ...posts[1]!, key: 'youtube:c', views: 2100, posted_at: now - 10 * 86400 },
+      { ...posts[0]!, key: 'tiktok:d', views: 90000, posted_at: now - 60 * 86400 }]
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, items }))
+    show()
+    await screen.findAllByTestId('results-row')
+    const tiles = screen.getByTestId('results-view-tiles')
+    const tile = (k: string) => within(tiles).getByText(k).closest('.rs-tile') as HTMLElement
+    const value = (k: string) => tile(k).querySelector('.v')!.textContent
+    expect(value('Total views')).toBe('9.1k')                              // 1 month by default: 7,000 + 2,100
+    expect(tile('Total views').textContent).toContain('7k TikTok · 2.1k YouTube Shorts · from 2 posts')
+    expect(value('Views a day')).toBe('303')                               // 9,100 over 30 days
+    const pickr = within(screen.getByTestId('results-view-span'))
+    const asked = calls.length
+    fireEvent.click(pickr.getByRole('radio', { name: '1 wk' }))
+    expect(value('Total views')).toBe('7k')
+    expect(value('Views a day')).toBe('1k')                                // 7,000 over 7 days
+    expect(tile('Views a day').textContent).toContain('over 7 days')
+    fireEvent.click(pickr.getByRole('radio', { name: 'All time' }))
+    expect(value('Total views')).toBe('99.1k')
+    expect(tile('Views a day').textContent).toContain('over 60 days, since your first post')
+    expect(calls.length).toBe(asked)                                       // worked out here, the server isn't asked again
+    expect(pickr.getAllByRole('radio').map(b => b.textContent)).toEqual(['1 wk', '2 wks', '3 wks', '1 month', 'All time'])
+    const tips = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby')!)?.textContent ?? ''
+    expect(tips(pickr.getByRole('radio', { name: '2 wks' }))).toMatch(/last 2 weeks/)                     // explained on hover
+    expect(within(tile('Total views')).getByRole('tooltip').textContent).toMatch(/keeps getting views/)
+    expect(within(tile('Views a day')).getByRole('tooltip').textContent).toMatch(/divided by the number of days/)
+    cleanup()
+    show()
+    await screen.findAllByTestId('results-row')
+    expect(within(screen.getByTestId('results-view-span')).getByRole('radio', { name: 'All time' }).getAttribute('aria-checked')).toBe('true')
+  })
+
   it('explains the settings and controls that need it, on hover', async () => {
     vi.stubGlobal('fetch', server([]))
     show()

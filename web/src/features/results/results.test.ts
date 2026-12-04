@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, whyNeeded } from './results'
+import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -112,5 +112,43 @@ describe('one row per clip (5.14.0)', () => {
   it('row keys are all different', () => {
     const keys = groupPosts([tt1, yt1, tt2, loose, loose2]).map(g => g.key)
     expect(new Set(keys).size).toBe(keys.length)
+  })
+})
+
+describe('Total views and Views a day (5.32.0)', () => {
+  const now = 1_800_000_000
+  const day = 86400
+  const items = [
+    post({ key: 'tiktok:a', views: 1000, posted_at: now - 2 * day }),
+    post({ key: 'youtube:b', platform: 'youtube', views: 500, posted_at: now - 10 * day }),
+    post({ key: 'tiktok:c', v7: 300, posted_at: now - 20 * day }),                      // only a 7-day reading
+    post({ key: 'tiktok:d', views: 9000, v7: 4000, posted_at: now - 40 * day }),        // latest reading, not the 7-day one
+    post({ key: 'tiktok:e', posted_at: now - day }),                                    // nothing read yet
+  ]
+  it('adds up the views the posts from the time picked have now, each platform apart', () => {
+    expect(viewTotals(items, 7, now)).toMatchObject({ total: 1000, tiktok: 1000, youtube: 0, posts: 1, days: 7 })
+    expect(viewTotals(items, 14, now)).toMatchObject({ total: 1500, tiktok: 1000, youtube: 500, posts: 2 })
+    expect(viewTotals(items, 21, now).total).toBe(1800)
+    expect(viewTotals(items, 30, now).total).toBe(1800)
+    expect(viewTotals(items, 0, now)).toMatchObject({ total: 10800, posts: 4 })
+  })
+  it('views a day: the total over the days in the time picked, or since the first post', () => {
+    expect(viewTotals(items, 7, now).perDay).toBeCloseTo(1000 / 7)
+    expect(viewTotals(items, 30, now).perDay).toBeCloseTo(1800 / 30)
+    expect(viewTotals(items, 0, now).perDay).toBeCloseTo(10800 / 40)
+    const fresh = [post({ key: 'tiktok:x', views: 600, posted_at: now - 3 * day })]
+    expect(viewTotals(fresh, 30, now)).toMatchObject({ total: 600, days: 3, perDay: 200 })    // started 3 days ago: not 600/30
+    expect(daysLine(viewTotals(fresh, 30, now), 30)).toBe('over 3 days, since your first post')
+    expect(daysLine(viewTotals(items, 7, now), 7)).toBe('over 7 days')
+    expect(daysLine(viewTotals(items, 0, now), 0)).toBe('over 40 days, since your first post')
+  })
+  it('a post from minutes ago is over a day, never a fraction of one; no posts at all is no number', () => {
+    expect(viewTotals([post({ views: 50, posted_at: now - 60 })], 7, now)).toMatchObject({ days: 1, perDay: 50 })
+    expect(viewTotals([], 7, now)).toMatchObject({ total: 0, posts: 0, perDay: null })
+    expect(daysLine(viewTotals([], 7, now), 7)).toBe('no post dates yet')
+  })
+  it('offers 1 wk, 2 wks, 3 wks, 1 month and all time, each explained', () => {
+    expect(VIEW_SPANS.map(([v, l]) => [v, l])).toEqual([['7', '1 wk'], ['14', '2 wks'], ['21', '3 wks'], ['30', '1 month'], ['0', 'All time']])
+    expect(VIEW_SPANS.every(([, , hint]) => hint.length > 20)).toBe(true)
   })
 })

@@ -56,7 +56,7 @@ MOVED = {
                 "_transcribe", "_transcribe_locked", "_hear", "extract_audio", "_whisper_cache", "_whisper_device",
                 "_whisper_said", "SCAN_BEAM",
                 # 5.23.1: whose turn it is on Whisper, so a job waiting for it says what for
-                "_holder", "WAIT_POLL", "turn", "busy_with"],
+                "_holder", "WAIT_POLL", "turn", "busy_with", "Unneeded"],
     "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",

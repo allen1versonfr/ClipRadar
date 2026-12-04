@@ -1,0 +1,230 @@
+"""
+Find segments that doesn't get stuck (5.32.0): a picture read that stops giving frames ends in minutes (it waited up to
+half the video's length) and isn't kept as the whole video; Find segments and a Deep scan on the same video don't each
+hear every stretch the other just heard; the Whisper size it finishes with is the quickest to finish, not any size that
+heard half of it; and Whisper failing part way splits with what was heard instead of ending in an error.
+FFmpeg and Whisper are stood in for, so this runs in seconds.
+
+  python tests/test_segfind_stuck.py
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import threading
+import time
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_WORK"] = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_UPDATE_API"] = "http://127.0.0.1:9/none"
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+import numpy as np  # noqa: E402
+import engine  # noqa: E402
+import segscan  # noqa: E402
+import whisper  # noqa: E402
+import server  # noqa: E402
+import listening  # noqa: E402
+import vodexport  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+FRAME = segscan.W * segscan.H * 3
+
+
+class FakeFFmpeg:
+    """Gives `frames` frames, then nothing more until it's killed (a damaged file, a network drive gone), or ends."""
+    made: list = []
+
+    def __init__(self, frames: int, then: str = "hang"):
+        self.left, self.then, self.killed = frames, then, threading.Event()
+        self.stdout = self
+        self.returncode = None
+        FakeFFmpeg.made.append(self)
+
+    def read(self, n):
+        if self.left > 0:
+            self.left -= 1
+            return bytes(n)
+        if self.then == "hang":
+            self.killed.wait(30)
+        return b""
+
+    def kill(self):
+        self.killed.set()
+
+    def poll(self):
+        return 0 if self.killed.is_set() else None
+
+    def wait(self, timeout=None):
+        self.returncode = 0
+        return 0
+
+
+real_popen = segscan.subprocess.Popen
+plan: list = []
+segscan.subprocess.Popen = lambda cmd, **kw: FakeFFmpeg(*plan.pop(0))
+engine.ffmpeg = lambda: "ffmpeg"
+
+# 1. FFmpeg stops giving frames part way: the read ends soon, says so, and doesn't decode every frame after it
+old_stall = segscan.READ_STALL
+segscan.READ_STALL = 1.0
+FakeFFmpeg.made.clear()
+plan[:] = [(100, "hang")]
+info: dict = {}
+seen: list = []
+t0 = time.time()
+got = segscan.read("x.mp4", 3600.0, seen.append, info=info)
+took = time.time() - t0
+check("a read that stops giving frames ends in a few seconds (it waited half the video's length: 30 minutes here)",
+      took < 10, f"{took:.1f} s")
+check("... with what it got, and says it got stuck", len(got) == 100 and info.get("stalled") is True, (len(got), info))
+check("... and doesn't then decode every frame of a file FFmpeg can't get through", len(FakeFFmpeg.made) == 1, len(FakeFFmpeg.made))
+
+# 2. a stuck read isn't kept as the whole video: the next Find segments reads it again
+work = tempfile.mkdtemp(prefix="vc_ss_")
+pr = {"workdir": work, "video": "x.mp4", "duration": 3600.0, "info": {"duration": 3600.0}}
+plan[:] = [(100, "hang")]
+said: list = []
+segscan.frames_for(pr, "sig1", check=None, log=said.append)
+check("a stuck read is used once and not kept as the whole video", segscan.load(work, "sig1") is None)
+check("... and the log says where the picture stopped", any("Couldn't read the picture past 3:20" in m for m in said), said)
+plan[:] = [(1801, "end")]
+segscan.frames_for(pr, "sig1")
+check("a whole read is kept", segscan.load(work, "sig1") is not None and len(segscan.load(work, "sig1")) == 1801)
+check("... and used the next time, nothing read", not plan and segscan.frames_for(pr, "sig1") is not None and not plan)
+
+# 3. a video that just ends sooner than its length said is kept (reading it again would end at the same place)
+work2 = tempfile.mkdtemp(prefix="vc_ss_")
+plan[:] = [(1500, "end")]
+segscan.frames_for({"workdir": work2, "video": "x.mp4", "duration": 3600.0}, "sig2")
+check("a video that ends early is kept", segscan.load(work2, "sig2") is not None)
+
+# 4. a keyframe read that only got part way without getting stuck still falls back to every frame, the bar carrying on
+FakeFFmpeg.made.clear()
+plan[:] = [(300, "end"), (1801, "end")]
+seen.clear()
+got = segscan.read("x.mp4", 3600.0, seen.append)
+check("keyframes not marked: every frame is decoded instead", len(FakeFFmpeg.made) == 2 and len(got) == 1801, len(got))
+check("... and the bar never goes back to the start", seen == sorted(seen) and seen[-1] == 1.0, seen[:3])
+segscan.READ_STALL = old_stall
+segscan.subprocess.Popen = real_popen
+
+# 5. Whisper's turn: a stretch another job heard while this one waited isn't heard again
+lock = threading.Lock()
+lock.acquire()
+threading.Timer(0.8, lock.release).start()
+try:
+    with whisper.turn(lock, "cpu", "Find segments", still=lambda: False):
+        check("after a wait, a stretch that isn't needed any more is skipped", False)
+except whisper.Unneeded:
+    check("after a wait, a stretch that isn't needed any more is skipped", True)
+check("... and the turn is let go", lock.acquire(timeout=0.1))
+lock.release()
+asked: list = []
+with whisper.turn(lock, "cpu", "Find segments", still=lambda: asked.append(1) or False):
+    pass
+check("without a wait it isn't asked: nothing could have heard it meanwhile", not asked)
+
+
+def project(duration: float) -> dict:
+    return {"info": {"has_audio": True}, "analysis": types.SimpleNamespace(duration=duration), "tx_lock": threading.Lock(),
+            "video": "x.mp4", "clips": [], "workdir": tempfile.mkdtemp()}
+
+
+# 6. Find segments and a Deep scan on the same video: the stretch the Deep scan hears while Find segments waits
+whisper.extract_audio = lambda video, a, n: np.zeros(int(16000 * 2), np.float32)
+loaded: list = []
+whisper._load_whisper = lambda size, log: loaded.append(size) or (_ for _ in ()).throw(RuntimeError("not in this test"))
+pr = project(600.0)
+tx = listening._tx(pr, "base", "en")
+has_it = threading.Event()
+
+
+def deep_scan_hears():
+    whisper._whisper_lock.acquire()          # the Deep scan has Whisper, hearing 0:00 to 5:00
+    has_it.set()
+    time.sleep(0.6)
+    with pr["tx_lock"]:
+        tx["covered"].append((0.0, 300.0))
+        tx["rough"] = [(0.0, 300.0)]
+        tx["words"].append({"start": 10.0, "end": 10.3, "word": "dragon"})
+    whisper._whisper_lock.release()
+
+
+threading.Thread(target=deep_scan_hears).start()
+has_it.wait(5)
+stats: dict = {}
+waits: list = []
+words = listening.ensure_words(pr, 0.0, 300.0, "base", "en", lambda: None, stats, task="scan", who="Find segments",
+                               waiting=waits.append)
+check("Find segments waiting for the Deep scan's stretch doesn't hear it again", not loaded, loaded)
+check("... uses the Deep scan's words", [w["word"] for w in words] == ["dragon"], words)
+check("... and counts it as heard by another job (not this PC's speed)", stats.get("shared") == 300.0, stats)
+check("... having said it waited", len(waits) >= 1)
+
+# 7. the Whisper size Find segments finishes with: the one done soonest, counting what each has heard
+listening._where = lambda: "cpu"
+listening._deep_model = lambda choice: "base"
+pr = project(6 * 3600.0)
+pr["tx"] = {"large-v3|en": {"words": [], "covered": [(0.0, 0.6 * 6 * 3600)]}}
+check("captions heard in a slow size over 60% aren't finished in that size (hours on the processor)",
+      vodexport.topic_model(pr, "en") == "base", vodexport.topic_model(pr, "en"))
+pr["tx"]["small|en"] = {"words": [], "covered": [(0.0, 0.95 * 6 * 3600)]}
+check("... a size that has heard nearly all of it is finished", vodexport.topic_model(pr, "en") == "small",
+      vodexport.topic_model(pr, "en"))
+pr["tx"]["tiny|en"] = {"words": [], "covered": [(0.0, 6 * 3600.0)]}
+check("... and one that heard all of it is used as it is", vodexport.topic_model(pr, "en") == "tiny")
+pr["tx"]["tiny|de"] = pr["tx"].pop("tiny|en")
+check("... in the language asked for", vodexport.topic_model(pr, "en") == "small")
+check("nothing heard: Deep scan's size for this PC", vodexport.topic_model(project(3600.0), "en") == "base")
+
+# 8. Whisper failing part way: the parts are found with what was heard, not an error with nothing
+FPID = "stuck1"
+fwork = tempfile.mkdtemp(prefix="vc_sgf_")
+said_words = [{"start": k * 0.5, "end": k * 0.5 + 0.3, "word": ("nyc trip pizza" if k < 1800 else "boss sword dragon").split()[k % 3]}
+              for k in range(0, 1800)]
+server.projects[FPID] = {"workdir": fwork, "video": os.path.join(fwork, "v.mp4"), "title": "S", "light": True, "live": "",
+                         "info": {"has_audio": True, "duration": 1800.0}, "duration": 1800.0, "tx_lock": threading.Lock(),
+                         "tx": {"base|": {"words": said_words, "covered": [(0.0, 900.0)]}}}
+open(server.projects[FPID]["video"], "wb").close()
+real_frames, real_hear, real_avail = segscan.frames_for, vodexport.hear_topics, whisper.whisper_available
+segscan.frames_for = lambda pr, sig, progress=None, check=None, log=None: np.zeros((0, segscan.H, segscan.W, 3), np.uint8)
+
+
+def hear_fails(S, job, pr, lang, lo, hi):
+    raise RuntimeError("CUDA out of memory\nmore lines")
+
+
+vodexport.hear_topics = hear_fails
+whisper.whisper_available = lambda: True
+job = vodexport.start_segfind(server, FPID, {})
+end = time.time() + 30
+while job["status"] == "running" and time.time() < end:
+    time.sleep(0.05)
+segscan.frames_for, vodexport.hear_topics, whisper.whisper_available = real_frames, real_hear, real_avail
+found = vodexport.load_found(server.projects[FPID]) or {}
+check("Whisper failing part way still finds the parts", job["status"] == "done" and len(found.get("parts") or []) >= 1,
+      (job["status"], job.get("error")))
+check("... says it couldn't listen to all of it", any("Couldn't listen to all of it (CUDA out of memory)" in m
+                                                     for m in job.get("log", [])), job.get("log"))
+check("... and that it wasn't all heard", found.get("heard") == "some", found.get("heard"))
+
+print(f"\n{len(failures)} failed" if failures else "\nall passed")
+sys.exit(1 if failures else 0)

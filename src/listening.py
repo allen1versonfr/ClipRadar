@@ -440,8 +440,20 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                 # how far into [a, b] Whisper has got (5.21.0: Deep scan's bar moves while a stretch is heard)
                 kw["progress"] = lambda f, ga=ga, gb=gb: progress(min(1.0, (ga - a + f * (gb - ga)) / max(1e-6, b - a)))
             label = f"{who or WHO.get(task, 'captions')} to finish hearing {engine.fmt_ts(ga)} to {engine.fmt_ts(gb)}"
-            found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check,
-                                       who=label, waiting=waiting, **kw)
+
+            def still(ga=ga, gb=gb) -> bool:
+                # 5.32.0: after waiting for another job's Whisper: is any of this stretch still unheard? (Find segments
+                # and a Deep scan on the same video each heard every stretch the other had just heard)
+                with pr["tx_lock"]:
+                    cov = tx["covered"] if on_card or task != "captions" else _without(tx["covered"], tx.get("rough", []))
+                    return sum(b2 - a2 for a2, b2 in _without([(ga, gb)], cov)) >= 0.5
+            try:
+                found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check,
+                                           who=label, waiting=waiting, still=still, **kw)
+            except whisper.Unneeded:
+                if stats is not None:
+                    stats["shared"] = stats.get("shared", 0.0) + (gb - ga)
+                continue
             timer.add(heard, time.time() - t0)
             new = [{"start": round(w["start"] + pad_a, 3), "end": round(w["end"] + pad_a, 3), "word": w["word"]} for w in found]
         with procjob.held(pr["tx_lock"], check):
