@@ -7,6 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [5.34.0] - 12/4/2026
 
+### Fixed
+- **Twitch VODs are quick to open and clip again.** Twitch now sends its VODs in MP4 pieces, and they were left as
+  one file of about 200,000 small pieces. Every step that opened it read the whole file first: on a 7-hour, 20 GB
+  VOD on a hard drive that was 2 minutes each time, so **Finding the best moments** stopped with "ffprobe timed out"
+  and clips were slow to cut. A new download is now joined into one ordinary video (a few minutes, once), and a VOD
+  you downloaded before is joined the next time you open it.
+- **A download isn't stopped while it's being joined.** Joining Twitch's pieces adds each one to the video and
+  deletes it, so the files never got bigger, and on a slower drive Clip Radar said "The VOD download made no
+  progress for 3 minutes" and stopped a join that was working. Pieces being added or deleted now count as progress.
+- **Leftover pieces are cleared.** A download that was stopped and then finished left its pieces next to the video
+  (433 of them, 4 GB, on one VOD). They're removed when the finished video is opened.
+
 ### Changed
 - **Green points at what to do.** Ready and Posted in Exports and Schedule are plain text, so the green on a screen
   is its main button and the screen you're on in the menu.
