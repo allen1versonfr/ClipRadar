@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, PerfChecked, PerfLinked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
@@ -9,7 +9,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, etaText, groupPosts, niceMax, postedAt, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
 
 type UsualRow = PerfResults['usual'][number]
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -132,6 +132,10 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const groups = groupPosts(r.items)
   const shownGroup = post ? groups.find(g => g.posts.some(x => x.key === post.key)) : undefined
   const notEnough = r.progress.week < r.progress.min
+  // 5.31.0: how many posts went up each day (Posted today, and a heading over each day's posts)
+  const perDay = postsPerDay(r), today = perDay.get(dayOf(Date.now() / 1000)) ?? 0
+  const yesterday = perDay.get(dayOf(Date.now() / 1000 - 86400)) ?? 0
+  const groupDay = (g: PostGroup) => dayOf(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))
 
   return (
     <section className="results" aria-labelledby="res-title">{head}
@@ -153,6 +157,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           <div className="rs-tiles">
             <Tile k="Posts tracked" v={String(r.items.length)}
                   s={`${nTT} TikTok · ${r.items.length - nTT} YouTube Shorts`} />
+            <Tile k="Posted today" v={String(today)} s={`${yesterday} yesterday`} tip="How many posts went up today, on this PC's clock. A clip posted on TikTok and on YouTube counts as 2. Posts whose link is still needed count too. The list below has a heading over each day with its count." />
             <Tile k="Your usual on TikTok" help v={usualRange(tt) ?? (tooShort(tt, r.span) ? 'Too few posts' : 'Not yet')} s={usualLine(tt, r.span)} />
             <Tile k="Your usual on YouTube Shorts" v={usualRange(yt) ?? (tooShort(yt, r.span) ? 'Too few posts' : 'Not yet')} s={usualLine(yt, r.span)} />
             {r.needed.length > 0
@@ -183,8 +188,14 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                     <td><span className="warn-tx small">Link needed</span></td>
                   </tr>
                 ))}
-                {groups.map(g => <PostRow key={g.key} g={g} span={r.span} selected={g.posts.some(p => p.key === shownKey)}
-                                          onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />)}
+                {groups.map((g, i) => {
+                  const day = groupDay(g), first = !!day && (i === 0 || groupDay(groups[i - 1]!) !== day)
+                  return <Fragment key={g.key}>
+                    {first && <tr className="rs-day" data-testid="results-day"><td colSpan={5}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
+                    <PostRow g={g} span={r.span} selected={g.posts.some(p => p.key === shownKey)}
+                             onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
+                  </Fragment>
+                })}
               </tbody>
             </table>
           </div>
@@ -241,10 +252,10 @@ export function oldWaiting(n: number, platform: string): string {
   return `${n} older ${SHORTS[platform]} ${n === 1 ? 'post is' : 'posts are'} waiting for ${n === 1 ? 'its' : 'their'} views: they're read together from ${where} while Clip Radar is open, after the newer posts' checks.`
 }
 
-function Tile({ k, v, s, help }: { k: string; v: string; s: string; help?: boolean }) {
+function Tile({ k, v, s, help, tip }: { k: string; v: string; s: string; help?: boolean; tip?: string }) {
   return (
     <div className="rs-tile">
-      <span className="k">{k}{help && <Help label={k} text="Where the middle half of your posts on this platform landed by their 7th day: a quarter got more views than the higher number, a quarter fewer than the lower one. Middle is the one in the very middle. Only the posts from the time picked under Your usual from count. Each post is compared with your own posts, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
+      <span className="k">{k}{tip && <Help label={k} text={tip} />}{help && <Help label={k} text="Where the middle half of your posts on this platform landed by their 7th day: a quarter got more views than the higher number, a quarter fewer than the lower one. Middle is the one in the very middle. Only the posts from the time picked under Your usual from count. Each post is compared with your own posts, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
       <span className="v tnum">{v}</span>
       <span className="s">{s}</span>
     </div>

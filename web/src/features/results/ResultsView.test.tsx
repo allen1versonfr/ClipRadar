@@ -56,6 +56,22 @@ describe('Results (5.10.0)', () => {
     expect(screen.getByText('18k')).toBeTruthy()                              // Your usual on TikTok
   })
 
+  it('5.31.0: counts the posts that went up today, and heads each day in the list with its count', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const items = [{ ...posts[0]!, key: 'tiktok:a', posted_at: now - 60 }, { ...posts[0]!, key: 'tiktok:b', posted_at: now - 120 },
+      { ...posts[1]!, key: 'youtube:c', posted_at: now - 3 * 86400 }]
+    vi.stubGlobal('fetch', server([], { ...base, items }))
+    show()
+    await screen.findAllByTestId('results-row')
+    const tile = screen.getByText('Posted today').closest('.rs-tile') as HTMLElement
+    expect(within(tile).getByText('2')).toBeTruthy()
+    expect(within(tile).getByRole('tooltip').textContent).toContain('counts as 2')       // explained on hover
+    const days = screen.getAllByTestId('results-day').map(d => d.textContent)
+    expect(days).toHaveLength(2)
+    expect(days[0]).toBe('Today · 2 posts')
+    expect(days[1]).toMatch(/· 1 post$/)
+  })
+
   it('explains the settings and controls that need it, on hover', async () => {
     vi.stubGlobal('fetch', server([]))
     show()

@@ -57,6 +57,14 @@ check("overlapping cuts count once", segments.kept({"start": 0, "end": 60, "cuts
 check("a sliver a cut leaves isn't kept", segments.kept({"start": 0, "end": 60, "cuts": [[0.2, 60]]}) == [])
 check("the length is what's kept", segments.seg_len(s) == 40.0)
 
+# ---- 5.31.0: each stream or VOD's segments in a folder of their own
+check("the stream folder is named after the stream", segments.stream_folder({"title": "Late night ranked", "video": "/v/x.mp4"}) == "Late night ranked")
+check("a video without a title: its file's name, without .mp4",
+      segments.stream_folder({"title": "x 11-21.mp4", "video": "/v/x 11-21.mp4"}) == "x 11-21")
+check("characters Windows refuses are left out of the folder's name",
+      segments.stream_folder({"title": 'a: b / c?', "video": "/v/x.mp4"}) == "a b c")
+check("nothing to go on: Stream", segments.stream_folder({}) == "Stream")
+
 # ---- a segment as the screen sent it
 c = segments.clean_segment({"start": -5, "end": 999, "cuts": [[50, 2000], ["x"], [3, 3.05]], "gain_db": 40, "name": "  a \n b ",
                             "lines": [{"start": 1, "end": 2, "text": " hi  there "}, {"start": 500, "end": 600, "text": "late"}]}, 120)
@@ -212,8 +220,8 @@ if shutil.which("ffmpeg"):
           == ["Late.mp4", "Early.mp4"], (job.get("error"), res.get("files")))
     if job["status"] == "done":
         late, early = (f["path"] for f in res["files"])
-        check("in a folder named after the edit, in the Segments folder",
-              os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), "Best bits")), res["folder"])
+        check("in a folder named after the edit, in the stream's folder in the Segments folder (5.31.0)",
+              os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), segments.stream_folder(cur), "Best bits")), res["folder"])
         check("each only as long as what it keeps (Late: 6 s with 2 cut out)", abs(engine.probe(late)["duration"] - 4.0) < 0.35
               and abs(engine.probe(early)["duration"] - 4.0) < 0.35, (engine.probe(late)["duration"], engine.probe(early)["duration"]))
         check("Late's cut stretch is left out", abs(luma(late, 2.5) - 34 * 6 % 256) < 30, luma(late, 2.5))
@@ -302,9 +310,9 @@ if shutil.which("ffmpeg"):
           and os.path.isfile((job.get("result") or {}).get("path", "")), job.get("error"))
     job = wait(segments.start_export(server, e["id"], dict(opts, segment="z")))
     res = job.get("result") or {}
-    check("one segment exports on its own, even unticked, straight into the Segments folder", job["status"] == "done"
+    check("one segment exports on its own, even unticked, straight into the stream's folder (5.31.0)", job["status"] == "done"
           and [f["name"] for f in res["files"]] == ["Not used.mp4"]
-          and os.path.normcase(res["folder"]) == os.path.normcase(locations.segments_dir()), (job.get("error"), res))
+          and os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), segments.stream_folder(cur))), (job.get("error"), res))
     # and joined into one video, as before 5.0.1
     job = wait(segments.start_export(server, e["id"], dict(opts, mode="join")))
     res = job.get("result") or {}
@@ -318,8 +326,8 @@ if shutil.which("ffmpeg"):
         check("Late is turned down, Early isn't", rms(out, 0.5) < rms(out, 5.5) * 0.5, (rms(out, 0.5), rms(out, 5.5)))
         check("no captions in the joined video either", not res.get("srt"), res.get("srt"))
         check("named after the edit", res["name"].startswith("Best bits"), res)
-        check("saved in the Segments folder, not with the clips (5.0)",
-              os.path.normcase(res["folder"]) == os.path.normcase(locations.segments_dir())
+        check("saved in the stream's folder in the Segments folder, not with the clips (5.0, 5.31.0)",
+              os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), segments.stream_folder(cur)))
               and os.path.normcase(res["folder"]) != os.path.normcase(locations.clips_dir(server.projects[e["pid"]]["workdir"])), res["folder"])
     check("an edit over 30 minutes isn't refused any more (5.0)", not hasattr(segments, "MAX_LEN"))
 

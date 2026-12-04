@@ -127,6 +127,8 @@ export const FONT_GLYPH: Record<string, [number, number]> = {
 }
 export const TITLE_GROW = 1.3
 export const FIT_MIN = 0.6
+/** 5.31.0: how small Auto size may go when text still wraps onto more lines than it may (engine.FIT_FLOOR). */
+export const FIT_FLOOR = 0.4
 export function textWidth(text: string, fs: number, font: string): number {
   const [up, lo] = FONT_GLYPH[font] ?? FONT_GLYPH.classic!
   let w = 0
@@ -140,8 +142,26 @@ export function fitText(text: string, fs: number, width: number, font: string, g
   const fnt = font in FONT_GLYPH ? font : 'classic'
   const one = width * 0.92 / Math.max(1e-6, textWidth(words.join(' '), 1, fnt))
   let out = one >= fs ? Math.min(fs * grow, one) : Math.max(fs * FIT_MIN, Math.min(fs, one * lines * 0.85))
+  if (one < fs) {
+    // 5.31.0: wrap it as it will be wrapped and shrink it until it's on `lines` lines (a long title ran to 4 or 5
+    // lines over the picture)
+    const floor = fs * FIT_FLOOR
+    while (out > floor && wrappedLines(words, out, width * 0.92, fnt) > lines) out = Math.max(floor, out * 0.94)
+  }
   out = Math.min(out, width * 0.96 / Math.max(1e-6, Math.max(...words.map(w => textWidth(w, 1, fnt)))))
   return Math.max(20, Math.floor(out))
+}
+/** How many lines the words take at font size fs, wrapped a word at a time in a box `width` wide (engine.wrapped_lines). */
+export function wrappedLines(words: string[], fs: number, width: number, font: string): number {
+  const space = textWidth(' ', fs, font)
+  let n = 1, cur = -1
+  for (const w of words) {
+    const ww = textWidth(w, fs, font)
+    if (cur < 0) cur = ww
+    else if (cur + space + ww <= width) cur += space + ww
+    else { n += 1; cur = ww }
+  }
+  return n
 }
 /** The title's font size at the export's size: Text › Size, and Auto size when it's on (build_ass). */
 export function titleSize(text: string, o: RenderOpts): number {

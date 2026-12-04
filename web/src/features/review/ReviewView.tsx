@@ -1136,7 +1136,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     onEdit={(i, text) => { if (kept) return; const p = editLine(c, i, text, eo); if (p) edit(c, text.trim() ? 'caption edit' : 'caption deleted', p) }}
                     onAdd={() => { const vid = getVideo(); if (!kept && vid) edit(c, 'caption added', addLine(c, vid.currentTime, eo)) }}
                     onReset={() => { edit(c, 'caption reset', resetLines(c)); toast('Captions are back to what Whisper heard.') }}
-                    onSeek={t => { const vid = getVideo(); if (vid) { vid.pause(); vid.currentTime = clamp(t, c.start, c.end - 0.05) } }} />}
+                    onSeek={t => { const vid = getVideo(); if (vid) { vid.pause(); vid.currentTime = clamp(t, c.start, c.end - 0.05) } }}
+                    onFix={(fp, kind) => void checkAct(c, 'fix', { fp, kind })} onUndoFix={fix => void checkAct(c, 'undo', { fix })} />}
               {tab === 'text' && !yt && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
                                             guides={guides} onGuides={v => { setGuides(v); setPref('guides', v) }} onRelisten={relisten}
                                             onSavePresets={async l => { await savePresets('cap_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}

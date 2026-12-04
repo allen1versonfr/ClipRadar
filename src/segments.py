@@ -11,7 +11,8 @@ Segments: parts of a video picked on the Export VOD screen, edited together and 
     stretch that's kept is made the way Export VOD makes a video (music erased or muted as set there, flagged
     words muted, captions burned in), then a segment's stretches are joined without being made again. No
     length limit (5.0: it was capped at 30 minutes).
-  - Saved in Settings › Storage › Segment exports, a folder of its own, not with the clips (5.0).
+  - Saved in Settings › Storage › Segment exports, a folder of its own, not with the clips (5.0), in a folder for
+    each stream or VOD (5.31.0), so one stream's segments are together.
 """
 
 from __future__ import annotations
@@ -620,17 +621,28 @@ def estimate_export(S, eid: str, body: dict) -> dict:
     return {"seconds": c["seconds"], "note": f"About {exporteta._fmt(c['seconds'])}, from {c['basis'][0]}.", "held": c["held"]}
 
 
+def stream_folder(e: dict) -> str:
+    """The folder an edit's videos go in, inside Segment exports (5.31.0): named after the stream or VOD it's from,
+    so every edit of one stream ends up together."""
+    title = str(e.get("title") or "").strip()
+    if not title or title == os.path.basename(str(e.get("video") or "")):
+        title = os.path.splitext(os.path.basename(str(e.get("video") or "")))[0]   # a file's name, without .mp4
+    return exports.safe(title) or "Stream"
+
+
 def run_export(S, job: dict, eid: str, body: dict) -> dict:
     """Export an edit (5.0.1): each segment as a video of its own (mode "each", the default), or only the one
     named in body["segment"], or the ticked segments joined into one video (mode "join", as before).
-    Segments are saved in Settings › Storage › Segment exports: one segment's video straight there, an edit's in
-    a folder named after the edit."""
+    Segments are saved in Settings › Storage › Segment exports, in a folder named after the stream or VOD (5.31.0):
+    one segment's video, or the joined one, straight in it, an edit's segments in a folder named after the edit
+    inside it."""
     e = _find(eid)
     pr = ensure_open(S, e)
     one = str(body.get("segment") or "")
     mode, groups, copied, o = _prepare(S, e, pr, body, snap=True)
     total = sum(b - a for _, g in groups for _, a, b in g)
-    outdir = locations.segments_dir()      # Settings › Storage › Segment exports, apart from the clips (5.0)
+    # Settings › Storage › Segment exports, apart from the clips (5.0); 5.31.0: a folder for each stream or VOD
+    outdir = os.path.join(locations.segments_dir(), stream_folder(e))
     if mode == "each" and not one:
         outdir = os.path.join(outdir, exports.safe(e["name"] or "Segments"))   # an edit's segments kept together
     os.makedirs(outdir, exist_ok=True)

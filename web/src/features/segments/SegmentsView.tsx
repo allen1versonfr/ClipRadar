@@ -346,11 +346,11 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
 
       <section className="panel set" aria-labelledby="segv-ex">
         <h2 id="segv-ex">Export</h2>
-        <Seg label="How the segments are exported" value={c.mode} options={[['each', 'A video for each segment', 'Each ticked segment is saved as a video of its own, in a folder named after the edit.'],
-                   ['join', 'All joined into one video', 'The ticked segments one after another, in the order they are in, as one video.']]}
+        <Seg label="How the segments are exported" value={c.mode} options={[['each', 'A video for each segment', 'Each ticked segment is saved as a video of its own, in a folder named after the edit, inside the stream’s own folder in Segment exports.'],
+                   ['join', 'All joined into one video', 'The ticked segments one after another, in the order they are in, as one video, saved in the stream’s own folder in Segment exports.']]}
              onChange={mode => set({ mode: mode as 'each' | 'join' })} />
         <p className="hint" data-testid="segv-mode-hint">{c.mode === 'each'
-          ? <>Each ticked segment is saved as its own video, named after the segment, in a folder named after this edit. To export
+          ? <>Each ticked segment is saved as its own video, named after the segment, in a folder named after this edit (inside a folder for this stream). To export
             just one, use <b>Export this segment</b> on it.</>
           : 'The ticked segments are played one after another in one video, in the order shown.'}</p>
         <div className="row wrap"><span className="muted">Size<Help label="Size" text="Original copies each segment's picture as it is, the quickest by far (a segment then starts on the keyframe just before where you set it). Any other size makes every frame again." /></span><Seg label="Size" value={c.size} options={SIZES} onChange={size => set({ size })} /></div>

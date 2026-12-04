@@ -255,6 +255,16 @@ if shutil.which("ffmpeg"):
 for args, want in ((("No way", 64, 900, "classic", 1.3, 3), 83), ((long_t, 64, 900, "classic", 1.3, 3), 40),
                    (("UNBELIEVABLEEEEE", 192, 900, "luckiest", 1.3, 3), 122), (("ABSOLUTELY UNBELIEVABLE", 154, 940, "classic", 1, 2), 107)):
     check(f"fit_text{args[1:]} = {want} (draw.test.ts expects the same)", engine.fit_text(*args) == want, engine.fit_text(*args))
+# 5.31.0: a very long title shrank only to FIT_MIN and still ran to 4 lines over the picture; now it's kept to 3
+huge_t = ("When chat finally convinced me to try the hardest boss fight in the whole game without any armour on at all "
+          "and I somehow won it first try")
+fs_h = engine.fit_text(huge_t, 64, 900, "classic", 1.3, 3)
+check("auto size: a very long title is kept to 3 lines (draw.test.ts expects 31 too)", fs_h == 31
+      and engine.wrapped_lines(huge_t.split(), fs_h, 900 * 0.92, "classic") == 3
+      and engine.wrapped_lines(huge_t.split(), int(64 * engine.FIT_MIN), 900 * 0.92, "classic") == 4, fs_h)
+check("auto size never goes under FIT_FLOOR of the size", engine.fit_text(huge_t * 4, 64, 900, "classic", 1.3, 3) >= int(64 * engine.FIT_FLOOR))
+check("wrapping: words that fit share a line", engine.wrapped_lines(["no", "way"], 50, 900, "classic") == 1
+      and engine.wrapped_lines(["a" * 30, "b" * 30], 50, 900, "classic") == 2)
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

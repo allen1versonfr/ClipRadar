@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.31.0] - 12/4/2026
+
+### Added
+- **Results counts your posts each day.** A **Posted today** box shows how many posts went up today (and how many
+  yesterday), and the list of your posts has a heading over each day with how many went up that day ("Today · 3
+  posts"). A clip posted on TikTok and on YouTube counts as 2; posts still waiting for their link count too.
+- **Mute or Bleep a flagged word right from its caption line.** Review and edit takes you to the Captions tab, where
+  the line with the flagged word was only outlined; it now has **Mute** and **Bleep** next to it, and once done,
+  "Muted · Undo" to put the sound back.
+
+### Changed
+- **Segment exports go in a folder for each stream or VOD.** Settings › Storage › Segment exports now has a folder
+  named after each stream; a single segment and a joined video go straight in it, and "a video for each segment"
+  goes in a folder named after the edit, inside it. Exports made before stay where they are.
+- **Auto size keeps a long title off the picture.** A very long title only shrank so far and could still run to 4 or
+  5 lines over the video. Auto size now works out how the words will really wrap and keeps shrinking (to 40% of
+  Text › Size at most) until the title is on 3 lines and a caption on 2. Short titles and captions are the same
+  size as before, and the preview still matches the video.
+
+### Fixed
+- **A swear word that was flagged always has Mute and Bleep.** A clip whose video looked silent when it was first
+  read (a live recording still being written can) got flags with no Mute or Bleep at all. A word that was heard
+  was said, so they're always offered now. And a flag you chose to **Leave as is** (or dismissed) still offers
+  Mute and Bleep, so you can change your mind without undoing first.
+
 ## [5.30.1] - 12/4/2026
 
 ### Fixed

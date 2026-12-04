@@ -7,14 +7,21 @@ import { SpellHint } from '../spelling/SpellHint'
 
 /** Review › Captions: each line of the clip's captions, to fix what Whisper heard. Click a line's time to
  *  jump there; type to fix it, then Enter (Escape puts it back); × deletes it. */
-export function CaptionsPanel({ clip, opts, whisper, now, onEdit, onAdd, onReset, onSeek }: {
+export function CaptionsPanel({ clip, opts, whisper, now, onEdit, onAdd, onReset, onSeek, onFix, onUndoFix }: {
   clip: Clip; opts: RenderOpts; whisper: boolean; now: number
   onEdit: (i: number, text: string) => void; onAdd: () => void; onReset: () => void; onSeek: (t: number) => void
+  /** 5.31.0: mute or bleep a flagged word right from its caption line (it was only highlighted here) */
+  onFix?: (fp: string, kind: string) => void; onUndoFix?: (fixId: string) => void
 }) {
   const kept = clip.state === 'kept'
   const rows = chunksFor(clip, opts)
-  const flags = (clip.safety?.flags ?? []) as Array<{ source?: string; start?: number; end?: number; label?: string }>
-  const flagFor = (r: { start: number; end: number }) => flags.find(f => f.source === 'speech' && (f.start ?? 0) + clip.start < r.end && (f.end ?? 0) + clip.start > r.start)
+  const flags = (clip.safety?.flags ?? []) as Array<{ source?: string; start?: number; end?: number; label?: string; fp?: string
+    status?: string; fixes?: string[]; fixed?: string | null; fix_id?: string | null }>
+  // a line with more than one flag offers the one still to deal with first
+  const flagFor = (r: { start: number; end: number }) => {
+    const here = flags.filter(f => f.source === 'speech' && (f.start ?? 0) + clip.start < r.end && (f.end ?? 0) + clip.start > r.start)
+    return here.find(f => f.status !== 'corrected') ?? here[0]
+  }
   const active = rows.findIndex(r => now >= r.start && now < r.end)
   const empty = !opts.captions ? 'Captions are turned off. Turn them on in the Text tab.'
     : rows.length ? '' : !clip.listened && whisper ? 'Listening to this clip… its captions will show up here in a moment.'
@@ -33,7 +40,18 @@ export function CaptionsPanel({ clip, opts, whisper, now, onEdit, onAdd, onReset
                 <button className="link tnum" onClick={() => onSeek(r.start + 0.01)} aria-label={`Jump to ${fmtT(r.start - clip.start)}`}>{fmtT(r.start - clip.start)}</button>
                 <Line text={text} disabled={kept} label={`Caption at ${fmtT(r.start - clip.start)}`} onFocus={() => onSeek(r.start + 0.01)}
                       onCommit={v => { if (v.trim() !== text) onEdit(i, v) }} />
+                <span className="rv-capbtns">
+                {!kept && f?.fp && onFix && f.status !== 'corrected' && (f.fixes ?? []).includes('mute') && <>
+                  <button className="btn sm" data-testid="cap-mute" title="Silence the flagged word in this line when the clip renders. You can undo it."
+                          onClick={() => onFix(f.fp!, 'mute')}>Mute</button>
+                  <button className="btn sm" data-testid="cap-bleep" title="Bleep the flagged word in this line when the clip renders. You can undo it."
+                          onClick={() => onFix(f.fp!, 'bleep')}>Bleep</button>
+                </>}
+                {!kept && f?.status === 'corrected' && f.fix_id && onUndoFix && (f.fixed === 'mute' || f.fixed === 'bleep') &&
+                  <button className="btn sm ghost" data-testid="cap-unmute" title={`This word is ${f.fixed === 'bleep' ? 'bleeped' : 'muted'}. Click to put the sound back.`}
+                          onClick={() => onUndoFix(f.fix_id!)}>{f.fixed === 'bleep' ? 'Bleeped' : 'Muted'} · Undo</button>}
                 {!kept && <button className="ibtn" aria-label={`Delete the caption at ${fmtT(r.start - clip.start)}`} onClick={() => onEdit(i, '')}>×</button>}
+                </span>
               </li>
             )
           })}

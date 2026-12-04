@@ -56,10 +56,9 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
                 </div>
                 {!kept && (
                   <div className="row wrap">
-                    {f.status === 'open' && <>
-                      {(f.fixes ?? []).map(k => <button key={k} className="btn sm" onClick={() => onPropose(f.fp, k)}>{FIX_LABEL[k]}</button>)}
-                      <button className="btn sm ghost" title="Not a problem, or a false alarm" onClick={() => onAct('dismiss', { fp: f.fp })}>Dismiss</button>
-                    </>}
+                    {/* 5.31.0: a flag you left as it is (or dismissed) can still be muted or bleeped: its fixes stay offered */}
+                    {f.status !== 'corrected' && (f.fixes ?? []).map(k => <button key={k} className="btn sm" onClick={() => onPropose(f.fp, k)}>{FIX_LABEL[k]}</button>)}
+                    {f.status === 'open' && <button className="btn sm ghost" title="Not a problem, or a false alarm" onClick={() => onAct('dismiss', { fp: f.fp })}>Dismiss</button>}
                     {f.status === 'corrected' && <button className="btn sm ghost" onClick={() => onAct('undo', { fix: f.fix_id ?? '' })}>Undo fix</button>}
                     {f.status !== 'open' && f.status !== 'corrected' && <button className="btn sm ghost" onClick={() => onAct('reopen', { fp: f.fp })}>Undo</button>}
                   </div>

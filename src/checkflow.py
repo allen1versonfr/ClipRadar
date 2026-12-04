@@ -116,8 +116,9 @@ def fixes_for(f: dict, d: dict, has_audio: bool = True) -> list:
     """The automatic fixes that make sense for this flag."""
     out = []
     if f.get("source") == "speech":
-        if has_audio:
-            out += ["mute", "bleep"]
+        # 5.31.0: a word that was heard was said, so there's sound to mute, whatever the video's first look said
+        # (a live recording read while it was still being written could look silent, and its flags had no Mute)
+        out += ["mute", "bleep"]
         length = d["end"] - d["start"]
         if f.get("start", 0) - 0.15 >= MIN_KEEP_S:
             out.append("cut_end")
@@ -324,8 +325,6 @@ def act(d: dict, action: str, args: dict, cfg: Optional[dict] = None, has_audio:
         kind = args.get("kind", "")
         if kind not in ("mute", "bleep"):
             raise ValueError("Mute all and Bleep all are the only fixes for every flag at once.")
-        if not has_audio:
-            raise ValueError("This clip has no sound to mute or bleep.")
         done = [apply_fix(d, f["fp"], kind, cfg, has_audio) for f in open_ if f.get("source") == "speech"]
         return {"kind": kind, "count": len(done), "ids": [fx["id"] for fx in done]}
     elif action == "undo":
