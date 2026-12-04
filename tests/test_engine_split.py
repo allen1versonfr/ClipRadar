@@ -123,7 +123,8 @@ STUDIO_MOVED = {
                      "YT_LINK", "LINK_WAIT", "video_link",   # 5.9.0: the video link from the dialog
                      "YT_SCHEDULE",                          # 5.13.0: the visibility step's Schedule
                      "NEXT_WAIT", "NEXT_EVERY",                # 5.14.0: Next pressed as soon as a step has gone by
-                     "TITLE_BOX", "TITLE_SETTLE", "_keep_title"],  # 5.19.0: the title typed in the title box and kept
+                     "TITLE_BOX", "TITLE_SETTLE", "_keep_title",   # 5.19.0: the title typed in the title box and kept
+                     "YT_CHECKS", "CHECKS_WAIT", "_out_or_anyway", "_CHECKS_WORDS"],    # 5.33.0: Publish anyway while YouTube still checks
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}
 

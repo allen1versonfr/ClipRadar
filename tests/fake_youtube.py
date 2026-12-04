@@ -4,7 +4,8 @@ out of tests/test_youtube_auto.py (5.13.0) so the scheduling tests use the same 
 renamedlink, deafkids, nodetails (see the page's script); 5.13.0: "schedule" (the visibility step's Schedule section,
 in English: "Dec 1, 2026" and "6:30 PM"), "schedule-de" (German: "01.12.2026" and "18:30"), "schedule-off" (no
 Schedule section), "schedule-wrong" (the time box keeps its own value: what was typed isn't what it shows); 5.19.0:
-"renamedboxes" and "latename" (see the page's script).
+"renamedboxes" and "latename" (see the page's script); 5.33.0: "checking" (Publish asks first: "We're still checking
+your content", Go back or Publish anyway).
 
     srv = fake_youtube.start(mode)     # srv.url, srv.shutdown(); the page sets window.__scheduled = {date, time}
 
@@ -72,7 +73,25 @@ else {
   document.getElementById('stime').value = DE ? '18:00' : '6:00 PM';
   if (MODE === 'schedule-wrong') document.getElementById('stime').addEventListener('change', e => { setTimeout(() => { e.target.value = '6:00 PM'; }, 0); });
 }
+// 5.33.0: 'checking': YouTube is still checking the video, so Publish (or Schedule) asks first, with Go back and Publish
+// anyway (the dialog stays in the page, hidden, once answered, as YouTube's does); 'checking-back' only Go back works
+window.__asked = 0;
 function done(b) {
+  if (MODE.startsWith('checking') && !window.__anyway) {
+    window.__asked++;
+    let d = document.querySelector('ytcp-prechecks-warning-dialog');
+    if (!d) {
+      d = document.createElement('ytcp-prechecks-warning-dialog');
+      d.innerHTML = "<tp-yt-paper-dialog><h2>We're still checking your content</h2><p>We'll let you know if we find any issues.</p>"
+        + '<ytcp-button id=secondary-action-button><button>Go back</button></ytcp-button>'
+        + '<ytcp-button id=publish-button><button>Publish anyway</button></ytcp-button></tp-yt-paper-dialog>';
+      document.body.append(d);
+      d.querySelector('#secondary-action-button').onclick = () => { d.hidden = true; };
+      if (MODE === 'checking') d.querySelector('#publish-button').onclick = () => { d.hidden = true; window.__anyway = true; done(b); };
+    }
+    d.hidden = false;
+    return;
+  }
   if (window.__sched) window.__scheduled = { date: document.getElementById('sdate').value, time: document.getElementById('stime').value };
   else window.__published = true;
   b.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'));

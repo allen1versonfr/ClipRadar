@@ -1,5 +1,5 @@
 """
-Find segments on real video (5.22.0), with FFmpeg: a made-up stream (tests/fake_stream.py: chatting, two reacts with the
+Suggest segments on real video (5.22.0), with FFmpeg: a made-up stream (tests/fake_stream.py: chatting, two reacts with the
 browser's home page between them, TikTok swiped every 16 s, a game with its lobby between two matches) opened in
 Export VOD and split into its activities, each as long as it goes on; then the segments you name sent to Segments, and
 the next day's stream (other videos, other TikToks, another match, in another order) given your names.
@@ -82,7 +82,7 @@ def at(t, within=12):
     return any(abs(p["start"] - t) <= within for p in parts)
 
 
-check("Find segments runs on the picture alone (no speech model)", job["status"] == "done", job.get("error"))
+check("Suggest segments runs on the picture alone (no speech model)", job["status"] == "done", job.get("error"))
 check("a part starts where the react starts, the next video, TikTok and the game", at(200) and (at(620) or at(650))
       and at(1010) and at(1370), [p["start"] for p in parts])
 check("the game is one part to the end: its lobby doesn't split it", any(p["start"] >= 1360 and p["end"] >= 2059 for p in parts)
@@ -152,11 +152,16 @@ while job["status"] == "running" and time.time() - t < 300:
     time.sleep(0.002)
 whisper.whisper_available, whisper.transcribe, whisper.extract_audio = old_avail, old_tx, old_extract
 listened = [p for p, st in samples if st.startswith("Listening for the topics")]
-check("Find segments listened the quick way (Deep scan's setting)", job["status"] == "done" and seen and set(seen) == {"scan"},
+check("Suggest segments listened the quick way (Deep scan's setting)", job["status"] == "done" and seen and set(seen) == {"scan"},
       (job.get("error"), set(seen)))
-check("... and its bar moved within the listening (15% to 95%), not stuck at 15%",
-      len(set(listened)) >= 6 and min(listened) >= 0.15 and max(listened) <= 0.95 and listened == sorted(listened),
+# 5.33.0: the picture is read while it listens, so the listening has the bar from the start (0% to 93%)
+check("... and its bar moved within the listening (0% to 93%), not stuck",
+      len(set(listened)) >= 6 and min(listened) >= 0.0 and max(listened) <= 0.93 and listened == sorted(listened),
       sorted(set(listened))[:12])
+check("5.33.0: the picture was read alongside the listening, not before it (it was 'Looking at the picture' first)",
+      not any(st == "Looking at the picture" for _, st in samples[:5])
+      and os.path.isfile(os.path.join(server.projects[pid1b]["workdir"], "segscan.npz")),
+      [st for _, st in samples[:5]])
 check("... then through finding the parts, to the end", job["progress"] == 1.0
       and any(st == "Finding where each part starts and ends" for _, st in samples), sorted({st for _, st in samples})[:8])
 

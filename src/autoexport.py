@@ -4,11 +4,15 @@ with, the way Export VOD would with the choices made beforehand.
 
   - Chosen on Home › Live stream and on each target (Home › Targets): what to do with the music (erase the songs, mute
     every music stretch, or leave it), whether to look for songs everywhere, check YouTube won't still hear them,
-    mute or bleep flagged words, the size and quality, and whether to put the export in YouTube Studio after.
+    mute or bleep flagged words, the size and quality, whether to put the export in YouTube Studio after, and (5.33.0)
+    whether to suggest segments once it's exported.
   - When the session ends and its stream is saved (live.LiveSession._save_vod), the saved stream waits for the songs
     still being recognised from the recording (livesongs.merge_later, up to half an hour), is opened in Export VOD,
     and goes through the same jobs the screen starts: the copyright scan or what's missing of it, the flagged words,
     then the export. Each shows on Export VOD as it runs, like one you started, and can be cancelled there.
+  - Then suggest segments (5.33.0): once the export is made, the saved stream is split into its parts the way Export
+    VOD's Suggest segments does, so they're waiting there. It runs in the background: before each stretch it listens
+    to, it waits while a clip is rendering or waiting to, so clips are never slower for it.
   - One at a time, in the order the streams ended. Kept in autoexport.json, so one waiting when Clip Radar closes
     is done when it opens again.
 
@@ -32,7 +36,7 @@ WORDS = ("off", "mute", "bleep")      # flagged words: not checked | muted | ble
 SIZES = ("source", "1080", "720", "480")
 QUALITY = ("fast", "balanced", "high")
 DEFAULTS = {"on": False, "music": "erase", "everywhere": True, "claim_check": True, "words": "off",
-            "size": "source", "quality": "balanced", "youtube": False}
+            "size": "source", "quality": "balanced", "youtube": False, "segments": False}
 KEEP_DONE = 20           # finished ones kept for the screen
 POLL = 2.0               # seconds between looks at a running job
 WAIT_SONGS = 31 * 60.0   # the longest the songs still being recognised are waited for (livesongs.DRAIN_WAIT, and some)
@@ -62,6 +66,7 @@ def clean(s: Optional[dict]) -> dict:
     for k in ("everywhere", "claim_check"):
         out[k] = s.get(k, DEFAULTS[k]) is not False
     out["youtube"] = s.get("youtube") is True
+    out["segments"] = s.get("segments") is True          # 5.33.0: then suggest segments
     return out
 
 
@@ -118,7 +123,7 @@ def for_video(workdir: str) -> Optional[dict]:
 def view_of(e: Optional[dict]) -> Optional[dict]:
     if not e:
         return None
-    return {k: e.get(k) for k in ("id", "state", "step", "note", "out", "at", "choices")}
+    return {k: e.get(k) for k in ("id", "state", "step", "note", "out", "at", "choices", "parts")} | {"exported": bool(e.get("exported"))}
 
 
 # ---------------------------------------------------------------- doing it
@@ -170,6 +175,13 @@ def run(S, e: dict, stop: threading.Event) -> dict:
         if _set(eid, state="working", step=s) is None:
             raise Gone()          # Don't export it, on Export VOD
 
+    if e.get("exported"):
+        # 5.33.0: exported already, and Clip Radar closed while the segments were being suggested: only that is left
+        if not os.path.isfile(e["video"]):
+            return _set(eid, state="done", step="", note=e.get("note") or "")
+        step("Opening the saved stream")
+        pid = vodexport.open_known(S, e["workdir"], e["video"], e.get("title") or os.path.splitext(os.path.basename(e["video"]))[0])
+        return _suggest(S, e, pid, stop, [e.get("note") or ""] if e.get("note") else [])
     wait = _waits.pop(eid, None)
     if wait is not None:
         step("Waiting for the last songs to be recognised")
@@ -241,7 +253,32 @@ def run(S, e: dict, stop: threading.Event) -> dict:
                 notes.append("It's in YouTube Studio: finish the details and publish it there.")
         except Exception as x:      # noqa: BLE001
             notes.append(f"YouTube Studio: {x}")
+    if c.get("segments"):
+        # kept now: closed while the segments are suggested, it isn't exported a second time (only they are left)
+        _set(eid, out=out, exported=True, note=" ".join(notes))
+        return _suggest(S, e, pid, stop, notes)
     return _set(eid, state="done", step="", out=out, note=" ".join(notes))
+
+
+def _suggest(S, e: dict, pid: str, stop: threading.Event, notes: list) -> Optional[dict]:
+    """5.33.0: Suggest segments on the saved stream, once it's exported: in the background, clips first. The parts are
+    waiting on Export VOD (the recording, which Segments exports from with its music dealt with)."""
+    import vodexport
+    eid = e["id"]
+    if _set(eid, state="working", step="Suggesting segments") is None:
+        raise Gone()
+    job = vodexport.start_segfind(S, pid, {"language": e.get("language") or "", "background": True})
+    st = _wait_job(job, stop)
+    if stop.is_set() and st != "done":
+        return _set(eid, state="queued", step="")             # Clip Radar is closing: suggested next time it opens
+    if st == "done":
+        n = int((job.get("result") or {}).get("parts") or 0)
+        notes.append(f"{n} segment{'s' if n != 1 else ''} suggested: tick the ones you want on Export VOD and send them to "
+                     "Segments.")
+        return _set(eid, state="done", step="", parts=n, note=" ".join(x for x in notes if x))
+    why = "cancelled" if st == "cancelled" else ((job or {}).get("error") or "it stopped")
+    notes.append(f"Segments weren't suggested ({why}): press Suggest segments on Export VOD.")
+    return _set(eid, state="done", step="", note=" ".join(x for x in notes if x))
 
 
 def _end(S, eid: str, pr: dict, key: str, status: str, what: str, notes: Optional[list] = None) -> Optional[dict]:

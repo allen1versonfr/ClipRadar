@@ -215,8 +215,8 @@ def live_vod_setting(body: dict) -> tuple:
     if not body.get("save_vod", True):
         return False, ""
     try:
-        # the disk Exported VODs is on, where the saved stream goes (5.7.1)
-        where = locations.vods_dir()
+        # the disk VODs › Recorded streams is on, where the saved stream goes (5.7.1, 5.33.0)
+        where = locations.recorded_dir()
         os.makedirs(where, exist_ok=True)
         render_queue._check_space(where, LIVE_VOD_CHECK)
     except OSError as e:

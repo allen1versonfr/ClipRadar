@@ -368,7 +368,7 @@ describe('Export VOD', () => {
     await waitFor(() => expect(sent(calls, '/api/vodexport/preview')).toMatchObject({ at: 3600, music: [[60, 240, 'voice'], [3600, 3660, 'mute']] }))
   })
 
-  it('Find segments: the parts found are listed, ticked as found, renamed and sent to Segments together', async () => {
+  it('Suggest segments: the parts found are listed, ticked as found, renamed and sent to Segments together', async () => {
     const calls: Array<[string, unknown]> = []
     const found = { at: 3, heard: 'all', parts: [
       { start: 0, end: 870, name: 'friends · sister', on: true, why: 'Talking' },
@@ -400,7 +400,7 @@ describe('Export VOD', () => {
     await waitFor(() => expect(sent(calls, '/api/vodexport/found_merge')).toEqual({ pid: 'p1', index: 1, name: 'League' }))
   })
 
-  it('Find segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
+  it('Suggest segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))
     render(<ToastProvider><VodExportView /></ToastProvider>)
@@ -411,16 +411,16 @@ describe('Export VOD', () => {
     expect(sent(calls, '/api/vodexport/segfind')).not.toHaveProperty('length')
   })
 
-  it('5.23.1: Find segments says where it is in the stream, the time left, what it waits for, and when it has stalled', async () => {
+  it('5.23.1: Suggest segments says where it is in the stream, the time left, what it waits for, and when it has stalled', async () => {
     const job = (over: object) => ({ ...VIEW, videos: [{ ...VIDEO, found_job: { id: 'f1', kind: 'segfind', status: 'running', log: [],
       step: 'Listening for the topics (1:20:00 of 6:00:00)', progress: 0.33, eta: 1500,
-      eta_note: "Whisper 'base' on the processor, hearing quickly: Find segments only needs the topics. Time left from how fast it's going.",
+      eta_note: "Whisper 'base' on the processor, hearing quickly: Suggest segments only needs the topics. Time left from how fast it's going.",
       ...over } }] })
     vi.stubGlobal('fetch', server([], job({})))
     render(<ToastProvider><VodExportView /></ToastProvider>)
     const bar = within(await screen.findByTestId('vodx-find')).getByTestId('vodx-job')
     expect(bar.textContent).toContain('Listening for the topics (1:20:00 of 6:00:00) · 33% · about 25 min left')
-    expect(within(bar).getByTestId('vodx-eta-note').textContent).toMatch(/hearing quickly: Find segments only needs the topics/)
+    expect(within(bar).getByTestId('vodx-eta-note').textContent).toMatch(/hearing quickly: Suggest segments only needs the topics/)
     expect(within(bar).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('33')
     expect(screen.queryByTestId('vodx-stalled')).toBeNull()
     cleanup()
@@ -433,7 +433,7 @@ describe('Export VOD', () => {
     expect((await screen.findByTestId('vodx-stalled')).textContent).toMatch(/Nothing has moved for 5 minutes. Stop it and start it again/)
   })
 
-  it('Find segments says why each part starts where it does, which took your names, and what it learned', async () => {
+  it('Suggest segments says why each part starts where it does, which took your names, and what it learned', async () => {
     const calls: Array<[string, unknown]> = []
     const found = { at: 3, heard: 'all', picture: true, parts: [
       { start: 0, end: 240, name: 'Just chatting', on: true, edge: 'start', named: 'Just chatting' },

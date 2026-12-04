@@ -266,6 +266,7 @@ export const AutoExport = z.object({
   claim_check: z.boolean().default(true), words: z.enum(['off', 'mute', 'bleep']).catch('off'),
   size: z.enum(['source', '1080', '720', '480']).catch('source'), quality: z.enum(['fast', 'balanced', 'high']).catch('balanced'),
   youtube: z.boolean().default(false),
+  segments: z.boolean().default(false),           // 5.33.0: then suggest segments
 })
 export type AutoExport = z.infer<typeof AutoExport>
 
@@ -932,11 +933,11 @@ export const VodFlag = z.looseObject({
   cat: z.string().default(''), context: z.string().default(''), on: z.boolean().default(false),
 })
 export type VodFlag = z.infer<typeof VodFlag>
-/** stalled (5.23.1): a job that says how far it's got (Find segments) hasn't moved for 5 minutes */
+/** stalled (5.23.1): a job that says how far it's got (Suggest segments) hasn't moved for 5 minutes */
 const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean().default(false) }).nullable().optional()
 export const VodExportVideo = z.looseObject({
   pid: z.string(),
-  /** Find segments: the video split into its activities, each part as long as the activity goes on (5.22.0)
+  /** Suggest segments: the video split into its activities, each part as long as the activity goes on (5.22.0)
    *  edge: why a part starts there (screen, topic, pause, game, kind, mine); named: the name of yours it was given;
    *  kind (5.25.0): what the streamer does in it (talk, game, react, tiktok, quiet, ...) */
   found: z.object({ at: z.number().default(0), heard: z.string().default('all'), picture: z.boolean().default(false),
@@ -973,7 +974,9 @@ export const VodExportVideo = z.looseObject({
   youtube_job: VodJob,
   /** 5.18.0: exported on its own once the live stream was saved (Export when saved) */
   auto: z.looseObject({ id: z.string(), state: z.string().default(''), step: z.string().default(''), note: z.string().default(''),
-    out: z.string().default('') }).nullable().optional(),
+    out: z.string().default(''),
+    /** 5.33.0: exported, and Then suggest segments still to do (or doing); how many it suggested */
+    exported: z.boolean().default(false), parts: z.number().nullable().default(null) }).nullable().optional(),
 })
 export type VodExportVideo = z.infer<typeof VodExportVideo>
 export const VodLibraryItem = z.looseObject({
@@ -991,7 +994,7 @@ export const VodExport = z.looseObject({
   watermark: z.boolean().default(false),
   censor: z.string().default('off'),
   censor_categories: z.array(z.string()).default([]),
-  /** 5.22.0: what Find segments learned from your segments (seglearn.py) */
+  /** 5.22.0: what Suggest segments learned from your segments (seglearn.py) */
   seglearn: z.looseObject({ enabled: z.boolean().default(true), segments: z.number().default(0), waiting: z.number().default(0),
     names: z.array(z.string()).default([]) }).default({ enabled: true, segments: 0, waiting: 0, names: [] }),
 })

@@ -117,6 +117,13 @@ describe('Targets', () => {
     await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { words: 'bleep' } } }))
     fireEvent.click(within(set).getByTestId('target-auto-yt'))
     await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { youtube: true } } }))
+    // 5.33.0: then suggest segments, after the export, with what it does and costs on hover
+    const seg = within(set).getByTestId('target-auto-segments') as HTMLInputElement
+    expect(seg.checked).toBe(false)
+    expect(seg.closest('label')?.textContent).toMatch(/Then suggest segments.*Clips go first/)
+    expect(document.getElementById(seg.closest('label')!.getAttribute('aria-describedby') ?? '')?.textContent ?? seg.closest('[aria-describedby]')?.getAttribute('aria-describedby')).toBeTruthy()
+    fireEvent.click(seg)
+    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { auto_export: { segments: true } } }))
   })
 
   it("exporting when saved needs the whole stream saved", async () => {

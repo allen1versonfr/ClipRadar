@@ -25,7 +25,9 @@ describe('5.8.5: spelling in Exports', () => {
     expect(title.getAttribute('spellcheck')).toBe('true')
     expect(desc.getAttribute('spellcheck')).toBe('true')
     fireEvent.change(title, { target: { value: 'dont miss teh end' } })
-    const hint = await within(title.closest('label')!).findByTestId('spell-hint')
+    // the spelling list comes from the server a moment after the screen opens: on a busy CI runner more than the 1 s
+    // findBy waits by default (render (media), 5.33.0)
+    const hint = await within(title.closest('label')!).findByTestId('spell-hint', {}, { timeout: 5000 })
     expect(hint.textContent).toContain("dont → don't")
     fireEvent.click(within(hint).getByRole('button', { name: 'Fix spelling' }))
     expect(title.value).toBe("don't miss the end")

@@ -60,7 +60,7 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
          waiting: Optional[Callable[[str], None]] = None, still: Optional[Callable[[], bool]] = None):
     """Hold `lock` (one transcription at a time on that Whisper). While someone else has it, check() is called (so Stop
     works while waiting: it used to wait for the other job's whole stretch) and waiting(what they're doing) says so.
-    still: asked once the turn is ours, after a wait; False raises Unneeded (5.32.0: Find segments and a Deep scan on the
+    still: asked once the turn is ours, after a wait; False raises Unneeded (5.32.0: Suggest segments and a Deep scan on the
     same video each waited for the other's stretch, then heard it again: every stretch twice, twice as long)."""
     waited = False
     while not lock.acquire(timeout=WAIT_POLL):
@@ -214,7 +214,7 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     streamer, emotes, your own vocabulary), so Whisper spells them right. progress gets 0-1 as
     the transcript reaches further into the audio. pick: gpu.choose()'s answer for this task;
     without one this is a caption, the task that stays on faster-whisper unless you chose otherwise.
-    who: what this is, for a job waiting its turn ("Find segments to finish hearing 0:10:00 to 0:15:00"); waiting(what):
+    who: what this is, for a job waiting its turn ("Suggest segments to finish hearing 0:10:00 to 0:15:00"); waiting(what):
     called every half second while another job has Whisper. still: after a wait for the turn, whether this still needs
     hearing (turn(); raises Unneeded when not)."""
     if isinstance(audio, (str, os.PathLike)):

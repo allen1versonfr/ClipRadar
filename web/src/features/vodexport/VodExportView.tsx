@@ -374,8 +374,8 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
           ? 'The picture is copied as it is and only the sound is made again, so this is quick: a few minutes for a long stream.'
           : !v.copyable ? "This video's picture can't be copied into an .mp4 as it is, so every frame is made again."
           : view.watermark && c.size === 'source' ? 'Your YouTube watermark goes on it (Settings › Watermark), so every frame is made again. That takes much longer than copying the picture.'
-          : 'A new size means every frame is made again. Original skips that.'} Saved in the Exported VODs folder
-          (<a href="#settings/storage">Settings › Storage</a>), apart from your clips.</p>
+          : 'A new size means every frame is made again. Original skips that.'} Saved in VODs › Exported VODs
+          (<a href="#settings/storage">Settings › Storage</a>), apart from your clips and the streams recorded live.</p>
       </section>
 
       <footer className="vodx-go">
@@ -396,13 +396,13 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
 }
 
 type Part = NonNullable<VodExportVideo['found']>['parts'][number]
-/** why a part starts where it does (5.22.0), from what Find segments saw there */
+/** why a part starts where it does (5.22.0), from what Suggest segments saw there */
 const EDGE: Record<string, string> = {
   screen: 'the screen changes', topic: 'the topic changes', pause: 'after a long pause', game: 'the game changes',
   kind: 'looks like another of your segments', mine: 'your segment',
 }
 
-/** Find segments: the video split into the activities it's made of (5.22.0: each as long as it goes on, no length
+/** Suggest segments: the video split into the activities it's made of (5.22.0: each as long as it goes on, no length
  *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or what the
  *  streamer does in it (5.25.0),
  *  to tick and send to Segments, where each is a video of its own. Learns from the segments you make. */
@@ -453,19 +453,19 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
     setMerging(false)
   }
   async function forget() {
-    if (!await confirm({ title: 'Forget what Find segments learned?', body: 'Where you start and end parts, and the names you gave them, from every segment you made. Your edits in Segments stay.', ok: 'Forget' })) return
+    if (!await confirm({ title: 'Forget what Suggest segments learned?', body: 'Where you start and end parts, and the names you gave them, from every segment you made. Your edits in Segments stay.', ok: 'Forget' })) return
     try { await api(Ok, '/api/seglearn/forget', {}); await refresh() } catch (e) { toast(err(e), 'err') }
   }
   const canHear = v.has_audio && (view.whisper || v.has_yt_words)
   return (
     <section className="panel set" aria-labelledby="vodx-find" data-testid="vodx-find">
       <header className="row">
-        <h2 id="vodx-find" className="grow">Find segments</h2>
+        <h2 id="vodx-find" className="grow">Suggest segments</h2>
         {running
           ? <CancelButton job={job!} label="Stop" className="btn ghost sm" onAsked={refresh} testId="vodx-find-stop" />
           : <button className="btn" data-testid="vodx-find-btn" disabled={!v.exists}
                     onClick={() => void start('/api/vodexport/segfind', { pid: v.pid, whisper_model: model, language }, 'Finding the segments…')}>
-              {found ? 'Find again' : 'Find segments'}</button>}
+              {found ? 'Suggest again' : 'Suggest segments'}</button>}
       </header>
       <p className="muted">Splits the stream into what it's made of: chatting, reacting to a video, scrolling TikTok, a game. Each
         part lasts as long as that activity does, whether that's 3 minutes or 3 hours. It sees where the screen changes to
@@ -476,8 +476,8 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
         {learned.segments
           ? <span>Learned from {learned.segments} of your segments{learned.names.length ? `, ${plural(learned.names.length, 'name')}` : ''}.</span>
           : <span className="muted">Learns from the segments you make.</span>}
-        <Help label="How Find segments learns" text={'Every segment a minute or longer that you make in Segments, or send there and fix (move its edges, join parts, rename it), teaches it where you start and end parts. A name you type ("plays Valorant") is given to a part that looks like it later on, on streams of the same streamer. Your own segments on this video are always kept as you made them.'
-          + (learned.waiting ? ` ${plural(learned.waiting, 'segment')} made on videos it hasn't looked at yet will be learned from when you press Find segments on them.` : '')} />
+        <Help label="How Suggest segments learns" text={'Every segment a minute or longer that you make in Segments, or send there and fix (move its edges, join parts, rename it), teaches it where you start and end parts. A name you type ("plays Valorant") is given to a part that looks like it later on, on streams of the same streamer. Your own segments on this video are always kept as you made them.'
+          + (learned.waiting ? ` ${plural(learned.waiting, 'segment')} made on videos it hasn't looked at yet will be learned from when you press Suggest segments on them.` : '')} />
         {learned.segments > 0 && <Tip text="Forgets where you start and end parts, and the names you gave them. Your edits in Segments stay.">
           <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
       </p>
@@ -508,7 +508,7 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
                   {p.why ? ` · ${p.why}` : ''}</span>
               </span>
               {p.i < parts.length - 1 && (
-                <Tip text={`Joins part ${p.i + 1} and part ${p.i + 2} into one part, from where ${p.i + 1} starts to where ${p.i + 2} ends, named like part ${p.i + 1}. Use it when Find segments split one activity in two. To undo, press Find again.`}>
+                <Tip text={`Joins part ${p.i + 1} and part ${p.i + 2} into one part, from where ${p.i + 1} starts to where ${p.i + 2} ends, named like part ${p.i + 1}. Use it when Suggest segments split one activity in two. To undo, press Suggest again.`}>
                   <button className="btn sm ghost vodx-merge" data-testid="vodx-merge" disabled={merging}
                           aria-label={`Merge part ${p.i + 1} with part ${p.i + 2}`} onClick={() => void mergeNext(p.i)}>Merge ↓</button>
                 </Tip>)}
@@ -575,7 +575,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const [mark, setMarkNow] = useState<{ a: number; b: number }>(() => getPref<Record<string, { a: number; b: number }>>('vodxMark', {})[v.pid] ?? { a: -1, b: -1 })
   const setMark = (m: { a: number; b: number }) => { setMarkNow(m); setPref('vodxMark', { ...getPref<Record<string, unknown>>('vodxMark', {}), [v.pid]: m }) }
   const [what, setWhat] = useState<'music' | 'part'>('music')       // what Shift+drag marks on the timeline
-  // a part Find segments suggested that's in Segments now is drawn once, as sent
+  // a part Suggest segments suggested that's in Segments now is drawn once, as sent
   const foundBoxes = (v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: `${i + 1}. ${p.name}` }))
     .filter(b => !covered(b, sent) || !!parentOf(b, sent))
   // 5.23.0: the segments on the second row; a smaller part inside one of them goes on the third row under it
@@ -651,7 +651,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
         <ZoomButtons tl={tl} />
         <span className="small muted grow">Shift and drag marks</span>
         <Seg label="What Shift and drag marks" value={what} options={[['music', 'Music'], ['part', 'A part for Segments']]} onChange={w => setWhat(w as 'music' | 'part')} />
-        <Help label="The timeline's three rows" text={'Top row: the music. Second row: the segments, found by Find segments or already in Segments. Third row: smaller parts inside a segment, like one round of a game you play for hours. Shift and drag on the third row, under a segment, to mark one (it stays inside that segment), or press Start here and End here inside a segment. Send it to Segments and it is a video of its own; the segment around it stays as it is.'} />
+        <Help label="The timeline's three rows" text={'Top row: the music. Second row: the segments, found by Suggest segments or already in Segments. Third row: smaller parts inside a segment, like one round of a game you play for hours. Shift and drag on the third row, under a segment, to mark one (it stays inside that segment), or press Start here and End here inside a segment. Send it to Segments and it is a video of its own; the segment around it stays as it is.'} />
       </div>
       {sent.length > 0 && <p className="hint" data-testid="vodx-sent">Already in Segments: {plural(sent.length, 'part')}, outlined on the
         timeline's second row (smaller parts inside a segment on the third). <a href={`#segments/${sent[0]!.id}`}>Open Segments</a></p>}
@@ -810,6 +810,15 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
 function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; refresh: () => Promise<void> }) {
   const waiting = a.state === 'waiting' || a.state === 'queued' || a.state === 'working'
   const dontExport = () => api(Ok, '/api/autoexport/remove', { id: a.id }).then(refresh).catch(() => {})
+  if (waiting && a.exported) {
+    // 5.33.0: exported, and its segments being suggested on their own (clips go first)
+    return (
+      <p className="banner vodx-wide row" data-testid="vodx-auto">
+        <span className="grow">Exported on its own when the stream was saved. Now suggesting its segments: {a.step || 'waiting for another export to finish'}.
+          {' '}Clips go first: it waits while one is rendering. The parts show under Suggest segments when it's done.</span>
+        <Tip text="It won't suggest them on its own. The export is kept. If it has started, stop it with Cancel under Suggest segments, and press Suggest segments whenever you like."><button className="btn sm ghost" onClick={() => void dontExport()}>Don't suggest them</button></Tip>
+      </p>)
+  }
   if (waiting) {
     return (
       <p className="banner vodx-wide row" data-testid="vodx-auto">

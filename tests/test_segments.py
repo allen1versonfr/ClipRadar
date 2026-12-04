@@ -124,7 +124,7 @@ def wait(job, s=240):
     return job
 
 
-# ---- Find segments (5.0.3): the video split into parts, and the ticked ones sent to a new edit together
+# ---- Suggest segments (5.0.3): the video split into parts, and the ticked ones sent to a new edit together
 import vodexport  # noqa: E402
 import whisper  # noqa: E402
 FPID = "sgf"
@@ -140,7 +140,7 @@ server.projects[FPID] = {"workdir": fwork, "video": fvideo, "title": "Big stream
                          "info": {"has_audio": True, "duration": 1800.0}, "duration": 1800.0, "tx_lock": threading.Lock()}
 heard_ranges = []
 real_hear, real_avail = vodexport.hear_topics, whisper.whisper_available
-# 5.23.1: Find segments listens with hear_topics (Deep scan's quick way, the whole video), not hear_all
+# 5.23.1: Suggest segments listens with hear_topics (Deep scan's quick way, the whole video), not hear_all
 vodexport.hear_topics = lambda S, job, pr, lang, lo, hi: (heard_ranges.append((0.0, vodexport._duration(pr))), (said, "base", 0.0))[1]
 whisper.whisper_available = lambda: True
 job = vodexport.start_segfind(server, FPID, {"length": "short"})
@@ -150,7 +150,7 @@ while job["status"] == "running" and time.time() < end:
 vodexport.hear_topics, whisper.whisper_available = real_hear, real_avail
 found = vodexport.load_found(server.projects[FPID]) or {}
 fparts = found.get("parts") or []
-check("Find segments listens to the whole video once", heard_ranges == [(0.0, 1800.0)], heard_ranges)
+check("Suggest segments listens to the whole video once", heard_ranges == [(0.0, 1800.0)], heard_ranges)
 check("and splits it where the topic changes (15:00)", job["status"] == "done" and any(abs(p_["start"] - 900) <= 45 for p_ in fparts),
       (job.get("error"), [(p_["start"], p_["end"], p_["name"]) for p_ in fparts]))
 check("each part named from its words", any("trip" in p_["name"] or "nyc" in p_["name"] for p_ in fparts)

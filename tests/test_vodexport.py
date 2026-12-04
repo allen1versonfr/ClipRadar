@@ -333,8 +333,9 @@ if shutil.which("ffmpeg"):
     check("the whole video exports", job["status"] == "done", (job.get("error"), job["log"][-5:]))
     if job["status"] == "done":
         info = engine.probe(r["path"])
-        check("saved in the Exported VODs folder, apart from the clips (5.0)",
-              os.path.normcase(r["folder"]) == os.path.normcase(locations.vods_dir()), r["folder"])
+        check("saved in VODs › Exported VODs, apart from the clips (5.0) and the streams recorded live (5.33.0)",
+              os.path.normcase(r["folder"]) == os.path.normcase(locations.exported_dir())
+              and os.path.normcase(r["folder"]) != os.path.normcase(locations.recorded_dir()), r["folder"])
         check("all of it, in a wide frame", abs(info["duration"] - 40) < 0.6 and info["width"] / info["height"] > 1.7, info)
         check("at the size asked", info["height"] == 480, info)
         check("no subtitle file, and no captions even when asked for (5.1.2)", not r["srt"] and not r["captions"]

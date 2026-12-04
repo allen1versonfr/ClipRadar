@@ -1,5 +1,5 @@
 """
-What each part Find segments finds is called (5.25.0): what the streamer is doing in it, in a few plain words.
+What each part Suggest segments finds is called (5.25.0): what the streamer is doing in it, in a few plain words.
 
   "Pokimane plays League of Legends", "Pokimane reacts to a video about aliens", "Pokimane scrolls TikTok",
   "Pokimane talks about ordering lunch", "Pokimane takes a break"

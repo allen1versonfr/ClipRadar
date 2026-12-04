@@ -1,10 +1,10 @@
 """
-Find segments learns from your segments (5.22.0).
+Suggest segments learns from your segments (5.22.0).
 
-Every segment you make in Segments, or send there from Find segments and fix (moved edges, joined parts, a name you
+Every segment you make in Segments, or send there from Suggest segments and fix (moved edges, joined parts, a name you
 typed), is how you'd have split that stream. Two things are learned from them:
 
-  - Where parts change. At each edge of your segments, what Find segments sees there (the picture switching to
+  - Where parts change. At each edge of your segments, what Suggest segments sees there (the picture switching to
     something new, the topic, a pause, a new game: segfind.FEATS) is a place that should be cut; inside your segments,
     every half minute, a place that shouldn't. A small logistic model is fitted to those, starting from segfind.PRIOR
     and moving away from it only as far as your segments show (so a handful of them nudges it, dozens steer it).
@@ -13,8 +13,8 @@ typed), is how you'd have split that stream. Two things are learned from them:
 
 Only segments at least segfind.MINE_MIN long count: a 30-second highlight isn't a part of the stream.
 
-What's needed to learn from a segment is what Find segments saw on its video (segscan.npz and segev.json in the video's
-folder). A segment made on a video that hasn't been through Find segments waits (pending) until it has.
+What's needed to learn from a segment is what Suggest segments saw on its video (segscan.npz and segev.json in the video's
+folder). A segment made on a video that hasn't been through Suggest segments waits (pending) until it has.
 
 Stored in seglearn.json in Clip Radar's data folder. Nothing leaves the PC.
 """
@@ -79,7 +79,7 @@ def evidence_file(workdir: str) -> str:
 
 
 def save_evidence(workdir: str, sig: str, ev: "segfind.Evidence") -> None:
-    """What Find segments knew about this video, kept so the segments made on it later can be learned from."""
+    """What Suggest segments knew about this video, kept so the segments made on it later can be learned from."""
     tmp = evidence_file(workdir) + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -104,7 +104,7 @@ def load_evidence(workdir: str, sig: str) -> Optional["segfind.Evidence"]:
 # ---------------------------------------------------------------- what you made
 
 def typed(name: str, auto: set) -> bool:
-    """A name you gave (or kept from what was learned), not one Find segments made up from the words or the game."""
+    """A name you gave (or kept from what was learned), not one Suggest segments made up from the words or the game."""
     n = " ".join(str(name or "").split())
     return bool(n) and not _AUTO.match(n) and n not in auto
 
@@ -121,7 +121,7 @@ def _video_segments(pr: dict, skip: str) -> list:
 
 
 def remember(edit: dict, pr: Optional[dict], sig: str, streamer: str = "") -> None:
-    """An edit as it is now (made, sent from Find segments, or saved in Segments), to learn from."""
+    """An edit as it is now (made, sent from Suggest segments, or saved in Segments), to learn from."""
     if not pr or not edit.get("id"):
         return
     found = (pr.get("vod_found") or {}).get("parts") or []
@@ -179,7 +179,7 @@ def _rows(ev: "segfind.Evidence", segs: list) -> tuple:
 
 
 def resolve(only: str = "", check=None) -> int:
-    """Learn from the edits waiting for their video's Find segments (only: those of that video folder). How many did.
+    """Learn from the edits waiting for their video's Suggest segments (only: those of that video folder). How many did.
     check: Cancel (5.24.0; the running job's when not given)."""
     check = segscan._check(check)
     did = 0
@@ -277,7 +277,7 @@ def bank(streamer: str = "") -> list:
 
 
 def summary() -> dict:
-    """What the Find segments panel says: how many of your segments it learned from, and the names it knows."""
+    """What the Suggest segments panel says: how many of your segments it learned from, and the names it knows."""
     with _lock:
         data = _load()
         done = [r for r in data["records"].values() if r.get("rows") is not None]
@@ -288,7 +288,7 @@ def summary() -> dict:
 
 
 def forget() -> dict:
-    """Find segments › Forget what it learned."""
+    """Suggest segments › Forget what it learned."""
     with _lock:
         data = _load()
         data["records"] = {}

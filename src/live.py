@@ -21,7 +21,7 @@ Live mode: clip a Twitch stream while it's still going.
   buffer     only the last few minutes of raw video are kept, so a 10-hour
              stream doesn't fill the disk. With "Save the whole stream" on, every
              piece is kept instead and joined into one video when the session
-             ends, saved in Exported VODs with a project folder of its own, so
+             ends, saved in VODs › Recorded streams with a project folder of its own, so
              Export VOD lists it like a downloaded VOD (_save_vod). It stops keeping pieces if the disk gets
              close to full.
 """
@@ -1348,10 +1348,10 @@ class LiveSession:
         return self.save_vod and (self._vod_upto is None or i < self._vod_upto)
 
     def _vod_root(self) -> str:
-        """Where the saved stream goes: Settings › Storage › Exported VODs, with every other whole video Clip Radar
-        saves (5.7.1: it was hidden in the Downloads location as a vod.mp4 in a folder of its own)."""
+        """Where the saved stream goes: Settings › Storage › VODs › Recorded streams (5.33.0: apart from the exports; 5.7.1:
+        it was hidden in the Downloads location as a vod.mp4 in a folder of its own)."""
         import locations
-        root = locations.vods_dir()
+        root = locations.recorded_dir()
         try:
             os.makedirs(root, exist_ok=True)
         except OSError:
@@ -1382,7 +1382,7 @@ class LiveSession:
         return f"{name} stream {engine.us_datetime(self.started)}"
 
     def _vod_target(self) -> tuple:
-        """(project folder, video path) for the saved stream: the video in Exported VODs, named after the stream and
+        """(project folder, video path) for the saved stream: the video in VODs › Recorded streams, named after the stream and
         when it started ("name stream 11∕21∕2026 8-15 PM.mp4"), and its project folder the one opening that file finds
         again (engine.local_workdir), so its scan and music are kept with it. 5.30.0: the date keeps its slashes, as
         the look-alike engine.NAME_SLASH (a real "/" can't go in a file name); the time's ":" is still a "-"."""

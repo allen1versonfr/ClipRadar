@@ -244,7 +244,7 @@ def start_deep_scan(pid: str, model: str, lang: str):
             job["step"] = f"Deep scan {int(job['progress'] * 100)}% · {fmt_left(left)} left"
 
         def wait(holder: str):
-            # 5.23.1: another job has Whisper (Find segments, a render's captions): said, and not taken for a stall
+            # 5.23.1: another job has Whisper (Suggest segments, a render's captions): said, and not taken for a stall
             say("Deep scan: " + waiting_text(holder))
             job["moved"] = time.time()
             held[0] += whisper.WAIT_POLL           # not this PC's listening speed
@@ -442,7 +442,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
             label = f"{who or WHO.get(task, 'captions')} to finish hearing {engine.fmt_ts(ga)} to {engine.fmt_ts(gb)}"
 
             def still(ga=ga, gb=gb) -> bool:
-                # 5.32.0: after waiting for another job's Whisper: is any of this stretch still unheard? (Find segments
+                # 5.32.0: after waiting for another job's Whisper: is any of this stretch still unheard? (Suggest segments
                 # and a Deep scan on the same video each heard every stretch the other had just heard)
                 with pr["tx_lock"]:
                     cov = tx["covered"] if on_card or task != "captions" else _without(tx["covered"], tx.get("rough", []))

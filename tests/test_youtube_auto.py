@@ -156,6 +156,43 @@ try:
           and r["published"] is True and not r["left"], (got, r))
     srv.shutdown()
 
+    # 5.33.0: YouTube still checking the video when Publish is pressed: Publish anyway is pressed, and it's published
+    for vis in ("public", "unlisted"):
+        srv = start("checking")
+        r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                        opts={"kids": False, "tags": "", "visibility": vis, "publish": True})
+        page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
+        try:
+            got = __import__("json").loads(page.eval("JSON.stringify({pub: window.__published, asked: window.__asked, "
+                                                     "anyway: !!window.__anyway})"))
+        finally:
+            page.close()
+        check(f"5.33.0 ({vis}): still checking: Publish anyway pressed once, and published",
+              got == {"pub": True, "asked": 1, "anyway": True} and r["published"] is True and r.get("anyway") is True
+              and not r["left"], (got, r))
+        srv.shutdown()
+    # Publish for me off: Publish is never pressed, so the question never comes
+    srv = start("checking")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "public", "publish": False})
+    page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
+    try:
+        asked = page.eval("window.__asked")
+    finally:
+        page.close()
+    check("5.33.0: with Publish for me off, nothing is pressed (no still-checking question)", asked == 0 and not r.get("anyway")
+          and r["published"] is False, (asked, r))
+    srv.shutdown()
+    # a Publish anyway that does nothing: it isn't said to be out
+    youtube_auto.CHECKS_WAIT, wait0 = 4, youtube_auto.CHECKS_WAIT
+    srv = start("checking-back")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "public", "publish": True})
+    youtube_auto.CHECKS_WAIT = wait0
+    check("5.33.0: the still-checking question that won't go: not said to be published, and what's left said",
+          r["published"] is False and "Check the YouTube window" in r["left"], r)
+    srv.shutdown()
+
     # 5.8.2: Press Post for me, and YouTube didn't take who it's for: Publish isn't pressed (it would leave a draft)
     srv = start("deafkids")
     r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,

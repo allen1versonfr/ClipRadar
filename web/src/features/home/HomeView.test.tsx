@@ -177,7 +177,7 @@ describe('Home', () => {
     await waitFor(() => expect(calls.some(c => c[0] === '/api/live/start')).toBe(true))
     const body = calls.find(c => c[0] === '/api/live/start')![1]!
     expect(body.wait_for_live).toBe(false)
-    expect(body.auto_export).toEqual({ on: true, music: 'mute', everywhere: true, claim_check: true, words: 'off', size: '720', quality: 'balanced', youtube: false })
+    expect(body.auto_export).toEqual({ on: true, music: 'mute', everywhere: true, claim_check: true, words: 'off', size: '720', quality: 'balanced', youtube: false, segments: false })
     expect(JSON.parse(localStorage.getItem('vc_liveAutoExport')!)).toMatchObject({ on: true, music: 'mute' })   // kept for next time
   })
 

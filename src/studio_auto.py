@@ -893,7 +893,8 @@ def _fingerprint_js(selectors: dict) -> str:
 
 def _site_selectors(site: str) -> dict:
     if site == "youtube":
-        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK, **youtube_auto.YT_SCHEDULE)
+        return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK, **youtube_auto.YT_SCHEDULE,
+                    **youtube_auto.YT_CHECKS)
     return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW, **POST_LINK, **SCHEDULE)
 
 
@@ -1092,4 +1093,5 @@ import youtube_auto  # noqa: E402
 from youtube_auto import (  # noqa: E402,F401
     upload_youtube, youtube_title, YT, _yt_put, _yt_tab, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
     YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY, TITLE_BOX, TITLE_SETTLE, _keep_title,
+    YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS,
 )

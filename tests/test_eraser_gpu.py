@@ -310,7 +310,7 @@ try:
     fake_wc = types.SimpleNamespace(_lock=threading.Lock())
     sys.modules["whispercpp"] = fake_wc
     try:
-        with fake_wc._lock:     # Find segments' Whisper is on the card
+        with fake_wc._lock:     # Suggest segments' Whisper is on the card
             check("Clip Radar's own Whisper on the card is seen", gpu.own_card_work() != "")
             m = place()
         check("the card busy with Clip Radar's own Whisper: shared, not left for the processor",

@@ -387,20 +387,20 @@ whisper.transcribe = fake_transcribe
 pr = project(1300.0)
 vodexport.hear_all(server, pr, "small", "en", 0.0, 1300.0, lambda f: moves.append(round(f, 3)), lambda: None, lambda s: None)
 inside = [m for m in moves if m not in (1 / 3, 2 / 3, 1.0) and 0 < m < 1]
-check("Find segments' listening: the bar moves while a stretch is heard, not only between stretches",
+check("Suggest segments' listening: the bar moves while a stretch is heard, not only between stretches",
       len(inside) >= 6 and moves == sorted(moves), moves)
 
-# a whole Find segments listening pass, cancelled in its second stretch
+# a whole Suggest segments listening pass, cancelled in its second stretch
 whisper.transcribe = lambda a, *x, check=None, **k: (time.sleep(0.3), check and check(), [])[2]
 pr = project(6 * 3600.0)
 job = job_running(lambda j: vodexport.hear_all(server, pr, "small", "en", 0.0, 6 * 3600.0, server.job_progress(j, 0, 1),
                                                server.job_check(j), server.job_step(j), "the topics"))
 time.sleep(0.5)
 took = cancel_and_time(job)
-check("Find segments' listening (hear_all): Cancel ends it at once", job["status"] == "cancelled" and took < FAST, (job["status"], took))
+check("Suggest segments' listening (hear_all): Cancel ends it at once", job["status"] == "cancelled" and took < FAST, (job["status"], took))
 whisper.extract_audio, whisper.transcribe = real_extract, real_transcribe
 
-# ---------------------------------------------------------------- 6. Find segments after listening: a 6-hour VOD's picture
+# ---------------------------------------------------------------- 6. Suggest segments after listening: a 6-hour VOD's picture
 
 rng = np.random.default_rng(1)
 n = int(6 * 3600 / segscan.STEP)
@@ -415,7 +415,7 @@ time.sleep(0.5)
 took = cancel_and_time(job)
 check("segscan.switch with a check passed in: Cancel ends it at once", job["status"] == "cancelled" and took < FAST, (job["status"], took))
 
-# the whole step, as Find segments runs it: picture read before, no sound, a long VOD
+# the whole step, as Suggest segments runs it: picture read before, no sound, a long VOD
 import segfind  # noqa: E402
 
 frames = rng.integers(0, 255, size=(n, segscan.H, segscan.W, 3), dtype=np.uint8)
@@ -423,9 +423,12 @@ pr = project(6 * 3600.0)
 pr["info"]["has_audio"] = False
 segscan.frames_for = lambda pr, sig, progress=None, check=None, log=None: frames
 job = job_running(lambda j: vodexport.find_segments(server, j, pr, {}), "segfind")
-time.sleep(1.5)
+# 5.33.0: cancelled as soon as it's working out the parts, not after 1.5 s: it got quicker, and on CI it was done by then
+end = time.time() + 30
+while job["status"] == "running" and job.get("step") != "Finding where each part starts and ends" and time.time() < end:
+    time.sleep(0.01)
 took = cancel_and_time(job)
-check("Find segments on a 6-hour VOD, cancelled while it works out the parts: cancelled at once", job["status"] == "cancelled" and took < FAST,
+check("Suggest segments on a 6-hour VOD, cancelled while it works out the parts: cancelled at once", job["status"] == "cancelled" and took < FAST,
       (job["status"], round(took, 2), job.get("error")))
 
 # the depth loop and topic changes on hours of words

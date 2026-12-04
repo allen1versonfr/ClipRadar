@@ -1,5 +1,5 @@
 """
-What Find segments calls each part (5.25.0): what the streamer is doing in it ("Pokimane plays League of Legends",
+What Suggest segments calls each part (5.25.0): what the streamer is doing in it ("Pokimane plays League of Legends",
 "Pokimane talks about ordering lunch", "Pokimane reacts to a video about aliens"), and no two parts the same.
 
   python tests/test_segname.py
@@ -98,7 +98,7 @@ check("no two parts have the same name", len(set(names)) == len(names), names)
 check("each part says what kind of part it is", {p["kind"] for p in parts} >= {"talk", "game", "react", "tiktok"},
       [p["kind"] for p in parts])
 
-# ---- Merge with next in Find segments' list (vodexport.merge_found): kept with the video, named like the first
+# ---- Merge with next in Suggest segments' list (vodexport.merge_found): kept with the video, named like the first
 import json  # noqa: E402
 import tempfile  # noqa: E402
 

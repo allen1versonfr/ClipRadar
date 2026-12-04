@@ -209,7 +209,7 @@ function YtPressPost({ publish, id }: { publish: boolean; id: string }) {
   return <>
     <label className="fld inline"><input type="checkbox" checked={on} onChange={e => void change(e.target.checked)} data-testid={`${id}-press`} />Press Post for me</label>
     <span className="hint" data-testid={`${id}-press-hint`}>{on
-      ? 'On: Clip Radar chooses Public and “No, it’s not made for kids”, then presses Publish. It goes straight to your channel, so check the title first. '
+      ? 'On: Clip Radar chooses Public and “No, it’s not made for kids”, then presses Publish. If YouTube says it’s still checking the video, Clip Radar presses Publish anyway (YouTube can still limit it later if its check finds something). It goes straight to your channel, so check the title first. '
       : 'Off: Clip Radar fills it in and you press Publish in YouTube Studio. '}Tags and the choices used when this is off are in{' '}
       <a href="#settings/youtube">Settings › YouTube</a>.</span>
   </>
