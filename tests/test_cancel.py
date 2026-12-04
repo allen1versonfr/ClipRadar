@@ -423,7 +423,10 @@ pr = project(6 * 3600.0)
 pr["info"]["has_audio"] = False
 segscan.frames_for = lambda pr, sig, progress=None, check=None, log=None: frames
 job = job_running(lambda j: vodexport.find_segments(server, j, pr, {}), "segfind")
-time.sleep(1.5)
+# 5.33.0: cancelled as soon as it's working out the parts, not after 1.5 s: it got quicker, and on CI it was done by then
+end = time.time() + 30
+while job["status"] == "running" and job.get("step") != "Finding where each part starts and ends" and time.time() < end:
+    time.sleep(0.01)
 took = cancel_and_time(job)
 check("Suggest segments on a 6-hour VOD, cancelled while it works out the parts: cancelled at once", job["status"] == "cancelled" and took < FAST,
       (job["status"], round(took, 2), job.get("error")))
