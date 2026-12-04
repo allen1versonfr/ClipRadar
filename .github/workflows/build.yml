@@ -171,10 +171,18 @@ jobs:
           python tests/test_spelling.py
           python tests/test_ci_coverage.py
 
+  # Split in two halves that run side by side (5.29.1): in one job these took about 26 minutes, the longest
+  # job by 6, so every pull request and release waited on it. Each half sets itself up the same way and runs
+  # its own share of the same suites; nothing is left out.
   render:
     needs: gate
     if: needs.gate.outputs.tested != 'true'
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [media, app]
+    name: render (${{ matrix.half }})
     steps:
       - uses: actions/checkout@v5
 
@@ -188,7 +196,7 @@ jobs:
       # It talks to the page only through data-testid attributes and window.ClipRadarTest
       # (docs/react-migration.md).
       - name: UI smoke test
-        if: steps.setup.outputs.web == 'True'
+        if: steps.setup.outputs.web == 'True' && matrix.half == 'app'
         shell: pwsh
         run: |
           $env:PATH = "$PWD\tools;$env:PATH"
@@ -202,6 +210,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
           $env:PATH = "$PWD\tools;$env:PATH"
+          if ("${{ matrix.half }}" -ne "media") { exit 0 }      # the other half: the next step
           python tests/test_media_matrix.py
           python tests/test_render_lifecycle.py
           python tests/test_songref.py
@@ -218,6 +227,15 @@ jobs:
           python tests/test_child_cleanup.py
           python tests/test_filelocks.py
           python tests/test_rankmetrics.py
+          python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
+          python tests/test_quality.py
+
+      - name: App, Studio and live tests with the bundled FFmpeg
+        if: matrix.half == 'app'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
+          $env:PATH = "$PWD\tools;$env:PATH"
           python tests/test_web_exports.py
           python tests/test_web_results.py
           python tests/test_web_home.py
@@ -240,9 +258,7 @@ jobs:
           python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)
           python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg
           python tests/test_segscan.py         # Find segments on made-up streams rendered with FFmpeg, and learning names
-          python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
           python tests/test_youtube_clips.py   # a moment kept for TikTok and YouTube: both edits rendered (needs FFmpeg)
-          python tests/test_quality.py
 
   build:
     needs: gate
