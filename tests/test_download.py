@@ -344,8 +344,24 @@ if ff:
     check("nor is something that isn't an MP4", not acquire._fragmented(os.path.join(fd, "nothing.mp4")))
     for k in (171, 172):
         open(os.path.join(fd, f"vod.mp4.part-Frag{k}"), "wb").write(b"x" * 1000)    # a stopped download's pieces
-    got = engine._reusable(fr, logs.append)
+    # what was worked out from it before (moments found, the deep scan's words) is kept, not redone
+    import analysis
+    import numpy as np
+    wk = tempfile.mkdtemp(prefix="vc_frag_work_")
+    an_key = analysis._analysis_key(fr, [], 6.0, False)
+    analysis._save_analysis(os.path.join(wk, "analysis.npz"), an_key,
+                            analysis.Analysis(4.0, np.zeros(4), np.ones(4), False, True))
+    st0 = os.stat(fr)
+    json_tx = {"video": f"{st0.st_size}:{int(st0.st_mtime)}", "tx": {"small|en": {"words": [[0, 1, "hi"]], "covered": [[0, 4]]}}}
+    open(os.path.join(wk, "transcripts.json"), "w", encoding="utf-8").write(__import__("json").dumps(json_tx))
+    got = engine._reusable(fr, logs.append, workdir=wk)
     check("a fragmented VOD on disk is joined into one ordinary MP4", got == fr and not acquire._fragmented(fr))
+    st1 = os.stat(fr)
+    check("the moments found before still match the joined video (not found again)",
+          analysis._load_analysis(os.path.join(wk, "analysis.npz"), analysis._analysis_key(fr, [], 6.0, False)) is not None)
+    check("and so do the deep scan's words",
+          __import__("json").load(open(os.path.join(wk, "transcripts.json"), encoding="utf-8"))["video"]
+          == f"{st1.st_size}:{int(st1.st_mtime)}")
     dur = subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", fr],
                          capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()
     check("with the whole video still in it", abs(float(dur or 0) - 4) < 0.5, dur)

@@ -502,7 +502,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
     os.makedirs(dl, exist_ok=True)
     existing = _video_in(dl) or _video_in(workdir)
     if existing:
-        existing = _reusable(existing, log, step, check)
+        existing = _reusable(existing, log, step, check, workdir)
     meta_p = os.path.join(workdir, "meta.json")
     if existing:
         log("VOD already downloaded, reusing it.")
@@ -745,7 +745,7 @@ def _finish_download(workdir: str, title: str, duration, progress: Progress, log
     video = _video_in(out_dir or workdir)
     if not video:
         raise RuntimeError("the download finished but no video file was found")
-    video = _unfragment(video, log, step, check)
+    video = _unfragment(video, log, step, check, workdir)
     progress(1.0)
     log(f"Downloaded: {title}")
     return video, title
@@ -963,10 +963,54 @@ def _fragmented(path: str) -> bool:
     return False
 
 
-def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str) -> str:
+def _carry_caches(folders, old: os.stat_result, new: os.stat_result):
+    """5.34.0: the work done on a VOD is kept when it's joined. Finding the moments (analysis.npz) and the deep
+    scan's transcripts (transcripts.json) are saved with the video's size and time, so they're redone if the
+    video changes. Joining only copies it into one piece, with the same sound and pictures at the same times,
+    so they're moved over to the joined file instead of being redone (8 minutes and the whole Whisper pass on a
+    7-hour stream)."""
+    o_size, o_time = old.st_size, int(old.st_mtime)
+    n_size, n_time = new.st_size, int(new.st_mtime)
+    for folder in dict.fromkeys(f for f in folders if f):
+        tx = os.path.join(folder, "transcripts.json")
+        try:
+            with open(tx, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("video") == f"{o_size}:{o_time}":
+                data["video"] = f"{n_size}:{n_time}"
+                with open(tx + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+                os.replace(tx + ".tmp", tx)
+        except (OSError, ValueError, AttributeError):
+            pass
+        npz = os.path.join(folder, "analysis.npz")
+        if not os.path.exists(npz):
+            continue
+        try:
+            import numpy as np
+            with np.load(npz, allow_pickle=False) as f:
+                arrays = {k: f[k].copy() for k in f.files}
+            meta = json.loads(str(arrays["meta"]))
+            key = json.loads(meta["key"])
+            if key[1:3] == [o_size, o_time]:
+                key[1:3] = [n_size, n_time]
+                meta["key"] = json.dumps(key)
+                arrays["meta"] = np.array(json.dumps(meta))
+                tmp = npz[:-4] + f".{os.getpid()}.tmp.npz"
+                np.savez(tmp, **arrays)
+                os.replace(tmp, npz)
+        except Exception:      # noqa: BLE001  a cache that can't be moved over is only made again
+            pass
+
+
+def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str, workdir: str = "") -> str:
     """Copy a VOD into one ordinary MP4 (no re-encoding: the same copy yt-dlp makes) and swap it in. On
-    failure the file is left as it is, with a note."""
+    failure the file is left as it is, with a note. What was worked out from it is kept (_carry_caches)."""
     folder = os.path.dirname(video)
+    try:
+        before = os.stat(video)
+    except OSError:
+        before = None
     step(why_step)
     log(why_log)
     tmp = os.path.join(folder, "vod.temp" + os.path.splitext(video)[1])
@@ -993,19 +1037,21 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
                 pass
     if p.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 1024:
         os.replace(tmp, video)
+        if before is not None:
+            _carry_caches([folder, workdir], before, os.stat(video))
         return video
     log(f"Couldn't join it ({err.strip().splitlines()[-1][:160] if err.strip() else 'FFmpeg failed'}); "
         "using it as it is.")
     return video
 
 
-def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> str:
+def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> str:
     """A fragmented MP4 made into one ordinary MP4 (see _fragmented); anything else as it is."""
     if not video.lower().endswith((".mp4", ".m4v")) or not _fragmented(video):
         return video
     return _rejoin(video, log, step, check, "Putting the video together (Twitch sent it in pieces)",
                    "The VOD came in thousands of pieces, which makes every clip slow to cut. "
-                   "Joining it into one video (once; a few minutes for a long stream).")
+                   "Joining it into one video (once; a few minutes for a long stream).", workdir)
 
 
 def _drop_leftovers(folder: str):
@@ -1022,7 +1068,7 @@ def _drop_leftovers(folder: str):
         pass
 
 
-def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> Optional[str]:
+def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> Optional[str]:
     """A VOD found on disk from an earlier download, made usable, or None to download it again.
 
     yt-dlp joins a Twitch download in place: the pieces become vod.mp4 (really MPEG-TS), then FFmpeg
@@ -1041,7 +1087,7 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> 
                 pass
     _drop_leftovers(folder)
     if video.lower().endswith((".mp4", ".m4v")) and _fragmented(video):
-        return _unfragment(video, log, step, check)   # before FFprobe, which takes minutes to open one
+        return _unfragment(video, log, step, check, workdir)   # before FFprobe, which takes minutes to open one
     kind = _container(video)
     if kind is None:
         return video                                   # can't tell (no FFprobe): as before
@@ -1054,7 +1100,7 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> 
         return None
     if "mpegts" in kind and video.lower().endswith((".mp4", ".m4v")):
         return _rejoin(video, log, step, check, "Putting the video together (its download was stopped while it was joined)",
-                       "The VOD downloaded before was never joined into one video. Joining it now.")
+                       "The VOD downloaded before was never joined into one video. Joining it now.", workdir)
     return video
 
 

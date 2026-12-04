@@ -10,9 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - **Twitch VODs are quick to open and clip again.** Twitch now sends its VODs in MP4 pieces, and they were left as
   one file of about 200,000 small pieces. Every step that opened it read the whole file first: on a 7-hour, 20 GB
-  VOD on a hard drive that was 2 minutes each time, so **Finding the best moments** stopped with "ffprobe timed out"
-  and clips were slow to cut. A new download is now joined into one ordinary video (a few minutes, once), and a VOD
-  you downloaded before is joined the next time you open it.
+  VOD on a hard drive that was 2 minutes each time, so **Finding the best moments** stopped with "ffprobe timed out",
+  Moments showed no thumbnails (10 minutes making them, none made) and a black preview, the deep scan said "Nothing
+  has moved for 5 minutes", and clips were slow to cut. A new download is now joined into one ordinary video (a few
+  minutes, once), and a VOD you downloaded before is joined the next time you open it. The moments already found
+  and the deep scan's words are kept, so nothing is worked out again.
 - **A download isn't stopped while it's being joined.** Joining Twitch's pieces adds each one to the video and
   deletes it, so the files never got bigger, and on a slower drive Clip Radar said "The VOD download made no
   progress for 3 minutes" and stopped a join that was working. Pieces being added or deleted now count as progress.
