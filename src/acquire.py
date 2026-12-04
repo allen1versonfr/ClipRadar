@@ -502,7 +502,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
     os.makedirs(dl, exist_ok=True)
     existing = _video_in(dl) or _video_in(workdir)
     if existing:
-        existing = _reusable(existing, log, step, check)
+        existing = _reusable(existing, log, step, check, workdir)
     meta_p = os.path.join(workdir, "meta.json")
     if existing:
         log("VOD already downloaded, reusing it.")
@@ -739,11 +739,13 @@ class _Stepper:
         self.step(f"Putting the video together, {int(frac * 100)}%")
 
 
-def _finish_download(workdir: str, title: str, duration, progress: Progress, log: Log, streamer: str = "", out_dir: str = ""):
+def _finish_download(workdir: str, title: str, duration, progress: Progress, log: Log, streamer: str = "", out_dir: str = "",
+                     step: Log = _noop, check: Check = _noop):
     _save_meta(workdir, title=title, duration=duration or 0, **({"streamer": streamer} if streamer else {}))
     video = _video_in(out_dir or workdir)
     if not video:
         raise RuntimeError("the download finished but no video file was found")
+    video = _unfragment(video, log, step, check, workdir)
     progress(1.0)
     log(f"Downloaded: {title}")
     return video, title
@@ -796,11 +798,11 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
         # is still growing counts as progress; only real silence is a stall. A stalled download is
         # stopped with its whole process tree: yt-dlp.exe is a launcher, and killing only it left the
         # real download running in the background.
-        size, told = -1, False
+        size, told = None, False
         while p.poll() is None:
-            now = _download_bytes(out_dir)
+            now = _download_sig(out_dir)
             if now != size:
-                if size >= 0:
+                if size is not None:
                     last_output[0] = time.monotonic()
                 size = now
             # the join has begun: every part reached 100%, or the joined file has appeared. A part that was
@@ -867,7 +869,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
         raise RuntimeError(errors[-1] if errors else (tail[-1] if tail else f"yt-dlp exited with code {p.returncode}"))
     return _finish_download(workdir, info.get("title") or "vod", info.get("duration"), progress, log,
-                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir)
+                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir, step, check)
 
 
 # pieces of a download fetched at once (yt-dlp -N, TwitchDownloader -t). Nothing limits a download's
@@ -897,11 +899,11 @@ def _watch_stall(p: subprocess.Popen, folder: str, last: list) -> list:
     stalled = [False]
 
     def watch():
-        size = -1
+        size = None
         while p.poll() is None:
-            now = _download_bytes(folder)
+            now = _download_sig(folder)
             if now != size:
-                if size >= 0:
+                if size is not None:
                     last[0] = time.monotonic()
                 size = now
             if time.monotonic() - last[0] > DOWNLOAD_STALL_S:
@@ -931,7 +933,142 @@ def _container(path: str) -> Optional[str]:
     return str(fmt.get("format_name") or "")
 
 
-def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> Optional[str]:
+def _fragmented(path: str) -> bool:
+    """Whether an MP4 is fragmented: thousands of small pieces (moof + mdat) after an empty index, instead of
+    one index for the whole video. 5.34.0: Twitch now sends its VODs in MP4 pieces, which yt-dlp joins end to
+    end but leaves fragmented. A 7-hour VOD came out in about 200,000 pieces, and every FFprobe or FFmpeg that
+    opened it read all 20 GB first: 2 minutes from a hard drive, so finding moments timed out and clips crawled.
+    Only the first few box headers are read."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            pos = 0
+            for _ in range(64):
+                if pos + 8 > size:
+                    return False
+                f.seek(pos)
+                head = f.read(16)
+                if len(head) < 8:
+                    return False
+                n, kind = int.from_bytes(head[:4], "big"), head[4:8]
+                if n == 1 and len(head) == 16:
+                    n = int.from_bytes(head[8:16], "big")
+                if kind == b"moof":
+                    return True
+                if kind == b"mdat" or n < 8:
+                    return False                       # the video itself before any piece: a normal MP4
+                pos += n
+    except OSError:
+        pass
+    return False
+
+
+def _carry_caches(folders, old: os.stat_result, new: os.stat_result):
+    """5.34.0: the work done on a VOD is kept when it's joined. Finding the moments (analysis.npz) and the deep
+    scan's transcripts (transcripts.json) are saved with the video's size and time, so they're redone if the
+    video changes. Joining only copies it into one piece, with the same sound and pictures at the same times,
+    so they're moved over to the joined file instead of being redone (8 minutes and the whole Whisper pass on a
+    7-hour stream)."""
+    o_size, o_time = old.st_size, int(old.st_mtime)
+    n_size, n_time = new.st_size, int(new.st_mtime)
+    for folder in dict.fromkeys(f for f in folders if f):
+        tx = os.path.join(folder, "transcripts.json")
+        try:
+            with open(tx, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("video") == f"{o_size}:{o_time}":
+                data["video"] = f"{n_size}:{n_time}"
+                with open(tx + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+                os.replace(tx + ".tmp", tx)
+        except (OSError, ValueError, AttributeError):
+            pass
+        npz = os.path.join(folder, "analysis.npz")
+        if not os.path.exists(npz):
+            continue
+        try:
+            import numpy as np
+            with np.load(npz, allow_pickle=False) as f:
+                arrays = {k: f[k].copy() for k in f.files}
+            meta = json.loads(str(arrays["meta"]))
+            key = json.loads(meta["key"])
+            if key[1:3] == [o_size, o_time]:
+                key[1:3] = [n_size, n_time]
+                meta["key"] = json.dumps(key)
+                arrays["meta"] = np.array(json.dumps(meta))
+                tmp = npz[:-4] + f".{os.getpid()}.tmp.npz"
+                np.savez(tmp, **arrays)
+                os.replace(tmp, npz)
+        except Exception:      # noqa: BLE001  a cache that can't be moved over is only made again
+            pass
+
+
+def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str, workdir: str = "") -> str:
+    """Copy a VOD into one ordinary MP4 (no re-encoding: the same copy yt-dlp makes) and swap it in. On
+    failure the file is left as it is, with a note. What was worked out from it is kept (_carry_caches)."""
+    folder = os.path.dirname(video)
+    try:
+        before = os.stat(video)
+    except OSError:
+        before = None
+    step(why_step)
+    log(why_log)
+    tmp = os.path.join(folder, "vod.temp" + os.path.splitext(video)[1])
+    cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-map", "0", "-dn", "-ignore_unknown",
+           "-c", "copy", "-bsf:a", "aac_adtstoasc", "-f", "mp4", tmp]
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))
+    procjob.adopt(p)
+    try:
+        while p.poll() is None:
+            try:
+                check()
+            except Cancelled:
+                kill_tree(p)
+                raise
+            time.sleep(0.5)
+    finally:
+        p.wait()
+        err = (p.stderr.read() or b"").decode("utf-8", "replace") if p.stderr else ""
+        if p.returncode != 0:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    if p.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 1024:
+        os.replace(tmp, video)
+        if before is not None:
+            _carry_caches([folder, workdir], before, os.stat(video))
+        return video
+    log(f"Couldn't join it ({err.strip().splitlines()[-1][:160] if err.strip() else 'FFmpeg failed'}); "
+        "using it as it is.")
+    return video
+
+
+def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> str:
+    """A fragmented MP4 made into one ordinary MP4 (see _fragmented); anything else as it is."""
+    if not video.lower().endswith((".mp4", ".m4v")) or not _fragmented(video):
+        return video
+    return _rejoin(video, log, step, check, "Putting the video together (Twitch sent it in pieces)",
+                   "The VOD came in thousands of pieces, which makes every clip slow to cut. "
+                   "Joining it into one video (once; a few minutes for a long stream).", workdir)
+
+
+def _drop_leftovers(folder: str):
+    """Pieces of a download that was stopped and then finished another way (vod.mp4.part-Frag12...): the
+    finished vod.mp4 is there, so they're only taking space (433 pieces, 4 GB, on one VOD)."""
+    try:
+        for f in os.listdir(folder):
+            if f.startswith("vod.") and ("-Frag" in f or f.endswith((".ytdl", ".part"))):
+                try:
+                    os.remove(os.path.join(folder, f))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> Optional[str]:
     """A VOD found on disk from an earlier download, made usable, or None to download it again.
 
     yt-dlp joins a Twitch download in place: the pieces become vod.mp4 (really MPEG-TS), then FFmpeg
@@ -948,6 +1085,9 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> 
                 os.remove(os.path.join(folder, f))
             except OSError:
                 pass
+    _drop_leftovers(folder)
+    if video.lower().endswith((".mp4", ".m4v")) and _fragmented(video):
+        return _unfragment(video, log, step, check, workdir)   # before FFprobe, which takes minutes to open one
     kind = _container(video)
     if kind is None:
         return video                                   # can't tell (no FFprobe): as before
@@ -959,35 +1099,8 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop) -> 
             return video
         return None
     if "mpegts" in kind and video.lower().endswith((".mp4", ".m4v")):
-        step("Putting the video together (its download was stopped while it was joined)")
-        log("The VOD downloaded before was never joined into one video. Joining it now.")
-        tmp = os.path.join(folder, "vod.temp" + os.path.splitext(video)[1])
-        cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-map", "0", "-dn", "-ignore_unknown",
-               "-c", "copy", "-bsf:a", "aac_adtstoasc", "-f", "mp4", tmp]
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                             creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))
-        procjob.adopt(p)
-        try:
-            while p.poll() is None:
-                try:
-                    check()
-                except Cancelled:
-                    kill_tree(p)
-                    raise
-                time.sleep(0.5)
-        finally:
-            p.wait()
-            err = (p.stderr.read() or b"").decode("utf-8", "replace") if p.stderr else ""
-            if p.returncode != 0:
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
-        if p.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 1024:
-            os.replace(tmp, video)
-            return video
-        log(f"Couldn't join it ({err.strip().splitlines()[-1][:160] if err.strip() else 'FFmpeg failed'}); "
-            "using it as it is.")
+        return _rejoin(video, log, step, check, "Putting the video together (its download was stopped while it was joined)",
+                       "The VOD downloaded before was never joined into one video. Joining it now.", workdir)
     return video
 
 
@@ -1004,6 +1117,18 @@ def _download_bytes(folder: str) -> int:
     except OSError:
         pass
     return total
+
+
+def _download_sig(folder: str) -> tuple:
+    """What the download's files look like now (vod.*: each name and size). 5.34.0: yt-dlp joins a Twitch
+    download by adding each piece to vod.mp4.part and then deleting the piece, so the total size stays the
+    same for the whole join. On a slow drive that took more than 3 minutes, the stall check saw nothing grow
+    and stopped a join that was working. Any piece added, deleted or growing is progress."""
+    try:
+        return tuple(sorted((f, os.path.getsize(os.path.join(folder, f))) for f in os.listdir(folder)
+                            if f.startswith("vod.") or f.startswith("vod-")))
+    except OSError:
+        return ()
 
 
 def _join_progress(folder: str) -> Optional[float]:
@@ -1083,7 +1208,7 @@ def _ytdlp_module(yt_dlp, url, workdir, fmt, cookies_browser, log, progress, ste
     if info.get("is_live"):
         raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
     return _finish_download(workdir, info.get("title") or "vod", info.get("duration"), progress, log,
-                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir)
+                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir, step, check)
 
 
 def _clean_ytdlp_error(s: str) -> str:

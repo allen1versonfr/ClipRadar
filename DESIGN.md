@@ -15,7 +15,9 @@ picked to carry out the owner's answers and can be changed here.
 ## Colour
 
 - **One accent: electric green.** It replaced the old signature yellow. Used only for the
-  main action on a screen, the current selection, and progress, never as decoration.
+  main action on a screen, the current selection (the menu's current screen stays green, the owner's
+  choice on 2026-12-04), and progress, never as decoration. Set by the owner on 2026-12-04: states that
+  are the usual outcome (Ready, Posted) are plain text in lists, so green on a screen points at what to do.
   - `--accent: #2fe36f` (*chosen by the agent*: a saturated green that reads as "go" and holds 10:1+
     contrast on the graphite surfaces)
   - `--accent-2: #22c75d` (hover / pressed)
@@ -28,8 +30,10 @@ picked to carry out the owner's answers and can be changed here.
 - **Measured contrast:** accent on surfaces 10.1-11.3:1; text on green 11.1:1 (8.4:1 on hover);
   `--tx1` 8.6-9.1:1; `--tx2` 4.6:1 at worst.
 - **Status colours keep their meaning:** danger `#f05a5e`, warning `#e3a33b`, live recording `#f2484d`.
-  Success / ready uses the accent itself: green already means done, so a second green would only blur
-  the two.
+  Success / ready uses the accent where it's news (a toast, an update that's ready), but in a list of
+  clips the usual state is plain and only what needs you is coloured: warning yellow for something
+  waiting on you (press Post or Publish in Studio), danger red for what failed.
+- **Platform names** (TikTok, YouTube) are a dim word, not a box with an outline.
 - **Clip score grades** (set by the owner on 2026-11-05, an exception to "green only for actions"):
   80 and up in the accent green, 70 to 79 in the warning yellow, under 50 in the danger red, 50 to 69
   plain. They reuse the status colours rather than adding new ones, and the number is always shown, so

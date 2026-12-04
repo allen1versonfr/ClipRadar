@@ -60,6 +60,16 @@ if mode == "repeat":        # 5.29.1: stuck at one percent, printing the same nu
         print("VCPROG 510 1000 None 51 100 0 None", flush=True)
         time.sleep(0.5)
     sys.exit(0)
+if mode == "append":       # 5.34.0: Twitch's MP4 pieces, each added to vod.mp4.part and then deleted
+    n = int(os.environ["FAKE_JOIN_S"])
+    for k in range(n):
+        open(os.path.join(folder, f"vod.mp4.part-Frag{k}"), "wb").write(b"x" * 100000)
+    with open(out + ".part", "wb") as f:
+        for k in range(n):
+            piece = os.path.join(folder, f"vod.mp4.part-Frag{k}")
+            f.write(open(piece, "rb").read()); f.flush(); os.remove(piece); time.sleep(1)
+    os.replace(out + ".part", out)
+    sys.exit(0)
 if mode in ("join", "handoff"):
     with open(out, "wb") as f:                     # the downloaded pieces, before they're joined
         f.write(b"x" * 100000 * int(os.environ["FAKE_JOIN_S"]))
@@ -106,6 +116,11 @@ check("quiet but still writing its file: the download finishes", r is not None a
 check("the step says the video is being put together", any("together" in s for s in steps), steps[-3:])
 pcts = [int(s.rsplit(" ", 1)[1].rstrip("%")) for s in steps if s.startswith("Putting the video together, ")]
 check("and how far the joining has got", pcts and all(0 < p <= 100 for p in pcts) and pcts == sorted(pcts), steps[-5:])
+
+# 5.34.0: joining Twitch's MP4 pieces keeps the total the same (each piece added, then deleted): still progress
+steps.clear()
+r, err, took = run("append", FAKE_JOIN_S=9)
+check("pieces joined one by one (the total never grows): not a stall", r is not None and r[0].endswith("vod.mp4"), err)
 
 # the sound was on disk already, so only the video reports progress (to 97% of the parts): the join is
 # still shown, and the bar moves while it runs (it sat still at the video's share before 4.41.2)
@@ -318,6 +333,45 @@ if ff:
     open(bad, "wb").write(b"\x00\x00\x00\x20ftypisom" + b"x" * 5000)           # stopped before its index
     check("an MP4 stopped part way is removed so it downloads again",
           engine._reusable(bad, logs.append) is None and not os.path.exists(bad))
+    # 5.34.0: Twitch's VODs come in MP4 pieces, left fragmented by yt-dlp; every open read the whole file
+    fd = tempfile.mkdtemp(prefix="vc_frag_")
+    fr = os.path.join(fd, "vod.mp4")
+    subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10", "-f", "lavfi",
+                    "-i", "sine=frequency=440", "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "5", "-c:a", "aac",
+                    "-movflags", "frag_keyframe+empty_moov", fr], check=True, stdin=subprocess.DEVNULL)
+    check("a fragmented MP4 is told from its first boxes", acquire._fragmented(fr))
+    check("an ordinary MP4 isn't", not acquire._fragmented(ts))
+    check("nor is something that isn't an MP4", not acquire._fragmented(os.path.join(fd, "nothing.mp4")))
+    for k in (171, 172):
+        open(os.path.join(fd, f"vod.mp4.part-Frag{k}"), "wb").write(b"x" * 1000)    # a stopped download's pieces
+    # what was worked out from it before (moments found, the deep scan's words) is kept, not redone
+    import analysis
+    import numpy as np
+    wk = tempfile.mkdtemp(prefix="vc_frag_work_")
+    an_key = analysis._analysis_key(fr, [], 6.0, False)
+    analysis._save_analysis(os.path.join(wk, "analysis.npz"), an_key,
+                            analysis.Analysis(4.0, np.zeros(4), np.ones(4), False, True))
+    st0 = os.stat(fr)
+    json_tx = {"video": f"{st0.st_size}:{int(st0.st_mtime)}", "tx": {"small|en": {"words": [[0, 1, "hi"]], "covered": [[0, 4]]}}}
+    open(os.path.join(wk, "transcripts.json"), "w", encoding="utf-8").write(__import__("json").dumps(json_tx))
+    got = engine._reusable(fr, logs.append, workdir=wk)
+    check("a fragmented VOD on disk is joined into one ordinary MP4", got == fr and not acquire._fragmented(fr))
+    st1 = os.stat(fr)
+    check("the moments found before still match the joined video (not found again)",
+          analysis._load_analysis(os.path.join(wk, "analysis.npz"), analysis._analysis_key(fr, [], 6.0, False)) is not None)
+    check("and so do the deep scan's words",
+          __import__("json").load(open(os.path.join(wk, "transcripts.json"), encoding="utf-8"))["video"]
+          == f"{st1.st_size}:{int(st1.st_mtime)}")
+    dur = subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", fr],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()
+    check("with the whole video still in it", abs(float(dur or 0) - 4) < 0.5, dur)
+    check("and the stopped download's leftover pieces are gone",
+          not [f for f in os.listdir(fd) if "Frag" in f], os.listdir(fd))
+    fr2 = os.path.join(tempfile.mkdtemp(prefix="vc_frag2_"), "vod.mp4")
+    subprocess.run([ff, "-v", "error", "-y", "-i", fr, "-c", "copy", "-movflags", "frag_keyframe+empty_moov", fr2],
+                   check=True, stdin=subprocess.DEVNULL)
+    got = engine._finish_download(os.path.dirname(fr2), "t", 4, lambda f: None, logs.append)
+    check("a fresh download that came fragmented is joined before it's used", got[0] == fr2 and not acquire._fragmented(fr2))
     real_probe = engine.ffprobe
     # the download code (acquire.py) holds its own reference to engine's helper: replaced in both
     engine.ffprobe = acquire.ffprobe = lambda: "/no/such/ffprobe"

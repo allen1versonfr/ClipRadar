@@ -72,3 +72,16 @@ describe('the Posted column says the platform (5.14.0)', () => {
     expect(ytCell(item({}))).toBeNull()
   })
 })
+
+describe('a line waiting on you is coloured apart (5.34.0)', () => {
+  it('press Post or Publish in Studio is todo; posted, uploading and opened are not', () => {
+    expect(handoffCell(item({ handoff: { at: 1, auto: 'ready' } })).tone).toBe('todo')
+    expect(ytCell(item({ yt: { at: 1, auto: 'ready' } }))?.tone).toBe('todo')
+    expect(handoffCell(item({ handoff: { at: 1, auto: 'posted' } })).tone).toBe('ok')
+    expect(ytCell(item({ yt: { at: 1, auto: 'working' } }))?.tone).toBe('')
+    expect(handoffCell(item({ handoff: { at: 1 } })).tone).toBe('')
+  })
+  it('the Posted column passes it on', () => {
+    expect(postedCells(item({ yt: { at: 1, auto: 'ready' } })).map(c => c.tone)).toEqual(['todo'])
+  })
+})

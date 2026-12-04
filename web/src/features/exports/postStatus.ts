@@ -11,7 +11,10 @@ export const TT_STEP: Record<string, string> = { browser: 'opening the browser',
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 /** The TikTok column in the list. */
-export function handoffCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'err'; title: string } {
+/** a Posted line's colour: ok and err as usual; todo (5.34.0) is waiting on you, such as pressing Post in Studio */
+export type CellTone = '' | 'ok' | 'err' | 'todo'
+
+export function handoffCell(q: QueueItem): { text: string; tone: CellTone; title: string } {
   const h = q.handoff
   if (!h) {
     if (q.tiktok?.state === 'done') return { text: q.tiktok.mode === 'draft' ? 'Sent to drafts' : 'Posted', tone: 'ok', title: 'Posted with an older version of Clip Radar' }
@@ -21,7 +24,7 @@ export function handoffCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'er
   switch (h.auto) {
     case 'posted': return { text: 'Posted', tone: 'ok', title: `TikTok confirmed it ${when}` }
     case 'working': return { text: 'Uploading…', tone: '', title: '' }
-    case 'ready': return { text: 'In Studio, press Post', tone: '', title: `Video and caption put in TikTok Studio ${when}` }
+    case 'ready': return { text: 'In Studio, press Post', tone: 'todo', title: `Video and caption put in TikTok Studio ${when}` }
     case 'pressed': return { text: 'Post pressed', tone: '', title: `Clip Radar pressed Post ${when}; TikTok hadn't confirmed yet` }
     case 'failed': return { text: 'Upload stopped', tone: 'err', title: h.error ?? '' }
     // 5.13.0: handed to TikTok's own schedule (scheduled posting, Who posts it: TikTok)
@@ -64,7 +67,7 @@ export function discordStatus(q: QueueItem): { text: string; note: string; tone:
 export const submission = (q: QueueItem, url: string) => [q.title, url.trim() || q.name, q.post].filter(Boolean).join('\n')
 
 /** The YouTube part of the Posted column (5.14.0): a TikTok clip sent as a Short, or a clip's YouTube edit. */
-export function ytCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'err'; title: string } | null {
+export function ytCell(q: QueueItem): { text: string; tone: CellTone; title: string } | null {
   const y = q.yt
   if (!y) return null
   const when = y.at ? new Date(y.at * 1000).toLocaleString('en-US') : ''
@@ -72,7 +75,7 @@ export function ytCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'err'; t
     case 'published': return { text: 'Posted', tone: 'ok', title: `Published on YouTube${q.platform === 'tiktok' ? ' as a Short' : ''}` }
     case 'scheduled': return { text: 'In YouTube’s schedule', tone: 'ok', title: 'Scheduled in YouTube Studio: YouTube publishes it at its time' }
     case 'working': return { text: 'Uploading…', tone: '', title: '' }
-    case 'ready': return { text: 'In Studio, press Publish', tone: '', title: y.left || `Video and texts put in YouTube Studio ${when}` }
+    case 'ready': return { text: 'In Studio, press Publish', tone: 'todo', title: y.left || `Video and texts put in YouTube Studio ${when}` }
     case 'failed': return { text: 'Upload stopped', tone: 'err', title: y.error ?? '' }
     default: return { text: 'Opened in Studio', tone: '', title: `Opened YouTube Studio ${when}` }
   }
@@ -80,8 +83,8 @@ export function ytCell(q: QueueItem): { text: string; tone: '' | 'ok' | 'err'; t
 
 /** The Posted column (5.14.0): each platform the clip went to, said by name, so "Posted" is never ambiguous. A clip's
  *  YouTube edit never goes to TikTok, so it only has a YouTube line. */
-export function postedCells(q: QueueItem): Array<{ platform: 'tiktok' | 'youtube'; text: string; tone: '' | 'ok' | 'err'; title: string }> {
-  const out: Array<{ platform: 'tiktok' | 'youtube'; text: string; tone: '' | 'ok' | 'err'; title: string }> = []
+export function postedCells(q: QueueItem): Array<{ platform: 'tiktok' | 'youtube'; text: string; tone: CellTone; title: string }> {
+  const out: Array<{ platform: 'tiktok' | 'youtube'; text: string; tone: CellTone; title: string }> = []
   if (q.platform === 'tiktok') {
     const h = handoffCell(q)
     if (h.text !== 'Not yet') out.push({ platform: 'tiktok', ...h })

@@ -276,7 +276,8 @@ from storage import (  # noqa: E402,F401
 # 1. acquire: acquire.py (re-exported here, so engine.<name> still works)
 # --------------------------------------------------------------------------
 from acquire import (  # noqa: E402,F401
-    acquire, _chat_games, chat_times, _check_download_space, _clean_ytdlp_error, _container, _download_bytes,
+    acquire, _chat_games, chat_times, _carry_caches, _check_download_space, _clean_ytdlp_error, _container, _download_bytes, _download_sig, _drop_leftovers,
+    _fragmented, _rejoin, _unfragment,
     _download_chat, DOWNLOAD_STALL_S, _download_video, _early_sound, _finish_download, FRAGMENTS, game_at,
     _hand_over, _join_progress, kill_tree, DownloadStalled, PIPE_GRACE_S, _lines, _wait_ended, load_chat, local_workdir,
     LOW_HEIGHT, low_quality, _meta, NO_FASTSTART,
