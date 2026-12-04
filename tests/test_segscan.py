@@ -60,6 +60,12 @@ v1 = fake_stream.make(os.path.join(work, "stream day 1.mp4"), DAY1)
 v2 = fake_stream.make(os.path.join(work, "stream day 2.mp4"), DAY2)
 print(f"  made the two streams in {time.time() - t0:.0f} s")
 
+# 5.35.0: the made-up stream is the same every run (TikTok's colours were random, and day 2 now and then lost its name)
+SHORT = [("tiktok", 12, "b"), ("game", 8, "b"), ("chatting", 8), ("react", 8, "b")]
+same = [segscan.read(fake_stream.make(os.path.join(work, f"same {i}.mp4"), SHORT), 28.0) for i in (1, 2)]
+check("the made-up stream comes out the same every time", same[0].shape == same[1].shape
+      and bool((same[0] == same[1]).all()), [a.shape for a in same])
+
 
 def find(path):
     pid = vodexport.open_video(server, path=path)

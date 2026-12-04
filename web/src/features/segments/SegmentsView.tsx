@@ -13,6 +13,7 @@ import { YouTubeBox } from '../exports/Posting'
 import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
+import { EmptyState } from '../../components/EmptyState'
 import { addCut, editLen, gainToVolume, kept, mergeNext, move, pastCut, playlist, segLen, step, type Segment } from './model'
 
 const loadView = () => api(Segments, '/api/segments')
@@ -54,8 +55,9 @@ export function SegmentsView({ open }: { open: string | undefined }) {
       {poll.error && <p className="banner err" role="alert">{poll.error}</p>}
       {!poll.data && !poll.error && <p className="muted pad">Loading…</p>}
       {poll.data && edits.length === 0 && (
-        <p className="empty" data-testid="segv-empty">No edits yet. In <a href="#vod">Export VOD</a>, play a video, press <b>Start here</b> and{' '}
-          <b>End here</b> around a part you want, and send it to Segments. Send as many parts as you like.</p>
+        <EmptyState title="No segments yet" testId="segv-empty" action={{ href: '#vod', label: 'Open Export VOD' }}>
+          In Export VOD, play a video, press <b>Start here</b> and <b>End here</b> around a part you want, and send it here.
+          Put as many parts as you like into one video.</EmptyState>
       )}
       {poll.data && sel && (
         <div className="vodx-split">

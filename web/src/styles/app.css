@@ -13,10 +13,12 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .r { text-align: right; }
 
 /* shell */
-.app { display: grid; height: 100%; grid-template: "top top" auto "rail main" 1fr "bar bar" auto / 160px 1fr; }
-.top { grid-area: top; display: flex; align-items: center; gap: var(--gap); padding: 8px 14px; background: var(--bg0); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; }
-.top .btn { margin-left: auto; }
+/* 5.35.0: no top bar (it held only the name and Quit): the name heads the menu and Quit sits at its foot, so every
+   screen has its height back for the video */
+.app { display: grid; height: 100%; grid-template: "rail main" 1fr "bar bar" auto / 160px 1fr; }
+.brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; padding: 6px 10px 12px; white-space: nowrap; }
+.rail .rail-foot { margin-top: auto; padding-top: 8px; }
+.rail-foot .btn { width: 100%; justify-content: flex-start; }
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--bg0); border-right: 1px solid var(--line); }
 .rail a { color: var(--tx1); text-decoration: none; padding: 7px 10px; border-radius: var(--r); white-space: nowrap; }
 .rail a:hover { background: var(--bg3); color: var(--tx0); }
@@ -26,8 +28,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .err-tx { color: var(--danger); }
 
 @media (max-width: 720px) {
-  .app { grid-template: "top" auto "rail" auto "main" 1fr "bar" auto / 1fr; }
-  .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .app { grid-template: "rail" auto "main" 1fr "bar" auto / 1fr; }
+  .rail { flex-direction: row; align-items: center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { padding: 6px 10px; }
+  .rail .rail-foot { margin: 0 0 0 auto; padding: 0; }
 }
 
 /* controls */
@@ -42,8 +46,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .ibtn { border: 0; background: transparent; color: var(--tx2); font-size: 16px; line-height: 1; padding: 4px 8px; border-radius: var(--r); }
 .ibtn:hover { background: var(--bg3); color: var(--tx0); }
 .meter { display: block; height: 4px; border-radius: 2px; background: var(--bg4); overflow: hidden; width: 140px; }
-.meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-.meter.busy i { width: 30%; animation: meter-busy 1.4s ease-in-out infinite; }
+.meter i { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+.meter.busy i { width: 30%; transform: none; animation: meter-busy 1.4s ease-in-out infinite; }
 @keyframes meter-busy { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
 /* DESIGN.md motion: subtle. A screen eases in when you switch to it, so the change reads as one step;
    panels and controls change state in under 200 ms. Nothing moves on its own except progress. */
@@ -51,7 +55,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 @keyframes screen-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .btn, .seg button, .rail a, .ibtn, .input, .table tbody tr, .ex-table tbody tr { transition: background-color 120ms, border-color 120ms, color 120ms; }
 @media (prefers-reduced-motion: reduce) {
-  .meter.busy i { animation: none; width: 100%; opacity: .35; }
+  .meter.busy i { animation: none; width: 100%; transform: none; opacity: .35; }
   .main > section, .modal-back { animation: none; }
   .meter i { transition: none; }
 }
@@ -151,7 +155,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .home h2 { font-size: 15px; font-weight: 650; margin: 0; }
 .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
 /* Past broadcast leads: the wider card, first; live clipping beside it */
-@media (min-width: 1100px) { .sources { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); } }
+/* 5.35.0: the video card leads; Live stream is the narrower second column */
+@media (min-width: 1100px) { .sources { grid-template-columns: minmax(0, 7fr) minmax(340px, 4fr); } }
 .panel { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; }
 .panel.source { display: flex; flex-direction: column; gap: 12px; }
 /* Targets (5.5): the third box, under Past broadcast and Live stream, across both */
@@ -619,8 +624,6 @@ p.notice { margin: 0; }
 .sb-tasks .task:hover { color: var(--tx0); text-decoration: underline; }
 .sb-tasks .task i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .sb-update { margin-left: auto; color: var(--tx0); }
-.top .top-acts { margin-left: auto; display: flex; gap: 8px; }
-.top .top-acts .btn { margin-left: 0; }
 .stopped { height: calc(100 * var(--vh)); display: grid; place-items: center; color: var(--tx1); background: var(--bg1); }
 /* Exports › posting */
 .post-panel { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -849,6 +852,11 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-tile .k { color: var(--tx1); font-size: 12px; display: flex; gap: 2px; align-items: center; }
 .rs-tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .rs-tile .s { color: var(--tx2); font-size: 12px; }
+/* 5.35.0: Total views is the page's one big number; Views a day sits beside it */
+.rs-tiles.lead { grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr); }
+@media (max-width: 600px) { .rs-tiles.lead { grid-template-columns: 1fr; } }
+.rs-tile.big { padding: 16px 18px; justify-content: center; }
+.rs-tile.big .v { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
 .panel.rs-panel { display: flex; flex-direction: column; gap: 10px; }
 .rs-panel p { margin: 0; }
 .rs-prog { display: flex; flex-direction: column; gap: 6px; }
@@ -1044,3 +1052,15 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* 5.25.0: Suggest segments' parts numbered like their boxes on the timeline, each with Merge with next */
 .vodx-part-num { margin-top: 8px; }
 .vodx-merge { flex: none; align-self: flex-start; margin-top: 4px; }
+
+/* 5.35.0: where in the video a clip came from (SrcStrip): a tick on a thin track, quarter marks for scale */
+.src-strip { position: relative; display: block; height: 4px; width: min(220px, 92%); margin-top: 6px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent calc(25% - .5px), var(--line2) 0 calc(25% + .5px), transparent 0 calc(50% - .5px),
+    var(--line2) 0 calc(50% + .5px), transparent 0 calc(75% - .5px), var(--line2) 0 calc(75% + .5px), transparent 0), var(--line); }
+.src-strip i { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--tx0); }
+
+/* 5.35.0: an empty screen: what it's for, and the one next step (EmptyState) */
+.empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 440px; padding: 48px 24px; }
+.empty-state h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.empty-state p { margin: 0; color: var(--tx1); line-height: 1.5; }
+.empty-state .btn { margin-top: 6px; }

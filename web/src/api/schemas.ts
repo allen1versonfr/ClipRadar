@@ -73,6 +73,8 @@ export const QueueItem = z.looseObject({
   rank: z.number().optional(),
   source_title: z.string().default(''),
   duration: z.number().default(0),
+  /** 5.35.0: where it starts in the video it came from, and that video's length (a finished video only: SrcStrip) */
+  start: z.number().optional(), src_len: z.number().optional(),
   thumb: z.string().default(''),
   name: z.string().optional(),
   folder: z.string().optional(),
@@ -123,6 +125,8 @@ export const SchedPost = z.looseObject({
   item_status: z.string().default(''), checked: z.number().default(0), recheck: z.number().default(0), retry_why: z.string().default(''),
   /** 5.13.0: why the platform's own schedule didn't take it (Clip Radar posts it), and a handoff not confirmed */
   native_why: z.string().nullish(), unsure: z.boolean().nullish(),
+  /** 5.35.0: where the clip starts in the video it came from, and that video's length (a finished video only) */
+  src_at: z.number().nullish(), src_len: z.number().nullish(),
 })
 export type SchedPost = z.infer<typeof SchedPost>
 export const PlatRules = z.looseObject({ on: z.boolean().default(false), times: z.array(z.string()).default([]),

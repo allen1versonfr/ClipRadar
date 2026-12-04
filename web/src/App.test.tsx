@@ -58,7 +58,7 @@ describe('the app frame', () => {
     await waitFor(() => expect((screen.getByTestId('rv-title-input') as HTMLInputElement).value).toBe('Clip 3'))
     location.hash = '#exports'
     window.dispatchEvent(new HashChangeEvent('hashchange'))
-    await screen.findByText(/Nothing rendered yet/)
+    await screen.findByText(/Nothing exported yet/)
     fireEvent.keyDown(window, { key: 'x' })                           // on Exports: not a Skip
     fireEvent.keyDown(window, { key: 'Enter' })                       // nor a Keep
     expect(screen.getByTestId('nav-review').getAttribute('href')).toBe('#review/p1')

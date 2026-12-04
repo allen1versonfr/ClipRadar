@@ -868,6 +868,7 @@ def _public(it: dict, plat: str, p: dict) -> dict:
     out.update(item=it["id"], platform=plat, at=p["slot"], tries=list(p.get("tries") or []),
                title=it.get("title") or f"Clip {it.get('rank') or ''}".strip(), thumb=it.get("thumb", ""),
                source_title=it.get("source_title", ""), item_status=it.get("status", ""),
+               src_at=it.get("start") if it.get("src_len") else None, src_len=it.get("src_len"),
                checked=p.get("checked") or 0, recheck=p.get("recheck") or 0, retry_why=p.get("last_why", "") if p["state"] == "retry" else "")
     return out
 

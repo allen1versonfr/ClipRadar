@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import { Campaigns, Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
 import { postedCells } from './postStatus'
+import { SrcStrip } from '../../components/SrcStrip'
 import { PostLinks } from './Views'
 import { WhatHappened } from '../autopilot/WhatHappened'
 import { SubmitPanel, TikTokPanel, YouTubeBox, YouTubePanel, useCopy } from './Posting'
@@ -15,6 +16,8 @@ import { getPref, setPref } from '../../prefs'
 import { Tip } from '../../components/Tip'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
 import { PLAT_NAME, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
+import { EmptyState } from '../../components/EmptyState'
+import { fill } from '../../format'
 
 /** The Exports preview plays at the level you set for the Review preview (vc_volume, vc_muted), and its own
  *  controls set that same level, as in the original page. */
@@ -180,10 +183,14 @@ export function ExportsView() {
       {campaign && <a className="notice" href="#settings/campaigns" data-testid="ex-campaign">Campaign: {campaign.name}. Clips you keep now follow its rules. Change it in Settings › Campaigns.</a>}
       {queue.error && <p className="banner err" role="alert">{queue.error}</p>}
       {!queue.data && !queue.error && <p className="muted pad">Loading…</p>}
-      {queue.data && !items.length && (
+      {queue.data && !items.length && !(plat && fromSrc.length) && (
+        <EmptyState title="Nothing exported yet" testId="exports-empty" action={{ href: '#review', label: 'Go to Moments' }}>
+          Keep a clip in Moments and it renders here, ready to post.</EmptyState>
+      )}
+      {queue.data && !items.length && plat && fromSrc.length > 0 && (
         <p className="empty" data-testid="exports-empty">{plat && fromSrc.length
           ? `No ${plat === 'youtube' ? 'YouTube' : 'TikTok'} exports${plat === 'youtube' ? '. Turn on YouTube too in Moments to make a YouTube edit of each clip you keep' : ''}.`
-          : <>Nothing rendered yet. Keep a clip in <a href="#review">Moments</a> and it renders here.</>}</p>
+          : null}</p>
       )}
       {items.length > 0 && (
         <div className="ex-split">
@@ -233,6 +240,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
         <div className="t1">{q.title || `Clip ${q.rank ?? ''}`.trim()}
           <span className={`plat ${q.platform}`} data-testid="export-platform">{q.platform === 'youtube' ? 'YouTube' : 'TikTok'}</span></div>
         <div className="t2">{q.source_title}</div>
+        <SrcStrip at={q.start} len={q.src_len} />
       </td>
       <td className="r tnum">{fmtTime(q.duration)}</td>
       <td>
@@ -243,7 +251,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
               ? <span className="meter busy" role="progressbar" aria-label={st.label}><i /></span>
               : <span className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100}
                       aria-valuenow={Math.round(st.fraction * 100)} aria-label={st.label}>
-                  <i style={{ width: `${Math.round(st.fraction * 100)}%` }} />
+                  <i style={fill(st.fraction)} />
                 </span>
           )}
           {q.status === 'error' && <span className="why" title={q.error}>{q.error}</span>}

@@ -27,6 +27,7 @@ import { LiveHead } from './LiveHead'
 import { SCORE_STEPS } from '../../components/ScoreSelect'
 import { ClipHappened } from '../autopilot/WhatHappened'
 import { setReviewTodo } from '../../shell'
+import { EmptyState } from '../../components/EmptyState'
 import { DeepBox, type Detect, DetectDialog, HeadFacts, HeadTools, TitleChoices } from './StreamTools'
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2]
@@ -93,7 +94,8 @@ function Picker() {
             </a></li>
           ))}
         </ul>
-      ) : <p className="muted">No video is open. Find clips in a video on <a href="#home">Home</a>, then review them here.</p>)}
+      ) : <EmptyState title="No video open" testId="rv-empty" action={{ href: '#home', label: 'Find clips on Home' }}>
+            Pick a VOD or a past stream on Home. Its best moments show up here to keep, trim and caption.</EmptyState>)}
     </section>
   )
 }
@@ -865,6 +867,13 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     return () => removeEventListener('keydown', onKey)
   })
 
+  // 5.35.0: a session that ended (Clip Radar restarted, or the video was closed) is normal, not an error: it says how
+  // to get it back, with the button to do it. Anything else that went wrong is still shown as an error.
+  if (failed && /expired/i.test(failed)) return (
+    <section className="rv-pick"><h1>Moments</h1>
+      <EmptyState title="This session has ended" role="status" testId="rv-ended" action={{ href: '#home', label: 'Open it from Recent' }}>
+        Open the video again from Home › Recent. Your keeps, skips and edits come back with it.</EmptyState></section>
+  )
   if (failed) return (
     <section className="rv-pick"><h1>Moments</h1><p className="banner err" role="alert">{failed}</p>
       <p className="muted">Open the video again from <a href="#home">Home › Recent</a>: your keeps, skips and edits come back with it.</p></section>

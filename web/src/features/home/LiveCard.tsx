@@ -8,9 +8,14 @@ import { go, liveUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
+import { Help } from '../../components/Tip'
 import { PRESETS } from './VodCard'
 
-export const MODES: Array<[string, string]> = [['hands', 'Hands-free'], ['review', 'Review each clip']]
+// 5.35.0: what each mode does is its hint (it was a line under the choice)
+export const MODES: Array<[string, string, string]> = [
+  ['hands', 'Hands-free', 'Every moment is titled, checked and rendered with your style on its own. Finished clips appear in Exports.'],
+  ['review', 'Review each clip', 'Moments wait for you in Moments. You keep the ones you want.'],
+]
 // how many clips (live.py FREQUENCY: the score a moment needs, and the time between two)
 export const FREQS: Array<[string, string, string]> = [
   ['fewer', 'Fewer', 'Only the biggest moments, at least 2 minutes apart.'],
@@ -68,16 +73,13 @@ export function LiveCard({ status }: { status: Status | undefined }) {
     <section className="panel source" aria-labelledby="live-h">
       <header>
         <h2 id="live-h">Live stream</h2>
-        <p className="muted">Clip a Twitch or YouTube stream that's on air now, so you can just watch. You can clip more than one at once. To clip a streamer as soon as they go live, add them under Targets.</p>
+        <p className="muted">Clip a stream that's on air now.<Help label="Live stream" text="Clip a Twitch or YouTube stream that's on air now, so you can just watch. You can clip more than one at once. To clip a streamer as soon as they go live, add them under Targets." /></p>
       </header>
       <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
              spellCheck={false} autoComplete="off" value={src} onChange={e => setSrc(e.target.value)}
              onKeyDown={e => { if (e.key === 'Enter') void start() }} />
       <div className="fld">Mode
         <Seg label="Mode" value={mode} options={MODES} onChange={save('liveMode', setMode)} />
-        <span className="hint">{mode === 'hands'
-          ? 'Every moment is titled, checked and rendered with your style on its own. Finished clips appear in Exports.'
-          : 'Moments wait for you in Moments. You keep the ones you want.'}</span>
       </div>
       <div className="form-grid two">
         <div className="fld">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>

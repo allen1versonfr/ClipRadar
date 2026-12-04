@@ -80,7 +80,10 @@ def _graph(kind: str, dur: float, variant: str, W: int, H: int) -> tuple:
     elif kind == "tiktok":
         bg = add(f"color=c=black:s={W}x{H}:r={FPS}")
         tw = H * 9 // 16 // 2 * 2
-        clip = add(f"gradients=s={tw}x{H}:r={FPS}:speed=0.02:seed={9 if variant else 3}")
+        # the colours given: FFmpeg's gradients picks them at random each run whatever the seed, and a TikTok unlike
+        # the day before's now and then didn't take the name you gave it (test_segscan failed 1 run in 3 or so)
+        c0, c1 = ("0x40c0a0", "0xd8a030") if variant else ("0xe0407a", "0x3a8fd8")
+        clip = add(f"gradients=s={tw}x{H}:r={FPS}:c0={c0}:c1={c1}:speed=0.02:seed={9 if variant else 3}")
         cam = add(_cam(cw, ch))
         # swiped to a new video every 12 to 20 s: a different picture (hue) and a different speed of motion
         g = (f"{clip}hue=h='floor(t/16)*83':s='0.6+0.8*mod(floor(t/16),2)',noise=alls=20:allf=t:all_seed=5[c];"

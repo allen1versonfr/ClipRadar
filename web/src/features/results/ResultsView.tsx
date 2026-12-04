@@ -10,6 +10,7 @@ import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -153,6 +154,18 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           )}
           {notEnough && <NotEnough r={r} />}
           <StudioFind r={r} onFind={p => void findInStudio(p)} />
+          {/* 5.35.0: Total views leads the page; your usual and the counts follow */}
+          <div className="rs-span" data-testid="results-view-span">
+            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day add up: the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
+            <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={v => { setViewSpan(v); setPref('resultsViewSpan', v) }} />
+          </div>
+          <div className="rs-tiles lead" data-testid="results-view-tiles">
+            <Tile big k="Total views" v={fmtCount(views.total)}
+                  s={`${fmtCount(views.tiktok)} TikTok · ${fmtCount(views.youtube)} YouTube Shorts · from ${views.posts} ${views.posts === 1 ? 'post' : 'posts'}`}
+                  tip={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above, under Views from). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} />
+            <Tile k="Views a day" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
+                  tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
+          </div>
           <div className="rs-span" data-testid="results-span">
             <span className="th-help">Your usual from<Help label="Your usual from" text="Which of your posts count as your usual: only the recent ones, or all of them. Your usual is shown as a range: where the middle half of those posts landed at 7 days old (a quarter did better, a quarter worse). Each post's Better than N% is against the posts in the same stretch of time before it went up, so it never changes later." /></span>
             <Seg label="Your usual from" value={span} options={SPANS} onChange={v => { setSpan(v); setPref('resultsSpan', v) }} />
@@ -166,17 +179,6 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             {r.needed.length > 0
               ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
-          </div>
-          <div className="rs-span" data-testid="results-view-span">
-            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day add up: the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
-            <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={v => { setViewSpan(v); setPref('resultsViewSpan', v) }} />
-          </div>
-          <div className="rs-tiles" data-testid="results-view-tiles">
-            <Tile k="Total views" v={fmtCount(views.total)}
-                  s={`${fmtCount(views.tiktok)} TikTok · ${fmtCount(views.youtube)} YouTube Shorts · from ${views.posts} ${views.posts === 1 ? 'post' : 'posts'}`}
-                  tip={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above, under Views from). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} />
-            <Tile k="Views a day" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
-                  tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
           </div>
           <div className="rs-charts">
             <ViewsByPeriod items={r.items} />
@@ -266,9 +268,9 @@ export function oldWaiting(n: number, platform: string): string {
   return `${n} older ${SHORTS[platform]} ${n === 1 ? 'post is' : 'posts are'} waiting for ${n === 1 ? 'its' : 'their'} views: they're read together from ${where} while Clip Radar is open, after the newer posts' checks.`
 }
 
-function Tile({ k, v, s, help, tip }: { k: string; v: string; s: string; help?: boolean; tip?: string }) {
+function Tile({ k, v, s, help, tip, big }: { k: string; v: string; s: string; help?: boolean; tip?: string; big?: boolean }) {
   return (
-    <div className="rs-tile">
+    <div className={big ? 'rs-tile big' : 'rs-tile'}>
       <span className="k">{k}{tip && <Help label={k} text={tip} />}{help && <Help label={k} text="Where the middle half of your posts on this platform landed by their 7th day: a quarter got more views than the higher number, a quarter fewer than the lower one. Middle is the one in the very middle. Only the posts from the time picked under Your usual from count. Each post is compared with your own posts, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
       <span className="v tnum">{v}</span>
       <span className="s">{s}</span>
@@ -282,7 +284,7 @@ export function Thumb({ src, big }: { src: string; big?: boolean }) {
   const [broken, setBroken] = useState('')
   const ok = !!src && broken !== src
   const cls = big ? 'phone rs-phone' : 'vt'
-  if (ok) return <span className={cls}><img src={src} alt="" onError={() => setBroken(src)} /></span>
+  if (ok) return <span className={cls}><img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(src)} /></span>
   return (
     <span className={`${cls} no-cover`} data-testid="no-cover" role="img" aria-label="No cover image">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
@@ -300,7 +302,7 @@ function NotEnough({ r }: { r: PerfResults }) {
         <div className="row rs-prog-head"><span><b>{week} of {min}</b> posts have a full week of views</span>
           {collecting > 0 && <span className="muted small">{collecting} more {collecting === 1 ? 'is' : 'are'} still in their first week</span>}</div>
         <span className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={min} aria-valuenow={week}
-              aria-label={`${week} of ${min} posts with a week of views`}><i style={{ width: `${Math.min(100, (100 * week) / min)}%` }} /></span>
+              aria-label={`${week} of ${min} posts with a week of views`}><i style={fill(week / min)} /></span>
       </div>
       <p className="muted">At {min}, Clip Radar can start saying what's working and nudging the ranking a little, in later
         versions. The nudge grows until {r.progress.full} posts. {etaText(r)}</p>

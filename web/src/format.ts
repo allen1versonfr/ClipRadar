@@ -10,3 +10,9 @@ export function ago(t: number, now = Date.now() / 1000): string {
   const s = now - t
   return s < 90 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`
 }
+
+/** 5.35.0: a progress bar's fill (0..1) as a stretch of the full bar, not a width: the browser redraws it without
+ *  laying out the page again on every step (renders share the graphics card with the page) */
+export function fill(f: number): { transform: string } {
+  return { transform: `scaleX(${Math.max(0, Math.min(1, Number.isFinite(f) ? f : 0))})` }
+}

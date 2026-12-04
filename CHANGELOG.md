@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.35.0] - 12/4/2026
+
+### Added
+- **Exports and Schedule show where each clip came from.** A thin strip under the clip's source, with a tick at its
+  place in the video and quarter marks for scale (point at it for the time, "At 30:00 of 2:00:00"). It's on clips
+  from a finished video, kept from now on: a stream still being recorded has no length yet, so its clips get no strip
+  rather than a guess.
+- **Empty screens say what to do next.** Moments with no video, Exports with nothing yet and Segments with no edits
+  each say what the screen is for, with a button to the screen where it starts.
+
+### Changed
+- **More room for the video.** The bar across the top is gone: it held only the name and Quit. The name now heads
+  the menu and Quit sits at its foot, so every screen is about 37 px taller.
+- **Home has one place to start.** The video card is wider and Live stream sits beside it. The lines under **The
+  video is**, **Mode** and the live card's intro are behind a "?" now, with the same words.
+- **Results leads with Total views.** It's the one big number at the top, with Views a day beside it; your usual and
+  the counts follow.
+- **Export VOD's panels say it in one line.** Songs and music and Suggest segments each have a one-line summary, with
+  the full explanation behind a "?".
+- **A session that ended isn't an error.** Moments says "This session has ended", with a button to open it again from
+  Recent, instead of a red box.
+- **Lighter progress bars.** They look the same, but stretch instead of changing width, so the page isn't laid out
+  again on every step while clips render. Results' covers load as they scroll into view.
+
+### Fixed
+- A test of Suggest segments that failed now and then: the made-up stream it learns from had TikTok colours picked at random each run. It's the same every time now.
+
 ## [5.34.0] - 12/4/2026
 
 ### Fixed

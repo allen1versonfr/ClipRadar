@@ -7,7 +7,7 @@ import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
-import { plural } from '../../format'
+import { fill, plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
 import { ACTIONS, clampInside, covered, isSongSource, musicSummary, parentOf, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
@@ -245,11 +245,9 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
             : <button className="btn" data-testid="vodx-scan" disabled={!v.has_audio || !v.exists}
                       onClick={() => void start('/api/vodexport/scan', { pid: v.pid }, 'Looking for music…')}>{v.scan ? 'Scan again' : 'Scan for music'}</button>}
         </header>
-        <p className="muted">Music is the usual cause of copyright claims and muted VODs. <b>Erase song</b> takes the song out, its singing
-          too, and keeps people talking and the game's sound, the way YouTube Studio's Erase song does. <b>Mute all sound</b> silences the
-          whole stretch. Each song is recognised (as Shazam does) and its own recording taken out exactly, like YouTube Studio's; a song that isn't
-          recognised is erased by the eraser model. Check what the scan found, and mark any it missed (Shift and drag on the timeline,
-          or the button below).</p>
+        {/* 5.35.0: one line; the whole explanation is behind the "?" */}
+        <p className="muted">Finds the music that gets VODs claimed or muted, so it can be erased or muted.<Help label="Songs and music"
+          text="Music is the usual cause of copyright claims and muted VODs. Erase song takes the song out, its singing too, and keeps people talking and the game's sound, the way YouTube Studio's Erase song does. Mute all sound silences the whole stretch. Each song is recognised (as Shazam does) and its own recording taken out exactly, like YouTube Studio's; a song that isn't recognised is erased by the eraser model. Check what the scan found, and mark any it missed (Shift and drag on the timeline, or the button below)." /></p>
         {!view.music_model && !v.scan && <p className="hint">Needs the laughter detector (it also hears music). Get it in {toolsLink}.</p>}
         {!canRemove && <p className="hint" data-testid="vodx-no-remover">Erase song needs the song eraser
           (about {view.voice_model_mb} MB). Get it in {toolsLink}. Until then, music can only be muted.</p>}
@@ -467,11 +465,8 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
                     onClick={() => void start('/api/vodexport/segfind', { pid: v.pid, whisper_model: model, language }, 'Finding the segments…')}>
               {found ? 'Suggest again' : 'Suggest segments'}</button>}
       </header>
-      <p className="muted">Splits the stream into what it's made of: chatting, reacting to a video, scrolling TikTok, a game. Each
-        part lasts as long as that activity does, whether that's 3 minutes or 3 hours. It sees where the screen changes to
-        something else, where the topic changes, long pauses and game changes. Each part is named after what the streamer
-        does in it ("plays League of Legends", "talks about ordering lunch", "reacts to a video about…"), from the stream's
-        Twitch category and what's said. Send the parts you want to Segments, where each is a video of its own.</p>
+      <p className="muted">Splits the stream into its parts: a game, a react, just chatting.<Help label="Suggest segments"
+        text={`Splits the stream into what it's made of: chatting, reacting to a video, scrolling TikTok, a game. Each part lasts as long as that activity does, whether that's 3 minutes or 3 hours. It sees where the screen changes to something else, where the topic changes, long pauses and game changes. Each part is named after what the streamer does in it ("plays League of Legends", "talks about ordering lunch", "reacts to a video about…"), from the stream's Twitch category and what's said. Send the parts you want to Segments, where each is a video of its own.`} /></p>
       <p className="row wrap small" data-testid="vodx-learned">
         {learned.segments
           ? <span>Learned from {learned.segments} of your segments{learned.names.length ? `, ${plural(learned.names.length, 'name')}` : ''}.</span>
@@ -735,7 +730,7 @@ export function JobBar({ job, label }: { job: NonNullable<VodExportVideo['export
     <div className="vodx-job" data-testid="vodx-job">
       <span className="small">{job.step || label} · {pct}%{left}</span>
       <span className="meter wide" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-        <i style={{ width: `${pct}%` }} />
+        <i style={fill(pct / 100)} />
       </span>
       {/* 5.7.4: what the time left rests on, and what's notable about why it takes as long as it does */}
       {job.eta_note && <small className="muted" data-testid="vodx-eta-note">{job.eta_note}</small>}

@@ -243,6 +243,23 @@ done = wait_status(it2["id"], ("done",))
 r = api("/api/discord/send", {"item": it2["id"]})
 check("and there's no Discord to send them to", r.get("status") == 400, r)
 
+# 5.35.0: a clip keeps how long its video is, so Exports and Schedule can show where in it the clip came from
+from types import SimpleNamespace  # noqa: E402
+import poster  # noqa: E402
+server.projects["p3"] = {"title": "Saturday VOD", "video": "", "workdir": folder, "live": "", "clips": [],
+                         "analysis": SimpleNamespace(duration=7200.04)}
+vod_it = server.queue_add("p3", {"start": 1800.0, "end": 1830.0, "title": "Halfway"}, {})
+check("a clip from a finished video keeps the video's length", vod_it.get("src_len") == 7200.0, vod_it.get("src_len"))
+pub = render_queue.queue_public(vod_it)
+check("and the page gets it, with where the clip starts", pub.get("src_len") == 7200.0 and pub.get("start") == 1800.0, pub)
+sp = poster._public(vod_it, "tiktok", {"id": "x", "slot": 1.0, "state": "scheduled"})
+check("Schedule gets where it starts and the video's length too", sp.get("src_at") == 1800.0 and sp.get("src_len") == 7200.0, sp)
+server.projects["p4"] = {"title": "Live now", "video": "", "workdir": folder, "live": "s1", "clips": [],
+                         "analysis": SimpleNamespace(duration=40.0)}
+live_it = server.queue_add("p4", {"start": 5.0, "end": 35.0, "title": "Live one"}, {})
+check("a clip from a stream still being recorded has no length (no strip, not a guess)", "src_len" not in live_it, live_it.get("src_len"))
+check("and Schedule gets no position for it", poster._public(live_it, "tiktok", {"id": "y", "slot": 1.0, "state": "scheduled"}).get("src_at") is None)
+
 server.SHUTTING_DOWN[0] = True
 srv.shutdown()
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")

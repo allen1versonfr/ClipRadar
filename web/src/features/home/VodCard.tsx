@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { JobStarted, Ok, Picked, Ref, type Status } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
-import { RANK_BY_TIP, Tip } from '../../components/Tip'
+import { Help, RANK_BY_TIP, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { go, reviewUrl } from '../../handoff'
 import { useJob } from '../../hooks/useJob'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtLeft } from '../exports/renderStatus'
+import { fill } from '../../format'
 
 const COUNTS = ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55', '60', '70', '80', '90', '100']
 const LENGTHS: Array<[string, string]> = [['0', 'Auto (15–120 s)'], ['15', '15 s'], ['20', '20 s'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min']]
@@ -16,11 +17,9 @@ export const PRESETS: Array<[string, string]> = [['any', 'Any stream'], ['gaming
 // a stream type moves "Rank by" to where that kind of stream's moments show best (as in the original page)
 const PRESET_CHAT: Record<string, number> = { any: 60, gaming: 55, irl: 65, reactions: 50, interviews: 50, podcasts: 45 }
 // "The video is": short choices, so the closed select never cuts one off, and what each does underneath
-const WHOLE_HINT: Record<string, string> = {
-  auto: 'An X video under 3 minutes is taken as a clip; anything else is searched for clips.',
-  no: 'Find the clips in it.',
-  yes: 'Just add captions and crop it.',
-}
+// 5.35.0: behind a "?" next to the setting (it was a line under it that changed with the choice)
+const WHOLE_HELP = 'Automatic: an X video under 3 minutes is taken as a clip; anything else is searched for clips. ' +
+  'A stream or long video: find the clips in it. Already a clip: just add captions and crop it.'
 
 /** A setting kept under its vc_ key, so it's there next time. */
 function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
@@ -111,13 +110,12 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
         <button className="btn" onClick={() => browse('video')}>Browse…</button>
       </div>
       <div className="form-grid">
-        <label className="span2">The video is
+        <label className="span2"><span className="th-help">The video is<Help label="The video is" text={WHOLE_HELP} /></span>
           <select className="input" data-testid="whole" value={whole} onChange={e => setWhole(e.target.value)}>
             <option value="auto">Automatic</option>
             <option value="no">A stream or long video</option>
             <option value="yes">Already a clip</option>
           </select>
-          <small className="hint">{WHOLE_HINT[whole] ?? WHOLE_HINT.auto}</small>
         </label>
         <label>Clips to suggest
           <select className="input" value={count} disabled={whole === 'yes'} onChange={e => setCount(e.target.value)}>
@@ -181,7 +179,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
             {running && job && <CancelButton job={job} className="link" testId="vod-cancel" />}
           </div>
           <span className="meter wide" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((job?.progress ?? 0) * 100)}>
-            <i style={{ width: `${Math.round((job?.progress ?? 0) * 100)}%` }} />
+            <i style={fill(job?.progress ?? 0)} />
           </span>
           {job && job.log.length > 0 && <pre className="job-log">{job.log.slice(-4).join('\n')}</pre>}
         </div>
