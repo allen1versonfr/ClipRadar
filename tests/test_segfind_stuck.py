@@ -160,7 +160,12 @@ has_it = threading.Event()
 def deep_scan_hears():
     whisper._whisper_lock.acquire()          # the Deep scan has Whisper, hearing 0:00 to 5:00
     has_it.set()
-    time.sleep(0.6)
+    # held until Suggest segments is waiting for it (it says so through waiting()), not for a set time: on a busy CI
+    # runner Suggest segments got to its turn after 0.6 s, found Whisper free, never waited, and heard it itself
+    end = time.time() + 20
+    while not waits and time.time() < end:
+        time.sleep(0.05)
+    time.sleep(0.2)
     with pr["tx_lock"]:
         tx["covered"].append((0.0, 300.0))
         tx["rough"] = [(0.0, 300.0)]
@@ -168,10 +173,10 @@ def deep_scan_hears():
     whisper._whisper_lock.release()
 
 
+waits: list = []
 threading.Thread(target=deep_scan_hears).start()
 has_it.wait(5)
 stats: dict = {}
-waits: list = []
 words = listening.ensure_words(pr, 0.0, 300.0, "base", "en", lambda: None, stats, task="scan", who="Suggest segments",
                                waiting=waits.append)
 check("Suggest segments waiting for the Deep scan's stretch doesn't hear it again", not loaded, loaded)
