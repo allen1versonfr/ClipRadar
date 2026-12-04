@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.34.0] - 12/4/2026
+
+### Changed
+- **Green points at what to do.** The menu's current screen is now white on grey instead of green, and Ready and
+  Posted in Exports and Schedule are plain text, so the green on a screen is its main button.
+- **What's waiting on you stands out.** In Exports' Posted column, **In Studio, press Post** and **In Studio, press
+  Publish** are now yellow, so a clip that still needs you is easy to spot among the posted ones.
+- **Bigger thumbnails** in Exports and Schedule, and the clip's name leads each row (a little bigger and bolder, with
+  the length and details dimmer). Thumbnails load as they scroll into view, so a long list opens no slower.
+- **Calmer platform names.** TikTok and YouTube are a dim word instead of a box; the red outline on every YouTube tag
+  looked like an error.
+
 ## [5.33.0] - 12/4/2026
 
 ### Added

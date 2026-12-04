@@ -228,7 +228,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
   return (
     <tr className={selected ? 'sel' : ''} data-testid="export-row" data-id={q.id} data-status={q.status}
         onClick={onSelect} aria-selected={selected}>
-      <td><span className="vt">{q.thumb && <img src={q.thumb} alt="" />}</span></td>
+      <td><span className="vt">{q.thumb && <img src={q.thumb} alt="" loading="lazy" decoding="async" />}</span></td>
       <td>
         <div className="t1">{q.title || `Clip ${q.rank ?? ''}`.trim()}
           <span className={`plat ${q.platform}`} data-testid="export-platform">{q.platform === 'youtube' ? 'YouTube' : 'TikTok'}</span></div>

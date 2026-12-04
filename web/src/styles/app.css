@@ -20,7 +20,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--bg0); border-right: 1px solid var(--line); }
 .rail a { color: var(--tx1); text-decoration: none; padding: 7px 10px; border-radius: var(--r); white-space: nowrap; }
 .rail a:hover { background: var(--bg3); color: var(--tx0); }
-.rail a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* 5.34.0: the menu's current screen is white on grey, not green: green is kept for the main action on the screen */
+.rail a.on { background: var(--bg3); color: var(--tx0); font-weight: 600; }
 .main { grid-area: main; overflow: auto; min-width: 0; }
 .status-bar { grid-area: bar; padding: 4px 14px; font-size: 12px; background: var(--bg0); border-top: 1px solid var(--line); }
 .err-tx { color: var(--danger); }
@@ -84,6 +85,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 @media (min-width: 1700px) { .ex-split { grid-template-columns: minmax(0, 1fr) 360px; } }   /* a bigger preview when there's room */
 .ex-table { width: 100%; border-collapse: collapse; }
 .ex-table th { text-align: left; font-weight: 500; color: var(--tx2); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.ex-table td.tnum { color: var(--tx1); }
 .ex-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .ex-table tr { cursor: pointer; }
 .ex-table tbody tr:hover { background: var(--bg2); }
@@ -91,7 +93,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 /* a table that can't shrink to a phone-width window scrolls on its own, not the whole screen */
 .table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 @media (max-width: 520px) { .ex-table th, .ex-table td { padding: 8px 6px; } }
-.vt { display: block; width: 30px; aspect-ratio: 9 / 16; border-radius: 3px; overflow: hidden; background: #000; }
+.vt { display: block; width: 34px; aspect-ratio: 9 / 16; border-radius: 3px; overflow: hidden; background: #000; }
 .vt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 5.24.0: a post with no cover: a picture outline on a panel grey, not a black box */
 .no-cover { background: var(--bg3); color: var(--tx2); border: 1px solid var(--line2); display: grid; place-items: center; align-content: center; gap: 6px; }
@@ -99,9 +101,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .rs-phone.no-cover svg { width: 36px; height: 36px; }
 .rs-phone.no-cover span { font-size: 12px; }
 .t1 { font-weight: 500; }
+:is(.ex-table, .sched-row) .t1 { font-size: 13px; font-weight: 600; }   /* 5.34.0: the clip's name leads the row */
 .t2 { color: var(--tx2); font-size: 12px; }
 .st-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.st.done { color: var(--ok); }
+.st.done { color: var(--tx1); }   /* 5.34.0: Ready is the usual state, so it's plain; colour is for what needs you */
 .st.error { color: var(--danger); font-weight: 500; }
 .st.queued { color: var(--tx1); }
 .why { color: var(--tx1); font-size: 12px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -628,6 +631,7 @@ p.notice { margin: 0; }
 .tt-cell { display: inline-block; margin-right: 6px; font-size: 12px; color: var(--tx1); }
 .tt-cell.ok { color: var(--tx0); }
 .tt-cell.err { color: var(--danger); }
+.tt-cell.todo { color: var(--warn); }   /* waiting on you: press Post or Publish in Studio */
 /* 5.14.0: a line of the Posted column, with the platform it's about */
 .tt-cell.pc { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; white-space: nowrap; }
 .tt-cell.pc .plat { margin-left: 0; }
@@ -773,8 +777,8 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .vodx-part > input[type=checkbox] { margin-top: 10px; }
 .vodx-part-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 /* 5.1: which edit an export is, in Exports' list */
-.plat { margin-left: 8px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 600; color: var(--tx1); box-shadow: inset 0 0 0 1px var(--line2); vertical-align: 1px; }
-.plat.youtube { color: var(--tx0); box-shadow: inset 0 0 0 1px var(--danger); }
+/* 5.34.0: a platform is a dim word, not a box; the red outline on every YouTube tag read like an error */
+.plat { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--tx2); }
 /* 5.1.3: YouTube for any clip or segment */
 .yt-box-h { font-size: 13px; font-weight: 650; margin: 0; }
 /* 5.2: Settings › Server mode */
@@ -908,7 +912,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .sched-body { padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 4px; min-width: 0; outline-offset: -2px; }
 .sched-day { margin: 14px 0 4px; color: var(--tx2); font-size: 12px; font-weight: 650; padding-bottom: 6px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
 .sched-day span { font-weight: 400; }
-.sched-row { display: grid; grid-template-columns: 76px 30px minmax(0, 1fr) 72px minmax(120px, 210px); gap: 12px; align-items: center; padding: 7px 10px; border-radius: var(--r); cursor: pointer; border: 1px solid transparent; }
+.sched-row { display: grid; grid-template-columns: 76px 34px minmax(0, 1fr) 72px minmax(120px, 210px); gap: 12px; align-items: center; padding: 7px 10px; border-radius: var(--r); cursor: pointer; border: 1px solid transparent; }
 .sched-row:hover { background: var(--bg2); }
 .sched-row.sel { background: var(--bg3); }
 .sched-row .when { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -917,15 +921,14 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .sched-row.free { border: 1px dashed var(--line2); cursor: default; color: var(--tx2); }
 .sched-row.free:hover { background: none; }
 .sched-row.free .vt { background: transparent; border: 1px dashed var(--line2); }
-@media (max-width: 600px) { .sched-row { grid-template-columns: 64px 30px minmax(0, 1fr); } .sched-row > :nth-child(n+4) { grid-column: 3; } }
+@media (max-width: 600px) { .sched-row { grid-template-columns: 64px 34px minmax(0, 1fr); } .sched-row > :nth-child(n+4) { grid-column: 3; } }
 .sched-st { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--tx1); }
-.sched-st.posted { color: var(--ok); }
+.sched-st.posted { color: var(--tx1); }
 .sched-st.now, .sched-st.next { color: var(--tx0); font-weight: 500; }
 .sched-st.needs { color: var(--danger); font-weight: 500; }
 .sched-st.warn { color: var(--warn); }
 .sched-st small { color: var(--tx2); font-weight: 400; font-size: 12px; }
 .sched-st .meter { width: 120px; }
-.plat.shorts { color: var(--tx0); box-shadow: inset 0 0 0 1px var(--danger); }
 .needs { margin: 12px 0 4px; border: 1px solid rgba(240, 90, 94, .45); background: rgba(240, 90, 94, .06); border-radius: var(--r-lg); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .needs h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--danger); }
 .needs .sched-row { grid-template-columns: 96px 30px minmax(0, 1fr) 72px; background: var(--bg2); }

@@ -125,7 +125,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       <div key={p.id} role="option" aria-selected={on} tabIndex={-1} data-testid="sched-row" data-id={p.id} data-state={p.state}
            className={`sched-row${on ? ' sel' : ''}${p.state === 'posted' ? ' done' : ''}`} onClick={() => setSelId(p.id)}>
         <span className="when">{inNeeds && p.local.slice(0, 10) !== todayKey ? whenLabel(p.local, today).replace(/^\w/, c => c.toUpperCase()) : timeOf(p.local)}</span>
-        <span className="vt">{p.thumb && <img src={p.thumb} alt="" />}</span>
+        <span className="vt">{p.thumb && <img src={p.thumb} alt="" loading="lazy" decoding="async" />}</span>
         <div><div className="t1 ellipsis">{p.title}</div><div className="t2 ellipsis">{inNeeds ? <span className="err-tx">{p.why}</span> : p.source_title}</div></div>
         <span><span className={`plat ${p.platform}`}>{PLAT_SHORT[p.platform]}</span></span>
         {!inNeeds && (
