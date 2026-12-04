@@ -8,8 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [5.34.0] - 12/4/2026
 
 ### Changed
-- **Green points at what to do.** The menu's current screen is now white on grey instead of green, and Ready and
-  Posted in Exports and Schedule are plain text, so the green on a screen is its main button.
+- **Green points at what to do.** Ready and Posted in Exports and Schedule are plain text, so the green on a screen
+  is its main button and the screen you're on in the menu.
 - **What's waiting on you stands out.** In Exports' Posted column, **In Studio, press Post** and **In Studio, press
   Publish** are now yellow, so a clip that still needs you is easy to spot among the posted ones.
 - **Bigger thumbnails** in Exports and Schedule, and the clip's name leads each row (a little bigger and bolder, with

@@ -20,8 +20,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--bg0); border-right: 1px solid var(--line); }
 .rail a { color: var(--tx1); text-decoration: none; padding: 7px 10px; border-radius: var(--r); white-space: nowrap; }
 .rail a:hover { background: var(--bg3); color: var(--tx0); }
-/* 5.34.0: the menu's current screen is white on grey, not green: green is kept for the main action on the screen */
-.rail a.on { background: var(--bg3); color: var(--tx0); font-weight: 600; }
+.rail a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .main { grid-area: main; overflow: auto; min-width: 0; }
 .status-bar { grid-area: bar; padding: 4px 14px; font-size: 12px; background: var(--bg0); border-top: 1px solid var(--line); }
 .err-tx { color: var(--danger); }

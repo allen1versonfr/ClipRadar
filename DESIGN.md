@@ -15,10 +15,9 @@ picked to carry out the owner's answers and can be changed here.
 ## Colour
 
 - **One accent: electric green.** It replaced the old signature yellow. Used only for the
-  main action on a screen, the current selection inside a screen (a picked option, a selected clip), and
-  progress, never as decoration. Set by the owner on 2026-12-04: the menu's current screen is white on grey,
-  and states that are the usual outcome (Ready, Posted) are plain text in lists, so green on a screen
-  points at the one thing to do.
+  main action on a screen, the current selection (the menu's current screen stays green, the owner's
+  choice on 2026-12-04), and progress, never as decoration. Set by the owner on 2026-12-04: states that
+  are the usual outcome (Ready, Posted) are plain text in lists, so green on a screen points at what to do.
   - `--accent: #2fe36f` (*chosen by the agent*: a saturated green that reads as "go" and holds 10:1+
     contrast on the graphite surfaces)
   - `--accent-2: #22c75d` (hover / pressed)
