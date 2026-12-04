@@ -361,7 +361,16 @@ describe('Review', () => {
   it('a video that is not open any more says how to get it back', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This session expired. Press Find clips again.' }), { status: 404 })))
     renderReview()
-    expect((await screen.findByRole('alert')).textContent).toContain('This session expired')
+    // 5.35.0: an ended session is said calmly, with the button to open it again (not a red error)
+    expect((await screen.findByTestId('rv-ended')).textContent).toContain('This session has ended')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Open it from Recent' }).getAttribute('href')).toBe('#home')
+  })
+
+  it('anything else that went wrong opening a video is still an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'The video file is missing.' }), { status: 500 })))
+    renderReview()
+    expect((await screen.findByRole('alert')).textContent).toContain('The video file is missing')
     expect(screen.getByRole('link', { name: 'Home › Recent' })).toBeTruthy()
   })
 })

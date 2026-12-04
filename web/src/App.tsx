@@ -122,14 +122,9 @@ export function App() {
   const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : id === 'schedule' ? needsYou : 0)
   return (
     <div className="app">
-      <header className="top">
-        <span className="brand">Clip Radar</span>
-        <span className="top-acts">
-          {/* from another device (server mode) Quit would stop Clip Radar on the PC: it's only offered there */}
-          {!status.data?.remote && <button className="btn ghost sm" onClick={() => void quit(busy.current)} data-testid="quit">Quit</button>}
-        </span>
-      </header>
+      {/* 5.35.0: no top bar: the name heads the menu and Quit sits at its foot */}
       <nav className="rail" aria-label="Screens">
+        <span className="brand">Clip Radar</span>
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
              className={v.id === view ? 'on' : ''}>
@@ -139,6 +134,9 @@ export function App() {
                 : v.id === 'schedule' ? `${badge(v.id)} post${badge(v.id) === 1 ? ' needs' : 's need'} you` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
           </a>
         ))}
+        {/* from another device (server mode) Quit would stop Clip Radar on the PC: it's only offered there */}
+        {!status.data?.remote && <div className="rail-foot">
+          <button className="btn ghost sm" onClick={() => void quit(busy.current)} data-testid="quit">Quit</button></div>}
       </nav>
       <main className="main">
         {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} />

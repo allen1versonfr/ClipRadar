@@ -5,7 +5,7 @@ import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { Help } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
-import { fmtBytes } from '../../format'
+import { fill, fmtBytes } from '../../format'
 import { useJob } from '../../hooks/useJob'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
@@ -273,7 +273,7 @@ export function ToolsPanel({ status, refreshStatus }: { status: Status | undefin
       {setup.job && setup.job.status === 'running' && (
         <div className="job" aria-live="polite">
           <span className="small">{setup.job.step || 'Downloading tools'} {Math.round(setup.job.progress * 100)}%</span>
-          <div className="meter wide"><i style={{ width: `${Math.round(setup.job.progress * 100)}%` }} /></div>
+          <div className="meter wide"><i style={fill(setup.job.progress)} /></div>
         </div>
       )}
       <div className="row">

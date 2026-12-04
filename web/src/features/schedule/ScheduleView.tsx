@@ -7,6 +7,7 @@ import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 import { MoveDialog } from './MoveDialog'
+import { SrcStrip } from '../../components/SrcStrip'
 import { DAYS, PENDING, PLAT_NAME, PLAT_SHORT, byDay, clock, dayHeading, localOf, stateText, timeOf, whenLabel } from './schedule'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -126,7 +127,8 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
            className={`sched-row${on ? ' sel' : ''}${p.state === 'posted' ? ' done' : ''}`} onClick={() => setSelId(p.id)}>
         <span className="when">{inNeeds && p.local.slice(0, 10) !== todayKey ? whenLabel(p.local, today).replace(/^\w/, c => c.toUpperCase()) : timeOf(p.local)}</span>
         <span className="vt">{p.thumb && <img src={p.thumb} alt="" loading="lazy" decoding="async" />}</span>
-        <div><div className="t1 ellipsis">{p.title}</div><div className="t2 ellipsis">{inNeeds ? <span className="err-tx">{p.why}</span> : p.source_title}</div></div>
+        <div><div className="t1 ellipsis">{p.title}</div><div className="t2 ellipsis">{inNeeds ? <span className="err-tx">{p.why}</span> : p.source_title}</div>
+          {!inNeeds && <SrcStrip at={p.src_at} len={p.src_len} />}</div>
         <span><span className={`plat ${p.platform}`}>{PLAT_SHORT[p.platform]}</span></span>
         {!inNeeds && (
           <span className={`sched-st ${st.tone}`} data-testid="sched-state">

@@ -39,6 +39,19 @@ picked to carry out the owner's answers and can be changed here.
   plain. They reuse the status colours rather than adding new ones, and the number is always shown, so
   the grade never depends on colour alone.
 
+## Frame and empty screens
+
+Set by the owner on 2026-12-04 (5.35.0):
+
+- **No top bar.** The menu on the left holds the name at its top and Quit at its foot; the screen gets the height.
+- **One focal point per screen.** Where a screen has several numbers or cards, one leads (Home's video card,
+  Results' Total views) and the rest are smaller.
+- **Empty screens give the next step.** What the screen is for in a heading and one line, and one button to where
+  it starts (`EmptyState` in `web/src/components/EmptyState.tsx`). An ended session is said calmly, not as an error.
+- **Long explanations go behind a "?"** (`<Help>`); a panel or card shows a one-line summary.
+- **Where a clip came from** is a tick on a thin strip under its source (`SrcStrip`), only when the video's length
+  is known.
+
 ## Type
 
 - **Inter**, as now (already bundled in `src/ui/fonts/`; chosen for legibility of numbers and small

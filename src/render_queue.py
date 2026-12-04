@@ -132,6 +132,11 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
           "fix_spans": checkflow.render_spans(d) if d else [],
           "keep_fps": [f["fp"] for f in ((d or {}).get("safety") or {}).get("flags", [])
                        if f.get("status") in ("accepted", "dismissed")]}
+    # 5.35.0: how long the video it came from is, for the strip in Exports and Schedule that shows where in it the clip
+    # is. Only for a finished video: a stream still being recorded has no length yet, so its clips get no strip.
+    an = pr.get("analysis")
+    if not pr.get("live") and getattr(an, "duration", 0):
+        it["src_len"] = round(float(an.duration), 1)
     # 5.9.0: what a post of this clip keeps with its views (performance.clip_info): whose stream, the moment's signals
     # (as learning has them), its grade, where its title came from, and the key learning knows the moment by
     it["streamer"] = str(pr.get("streamer") or "")

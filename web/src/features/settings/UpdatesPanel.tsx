@@ -3,7 +3,7 @@ import { api } from '../../api/client'
 import { Update, Versions } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
-import { ago } from '../../format'
+import { fill, ago } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
 import { openUrl } from './openUrl'
 
@@ -78,7 +78,7 @@ export function UpdatesPanel({ version }: { version: string | undefined }) {
         )}
       </div>
       {u?.state === 'downloading' && <div className="meter wide" role="progressbar" aria-label="Downloading the update"
-        aria-valuenow={Math.round(u.progress * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.round(u.progress * 100)}%` }} /></div>}
+        aria-valuenow={Math.round(u.progress * 100)} aria-valuemin={0} aria-valuemax={100}><i style={fill(u.progress)} /></div>}
       {u?.available && u.notes && (
         <div className="upd-notes">
           <div className="row"><b className="grow">What's new in {u.latest}</b><button className="link" onClick={() => void openUrl(u.page, toast)}>Release notes on GitHub</button></div>

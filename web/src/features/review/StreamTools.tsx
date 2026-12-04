@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Clip, Project, DeepStatus } from '../../api/schemas'
 import { CANCELLING_TIP } from '../../components/CancelButton'
 import { RANK_BY_TIP, Tip } from '../../components/Tip'
-import { plural } from '../../format'
+import { fill, plural } from '../../format'
 import { fmt } from './model'
 
 // Review's tools for the whole stream (VOD only): the facts in the header, detection settings,
@@ -69,7 +69,7 @@ export function DeepBox({ deep, gems, onStart, onStop }: { deep: DeepStatus | un
     <span className="rv-deep" data-testid="rv-deep">
       <span className="small" data-testid="rv-deep-step">{d.step || 'Deep scan'}</span>
       <span className="meter" role="progressbar" aria-label="Deep scan" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <i style={{ width: `${Math.round(d.progress * 100)}%` }} /></span>
+        <i style={fill(d.progress)} /></span>
       {d.cancelling
         ? <Tip text={CANCELLING_TIP} wide><button className="link" disabled aria-busy="true" data-testid="rv-deep-stopping">Stopping…</button></Tip>
         : <button className="link" data-testid="rv-deep-stop" onClick={onStop}>Stop</button>}

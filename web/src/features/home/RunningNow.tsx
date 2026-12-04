@@ -8,6 +8,7 @@ import { CancelButton } from '../../components/CancelButton'
 import { RecBadge } from '../../components/RecBadge'
 import { Tip } from '../../components/Tip'
 import { fmtLeft, fmtTime } from '../exports/renderStatus'
+import { fill } from '../../format'
 
 const LIVE_ON = ['recording', 'reconnecting', 'starting', 'waiting']
 const ST: Record<string, string> = {
@@ -80,7 +81,7 @@ export function RunningNow() {
           <b title={x.source}>{x.title || x.source}</b>
           <small>{x.label} · {sourceDetail(x)}</small>
           {live && <RecBadge vod={x.vod} active={['recording', 'reconnecting'].includes(x.status)} />}
-          {!live && x.status === 'running' && <span className="meter wide"><i style={{ width: `${Math.round(x.progress * 100)}%` }} /></span>}
+          {!live && x.status === 'running' && <span className="meter wide"><i style={fill(x.progress)} /></span>}
         </div>
         <span className="src-acts">
           {live ? <>
