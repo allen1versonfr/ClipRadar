@@ -462,9 +462,9 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         # 5.28.0: the text on screen too (read once for this start and end; Review's Check now may have already)
         # 5.28.0: the text on screen is read while the clip encodes (see _screen_done), so a render takes no longer;
         # what was read already (Check now in Review) counts right away. The exact preview never reads it
-        if not preview and screen.wanted(it, pr["video"], cfg):
+        if not preview and screen.wanted(it, pr.get("video") or "", cfg):
             _screen_jobs.pop(it.get("id", ""), None)          # one left from a render that failed: not waited for
-            t = threading.Thread(target=screen.ensure, args=(it, pr["video"], cfg, check), name="screen", daemon=True)
+            t = threading.Thread(target=screen.ensure, args=(it, pr.get("video") or "", cfg, check), name="screen", daemon=True)
             _screen_jobs[it.get("id", "")] = t
             t.start()
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
