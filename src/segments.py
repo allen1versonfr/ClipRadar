@@ -185,7 +185,7 @@ def clean_segment(s: dict, duration: float) -> Optional[dict]:
 # ---------------------------------------------------------------- edits
 
 def learn(S, e: dict) -> None:
-    """Find segments learns from the edit as it is now (seglearn.py), in the background: saving stays instant."""
+    """Suggest segments learns from the edit as it is now (seglearn.py), in the background: saving stays instant."""
     pr = S.projects.get(e.get("pid")) if S is not None else None
     if not vodexport.usable(pr):
         return
@@ -236,7 +236,7 @@ def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = ""
 
 
 def add_many(S, pid: str, parts: list, edit_id: str = "", name: str = "") -> dict:
-    """Parts found by Export VOD's Find segments (5.0.3), each a segment, added in order to a new edit named `name`
+    """Parts found by Export VOD's Suggest segments (5.0.3), each a segment, added in order to a new edit named `name`
     (or to edit_id). Returns the edit."""
     rows = [p for p in parts if isinstance(p, dict)][:MAX_SEGMENTS]
     if not rows:
@@ -256,7 +256,7 @@ def add_many(S, pid: str, parts: list, edit_id: str = "", name: str = "") -> dic
 def save(body: dict, S=None) -> dict:
     """The edit as the Segments screen has it now: its name and segments (order, trims, cuts, volume,
     captions). ver: the version it was loaded at; if the edit has moved on since, nothing is saved (Conflict).
-    Find segments learns from it (5.22.0)."""
+    Suggest segments learns from it (5.22.0)."""
     with _lock:
         e = _find(str(body.get("id") or ""))
         if int(_num(body.get("ver"), -1)) != e["ver"]:

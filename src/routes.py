@@ -1489,7 +1489,7 @@ class Handler(BaseHTTPRequestHandler):
             # Export VOD › Clear list: every video off the list, files kept, one with a job running left (5.8.7)
             return self._json(vodexport.clear(S))
         if p == "/api/seglearn/forget":
-            # Find segments › Forget: what it learned from your segments (5.22.0)
+            # Suggest segments › Forget: what it learned from your segments (5.22.0)
             import seglearn
             return self._json(seglearn.forget())
         if p.startswith("/api/segments/"):
@@ -1503,7 +1503,7 @@ class Handler(BaseHTTPRequestHandler):
                                      str(body.get("name") or ""), str(body.get("edit") or ""))
                     return self._json({"id": e["id"], "name": e["name"]})
                 if act == "add_many":
-                    # Find segments: the parts ticked, each a segment, into one new edit (or the one named) (5.0.3)
+                    # Suggest segments: the parts ticked, each a segment, into one new edit (or the one named) (5.0.3)
                     e = segments.add_many(S, str(body.get("pid") or ""), body.get("parts") or [],
                                           str(body.get("edit") or ""), str(body.get("name") or ""))
                     return self._json({"id": e["id"], "name": e["name"], "added": len(e["segments"])})
@@ -1557,10 +1557,10 @@ class Handler(BaseHTTPRequestHandler):
                 # which song each music stretch is (5.3), on the last scan
                 return self._json({"job": vodexport.start_scan(S, pid, recognise_only=True)["id"]})
             if act == "segfind":
-                # Find segments: the video split into its parts, by topic, pauses and games (5.0.3)
+                # Suggest segments: the video split into its parts, by topic, pauses and games (5.0.3)
                 return self._json({"job": vodexport.start_segfind(S, pid, body)["id"]})
             if act == "found_merge":
-                # Merge with next (5.25.0): two parts Find segments found, side by side, as one
+                # Merge with next (5.25.0): two parts Suggest segments found, side by side, as one
                 try:
                     return self._json(vodexport.merge_found(S.projects[pid], body))
                 except ValueError as e:
@@ -1858,7 +1858,7 @@ class Handler(BaseHTTPRequestHandler):
             folder = body.get("folder", "")
             if folder == "root":
                 folder = S.WORKROOT
-            elif folder in locations.OWN_FOLDER:
+            elif folder in locations.OWN_FOLDER or folder in locations.SUBFOLDERS:
                 folder = locations.folder(folder)
                 os.makedirs(folder, exist_ok=True)       # shown even before the first export lands in it
             elif folder in locations.KEYS:

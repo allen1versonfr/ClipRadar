@@ -1,5 +1,5 @@
 """
-Find segments (5.22.0): a stream split into its activities, each part as long as the activity goes on, with no length
+Suggest segments (5.22.0): a stream split into its activities, each part as long as the activity goes on, with no length
 limits; from the picture (a game, TikTok, a react, a chat), what's said, pauses and the game changing; learning where
 you cut and what you call the parts from your own segments.
 
@@ -258,11 +258,11 @@ seglearn.remember({"id": "e3", "duration": 2500.0, "segments": [{"start": 0.0, "
 check("a learned name with the topic added isn't learned as a new name",
       "Just chatting: lunch" not in seglearn.summary()["names"], seglearn.summary()["names"])
 
-# an edit on a video Find segments hasn't looked at waits, then is learned from once it has
+# an edit on a video Suggest segments hasn't looked at waits, then is learned from once it has
 wd2 = tempfile.mkdtemp(prefix="vc_segfind_v2_")
 seglearn.remember({"id": "e2", "duration": 2700.0, "segments": [{"start": 0.0, "end": 600.0, "name": "Scrolls TikTok"}]},
                   {"workdir": wd2, "duration": 2700.0}, "v2", "streamer_a")
-check("an edit of a video Find segments hasn't looked at waits", seglearn.summary()["waiting"] == 1)
+check("an edit of a video Suggest segments hasn't looked at waits", seglearn.summary()["waiting"] == 1)
 segscan.save(wd2, "v2", frames2)
 seglearn.save_evidence(wd2, "v2", segfind.Evidence.build([], 2700.0, segscan.describe(frames2)))
 check("and is learned from once it has", seglearn.resolve(only=wd2) == 1 and seglearn.summary()["waiting"] == 0)

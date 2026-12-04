@@ -175,7 +175,7 @@ USE
       Stop                stop recording; you can keep reviewing afterwards
     Save the whole stream (on the Live card, on by default): the full
     recording is kept and saved as one video when the stream ends, in the
-    Exported VODs folder (Settings > Storage), ready in Export VOD and
+    VODs > Recorded streams folder (Settings > Storage), ready in Export VOD and
     Segments. It takes about 3 GB an hour at 1080p, needs room
     for an hour before it starts, and stops keeping (saving what it has) if
     the disk gets nearly full. Turn it off and only the last 15 minutes of
@@ -190,7 +190,11 @@ USE
     Look for songs everywhere, Check YouTube won't still hear them, flagged
     words (Don't check, Mute or Bleep: hearing the whole stream takes a
     while), the size and quality, and Then put it in YouTube Studio (you
-    still choose the audience and visibility and press Publish). Export VOD
+    still choose the audience and visibility and press Publish), and (5.33.0)
+    Then suggest segments: once it's exported, the stream is split into its
+    parts like Suggest segments on Export VOD, ready there to tick and send to
+    Segments. Clips go first: it pauses while any clip is rendering or
+    waiting to. Export VOD
     shows each step as it runs, with Don't export it; one waiting when
     Clip Radar closes goes on when it opens. With a target, a stream is
     clipped, recorded, its songs muted and exported without you.
@@ -565,9 +569,12 @@ YOUTUBE (5.1)
   Exports: the Platform list shows TikTok, YouTube or both. A YouTube edit
   has Upload to YouTube (Clip Radar's own browser window puts it in and
   fills in the title, description, who it's for, tags and visibility;
-  Publish is pressed only when Publish for me is on) and Open YouTube
-  Studio (title and description copied, the file shown, the upload page
-  opened). Change its title and description there before it goes.
+  Publish is pressed only when Publish for me is on; 5.33.0: if YouTube
+  says it's still checking the video, Publish anyway is pressed) and Open
+  YouTube Studio (title and description copied, the file shown, the upload
+  page opened). Change its title and description there before it goes.
+  5.33.0: the selected clip's panel is in columns: the preview, then TikTok,
+  then YouTube, each with its own buttons and text.
   Every TikTok clip in Exports also has a YouTube Shorts box with the same
   two buttons, and in Segments each exported video has its own YouTube box.
   Settings > YouTube: who can see it, made for kids, the title and
@@ -628,9 +635,10 @@ EXPORT VOD (A WHOLE VIDEO)
   ones are muted or bleeped. Click a time to
   hear it in the preview. What counts is set in Settings > Content check.
   Size and quality, then Export. At the Original size the picture is copied as it is and only the sound is made
-  again, which is several times quicker. The file goes in the Exported VODs
-  folder (next to your project folders, or where you choose in Settings >
-  Storage), named after the video with "(full VOD)". It's kept apart from
+  again, which is several times quicker. The file goes in VODs > Exported
+  VODs (next to your project folders, or where you choose in Settings >
+  Storage; streams recorded live go in VODs > Recorded streams), named after
+  the video with "(full VOD)". It's kept apart from
   your clips, so deleting clips never deletes it.
   YouTube Studio: once it's exported, Upload to YouTube Studio puts the file
   in and types the title and description in Clip Radar's own browser window
@@ -639,7 +647,7 @@ EXPORT VOD (A WHOLE VIDEO)
   Open YouTube Studio opens the upload page in your browser with the file
   selected in File Explorer.
 
-  Find segments: splits the stream into the parts it's made of, where the
+  Suggest segments: splits the stream into the parts it's made of, where the
   topic changes (from what was said: the whole video is listened to
   first), at long pauses and when the game changes. Choose how long the
   parts are (Short 2 to 8 min, Medium 5 to 15, Long 10 to 30). Each part is

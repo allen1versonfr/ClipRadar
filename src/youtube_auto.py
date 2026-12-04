@@ -74,6 +74,26 @@ YT_DIALOG = {
     "published": ("document.querySelector('ytcp-video-share-dialog') || document.querySelector('ytcp-uploads-still-processing-dialog')"
                   " || !document.querySelector('ytcp-uploads-dialog #done-button')"),
 }
+# 5.33.0: pressing Publish (or Schedule) while YouTube is still running its copyright checks brings up "We're still
+# checking your content" with Go back and Publish anyway: it sat there, and the upload ended "YouTube didn't say it's out".
+# With Press Post for me on, Publish anyway is pressed (you chose to publish). Found by its element, else by a shown
+# dialog that says it's still checking; its button by id, else by its words. Kept apart from YT_DIALOG as YT_LINK is.
+_CHECKS_WORDS = "still checking|weiterhin|todavía|toujours en cours|ancora|ainda|nog steeds|まだ|仍在|여전히"
+YT_CHECKS = {
+    # never the upload dialog itself, whose Checks step also says it's checking
+    # shown: it or something in it takes up room (YouTube's own elements can be display: contents, or kept once closed)
+    "checks_dialog": ("((shown => [...document.querySelectorAll('ytcp-prechecks-warning-dialog')].find(shown) || [...document."
+                      "querySelectorAll('tp-yt-paper-dialog, ytcp-dialog, [role=dialog]')].find(d => shown(d) && "
+                      "!d.closest('ytcp-uploads-dialog') && !d.querySelector('ytcp-uploads-dialog, #done-button') && "
+                      "new RegExp('" + _CHECKS_WORDS + "', 'i').test(d.innerText || '')))(function shown(e) { "
+                      "return e.getClientRects().length > 0 || [...e.children].some(shown) }) || null)"),
+}
+YT_CHECKS["publish_anyway"] = (
+    "(d => !d ? null : ((d.matches('ytcp-prechecks-warning-dialog') && d.querySelector('#publish-button, #primary-action-button, "
+    "#confirm-button')) || [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')].find(b => "
+    "/anyway|trotzdem|de todos modos|quand même|comunque|mesmo assim|toch|このまま|仍然|그래도/i.test(b.innerText || "
+    "b.getAttribute('aria-label') || '')) || null))(" + YT_CHECKS["checks_dialog"] + ")")
+CHECKS_WAIT = 30             # seconds after Publish for YouTube to say it's out, or to ask about its checks
 VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
 # 5.13.0 (scheduled posting, phase B): the visibility step's Schedule, a date and a time. GUESSES until checked against
 # YouTube Studio on a signed-in PC (a failed scheduled upload records a fingerprint with them): Who posts it starts on
@@ -181,6 +201,26 @@ def _pick(page: cdp.Page, what: str, check: Callable[[], None]) -> bool:
     return False
 
 
+def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds: float = 0.0) -> bool:
+    """5.33.0: after Publish or Schedule was pressed: wait for YouTube to say it's out. When it asks first ("We're still
+    checking your content"), Publish anyway is pressed (once; out["anyway"] says so) and the wait goes on. True once out."""
+    done = YT_DIALOG["published"]
+    seconds = seconds or CHECKS_WAIT
+    end = time.time() + seconds
+    while time.time() < end:
+        check()
+        if not out.get("anyway") and page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
+            if _click(page, YT_CHECKS["publish_anyway"]):
+                out["anyway"] = True
+                end = max(end, time.time() + seconds)        # the checks' dialog took some of it: the full wait again
+            time.sleep(0.5)
+            continue
+        if page.eval(f"!!({done}) && !({YT_CHECKS['checks_dialog']})", timeout=10):
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None]) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -226,7 +266,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         step("Pressing Schedule")
         out["pressed"] = True
         _click(page, YT_SCHEDULE["schedule_button"])
-        out["scheduled"] = bool(studio_auto._wait(page, YT_DIALOG["published"], 30, check, every=0.5))
+        out["scheduled"] = _out_or_anyway(page, check, out)
         out["at"] = shown
         if not out["scheduled"]:
             out["left"] = "Clip Radar pressed Schedule, but YouTube didn't say it's scheduled. Check the YouTube window."
@@ -246,7 +286,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
                        "and press Publish in the YouTube window.")
         return out
     step("Publishing")
-    if _click(page, YT_DIALOG["done"]) and studio_auto._wait(page, YT_DIALOG["published"], 30, check, every=0.5):
+    if _click(page, YT_DIALOG["done"]) and _out_or_anyway(page, check, out):
         out["published"] = True
     else:
         out["left"] = "Clip Radar pressed Publish, but YouTube didn't say it's out. Check the YouTube window."

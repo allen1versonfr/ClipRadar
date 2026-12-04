@@ -4,7 +4,8 @@ Where Clip Radar keeps things (3.11), each changeable in Settings › Storage:
   projects    a folder per video: your review, analysis, transcripts, thumbnails
   downloads   downloaded videos and chat (empty: inside each project folder, as before)
   clips       rendered clips (empty: a "tiktok" folder inside each project folder, as before)
-  vods        whole videos saved by Export VOD (empty: "Exported VODs" in the projects folder) (5.0)
+  vods        whole streams (empty: "VODs" in the projects folder) (5.0), in two folders of their own (5.33.0):
+              "Recorded streams" (a live stream saved whole) and "Exported VODs" (what Export VOD made)
   segments    edits saved by Segments (empty: "Segments" in the projects folder) (5.0)
   temp        previews, framing data and the live recording buffer (safe to clear)
   logs        clipradar.log
@@ -28,12 +29,16 @@ import paths
 
 KEYS = ("projects", "downloads", "clips", "vods", "segments", "temp", "logs")
 LABELS = {"projects": "Projects", "downloads": "Downloaded videos", "clips": "Rendered clips",
-          "vods": "Exported VODs", "segments": "Segment exports",
+          "vods": "VODs (recorded and exported)", "segments": "Segment exports",
           "temp": "Temporary files and cache", "logs": "Logs"}
 # Exported VODs and segment exports have their own folders, apart from the clips (5.0). Before, they were saved
 # with a video's clips, so Settings › Storage › Delete clips deleted them too. The folders sit next to the project
 # folders (no meta.json in them, so they're never taken for a project) unless chosen in Settings › Storage.
-OWN_FOLDER = {"vods": "Exported VODs", "segments": "Segments"}
+# 5.33.0: the whole streams' folder is "VODs" (it was "Exported VODs", where the streams saved live went too, mixed in with
+# the exports). Inside it, one folder for each kind (SUBFOLDERS). What's in the old folder stays where it is: a recorded
+# stream's project, its music scan and its segments are found by the file's path, so moving it would lose them.
+OWN_FOLDER = {"vods": "VODs", "segments": "Segments"}
+SUBFOLDERS = {"recorded": "Recorded streams", "exported": "Exported VODs"}
 LOW_SPACE = 5 * 1024 ** 3          # warn under 5 GB free
 _lock = threading.Lock()
 _FILE = lambda: os.path.join(str(paths.DATA_DIR), "locations.json")  # noqa: E731
@@ -182,9 +187,19 @@ def clips_dir(workdir: str) -> str:
 
 
 def vods_dir() -> str:
-    """Where Export VOD saves a whole video: Settings › Storage › Exported VODs, or "Exported VODs" next to the
-    project folders."""
+    """Where whole streams go: Settings › Storage › VODs, or "VODs" next to the project folders. Recorded and exported
+    ones each in a folder of their own inside it (recorded_dir, exported_dir)."""
     return path("vods") or os.path.join(path("projects"), OWN_FOLDER["vods"])
+
+
+def recorded_dir() -> str:
+    """5.33.0: where a live stream saved whole goes: VODs › Recorded streams."""
+    return os.path.join(vods_dir(), SUBFOLDERS["recorded"])
+
+
+def exported_dir() -> str:
+    """5.33.0: where Export VOD saves a video (the stream with its songs and flagged words dealt with): VODs › Exported VODs."""
+    return os.path.join(vods_dir(), SUBFOLDERS["exported"])
 
 
 def segments_dir() -> str:
@@ -194,6 +209,8 @@ def segments_dir() -> str:
 
 def folder(key: str) -> str:
     """The folder a location names, with the ones that default to a place of their own worked out."""
+    if key in SUBFOLDERS:
+        return recorded_dir() if key == "recorded" else exported_dir()
     return vods_dir() if key == "vods" else segments_dir() if key == "segments" else path(key)
 
 

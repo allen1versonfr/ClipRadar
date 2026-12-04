@@ -1,5 +1,5 @@
 """
-A made-up stream VOD for testing Find segments (5.22.0): the activities a streamer goes through, each drawn the way it
+A made-up stream VOD for testing Suggest segments (5.22.0): the activities a streamer goes through, each drawn the way it
 looks on a real stream, with the variety inside it that must NOT split it.
 
   - chatting:  the streamer's room filling the screen, the streamer moving about

@@ -116,17 +116,23 @@ check("old half-finished downloads are found, recent ones left", L.stale_partial
 
 # exported VODs and segment exports: folders of their own, next to the project folders unless chosen (5.0)
 proj = L.path("projects")
-check("exported VODs go to their own folder next to the projects", L.vods_dir() == os.path.join(proj, "Exported VODs"), L.vods_dir())
+check("whole streams go to their own folder next to the projects", L.vods_dir() == os.path.join(proj, "VODs"), L.vods_dir())
+# 5.33.0: the streams recorded live and the exports, each in a folder of its own inside it
+check("5.33.0: streams recorded live go in VODs › Recorded streams", L.recorded_dir() == os.path.join(proj, "VODs", "Recorded streams"), L.recorded_dir())
+check("5.33.0: exports go in VODs › Exported VODs", L.exported_dir() == os.path.join(proj, "VODs", "Exported VODs"), L.exported_dir())
+check("5.33.0: each can be opened by name", L.folder("recorded") == L.recorded_dir() and L.folder("exported") == L.exported_dir())
 check("segment exports go to their own folder next to the projects", L.segments_dir() == os.path.join(proj, "Segments"), L.segments_dir())
 check("neither is a clips folder", L.vods_dir() != L.clips_dir(os.path.join(proj, "x")) and L.segments_dir() != L.vods_dir())
 os.makedirs(L.vods_dir(), exist_ok=True)
 open(os.path.join(L.vods_dir(), "Stream (full VOD).mp4"), "wb").write(b"\0" * 100)
-check("the Exported VODs folder isn't taken for a project", all(os.path.basename(p_) != "Exported VODs" for p_ in __import__("storage")._project_dirs(proj)))
+check("the VODs folder isn't taken for a project", all(os.path.basename(p_) != "VODs" for p_ in __import__("storage")._project_dirs(proj)))
 mine = os.path.join(BASE, "my_vods")
 r = L.save({"vods": mine})
-check("Exported VODs can be moved in Settings › Storage", r["ok"] and L.vods_dir() == mine, (r, L.vods_dir()))
+check("VODs can be moved in Settings › Storage", r["ok"] and L.vods_dir() == mine, (r, L.vods_dir()))
+check("5.33.0: and its two folders go with it", L.recorded_dir() == os.path.join(mine, "Recorded streams")
+      and L.exported_dir() == os.path.join(mine, "Exported VODs"), (L.recorded_dir(), L.exported_dir()))
 L.save({"vods": ""})
-check("and put back to the default", L.vods_dir() == os.path.join(proj, "Exported VODs"))
+check("and put back to the default", L.vods_dir() == os.path.join(proj, "VODs"))
 vv = {x["key"]: x for x in L.view(sizes=False)["locations"]}
 check("Storage shows where they are even when not chosen", vv["vods"]["path"] == L.vods_dir() and not vv["vods"]["set"]
       and vv["segments"]["path"] == L.segments_dir(), vv["vods"])

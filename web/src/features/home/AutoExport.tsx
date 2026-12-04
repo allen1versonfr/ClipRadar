@@ -1,12 +1,12 @@
 import type { AutoExport as Choices } from '../../api/schemas'
-import { Help } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { Seg } from '../../components/Seg'
 import { QUALITY, SIZES } from '../vodexport/VodExportView'
 
 export type { Choices }
 
 export const AUTO_DEFAULTS: Choices = { on: false, music: 'erase', everywhere: true, claim_check: true, words: 'off',
-  size: 'source', quality: 'balanced', youtube: false }
+  size: 'source', quality: 'balanced', youtube: false, segments: false }
 
 // what each choice does, shown when the pointer rests on it
 const MUSIC: Array<[string, string, string]> = [
@@ -30,7 +30,7 @@ export function AutoExportForm({ c, onChange, needsVod, name, testid = 'auto-exp
       <label className="chk"><input type="checkbox" checked={on} disabled={needsVod} data-testid={`${testid}-on`}
                                     onChange={e => onChange({ on: e.target.checked })} />
         <span>Export the stream when it's saved<small>{needsVod ? 'Needs Save the whole stream.'
-          : "As soon as the stream ends and is saved, it's exported on its own with the choices below, the way Export VOD would: songs found while recording are erased or muted, and the file goes in the Exported VODs folder. Export VOD shows it as it goes, and you can cancel it there."}</small></span></label>
+          : "As soon as the stream ends and is saved, it's exported on its own with the choices below, the way Export VOD would: songs found while recording are erased or muted, and the file goes in VODs › Exported VODs. Export VOD shows it as it goes, and you can cancel it there."}</small></span></label>
       {on && <div className="auto-export-set" data-testid={`${testid}-set`}>
         <div className="fld">Music<Seg label={`Music${of}`} value={c.music} options={MUSIC} onChange={v => onChange({ music: v as Choices['music'] })} /></div>
         {c.music !== 'off' && <>
@@ -46,6 +46,11 @@ export function AutoExportForm({ c, onChange, needsVod, name, testid = 'auto-exp
           <Seg label={`Quality${of}`} value={c.quality} options={QUALITY} onChange={v => onChange({ quality: v as Choices['quality'] })} /></div>}
         <label className="chk"><input type="checkbox" checked={c.youtube} onChange={e => onChange({ youtube: e.target.checked })} data-testid={`${testid}-yt`} />
           <span>Then put it in YouTube Studio<small>Clip Radar's own browser window puts the export in and types its title. Audience, visibility and Publish are left to you. Needs Microsoft Edge or Google Chrome.</small></span></label>
+        {/* 5.33.0: Export VOD's Suggest segments, on its own once the export is made */}
+        <Tip text="Once it's exported, Clip Radar splits the stream into its parts (a game, a react, just chatting) the way Suggest segments on Export VOD does, so they're waiting for you there to tick and send to Segments. It listens to the whole stream, which takes a while on a long one (minutes on a graphics card, longer on the processor). Clips always go first: it pauses while any clip is rendering or waiting to.">
+          <label className="chk"><input type="checkbox" checked={c.segments} onChange={e => onChange({ segments: e.target.checked })} data-testid={`${testid}-segments`} />
+            <span>Then suggest segments<small>The stream split into its parts on its own, ready on Export VOD. Clips go first.</small></span></label>
+        </Tip>
       </div>}
     </div>
   )

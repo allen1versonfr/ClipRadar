@@ -334,7 +334,7 @@ def status() -> dict:
 
 
 def own_card_work() -> str:
-    """What of Clip Radar's own has the graphics card right now ('' for nothing): Whisper, which Find segments, Deep scan
+    """What of Clip Radar's own has the graphics card right now ('' for nothing): Whisper, which Suggest segments, Deep scan
     and titles run there (5.23.1: the song eraser shares the card with it instead of going to the processor). Only
     modules already loaded are looked at: one that isn't can't be running."""
     wc, wh = sys.modules.get("whispercpp"), sys.modules.get("whisper")

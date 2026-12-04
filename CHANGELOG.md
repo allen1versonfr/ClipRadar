@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.33.0] - 12/4/2026
+
+### Added
+- **Targets can suggest segments on their own.** Under a target's **Export the stream when it's saved**, a new
+  **Then suggest segments** box splits the stream into its parts (a game, a react, just chatting) once it's exported,
+  so they're waiting on Export VOD to tick and send to Segments. It's on Home › Live stream too.
+- **It never slows your clips down.** While it listens to the stream, it stops before each 2 minutes of it whenever a
+  clip is rendering or waiting to, and says "clips go first". If Clip Radar closes part way, the stream isn't exported a
+  second time next time: only the segments are left to suggest.
+- **Upload to YouTube presses Publish anyway.** With **Press Post for me** on, pressing Publish while YouTube is still
+  checking the video brought up "We're still checking your content", and the upload stopped there ("YouTube didn't say
+  it's out"). Clip Radar now presses **Publish anyway** and waits for it to go out (on a scheduled upload too).
+
+### Changed
+- **Find segments is now called Suggest segments** (and Find again is Suggest again), since it suggests parts for you
+  to pick from.
+- **Suggest segments is quicker.** The picture is read while the stream is listened to, instead of first: the 1 to 2
+  minutes of "Looking at the picture" on a 6-hour VOD are gone. Working out where each part starts is about a third
+  quicker too (3.4 s instead of 4.9 s on a 6-hour test stream), with the very same parts.
+- **Recorded streams and exported VODs are in folders of their own.** The whole-streams folder is now **VODs**, with
+  **Recorded streams** inside it (a live stream saved whole) and **Exported VODs** (what Export VOD made), so you can
+  tell them apart. Streams saved before stay where they were, so their songs and segments are still found.
+- **Exports shows TikTok and YouTube side by side.** The selected clip's panel is now in columns: the one preview, then
+  a TikTok column (Upload to TikTok and the caption) and a YouTube column (Upload to YouTube, the title and description),
+  where YouTube was down below the TikTok caption. On a narrower window the panel goes under the list, and on a very
+  narrow one the columns go one under another.
+
 ## [5.32.0] - 12/4/2026
 
 ### Added

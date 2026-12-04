@@ -38,7 +38,9 @@ autoexport.POLL = 0.01
 c = autoexport.clean({"on": True, "music": "mute", "words": "bleep", "size": "720", "quality": "nope", "everywhere": False,
                       "youtube": True, "junk": 1})
 check("choices are checked, anything unknown is the default", c == {"on": True, "music": "mute", "everywhere": False,
-      "claim_check": True, "words": "bleep", "size": "720", "quality": "balanced", "youtube": True}, c)
+      "claim_check": True, "words": "bleep", "size": "720", "quality": "balanced", "youtube": True, "segments": False}, c)
+check("5.33.0: Then suggest segments is off unless turned on", autoexport.clean({"segments": True})["segments"] is True
+      and autoexport.clean({"segments": "yes"})["segments"] is False)
 check("off unless turned on, and nothing sent is the defaults", autoexport.clean(None) == autoexport.DEFAULTS
       and autoexport.clean({"on": "yes"})["on"] is False)
 
@@ -168,6 +170,49 @@ yt_calls.clear()
 e = go({"on": True, "youtube": True})
 check("then put in YouTube Studio by Clip Radar's window, titled", yt_calls == [{"auto": True, "title": "shroud stream"}], yt_calls)
 check("and it says Publish is yours", "publish it there" in e["note"], e["note"])
+
+# 5.33.0: then suggest segments, in the background (clips first), on the saved stream once it's exported
+seg_calls: list = []
+seg_answer = {"status": "done"}
+
+
+def fake_segfind(S_, pid, body):
+    started.append(("segments", body))
+    seg_calls.append(body)
+    if seg_answer["status"] == "running":
+        stop.set()                  # Clip Radar closing while they're being suggested
+    return job("segfind", seg_answer["status"], {"parts": 7} if seg_answer["status"] == "done" else None,
+               "Whisper broke" if seg_answer["status"] == "error" else None)
+
+
+vodexport.start_segfind = fake_segfind
+answers["scan"] = {"spans": SPANS, "named": 1.0, "everywhere": 1.0}
+e = go({"on": True})
+check("5.33.0: without Then suggest segments, none are suggested", "segments" not in [w for w, _ in started], started)
+yt_calls.clear()
+e = go({"on": True, "youtube": True, "segments": True})
+kinds = [w for w, _ in started]
+check("5.33.0: with it, segments are suggested after the export and YouTube Studio", kinds == ["open", "export", "segments"]
+      and len(yt_calls) == 1, kinds)
+check("... in the background, so clips go first", started[-1][1].get("background") is True, started[-1])
+check("... and it says how many, and where", e["state"] == "done" and e.get("parts") == 7 and "7 segments suggested" in e["note"]
+      and "publish it there" in e["note"] and (autoexport.view_of(e) or {}).get("parts") == 7, e)
+seg_answer["status"] = "error"
+e = go({"on": True, "segments": True})
+check("... one that fails leaves the export done, and says to press Suggest segments", e["state"] == "done"
+      and e["out"].endswith("(full VOD).mp4") and "press Suggest segments" in e["note"] and "Whisper broke" in e["note"], e)
+# Clip Radar closed while the segments were being suggested: next time, only they are left (no second export)
+seg_answer["status"] = "running"
+started.clear()
+e = autoexport.add(video, os.path.join(S.WORKROOT, "wd1"), "shroud stream", {"on": True, "segments": True})
+e = autoexport.run(S, e, stop)
+stop.clear()
+check("... closed part way: put back on the list, the export kept", e["state"] == "queued" and e.get("exported") is True, e)
+seg_answer["status"] = "done"
+started.clear()
+e = autoexport.run(S, e, stop)
+check("... and next time only the segments are suggested, not exported again", [w for w, _ in started] == ["open", "segments"]
+      and e["state"] == "done" and e.get("parts") == 7, (started, e))
 
 # the export fails, or is cancelled on Export VOD
 answers["export"] = "error"

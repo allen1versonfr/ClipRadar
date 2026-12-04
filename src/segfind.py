@@ -1,5 +1,5 @@
 """
-Find segments: Export VOD splits a stream into the parts it's made of, each a video of its own in Segments.
+Suggest segments: Export VOD splits a stream into the parts it's made of, each a video of its own in Segments.
 
 5.22.0: a part is one activity, as long as that activity goes on: chatting, reacting to one video, scrolling TikTok,
 a game. There are no length limits any more (it was 2 to 30 minutes, set by Short / Medium / Long, so a 3-hour game
@@ -188,7 +188,7 @@ def name_for(counts: Counter, others: Counter, n_parts: int, df: Counter, k: int
 # ---------------------------------------------------------------- what's known about each moment
 
 class Evidence:
-    """Everything Find segments knows about a video, to judge any moment of it (features_at). Kept with the video
+    """Everything Suggest segments knows about a video, to judge any moment of it (features_at). Kept with the video
     (to_dict, without the picture, which segscan keeps), so the segments you make on it later can be learned from."""
 
     def __init__(self, duration: float, topic: np.ndarray, silences: list, games: list, heard: bool,

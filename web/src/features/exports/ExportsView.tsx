@@ -335,16 +335,28 @@ function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads, s
       <SubmitPanel q={q} campaigns={campaigns} onChanged={onChanged} />
     </>
   )
+  // not rendered yet: the one column, as before
+  if (q.status !== 'done') {
+    return <aside className="ex-detail" data-testid="export-detail" aria-label="Selected clip">{body}</aside>
+  }
+  // 5.33.0: a rendered clip in columns: the one preview, then TikTok and YouTube each in a column of their own (they were
+  // one under the other, the YouTube box far down below the TikTok caption)
+  const preview = <div className="ex-col ex-col-preview" data-testid="ex-col-preview">{body}</div>
   return (
-    <aside className="ex-detail" data-testid="export-detail" aria-label="Selected clip">
-      {/* a rendered clip: its TikTok buttons at the top, the caption they use at the bottom */}
-      {q.status !== 'done' ? body
-        : q.platform === 'youtube' ? <YouTubePanel q={q} onChanged={onChanged} uploads={uploads}>{body}</YouTubePanel>
-        : <><TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload}>{body}</TikTokPanel>
+    <aside className={`ex-detail ex-cols${q.platform === 'youtube' ? ' two' : ''}`} data-testid="export-detail" aria-label="Selected clip">
+      {preview}
+      {q.platform === 'youtube'
+        ? <div className="ex-col" data-testid="ex-col-youtube"><div className="ex-col-h">YouTube</div>
+            <YouTubePanel q={q} onChanged={onChanged} uploads={uploads} /></div>
+        : <>
+            <div className="ex-col" data-testid="ex-col-tiktok"><div className="ex-col-h">TikTok</div>
+              <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} /></div>
             {/* 5.1.3: a TikTok clip can go to YouTube too, as a Short */}
-            <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}
-                        state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
-                        send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></>}
+            <div className="ex-col" data-testid="ex-col-youtube">
+              <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}
+                          state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
+                          send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
+          </>}
     </aside>
   )
 }

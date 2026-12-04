@@ -1,6 +1,6 @@
 """
-Find segments that doesn't get stuck (5.32.0): a picture read that stops giving frames ends in minutes (it waited up to
-half the video's length) and isn't kept as the whole video; Find segments and a Deep scan on the same video don't each
+Suggest segments that doesn't get stuck (5.32.0): a picture read that stops giving frames ends in minutes (it waited up to
+half the video's length) and isn't kept as the whole video; Suggest segments and a Deep scan on the same video don't each
 hear every stretch the other just heard; the Whisper size it finishes with is the quickest to finish, not any size that
 heard half of it; and Whisper failing part way splits with what was heard instead of ending in an error.
 FFmpeg and Whisper are stood in for, so this runs in seconds.
@@ -97,7 +97,7 @@ check("a read that stops giving frames ends in a few seconds (it waited half the
 check("... with what it got, and says it got stuck", len(got) == 100 and info.get("stalled") is True, (len(got), info))
 check("... and doesn't then decode every frame of a file FFmpeg can't get through", len(FakeFFmpeg.made) == 1, len(FakeFFmpeg.made))
 
-# 2. a stuck read isn't kept as the whole video: the next Find segments reads it again
+# 2. a stuck read isn't kept as the whole video: the next Suggest segments reads it again
 work = tempfile.mkdtemp(prefix="vc_ss_")
 pr = {"workdir": work, "video": "x.mp4", "duration": 3600.0, "info": {"duration": 3600.0}}
 plan[:] = [(100, "hang")]
@@ -131,14 +131,14 @@ lock = threading.Lock()
 lock.acquire()
 threading.Timer(0.8, lock.release).start()
 try:
-    with whisper.turn(lock, "cpu", "Find segments", still=lambda: False):
+    with whisper.turn(lock, "cpu", "Suggest segments", still=lambda: False):
         check("after a wait, a stretch that isn't needed any more is skipped", False)
 except whisper.Unneeded:
     check("after a wait, a stretch that isn't needed any more is skipped", True)
 check("... and the turn is let go", lock.acquire(timeout=0.1))
 lock.release()
 asked: list = []
-with whisper.turn(lock, "cpu", "Find segments", still=lambda: asked.append(1) or False):
+with whisper.turn(lock, "cpu", "Suggest segments", still=lambda: asked.append(1) or False):
     pass
 check("without a wait it isn't asked: nothing could have heard it meanwhile", not asked)
 
@@ -148,7 +148,7 @@ def project(duration: float) -> dict:
             "video": "x.mp4", "clips": [], "workdir": tempfile.mkdtemp()}
 
 
-# 6. Find segments and a Deep scan on the same video: the stretch the Deep scan hears while Find segments waits
+# 6. Suggest segments and a Deep scan on the same video: the stretch the Deep scan hears while Suggest segments waits
 whisper.extract_audio = lambda video, a, n: np.zeros(int(16000 * 2), np.float32)
 loaded: list = []
 whisper._load_whisper = lambda size, log: loaded.append(size) or (_ for _ in ()).throw(RuntimeError("not in this test"))
@@ -172,14 +172,14 @@ threading.Thread(target=deep_scan_hears).start()
 has_it.wait(5)
 stats: dict = {}
 waits: list = []
-words = listening.ensure_words(pr, 0.0, 300.0, "base", "en", lambda: None, stats, task="scan", who="Find segments",
+words = listening.ensure_words(pr, 0.0, 300.0, "base", "en", lambda: None, stats, task="scan", who="Suggest segments",
                                waiting=waits.append)
-check("Find segments waiting for the Deep scan's stretch doesn't hear it again", not loaded, loaded)
+check("Suggest segments waiting for the Deep scan's stretch doesn't hear it again", not loaded, loaded)
 check("... uses the Deep scan's words", [w["word"] for w in words] == ["dragon"], words)
 check("... and counts it as heard by another job (not this PC's speed)", stats.get("shared") == 300.0, stats)
 check("... having said it waited", len(waits) >= 1)
 
-# 7. the Whisper size Find segments finishes with: the one done soonest, counting what each has heard
+# 7. the Whisper size Suggest segments finishes with: the one done soonest, counting what each has heard
 listening._where = lambda: "cpu"
 listening._deep_model = lambda choice: "base"
 pr = project(6 * 3600.0)
@@ -225,6 +225,97 @@ check("Whisper failing part way still finds the parts", job["status"] == "done" 
 check("... says it couldn't listen to all of it", any("Couldn't listen to all of it (CUDA out of memory)" in m
                                                      for m in job.get("log", [])), job.get("log"))
 check("... and that it wasn't all heard", found.get("heard") == "some", found.get("heard"))
+
+# 9. 5.33.0: Suggest segments in the background (after a target's export): clips go first. Before each stretch it waits
+#    while a clip is rendering or waiting to, says so, and hears shorter stretches
+pr = project(600.0)
+pr["duration"] = 600.0
+heard_at: list = []
+busy = {"on": True}
+real_ensure, real_busy, real_wait = listening.ensure_words, vodexport.clips_busy, vodexport.BG_WAIT
+
+
+def fake_ensure(pr_, a, b, model, lang, check, stats, **kw):
+    heard_at.append((round(a), round(b), busy["on"]))
+    with pr_["tx_lock"]:
+        listening._tx(pr_, model, lang)["covered"].append((a, b))
+    return []
+
+
+listening.ensure_words = fake_ensure
+listening._save_transcripts = lambda pr_: None
+vodexport.clips_busy = lambda S: busy["on"]
+vodexport.BG_WAIT = 0.05
+job = server.new_job("segfind")
+steps: list = []
+real_step = server.job_step
+server.job_step = lambda j: (lambda st: (steps.append(st), real_step(j)(st)))
+out: dict = {}
+t = threading.Thread(target=lambda: out.setdefault("r", vodexport.hear_topics(server, job, pr, "en", 0.0, 0.93, background=True)))
+t.start()
+time.sleep(0.5)
+check("5.33.0: in the background, nothing is heard while clips render", not heard_at, heard_at)
+check("... and it says clips go first", any("clips go first" in st for st in steps), steps[-3:])
+busy["on"] = False
+t.join(10)
+check("... then it hears all of it once they're done, never while one renders", heard_at and not any(b for *_, b in heard_at)
+      and heard_at[-1][1] == 600, heard_at)
+check("... in shorter stretches (a clip's title waits less for Whisper)",
+      all(b - a <= vodexport.TOPIC_STEP_BG for a, b, _ in heard_at) and len(heard_at) == 5, heard_at)
+# not in the background (pressed on Export VOD): it never waits for clips
+busy["on"], heard_at[:] = True, []
+pr = project(600.0)
+pr["duration"] = 600.0
+vodexport.hear_topics(server, server.new_job("segfind"), pr, "en", 0.0, 0.93)
+check("pressed by you: it doesn't wait for clips, and hears 5 minutes at a time", len(heard_at) == 2, heard_at)
+listening.ensure_words, vodexport.clips_busy, vodexport.BG_WAIT, server.job_step = real_ensure, real_busy, real_wait, real_step
+
+# 10. 5.33.0: pressed by you, the picture is read alongside the listening; in the background, nothing runs alongside:
+#     it listens, then reads the picture once no clip is rendering
+order: list = []
+busy = {"on": False}
+real_frames, real_hear, real_avail = segscan.frames_for, vodexport.hear_topics, whisper.whisper_available
+
+
+def frames_seen(pr_, sig, progress=None, check=None, log=None):
+    order.append(("picture", busy["on"], threading.current_thread().name))
+    return np.zeros((0, segscan.H, segscan.W, 3), np.uint8)
+
+
+def hear_seen(S, job, pr_, lang, lo, hi, background=False):
+    order.append(("hear", background))
+    time.sleep(0.2)
+    busy["on"] = background             # a clip starts rendering while it listens in the background
+    return [], "base", 0.0
+
+
+segscan.frames_for, vodexport.hear_topics, whisper.whisper_available = frames_seen, hear_seen, lambda: True
+vodexport.clips_busy, vodexport.BG_WAIT = (lambda S: busy["on"]), 0.05
+for bg in (False, True):
+    FPID = f"bg{int(bg)}"
+    fwork = tempfile.mkdtemp(prefix="vc_sgf_")
+    server.projects[FPID] = {"workdir": fwork, "video": os.path.join(fwork, "v.mp4"), "title": "S", "light": True, "live": "",
+                             "info": {"has_audio": True, "duration": 600.0}, "duration": 600.0, "tx_lock": threading.Lock()}
+    open(server.projects[FPID]["video"], "wb").close()
+    order.clear()
+    job = vodexport.start_segfind(server, FPID, {"background": True} if bg else {})
+    if bg:
+        time.sleep(0.6)
+        check("5.33.0: in the background, the picture waits while a clip renders", not any(o[0] == "picture" for o in order)
+              and "clips go first" in (job.get("step") or ""), (order, job.get("step")))
+        busy["on"] = False
+    end = time.time() + 20
+    while job["status"] == "running" and time.time() < end:
+        time.sleep(0.05)
+    if bg:
+        check("... then reads it, after the listening, with no clip rendering", job["status"] == "done"
+              and [o[0] for o in order] == ["hear", "picture"] and order[1][1] is False, (job["status"], job.get("error"), order))
+    else:
+        check("5.33.0: pressed by you, the picture is read on a thread of its own while it listens", job["status"] == "done"
+              and {o[0] for o in order} == {"hear", "picture"}
+              and next(o for o in order if o[0] == "picture")[2] == "segfind-picture", (job["status"], job.get("error"), order))
+segscan.frames_for, vodexport.hear_topics, whisper.whisper_available = real_frames, real_hear, real_avail
+vodexport.clips_busy, vodexport.BG_WAIT = real_busy, real_wait
 
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

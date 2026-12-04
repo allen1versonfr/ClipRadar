@@ -1,5 +1,5 @@
 """
-What's on screen, for Find segments (5.22.0): where a stream changes from one activity to the next.
+What's on screen, for Suggest segments (5.22.0): where a stream changes from one activity to the next.
 
 A stream is a run of activities: chatting with the camera, reacting to a video, scrolling TikTok, a game. Each one looks
 its own way all the way through (a game fills the screen with its HUD, TikTok is a tall video between black bars, a
@@ -67,7 +67,7 @@ def read(video: str, duration: float, progress: Optional[Callable] = None, check
     except Exception:       # noqa: BLE001  only for stopping it with Clip Radar
         pass
     # a stuck read ends. 5.32.0: as soon as FFmpeg stops giving frames for READ_STALL seconds; before, only after half
-    # the video's length (3 hours on a 6-hour VOD), with Find segments sitting at "Looking at the picture" all that time
+    # the video's length (3 hours on a 6-hour VOD), with Suggest segments sitting at "Looking at the picture" all that time
     limit = max(300.0, duration * (0.5 if keyframes else 3.0))
     last, done, t0 = [time.monotonic()], threading.Event(), time.monotonic()
 
@@ -158,7 +158,7 @@ def frames_for(pr: dict, sig: str, progress=None, check=None, log=None) -> np.nd
         save(pr["workdir"], sig, got, whole=not info.get("stalled") or len(got) >= COMPLETE * info.get("want", 1))
     if info.get("stalled") and log is not None:
         log(f"Couldn't read the picture past {engine.fmt_ts(len(got) * STEP)}: FFmpeg stopped giving frames. "
-            "The rest is split by what's said, pauses and game changes; Find again reads it again.")
+            "The rest is split by what's said, pauses and game changes; Suggest again reads it again.")
     return got
 
 
@@ -235,6 +235,28 @@ def _check(check):
 CHECK_EVERY = 64
 
 
+_own_memo = threading.local()
+
+
+def _owns(x: np.ndarray, gap: int):
+    """5.33.0: _own of x[i:j], each stretch worked out once. The stretch after one point is the stretch before another,
+    and switch() looks at the same stretches from four places: this was most of Suggest segments' time once the video
+    was read and heard. Kept for one video at a time, in each thread (two videos can be looked at at once)."""
+    memo = getattr(_own_memo, "m", None)
+    if memo is None or memo[0] is not x:
+        memo = (x, {})
+        _own_memo.m = memo
+    d = memo[1]
+
+    def own_of(i: int, j: int) -> float:
+        key = (i, j, gap)
+        v = d.get(key)
+        if v is None:
+            v = d[key] = _own(x[i:j], gap)
+        return v
+    return own_of
+
+
 def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0, check=None) -> np.ndarray:
     """How new the screen is after each frame index in `at`, against the `half` frames before it: log of (how far the
     frames on one side are from the nearest-looking frame on the other) / (how far they are from their own side's,
@@ -245,17 +267,20 @@ def novelty(x: np.ndarray, half: int, at: np.ndarray, gap: int = 0, check=None) 
     gap = gap or max(2, half // 8)
     floor = _floor(x)
     check = _check(check)
+    own_of = _owns(x, gap)
+    n = len(x)
     for j, k in enumerate(at):
         if j % CHECK_EVERY == 0:
             check()
         k = int(k)
-        a, b = x[max(0, k - half):k], x[k:k + half]
+        a0, b1 = max(0, k - half), min(n, k + half)
+        a, b = x[a0:k], x[k:b1]
         if len(a) < 3 or len(b) < 3:
             continue
         cross = _dist(b, a)
         ab = float(np.median(cross.min(1)))
         ba = float(np.median(cross.min(0)))
-        own = 0.5 * (_own(a, gap) + _own(b, gap))
+        own = 0.5 * (own_of(a0, k) + own_of(k, b1))
         out[j] = np.log((0.5 * (ab + ba) + floor) / (own + floor))
     return np.maximum(out, 0.0)
 
@@ -270,15 +295,18 @@ def arrival(x: np.ndarray, at: np.ndarray, short: int = SHORT, long: int = LONG,
     gap = max(2, long // 8)
     floor = _floor(x)
     check = _check(check)
+    own_of = _owns(x, gap)
+    n = len(x)
     for j, k in enumerate(at):
         if j % CHECK_EVERY == 0:
             check()
         k = int(k)
-        a, b = x[max(0, k - long):k], x[k:k + short]
+        a0 = max(0, k - long)
+        a, b = x[a0:k], x[k:k + short]
         if len(a) < 3 or len(b) < 3:
             continue
         nb = float(np.median(_dist(b, a).min(1)))
-        own = 0.5 * (_own(a, gap) + _own(x[k:k + long], gap))
+        own = 0.5 * (own_of(a0, k) + own_of(k, min(n, k + long)))
         out[j] = np.log((nb + floor) / (own + floor))
     return np.maximum(out, 0.0)
 

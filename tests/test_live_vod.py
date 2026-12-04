@@ -73,10 +73,11 @@ def test_keeps_every_piece_and_saves_one_video():
     v = s.vod
     assert v["state"] == "saved", v
     assert os.path.isfile(v["path"])
-    # 5.7.1: saved in Exported VODs with every other whole video, named after the stream, not a hidden vod.mp4
-    assert os.path.normcase(os.path.dirname(v["path"])) == os.path.normcase(os.path.abspath(locations.vods_dir())), v["path"]
+    # 5.7.1: saved with every other whole video, named after the stream, not a hidden vod.mp4; 5.33.0: in VODs ›
+    # Recorded streams, apart from the exports
+    assert os.path.normcase(os.path.dirname(v["path"])) == os.path.normcase(os.path.abspath(locations.recorded_dir())), v["path"]
     assert os.path.basename(v["path"]).startswith("vodtester stream ") and v["path"].endswith(".mp4"), v["path"]
-    assert not [f for f in os.listdir(locations.vods_dir()) if f.endswith(".part")], "nothing half-written left"
+    assert not [f for f in os.listdir(locations.recorded_dir()) if f.endswith(".part")], "nothing half-written left"
     assert abs(engine.probe(v["path"])["duration"] - 6.0) < 0.6
     assert not os.path.exists(s.seg_dir), "the raw pieces are deleted once the video is saved"
     wd = engine.local_workdir(WORK, v["path"])
@@ -165,7 +166,7 @@ def test_server_checks_for_room_first():
         server.live_vod_setting({})
     finally:
         render_queue._check_space = real
-    assert asked and os.path.normcase(asked[0]) == os.path.normcase(locations.vods_dir()), "room checked where it's saved (5.7.1)"
+    assert asked and os.path.normcase(asked[0]) == os.path.normcase(locations.recorded_dir()), "room checked where it's saved (5.7.1)"
     s = session(on, save_vod_note=note)
     assert s.public()["vod"] == dict(s.vod) and s.vod["state"] == "off" and s.vod["note"] == note
 

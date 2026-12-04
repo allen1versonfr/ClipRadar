@@ -1369,7 +1369,8 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     dur = float(info.get("duration") or _duration(pr))
     if dur <= 0:
         raise RuntimeError("Couldn't read the video's length.")
-    outdir = locations.vods_dir()          # Settings › Storage › Exported VODs, apart from the clips (5.0)
+    outdir = locations.exported_dir()      # Settings › Storage › VODs › Exported VODs: apart from the clips (5.0), and
+    os.makedirs(outdir, exist_ok=True)     # from the streams recorded live (5.33.0)
     render_queue._validate_render({"id": job["id"], "start": 0.0, "end": dur}, pr, outdir)
     if can_copy(o, info):
         try:
@@ -1646,7 +1647,7 @@ def _segfind_file(pr: dict) -> str:
 
 
 def load_found(pr: dict) -> Optional[dict]:
-    """The last Find segments of this video ({"parts", "at", "heard", "picture"}), if the video hasn't changed since."""
+    """The last Suggest segments of this video ({"parts", "at", "heard", "picture"}), if the video hasn't changed since."""
     if "vod_found" not in pr:
         pr["vod_found"] = None
         try:
@@ -1677,7 +1678,7 @@ def your_segments(pr: dict) -> list:
     return out
 
 
-# ---- 5.23.1: Find segments' listening. On 5.22.0 it heard the whole stream the careful way (beam 5, the captions'
+# ---- 5.23.1: Suggest segments' listening. On 5.22.0 it heard the whole stream the careful way (beam 5, the captions'
 #      model, and a quiet stretch heard a second time on the graphics card), 10 minutes at a time with the bar moving only
 #      when each was done: measured on 4 processor cores, 141 s per 10 minutes of stream with "small", 85 minutes for a
 #      6-hour VOD, and a Deep scan's words heard again. It only needs the topics: now it hears the way Deep scan does.
@@ -1697,7 +1698,7 @@ def _covered(pr: dict, key: str, a: float, b: float) -> float:
 
 
 def topic_model(pr: dict, lang: str) -> str:
-    """The Whisper size Find segments hears with: whichever gets the whole video heard soonest on this PC, counting what
+    """The Whisper size Suggest segments hears with: whichever gets the whole video heard soonest on this PC, counting what
     each size has heard of it already (a Deep scan, captions, the flagged words check), so nothing is heard twice.
     With nothing heard that's Deep scan's choice for this PC ("small" where Whisper runs on the graphics card, "base" on
     the processor: 32x as fast as the stream there, measured, against 4x for "small" the careful way).
@@ -1724,11 +1725,40 @@ def _where_text(where: str) -> str:
     return "the graphics card" if where in ("cuda", "vulkan") else "the processor"
 
 
-def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tuple:
-    """The words of the whole video for Find segments, heard TOPIC_STEP at a time the quick way (beam 1, as Deep scan:
+TOPIC_STEP_BG = 120.0    # 5.33.0: in the background (after a target's export), shorter stretches: a clip's title waits less
+BG_WAIT = 2.0            # seconds between looks while clips go first
+
+
+def clips_busy(S) -> bool:
+    """5.33.0: a clip rendering or waiting to render (a target's live session, Moments, Autopilot): an automatic Suggest
+    segments steps aside until it's done, so clips are never slower for it."""
+    try:
+        import render_queue
+        return render_queue.queue_busy()
+    except Exception:       # noqa: BLE001  can't tell: don't hold it up
+        return False
+
+
+def wait_for_clips(S, job: dict) -> bool:
+    """5.33.0: in the background, wait while clips render (saying so; Cancel works). True if it waited."""
+    check, step = S.job_check(job), S.job_step(job)
+    waited = False
+    while clips_busy(S):
+        check()
+        if not waited:
+            step("Waiting: clips go first (rendering now)")
+            waited = True
+        job["moved"] = time.time()          # waiting, and saying so: not a stall
+        time.sleep(BG_WAIT)
+    return waited
+
+
+def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, background: bool = False) -> tuple:
+    """The words of the whole video for Suggest segments, heard TOPIC_STEP at a time the quick way (beam 1, as Deep scan:
     words for topics, not captions), reusing whatever's been heard. The bar and the time left move while each stretch
     is heard, and a wait for another job's Whisper says what it's waiting for. Returns (words, size, seconds
-    unreadable)."""
+    unreadable). background (5.33.0, the automatic one after a target's export): before each stretch it waits while
+    clips are rendering or waiting to (clips_busy), and hears TOPIC_STEP_BG at a time."""
     check, step, log = S.job_check(job), S.job_step(job), S.job_logger(job)
     dur = _duration(pr)
     yt = pr.get("yt") or {}
@@ -1753,7 +1783,7 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tupl
         job["moved"] = time.time()
         rate = heard_s / spent if heard_s >= 120 and spent > 0 else rate0
         job["eta"] = round((dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
-        job["eta_note"] = (f"Whisper '{model}' on {_where_text(where)}, hearing quickly: Find segments only needs the topics. "
+        job["eta_note"] = (f"Whisper '{model}' on {_where_text(where)}, hearing quickly: Suggest segments only needs the topics. "
                            + ("Time left from how fast it's going." if heard_s >= 120 and spent > 0
                               else "Time left from this PC's earlier Deep scans (a guess until it has heard a few minutes)."))
         step(f"Listening for the topics ({engine.fmt_ts(at)} of {engine.fmt_ts(dur)})")
@@ -1765,13 +1795,17 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tupl
 
     show(0.0)
     a = 0.0
+    every = TOPIC_STEP_BG if background else TOPIC_STEP
     while a < dur:
         check()
-        b = min(dur, a + TOPIC_STEP)
+        if background and _covered(pr, key, a, min(dur, a + every)) < min(dur, a + every) - a - 1:
+            if wait_for_clips(S, job):
+                show(a)
+        b = min(dur, a + every)
         todo = (b - a) - _covered(pr, key, a, b)
         stats: dict = {}
         t0, held[0] = time.time(), 0.0
-        listening.ensure_words(pr, a, b, model, lang, check, stats, task="scan", who="Find segments", waiting=wait,
+        listening.ensure_words(pr, a, b, model, lang, check, stats, task="scan", who="Suggest segments", waiting=wait,
                                progress=lambda f, a=a, b=b: show(a + f * (b - a)))
         took = max(0.0, time.time() - t0 - held[0])
         # 5.32.0: a stretch another job heard while this one waited wasn't heard here: it isn't this PC's speed
@@ -1785,7 +1819,7 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tupl
         first = first and todo < 30
         show(b)
         if time.time() - last_save >= SAVE_EVERY:
-            listening._save_transcripts(pr)       # stopped part way, the next Find segments carries on from here
+            listening._save_transcripts(pr)       # stopped part way, the next Suggest segments carries on from here
             last_save = time.time()
         a = b
     if heard_s >= 300 and spent > 0:
@@ -1800,9 +1834,11 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tupl
 
 
 def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
-    """Find segments (segfind.py): split the video into its activities, as long as each one goes on (5.22.0).
-    The picture is read first (segscan.py: keyframes, quick), then the whole video is listened to when it can be (the
-    same transcript captions and flagged words use); without the speech model, what's been heard already is used.
+    """Suggest segments (segfind.py): split the video into its activities, as long as each one goes on (5.22.0).
+    The picture is read (segscan.py: keyframes, quick) while the whole video is listened to when it can be (the same
+    transcript captions and flagged words use); without the speech model, what's been heard already is used.
+    body["background"] (5.33.0, after a target's export): clips first, so nothing runs alongside: it listens, waiting
+    while clips render (hear_topics), then waits for them again and reads the picture.
     What's been learned from your segments (seglearn.py) decides where to cut and what the parts are called."""
     import segfind
     import seglearn
@@ -1819,18 +1855,59 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     def at(x: float):
         job["progress"] = round(x, 4)
         job["moved"] = time.time()
-    step("Looking at the picture")
     log = S.job_logger(job)
-    frames = segscan.frames_for(pr, sig, lambda f: at(0.15 * max(0.0, min(1.0, f))), S.job_check(job), log=log)
+    background = bool(body.get("background"))
     has_audio = (pr.get("info") or {}).get("has_audio", True)
-    if has_audio and (whisper.whisper_available() or (pr.get("yt") or {}).get("words")):
+    listen = has_audio and (whisper.whisper_available() or (pr.get("yt") or {}).get("words"))
+    # 5.33.0: the picture is read while the stream is listened to, not before: FFmpeg reading keyframes and Whisper
+    # hearing are each held up by something else (the disk, the processor or card), and the 1 to 2 minutes the picture
+    # took on a 6-hour VOD, with nothing else going on, are gone. Without listening it's read here, as before.
+    pic: dict = {"frames": None, "error": None, "f": 0.0}
+    reader = None
+    if listen and not background:
+        def read_picture():
+            try:
+                pic["frames"] = segscan.frames_for(pr, sig, lambda f: pic.__setitem__("f", f), S.job_check(job), log=log)
+            except BaseException as e:      # noqa: BLE001  said where it's waited for
+                pic["error"] = e
+        reader = threading.Thread(target=procjob.bind(read_picture), daemon=True, name="segfind-picture")
+        reader.start()
+        lo = 0.0
+    elif not background:
+        step("Looking at the picture")
+        pic["frames"] = segscan.frames_for(pr, sig, lambda f: at(0.15 * max(0.0, min(1.0, f))), S.job_check(job), log=log)
+        lo = 0.15
+    else:
+        lo = 0.0
+
+    def picture() -> np.ndarray:
+        """The frames, once the read alongside the listening is done (the bar shows what's left of it). In the
+        background: read now, once no clip is rendering."""
+        if background and pic["frames"] is None:
+            wait_for_clips(S, job)
+            step("Looking at the picture")
+            pic["frames"] = segscan.frames_for(pr, sig, lambda f: at(0.93 + 0.02 * max(0.0, min(1.0, f))), S.job_check(job), log=log)
+        if reader is not None:
+            if reader.is_alive():
+                step("Looking at the picture")
+            while reader.is_alive():
+                S.job_check(job)()
+                at(0.93 + 0.02 * max(0.0, min(1.0, pic["f"])))
+                reader.join(0.5)
+            if pic["error"] is not None:
+                raise pic["error"]
+        return pic["frames"] if pic["frames"] is not None else np.zeros((0, segscan.H, segscan.W, 3), np.uint8)
+
+    if listen:
         try:
-            words, _model, lost = hear_topics(S, job, pr, lang, 0.15, 0.95)
+            words, _model, lost = hear_topics(S, job, pr, lang, lo, 0.93, **({"background": True} if background else {}))
             got = "all" if not lost or lost < 0.5 * dur else "some"
         except engine.Cancelled:
+            if reader is not None:
+                reader.join(10)         # its FFmpeg ends on the same Cancel
             raise
         except Exception as e:          # noqa: BLE001
-            # 5.32.0: Whisper failing part way (out of memory, a model that won't load) ended Find segments with an
+            # 5.32.0: Whisper failing part way (out of memory, a model that won't load) ended Suggest segments with an
             # error and nothing found, the picture read for nothing. What's been heard is kept: it splits with that.
             S.job_check(job)()
             job["eta"] = None
@@ -1842,6 +1919,7 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
         # 5.23.1: what's been heard, in whichever Whisper size heard most of it (the captions' size only, before)
         words = heard(pr, topic_model(pr, lang), lang, 0.0, dur)["words"] if has_audio else []
         got = "some" if words else "none"
+    frames = picture()
     check = S.job_check(job)
     at(0.95)
     step("Finding where each part starts and ends")
@@ -1881,7 +1959,7 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
 
 
 def merge_found(pr: dict, body: dict) -> dict:
-    """Merge with next (5.25.0): part i of the last Find segments and the one after it as one part, named like part i
+    """Merge with next (5.25.0): part i of the last Suggest segments and the one after it as one part, named like part i
     (or the name given, the one typed on the screen), kept with the video. Returns {"parts": how many now}."""
     found = load_found(pr)
     parts = list((found or {}).get("parts") or [])
@@ -1890,7 +1968,7 @@ def merge_found(pr: dict, body: dict) -> dict:
     except (TypeError, ValueError):
         raise ValueError("Which part to merge?")
     if not 0 <= i < len(parts) - 1:
-        raise ValueError("That part has no part after it to merge with. Press Find segments again if the list changed.")
+        raise ValueError("That part has no part after it to merge with. Press Suggest segments again if the list changed.")
     a, b = parts[i], parts[i + 1]
     name = str(body.get("name") or "").strip()[:80] or a.get("name") or b.get("name") or ""
     both = dict(a, start=min(a["start"], b["start"]), end=max(a["end"], b["end"]), name=name,
@@ -2004,7 +2082,7 @@ def view(S) -> dict:
             "voice_model": can_erase(), "voice_model_mb": songerase.MODEL_MB, "song_eraser": songerase.available(),
             "whisper": whisper.whisper_available(), "browser": studio_auto.available(),
             "watermark": bool(exports.long_watermark()),      # 5.19.0: the YouTube watermark goes on these exports
-            "seglearn": seglearn.summary(),                   # 5.22.0: what Find segments learned from your segments
+            "seglearn": seglearn.summary(),                   # 5.22.0: what Suggest segments learned from your segments
             "censor": cfg.get("censor", "off"), "censor_categories": [safety.CATEGORIES[c]["label"] for c in
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
 

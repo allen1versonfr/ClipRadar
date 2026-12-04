@@ -112,6 +112,29 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .ex-detail > * { flex-shrink: 0; }   /* with the height cap, the preview (overflow: hidden) would otherwise shrink to nothing */
 @media (max-width: 900px) { .ex-detail { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); } }
 .ex-detail > .btn { align-self: flex-start; }
+/* 5.33.0: a rendered clip's panel in columns: the one preview, then TikTok and YouTube side by side (they were stacked).
+   Beside the list when the window is wide enough for the list and all three; under the list (full width) when not;
+   the columns one under another in a narrow window */
+.ex-split:has(.ex-cols) { grid-template-columns: minmax(0, 1fr) auto; }
+.ex-cols { display: grid; grid-template-columns: 260px 300px 300px; gap: 16px; align-items: start; }
+.ex-cols.two { grid-template-columns: 300px 340px; }
+.ex-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ex-col > * { flex-shrink: 0; }
+.ex-col + .ex-col { border-left: 1px solid var(--line); padding-left: 16px; }
+.ex-col-preview .phone { max-height: calc(100 * var(--vh) - 220px); align-self: center; width: 100%; max-width: 260px; }
+.ex-col-h { font-size: 15px; font-weight: 650; }
+.ex-col .yt-box-h { font-size: 15px; }   /* the YouTube Shorts column's heading */
+.ex-col > .post-panel:first-child { border-top: 0; padding-top: 0; }   /* lined up with the TikTok column's heading */
+@media (max-width: 1500px) {
+  .ex-split:has(.ex-cols) { grid-template-columns: 1fr; }
+  .ex-split .ex-cols { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line);
+    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(0, 1fr); }
+  .ex-split .ex-cols.two { grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .ex-split .ex-cols, .ex-split .ex-cols.two { grid-template-columns: 1fr; }
+  .ex-col + .ex-col { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+}
 .phone { aspect-ratio: 9 / 16; background: #000; border-radius: var(--r-lg); overflow: hidden; display: grid; place-items: center; }
 .phone video { width: 100%; height: 100%; }
 .phone-empty { color: var(--tx2); }
@@ -744,7 +767,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* the music list sits in the narrower settings column (5.0): its choice goes under the times, not beside them */
 .vodx-panels .vodx-span { grid-template-columns: minmax(0, 1fr); padding: 4px 6px; }
 .vodx-panels .vodx-span .seg { grid-column: 1; grid-row: auto; justify-self: start; }
-/* Find segments (5.0.3): the parts found, each to tick, rename and send to Segments */
+/* Suggest segments (5.0.3): the parts found, each to tick, rename and send to Segments */
 .vodx-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
 .vodx-part { display: flex; gap: 10px; align-items: flex-start; }
 .vodx-part > input[type=checkbox] { margin-top: 10px; }
@@ -1016,6 +1039,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-studio .st.err { color: var(--danger); }
 .rs-early { color: var(--tx2); font-size: 11px; }
 .rs-wide .rs-chart text { font-size: 12px; }
-/* 5.25.0: Find segments' parts numbered like their boxes on the timeline, each with Merge with next */
+/* 5.25.0: Suggest segments' parts numbered like their boxes on the timeline, each with Merge with next */
 .vodx-part-num { margin-top: 8px; }
 .vodx-merge { flex: none; align-self: flex-start; margin-top: 4px; }
