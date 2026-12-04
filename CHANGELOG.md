@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Lighter progress bars.** They look the same, but stretch instead of changing width, so the page isn't laid out
   again on every step while clips render. Results' covers load as they scroll into view.
 
+### Fixed
+- A test of Suggest segments that failed now and then: the made-up stream it learns from had TikTok colours picked at random each run. It's the same every time now.
+
 ## [5.34.0] - 12/4/2026
 
 ### Fixed
