@@ -265,6 +265,11 @@ RULES = [
     "A sudden reaction right after a quiet stretch counts a bit more; a lone loud noise nobody reacted to counts less",
     "Gunfire and explosions in the game count for less: the game being loud isn't the streamer reacting "
     "(when the sound detector is installed)",
+    "A small stream's chat (a few messages a minute) counts for up to half, and laughter and screams for a bit "
+    "more; without chat they count a quarter more",
+    "A quiet moment doesn't pull down one that chat or the sound detector reacted to",
+    "IRL / Just Chatting: a long loud stretch nobody laughed or screamed in (a busy street, a club, wind) counts "
+    "for less",
     "The stream type you choose (Gaming, Just chatting, ...) sets how much each of these counts",
 ]
 

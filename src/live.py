@@ -54,6 +54,11 @@ import analysis
 import procjob
 
 SEG_SECONDS = 10
+# 5.29.0: while a moment is happening (forming, waiting for its reaction to end, or a "clip that"), pieces are closed
+# after this many seconds instead, so moments are looked for that much more often and a moment is cut as soon as its
+# reaction is over: about 3 s sooner on average, 6 s at most. A pass takes 17 ms on an hour of stream, 94 ms on six,
+# so this costs next to nothing, and the rest of the time pieces stay 10 s.
+FAST_SEG_SECONDS = 4
 SR = 8000
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/126.0 Safari/537.36")
@@ -280,6 +285,8 @@ class LiveSession:
         self._emote_last: dict = {}            # user -> media time their emote last counted (once per 8 s)
         self._last_chat: Optional[float] = None   # wall clock of the last chat message
         self._busy_chat = False                # chat has been active this session
+        self._chat_first: Optional[float] = None   # wall clock of the first chat message, and how many came (quiet_after)
+        self._chat_count = 0
         self._arrive: list = []                # (media end, wall clock, seconds spent measuring) per piece
         self._cand: dict = {}                  # peak -> timings while a moment forms
         self.forming: dict = {}                # peak -> what the UI shows while a moment forms
@@ -434,9 +441,22 @@ class LiveSession:
             return "none"
         if not self.irc_ok:
             return "offline"
-        if self._busy_chat and self._last_chat is not None and _now() - self._last_chat > self.CHAT_QUIET:
+        if self._busy_chat and self._last_chat is not None and _now() - self._last_chat > self.quiet_after():
             return "quiet"
         return "ok"
+
+    QUIET_GAPS = 6          # silent for this many of chat's usual gaps between messages: it went quiet
+
+    def quiet_after(self) -> float:
+        """Seconds of silence after which chat counts as gone (dropped or far behind). 5.29: a small stream's chat
+        is a message every minute or so, and two quiet minutes is just chat being chat: its usual gap times
+        QUIET_GAPS, never under CHAT_QUIET. Before, a small chat kept being dropped and coming back, and every
+        moment's score changed with it."""
+        first, count = self._chat_first, self._chat_count
+        if first is None or count < 2 or self._last_chat is None:
+            return self.CHAT_QUIET
+        gap = (self._last_chat - first) / (count - 1)
+        return max(self.CHAT_QUIET, self.QUIET_GAPS * gap)
 
     def chat_usable(self) -> bool:
         return self.chat_state() == "ok"
@@ -838,7 +858,7 @@ class LiveSession:
                     self._note_media(s["dur"])
                     if self.status != "recording":
                         self._set_status("recording")
-                    if piece["dur"] >= SEG_SECONDS - 0.05:
+                    if piece["dur"] >= self.piece_seconds() - 0.05:
                         close_piece()
                 if pl["end"]:
                     close_piece()
@@ -850,6 +870,11 @@ class LiveSession:
             return "stopped"
         finally:
             close_piece()
+
+    def piece_seconds(self) -> float:
+        """How long a recorded piece gets before it's closed and looked at: shorter while a moment is happening, so it
+        is cut sooner (FAST_SEG_SECONDS), SEG_SECONDS the rest of the time."""
+        return float(FAST_SEG_SECONDS) if (self.pending or self.forming or self.manual) else float(SEG_SECONDS)
 
     def _add_segment(self, path: str, dur: float):
         start = self.segments[-1]["start"] + self.segments[-1]["dur"] if self.segments else 0.0
@@ -1485,6 +1510,9 @@ class LiveSession:
             if len(self.chat) > 300000:
                 del self.chat[:100000]
             self._last_chat = now
+            if self._chat_first is None:
+                self._chat_first = now
+            self._chat_count += 1
             if len(self.chat) >= 30:
                 self._busy_chat = True
             if w > 0:

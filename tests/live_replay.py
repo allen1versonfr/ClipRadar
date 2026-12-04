@@ -62,7 +62,8 @@ class ReplaySession(live.LiveSession):
 
 def replay(loud, fine=None, chat=None, step: float = 2.0, chat_on: bool = True, chat_lost_at: float = None,
            clock_rate: float = 1.0, emote_set=None, **session):
-    """Feed a stream second by second, running detection every `step` seconds like the live reader.
+    """Feed a stream second by second, running detection every `step` seconds like the live reader ("auto": as
+    often as the live reader closes a piece, LiveSession.piece_seconds, shorter while a moment is happening).
     chat: [(seconds into the stream it was sent, text, user)]. chat_lost_at: chat stops from then on
     (dropped or very delayed). Returns the session (moments in .found)."""
     clock = _Clock()
@@ -80,7 +81,8 @@ def replay(loud, fine=None, chat=None, step: float = 2.0, chat_on: bool = True, 
         n = len(loud)
         t = 0
         while t < n:
-            t2 = min(n, t + int(step))
+            t2 = min(n, t + int(s.piece_seconds() if step == "auto" else step))
+            s.passes = getattr(s, "passes", 0) + 1
             clock.t += (t2 - t) * clock_rate
             s.loud.extend(loud[t:t2].tolist())
             s.fine.extend(fine[t * engine.FINE_HZ:t2 * engine.FINE_HZ].tolist())

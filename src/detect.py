@@ -16,6 +16,12 @@ normal", so a big streamer and a small one are judged against themselves:
   talk       a chat surge that's plain talk (everyone answering a question) counts for less (4.32)
   game       loudness that's the game's gunfire and explosions counts for less (5.27): a firefight is loud
              all the way through, but it's the game, not the streamer reacting
+  ambient    IRL (5.29): loudness that stays up for a long stretch with nobody laughing or screaming in it (a street,
+             a club, the wind) is the place, not a reaction, and counts for less
+
+5.29 also: a small stream's sparse chat counts for less and the stream's own sound for more (chat_share), the
+less chat there is the more laughter and screams count (event_boost), and a quiet second no longer pulls down a
+moment that chat or the sound detector reacted to (analysis.Analysis.combine).
 
 None of this can promise a clip will do well. It ranks moments that look like reactions.
 """
@@ -44,7 +50,9 @@ PRESETS = {
                        "own gunfire and explosions less. A clip starts where the fight did."},
     "irl": {"label": "IRL / Just Chatting", "chat": 65, "laugh": 4.5, "scream": 2.5, "cheer": 2.0,
             "emotes": 0.35, "surge": 0.3, "react": 0.8, "agree": 0.5, "min": 20, "max": 120, "back": 30,
-            "hint": "Chat and laughter lead; a little more setup before each moment."},
+            "ambient": 0.6,
+            "hint": "Chat and laughter lead; a little more setup before each moment. Long loud stretches with "
+                    "nobody laughing or screaming (a busy street, a club, wind) count for less."},
     "reactions": {"label": "Reactions", "chat": 50, "laugh": 5.0, "scream": 4.0, "cheer": 2.0,
                   "emotes": 0.3, "surge": 0.3, "react": 1.5, "agree": 0.6, "min": 15, "max": 120, "back": 20,
                   "hint": "The streamer's own reaction matters most: laughs, screams, sudden outbursts."},
@@ -122,6 +130,70 @@ def fight_start(an, peak: float, limit: float = 60.0) -> Optional[float]:
             if gap > 4:
                 break
     return float(start) if start < p - 3 else None
+
+
+AMBIENT_RUN = 20        # seconds loudness must stay up, with no laugh or scream in it, before it's the place, not a reaction
+AMBIENT_LOUD = 1.0      # how far above the last few minutes (about z) counts as "up"
+
+
+def ambient_level(an) -> np.ndarray:
+    """1 for each second inside a long loud stretch (AMBIENT_RUN s or more) that nobody laughed, screamed or cheered
+    in: an IRL streamer walking into a busy street, a club or the wind, where loudness stays up until the last few
+    minutes' level catches up. 0 elsewhere. A reaction is a burst; the place is loud all the way through."""
+    n = len(an.audio_z)
+    out = np.zeros(n, dtype=np.float32)
+    if not an.has_audio or n < AMBIENT_RUN:
+        return out
+    cache = an.__dict__.setdefault("_levels", {})
+    if "_ambient" in cache and len(cache["_ambient"]) == n:
+        return cache["_ambient"]
+    up = _roll(np.asarray(an.audio_z, dtype=np.float32), 3) > AMBIENT_LOUD
+    voice = np.zeros(n, dtype=bool)
+    if an.has_events:
+        voice = np.maximum(np.maximum(an.event_level("laugh"), an.event_level("scream")), an.event_level("cheer")) > 0.2
+    # where loudness is up, runs of it; a run with someone laughing or screaming in it is left alone in those
+    # seconds and a little either side (the reaction), the rest of it still counts as the place
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], up.astype(np.int8), [0]])))
+    for a, b in zip(edges[::2], edges[1::2]):
+        if b - a >= AMBIENT_RUN:
+            out[a:b] = 1.0
+    if voice.any():
+        pad = np.pad(voice, 3)
+        near = np.lib.stride_tricks.sliding_window_view(pad, 7).any(axis=1)[:n]
+        out[near] = 0.0
+    # the game's gunfire and explosions are taken down already ("game"): not a second time as the place
+    out *= 1.0 - game_level(an)[:n]
+    cache["_ambient"] = out
+    return out
+
+
+SPARSE_CHAT = (4.0, 20.0)   # chat messages a minute: at or under the first, chat counts SPARSE_SHARE of its weight;
+SPARSE_SHARE = 0.5          # from the second, all of it (most streams with a few hundred watching are well over)
+
+
+def chat_share(said: Optional[np.ndarray]) -> float:
+    """How much of its usual weight chat gets, from how busy it is (SPARSE_SHARE..1). A small stream's chat is a
+    few people typing now and then: a moment in it is one or two messages, and one regular typing three times
+    stands out as much as a real wave would. Its streamer's own laughs and shouts say more, so they count for more
+    (Analysis.combine gives the sound what chat doesn't get). said: messages per second (analysis.chat_rate)."""
+    if said is None or not len(said):
+        return 1.0
+    per_min = 60.0 * float(np.sum(said)) / len(said)
+    lo, hi = SPARSE_CHAT
+    f = min(max((per_min - lo) / (hi - lo), 0.0), 1.0)
+    return SPARSE_SHARE + (1 - SPARSE_SHARE) * f
+
+
+EVENT_BOOST = 0.25      # laughter, screams and cheering count this much more without chat (less with a little chat)
+
+
+def event_boost(has_chat: bool, share: float) -> float:
+    """How much more the sound detector's laughs, screams and cheers count: a video without chat (a YouTube upload,
+    a file) has nothing else telling a reaction from a loud bit, and a small stream's chat says little."""
+    if not has_chat:
+        return 1.0 + EVENT_BOOST
+    lean = (1.0 - share) / (1.0 - SPARSE_SHARE) if SPARSE_SHARE < 1 else 0.0
+    return 1.0 + EVENT_BOOST * min(max(lean, 0.0), 1.0)
 
 
 def preset(key: Optional[str]) -> dict:

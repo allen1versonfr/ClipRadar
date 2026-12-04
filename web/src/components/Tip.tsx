@@ -105,3 +105,8 @@ export function Help({ text, label }: { text: ReactNode; label: string }) {
     </Tip>
   )
 }
+
+/** Rank by (audio ↔ chat), on Home's video card and Review's stream tools (5.29.0). */
+export const RANK_BY_TIP = 'How much chat counts against the stream\'s own sound (loudness, laughter, screams). A chat of only a few '
+  + 'messages a minute (a small stream) counts for up to half of what you set here, and laughter and screams for a bit more: '
+  + 'there, one regular typing a few times says less than the streamer laughing.'
