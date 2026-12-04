@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 import re
 import threading
-import time
 from typing import Optional
 
 import paths
@@ -283,6 +282,7 @@ def file_name(template: str, fields: dict) -> str:
 
 
 def fields_for(clip: dict, project: dict, preset: str, number: Optional[int] = None) -> dict:
+    import engine
     tags = " ".join(t.lstrip("#") for t in (clip.get("hashtags") or [])[:3])
     src = project.get("source", "")
     platform = "Twitch" if "twitch.tv" in src else "YouTube" if "youtu" in src else "X" if re.search(r"(x|twitter)\.com", src) else "Local"
@@ -292,7 +292,7 @@ def fields_for(clip: dict, project: dict, preset: str, number: Optional[int] = N
         "platform": platform,
         "source": project.get("title", ""),
         "number": f"{int(number):02d}" if number else "",
-        "date": time.strftime("%m-%d-%Y"),         # American order; dashes, since "/" can't go in a file name
+        "date": engine.date_text(),               # 10∕11∕26: a slash that's allowed in a file name (engine.NAME_SLASH)
         "hashtags": tags,
         "project": project.get("title", ""),
         "preset": PRESETS.get(preset, {}).get("label", ""),

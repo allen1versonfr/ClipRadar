@@ -327,9 +327,27 @@ def test_dates_are_american():
     s = tv.session(False)
     s.started = t
     assert s._vod_title() == "vodtester stream 11/21/2026 8:05 PM"
-    assert os.path.basename(s._vod_target()[1]) == "vodtester stream 11-21-2026 8-05 PM.mp4", "no / in a file name"
-    assert time.strftime("%m-%d-%Y") in os.path.basename(s.dir), s.dir
-    assert exports.fields_for({}, {}, "tiktok")["date"] == time.strftime("%m-%d-%Y")
+    # 5.30.0: the date keeps its slashes in file names, as the look-alike that Windows allows (a real "/" means a folder)
+    assert engine.NAME_SLASH == "\u2215" and engine.NAME_SLASH != "/"
+    assert os.path.basename(s._vod_target()[1]) == "vodtester stream 11\u221521\u22152026 8-05 PM.mp4", s._vod_target()[1]
+    assert engine.date_text(t) == "11\u221521\u221526", engine.date_text(t)
+    assert engine.date_text() in os.path.basename(s.dir), s.dir
+    assert exports.fields_for({}, {}, "tiktok")["date"] == engine.date_text()
+    assert exports.file_name("{title} {date}", {"title": "Clip", "date": engine.date_text(t)}) == "Clip 11\u221521\u221526"
+
+
+def test_score_lists_match():
+    """5.30.0: every "lowest score" list offers Any, then 50 to 90 in fives; older saved values go to the nearest one."""
+    import targets
+    assert engine.SCORE_STEPS == (50, 55, 60, 65, 70, 75, 80, 85, 90)
+    assert [engine.score_floor(v) for v in (0, None, "", "x", -5, 40, 50, 62, 63, 75, 95, 100)] \
+        == [0, 0, 0, 0, 0, 50, 50, 60, 65, 75, 90, 90]
+    assert targets.clean_settings({"min_quality": 40})["min_quality"] == 50
+    assert targets.clean_settings({"min_quality": 85})["min_quality"] == 85
+    assert targets.clean_settings({})["min_quality"] == 0
+    web = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "src", "components",
+                            "ScoreSelect.tsx"), encoding="utf-8").read()
+    assert "SCORE_STEPS = [" + ", ".join(map(str, engine.SCORE_STEPS)) + "]" in web, "the page and the server agree"
 
 
 if __name__ == "__main__":

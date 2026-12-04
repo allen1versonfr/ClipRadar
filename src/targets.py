@@ -84,7 +84,9 @@ def clean_settings(s: Optional[dict]) -> dict:
         out["frequency"] = s["frequency"]
     if isinstance(s.get("preset"), str) and re.fullmatch(r"[a-z_]{1,30}", s["preset"]):
         out["preset"] = s["preset"]
-    for k, lo, hi in (("min_quality", 0, 100), ("length", 0, 300)):
+    import engine
+    out["min_quality"] = engine.score_floor(s.get("min_quality", out["min_quality"]))
+    for k, lo, hi in (("length", 0, 300),):
         try:
             out[k] = int(min(max(float(s.get(k, out[k]) or 0), lo), hi))
         except (TypeError, ValueError):

@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import { type Target, type TargetAlerts, Targets, type TargetSettings } from '../../api/schemas'
 import { RecBadge } from '../../components/RecBadge'
 import { Seg } from '../../components/Seg'
+import { MinScoreSelect, snapScore } from '../../components/ScoreSelect'
 import { Help } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { liveUrl } from '../../handoff'
@@ -25,7 +26,7 @@ function liveParams() {
 /** A new target starts with the settings Live stream is on. */
 function liveDefaults(): TargetSettings {
   return { mode: getPref<string>('liveMode', 'hands') === 'review' ? 'review' : 'hands', frequency: getPref('liveFreq', 'normal'),
-    preset: getPref('livePreset', 'any'), min_quality: Number(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
+    preset: getPref('livePreset', 'any'), min_quality: snapScore(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
     save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true), alert: true,
     auto_export: { ...AUTO_DEFAULTS, ...getPref<Partial<Choices>>('liveAutoExport', {}) } }
 }
@@ -120,10 +121,7 @@ function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: st
           </select>
         </label>
         <label>Lowest score
-          <select className="input" value={String(s.min_quality)} onChange={e => onChange({ min_quality: Number(e.target.value) })}>
-            <option value="0">Any</option><option value="40">40</option><option value="50">50 (clear moments)</option>
-            <option value="60">60</option><option value="75">75 (strong only)</option>
-          </select>
+          <MinScoreSelect label="Lowest score" value={s.min_quality} onChange={v => onChange({ min_quality: v })} />
         </label>
         <label>Clip length
           <select className="input" value={String(s.length)} onChange={e => onChange({ length: Number(e.target.value) })}>

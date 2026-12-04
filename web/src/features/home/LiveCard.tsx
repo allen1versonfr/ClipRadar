@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { Ref, Twitch, type Status } from '../../api/schemas'
+import { MinScoreSelect, snapScore } from '../../components/ScoreSelect'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
 import { go, liveUrl } from '../../handoff'
@@ -53,7 +54,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         wait_for_live: false, keep_watching: keep, save_vod: saveVod, prep_songs: saveVod && prepSongs,
         auto_export: { ...auto, on: auto.on && saveVod }, opts, model: opts.whisper_model, language: opts.language,
         max_height: Number(getPref('maxh', '1080')), cookies: getPref('cookies', ''),
-        chat_delay: delay === '' ? 'auto' : Number(delay), preset, emotes: getPref('useEmotes', true), min_quality: Number(minQ),
+        chat_delay: delay === '' ? 'auto' : Number(delay), preset, emotes: getPref('useEmotes', true), min_quality: snapScore(minQ),
       })
       if (v.id) go(liveUrl(v.id))
     } catch (e) {
@@ -86,10 +87,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           </select>
         </label>
         <label>Lowest score
-          <select className="input" value={minQ} onChange={e => save('liveMinQ', setMinQ)(e.target.value)}>
-            <option value="0">Any</option><option value="40">40</option><option value="50">50 (clear moments)</option>
-            <option value="60">60</option><option value="75">75 (strong only)</option>
-          </select>
+          <MinScoreSelect label="Lowest score" value={minQ} onChange={v => save('liveMinQ', setMinQ)(String(v))} />
         </label>
         <label>Clip length
           <select className="input" value={length} onChange={e => save('liveLength2', setLength)(e.target.value)}>

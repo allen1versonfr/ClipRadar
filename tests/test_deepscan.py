@@ -228,6 +228,23 @@ check("titles still going don't hold the scan back for ever", st["state"] == "do
 slow_titles["status"] = "done"
 listening.LISTEN_WAIT = 120.0
 
+# 12b. 5.30.0: a time left from the very start, while it waits for the titles or gets Whisper ready
+persist.write_json(listening._speed_file(), {"cpu|tiny": 10.0})
+pid = project(3600)
+pr = server.projects[pid]
+busy_titles = server.new_job("listen")
+pr["listen_job"] = busy_titles["id"]
+job = server.start_deep_scan(pid, "tiny", "en")
+end = time.time() + 3
+while time.time() < end and "titles" not in (job.get("step") or ""):
+    time.sleep(0.01)
+st = server.deep_status(pr)
+check("waiting for the titles: the time left already (from this PC's speed)", st["eta"] == 360, st)
+check("... and in the words on screen", st["step"] == "Deep scan: letting the clips' titles finish first · about 6 min left", st["step"])
+job["cancel"] = True
+busy_titles["status"] = "done"
+wait(pid, 5)
+
 # ---- 5.23.1: Find segments stuck at 15% (it was hearing a 10-minute stretch the careful way, with nothing moving)
 import engine  # noqa: E402
 import vodexport  # noqa: E402
