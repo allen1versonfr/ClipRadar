@@ -395,6 +395,32 @@ def _wait_prehear(it: dict, check, timer: Optional[timing.Timer]):
         timer.add("waiting for captions heard ahead", time.time() - t0)
 
 
+_screen_jobs: dict = {}         # 5.28.0: item id -> the thread reading its screen while it encodes
+
+
+SCREEN_WAIT = 30.0     # seconds a finished encode waits for its screen read at most; past that it's left out (it hung)
+
+
+def _screen_done(it: dict, wait: float = SCREEN_WAIT):
+    """After the encode: the screen read alongside it is waited for (only as long as it takes past the encode), and
+    what it found is added to the clip's content check (it["safety"]), so the steps after the render (hands-free's
+    gate, the Discord post) see it."""
+    t = _screen_jobs.pop(it.get("id", ""), None)
+    if t is None:
+        return
+    t.join(wait)
+    if t.is_alive() or not screen.relative(it):
+        return
+    cfg = safety.load_config()
+    found = safety.scan([], "", "", cfg, screen=screen.relative(it))["flags"]
+    if not found:
+        return
+    cur = it.get("safety") if isinstance(it.get("safety"), dict) else {"level": "clean", "flags": []}
+    flags = [f for f in cur.get("flags", []) if f.get("source") != "screen"] + found
+    level = safety.LEVELS[max([int(f.get("severity") or 0) for f in flags], default=0)]
+    it["safety"] = {"level": level, "flags": flags[:20]}
+
+
 def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] = None, preview: bool = False) -> tuple:
     """Captions, title and censoring for a render of it['start']..it['end'] (a clip, or a few seconds
     of one for the exact preview). Returns (words, title, post, spans, mode)."""
@@ -428,14 +454,19 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
                  for w in abs_words if w["start"] < it["end"]]
     # 5.28.0: what the clip says, kept with its post so a post that's taken down can be learned from (takedowns.py)
     if words:
-        it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:4000]
+        it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:performance.SAID_MOST]
     # content check: flag, and (if switched on) mask and bleep what it finds
     title, post = it["title"], it.get("post", "")
     spans, mode = [], "off"
     if cfg.get("enabled", True):
-        # 5.29.0: the text on screen too (read once for this start and end; Review's Check now may have already)
-        if not preview:                     # the exact preview doesn't wait for it: what was read already counts
-            screen.ensure(it, pr["video"], cfg)
+        # 5.28.0: the text on screen too (read once for this start and end; Review's Check now may have already)
+        # 5.28.0: the text on screen is read while the clip encodes (see _screen_done), so a render takes no longer;
+        # what was read already (Check now in Review) counts right away. The exact preview never reads it
+        if not preview and screen.wanted(it, pr["video"], cfg):
+            _screen_jobs.pop(it.get("id", ""), None)          # one left from a render that failed: not waited for
+            t = threading.Thread(target=screen.ensure, args=(it, pr["video"], cfg, check), name="screen", daemon=True)
+            _screen_jobs[it.get("id", "")] = t
+            t.start()
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
         it["safety"] = {"level": res["level"], "flags": res["flags"][:20]}
         if censoring:
@@ -591,6 +622,7 @@ def _render_item(it: dict):
             print(f"  {e}" + (" Trying once more." if attempt == 1 else ""), flush=True)
             if attempt == 2:
                 raise
+    _screen_done(it)
     if subs in ("burn_srt", "srt") and srt_words:
         try:
             render.write_srt(srt_words, ro, os.path.splitext(path)[0] + ".srt", length)

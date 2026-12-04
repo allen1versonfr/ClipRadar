@@ -99,7 +99,7 @@ describe('Content check', () => {
     await waitFor(() => expect(posted()).toContainEqual({ learn_takedowns: false }))
   })
 
-  it("reads the text on screen where Windows can, and says why not where it can't (5.29.0)", async () => {
+  it("reads the text on screen where Windows can, and says why not where it can't (5.28.0)", async () => {
     cfg.screen = true
     cfg.screen_available = true
     renderPanel()
@@ -110,7 +110,7 @@ describe('Content check', () => {
     await waitFor(() => expect(posted()).toContainEqual({ screen: false }))
   })
 
-  it("can't be switched on without Windows' text reader (5.29.0)", async () => {
+  it("can't be switched on without Windows' text reader (5.28.0)", async () => {
     cfg.screen = true
     cfg.screen_available = false
     renderPanel()

@@ -1384,7 +1384,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action in ("", "recheck") or (action in ("fix", "undo", "fix_all") and cfg.get("auto_recheck", True)):
                     if action in ("", "recheck") and not preview:
                         import screen
-                        screen.ensure(d, pr.get("video") or "", cfg)     # 5.29.0: the text on screen too
+                        screen.ensure(d, pr.get("video") or "", cfg)     # 5.28.0: the text on screen too
                     checkflow.check(d, cfg, has_audio)
                 else:
                     checkflow.refresh(d, cfg, has_audio)

@@ -94,7 +94,7 @@ def fingerprint(f: dict, d: dict) -> str:
         at = round((d["start"] + f.get("start", 0)) * 2) / 2
         return f"speech|{f['cat']}|{text}|{at}"
     if f.get("source") == "screen":
-        # 5.29.0: on screen: the same words shown at the same moment of the stream (to the frame read, 2 s apart)
+        # 5.28.0: on screen: the same words shown at the same moment of the stream (to the frame read, 2 s apart)
         at = round((d["start"] + f.get("start", 0)) / screen.EVERY) * screen.EVERY
         return f"screen|{f['cat']}|{text}|{at}"
     return f"{f.get('source')}|{f['cat']}|{text}"
@@ -124,7 +124,7 @@ def fixes_for(f: dict, d: dict, has_audio: bool = True) -> list:
         if length - f.get("end", 0) - 0.15 >= MIN_KEEP_S:
             out.append("cut_start")
     elif f.get("source") == "screen":
-        # 5.29.0: what's on screen can't be bleeped: the clip can end before it shows, or start after it's gone
+        # 5.28.0: what's on screen can't be bleeped: the clip can end before it shows, or start after it's gone
         # (it may have shown up to one frame read, EVERY seconds, before it was seen)
         length = d["end"] - d["start"]
         if f.get("start", 0) - screen.EVERY - 0.15 >= MIN_KEEP_S:

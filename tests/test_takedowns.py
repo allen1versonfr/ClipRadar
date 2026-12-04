@@ -120,7 +120,7 @@ sig_on = safety.rules_sig(cfg)
 off = dict(cfg, learn_takedowns=False)
 check("switched off: nothing learned is used", not safety.scan(words("go to shadyskins"), cfg=off)["flags"]
       and safety.scan(words("this casino"), cfg=off)["flags"][0]["severity"] == 1)
-check("what it learned changes the rules (flags looked at again)", safety.rules_sig(off) != sig_on)
+check("what it learned doesn't bring back flags you dismissed (their rules stay the same)", safety.rules_sig(off) == sig_on)
 pc = safety.public_config()
 check("Settings shows what it learned", pc["taught"]["removed"] == 2 and any(w["term"] == "shadyskins" for w in pc["taught"]["words"])
       and any(b["key"] == "gambling" for b in pc["taught"]["bumps"]), pc["taught"])

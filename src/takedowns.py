@@ -201,6 +201,3 @@ def learned(forget: Optional[list] = None, now: Optional[float] = None) -> dict:
     return data
 
 
-def sig(data: dict) -> list:
-    """What changes the content check's rules: the bumped kinds and the learned words."""
-    return [sorted(data.get("bumps", {})), [w["term"] for w in data.get("words", [])]]

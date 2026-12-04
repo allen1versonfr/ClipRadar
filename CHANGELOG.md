@@ -5,33 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [5.29.0] - 12/3/2026
-
-### Added
-- **The content check reads the text on screen.** A frame every 2 seconds of the clip is read with Windows' own text
-  reader (Windows 10 and 11, nothing to download), and every line on it is checked like the words said: a chat
-  overlay, an alert's message, a username, a website, an email or a street address. A flag says "on screen" and when
-  (click the time to play from there). Text that stays up (an overlay, a game's HUD) is one line, flagged once. What's
-  on screen can't be bleeped, so its fixes are ending the clip before it shows or starting it after it's gone. A
-  scoreboard's digits aren't taken for a phone number: on screen, only one written like one ("555-123-4567") is. It's
-  read when you press Check now in Review and when a clip renders (not for the quick preview), and again only when
-  the clip's start or end changes. A post keeps its clip's text on screen, so posts that were taken down are learned
-  from with it too.
-- **Settings › Content check › Read the text on screen** (on by default). Where Windows' text reader isn't there it
-  can't be switched on, and its explanation says why.
-
-### Changed
-- **Words written to get past a filter are caught.** Fancy fonts (𝐟𝐮𝐜𝐤, ⓕⓤⓒⓚ, full-width letters), letters from
-  other alphabets that look the same (a Cyrillic "с" in "fuсk"), accents ("fûck"), hidden zero-width characters, and
-  words spelled out a letter at a time ("k y s", "f u c k") now read as the word they spell, in what's said, on
-  screen, in titles and in captions. Single letters that don't spell a flagged word ("a b c") stay plain.
-- `tests/test_screen.py`: the tricks above, and what stays plain; lines merged across frames; flags from the screen
-  (a game's HUD and a scoreboard aren't, a written phone number and a scam are), switched off, through Review (the
-  clip's own lines, times from its start, the fixes, the fingerprint, End the clip before it), kept with a post and
-  learned from; a real video's frames read every 2 s, kept on the clip and read again only once it's trimmed. Web
-  tests for the setting.
-
-## [5.28.0] - 12/3/2026
+## [5.28.0] - 12/4/2026
 
 ### Added
 - **Clip Radar learns from posts TikTok takes down.** Results now asks, on a post that's gone, whether TikTok (or
@@ -60,11 +34,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   for pictures, sextortion; pills and drug slang by name; skin gambling and case-opening sites. Ordinary stream talk
   stays plain ("gift me a sub", "send pics of your setup", a game's guns, history class).
 - Every kind of flag in Settings › Content check explains what it looks for, and what TikTok does about it, on hover.
+- **The content check reads the text on screen.** A frame every 2 seconds of the clip is read with Windows' own text
+  reader (Windows 10 and 11, nothing to download), and every line on it is checked like the words said: a chat
+  overlay, an alert's message, a username, a website, an email or a street address. A flag says "on screen" and when
+  (click the time to play from there). Text that stays up (an overlay, a game's HUD) is one line, flagged once. What's
+  on screen can't be bleeped, so its fixes are ending the clip before it shows or starting it after it's gone. A
+  scoreboard's digits aren't taken for a phone number: on screen, only one written like one ("555-123-4567") is. It's read when you press Check now in Review, and while a clip encodes, alongside it, so a render
+  takes no longer (never for the quick preview); then again only when the clip's start or end changes. Cancelling a
+  render stops it too, and a render never waits more than 30 s past its encode for it. A post keeps its clip's text on screen, so posts that were taken down are learned
+  from with it too.
+- **Settings › Content check › Read the text on screen** (on by default). Where Windows' text reader isn't there it
+  can't be switched on, and its explanation says why.
+
+### Changed
+- **Words written to get past a filter are caught.** Fancy fonts (𝐟𝐮𝐜𝐤, ⓕⓤⓒⓚ, full-width letters), letters from
+  other alphabets that look the same (a Cyrillic "с" in "fuсk"), accents ("fûck"), hidden zero-width characters, and
+  words spelled out a letter at a time ("k y s", "f u c k") now read as the word they spell, in what's said, on
+  screen, in titles and in captions. Single letters that don't spell a flagged word ("a b c") stay plain.
+- **The content check is about three times faster.** Each word is now tried only against the flagged words that start
+  with the same letter (it was every word against every one of them), and a word it has cleaned up before isn't
+  cleaned up again. On a 4,000-word stretch it took 55 ms (171 ms before); on a clip, 2.4 ms (6.4 ms before). It flags
+  exactly what it did before: the same 3,000 test sentences give the same flags.
+- Marking a post taken down, or switching Read the text on screen, no longer brings back the flags you dismissed on
+  every clip: what's learned and what's on screen come up as flags of their own.
 - `tests/test_takedowns.py`: the new kinds of flag and what stays plain; Studio's status words; learning words and
   more serious kinds (2 posts needed, not from posts you deleted, not your usual words, forgotten words stay
   forgotten, the reason counts twice); through the content check, Skip mild and the on/off switch; marking a post and
   Studio's list marking it (never over what you said, not from a caption that says "removed"). Web tests for
   Results' question and Settings' list.
+- `tests/test_screen.py`: the tricks above, and what stays plain; lines merged across frames; flags from the screen
+  (a game's HUD and a scoreboard aren't, a written phone number and a scam are), switched off, through Review (the
+  clip's own lines, times from its start, the fixes, the fingerprint, End the clip before it), kept with a post and
+  learned from; a real video's frames read every 2 s, kept on the clip and read again only once it's trimmed. Web
+  tests for the setting.
+
+### Fixed
+- Two checks at the same moment (Review and a render, say) could both rebuild the content check's word list and one
+  of them could fail. It now reads it once.
 
 ## [5.27.0] - 12/3/2026
 

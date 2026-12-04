@@ -1,5 +1,5 @@
 """
-Text on screen (5.29.0): what a clip shows written on it, for the content check (safety.py).
+Text on screen (5.28.0): what a clip shows written on it, for the content check (safety.py).
 
 A frame every EVERY seconds of the clip is read by Windows' own text reader (Windows.Media.Ocr, Windows 10 and
 later), through PowerShell, so nothing new is downloaded or bundled. What it finds (a chat overlay, an alert's
@@ -80,20 +80,21 @@ def _ffmpeg() -> str:
         return shutil.which("ffmpeg") or "ffmpeg"
 
 
-def _frames(video: str, start: float, end: float, folder: str, every: float) -> int:
+def _frames(video: str, start: float, end: float, folder: str, every: float, check=None) -> int:
     """Frames of start..end, one every `every` seconds, as PNGs in folder. Returns how many."""
     cmd = [_ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}", "-t", f"{max(0.1, end - start):.3f}",
            "-i", video, "-an", "-vf", f"fps=1/{every:.3f},scale='min({WIDTH},iw)':-2", "-frames:v", str(MOST),
            os.path.join(folder, "f%04d.png")]
     try:
         import procjob
-        procjob.run(cmd, capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+        procjob.run(cmd, check=check, capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL,
+                    creationflags=CREATE_NO_WINDOW)
     except Exception:
         return 0
     return len([f for f in os.listdir(folder) if f.endswith(".png")])
 
 
-def _read_windows(folder: str) -> Optional[list]:
+def _read_windows(folder: str, check=None) -> Optional[list]:
     exe = shutil.which("powershell") or shutil.which("powershell.exe")
     if not exe:
         return None
@@ -103,7 +104,7 @@ def _read_windows(folder: str) -> Optional[list]:
     try:
         import procjob
         pr = procjob.run([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, folder],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT,
+                         check=check, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT,
                          stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
     except Exception:
         return None
@@ -145,38 +146,44 @@ def merge(frames: list, start: float, every: float) -> list:
     return out
 
 
-def read(video: str, start: float, end: float) -> Optional[list]:
+def read(video: str, start: float, end: float, check=None) -> Optional[list]:
     """What's written on screen from start to end: [{start, end, text}] in stream time, or None when it couldn't be
     read (no reader here, or it failed): then nothing is flagged from the screen."""
     if not available() or end <= start:
         return None
     every = max(EVERY, (end - start) / MOST)
     with tempfile.TemporaryDirectory(prefix="cr_screen_") as folder:
-        n = _frames(video, start, end, folder, every)
+        n = _frames(video, start, end, folder, every, check)
         if not n:
             return None
         pngs = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".png"))
-        frames = READER(pngs) if READER is not None else _read_windows(folder)
+        frames = READER(pngs) if READER is not None else _read_windows(folder, check)
     if frames is None:
         return None
     return merge(frames, start, every)
 
 
-def ensure(d: dict, video: str, cfg: Optional[dict] = None) -> Optional[list]:
+def wanted(d: dict, video: str, cfg: dict) -> bool:
+    """ensure() would read the screen now: it's switched on and can be, and it wasn't read for this start and end."""
+    if not cfg.get("enabled", True) or not cfg.get("screen", True) or not video or not available():
+        return False
+    cur = d.get("screen")
+    return not (isinstance(cur, dict) and cur.get("span") == [round(float(d["start"]), 2), round(float(d["end"]), 2)])
+
+
+def ensure(d: dict, video: str, cfg: Optional[dict] = None, check=None) -> Optional[list]:
     """The clip's screen text (d["screen"]), read now unless it was read for this start and end already. Only when the
-    content check reads the screen (cfg["screen"]). Never raises."""
+    content check reads the screen (cfg["screen"]). check: says it was cancelled (the reading stops). Never raises."""
     try:
         import safety
         cfg = cfg or safety.load_config()
-        if not cfg.get("enabled", True) or not cfg.get("screen", True) or not video or not available():
-            return None
         span = [round(float(d["start"]), 2), round(float(d["end"]), 2)]
-        cur = d.get("screen")
-        if isinstance(cur, dict) and cur.get("span") == span:
-            return cur.get("lines")
+        if not wanted(d, video, cfg):
+            cur = d.get("screen")
+            return cur.get("lines") if isinstance(cur, dict) and cur.get("span") == span else None
         if not os.path.exists(video):
             return None
-        lines = read(video, span[0], span[1])
+        lines = read(video, span[0], span[1], check)
         if lines is None:
             return None
         d["screen"] = {"span": span, "lines": lines}
@@ -197,4 +204,4 @@ def relative(d: dict) -> list:
 
 def text(d: dict) -> str:
     """Every line the clip showed, once each (kept with its post, to learn from)."""
-    return " · ".join(x["text"] for x in relative(d))[:2000]
+    return " · ".join(x["text"] for x in relative(d))[:800]

@@ -14,7 +14,7 @@ It can also censor: flagged words are masked in captions and titles ("f***")
 and muted or bleeped in the audio. In hands-free live mode, clips with
 serious flags are held back for you to look at instead of rendering.
 
-5.29.0: it also reads the text on screen (screen.py: Windows' own text reader,
+5.28.0: it also reads the text on screen (screen.py: Windows' own text reader,
 a frame every 2 seconds), and words written to get past a filter: fancy
 fonts, letters from other alphabets that look the same, accents, hidden
 characters and spaced-out letters ("k y s").
@@ -26,6 +26,7 @@ so treat it as a safety net, not a guarantee.
 from __future__ import annotations
 
 import codecs
+import functools
 import json
 import re
 import threading
@@ -92,7 +93,7 @@ DEFAULTS = {
     "auto_recheck": True,                              # re-check a clip after you edit or fix it
     "learn_takedowns": True,                           # 5.28.0: learn from posts that were taken down (takedowns.py)
     "unlearn": [],                                     # 5.28.0: learned words you said to forget
-    "screen": True,                                    # 5.29.0: read the text on screen too (screen.py)
+    "screen": True,                                    # 5.28.0: read the text on screen too (screen.py)
 }
 SENSITIVITY = {"all": 1, "skip_mild": 2, "serious": 3}    # lowest severity that gets flagged
 NOTIFY = ("now", "later")
@@ -186,7 +187,7 @@ def taught(cfg: Optional[dict] = None) -> dict:
 
 # ---------------------------------------------------------------- matching
 
-# 5.29.0: letters from other alphabets that look like Latin ones ("fuсk" with a Cyrillic с), read as those
+# 5.28.0: letters from other alphabets that look like Latin ones ("fuсk" with a Cyrillic с), read as those
 LOOKALIKE = str.maketrans({
     "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t",
     "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g", "ո": "n", "ս": "u",
@@ -195,8 +196,9 @@ LOOKALIKE = str.maketrans({
 })
 
 
+@functools.lru_cache(maxsize=65536)
 def norm(token: str) -> str:
-    """Lowercase, undo leetspeak, drop everything but letters and digits. 5.29.0: fancy fonts (𝐟𝐮𝐜𝐤, Ⓕ, full-width)
+    """Lowercase, undo leetspeak, drop everything but letters and digits. 5.28.0: fancy fonts (𝐟𝐮𝐜𝐤, Ⓕ, full-width)
     are plain letters, accents are dropped (fûck), lookalike letters from other alphabets are Latin ones, and hidden
     characters (zero-width spaces) are gone."""
     t = unicodedata.normalize("NFKD", token)
@@ -224,8 +226,9 @@ def _terms(cfg: dict) -> list:
     """[(category, severity, [token regexes], term)] for the enabled categories."""
     lw = [w["term"] for w in taught(cfg)["words"]] if (cfg.get("categories") or {}).get("learned", True) else []
     key = json.dumps([cfg.get("categories"), cfg.get("custom"), lw], sort_keys=True)
-    if key in _compiled:
-        return _compiled[key]
+    got = _compiled.get(key)            # one read: another thread may clear it between a check and a read
+    if got is not None:
+        return got
     out = []
     lists = dict(TERMS)
     lists["slurs"] = [codecs.decode(t, "rot13") for t in lists.pop("slurs_rot13")]
@@ -247,6 +250,24 @@ def _terms(cfg: dict) -> list:
     _compiled.clear()
     _compiled[key] = out
     return out
+
+
+_by_first: dict = {}
+
+
+def _first_index(terms: list) -> dict:
+    """5.28.0: {first letter: [(order, category, severity, regexes, term)]}: a term can only match where a word starts
+    with its first letter, so each word is tried against those terms only (it was every term, at every word)."""
+    got = _by_first.get(id(terms))
+    if got is not None and got[0] is terms:
+        return got[1]
+    idx: dict = {}
+    for n, (cat, sev, regs, term) in enumerate(terms):
+        first = norm(term.split()[0].rstrip("~*"))[:1]
+        idx.setdefault(first, []).append((n, cat, sev, regs, term))
+    _by_first.clear()
+    _by_first[id(terms)] = (terms, idx)
+    return idx
 
 
 def mask(word: str) -> str:
@@ -308,17 +329,19 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
     said (words written with stars count there; in a title they're a fix already made)."""
     normed = [norm(t) for t in tokens]
     safe = _safe_spans(normed)
-    hits = []
-    for cat, sev, regs, term in _terms(cfg):
-        n = len(regs)
-        for i in range(len(normed) - n + 1):
-            if all(regs[k].match(normed[i + k]) for k in range(n)):
+    found = []
+    idx = _first_index(_terms(cfg))
+    for i, w in enumerate(normed):
+        for order, cat, sev, regs, term in idx.get(w[:1], ()) if w else ():
+            n = len(regs)
+            if i + n <= len(normed) and all(regs[k].match(normed[i + k]) for k in range(n)):
                 if n == 1 and normed[i] in NOT_FLAGGED:
                     continue                     # "spicy" isn't a slur
                 if cat not in ("custom", "learned") and all(k in safe for k in range(i, i + n)):
                     continue                     # "suicide squad", "terrorists win"
-                hits.append((cat, sev, i, i + n - 1, term))
-    # 5.29.0: spelled out a letter at a time ("k y s", "f u c k"): three or more one-letter words in a row, read as one
+                found.append((order, i, (cat, sev, i, i + n - 1, term)))
+    hits = [h for _, _, h in sorted(found, key=lambda x: (x[0], x[1]))]      # in the order every term was tried before
+    # 5.28.0: spelled out a letter at a time ("k y s", "f u c k"): three or more one-letter words in a row, read as one
     taken_ = {k for h in hits for k in range(h[2], h[3] + 1)}
     i = 0
     while i < len(normed):
@@ -378,7 +401,7 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
         flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "speech",
                       "text": said if cat in ("personal", "custom") else " ".join(mask(t) for t in toks[a:b + 1]),
                       "start": words[a]["start"], "end": words[b]["end"], "first": a, "last": b, "term": term})
-    # 5.29.0: the text on screen, each line once, with when it shows
+    # 5.28.0: the text on screen, each line once, with when it shows
     if cfg.get("screen", True):
         for line in screen or []:
             parts = re.findall(r"\S+", str(line.get("text") or ""))
@@ -411,18 +434,14 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
 
 def rules_sig(cfg: Optional[dict] = None) -> str:
     """Changes whenever what counts as a flag changes (categories, your words, sensitivity, the word
-    lists themselves), so earlier decisions about flags are looked at again."""
+    lists themselves), so earlier decisions about flags are looked at again. 5.28.0: not what was learned from posts
+    that were taken down, nor reading the screen: those bring new flags of their own (open), and marking one post
+    taken down mustn't bring back every flag you dismissed on every clip."""
     import hashlib
     cfg = cfg or load_config()
     key = json.dumps([cfg.get("categories"), sorted(w.lower() for w in cfg.get("custom", [])),
-                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern,
-                      _taught_sig(cfg), cfg.get("screen", True), sorted(LOOKALIKE)], sort_keys=True)
+                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern], sort_keys=True)
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
-
-
-def _taught_sig(cfg: dict) -> list:
-    t = taught(cfg)
-    return [sorted(t["bumps"]), [w["term"] for w in t["words"]]]
 
 
 def censored(words: list, result: dict, cfg: Optional[dict] = None) -> tuple:

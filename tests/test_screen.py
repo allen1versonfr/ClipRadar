@@ -1,5 +1,5 @@
 """
-The text on screen (5.29.0, screen.py) and words written to get past a filter (safety.norm, spaced-out letters).
+The text on screen (5.28.0, screen.py) and words written to get past a filter (safety.norm, spaced-out letters).
 
   python tests/test_screen.py
 
@@ -75,7 +75,7 @@ check("a phone number written like one is", any(f["cat"] == "personal" and f["so
 check("a scam on screen", any(f["cat"] == "scams" for f in r["flags"]))
 check("reading the screen switched off: nothing from it",
       not safety.scan([], cfg=dict(CFG, screen=False), screen=lines)["flags"])
-check("switching it changes the rules (flags looked at again)", safety.rules_sig(CFG) != safety.rules_sig(dict(CFG, screen=False)))
+check("switching it doesn't bring back flags you dismissed", safety.rules_sig(CFG) == safety.rules_sig(dict(CFG, screen=False)))
 
 # through Review's check: the clip's own lines, with times from its start; fixes that fit; one fingerprint per moment
 d = {"id": "c1", "start": 100.0, "end": 130.0, "title": "", "post": "", "words": [],
@@ -127,6 +127,65 @@ if ff:
     shutil.rmtree(tmp, ignore_errors=True)
 else:
     print("skip reading a real video: no FFmpeg")
+
+# ---------------------------------------------------------------- rendering: read alongside the encode, not before it
+import threading  # noqa: E402
+import time  # noqa: E402
+
+import render_queue  # noqa: E402
+
+it = {"id": "q1", "start": 0.0, "end": 20.0, "title": "", "safety": {"level": "low", "flags": [
+    {"cat": "profanity", "severity": 1, "source": "speech", "text": "f***"}]}}
+
+
+def slow_read():
+    time.sleep(0.3)
+    it["screen"] = {"span": [0.0, 20.0], "lines": [{"start": 4.0, "end": 6.0, "text": "sieg heil"}]}
+
+
+t0 = time.time()
+render_queue._screen_jobs["q1"] = threading.Thread(target=slow_read)
+render_queue._screen_jobs["q1"].start()
+check("the render isn't held up while the screen is read", time.time() - t0 < 0.1)
+render_queue._screen_done(it)
+check("after the encode, what was on screen joins the clip's check", it["safety"]["level"] == "high"
+      and [f["source"] for f in it["safety"]["flags"]] == ["speech", "screen"], it["safety"])
+check("... and the job is done with", "q1" not in render_queue._screen_jobs)
+render_queue._screen_done(it)
+check("nothing read alongside: nothing changes", len(it["safety"]["flags"]) == 2)
+stuck = threading.Event()
+render_queue._screen_jobs["q2"] = threading.Thread(target=stuck.wait, daemon=True)
+render_queue._screen_jobs["q2"].start()
+it2 = {"id": "q2", "start": 0.0, "end": 5.0, "safety": {"level": "clean", "flags": []}}
+t0 = time.time()
+render_queue._screen_done(it2, wait=0.2)
+check("a reading that hangs is given up on, and the clip is left as it was", time.time() - t0 < 1 and it2["safety"]["level"] == "clean")
+stuck.set()
+
+# ---------------------------------------------------------------- Windows' own text reader, for real (on Windows)
+if sys.platform == "win32" and screen.available():
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        folder = tempfile.mkdtemp(prefix="cr_ocr_")
+        img = Image.new("RGB", (900, 200), "white")
+        try:
+            font = ImageFont.truetype("arial.ttf", 64)
+        except OSError:
+            font = ImageFont.load_default()
+        ImageDraw.Draw(img).text((30, 60), "FREE ROBUX TODAY", fill="black", font=font)
+        img.save(os.path.join(folder, "f0001.png"))
+        Image.new("RGB", (900, 200), "white").save(os.path.join(folder, "f0002.png"))
+        got = screen._read_windows(folder)
+        if got is None:
+            print("skip Windows' text reader: no OCR language on this PC")
+        else:
+            check("Windows' text reader reads a frame's words", any("ROBUX" in x.upper() for x in got[0]), got)
+            check("... and a blank frame has none", len(got) == 2 and got[1] == [], got)
+        shutil.rmtree(folder, ignore_errors=True)
+    except ImportError:
+        print("skip Windows' text reader: no Pillow")
+else:
+    print("skip Windows' text reader: not Windows")
 
 print(f"\n{'FAILED' if fails else 'PASSED'}: {len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

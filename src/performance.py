@@ -200,11 +200,11 @@ def clip_info(it: dict) -> dict:
                              for f in ((it.get("safety") or {}).get("flags") or []) if isinstance(f, dict) and f.get("cat")})}
 
 
-SAID_MOST = 4000
+SAID_MOST = 1500          # a minute of talk; performance.json is written often, so not more
 
 
 def _screen_text(it: dict) -> str:
-    """5.29.0: what the clip showed written on screen, once each line (screen.py)."""
+    """5.28.0: what the clip showed written on screen, once each line (screen.py)."""
     try:
         import screen
         return screen.text(it) if it.get("screen") and "start" in it and "end" in it else ""
