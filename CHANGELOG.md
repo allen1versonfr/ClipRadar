@@ -40,7 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a long loud street stretch counting for less with IRL and not with Any stream, a shout and laughing in the street
   as before; laughter counting more without chat; quiet not pulling down a laugh or a chat explosion; re-ranking a
   6-hour stream still taking milliseconds. `tests/live_replay.py` can follow the recorder's own timing (`step="auto"`).
-  Web test for Rank by's explanation.
+  Web test for Rank by's explanation. `tests/e2e.py` checks the live rolling buffer by the seconds of video kept on
+  disk rather than by counting pieces as 10 s each.
 
 ## [5.28.0] - 12/4/2026
 

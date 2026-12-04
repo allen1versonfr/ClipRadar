@@ -860,9 +860,11 @@ def main():
         sess = get(f"/api/live/{sid}")
         diag["live log"] = sess.get("log", [])
         segdir = sess.get("seg_dir") or os.path.join(sess["dir"], "segments")
-        on_disk = len([f for f in os.listdir(segdir) if f.endswith(".ts")]) if os.path.isdir(segdir) else 0
-        rec("rolling buffer limits disk use", sess["recorded"] < 100 or on_disk * 10 < sess["recorded"],
-            f"{on_disk} segments on disk for {sess['recorded']:.0f}s recorded")
+        pieces = [os.path.join(segdir, f) for f in os.listdir(segdir) if f.endswith(".ts")] if os.path.isdir(segdir) else []
+        # 5.29.0: pieces are 4 s while a moment happens and 10 s otherwise, so what's kept is counted in seconds, not pieces
+        kept = sum(_probe_size(f)[2] for f in pieces)
+        rec("rolling buffer limits disk use", sess["recorded"] < 100 or kept < sess["recorded"] - 5,
+            f"{len(pieces)} segments ({kept:.0f}s) on disk for {sess['recorded']:.0f}s recorded")
         wait(lambda: tw.done, 260, 2)
         time.sleep(4)
         tw.finish()
