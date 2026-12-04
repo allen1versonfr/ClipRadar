@@ -21,17 +21,53 @@ _write_lock = threading.Lock()
 _VOLATILE = ("vod", "pid", "isNew")
 
 
+def _plain(x):
+    """What json can't write as it is: a NumPy number or array as the number or list, a set as a list, else its text."""
+    for attr in ("item", "tolist"):
+        f = getattr(x, attr, None)
+        if callable(f):
+            try:
+                return f()
+            except Exception:       # noqa: BLE001
+                pass
+    if isinstance(x, (set, frozenset, tuple)):
+        return list(x)
+    return str(x)
+
+
+def _dumps(data, indent: Optional[int] = None) -> str:
+    for i in range(3):
+        try:
+            return json.dumps(data, ensure_ascii=False, indent=indent, default=_plain)
+        except RuntimeError:            # changed by another thread while it was read: read it again
+            if i == 2:
+                raise
+            threading.Event().wait(0.05)
+    raise AssertionError("unreachable")
+
+
 def write_json(path: str, data, indent: Optional[int] = None):
     """Write atomically: a crash or power cut leaves the old file or the new one, never half of one."""
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    # 5.29.1: made in full before anything is written. Writing as it went, a value JSON can't hold (a NumPy number) or
+    # a list changed by another thread meanwhile failed half way: a .tmp file left behind each time, and the error
+    # (not an OSError) went up into whatever was saving, a Studio read or a render
+    text = _dumps(data, indent)
     with _write_lock:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=indent)
-            f.flush()
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except OSError:
+                    pass
+        except OSError:
             try:
-                os.fsync(f.fileno())
+                os.remove(tmp)
             except OSError:
                 pass
+            raise
         for i in range(5):
             try:
                 os.replace(tmp, path)

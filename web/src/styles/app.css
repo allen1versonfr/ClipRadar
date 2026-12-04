@@ -194,6 +194,9 @@ details.adv[open] summary { margin-bottom: 10px; }
 .src-dash { display: flex; flex-direction: column; gap: 8px; }
 .src-dash header { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .src-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.src-done { display: flex; flex-direction: column; gap: 4px; }
+.src-done > summary { cursor: pointer; color: var(--tx2); font-size: 13px; padding: 4px 0; }
+.src-done[open] > .tip { align-self: flex-start; margin-top: 4px; }
 .src-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tx2); flex: none; }
 .src-dot.on { background: var(--ok); }
 .src-dot.live.on { background: var(--danger); }

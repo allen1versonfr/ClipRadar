@@ -53,6 +53,13 @@ if mode == "handoff":       # YouTube: video and sound, but the sound was on dis
 for k in range(1, 11):
     print(f"VCPROG {k * 100} 1000 None None None 5000000 {10 - k}", flush=True)
     time.sleep(0.05)
+if mode == "repeat":        # 5.29.1: stuck at one percent, printing the same numbers; a child holds the output open
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    open(os.environ["FAKE_PID"], "w").write(str(child.pid))
+    for _ in range(240):
+        print("VCPROG 510 1000 None 51 100 0 None", flush=True)
+        time.sleep(0.5)
+    sys.exit(0)
 if mode in ("join", "handoff"):
     with open(out, "wb") as f:                     # the downloaded pieces, before they're joined
         f.write(b"x" * 100000 * int(os.environ["FAKE_JOIN_S"]))
@@ -133,6 +140,65 @@ def alive(pid):
 
 
 check("and everything it started is stopped too (no download left running behind)", child and not alive(child), child)
+
+# 5.29.1: the same numbers over and over (a piece retried for good) aren't progress, and a child left holding the
+# tool's output open can't keep the download waiting: stopped as stalled, every process with it
+pidfile2 = os.path.join(tmp, "child2.pid")
+r, err, took = run("repeat", FAKE_PID=pidfile2)
+check("stuck at 51% printing the same numbers: stopped as stalled", r is None and err and "no progress" in err and took < 30,
+      (err, round(took, 1)))
+check("stalled is its own kind of error (tried again once by itself)",
+      isinstance(err, str) and issubclass(acquire.DownloadStalled, RuntimeError))
+time.sleep(1)
+check("and the child holding its output is stopped too",
+      not alive(int(open(pidfile2).read()) if os.path.exists(pidfile2) else None))
+
+# a stall is tried once more by itself, and the second try finishes (the retry itself; stall detection is above)
+real_which, real_cli = acquire.which, acquire._ytdlp_cli
+tries = []
+
+
+def fake_cli(*a, **k):
+    tries.append(k.get("out_dir"))
+    if len(tries) == 1:
+        raise acquire.DownloadStalled("The VOD download made no progress for 3 minutes and was stopped.")
+    return os.path.join(k["out_dir"], "vod.mp4"), "title"
+
+
+acquire.which = lambda name: exe if name == "yt-dlp" else None
+acquire._ytdlp_cli = fake_cli
+logs2, steps2 = [], []
+work = tempfile.mkdtemp(prefix="vc_dlw_")
+try:
+    got = acquire._download_video("https://www.twitch.tv/videos/1", "1", work, 1080, "", logs2.append, lambda f: None,
+                                  steps2.append, lambda: None)
+except Exception as e:      # noqa: BLE001
+    got = e
+finally:
+    acquire.which, acquire._ytdlp_cli = real_which, real_cli
+check("a stalled download is tried once more by itself, and finishes", isinstance(got, tuple) and got[0].endswith("vod.mp4")
+      and len(tries) == 2, (got, tries))
+check("and it says so", any("Trying once more" in x for x in logs2), logs2[-3:])
+
+# a tool's output is read on the side: Cancel is seen while the tool says nothing at all
+quiet = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True,
+                         **({} if os.name == "nt" else {"start_new_session": True}))
+t_cancel = time.monotonic() + 1.0
+
+
+def cancel_soon():
+    if time.monotonic() > t_cancel:
+        raise engine.Cancelled()
+
+
+t0 = time.monotonic()
+try:
+    list(acquire._lines(quiet, cancel_soon))
+    cancelled = False
+except engine.Cancelled:
+    cancelled = True
+check("Cancel is seen while the tool prints nothing, and ends it", cancelled and time.monotonic() - t0 < 5
+      and quiet.wait(5) is not None)
 
 # disk space: Twitch gives no size, only the bitrate; the join keeps two copies on disk for a while
 check("a Twitch VOD's size comes from its bitrate and length",

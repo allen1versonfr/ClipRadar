@@ -253,7 +253,8 @@ from storage import (  # noqa: E402,F401
 from acquire import (  # noqa: E402,F401
     acquire, _chat_games, chat_times, _check_download_space, _clean_ytdlp_error, _container, _download_bytes,
     _download_chat, DOWNLOAD_STALL_S, _download_video, _early_sound, _finish_download, FRAGMENTS, game_at,
-    _hand_over, _join_progress, kill_tree, load_chat, local_workdir, LOW_HEIGHT, low_quality, _meta, NO_FASTSTART,
+    _hand_over, _join_progress, kill_tree, DownloadStalled, PIPE_GRACE_S, _lines, _wait_ended, load_chat, local_workdir,
+    LOW_HEIGHT, low_quality, _meta, NO_FASTSTART,
     probe_url, _reusable, _sidecar_chat, _size_of, _Soon, SOUND_GRACE_S, _sound_part, Source, _Stepper, TDL_PART,
     _video_format, _watch_stall, _with_info, _write_info, _youtube_chat, _yt_chat, _yt_emoji, _ytdlp_cli,
     _ytdlp_module,

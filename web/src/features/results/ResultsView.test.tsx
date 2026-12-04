@@ -106,6 +106,9 @@ describe('Results (5.10.0)', () => {
     vi.stubGlobal('fetch', server(calls, { ...base, needed }))
     show()
     expect((await screen.findByTestId('results-needed')).textContent).toMatch(/^1 posted clip has no link/)
+    // 5.29.1: it doesn't open on the link that's needed by itself; Show opens it
+    expect(screen.queryByTestId('results-need')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('results-needed')).getByRole('button', { name: 'Show' }))
     const panel = screen.getByTestId('results-need')
     expect(within(panel).getByText(/These posts on @nova went up around then:/)).toBeTruthy()
     const btns = within(within(panel).getByTestId('results-candidates')).getAllByRole('button', { name: 'This one' })

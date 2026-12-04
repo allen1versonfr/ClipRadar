@@ -223,6 +223,43 @@ wait_status(job)
 check("and ends as cancelled, no longer cancelling", job["status"] == "cancelled" and job["cancelling"] is False, job)
 server.CANCEL_SLOW = 2.0
 
+# 5.29.1: a step that never ends on its own: Cancel stops waiting for it, the job ends as cancelled, and what the step
+# gives back later is thrown away
+server.CANCEL_GIVEUP = 0.8
+forever = threading.Event()
+
+
+def never_looks(j):
+    forever.wait(10.0)
+    return {"late": True}
+
+
+job = job_running(never_looks)
+time.sleep(0.1)
+server.cancel_job(job)
+took = wait_status(job, timeout=5.0)
+check("a step that never stops: the job ends as cancelled anyway, soon after", job["status"] == "cancelled"
+      and job["cancelling"] is False and took < 2.0, (job["status"], took))
+check("... and its thread is still finishing, so Resume waits for it", server.job_thread_alive(job))
+forever.set()
+job["_thread"].join(3)
+check("... and what it finished later is thrown away (it stays cancelled)", job["status"] == "cancelled"
+      and job.get("result") is None, job)
+check("a job that ended says when", isinstance(job.get("ended"), float))
+server.CANCEL_GIVEUP = 20.0
+
+# the same for a render: cancelled, it leaves Exports even if its step never stops
+render_queue.RENDER_CANCEL_GIVEUP = 0.5
+it = {"id": "rq1", "status": "rendering", "title": "x"}
+with server.queue_lock:
+    server.queue.append(it)
+render_queue.cancel_item(it)
+time.sleep(1.0)
+with server.queue_lock:
+    left = it in server.queue
+check("a render whose step never stops leaves Exports after Cancel anyway", not left and it.get("detached") is True, it)
+render_queue.RENDER_CANCEL_GIVEUP = 20.0
+
 # ---------------------------------------------------------------- 3. jobs that aren't running: paused ones, and a job gone
 
 job = server.new_job("analyze")

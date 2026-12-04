@@ -125,12 +125,31 @@ describe('Home', () => {
     renderHome()
     const rows = await screen.findAllByTestId('source-row')
     expect(rows).toHaveLength(3)
+    // 5.29.1: what's running first; the ready one is under Finished and stopped
+    expect(rows.map(r => r.textContent!.includes('Ready one'))).toEqual([false, false, true])
+    expect(rows[2]!.closest('[data-testid="source-done"]')).not.toBeNull()
     fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Pause' }))
     await waitFor(() => expect(calls).toContainEqual(['/api/sources/pause', { job: 'j9' }]))
-    fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Open' }))
+    fireEvent.click(within(rows[2]!).getByRole('button', { name: 'Open' }))
     expect(handoff.go).toHaveBeenCalledWith('#review/p8')
-    fireEvent.click(within(rows[2]!).getByRole('button', { name: 'Stop' }))
+    fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(calls).toContainEqual(['/api/live/s1/stop', {}]))
+  })
+
+  it("Running now isn't clogged: finished, failed, paused and ended ones are apart, hidden ones gone, and Clear all clears (5.29.1)", async () => {
+    sources = [
+      { type: 'vod', id: 'j1', status: 'error', title: 'Broke', source: 'a', label: 'Twitch VOD', error: 'No space' },
+      { type: 'vod', id: 'j2', status: 'paused', title: 'Paused one', source: 'b', label: 'Twitch VOD' },
+      { type: 'vod', id: 'j3', status: 'done', title: 'Hidden one', source: 'c', label: 'File', pid: 'p3', hidden: true },
+      { type: 'live', id: 's9', status: 'ended', title: 'Over', source: 'd', label: 'Twitch livestream', recorded: 75, moments: 1, chat_state: 'ok' },
+    ]
+    renderHome()
+    await screen.findByTestId('running-none')
+    const done = screen.getByTestId('source-done')
+    expect(done.querySelector('summary')!.textContent).toBe('Finished and stopped (3)')
+    expect(screen.queryByText('Hidden one')).toBeNull()
+    fireEvent.click(within(done).getByTestId('source-clear'))
+    await waitFor(() => expect(calls).toContainEqual(['/api/sources/forget', { all: true }]))
   })
 
   it('a live stream whose full stream is being saved says so, and one that isn\'t doesn\'t', async () => {

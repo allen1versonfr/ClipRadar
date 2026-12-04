@@ -5,6 +5,75 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.29.1] - 12/4/2026
+
+### Fixed
+- **Clearing Exports put your clips back in Moments.** Moments took "not in Exports" to mean "not kept", so Clear queue
+  (or Remove) sent every clip you'd already been through back to To review. A kept clip now stays kept; if its render
+  was taken off Exports, its button says **Render again** (with an explanation on hover), and Skip says Move back to
+  review.
+- **A VOD download stuck at 51%.** 51% is where a Twitch download's pieces are all in and they're joined into one
+  video. Three things could hold it there for good:
+  - the stall check counted any line yt-dlp printed as progress, so a piece retried over and over (the same numbers
+    printed again and again) was never called stuck. Only new bytes, on screen or on disk, count now;
+  - a download the stall check stopped could still be waited on for good if anything it started kept its output open.
+    Its output is now read on the side: once it has stopped, Clip Radar stops listening within 5 seconds;
+  - a stalled download now tries once more by itself, carrying on from the pieces it has, before saying it failed.
+  The sound-only copy downloaded alongside is no longer waited for without end either (a minute at most).
+- **Cancel still didn't always stop.** A step that never looks at Cancel left "Cancelling — finishing the current
+  step" on screen for good. Now a job (or a render in Exports) that's still going 20 seconds after Cancel ends as
+  cancelled anyway; whatever that step finishes later is thrown away. Opening the same video again right after Cancel
+  or Pause also works now: it used to hand back the job being cancelled, so it seemed to do nothing. (Cancel is now
+  also seen while a download prints nothing at all.)
+- **Home › Running now filled up with things that weren't running.** It shows only what's going on now (videos being
+  opened, streams being recorded). Ready, failed, paused and cancelled ones, and streams that ended, are folded under
+  **Finished and stopped (n)**, with **Clear all**. Hide on a ready video takes it off Home only: it stays open in
+  Review. A finished one leaves the list half an hour after it ended (it was after it started, so a long download
+  dropped out the moment it finished).
+- **Results kept asking for links.**
+  - It opened on "paste the link" whenever any link was needed. It opens on your newest post now; the notice at the
+    top still says how many are needed, with Show.
+  - A post Find links in Studio had read on its own (before its clip was matched) counted as taken, so that clip
+    could never be matched to it and was asked about for good. Those posts are free to be matched now, and take the
+    clip's details when they are.
+  - A clip is linked without asking when its best match is good (half its caption) and well ahead of the rest, and no
+    other clip waiting has the same post as its best. The clip's own title counts as well as the caption sent, for a
+    caption rewritten in Studio.
+  - A clip opened in Studio once and posted days later is matched from the last time it was sent, not the first.
+  - A clip only opened in Studio (never uploaded by Clip Radar), 3 or more days ago, with nothing like it anywhere on
+    the account when Find links in Studio reads it, wasn't posted: Results stops asking. Sent to Studio again, it's
+    asked about again.
+
+### Also found and fixed
+- **Screens that never updated on a slow PC.** A screen asked again every second or two, and an answer slower than
+  that was always overtaken by the next question and thrown away (Results on a big account), while the questions
+  piled up. A new one now waits for the last answer.
+- **A failed GET sent no answer at all**, so the screen just said it lost the connection and the log said nothing.
+  It answers with the error, like everything else, and writes it to the log.
+- **Saving could fail half way**: a value JSON can't hold, or a clip changed by a render while the list was saved,
+  stopped the save (and could stop a Studio read with it) and left a `.tmp` file behind. Saves are made in full
+  first, and read again if something changed them meanwhile.
+- **A long download that had just finished vanished** from Running now and Review's list of open videos as soon as
+  anything else started: finished jobs were forgotten an hour after they started. It's an hour after they end now.
+- **Results › Change link** showed another post in the panel for a moment, until the list was read again; a quick
+  Stop tracking then stopped that one. The list is read first now.
+- Lists of jobs, live streams and open videos that other parts change at the same time are copied before they're
+  gone through (a rare "changed size during iteration" error on Home).
+
+### Tests
+- `tests/test_download.py`: stuck at 51% printing the same numbers, with a child holding the output open, is stopped
+  as stalled with everything it started; a stall is tried once more by itself and finishes; Cancel is seen while the
+  tool prints nothing.
+- `tests/test_cancel.py`: a step that never stops ends as cancelled anyway, its late result thrown away; a render
+  whose step never stops leaves Exports after Cancel.
+- `tests/test_results_links.py`: a post read on its own is matched later and takes the clip's details; a clear best
+  match is taken, a close one or one two clips share isn't; a clip only opened in Studio days ago with nothing like it
+  stops being asked about (and is asked again when sent again); sent once and posted days later is found.
+- `tests/test_running_now.py` (new, in CI): Running now's finished-at time, a finished job kept an hour after it ended, Hide keeping a ready video in Review, Clear all,
+  a failed GET answering with its error, and opening a video again right after Cancel.
+- Web: Moments keeping a clip taken off Exports, with Render again; Running now apart from Finished and stopped, with
+  Clear all; Results not opening on a needed link; a slow poll's answer shown.
+
 ## [5.29.0] - 12/4/2026
 
 ### Changed

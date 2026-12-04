@@ -229,7 +229,11 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
                     if time.monotonic() > end:
                         log("The sound-only download is taking too long; listening to the video instead.")
                         sound.cancel.set()
-            sound.mark.wait()                 # its download is over either way (see cookie_file above); told to stop, it does in a moment
+            # its download is over either way (see cookie_file above); told to stop, it does in a moment. 5.29.1: never
+            # waited for without end: a wedged one held the whole job (and Cancel) at "Downloading"
+            if not sound.mark.wait(60):
+                sound.cancel.set()
+                log("The sound-only download didn't stop; going on without it.")
         if got_video and handoff and os.path.exists(handoff):
             try:
                 os.remove(handoff)            # the sound came down after the video was joined: not needed
@@ -518,8 +522,16 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
     exe = which("yt-dlp")
     if exe:
         try:
-            return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file, out_dir=dl,
-                              info_file=info_file)
+            try:
+                return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
+                                  out_dir=dl, info_file=info_file)
+            except DownloadStalled as e:
+                # 5.29.1: a stall usually clears on a fresh connection; yt-dlp carries on from the pieces it has
+                log(f"{e} Trying once more by itself.")
+                step("The download stopped moving; trying again")
+                check()
+                return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
+                                  out_dir=dl, info_file=info_file)
         except Cancelled:
             raise
         except Exception as e:
@@ -571,19 +583,14 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         last = [time.monotonic()]
         stalled = _watch_stall(p, dl, last)     # it had no stall check: a stuck one waited for ever
         try:
-            for line in p.stdout:
+            for line in _lines(p, check, lambda: stalled[0]):    # Cancel stops TwitchDownloaderCLI and its ffmpeg
                 last[0] = time.monotonic()
                 tail = (tail + [line.strip()])[-8:]
                 m = re.search(r"(\d{1,3})%", line)
                 if m:
                     progress(min(0.999, int(m.group(1)) / 100))
-                try:
-                    check()
-                except Cancelled:
-                    kill_tree(p)               # TwitchDownloaderCLI runs ffmpeg: stop that too
-                    raise
         finally:
-            p.wait()
+            _wait_ended(p)
         if p.returncode != 0:
             check()                            # 5.24.0: ended by Cancel, not a download to try another way
         if p.returncode == 0 and os.path.isfile(part) and os.path.getsize(part) > 1024:
@@ -607,6 +614,52 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         "Twitch under Settings › Downloads and tools › Use cookies from. If Twitch changed something, press Update "
         "downloader there.")
 
+
+
+class DownloadStalled(RuntimeError):
+    """The download stopped making progress for DOWNLOAD_STALL_S and was stopped (5.29.1: tried once more by itself)."""
+
+
+PIPE_GRACE_S = 5.0      # after the tool has ended: how long its output may stay open (a leftover child holding it)
+
+
+def _lines(p: subprocess.Popen, check: Check, done: Callable[[], bool] = lambda: False):
+    """The tool's output, line by line, read on the side (5.29.1). Reading p.stdout directly blocks until the tool
+    writes: a tool killed by the stall check whose FFmpeg (or any child) lived on kept the pipe open, so the loop never
+    ended and the download sat at the same percent for good, with Cancel doing nothing. Here Cancel is looked at twice
+    a second whatever the tool does, and once the tool has ended (or done() says it was stopped) the reading stops
+    within PIPE_GRACE_S even if something still holds its output open."""
+    import queue as _q
+    box: "_q.Queue" = _q.Queue()
+
+    def read():
+        try:
+            for ln in p.stdout:
+                box.put(ln)
+        except (OSError, ValueError):
+            pass
+        finally:
+            box.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    ended_at = None
+    while True:
+        try:
+            ln = box.get(timeout=0.5)
+        except _q.Empty:
+            ln = ""
+            if p.poll() is not None or done():
+                ended_at = ended_at or time.monotonic()
+                if time.monotonic() - ended_at > PIPE_GRACE_S:
+                    return
+        if ln is None:
+            return
+        try:
+            check()
+        except Cancelled:
+            kill_tree(p)
+            raise
+        if ln:
+            yield ln
 
 
 class _Stepper:
@@ -733,7 +786,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
                          text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
                          **({} if os.name == "nt" else {"start_new_session": True}))
     procjob.adopt(p)      # ends with Clip Radar, even if it crashes (Windows)
-    last_output = [time.monotonic()]
+    last_output = [time.monotonic()]     # the last sign of progress: new bytes (reported or on disk), a new step
     last_line = [time.monotonic()]
     stalled = [False]
 
@@ -768,13 +821,19 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
             time.sleep(2)
 
     threading.Thread(target=watch_download, daemon=True).start()
+    seen = [None, None]
     try:
-        for line in p.stdout:
-            last_output[0] = last_line[0] = time.monotonic()
+        for line in _lines(p, check, lambda: stalled[0]):
+            last_line[0] = time.monotonic()
             line = line.strip()
             if line.startswith("VCPROG "):
                 v = [num(x) for x in line.split()[1:8]]
                 v += [None] * (7 - len(v))
+                # 5.29.1: only new bytes are progress. A line repeating the same numbers (a piece being retried
+                # over and over) kept the stall check from ever firing, and the bar sat at one percent
+                if v[0] != seen[0] or v[3] != seen[1]:
+                    last_output[0] = time.monotonic()
+                    seen[:] = [v[0], v[3]]
                 st.update(v[0], v[1] or v[2], v[3], v[4], v[5], v[6])
             elif line.startswith("VCPARTS "):
                 try:
@@ -792,18 +851,17 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
                 tail = (tail + [line])[-6:]
                 if line.startswith("ERROR"):
                     errors.append(_clean_ytdlp_error(line))
-            try:
-                check()
-            except Cancelled:
-                kill_tree(p)
-                raise
+                if not re.search(r"retry|retrying|got error|unable to download fragment", line, re.I):
+                    last_output[0] = time.monotonic()      # a new step ([FixupM3u8], [Merger]...) is progress
     finally:
-        p.wait()
+        if p.poll() is None and stalled[0]:
+            kill_tree(p)
+        _wait_ended(p)
     if p.returncode != 0:
         check()                                # 5.24.0: ended by Cancel (it was quiet, joining), not a failed download
     if stalled[0] and not (p.returncode == 0 and _video_in(out_dir)):
-        raise RuntimeError(f"The VOD download stopped for {DOWNLOAD_STALL_S // 60} minutes with nothing written. "
-                           "Check your connection and retry.")
+        raise DownloadStalled(f"The VOD download made no progress for {DOWNLOAD_STALL_S // 60} minutes and was stopped. "
+                              "Check your connection and retry: it carries on from where it got to.")
     if p.returncode != 0 or not _video_in(out_dir):
         if info.get("is_live") or any("is_live" in t for t in tail):
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
@@ -965,6 +1023,18 @@ def _join_progress(folder: str) -> Optional[float]:
 def kill_tree(p: subprocess.Popen):
     """Stop a process and everything it started (yt-dlp.exe is a launcher; ffmpeg runs under it)."""
     procjob.kill_tree(p)
+
+
+def _wait_ended(p: subprocess.Popen, limit: float = 30.0):
+    """p.wait(), but never for good: a tool that doesn't end when it's told to is ended with everything it started."""
+    try:
+        p.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        kill_tree(p)
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def _ytdlp_module(yt_dlp, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file="", out_dir=""):

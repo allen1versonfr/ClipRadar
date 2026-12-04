@@ -225,7 +225,14 @@ with sync_playwright() as pw:
     screen("#exports", "Exports", "[data-testid=export-row]")
     screen("#vod", "Export VOD", "[data-testid=vodx-video]")
     screen("#schedule", "Schedule", "[data-testid=sched-needs]")
-    screen("#results", "Results: a link needed", "[data-testid=results-need]")
+    # 5.29.1: Results opens on a post; the notice's Show opens the link that's needed
+    page.goto(url + "/next/#results")
+    page.wait_for_selector("[data-testid=results-needed]", timeout=30000)
+    page.get_by_test_id("results-needed").get_by_role("button", name="Show").click()
+    page.wait_for_selector("[data-testid=results-need]", timeout=30000)
+    page.wait_for_timeout(600)
+    axe(page, "Results: a link needed")
+    focus_shows(page, "Results: a link needed")
     screen("#results/tiktok:776", "Results: a post", "[data-testid=results-chart]")
     screen("#settings", "Settings", "h1")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
@@ -239,7 +246,7 @@ with sync_playwright() as pw:
     for hash_, where, ready in (("#home", "Home", "[data-testid=find-clips]"), (f"#review/{pid}", "Review", "[data-testid=rv-row]"),
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
                                 ("#schedule", "Schedule", "[data-testid=sched-needs]"),
-                                ("#results", "Results", "[data-testid=results-need]"), ("#settings", "Settings", "h1")):
+                                ("#results", "Results", "[data-testid=results-needed]"), ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)
         tp.wait_for_timeout(500)

@@ -46,6 +46,7 @@ MOVED = {
                 "_youtube_chat", "_download_video", "_Stepper", "_finish_download", "_ytdlp_cli", "FRAGMENTS",
                 "DOWNLOAD_STALL_S", "SOUND_GRACE_S", "NO_FASTSTART", "TDL_PART", "_watch_stall", "_container",
                 "_reusable", "_download_bytes", "_join_progress", "kill_tree", "_ytdlp_module",
+                "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times"],
     "whisper": ["_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
@@ -89,7 +90,7 @@ MOVED = {
 
 # the same for server.py (hardening phase 5): the moved modules read server's shared state as S.<name>, never a copy
 SERVER_MOVED = {
-    "render_queue": ["queue_public", "cancel_item", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
+    "render_queue": ["queue_public", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",

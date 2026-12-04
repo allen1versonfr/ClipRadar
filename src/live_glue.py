@@ -47,11 +47,11 @@ LIVE_ON = ("starting", "waiting", "recording", "reconnecting")
 
 
 def live_active():
-    return next((s for s in S.live_sessions.values() if s.status in LIVE_ON), None)
+    return next((s for s in list(S.live_sessions.values()) if s.status in LIVE_ON), None)
 
 
 def live_list() -> list:
-    return [s for s in S.live_sessions.values() if s.status in LIVE_ON]
+    return [s for s in list(S.live_sessions.values()) if s.status in LIVE_ON]
 
 
 def _same_source(a: str, b: str) -> bool:
@@ -63,7 +63,10 @@ def sources_view() -> dict:
     """Everything going on, per source (Home › Sources): VODs being opened and streams being clipped."""
     out = []
     for j in sorted(S.jobs.values(), key=lambda j: j["started"]):
-        if j["kind"] != "analyze" or (j["status"] in ("done", "cancelled") and time.time() - j["started"] > 1800):
+        # 5.29.1: half an hour after it ended (it was after it started, so a long download that had just finished
+        # dropped out at once, and one cancelled after a minute stayed)
+        if j["kind"] != "analyze" or (j["status"] in ("done", "cancelled")
+                                      and time.time() - float(j.get("ended") or j["started"]) > 1800):
             continue
         body = j.get("body") or {}
         c = sources.classify(body.get("source", ""))
@@ -75,11 +78,13 @@ def sources_view() -> dict:
                     "eta": j.get("eta"), "source": body.get("source", ""), "label": c["label"],
                     "title": res.get("title") or (os.path.basename(body.get("source", "")) if c["platform"] == "local" else c["url"]),
                     "pid": res.get("pid", ""), "error": (j.get("error") or "").splitlines()[0] if j.get("error") else "",
-                    "started": j["started"],
+                    "started": j["started"], "ended": j.get("ended"),
+                    # 5.29.1: Hide on a finished one takes it off Home › Running now only; Review still lists it
+                    "hidden": bool(j.get("hidden")),
                     # for Review's list of open videos: what's left to review in each, and how long it is
                     "todo": sum(1 for d in pr.get("clips", []) if d.get("state", "todo") == "todo"),
                     "duration": round(float(getattr(an, "duration", 0) or 0), 1)})
-    for sess in S.live_sessions.values():
+    for sess in list(S.live_sessions.values()):
         if sess.status not in LIVE_ON and time.time() - sess.started > 6 * 3600:
             continue
         out.append({"type": "live", "id": sess.id, "status": sess.status, "title": sess.title, "source": sess.source,

@@ -97,8 +97,9 @@ with sync_playwright() as pw:
     page.click("[data-testid=find-clips]")
     page.wait_for_selector("[data-testid=vod-job]", timeout=15000)
     check("Find clips shows its progress", True)
-    page.wait_for_selector("[data-testid=running-now] [data-testid=source-row]", timeout=15000)
-    check("and Running now lists the video", "home_test" in page.locator("[data-testid=running-now]").inner_text())
+    # 5.29.1: running, or (a quick file) already under Finished and stopped, folded away
+    page.wait_for_selector("[data-testid=running-now] [data-testid=source-row]", state="attached", timeout=15000)
+    check("and Running now lists the video", "home_test" in (page.locator("[data-testid=running-now]").text_content() or ""))
 
     # ready: this UI's Review opens with its clips
     page.wait_for_function("location.hash.startsWith('#review/')", timeout=180000)

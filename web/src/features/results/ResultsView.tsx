@@ -120,8 +120,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
 
   const selPost = r.items.find(p => p.key === sel)
   const selNeed = r.needed.find(n => needKey(n) === sel)
-  // what the panel shows: what you picked, else the first link needed, else the newest post
-  const need = selNeed ?? (selPost ? undefined : r.needed[0])
+  // what the panel shows: what you picked, else the newest post (5.29.1: it opened on "paste the link" every time while
+  // any link was needed, so Results always seemed to be asking for links; the notice above says so and has Show)
+  const need = selNeed ?? (selPost || r.items.length ? undefined : r.needed[0])
   const post = need ? undefined : selPost ?? r.items[0]
   const shownKey = need ? needKey(need) : post?.key ?? ''
   const tt = usualFor(r, 'tiktok', account)
@@ -194,7 +195,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           finding={!!r.studio[need.platform]?.running} />
           : post
             ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
-                          onChanged={async k => { if (k) pick(k); await poll.refresh() }}
+                          onChanged={async k => { await poll.refresh(); if (k) pick(k) }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
       </div>

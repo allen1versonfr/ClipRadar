@@ -51,4 +51,15 @@ describe('usePoll', () => {
     expect(result.current.error).toBe('')
     expect(result.current.data).toBe(1)
   })
+
+  it('a slow answer is waited for, not overtaken and thrown away by the next tick (5.29.1)', async () => {
+    vi.useFakeTimers()
+    let n = 0
+    const { result } = renderHook(() => usePoll(() => new Promise<number>(r => { const k = ++n; setTimeout(() => r(k), 2500) }), 1000))
+    await act(async () => { await vi.advanceTimersByTimeAsync(2600) })
+    expect(n).toBe(1)                     // no new request while the first was on its way
+    expect(result.current.data).toBe(1)   // and its answer is shown
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    expect(result.current.data).toBe(2)
+  })
 })

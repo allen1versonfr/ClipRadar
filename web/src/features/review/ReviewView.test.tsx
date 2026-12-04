@@ -62,6 +62,20 @@ describe('Review', () => {
     expect(posted('/api/feedback')).toContainEqual({ pid: 'p1', clip: 2, action: 'reason', reason: 'duplicate' })
   })
 
+  it('a kept clip taken off Exports stays kept, and can be rendered again (5.29.1)', async () => {
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    fireEvent.click(screen.getByTestId('rv-keep'))
+    await waitFor(() => expect(posted('/api/queue/add')).toHaveLength(1))
+    queue.length = 0                                  // Exports › Clear queue
+    fireEvent.click(screen.getByRole('tab', { name: /^All/ }))
+    fireEvent.click(screen.getAllByTestId('rv-row').find(r => r.textContent!.includes('Clip 1'))!)
+    await waitFor(() => expect(screen.getByTestId('rv-keep').textContent).toBe('Render again'), { timeout: 4000 })
+    expect(posted('/api/clip_state').filter(b => b.id === 1).map(b => b.state)).not.toContain('todo')
+    fireEvent.click(screen.getByTestId('rv-keep'))
+    await waitFor(() => expect(posted('/api/queue/add')).toHaveLength(2))
+  })
+
   it('with YouTube too on, the YouTube edit is worked on the same way: its own cut, title and description', async () => {
     localStorage.setItem('vc_ytToo', 'true')
     renderReview()

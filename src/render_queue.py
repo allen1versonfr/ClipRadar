@@ -995,6 +995,8 @@ def queue_worker(idx: int = 0):
                     if (it.get("cancel") or S.SHUTTING_DOWN[0]) and not isinstance(e, engine.Cancelled):
                         raise engine.Cancelled() from e      # a tool ended by the cancel fails the way a killed one does
                     raise
+                if it.get("detached"):
+                    continue                  # cancelled, and Cancel stopped waiting for it (5.29.1): thrown away
                 it["status"] = "done"
                 it["progress"] = 1.0
                 set_stage(it, "done", f"Done in {time.time() - t0:.0f}s")
@@ -1015,6 +1017,8 @@ def queue_worker(idx: int = 0):
                 S.save_queue_soon(0)
                 continue
             except Exception as e:
+                if it.get("detached"):
+                    continue
                 kind, msg, detail = classify_render_error(e)
                 retryable = kind in RETRYABLE
                 diag = it.pop("_diag", None)
@@ -1045,9 +1049,27 @@ def queue_worker(idx: int = 0):
                 continue
 
 
+RENDER_CANCEL_GIVEUP = 20.0     # seconds: a render still going this long after Cancel leaves the list anyway (5.29.1)
+
+
 def cancel_item(it: dict) -> None:
-    """Stop a clip that's rendering (5.24.0): the flag the render looks at, and every tool it started ended at once."""
+    """Stop a clip that's rendering (5.24.0): the flag the render looks at, and every tool it started ended at once.
+    5.29.1: one still going RENDER_CANCEL_GIVEUP seconds later (a step that never looks) leaves Exports anyway; what it
+    finishes is thrown away (the worker sees it's no longer listed)."""
     it["cancel"] = True
     if it.get("status") == "rendering":
         it["step"] = "Cancelling"
         procjob.kill("render:" + it["id"])
+
+        def give_up():
+            if it.get("status") == "rendering" and it.get("cancel"):
+                procjob.kill("render:" + it["id"])
+                with S.queue_lock:
+                    if it in S.queue:
+                        it["stage"] = "cancelled"
+                        it["detached"] = True
+                        S.queue.remove(it)
+                S.save_queue_soon(0)
+        t = threading.Timer(RENDER_CANCEL_GIVEUP, give_up)
+        t.daemon = True
+        t.start()
