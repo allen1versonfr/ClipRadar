@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.36.0] - 12/4/2026
+
+### Added
+- **Views today on Results.** A tile beside Total views with the views all your posts got since midnight, whenever
+  they went up, and yesterday's under it. It's worked out from the view readings Clip Radar already takes (about 1
+  hour, 1 day, 3 days and 7 days after a post), with the views between two readings spread evenly over the time
+  between them, so it's close rather than exact and can still grow when a later reading comes in. Point at it for
+  the full explanation. Nothing new is read from TikTok or YouTube for it.
+
+- **Then and now in the README.** The first screenshot of the app, VodClipper 2.0.0 on its first day, next to the
+  same screen today, with what changed between them.
+
+### Changed
+- **Views a day is now Views a day on average**, so it isn't mixed up with Views today.
+- **New README screenshots** of the current app on a real CORE stream (jasontheween's Friendsgiving), with green and
+  yellow scores and content flags showing. `scripts/readme_shots.py` takes `--streamer` (the name a user types under
+  Title B, when there's no chat file to name it) and `--count` (how many clips to ask for).
+
+### Fixed
+- **Home's Live stream card:** How many clips' Lots button ran into the Stream type box beside it. It has its own row
+  now, and a choice of buttons in a narrow form column wraps rather than spill over.
+
 ## [5.35.0] - 12/4/2026
 
 ### Added

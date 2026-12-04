@@ -72,7 +72,7 @@ describe('Results (5.10.0)', () => {
     expect(days[1]).toMatch(/· 1 post$/)
   })
 
-  it('5.32.0: Total views and Views a day, for 1 wk, 2 wks, 3 wks, 1 month or all time, kept for next time', async () => {
+  it('5.32.0: Total views and Views a day on average, for 1 wk, 2 wks, 3 wks, 1 month or all time, kept for next time', async () => {
     const now = Math.floor(Date.now() / 1000)
     const items = [{ ...posts[0]!, key: 'tiktok:a', views: 7000, posted_at: now - 3600 },
       { ...posts[1]!, key: 'youtube:c', views: 2100, posted_at: now - 10 * 86400 },
@@ -86,26 +86,43 @@ describe('Results (5.10.0)', () => {
     const value = (k: string) => tile(k).querySelector('.v')!.textContent
     expect(value('Total views')).toBe('9.1k')                              // 1 month by default: 7,000 + 2,100
     expect(tile('Total views').textContent).toContain('7k TikTok · 2.1k YouTube Shorts · from 2 posts')
-    expect(value('Views a day')).toBe('303')                               // 9,100 over 30 days
+    expect(value('Views a day on average')).toBe('303')                               // 9,100 over 30 days
     const pickr = within(screen.getByTestId('results-view-span'))
     const asked = calls.length
     fireEvent.click(pickr.getByRole('radio', { name: '1 wk' }))
     expect(value('Total views')).toBe('7k')
-    expect(value('Views a day')).toBe('1k')                                // 7,000 over 7 days
-    expect(tile('Views a day').textContent).toContain('over 7 days')
+    expect(value('Views a day on average')).toBe('1k')                                // 7,000 over 7 days
+    expect(tile('Views a day on average').textContent).toContain('over 7 days')
     fireEvent.click(pickr.getByRole('radio', { name: 'All time' }))
     expect(value('Total views')).toBe('99.1k')
-    expect(tile('Views a day').textContent).toContain('over 60 days, since your first post')
+    expect(tile('Views a day on average').textContent).toContain('over 60 days, since your first post')
     expect(calls.length).toBe(asked)                                       // worked out here, the server isn't asked again
     expect(pickr.getAllByRole('radio').map(b => b.textContent)).toEqual(['1 wk', '2 wks', '3 wks', '1 month', 'All time'])
     const tips = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby')!)?.textContent ?? ''
     expect(tips(pickr.getByRole('radio', { name: '2 wks' }))).toMatch(/last 2 weeks/)                     // explained on hover
     expect(within(tile('Total views')).getByRole('tooltip').textContent).toMatch(/keeps getting views/)
-    expect(within(tile('Views a day')).getByRole('tooltip').textContent).toMatch(/divided by the number of days/)
+    expect(within(tile('Views a day on average')).getByRole('tooltip').textContent).toMatch(/divided by the number of days/)
     cleanup()
     show()
     await screen.findAllByTestId('results-row')
     expect(within(screen.getByTestId('results-view-span')).getByRole('radio', { name: 'All time' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('5.36.0: Views today: the views every post got since midnight, from its readings, with yesterday under it', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const mid = new Date(); mid.setHours(0, 0, 0, 0)
+    const m = Math.floor(mid.getTime() / 1000)
+    // read at midnight-ish and now: 500 then 1,500, so 1,000 of them today; an older post read before today adds none
+    const items = [{ ...posts[0]!, key: 'tiktok:a', views: 1500, posted_at: m - 2 * 86400,
+      snaps: [{ m: '1d', t: m, views: 500 }, { m: '3d', t: now, views: 1500 }] },
+    { ...posts[1]!, key: 'youtube:c', views: 2100, posted_at: m - 20 * 86400, snaps: [{ m: '7d', t: m - 13 * 86400, views: 2100 }] }]
+    vi.stubGlobal('fetch', server([], { ...base, items }))
+    show()
+    await screen.findAllByTestId('results-row')
+    const tile = within(screen.getByTestId('results-view-tiles')).getByText('Views today').closest('.rs-tile') as HTMLElement
+    expect(tile.querySelector('.v')!.textContent).toBe('1k')
+    expect(tile.textContent).toContain('from 1 post')
+    expect(within(tile).getByRole('tooltip').textContent).toMatch(/since midnight/)       // explained on hover
   })
 
   it('explains the settings and controls that need it, on hover', async () => {

@@ -82,7 +82,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         <Seg label="Mode" value={mode} options={MODES} onChange={save('liveMode', setMode)} />
       </div>
       <div className="form-grid two">
-        <div className="fld">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>
+        <div className="fld span2">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>
         <label>Stream type
           <select className="input" value={preset} onChange={e => save('livePreset', setPreset)(e.target.value)}>
             {PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

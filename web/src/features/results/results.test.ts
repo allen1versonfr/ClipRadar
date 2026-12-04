@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
+import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, viewsAt, viewsBetween, viewsToday, startOfDay, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -115,7 +115,7 @@ describe('one row per clip (5.14.0)', () => {
   })
 })
 
-describe('Total views and Views a day (5.32.0)', () => {
+describe('Total views and Views a day on average (5.32.0)', () => {
   const now = 1_800_000_000
   const day = 86400
   const items = [
@@ -150,5 +150,34 @@ describe('Total views and Views a day (5.32.0)', () => {
   it('offers 1 wk, 2 wks, 3 wks, 1 month and all time, each explained', () => {
     expect(VIEW_SPANS.map(([v, l]) => [v, l])).toEqual([['7', '1 wk'], ['14', '2 wks'], ['21', '3 wks'], ['30', '1 month'], ['0', 'All time']])
     expect(VIEW_SPANS.every(([, , hint]) => hint.length > 20)).toBe(true)
+  })
+})
+
+describe('Views today (5.36.0)', () => {
+  const h = 3600
+  const t0 = 1_800_000_000
+  const p = post({ posted_at: t0, snaps: [{ m: '1h', t: t0 + h, views: 100 }, { m: '1d', t: t0 + 25 * h, views: 2500 }] })
+  it('a post starts at 0 and goes in a straight line from one reading to the next, then stays at its last', () => {
+    expect(viewsAt(p, t0 - h)).toBe(0)
+    expect(viewsAt(p, t0)).toBe(0)
+    expect(viewsAt(p, t0 + h / 2)).toBeCloseTo(50)
+    expect(viewsAt(p, t0 + 13 * h)).toBeCloseTo(1300)        // halfway from 100 to 2,500
+    expect(viewsAt(p, t0 + 100 * h)).toBe(2500)              // not read since: not guessed
+    expect(viewsAt(post({ views: 40 }), t0)).toBeNull()      // no reading with a time
+  })
+  it('adds up what each post got between two times; a recount down is none', () => {
+    const q = post({ key: 'tiktok:2', posted_at: t0, snaps: [{ m: '1h', t: t0 + h, views: 900 }, { m: '1d', t: t0 + 25 * h, views: 800 }] })
+    expect(viewsBetween([p, q], t0 + h, t0 + 13 * h)).toEqual({ views: 1200, posts: 1 })
+    expect(viewsBetween([p, q], t0, t0 + h)).toEqual({ views: 1000, posts: 2 })
+    expect(viewsBetween([], t0, t0 + h)).toEqual({ views: 0, posts: 0 })
+  })
+  it('today is from midnight to now on this PC, yesterday the day before', () => {
+    const now = new Date(2026, 11, 4, 18, 0, 0).getTime() / 1000
+    const mid = new Date(2026, 11, 4).getTime() / 1000
+    expect(startOfDay(now)).toBe(mid)
+    const r = post({ posted_at: mid - 86400, snaps: [{ m: '1d', t: mid + 6 * h, views: 3000 }] })   // 30 h: 100 an hour
+    const { today, yesterday } = viewsToday([r], now)
+    expect(today.views).toBe(600)                            // midnight to its reading at 6 am; nothing read after
+    expect(yesterday.views).toBe(2400)
   })
 })

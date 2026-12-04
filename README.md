@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 5.35.0" src="https://img.shields.io/badge/version-5.35.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 5.36.0" src="https://img.shields.io/badge/version-5.36.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -17,6 +17,8 @@
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
+  <a href="#then-and-now">Then and now</a>
+  &nbsp;·&nbsp;
   <a href="#posting-to-tiktok">Posting to TikTok</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
@@ -27,7 +29,7 @@
 Clip Radar watches a Twitch stream the way your chat does. It finds the moments where chat explodes and the audio spikes, cuts them into vertical 9:16 clips with captions and a title, and lets you review and post them to TikTok. It works on a past broadcast, or live while you're still streaming. Everything runs on your own PC.
 
 <p align="center">
-  <img src="docs/images/review.png" alt="Reviewing clips found in a boxing stream, in a 9:16 phone preview" width="100%">
+  <img src="docs/images/review.png" alt="Moments: clips found in a CORE Friendsgiving stream, scored and titled, in a 9:16 phone preview" width="100%">
 </p>
 
 ## Features
@@ -77,7 +79,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 
 ## Screenshots
 
-Taken from the app on 40 minutes of a real Twitch VOD, jasontheween's [NMS BOXING 5](https://www.twitch.tv/videos/2910903624) (shown with permission), with its chat replay. The clips, titles, scores and flags are what Clip Radar found in it. `python scripts/readme_shots.py --video <file> --chat <chat.json>` retakes them.
+Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's [Friendsgiving stream](https://www.twitch.tv/videos/2938912970) with Dub and TBanks. The clips, titles, scores and flags are what Clip Radar found in it. It was ranked by sound alone, since there's no chat file this time. Clip Radar found 14 clips, 11 of them strong moments, in about 19 seconds. Each score is coloured: 80 and up in green, 70 to 79 in yellow, under 50 in red. A red flag is a word the content check caught, here a word added to the blocked list so a flag shows up. `python scripts/readme_shots.py --video <file> --streamer <name> --count 14` retakes them (add `--chat <chat.json>` when you have the chat).
 
 <table>
   <tr>
@@ -93,6 +95,29 @@ Taken from the app on 40 minutes of a real Twitch VOD, jasontheween's [NMS BOXIN
     <td width="50%"><img src="docs/images/captions.png" alt="Captions tab: fixing a caption line by typing"><p align="center"><sub><b>Captions:</b> fix what was heard, line by line</sub></p></td>
   </tr>
 </table>
+
+## Then and now
+
+Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks and over 500 changes later, on a real stream.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/then-2.0.0.png" alt="VodClipper 2.0.0: three clips from a cartoon sample video, a blue Keep button and a plain trim panel"><p align="center"><sub><b>Then: VodClipper 2.0.0</b> (12 Oct 2026)</sub></p></td>
+    <td width="50%"><img src="docs/images/review.png" alt="Clip Radar 5.36.0: fourteen scored clips from a real Twitch stream, with titles, flags, a waveform and the whole stream's timeline"><p align="center"><sub><b>Now: Clip Radar 5.36.0</b> (4 Dec 2026)</sub></p></td>
+  </tr>
+</table>
+
+| | Then (2.0.0) | Now (5.36.0) |
+| --- | --- | --- |
+| Finding moments | Chat surges and audio spikes | Chat read for what it means (by chatters, 7TV emotes, laughter in many languages), a laughter, scream and cheer detector, viewers' own clips, YouTube's Most replayed, and Deep scan for quiet lines |
+| Each clip | 24 seconds each, no score | Its own length (15 s to 2 min), a score out of 100 in green, yellow or red, and the reason it was picked |
+| Titles and captions | A Whisper title and word-by-word captions | Two titles to pick from, captions you fix by typing or drag anywhere, 5 caption styles and 8 fonts |
+| Framing | Three vertical layouts | Auto-frame, following the face, punch-in, 9:16, 1:1 or 16:9, and a YouTube edit of every clip |
+| Safety | None | A content check for what TikTok takes down: flag, hide, mute or bleep |
+| Live | Moments sent to you to review while the stream is on | Hands-free live clipping, targets that start when a streamer goes live, ad breaks left out |
+| After the clip | Render, then post to TikTok | TikTok and YouTube uploads, a posting schedule, campaigns and Discords, and Results with your views |
+| Whole VODs | None | Export VOD with songs found and erased, and Segments |
+
 
 ## Install
 
@@ -221,7 +246,7 @@ Versions follow [Semantic Versioning](https://semver.org/), and changes are reco
 
 Clip Radar was built and tested on these creators' streams and videos. Thank you to every one of them.
 
-- **[jasontheween](https://www.twitch.tv/jasontheween)**: [NMS BOXING 5](https://www.twitch.tv/videos/2910903624), the README's screenshots and the title tests (shown with permission).
+- **[jasontheween](https://www.twitch.tv/jasontheween)**: [NMS BOXING 5](https://www.twitch.tv/videos/2910903624), the title tests and the README's earlier screenshots (shown with permission), and the CORE [Friendsgiving stream](https://www.twitch.tv/videos/2938912970), the README's screenshots.
 - **[caseoh_](https://www.twitch.tv/caseoh_)**: [LOSING MY MIND](https://www.twitch.tv/videos/2921768812), the title tests ([docs/plans/titles-v2.md](docs/plans/titles-v2.md)).
 - **[angeloDNC](https://www.twitch.tv/angelodnc)**: the Twitch stream of 9 November 2024 (the [Internet Archive's copy](https://archive.org/details/dnc241109)), used to check Find segments on a real stream (5.22.0).
 - **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.
