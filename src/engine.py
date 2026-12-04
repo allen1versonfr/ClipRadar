@@ -312,7 +312,7 @@ from whisper import (  # noqa: E402,F401
     _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,
-    _holder, WAIT_POLL, turn, busy_with,
+    _holder, WAIT_POLL, turn, busy_with, Unneeded,
 )
 import render  # noqa: E402,F401
 from render import (  # noqa: E402,F401
