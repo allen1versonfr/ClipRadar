@@ -60,12 +60,6 @@ if mode == "repeat":        # 5.29.1: stuck at one percent, printing the same nu
         print("VCPROG 510 1000 None 51 100 0 None", flush=True)
         time.sleep(0.5)
     sys.exit(0)
-if mode == "stall_once":    # 5.29.1: stalls the first time, finishes when started again
-    mark = os.environ["FAKE_MARK"]
-    if not os.path.exists(mark):
-        open(mark, "w").write("1")
-        time.sleep(120)
-    mode = "join"
 if mode in ("join", "handoff"):
     with open(out, "wb") as f:                     # the downloaded pieces, before they're joined
         f.write(b"x" * 100000 * int(os.environ["FAKE_JOIN_S"]))
@@ -159,11 +153,20 @@ time.sleep(1)
 check("and the child holding its output is stopped too",
       not alive(int(open(pidfile2).read()) if os.path.exists(pidfile2) else None))
 
-# a stall is tried once more by itself, and the second try finishes
-real_which, real_tdl = acquire.which, None
-mark = os.path.join(tmp, "stalled.once")
-os.environ.update(FAKE_MODE="stall_once", FAKE_MARK=mark, FAKE_JOIN_S="2")
+# a stall is tried once more by itself, and the second try finishes (the retry itself; stall detection is above)
+real_which, real_cli = acquire.which, acquire._ytdlp_cli
+tries = []
+
+
+def fake_cli(*a, **k):
+    tries.append(k.get("out_dir"))
+    if len(tries) == 1:
+        raise acquire.DownloadStalled("The VOD download made no progress for 3 minutes and was stopped.")
+    return os.path.join(k["out_dir"], "vod.mp4"), "title"
+
+
 acquire.which = lambda name: exe if name == "yt-dlp" else None
+acquire._ytdlp_cli = fake_cli
 logs2, steps2 = [], []
 work = tempfile.mkdtemp(prefix="vc_dlw_")
 try:
@@ -172,8 +175,9 @@ try:
 except Exception as e:      # noqa: BLE001
     got = e
 finally:
-    acquire.which = real_which
-check("a stalled download is tried once more by itself, and finishes", isinstance(got, tuple) and got[0].endswith("vod.mp4"), got)
+    acquire.which, acquire._ytdlp_cli = real_which, real_cli
+check("a stalled download is tried once more by itself, and finishes", isinstance(got, tuple) and got[0].endswith("vod.mp4")
+      and len(tries) == 2, (got, tries))
 check("and it says so", any("Trying once more" in x for x in logs2), logs2[-3:])
 
 # a tool's output is read on the side: Cancel is seen while the tool says nothing at all
