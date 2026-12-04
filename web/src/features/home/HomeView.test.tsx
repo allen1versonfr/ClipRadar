@@ -108,6 +108,14 @@ describe('Home', () => {
     expect(localStorage.getItem('vc_cw')).toBe('45')
   })
 
+  it("Live stream's How many clips has a row of its own, so Lots doesn't run into Stream type (5.36.0)", () => {
+    renderHome()
+    const live = screen.getByRole('region', { name: 'Live stream' })
+    const seg = within(live).getByRole('radiogroup', { name: 'How many clips' })
+    expect(seg.closest('.fld')!.classList.contains('span2')).toBe(true)
+    expect(within(seg).getAllByRole('radio').map(b => b.textContent)).toEqual(['Fewer', 'Normal', 'More', 'Lots'])
+  })
+
   it('Rank by explains on hover that a small chat counts for less (5.29.0)', () => {
     renderHome()
     const vod = screen.getByRole('region', { name: 'Past broadcast or video' })

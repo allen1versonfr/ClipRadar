@@ -13,6 +13,7 @@ Needs FFmpeg on PATH, the React build (cd web && npm run build) and Playwright.
   python scripts/readme_shots.py            # writes docs/images
   python scripts/readme_shots.py <folder>   # or somewhere else, to compare first
   python scripts/readme_shots.py --video "NMS BOXING 5.mp4" --chat chat.json   # a real VOD and its chat
+  python scripts/readme_shots.py --video FRIENDSGIVING.mp4 --streamer jasontheween --count 14   # no chat: name the streamer
 
 The video's file name is the project's title in the pictures. The chat is a TwitchDownloader-style JSON
 (its "streamer" names the channel).
@@ -36,6 +37,8 @@ _ap = argparse.ArgumentParser()
 _ap.add_argument("out", nargs="?", default=os.path.join(ROOT, "docs", "images"))
 _ap.add_argument("--video", help="a real video to show instead of the generated sample")
 _ap.add_argument("--chat", help="its chat replay (TwitchDownloader JSON)")
+_ap.add_argument("--count", type=int, default=6, help="how many clips to ask for (more shows weaker ones too: green, yellow and red scores)")
+_ap.add_argument("--streamer", help="the streamer's name for titles and captions, as typed under Title B (no chat file names it)")
 ARGS = _ap.parse_args()
 OUT = os.path.abspath(ARGS.out)
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_shots_")
@@ -109,7 +112,7 @@ def main() -> None:
         sample_video(vod, 300)
     srv, url = server.start(7989)
     try:
-        body = {"source": vod, "count": 6}
+        body = {"source": vod, "count": ARGS.count}
         if ARGS.chat:
             body["chat_file"] = os.path.abspath(ARGS.chat)
         job = call(url, "/api/analyze", body)["job"]
@@ -117,6 +120,8 @@ def main() -> None:
         pid = call(url, "/api/job/" + job)["result"]["pid"]
         for d in server.projects[pid]["clips"]:          # as after Whisper found no speech: titles are final
             d["listened"] = True
+        if ARGS.streamer:                                 # as typed in "Add the streamer's name for title B"
+            call(url, "/api/streamer", {"pid": pid, "name": ARGS.streamer})
 
         with sync_playwright() as pw:
             browser = launch(pw)

@@ -193,6 +193,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .form-grid.two { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .form-grid label, .fld { display: flex; flex-direction: column; gap: 4px; color: var(--tx1); font-size: 12px; }
 .form-grid .span2 { grid-column: span 2; }
+/* 5.36.0: a Seg in a narrow form column (Live stream's How many clips) ran into the field beside it: it fills its cell,
+   its buttons share the width, and it wraps rather than spill over */
+.form-grid .seg { max-width: 100%; flex-wrap: wrap; }
+.form-grid .seg button { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
 @media (max-width: 720px) { .form-grid .span2 { grid-column: auto; } }
 .range-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .range-row input { flex: 1; min-width: 0; width: 100%; accent-color: var(--accent); }
