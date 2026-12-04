@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.30.1] - 12/4/2026
+
+### Fixed
+- **Moments: the clip list no longer spills under the whole-stream bar.** With a clip open on a wide window, a long
+  list of clips ran out of its column, behind the bar of the whole stream at the bottom, and its last rows peeked out
+  under that bar. The list now ends above the bar, and its clips scroll inside it.
+- **The time you hover on the whole-stream bar isn't cut in half at the ends.** Near the start or the end of the
+  bar, the little time label was half off the screen; it now stays inside, next to the pointer.
+
 ## [5.30.0] - 12/4/2026
 
 ### Changed

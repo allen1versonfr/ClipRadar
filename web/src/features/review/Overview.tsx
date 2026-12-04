@@ -5,6 +5,9 @@ import { fmt, isGem, keyOf } from './model'
 import { clipAt, heatLevel, markers, ownSpan, type Span } from './streamMap'
 
 const accent = (el: Element) => getComputedStyle(el).getPropertyValue('--accent').trim() || '#2fe36f'
+/** Where the hover label sits against the pointer: centred on it, but kept inside the bar at either end
+ *  (it used to be cut in half there). */
+export const tagShift = (x: number, w: number) => (x < 90 ? '0' : x > w - 90 ? '-100%' : '-50%')
 const rgba = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})` }
 
 /** The whole stream under the player: how hyped each moment was, and where the clips are. Click a clip to
@@ -16,7 +19,7 @@ export function Overview({ clips, curve, dur, cur, free, playhead, onClip, onPre
   span?: Span; live?: { recording: boolean }
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const [hover, setHover] = useState<{ x: number; text: string } | null>(null)
+  const [hover, setHover] = useState<{ x: number; w: number; text: string } | null>(null)
   const args = useRef({ clips, curve, dur, cur, free, playhead, span, live })
   args.current = { clips, curve, dur, cur, free, playhead, span, live }
   const dirty = useRef(true)
@@ -71,16 +74,16 @@ export function Overview({ clips, curve, dur, cur, free, playhead, onClip, onPre
   }, [])
   const at = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
-    return { x: e.clientX - r.left, t: (e.clientX - r.left) / Math.max(1, r.width) * dur }
+    return { x: e.clientX - r.left, w: r.width, t: (e.clientX - r.left) / Math.max(1, r.width) * dur }
   }
   return (
     <div className="rv-overview" data-testid="rv-overview">
       <div className="rv-ov-ruler tnum muted small"><span>0:00</span><span>{live ? 'Whole stream so far. Click a moment to review it.' : 'Click a highlighted range to review it, or anywhere else to preview.'}</span><span>{fmt(dur)}</span></div>
       <canvas ref={ref} aria-label="Hype across the stream" data-testid="rv-heat"
               onClick={e => { const { t } = at(e), hit = clipAt(clips, t, span); if (hit) onClip(hit); else onPreview(t) }}
-              onMouseMove={e => { const { x, t } = at(e), hit = clipAt(clips, t, span); setHover({ x, text: hit ? `${fmt(t)}  ${hit.title || 'clip'}` : fmt(t) }) }}
+              onMouseMove={e => { const { x, w, t } = at(e), hit = clipAt(clips, t, span); setHover({ x, w, text: hit ? `${fmt(t)}  ${hit.title || 'clip'}` : fmt(t) }) }}
               onMouseLeave={() => setHover(null)} />
-      {hover && <div className="rv-ov-tag tnum" style={{ left: hover.x }}>{hover.text}</div>}
+      {hover && <div className="rv-ov-tag tnum" style={{ left: hover.x, transform: `translateX(${tagShift(hover.x, hover.w)})` }}>{hover.text}</div>}
     </div>
   )
 }

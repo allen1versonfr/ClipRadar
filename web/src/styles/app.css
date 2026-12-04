@@ -402,6 +402,11 @@ p.notice { margin: 0; }
     max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable;
   }
   .rv-main.has-insp > .rv-stagecol > *, .rv-main.has-insp > .rv-insp > * { flex-shrink: 0; }
+  /* 5.30.1: the clip list fits the same height and its rows scroll inside it. It used to keep its own height
+     guess (the window less 260px), so a long list ran out under the whole-stream overview and past it. */
+  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list { max-height: 100%; min-height: 0; }
+  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list > * { flex-shrink: 0; }
+  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list > .rv-rows { flex: 0 1 auto; min-height: 0; max-height: none; }
 }
 @media (max-width: 1000px) {
   .rv-main.has-insp { grid-template-columns: minmax(0, 1fr); }
@@ -543,7 +548,7 @@ p.notice { margin: 0; }
 .rv-ov-ruler { display: flex; justify-content: space-between; gap: 12px; }
 .rv-ov-ruler span:nth-child(2) { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-overview canvas { width: 100%; height: 64px; display: block; cursor: pointer; border-radius: var(--r); background: var(--bg0); }
-.rv-ov-tag { position: absolute; bottom: 70px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.rv-ov-tag { position: absolute; bottom: 70px; padding: 2px 6px; border-radius: 4px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .rv-free { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px dashed var(--line2); border-radius: var(--r-lg); }
 .rv-free p { margin: 0; }
 .topts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
