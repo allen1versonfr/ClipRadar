@@ -51,15 +51,31 @@ _holder: dict = {"cpu": "", "card": ""}
 WAIT_POLL = 0.5                     # seconds between looks while waiting for a turn (Stop works while waiting)
 
 
+class Unneeded(Exception):
+    """5.32.0: the stretch was heard by another job while this one waited for its turn (turn()'s still): not heard again."""
+
+
 @contextmanager
 def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: None,
-         waiting: Optional[Callable[[str], None]] = None):
+         waiting: Optional[Callable[[str], None]] = None, still: Optional[Callable[[], bool]] = None):
     """Hold `lock` (one transcription at a time on that Whisper). While someone else has it, check() is called (so Stop
-    works while waiting: it used to wait for the other job's whole stretch) and waiting(what they're doing) says so."""
+    works while waiting: it used to wait for the other job's whole stretch) and waiting(what they're doing) says so.
+    still: asked once the turn is ours, after a wait; False raises Unneeded (5.32.0: Find segments and a Deep scan on the
+    same video each waited for the other's stretch, then heard it again: every stretch twice, twice as long)."""
+    waited = False
     while not lock.acquire(timeout=WAIT_POLL):
+        waited = True
         check()
         if waiting is not None:
             waiting(_holder.get(slot) or "")
+    if waited and still is not None:
+        try:
+            need = still()
+        except Exception:       # noqa: BLE001  can't tell: hear it
+            need = True
+        if not need:
+            lock.release()
+            raise Unneeded()
     prev = _holder.get(slot, "")
     _holder[slot] = who
     try:
@@ -193,13 +209,14 @@ _HALLUCINATION = re.compile(r"thank(s| you) (so much )?for watching|please subsc
 
 def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = "",
                progress: Progress = _noop, pick: Optional[dict] = None, check=_noop, who: str = "",
-               waiting: Optional[Callable[[str], None]] = None) -> list:
+               waiting: Optional[Callable[[str], None]] = None, still: Optional[Callable[[], bool]] = None) -> list:
     """audio: path or 16 kHz mono float32 numpy array. prompt: names and words to expect (the
     streamer, emotes, your own vocabulary), so Whisper spells them right. progress gets 0-1 as
     the transcript reaches further into the audio. pick: gpu.choose()'s answer for this task;
     without one this is a caption, the task that stays on faster-whisper unless you chose otherwise.
     who: what this is, for a job waiting its turn ("Find segments to finish hearing 0:10:00 to 0:15:00"); waiting(what):
-    called every half second while another job has Whisper."""
+    called every half second while another job has Whisper. still: after a wait for the turn, whether this still needs
+    hearing (turn(); raises Unneeded when not)."""
     if isinstance(audio, (str, os.PathLike)):
         # decode with the bundled FFmpeg: the packaged app has no PyAV (stubs/av)
         audio = extract_audio(str(audio), 0.0, probe(str(audio))["duration"] or 0.1)
@@ -210,14 +227,15 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     pick = pick or gpu.choose("captions", model_size, log)
     if pick["engine"] == "vulkan":
         try:
-            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting)
+            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting,
+                                         still=still)
         except whispercpp.Failed as e:
             log(f"Whisper on the graphics card stopped ({str(e)[:140]}); this one runs on the CPU.")
     with _busy_lock:
         _whisper_busy[0] += 1
     try:
         words = _transcribe(audio, model_size, language, log, prompt, progress, fast=pick.get("task") == "scan",
-                            check=check, who=who, waiting=waiting)
+                            check=check, who=who, waiting=waiting, still=still)
     finally:
         with _busy_lock:
             _whisper_used[0] = time.time()
@@ -242,21 +260,21 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
 
 
 def _transcribe(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress = _noop,
-                fast: bool = False, check=_noop, who: str = "", waiting=None) -> list:
+                fast: bool = False, check=_noop, who: str = "", waiting=None, still=None) -> list:
     """5.24.0: Cancel stops it within a second. Whisper on the processor heard a whole stretch (5 or 10 minutes of a
     VOD, minutes of work) before anything looked at Cancel. Now the wait for the model looks at Cancel (and says who
     has it, turn()), and the hearing goes on in its own thread: this one stops waiting at once, and that one stops at
     Whisper's next sentence (it holds the model until then, so nothing else uses it meanwhile). What it heard after
     Cancel is thrown away."""
     if check is _noop:
-        return _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check, who, waiting)
+        return _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check, who, waiting, still)
     return procjob.detach(lambda: _transcribe_locked(audio, model_size, language, log, prompt, progress, fast, check,
-                                                     who, waiting), check, what="whisper")
+                                                     who, waiting, still), check, what="whisper")
 
 
 def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: str, progress: Progress,
-                       fast: bool, check, who: str = "", waiting=None) -> list:
-    with turn(_whisper_lock, "cpu", who, check, waiting):
+                       fast: bool, check, who: str = "", waiting=None, still=None) -> list:
+    with turn(_whisper_lock, "cpu", who, check, waiting, still):
         check()
         model = _load_whisper(model_size, log)
         try:

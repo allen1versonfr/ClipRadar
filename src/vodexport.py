@@ -1683,7 +1683,6 @@ def your_segments(pr: dict) -> list:
 #      6-hour VOD, and a Deep scan's words heard again. It only needs the topics: now it hears the way Deep scan does.
 
 TOPIC_STEP = 300.0       # seconds of the stream heard in one go (as Deep scan: listening.SCAN_STEP)
-TOPIC_REUSE = 0.5        # words of another Whisper size already cover this share of the video: that size is used
 SAVE_EVERY = 120.0       # what's been heard is saved at least this often, so Stop keeps it
 
 
@@ -1698,20 +1697,27 @@ def _covered(pr: dict, key: str, a: float, b: float) -> float:
 
 
 def topic_model(pr: dict, lang: str) -> str:
-    """The Whisper size Find segments hears with: the one that has already heard most of this video (a Deep scan, the
-    flagged words check), if it covers TOPIC_REUSE of it, so nothing is heard twice; else Deep scan's choice for this
-    PC ("small" where Whisper runs on the graphics card, "base" on the processor: 32x as fast as the stream there,
-    measured, against 4x for "small" the careful way)."""
+    """The Whisper size Find segments hears with: whichever gets the whole video heard soonest on this PC, counting what
+    each size has heard of it already (a Deep scan, captions, the flagged words check), so nothing is heard twice.
+    With nothing heard that's Deep scan's choice for this PC ("small" where Whisper runs on the graphics card, "base" on
+    the processor: 32x as fast as the stream there, measured, against 4x for "small" the careful way).
+    5.32.0: it took any size that had heard half the video. Captions heard in "large-v3" over half of it then had Find
+    segments hear the other half in "large-v3" too: on the processor about as long as the stream itself (hours, the bar
+    barely moving), where "base" hears all of it in minutes."""
     dur = _duration(pr)
-    best, got = "", 0.0
-    for key in list((pr.get("tx") or {}).keys()):
-        size, _, k_lang = key.partition("|")
-        c = _covered(pr, key, 0.0, dur) if k_lang == lang else 0.0
-        if c > got:
-            best, got = size, c
-    if best and dur > 0 and got >= TOPIC_REUSE * dur:
-        return best
-    return listening._deep_model("auto")
+    where = listening._where()
+    best = listening._deep_model("auto")
+    best_cost = dur / max(listening.speed(best, where), 0.01)
+    if dur > 0:
+        best_cost = (dur - _covered(pr, f"{best}|{lang}", 0.0, dur)) / max(listening.speed(best, where), 0.01)
+        for key in list((pr.get("tx") or {}).keys()):
+            size, _, k_lang = key.partition("|")
+            if k_lang != lang or not size or size == best:
+                continue
+            cost = (dur - _covered(pr, key, 0.0, dur)) / max(listening.speed(size, where), 0.01)
+            if cost <= best_cost:           # as quick: what's been heard already is used
+                best, best_cost = size, cost
+    return best
 
 
 def _where_text(where: str) -> str:
@@ -1768,6 +1774,8 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float) -> tupl
         listening.ensure_words(pr, a, b, model, lang, check, stats, task="scan", who="Find segments", waiting=wait,
                                progress=lambda f, a=a, b=b: show(a + f * (b - a)))
         took = max(0.0, time.time() - t0 - held[0])
+        # 5.32.0: a stretch another job heard while this one waited wasn't heard here: it isn't this PC's speed
+        todo = max(0.0, todo - float(stats.get("shared") or 0.0))
         if stats.get("unreadable"):
             lost += todo
         elif todo >= 30 and not first:
@@ -1812,11 +1820,24 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
         job["progress"] = round(x, 4)
         job["moved"] = time.time()
     step("Looking at the picture")
-    frames = segscan.frames_for(pr, sig, lambda f: at(0.15 * max(0.0, min(1.0, f))), S.job_check(job))
+    log = S.job_logger(job)
+    frames = segscan.frames_for(pr, sig, lambda f: at(0.15 * max(0.0, min(1.0, f))), S.job_check(job), log=log)
     has_audio = (pr.get("info") or {}).get("has_audio", True)
     if has_audio and (whisper.whisper_available() or (pr.get("yt") or {}).get("words")):
-        words, _model, lost = hear_topics(S, job, pr, lang, 0.15, 0.95)
-        got = "all" if not lost or lost < 0.5 * dur else "some"
+        try:
+            words, _model, lost = hear_topics(S, job, pr, lang, 0.15, 0.95)
+            got = "all" if not lost or lost < 0.5 * dur else "some"
+        except engine.Cancelled:
+            raise
+        except Exception as e:          # noqa: BLE001
+            # 5.32.0: Whisper failing part way (out of memory, a model that won't load) ended Find segments with an
+            # error and nothing found, the picture read for nothing. What's been heard is kept: it splits with that.
+            S.job_check(job)()
+            job["eta"] = None
+            log(f"Couldn't listen to all of it ({str(e).splitlines()[0][:160] if str(e) else type(e).__name__}): "
+                "splitting with what's been heard, the picture, pauses and game changes.")
+            words = heard(pr, topic_model(pr, lang), lang, 0.0, dur)["words"]
+            got = "some" if words else "none"
     else:
         # 5.23.1: what's been heard, in whichever Whisper size heard most of it (the captions' size only, before)
         words = heard(pr, topic_model(pr, lang), lang, 0.0, dur)["words"] if has_audio else []
@@ -1854,7 +1875,7 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
         p["on"] = not p["quiet"]
     pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames))}
     _write_json(_segfind_file(pr), dict(pr["vod_found"], video=sig))
-    S.job_logger(job)(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
+    log(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
                       + ("" if got == "all" else " (without the whole video heard: from the picture, pauses and games)") + ".")
     return {"parts": len(parts)}
 

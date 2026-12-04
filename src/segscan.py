@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import subprocess
 import threading
+import time
 from typing import Callable, Optional
 
 import numpy as np
@@ -39,11 +40,19 @@ _VERSION = 1
 
 # ---------------------------------------------------------------- reading the picture
 
+READ_STALL = 120.0         # 5.32.0: seconds with no new frame from FFmpeg: the read is stuck (a damaged file, a network
+                           # drive gone) and ends. A keyframe a frame (2 s of video) never takes this long when it works.
+COMPLETE = 0.95            # a read with this share of the frames wanted is the whole video; a shorter one isn't kept
+
+
 def read(video: str, duration: float, progress: Optional[Callable] = None, check: Optional[Callable] = None,
-         step: float = STEP, keyframes: bool = True) -> np.ndarray:
+         step: float = STEP, keyframes: bool = True, info: Optional[dict] = None) -> np.ndarray:
     """The video's frames, one every `step` seconds, as (n, H, W, 3) uint8. Keyframes only (fast): a frame between
-    keyframes repeats the last one, which is close enough for telling a game from a browser."""
+    keyframes repeats the last one, which is close enough for telling a game from a browser.
+    info: filled with {"stalled": the read stopped because FFmpeg stopped giving frames, "want": frames wanted}."""
+    info = info if info is not None else {}
     n_want = max(1, int(duration / step) + 1)
+    info["want"] = n_want
     seek = ["-skip_frame", "nokey"] if keyframes else []
     cmd = [engine.ffmpeg(), "-v", "error", "-nostdin", *seek, "-i", video, "-an", "-sn", "-dn",
            "-vf", f"fps=1/{step:g},scale={W}:{H}:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
@@ -57,23 +66,36 @@ def read(video: str, duration: float, progress: Optional[Callable] = None, check
         procjob.adopt(p)
     except Exception:       # noqa: BLE001  only for stopping it with Clip Radar
         pass
-    # a stuck read (a damaged file, a network drive gone) ends: a keyframe-only read runs far faster than the video plays
-    timer = threading.Timer(max(300.0, duration * (0.5 if keyframes else 3.0)), p.kill)
-    timer.daemon = True
-    timer.start()
+    # a stuck read ends. 5.32.0: as soon as FFmpeg stops giving frames for READ_STALL seconds; before, only after half
+    # the video's length (3 hours on a 6-hour VOD), with Find segments sitting at "Looking at the picture" all that time
+    limit = max(300.0, duration * (0.5 if keyframes else 3.0))
+    last, done, t0 = [time.monotonic()], threading.Event(), time.monotonic()
+
+    def watch():
+        while not done.wait(2.0):
+            now = time.monotonic()
+            if now - last[0] > READ_STALL or now - t0 > limit:
+                info["stalled"] = True
+                try:
+                    p.kill()
+                except OSError:
+                    pass
+                return
+    threading.Thread(target=watch, daemon=True, name="segscan-watch").start()
     size, out = W * H * 3, []
     try:
         while len(out) < n_want:
             raw = p.stdout.read(size)
             if len(raw) < size:
                 break
+            last[0] = time.monotonic()
             out.append(np.frombuffer(raw, dtype=np.uint8).reshape(H, W, 3))
             if check:
                 check()
             if progress and len(out) % 60 == 0:
                 progress(len(out) / n_want)
     finally:
-        timer.cancel()
+        done.set()
         try:
             p.kill()
         except OSError:
@@ -81,9 +103,13 @@ def read(video: str, duration: float, progress: Optional[Callable] = None, check
         p.wait()
     if check:
         check()             # 5.24.0: FFmpeg ended by Cancel reads short: that's not a reason to read it all again
-    if keyframes and len(out) < n_want * 0.5 and n_want > 20:
-        # keyframes that aren't marked (or none at all): every frame decoded instead, slower but it works
-        return read(video, duration, progress, check, step, keyframes=False)
+    if keyframes and len(out) < n_want * 0.5 and n_want > 20 and not info.get("stalled"):
+        # keyframes that aren't marked (or none at all): every frame decoded instead, slower but it works.
+        # 5.32.0: the bar carries on from where this read got to (it went back to the start). Not after a stuck read:
+        # decoding every frame of a file FFmpeg can't get through only sat there again, 3 times as long.
+        got = len(out) / n_want
+        more = (lambda f: progress(got + (1.0 - got) * f)) if progress else None
+        return read(video, duration, more, check, step, keyframes=False, info=info)
     if progress:
         progress(1.0)
     return np.stack(out) if out else np.zeros((0, H, W, 3), np.uint8)
@@ -94,26 +120,29 @@ def _cache(workdir: str) -> str:
 
 
 def load(workdir: str, sig: str) -> Optional[np.ndarray]:
-    """The frames read before for this video (sig: its size and time), or None."""
+    """The frames read before for this video (sig: its size and time), or None. 5.32.0: not a read that got stuck part
+    way (it's read again: the rest of the video looked like its last frame, so nothing after it was ever split)."""
     try:
         with np.load(_cache(workdir), allow_pickle=False) as z:
-            if str(z["sig"]) == sig and int(z["version"]) == _VERSION and float(z["step"]) == STEP:
+            whole = bool(z["whole"]) if "whole" in z.files else True      # kept before 5.32.0: as it was
+            if str(z["sig"]) == sig and int(z["version"]) == _VERSION and float(z["step"]) == STEP and whole:
                 return np.asarray(z["frames"])
     except (OSError, ValueError, KeyError):
         pass
     return None
 
 
-def save(workdir: str, sig: str, frames: np.ndarray) -> None:
+def save(workdir: str, sig: str, frames: np.ndarray, whole: bool = True) -> None:
     tmp = _cache(workdir) + ".tmp.npz"
     try:
-        np.savez_compressed(tmp, frames=frames, sig=np.array(sig), version=np.array(_VERSION), step=np.array(STEP))
+        np.savez_compressed(tmp, frames=frames, sig=np.array(sig), version=np.array(_VERSION), step=np.array(STEP),
+                            whole=np.array(bool(whole)))
         os.replace(tmp, _cache(workdir))
     except OSError:
         pass
 
 
-def frames_for(pr: dict, sig: str, progress=None, check=None) -> np.ndarray:
+def frames_for(pr: dict, sig: str, progress=None, check=None, log=None) -> np.ndarray:
     """This video's frames: read before, or read now and kept."""
     got = load(pr["workdir"], sig)
     if got is not None:
@@ -121,9 +150,15 @@ def frames_for(pr: dict, sig: str, progress=None, check=None) -> np.ndarray:
             progress(1.0)
         return got
     dur = float(pr.get("duration") or (pr.get("info") or {}).get("duration") or 0)
-    got = read(pr["video"], dur, progress, check)
+    info: dict = {}
+    got = read(pr["video"], dur, progress, check, info=info)
     if len(got):
-        save(pr["workdir"], sig, got)
+        # 5.32.0: a read that got stuck is used this once and read again next time; a video that simply ends sooner
+        # than its length said is kept (reading it again would end at the same place)
+        save(pr["workdir"], sig, got, whole=not info.get("stalled") or len(got) >= COMPLETE * info.get("want", 1))
+    if info.get("stalled") and log is not None:
+        log(f"Couldn't read the picture past {engine.fmt_ts(len(got) * STEP)}: FFmpeg stopped giving frames. "
+            "The rest is split by what's said, pauses and game changes; Find again reads it again.")
     return got
 
 

@@ -9,7 +9,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, studioResult, tooShort, summary, usualFor, usualLine, usualRange, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 
 type UsualRow = PerfResults['usual'][number]
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -28,6 +28,8 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const [days, setDays] = useState(() => getPref<string>('resultsDays', '0'))
   // 5.26.0: which of your posts your usual is from (a month unless picked)
   const [span, setSpan] = useState(() => getPref<string>('resultsSpan', '30'))
+  // 5.32.0: which posts Total views and Views a day add up (worked out here: it doesn't ask the server again)
+  const [viewSpan, setViewSpan] = useState(() => getPref<string>('resultsViewSpan', '30'))
   const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}&span=${span}`
   const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
   const [sel, setSel] = useState<string | undefined>(select)
@@ -135,6 +137,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   // 5.31.0: how many posts went up each day (Posted today, and a heading over each day's posts)
   const perDay = postsPerDay(r), today = perDay.get(dayOf(Date.now() / 1000)) ?? 0
   const yesterday = perDay.get(dayOf(Date.now() / 1000 - 86400)) ?? 0
+  const views = viewTotals(r.items, Number(viewSpan))
   const groupDay = (g: PostGroup) => dayOf(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))
 
   return (
@@ -163,6 +166,17 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             {r.needed.length > 0
               ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
+          </div>
+          <div className="rs-span" data-testid="results-view-span">
+            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day add up: the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
+            <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={v => { setViewSpan(v); setPref('resultsViewSpan', v) }} />
+          </div>
+          <div className="rs-tiles" data-testid="results-view-tiles">
+            <Tile k="Total views" v={fmtCount(views.total)}
+                  s={`${fmtCount(views.tiktok)} TikTok · ${fmtCount(views.youtube)} YouTube Shorts · from ${views.posts} ${views.posts === 1 ? 'post' : 'posts'}`}
+                  tip={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above, under Views from). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} />
+            <Tile k="Views a day" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
+                  tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
           </div>
           <div className="rs-charts">
             <ViewsByPeriod items={r.items} />

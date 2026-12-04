@@ -56,6 +56,44 @@ export function dayLabel(day: string, now = Date.now() / 1000): string {
   return new Date(y!, m! - 1, d!).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
+// ---------------------------------------------------------------- 5.32.0: Total views and Views a day
+
+/** Which posts Total views and Views a day add up, the buttons on Results: [days, label, what it means]. */
+export const VIEW_SPANS: Array<[string, string, string]> = [
+  ['7', '1 wk', 'The views of the posts that went up in the last 7 days, added up. Views a day is that over 7 days.'],
+  ['14', '2 wks', 'The views of the posts that went up in the last 2 weeks, added up. Views a day is that over 14 days.'],
+  ['21', '3 wks', 'The views of the posts that went up in the last 3 weeks, added up. Views a day is that over 21 days.'],
+  ['30', '1 month', 'The views of the posts that went up in the last month (30 days), added up. Views a day is that over 30 days.'],
+  ['0', 'All time', 'The views of every post you have, added up. Views a day is that over the days since your first post.'],
+]
+
+/** The views a post has now: its latest reading (its 7-day one when that's all there is). */
+export const viewsNow = (p: PerfPost) => p.views ?? p.v7 ?? null
+
+export interface ViewTotals { total: number; tiktok: number; youtube: number; posts: number; days: number; perDay: number | null }
+
+/** Total views and Views a day: the views the posts that went up in the last `span` days have now (0: every post),
+ *  added up, and that over the days in the span. A span that goes back before your first post counts from that post,
+ *  so a month picked a week after you started posting is over 7 days, not 30 (it would look 4 times too low). */
+export function viewTotals(items: PerfPost[], span: number, now = Date.now() / 1000): ViewTotals {
+  const firsts = items.map(p => p.posted_at).filter((t): t is number => !!t)
+  const first = firsts.length ? Math.min(...firsts) : null
+  const from = span ? now - span * 86400 : -Infinity
+  const ps = items.filter(p => viewsNow(p) != null && (span ? !!p.posted_at && p.posted_at >= from : true))
+  const sum = (pl?: string) => ps.filter(p => !pl || p.platform === pl).reduce((a, p) => a + viewsNow(p)!, 0)
+  const total = sum()
+  if (first == null) return { total, tiktok: sum('tiktok'), youtube: sum('youtube'), posts: ps.length, days: 0, perDay: null }
+  const days = Math.max(1, (now - Math.max(from, first)) / 86400)
+  return { total, tiktok: sum('tiktok'), youtube: sum('youtube'), posts: ps.length, days, perDay: total / days }
+}
+
+/** "over 7 days", "over 3 days, since your first post" */
+export function daysLine(t: ViewTotals, span: number): string {
+  if (!t.days) return 'no post dates yet'
+  const n = Math.max(1, Math.round(t.days))
+  return `over ${plural(n, 'day')}${!span || n < span ? ', since your first post' : ''}`
+}
+
 /** The line under a post's views: "7-day", "so far · 2 days", "first check at 13:02", "at 3 days" for a gone one. */
 export function basis(p: PerfPost): string {
   if (p.views != null && p.milestone === '7d' && !['gone', 'private'].includes(p.state)) return '7-day'

@@ -421,7 +421,7 @@ import segfind  # noqa: E402
 frames = rng.integers(0, 255, size=(n, segscan.H, segscan.W, 3), dtype=np.uint8)
 pr = project(6 * 3600.0)
 pr["info"]["has_audio"] = False
-segscan.frames_for = lambda pr, sig, progress=None, check=None: frames
+segscan.frames_for = lambda pr, sig, progress=None, check=None, log=None: frames
 job = job_running(lambda j: vodexport.find_segments(server, j, pr, {}), "segfind")
 time.sleep(1.5)
 took = cancel_and_time(job)
