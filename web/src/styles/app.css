@@ -852,8 +852,9 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-tile .k { color: var(--tx1); font-size: 12px; display: flex; gap: 2px; align-items: center; }
 .rs-tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .rs-tile .s { color: var(--tx2); font-size: 12px; }
-/* 5.35.0: Total views is the page's one big number; Views a day sits beside it */
-.rs-tiles.lead { grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr); }
+/* 5.35.0: Total views is the page's one big number; Views a day on average and (5.36.0) Views today sit beside it */
+.rs-tiles.lead { grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr) minmax(180px, 1fr); }
+@media (max-width: 760px) { .rs-tiles.lead { grid-template-columns: 1fr 1fr; } .rs-tiles.lead .big { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .rs-tiles.lead { grid-template-columns: 1fr; } }
 .rs-tile.big { padding: 16px 18px; justify-content: center; }
 .rs-tile.big .v { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }

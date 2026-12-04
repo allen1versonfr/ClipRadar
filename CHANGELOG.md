@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.36.0] - 12/4/2026
+
+### Added
+- **Views today on Results.** A tile beside Total views with the views all your posts got since midnight, whenever
+  they went up, and yesterday's under it. It's worked out from the view readings Clip Radar already takes (about 1
+  hour, 1 day, 3 days and 7 days after a post), with the views between two readings spread evenly over the time
+  between them, so it's close rather than exact and can still grow when a later reading comes in. Point at it for
+  the full explanation. Nothing new is read from TikTok or YouTube for it.
+
+### Changed
+- **Views a day is now Views a day on average**, so it isn't mixed up with Views today.
+
 ## [5.35.0] - 12/4/2026
 
 ### Added

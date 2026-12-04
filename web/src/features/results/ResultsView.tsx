@@ -9,7 +9,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, viewsToday, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -29,7 +29,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const [days, setDays] = useState(() => getPref<string>('resultsDays', '0'))
   // 5.26.0: which of your posts your usual is from (a month unless picked)
   const [span, setSpan] = useState(() => getPref<string>('resultsSpan', '30'))
-  // 5.32.0: which posts Total views and Views a day add up (worked out here: it doesn't ask the server again)
+  // 5.32.0: which posts Total views and Views a day on average add up (worked out here: it doesn't ask the server again)
   const [viewSpan, setViewSpan] = useState(() => getPref<string>('resultsViewSpan', '30'))
   const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}&span=${span}`
   const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
@@ -139,6 +139,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const perDay = postsPerDay(r), today = perDay.get(dayOf(Date.now() / 1000)) ?? 0
   const yesterday = perDay.get(dayOf(Date.now() / 1000 - 86400)) ?? 0
   const views = viewTotals(r.items, Number(viewSpan))
+  const daily = viewsToday(r.items)
   const groupDay = (g: PostGroup) => dayOf(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))
 
   return (
@@ -156,15 +157,18 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           <StudioFind r={r} onFind={p => void findInStudio(p)} />
           {/* 5.35.0: Total views leads the page; your usual and the counts follow */}
           <div className="rs-span" data-testid="results-view-span">
-            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day add up: the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
+            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day on average add up (Views today is always today): the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
             <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={v => { setViewSpan(v); setPref('resultsViewSpan', v) }} />
           </div>
           <div className="rs-tiles lead" data-testid="results-view-tiles">
             <Tile big k="Total views" v={fmtCount(views.total)}
                   s={`${fmtCount(views.tiktok)} TikTok · ${fmtCount(views.youtube)} YouTube Shorts · from ${views.posts} ${views.posts === 1 ? 'post' : 'posts'}`}
                   tip={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above, under Views from). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} />
-            <Tile k="Views a day" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
+            <Tile k="Views a day on average" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
                   tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
+            <Tile k="Views today" v={fmtCount(daily.today.views)}
+                  s={`${fmtCount(daily.yesterday.views)} yesterday · from ${daily.today.posts} ${daily.today.posts === 1 ? 'post' : 'posts'}`}
+                  tip="The views all your posts got since midnight (this PC's clock), whenever they went up. It's worked out from the view readings Clip Radar takes (about 1 hour, 1 day, 3 days and 7 days after a post goes up): views between two readings are spread evenly over the time between them, so it's close, not exact, and today's number can still grow when a later reading comes in. Posts past their 7-day reading aren't read again, so their views today aren't counted. Views from doesn't change it." />
           </div>
           <div className="rs-span" data-testid="results-span">
             <span className="th-help">Your usual from<Help label="Your usual from" text="Which of your posts count as your usual: only the recent ones, or all of them. Your usual is shown as a range: where the middle half of those posts landed at 7 days old (a quarter did better, a quarter worse). Each post's Better than N% is against the posts in the same stretch of time before it went up, so it never changes later." /></span>
