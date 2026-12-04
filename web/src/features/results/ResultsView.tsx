@@ -195,7 +195,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           finding={!!r.studio[need.platform]?.running} />
           : post
             ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
-                          onChanged={async k => { if (k) pick(k); await poll.refresh() }}
+                          onChanged={async k => { await poll.refresh(); if (k) pick(k) }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
       </div>

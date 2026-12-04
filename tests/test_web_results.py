@@ -103,8 +103,12 @@ try:
         check("its badge counts the links needed", rail.locator(".badge").get_attribute("aria-label") == "1 links needed")
 
         rail.click()
+        # 5.29.1: Results doesn't open on a needed link by itself while there are posts to show; the notice's Show does
+        page.wait_for_selector("[data-testid=results-needed]")
+        if not page.query_selector("[data-testid=results-need]"):
+            page.get_by_test_id("results-needed").get_by_role("button", name="Show").click()
         page.wait_for_selector("[data-testid=results-need]")
-        check("a link needed is shown first, with what was found on the profile",
+        check("a link needed is shown from the notice, with what was found on the profile",
               "When the lag hits #rhinogg" in page.get_by_test_id("results-candidates").inner_text())
         page.get_by_test_id("results-candidates").get_by_role("button", name="This one").click()
         page.wait_for_function("!document.querySelector('[data-testid=results-need]')", timeout=15000)

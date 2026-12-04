@@ -55,6 +55,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   first, and read again if something changed them meanwhile.
 - **A long download that had just finished vanished** from Running now and Review's list of open videos as soon as
   anything else started: finished jobs were forgotten an hour after they started. It's an hour after they end now.
+- **Results › Change link** showed another post in the panel for a moment, until the list was read again; a quick
+  Stop tracking then stopped that one. The list is read first now.
 - Lists of jobs, live streams and open videos that other parts change at the same time are copied before they're
   gone through (a rare "changed size during iteration" error on Home).
 
