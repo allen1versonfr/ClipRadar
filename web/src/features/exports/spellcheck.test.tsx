@@ -32,7 +32,9 @@ describe('5.8.5: spelling in Exports', () => {
     fireEvent.click(within(hint).getByRole('button', { name: 'Fix spelling' }))
     expect(title.value).toBe("don't miss the end")
     expect(within(title.closest('label')!).queryByTestId('spell-hint')).toBeNull()
-  })
+  // 5.36.0: the test's own limit has to be longer than the 5 s it waits for the hint above: it was the same 5 s, so a
+  // slow runner that took 5 s to show the hint failed the whole test (render (media), on a change that didn't touch it)
+  }, 15000)
 })
 
 describe('5.8.5: the selected clip stays in view', () => {
