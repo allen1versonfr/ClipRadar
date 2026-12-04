@@ -108,6 +108,14 @@ describe('Home', () => {
     expect(localStorage.getItem('vc_cw')).toBe('45')
   })
 
+  it('Rank by explains on hover that a small chat counts for less (5.29.0)', () => {
+    renderHome()
+    const vod = screen.getByRole('region', { name: 'Past broadcast or video' })
+    const slider = within(vod).getByLabelText('Chat versus audio')
+    expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent)
+      .toMatch(/few messages a minute.*up to half/)
+  })
+
   it('Running now lists sources and acts on them', async () => {
     sources = [
       { type: 'vod', id: 'j9', status: 'running', title: 'Opening', source: 'x', label: 'Twitch VOD', step: 'Downloading', progress: 0.5, eta: 90 },

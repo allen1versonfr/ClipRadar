@@ -478,6 +478,8 @@ class Analysis:
     said_rate: Optional[np.ndarray] = None
     talk_rate: Optional[np.ndarray] = None
     talk: Optional[np.ndarray] = None
+    # 5.29: chat's share of its weight (detect.chat_share), fixed; None: worked out from said_rate
+    pace: Optional[float] = None
 
     @property
     def has_events(self) -> bool:
@@ -501,7 +503,12 @@ class Analysis:
         if weights is not None:
             self.weights = weights
         w = self.weights or {}
-        wc = (chat_weight_pct / 100.0) if self.has_chat else 0.0
+        import detect
+        # 5.29: a small stream's sparse chat counts for less, and its sound for more (detect.chat_share). A live
+        # moment's own small analysis keeps its stream's share (part), not one worked out from two minutes of chat
+        share = (self.pace if self.pace is not None else detect.chat_share(self.said_rate)) if self.has_chat else 1.0
+        self._share = share
+        wc = (chat_weight_pct / 100.0) * share if self.has_chat else 0.0
         if not self.has_audio:
             wc = 1.0 if self.has_chat else 0.0
         audio = self.audio_z
@@ -510,20 +517,42 @@ class Analysis:
             music = np.clip(_rolling(_fit(self.events["music"], len(audio)), 5, "mean") - 0.5, 0, 0.5) * 2
             audio = audio * (1 - 0.5 * music)
         n = len(self.audio_z)
-        parts = {"chat": wc * self.chat_z, "audio": (1 - wc) * audio}
-        import detect
+        boost = detect.event_boost(self.has_chat, share)
+        ev = None
+        if self.has_events:
+            ev = np.maximum(np.maximum(self.event_level("laugh"), self.event_level("scream")), self.event_level("cheer"))
+        # 5.29: a second quieter than usual doesn't pull down a moment that chat or the sound detector reacted to
+        # (ranking baseline 2026-11-18: chat exploding over a quiet stream lost points to the quiet)
+        reacting = np.zeros(n, dtype=bool)
+        if self.has_chat and wc > 0:
+            reacting |= np.asarray(self.chat_z[:n]) > 2.0
+        if ev is not None:
+            reacting |= ev > 0.2
+        heard = np.where(reacting & (audio < 0), 0.0, audio).astype(np.float32)
+        parts = {"chat": wc * self.chat_z, "audio": (1 - wc) * heard}
+        loud_now = audio
         damp = float(w.get("game", detect.GAME_DAMP))
         if damp > 0 and wc < 1 and detect.game_level(self).any():
             game = detect.streamer_sound(self, audio, damp)
             # 5.27: gunfire and explosions are the game being loud, not the streamer: what they added to the
             # loudness counts for less, shown as a part of its own (taken from "audio", so the total is as said)
             parts["game"] = ((1 - wc) * (game - audio)).astype(np.float32)
+            loud_now = game
+        amb = float(w.get("ambient", 0))
+        if amb > 0 and wc < 1:
+            lvl = detect.ambient_level(self)
+            if lvl.any():
+                # 5.29 (IRL): a long loud stretch nobody laughed or screamed in is the place (a street, a club),
+                # not a reaction: what it added to the loudness counts for less, a part of its own like "game"
+                quieter = np.where(loud_now > 0, loud_now * (1 - amb * lvl), loud_now)
+                parts["ambient"] = ((1 - wc) * (quieter - loud_now)).astype(np.float32)
         if self.has_events:
             for k in EVENT_WEIGHTS:
-                parts[k] = float(w.get(k, EVENT_WEIGHTS[k])) * self.event_level(k)
+                parts[k] = boost * float(w.get(k, EVENT_WEIGHTS[k])) * self.event_level(k)
         for k, arr in (("emotes", self.emote_z), ("surge", self.surge), ("react", self.react)):
             if arr is not None and float(w.get(k, 0)) > 0:
-                parts[k] = float(w[k]) * _fit(arr, n)
+                # chat's own signals count by the same share as chat
+                parts[k] = float(w[k]) * (share if k in ("emotes", "surge") else 1.0) * _fit(arr, n)
         if self.talk is not None and wc > 0:
             # chat surging with plain talk (everyone answering a question) isn't chat reacting: what chat
             # and its speeding up added counts for less, shown as a part of its own
@@ -560,7 +589,8 @@ class Analysis:
                        comments=cut(self.comments), comment_people=cut(self.comment_people), captions=cut(self.captions),
                        chapters=self.chapters, vclips=cut(self.vclips), vclip_people=cut(self.vclip_people),
                        vclip_views=cut(self.vclip_views), chat_rate=cut(self.chat_rate),
-                       said_rate=cut(self.said_rate), talk_rate=cut(self.talk_rate), talk=cut(self.talk))
+                       said_rate=cut(self.said_rate), talk_rate=cut(self.talk_rate), talk=cut(self.talk),
+                       pace=getattr(self, "_share", self.pace))
         sub.combine(self.chat_weight_pct)
         return sub
 

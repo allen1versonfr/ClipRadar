@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Clip, Project, DeepStatus } from '../../api/schemas'
 import { CANCELLING_TIP } from '../../components/CancelButton'
-import { Tip } from '../../components/Tip'
+import { RANK_BY_TIP, Tip } from '../../components/Tip'
 import { plural } from '../../format'
 import { fmt } from './model'
 
@@ -196,7 +196,7 @@ export function DetectDialog({ meta, count, length, cw, onTry, onApply, onClose 
             <select className="input" value={len} onChange={e => changed(setLen)(e.target.value)}>{LENGTHS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </label>
           <label className="fld span2">Rank by: audio {100 - w}%, chat {w}%
-            <input type="range" min={0} max={100} step={5} value={w} aria-label="Chat versus audio" onChange={e => changed(setW)(Number(e.target.value))} />
+            <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={w} aria-label="Chat versus audio" onChange={e => changed(setW)(Number(e.target.value))} /></Tip>
           </label>
         </div>
         {hint && <p className="hint">{hint}</p>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { JobStarted, Ok, Picked, Ref, type Status } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
+import { RANK_BY_TIP, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { go, reviewUrl } from '../../handoff'
 import { useJob } from '../../hooks/useJob'
@@ -130,7 +131,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
         </label>
         <label>Rank by
           <span className="range-row"><span className="tiny">Audio</span>
-            <input type="range" min={0} max={100} step={5} value={cw} aria-label="Chat versus audio" onChange={e => setCw(Number(e.target.value))} />
+            <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={cw} aria-label="Chat versus audio" onChange={e => setCw(Number(e.target.value))} /></Tip>
             <span className="tiny">Chat</span></span>
         </label>
         <label>Stream type

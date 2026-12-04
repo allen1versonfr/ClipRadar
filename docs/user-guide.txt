@@ -399,7 +399,12 @@ HOW CLIPS ARE PICKED
   - Your own keeps, skips and posts, per streamer, and where you trim clips:
     after five trims, new clips start and end where you usually move them to
     (Settings > Clip ranking, where you can also make it forget).
-  - With no chat log it ranks by audio and the sound detector only.
+  - With no chat log it ranks by audio and the sound detector only, and
+    laughter and screams count a quarter more.
+  - A small stream's chat (a few messages a minute) counts for up to half of
+    what Rank by says, and the streamer's own sound for the rest. With IRL /
+    Just Chatting, a long loud stretch nobody laughed or screamed in (a busy
+    street, a club, wind) counts for less.
   - Local video? Put its chat next to it as <videoname>.chat.json, or choose
     the file under Home > Past broadcast > Advanced. TwitchDownloader chat JSON works.
 

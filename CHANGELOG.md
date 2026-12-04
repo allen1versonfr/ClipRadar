@@ -5,6 +5,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.29.0] - 12/4/2026
+
+### Changed
+- **Live moments are cut sooner.** While a moment is happening (forming, waiting for its reaction to end, or a "clip
+  that"), the recording is looked at every 4 seconds instead of every 10, so a moment is cut as soon as its reaction
+  is over: about 3 s sooner on average, up to 6 s. The rest of the time it stays every 10 s. On the made-up stream in
+  the tests, moments came 16 s after they happened instead of 20 (median), with the same moments, starts and ends, and
+  only about a fifth more looks; one look takes 17 ms on an hour of stream and 94 ms on six.
+- **Small streams.** A chat of only a few messages a minute counts for less: at 4 a minute or fewer, half of what
+  Rank by says, all of it from 20 a minute (most streams with a few hundred watching are well over, and score as
+  before). The streamer's own sound gets the rest, and laughter and screams count up to a quarter more. One regular
+  typing three times no longer outranks the streamer laughing. Chat speeding up and emote waves count by the same
+  share.
+- **A slow chat isn't taken for one that dropped.** Live, a chat that went silent for 2 minutes was treated as gone
+  (and moments were scored without it until the next message). Now it's 6 of that chat's usual gaps between messages,
+  2 minutes at least: a message every 50 s can be quiet for 5 minutes.
+- **IRL / Just Chatting: the place isn't a reaction.** Loudness that stays up for 20 s or more with nobody laughing,
+  screaming or cheering in it (walking down a busy street, into a club, the wind) counts for less, shown as its own
+  part of the score ("ambient"). A short shout, and laughing in the street, count as before. The stream type's hover
+  text says so. (The ranking baseline of 2026-11-18 found IRL the weakest kind of stream: plenty of loud stretches
+  nobody clipped.)
+- **Videos without chat** (a YouTube upload, a file): laughter, screams and cheering count a quarter more, since
+  nothing else tells a reaction from a loud bit.
+- **A quiet second doesn't pull down a reaction.** Where chat (or the sound detector) clearly reacted, a stream quieter
+  than usual no longer takes points off; elsewhere quiet still counts as quiet. The ranking baseline's worst miss was
+  chat's biggest reaction over a quiet stream.
+- Rank by (Home and Review) explains on hover how a small chat counts; Settings › Clip ranking lists the new rules.
+
+### Tests
+- `tests/test_moment_finding.py`: pieces of 4 s while a moment happens, 10 s otherwise, through the recorder itself;
+  the same moments cut sooner on a replayed stream; a small chat's share, a busy chat scoring exactly as before, a
+  live moment keeping its stream's share; a slow chat silent for minutes still there, a busy one gone quiet as before;
+  a long loud street stretch counting for less with IRL and not with Any stream, a shout and laughing in the street
+  as before; laughter counting more without chat; quiet not pulling down a laugh or a chat explosion; re-ranking a
+  6-hour stream still taking milliseconds. `tests/live_replay.py` can follow the recorder's own timing (`step="auto"`).
+  Web test for Rank by's explanation.
+
 ## [5.28.0] - 12/4/2026
 
 ### Added
