@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Clip } from '../../api/schemas'
-import { applied, fixSpans, flaggedList, previewPlan } from './checks'
+import { applied, fixSpans, flaggedList, platformLine, previewPlan } from './checks'
 
 const clip = (over: object) => Clip.parse({ id: 1, pid: 'p', start: 10, end: 30, ...over })
 const flag = (status: string, level = 'low') => ({ safety: { status, level, open: status === 'needs_review' ? 1 : 0, flags: [{ fp: 'a', label: 'Swearing', text: 'x', status: 'open' }] } })
@@ -27,5 +27,13 @@ describe('content check', () => {
     expect(previewPlan(c, 'bleep', {}, [15, 16])).toEqual({ from: 13, to: 18 })
     expect(previewPlan(c, 'cut_end', { start: 10, end: 20 })).toEqual({ from: 16, to: 20 })
     expect(previewPlan(c, 'mask_title', { title: 'W**** it' })).toMatchObject({ from: 10, to: 14, title: 'W**** it' })
+  })
+  it('says what TikTok and YouTube would do with a flag (5.37.0)', () => {
+    const f = { fp: 'a', label: 'Swearing', text: 'f***', status: 'open' }
+    expect(platformLine(f)).toBe('')
+    expect(platformLine({ ...f, platforms: { youtube: 'no_ads', note: 'stronger swearing in the title' } }))
+      .toBe('YouTube: no ads (stronger swearing in the title)')
+    expect(platformLine({ ...f, platforms: { tiktok: 'fyf', youtube: 'age' } })).toBe('TikTok: kept off For You · YouTube: age-restricted')
+    expect(platformLine({ ...f, platforms: { tiktok: 'something new' } })).toBe('')
   })
 })
