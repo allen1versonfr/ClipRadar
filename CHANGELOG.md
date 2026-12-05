@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.37.0] - 12/5/2026
+
+### Added
+- **Each content check flag says what TikTok and YouTube would do with it**, under the flag in Review: "TikTok: kept
+  off For You", "TikTok: likely taken down", "YouTube: age-restricted", "YouTube: limited ads" or "YouTube: no ads",
+  with why when it's where the flag is ("swearing in the title"). It comes from TikTok's Community Guidelines (25 Aug
+  2026) and YouTube's advertiser-friendly guidelines and Community Guidelines (policy updates to Nov 2026). Point at
+  it for what it's based on. A flag neither set of rules names (swearing said in a clip, gamer trash talk, your own
+  words) shows nothing there. Clips checked before this show it after their next check.
+- YouTube's rules on swearing: said in a clip it's fine for ads; **stronger swearing ("f\*ck") in a title or post
+  caption means no ads, so it now counts as Medium** (milder swearing there, limited ads, stays Mild); and swearing
+  all through a clip (5 or more, about one every 10 seconds) says limited ads.
+- Talking about your own feelings ("kill myself", "suicide") says held back, not taken down, unlike telling someone
+  else to hurt themselves.
+- New words: social and sweepstakes casinos, crypto casinos, skin betting and case battles, and skin gambling sites
+  by name (YouTube age-restricts these since Nov 2025); "guaranteed returns" and "guaranteed profit" as scams
+  (YouTube may remove content promising guaranteed returns).
+
+### Changed
+- Settings › Content check: the hover on Swearing and Gambling says what YouTube does with them too. Review's content
+  check says it's not TikTok's or YouTube's decision.
+- The new words change the check's rules, so flags you dismissed come back once to be looked at again.
+
 ## [5.36.1] - 12/5/2026
 
 ### Added

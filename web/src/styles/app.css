@@ -562,6 +562,7 @@ p.notice { margin: 0; }
 .cc-flag.open .cc-sev.sev2, .cc-flag.open .cc-sev.sev1 { color: var(--warn); }
 .cc-flag-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .cc-text { color: var(--tx0); }
+.cc-platforms { display: inline-block; color: var(--tx1); }
 .cc-prop { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--line2); border-radius: var(--r); }
 .cc-prop p { margin: 0; }
 .cc-log ul { margin: 6px 0 0; padding-left: 18px; }

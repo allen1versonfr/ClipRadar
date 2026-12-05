@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import type { Clip, Safety } from '../../api/schemas'
 import { ago, plural } from '../../format'
-import { FIX_EXPLAIN, FIX_LABEL, FLAG_STATE, SEV, fixesOf, flagsOf, isStale, logOf } from './checks'
+import { Tip } from '../../components/Tip'
+import { FIX_EXPLAIN, FIX_LABEL, FLAG_STATE, PLATFORM_TIP, SEV, fixesOf, flagsOf, isStale, logOf, platformLine } from './checks'
 import { fmtT } from './captions'
 import { CHECK_LABEL, checkStatus, fmt } from './model'
 
 export interface Proposal { fp: string; kind: string; view: Record<string, unknown>; span?: [number, number] | undefined; playing: boolean }
 
 /** A clip's content check: its flags and what you decide about them (leave, fix, dismiss, exclude),
- *  as in the original page. Clip Radar's own check, not TikTok's decision. */
+ *  as in the original page. Clip Radar's own check, not TikTok's or YouTube's decision. */
 export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onPropose, onPreview, onCancel, onApply, onSeek, onEdit, onRemove }: {
   clip: Clip; safety: Pick<Safety, 'enabled' | 'auto' | 'notify'> | undefined; flaggedTab: boolean; proposal: Proposal | null
   onAct: (action: string, args?: Record<string, unknown>) => void
@@ -36,7 +37,7 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
   const spoken = flags.filter(f => f.status === 'open' && f.source === 'speech' && (f.fixes ?? []).includes('mute')).length
   return (
     <section className="cc" aria-label="Content check" data-testid="content-check">
-      <div className="cc-head"><b>Content check</b> {summary}<span className="muted small">Clip Radar's own check, not TikTok's decision</span></div>
+      <div className="cc-head"><b>Content check</b> {summary}<span className="muted small">Clip Radar's own check, not TikTok's or YouTube's decision</span></div>
       {st === 'unchecked' && <div className="row wrap"><span>This clip hasn't been checked.</span><button className="btn sm" onClick={() => onAct('')}>Check now</button></div>}
       {stale && <div className="row wrap"><span>The clip changed since it was checked.</span><button className="btn sm" onClick={() => onAct('')}>Check again</button></div>}
       {st === 'excluded' && <p className="notice">Excluded from export. It stays here and won't render until you include it again.</p>}
@@ -44,6 +45,7 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
         <ul className="cc-flags">
           {flags.map(f => {
             const state = f.status === 'corrected' ? `Fixed: ${(FIX_LABEL[f.fixed ?? ''] ?? 'fixed').toLowerCase()}` : FLAG_STATE[f.status] ?? ''
+            const where = platformLine(f)
             return (
               <li key={f.fp} className={`cc-flag ${f.status}`}>
                 <div className="cc-flag-h">
@@ -54,6 +56,7 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
                     : <span className="muted">{f.source === 'title' ? 'in the title' : 'in the post caption'}</span>}
                   {state && <span className="muted small">{state}</span>}
                 </div>
+                {where && <Tip text={PLATFORM_TIP} start><span className="cc-platforms small" tabIndex={0} data-testid="cc-platforms">{where}</span></Tip>}
                 {!kept && (
                   <div className="row wrap">
                     {/* 5.31.0: a flag you left as it is (or dismissed) can still be muted or bleeped: its fixes stay offered */}
@@ -70,7 +73,7 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
                       <p>New length {fmt(proposal.view.end - proposal.view.start)} (was {fmt(c.end - c.start)}), {fmt(proposal.view.start)} to {fmt(proposal.view.end)}.</p>}
                     {proposal.kind === 'mask_title' && <p>New title: “{String(proposal.view.title ?? '')}”</p>}
                     {proposal.kind === 'mask_post' && <p>New caption starts: “{String(proposal.view.postText ?? '').slice(0, 90)}”</p>}
-                    <p className="hint">You can undo it. It lowers the risk but doesn't guarantee TikTok will allow the clip.</p>
+                    <p className="hint">You can undo it. It lowers the risk but doesn't guarantee TikTok or YouTube will allow the clip.</p>
                     <div className="row wrap">
                       {proposal.kind !== 'mask_post' && <button className="btn sm" onClick={onPreview}>{proposal.playing ? 'Stop preview' : 'Preview'}</button>}
                       <span className="grow" />

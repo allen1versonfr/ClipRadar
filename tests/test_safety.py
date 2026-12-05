@@ -88,5 +88,43 @@ check("censor off leaves words", nw == w and spans == [])
 check("mask_text title", safety.mask_text("Bro said FUCK this", dict(CFG, censor="bleep")) == "Bro said F*** this")
 check("mask keeps punctuation", safety.mask("fucking!") == "f******!")
 
+# 5.37.0: what TikTok and YouTube would do with each flag
+def plat(res, cat, source=None):
+    return next(f["platforms"] for f in res["flags"] if f["cat"] == cat and (source is None or f["source"] == source))
+
+
+r = safety.scan(words("what the fuck was that"), title="Fuck this boss", post="this shit is hard #fyp", cfg=CFG)
+check("swearing said: no platform rule", plat(r, "profanity", "speech") == {}, plat(r, "profanity", "speech"))
+check("strong swearing in the title: no YouTube ads", plat(r, "profanity", "title") == {
+    "youtube": "no_ads", "note": "stronger swearing in the title"}, plat(r, "profanity", "title"))
+check("strong swearing in the title counts as medium",
+      next(f["severity"] for f in r["flags"] if f["source"] == "title") == 2 and r["level"] == "medium")
+check("milder swearing in the caption: limited ads", plat(r, "profanity", "post") == {
+    "youtube": "limited_ads", "note": "swearing in the post caption"}, plat(r, "profanity", "post"))
+check("milder swearing in the caption stays mild", next(f["severity"] for f in r["flags"] if f["source"] == "post") == 1)
+r = safety.scan(words(" ".join(["fuck that"] * 6), step=1.0), cfg=CFG)
+check("swearing all through: limited ads", all(f["platforms"].get("youtube") == "limited_ads" for f in r["flags"]), r["flags"][:1])
+r = safety.scan(words("fuck " + "word " * 100 + "shit"), cfg=CFG)
+check("two swears in a long clip aren't all through", all(not f["platforms"] for f in r["flags"]))
+r = safety.scan(words("bro just kys already"), cfg=CFG)
+check("telling someone to self-harm: removed on both", plat(r, "harassment") == {"tiktok": "removed", "youtube": "removed"})
+r = safety.scan(words("honestly i want to kill myself after that round"), cfg=CFG)
+check("talking about yourself: held back, not removed", plat(r, "harassment") == {"tiktok": "fyf", "youtube": "limited_ads"})
+r = safety.scan(words("i'll kill you in the next round"), cfg=CFG)
+check("gamer trash talk: no platform rule", plat(r, "violence") == {})
+r = safety.scan(words("we are opening cases on hellcase then a case battle"), cfg=CFG)
+check("skin gambling sites are gambling, age-restricted on YouTube",
+      cats(r) == ["gambling"] and plat(r, "gambling") == {"tiktok": "fyf", "youtube": "age"}, r["flags"])
+r = safety.scan(words("sports betting is wild"), cfg=CFG)
+check("sports betting isn't age-restricted on YouTube", plat(r, "gambling")["youtube"] == "limited_ads")
+r = safety.scan(words("this coin has guaranteed returns trust me"), cfg=CFG)
+check("guaranteed returns is a scam flag", cats(r) == ["scams"] and plat(r, "scams")["youtube"] == "removed", r["flags"])
+r = safety.scan(words("sub4sub anyone"), cfg=CFG)
+check("trading subs: YouTube removes it", plat(r, "spam") == {"tiktok": "fyf", "youtube": "removed"})
+check("every category has a platform line", set(safety.CATEGORIES) <= set(safety.PLATFORM))
+check("every override names a real term", all(
+    any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts) for k in safety.PLATFORM_TERMS),
+    [k for k in safety.PLATFORM_TERMS if not any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts)])
+
 print(f"\n{'FAILED' if fails else 'PASSED'}: {len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

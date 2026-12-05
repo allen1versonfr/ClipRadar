@@ -61,6 +61,9 @@ TERMS = {
         "casino~", "gambl*", "roobet", "stake casino", "bet365", "slot machine~", "play slots", "playing slots",
         "slots stream~", "slot stream~", "sports betting", "betting site~", "betting app~", "sportsbook~", "free spins",
         "csgo empire", "case opening site~", "skin gambling", "deposit bonus",
+        # 5.37.0: YouTube age-restricts social casinos and gambling with game skins (Nov 2025), not only online casinos
+        "social casino~", "sweepstakes casino~", "sweeps casino~", "crypto casino~", "skin betting", "case battle~",
+        "csgoroll", "csgo roll", "gamdom", "hellcase", "rollbit", "duelbits", "rustclash", "stake us", "stakeus",
     ],
     # 5.28.0, from TikTok's Community Guidelines (released Aug 25, 2026). Each is something TikTok names as taken down,
     # or held back from the For You feed, that a clip's words can show.
@@ -86,6 +89,8 @@ TERMS = {
         "cashapp me", "cash app me", "venmo me", "paypal me", "zelle me", "send me money", "free robux",
         "free vbucks", "free v bucks", "robux generator", "giveaway dm", "dm me to claim", "dm to claim",
         "crypto giveaway", "double your money", "get rich quick", "free nitro", "investment opportunity",
+        # 5.37.0: YouTube may remove content "promising guaranteed returns" (Mar 2025)
+        "guaranteed return~", "guaranteed profit~",
     ],
     "extremism": [
         # "Violent and Hateful Organizations": slogans and numbers of hate groups (not history talk: "nazi", "hitler")
@@ -93,6 +98,50 @@ TERMS = {
         "ku klux klan", "race war", "day of the rope",
     ],
 }
+
+# 5.37.0: what TikTok's Community Guidelines (Aug 2026) and YouTube's advertiser-friendly guidelines and Community
+# Guidelines say happens to a post with each kind of flag. TikTok: "removed", "age" (18+ only) or "fyf" (kept off For
+# You). YouTube: "removed", "age" (age-restricted: not for signed-out or under-18 viewers), "no_ads" or "limited_ads".
+# None: neither set of rules names it. Clip Radar's reading of their rules, not their decision.
+PLATFORM = {
+    "slurs": ("removed", "no_ads"),           # YouTube: slurs anywhere, no ad revenue; hate speech at a group is removed
+    "harassment": ("removed", "removed"),
+    "personal": ("removed", "removed"),
+    "custom": (None, None),
+    "learned": (None, None),
+    "violence": ("removed", "removed"),
+    "sexual": ("fyf", "limited_ads"),
+    "drugs": ("fyf", "limited_ads"),
+    "profanity": (None, None),                # YouTube: where it is decides (safety.platform_effects)
+    "gambling": ("fyf", "age"),               # YouTube: online and social casinos, skin gambling (Mar and Nov 2025)
+    "extremism": ("removed", "removed"),
+    "dangerous": ("removed", "removed"),
+    "eating": ("removed", "age"),
+    "scams": ("removed", "removed"),
+    "spam": ("fyf", None),
+}
+# terms that differ from their category's line above
+PLATFORM_TERMS = {
+    # talking about your own feelings isn't telling someone to hurt themselves: held back, not taken down
+    **{t: ("fyf", "limited_ads") for t in ("kill myself", "suicide", "suicidal", "self harm", "cut myself", "end my life",
+                                          "unalive myself", "sewer slide", "kms:2")},
+    # gamer trash talk ("I'll kill you") and the word murder: no rule names them
+    **{t: (None, None) for t in ("i'll kill you:1", "ill kill you:1", "i will kill you:1", "gonna kill you:1", "murder~:1")},
+    "rape~:3": ("removed", "no_ads"), "rapist~:3": ("removed", "no_ads"),
+    # asking for pictures and sending people to OnlyFans: TikTok removes it
+    **{t: ("removed", "no_ads") for t in ("send nudes", "send me pics", "send pics", "sextortion:3", "onlyfans", "only fans")},
+    # selling: removed
+    "the plug sells": ("removed", "removed"),
+    # pushing people to bet: TikTok removes it; YouTube removes links to sites Google hasn't approved
+    **{t: ("removed", "age") for t in ("betting site~", "betting app~", "deposit bonus", "free spins")},
+    # sports betting is the one kind YouTube doesn't age-restrict
+    **{t: ("fyf", "limited_ads") for t in ("sports betting", "sportsbook~", "bet365")},
+    # trading subscribers or selling followers: YouTube's fake engagement rules remove it
+    **{t: ("fyf", "removed") for t in ("sub4sub", "sub for sub", "buy followers", "free followers")},
+    "don't try this at home:1": (None, None),
+}
+# swear words YouTube counts as "stronger profanity": in a title or caption, no ad revenue (milder ones: limited ads)
+STRONG = {"fuck~", "motherfuck*", "fck~", "cunt~:2", "fuckboy~"}
 
 NOT_FLAGGED = {
     "spicy", "spicier", "spiciest", "tardy", "tardiness", "cocky", "cockier", "cockiest", "cockiness",

@@ -7,6 +7,8 @@ import { checkStatus, type CheckStatus } from './model'
 export interface Flag {
   fp: string; label: string; text: string; status: string; source?: string; start?: number; end?: number
   severity?: number; fixes?: string[]; fixed?: string | null; fix_id?: string | null; cat?: string
+  /** 5.37.0: what TikTok's and YouTube's rules say happens to a post with it (safety.platform_effects) */
+  platforms?: { tiktok?: string; youtube?: string; note?: string }
 }
 export interface Fix { id: string; fp: string; kind: string; span?: [number, number]; flag?: string }
 export interface LogLine { at: number; text: string }
@@ -23,6 +25,20 @@ export const FIX_EXPLAIN: Record<string, string> = {
 export const FLAG_STATE: Record<string, string> = { open: '', accepted: 'Left as is', dismissed: 'Dismissed' }
 /** A category's severity in words, the same in Settings › Content check and on each flag in Review. */
 export const SEV: Record<number, string> = { 3: 'Serious', 2: 'Medium', 1: 'Mild' }
+
+/** 5.37.0: what each platform's rules say happens to a post with a flag, in words. */
+export const TIKTOK_EFFECT: Record<string, string> = { removed: 'likely taken down', age: 'adults only', fyf: 'kept off For You' }
+export const YOUTUBE_EFFECT: Record<string, string> = { removed: 'likely taken down', age: 'age-restricted', no_ads: 'no ads',
+  limited_ads: 'limited ads' }
+/** "TikTok: kept off For You · YouTube: limited ads (swearing in the title)", or '' when neither names it. */
+export function platformLine(f: Flag): string {
+  const p = f.platforms ?? {}, parts: string[] = []
+  if (p.tiktok && TIKTOK_EFFECT[p.tiktok]) parts.push(`TikTok: ${TIKTOK_EFFECT[p.tiktok]}`)
+  if (p.youtube && YOUTUBE_EFFECT[p.youtube]) parts.push(`YouTube: ${YOUTUBE_EFFECT[p.youtube]}${p.note ? ` (${p.note})` : ''}`)
+  return parts.join(' · ')
+}
+export const PLATFORM_TIP = "What TikTok's Community Guidelines and YouTube's ad and community rules say happens to a post " +
+  "with this. Clip Radar's reading of their rules: they decide, and a clip may still do fine."
 
 export const flagsOf = (c: Clip) => (c.safety?.flags ?? []) as unknown as Flag[]
 export const fixesOf = (c: Clip) => ((c.check?.fixes ?? []) as Fix[])

@@ -34,7 +34,7 @@ import unicodedata
 from typing import Optional
 
 import paths
-from safety_words import NOT_FLAGGED, SAFE_PHRASES, TERMS
+from safety_words import NOT_FLAGGED, PLATFORM, PLATFORM_TERMS, SAFE_PHRASES, STRONG, TERMS
 
 CATEGORIES = {
     "slurs": {"label": "Hate slur", "severity": 3},
@@ -64,8 +64,10 @@ HINTS = {
     "violence": "Real threats, school shootings, terrorism, selling or making real guns. A game's guns and kills aren't flagged.",
     "sexual": "Sexual words, asking for pictures, OnlyFans. TikTok takes some down and keeps the rest off For You.",
     "drugs": "Drugs and pills by name and slang. TikTok removes promoting or selling them.",
-    "profanity": "Swearing. TikTok rarely takes it down, but a lot of it can keep a clip off For You.",
-    "gambling": "Casinos, betting sites, slots streams, skin gambling. TikTok treats these as regulated: removed or held back.",
+    "profanity": "Swearing. TikTok rarely takes it down, but a lot of it can keep a clip off For You. YouTube is fine "
+                 "with it said in the clip, but in a title it means limited or no ads, and so does swearing all through.",
+    "gambling": "Casinos, betting sites, slots streams, skin gambling. TikTok treats these as regulated: removed or held back. "
+                "YouTube age-restricts online and social casinos and gambling with game skins.",
     "extremism": "Hate groups' slogans and numbers (\"1488\", \"sieg heil\"). Talking about history isn't flagged.",
     "dangerous": "Challenges and stunts people copy and get hurt doing (blackout challenge, subway surfing). TikTok removes them.",
     "eating": "Promoting starving, purging or risky weight loss (pro-ana, thinspo, laxatives). TikTok removes it.",
@@ -104,6 +106,43 @@ _cfg_cache: list = [None]
 
 LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
 SUFFIX = r"(?:s|es|ed|er|ers|ing|in|y|z|ez)?"
+
+
+# 5.37.0: a term as a flag carries it ("cunt~", without its ":2")
+def _bare(term: str) -> str:
+    return re.sub(r":[123]$", "", term)
+
+
+_PLATFORM_TERMS = {_bare(k): v for k, v in PLATFORM_TERMS.items()}
+_STRONG = {_bare(t) for t in STRONG}
+# swearing "throughout" a clip (YouTube: limited ads): this many swear words, at least one every SWEAR_EVERY seconds
+SWEAR_MANY = 5
+SWEAR_EVERY = 10.0
+
+
+def platform_effects(f: dict, swearing_throughout: bool = False) -> dict:
+    """5.37.0: what TikTok's and YouTube's rules say happens to a post with this flag: {"tiktok": "removed" | "age" |
+    "fyf", "youtube": "removed" | "age" | "no_ads" | "limited_ads", "note": why, when it's where the flag is}. A platform
+    is left out when its rules don't name it. Clip Radar's reading of their rules, not their decision."""
+    cat, term, source = f.get("cat"), f.get("term", ""), f.get("source")
+    tiktok, youtube = _PLATFORM_TERMS.get(term, PLATFORM.get(cat, (None, None)))
+    note = ""
+    if cat == "profanity":
+        # YouTube: swearing said in the video is fine; in a title (or caption) it costs ads, and so does swearing
+        # all the way through
+        if source in ("title", "post"):
+            youtube = "no_ads" if term in _STRONG else "limited_ads"
+            note = "stronger swearing in the title" if term in _STRONG else "swearing in the title"
+            if source == "post":
+                note = note.replace("title", "post caption")
+        elif source == "speech" and swearing_throughout:
+            youtube, note = "limited_ads", "swearing all through the clip"
+    elif cat == "sexual" and source in ("title", "post") and youtube == "limited_ads":
+        note = "sexual words in the title" if source == "title" else "sexual words in the post caption"
+    out = {k: v for k, v in (("tiktok", tiktok), ("youtube", youtube)) if v}
+    if note and youtube:
+        out["note"] = note
+    return out
 
 
 # ---------------------------------------------------------------- config
@@ -426,6 +465,15 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
             f["learned"] = bumps[f["cat"]]
         elif f["cat"] == "learned":
             f["learned"] = next((w["posts"] for w in taught(cfg)["words"] if w["term"] == f["term"]), 0)
+    # 5.37.0: what TikTok and YouTube would do with each. Stronger swearing in a title or caption costs a post its
+    # YouTube ads, so it counts as medium; swearing all through a clip costs some
+    swears = [f for f in flags if f["cat"] == "profanity" and f["source"] == "speech"]
+    span = (words[-1]["end"] - words[0]["start"]) if words else 0.0
+    throughout = len(swears) >= SWEAR_MANY and len(swears) * SWEAR_EVERY >= span
+    for f in flags:
+        f["platforms"] = platform_effects(f, throughout)
+        if f["cat"] == "profanity" and f["source"] in ("title", "post") and f["term"] in _STRONG and f["severity"] < 2:
+            f["severity"] = 2
     floor = SENSITIVITY.get(cfg.get("sensitivity", "all"), 1)
     flags = [f for f in flags if f["severity"] >= floor]
     level = LEVELS[max([f["severity"] for f in flags], default=0)]
@@ -440,7 +488,8 @@ def rules_sig(cfg: Optional[dict] = None) -> str:
     import hashlib
     cfg = cfg or load_config()
     key = json.dumps([cfg.get("categories"), sorted(w.lower() for w in cfg.get("custom", [])),
-                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern], sort_keys=True)
+                      cfg.get("sensitivity", "all"), TERMS, sorted(NOT_FLAGGED), SAFE_PHRASES, MASKED.pattern,
+                      sorted(STRONG)], sort_keys=True)
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
 
 
