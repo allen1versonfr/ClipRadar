@@ -39,6 +39,8 @@ _ap.add_argument("--video", help="a real video to show instead of the generated 
 _ap.add_argument("--chat", help="its chat replay (TwitchDownloader JSON)")
 _ap.add_argument("--count", type=int, default=6, help="how many clips to ask for (more shows weaker ones too: green, yellow and red scores)")
 _ap.add_argument("--streamer", help="the streamer's name for titles and captions, as typed under Title B (no chat file names it)")
+_ap.add_argument("--scores-only", action="store_true",
+                 help="print the clips' scores and colours, and take no pictures (to try a stretch or a --count)")
 ARGS = _ap.parse_args()
 OUT = os.path.abspath(ARGS.out)
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_shots_")
@@ -49,6 +51,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+import shot_scores  # noqa: E402  (next to this script)
 import safety  # noqa: E402
 import server  # noqa: E402
 import listening  # noqa: E402
@@ -117,11 +120,19 @@ def main() -> None:
             body["chat_file"] = os.path.abspath(ARGS.chat)
         job = call(url, "/api/analyze", body)["job"]
         wait(lambda: call(url, "/api/job/" + job)["status"] != "running", 1800)
-        pid = call(url, "/api/job/" + job)["result"]["pid"]
+        done = call(url, "/api/job/" + job)
+        if done["status"] != "done":
+            sys.exit(f"Analysis {done['status']}: {done.get('error')}")
+        print("\n".join(done.get("log") or []))
+        pid = done["result"]["pid"]
         for d in server.projects[pid]["clips"]:          # as after Whisper found no speech: titles are final
             d["listened"] = True
         if ARGS.streamer:                                 # as typed in "Add the streamer's name for title B"
             call(url, "/api/streamer", {"pid": pid, "name": ARGS.streamer})
+        took = (server.jobs[job].get("ended") or time.time()) - server.jobs[job]["started"]
+        print("\n".join(shot_scores.report(server.projects[pid]["clips"], took)))
+        if ARGS.scores_only:
+            return
 
         with sync_playwright() as pw:
             browser = launch(pw)
@@ -149,6 +160,22 @@ def main() -> None:
             page.wait_for_function("document.querySelector('[data-testid=rv-video]')?.readyState >= 2", timeout=60000)
             page.wait_for_timeout(1200)
             shot("review.png")
+
+            # red scores below the visible list get a picture of their own: the first red clip selected, the
+            # list scrolled to it, so the yellow, grey and red ones above it show together
+            rows = page.locator("[data-testid=rv-row]")
+            red = rows.filter(has=page.locator(".qpill.low"))
+            box = red.first.bounding_box() if red.count() else None
+            if red.count() and (box is None or box["y"] + box["height"] > VIEW["height"]):
+                red.first.scroll_into_view_if_needed()
+                red.first.click()
+                page.wait_for_function("document.querySelector('[data-testid=rv-video]')?.readyState >= 2", timeout=60000)
+                page.evaluate("el => el.scrollIntoView({block: 'end'})", red.first.element_handle())
+                page.wait_for_timeout(1200)
+                shot("review-scores.png", top=False)
+                rows.first.scroll_into_view_if_needed()
+                rows.first.click()
+                page.wait_for_timeout(1200)
 
             page.get_by_role("tab", name="Text", exact=True).click()
             page.get_by_label("Captions on the video").check()

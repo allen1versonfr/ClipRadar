@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.36.1] - 12/5/2026
+
+### Added
+- **`scripts/readme_shots.py --scores-only`** prints each clip's score and the colour it gets in Review (green,
+  yellow, grey or red), best first, with a count per colour and how long finding them took, and takes no pictures:
+  a quick way to try a stretch of a VOD or a `--count` before a retake. Every run prints this report, and the
+  analysis log, before its pictures.
+- When a red score sits below the visible list in Moments, `readme_shots.py` also takes `review-scores.png`: the
+  first red clip picked and scrolled into view, so the yellow, grey and red ones above it show together.
+- TikTok Studio and YouTube Studio page fingerprints from the owner's PC, 2 Dec 2026 (taken with 5.14.0's selectors);
+  every part an upload relies on is still found.
+
+### Fixed
+- `readme_shots.py` stops with the reason when the analysis fails, rather than a KeyError on its missing result.
+- The Studio sign-in browser profile a source checkout keeps in `src/studio-browser/` is ignored by git.
+
 ## [5.36.0] - 12/4/2026
 
 ### Added

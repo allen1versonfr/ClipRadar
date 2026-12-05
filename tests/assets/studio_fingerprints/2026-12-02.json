@@ -1,0 +1,87 @@
+{
+ "taken": "2026-12-02 01:08",
+ "site": "tiktok",
+ "url": "https://www.tiktok.com/tiktokstudio/upload",
+ "source": "studio_check",
+ "signed_in": true,
+ "ok": true,
+ "page": {
+  "path": "/tiktokstudio/upload",
+  "lang": "en",
+  "window": [
+   1448,
+   920
+  ],
+  "selectors": {
+   "file": {
+    "match": true,
+    "visible": false,
+    "enabled": true
+   },
+   "caption": {
+    "match": false
+   },
+   "post": {
+    "match": false
+   },
+   "login": {
+    "match": false
+   },
+   "posted": {
+    "match": false
+   },
+   "upload_error": {
+    "match": false
+   },
+   "shown_caption": {
+    "match": false
+   },
+   "post_now": {
+    "match": false
+   },
+   "post_link": {
+    "match": false
+   },
+   "schedule_option": {
+    "match": false
+   },
+   "schedule_date": {
+    "match": false
+   },
+   "schedule_time": {
+    "match": false
+   },
+   "schedule_button": {
+    "match": false
+   }
+  },
+  "marks": [
+   "select_video_button",
+   "select_video_container"
+  ],
+  "buttons": [
+   "",
+   "Upload",
+   "",
+   "Home",
+   "Posts",
+   "Analytics",
+   "Comments",
+   "Inspiration",
+   "Creator Academy",
+   "Royalty-free sounds",
+   "Smart Split",
+   "Feedback",
+   "",
+   "Try now",
+   "",
+   "",
+   "Select video to upload Or drag",
+   "Select video",
+   "Try now"
+  ],
+  "site": "tiktok",
+  "version": "5.14.0"
+ },
+ "file": null
+}
