@@ -356,6 +356,12 @@ if ff:
     open(os.path.join(wk, "transcripts.json"), "w", encoding="utf-8").write(__import__("json").dumps(json_tx))
     got = engine._reusable(fr, logs.append, workdir=wk)
     check("a fragmented VOD on disk is joined into one ordinary MP4", got == fr and not acquire._fragmented(fr))
+    # The join must not carry Twitch's timed-text/data tracks into the resulting MP4.
+    streams = json.loads(subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries",
+        "stream=codec_type,codec_name", "-of", "json", fr], capture_output=True, text=True,
+        stdin=subprocess.DEVNULL, check=True).stdout).get("streams", [])
+    check("joined VOD contains only video and audio streams",
+          bool(streams) and all(s.get("codec_type") in ("video", "audio") for s in streams), streams)
     st1 = os.stat(fr)
     check("the moments found before still match the joined video (not found again)",
           analysis._load_analysis(os.path.join(wk, "analysis.npz"), analysis._analysis_key(fr, [], 6.0, False)) is not None)
