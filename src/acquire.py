@@ -1014,7 +1014,10 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
     step(why_step)
     log(why_log)
     tmp = os.path.join(folder, "vod.temp" + os.path.splitext(video)[1])
-    cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-map", "0", "-dn", "-ignore_unknown",
+    # Only carry picture and sound into the joined MP4. "-map 0" also copies timed-text/data
+    # tracks from Twitch; "-dn" doesn't exclude a data stream that was explicitly mapped.
+    cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", video,
+           "-map", "0:v:0", "-map", "0:a?", "-sn", "-dn", "-ignore_unknown",
            "-c", "copy", "-bsf:a", "aac_adtstoasc", "-f", "mp4", tmp]
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                          creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))

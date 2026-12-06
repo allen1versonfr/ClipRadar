@@ -336,9 +336,17 @@ if ff:
     # 5.34.0: Twitch's VODs come in MP4 pieces, left fragmented by yt-dlp; every open read the whole file
     fd = tempfile.mkdtemp(prefix="vc_frag_")
     fr = os.path.join(fd, "vod.mp4")
+    sub = os.path.join(fd, "track.srt")
+    with open(sub, "w", encoding="utf-8") as sf:
+        sf.write("1\\n00:00:00,000 --> 00:00:03,000\\nextra timed text\\n")
     subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10", "-f", "lavfi",
-                    "-i", "sine=frequency=440", "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "5", "-c:a", "aac",
+                    "-i", "sine=frequency=440", "-f", "srt", "-i", sub, "-t", "4", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", "-g", "5", "-c:a", "aac", "-c:s", "mov_text",
                     "-movflags", "frag_keyframe+empty_moov", fr], check=True, stdin=subprocess.DEVNULL)
+    before_streams = __import__("json").loads(subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries",
+        "stream=codec_type", "-of", "json", fr], capture_output=True, text=True,
+        stdin=subprocess.DEVNULL, check=True).stdout).get("streams", [])
+    check("fragmented source fixture includes timed text", any(s.get("codec_type") == "subtitle" for s in before_streams), before_streams)
     check("a fragmented MP4 is told from its first boxes", acquire._fragmented(fr))
     check("an ordinary MP4 isn't", not acquire._fragmented(ts))
     check("nor is something that isn't an MP4", not acquire._fragmented(os.path.join(fd, "nothing.mp4")))
@@ -356,6 +364,12 @@ if ff:
     open(os.path.join(wk, "transcripts.json"), "w", encoding="utf-8").write(__import__("json").dumps(json_tx))
     got = engine._reusable(fr, logs.append, workdir=wk)
     check("a fragmented VOD on disk is joined into one ordinary MP4", got == fr and not acquire._fragmented(fr))
+    # The join must not carry Twitch's timed-text/data tracks into the resulting MP4.
+    streams = __import__("json").loads(subprocess.run([engine.ffprobe(), "-v", "error", "-show_entries",
+        "stream=codec_type,codec_name", "-of", "json", fr], capture_output=True, text=True,
+        stdin=subprocess.DEVNULL, check=True).stdout).get("streams", [])
+    check("joined VOD contains only video and audio streams",
+          bool(streams) and all(s.get("codec_type") in ("video", "audio") for s in streams), streams)
     st1 = os.stat(fr)
     check("the moments found before still match the joined video (not found again)",
           analysis._load_analysis(os.path.join(wk, "analysis.npz"), analysis._analysis_key(fr, [], 6.0, False)) is not None)
