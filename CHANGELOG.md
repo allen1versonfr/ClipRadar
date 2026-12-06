@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.37.1] - 12/6/2026
+
+### Fixed
+- **TikTok upload failures caused by an extra timed-text/data stream in joined Twitch VODs.** The fragmented-VOD
+  join previously used FFmpeg's `-map 0`, which explicitly copied every stream; `-dn` did not remove a data
+  stream that had already been explicitly mapped. The join now carries only the primary video and audio streams,
+  excluding subtitle and data tracks while preserving the original picture and sound without re-encoding.
+
+
 ## [5.37.0] - 12/5/2026
 
 ### Added
