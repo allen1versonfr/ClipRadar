@@ -215,24 +215,35 @@ fake.answers = [(tt_info(5, vid="7714000000000000009"), "")]
 P.tick(T0 - 29 * H)                                      # an earlier post teaches the account and its handle
 for i in range(3):
     P._add(item(id=f"b{i}"), P.parse_url(f"https://www.tiktok.com/@novaclips.daily/video/77140000000000000{i:02d}"), "pasted", T0)
-fake.asked.clear()
-fake.answers = [(tt_info(9, vid="7714000000000000000"), "")]
-P._state["last"].clear()
-P.tick(T0 + 1.05 * H)                                    # the first of the three: its account isn't known to the post yet
+# 5.38.1: none of the three has been read yet, so their account isn't known: they go together by their link's handle
 entries = [dict(tt_info(100 + i, vid=f"77140000000000000{i:02d}")) for i in range(3)]
-for i in (1, 2):
-    P._load()["posts"][f"tiktok:77140000000000000{i:02d}"]["account"] = f"tiktok:{SECUID}"
-P._load()["posts"]["tiktok:7714000000000000000"]["snaps"] = []
-P._load()["posts"]["tiktok:7714000000000000000"]["state"] = "waiting"
 fake.asked.clear()
 fake.answers = [({"entries": entries}, "")]
 P._state["last"].clear()
-got = P.tick(T0 + 1.2 * H)
+got = P.tick(T0 + 1.05 * H)
 posts = P._load()["posts"]
-check("3 due posts of one account: one profile request", fake.asked == [("profile", "https://www.tiktok.com/@novaclips.daily")]
+check("3 due posts of one account, none read before: one profile request, by the link's handle", fake.asked == [("profile", "https://www.tiktok.com/@novaclips.daily")]
       and got == [("tiktok", "ok")], (fake.asked, got))
 check("each of them got its reading from the profile", all(posts[f"tiktok:77140000000000000{i:02d}"]["snaps"][-1]["via"] == "profile"
                                                            for i in range(3)), [posts[f"tiktok:77140000000000000{i:02d}"]["snaps"] for i in range(3)])
+check("... and they learn their account from it", all(posts[f"tiktok:77140000000000000{i:02d}"]["account"] == f"tiktok:{SECUID}"
+                                                     for i in range(3)), [posts[f"tiktok:77140000000000000{i:02d}"].get("account") for i in range(3)])
+
+# 5.38.1: the most overdue post goes alone, but a profile's worth is due too: the profile is read first, in one request
+fresh()
+P._add(item(id="old"), P.parse_url("https://www.tiktok.com/@other.acct/video/7713000000000000001"), "pasted", T0 - 2 * H)
+P._load()["posts"]["tiktok:7713000000000000001"]["solo"] = True
+for i in range(4):
+    P._add(item(id=f"s{i}"), P.parse_url(f"https://www.tiktok.com/@speedy/video/77150000000000000{i:02d}"), "pasted", T0)
+fake.asked.clear()
+fake.answers = [({"entries": [dict(tt_info(50 + i, vid=f"77150000000000000{i:02d}")) for i in range(4)]}, ""),
+                (tt_info(7, vid="7713000000000000001"), "")]
+P._state["last"].clear()
+P.tick(T0 + 1.1 * H)
+P._state["last"].clear()
+P.tick(T0 + 1.1 * H + 120)
+check("a backlog of one profile is read in one go before the single post, which comes next",
+      [a[0] for a in fake.asked] == ["profile", "post"], fake.asked)
 
 # ---------------------------------------------------------------- what a failure means
 for err, kind in (("ERROR: [TikTok] 7714: Video not available, status code 10204", "gone"),

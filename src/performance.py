@@ -59,6 +59,7 @@ CONFIRM_GAP = 6 * 3600        # a post that reads as gone or private is read aga
 CONFIRM = {"gone": 3, "private": 2}     # readings that say so before it's believed (TikTok says "not available" on a bad day)
 PUBLIC_WAIT = 7 * 86400       # a YouTube upload left private or unlisted: looked at daily for this long
 BATCH = 3                     # TikTok: this many of one account's posts due at once are read from its profile in one go
+PROFILE_MOST = 60             # ... from its newest this many (5.38.1: 15 left out a day's posts when you post a lot)
 TIMEOUT = 60
 MAX_SNAPS = 8
 FIND_EVERY = 10 * 60          # a look for missing links gets a turn at least this often, even with readings due
@@ -338,7 +339,7 @@ def _ytdlp() -> str:
 
 
 def read(kind: str, url: str) -> tuple:
-    """(info, error) for a post (kind "post"), a TikTok profile's newest 15 posts ("profile"), or every post on a TikTok
+    """(info, error) for a post (kind "post"), a TikTok profile's newest PROFILE_MOST posts ("profile"), or every post on a TikTok
     profile or a YouTube channel's Shorts ("all", 5.20.0: older posts found in Studio, read together). Public pages
     only: never cookies, never a sign-in."""
     if READER is not None:
@@ -346,7 +347,7 @@ def read(kind: str, url: str) -> tuple:
     exe = _ytdlp()
     if exe:
         cmd = [exe, "-J", "--skip-download", "--ignore-no-formats-error", "--no-warnings", "--ignore-config"]
-        cmd += (["--flat-playlist", "--playlist-end", "15"] if kind == "profile"
+        cmd += (["--flat-playlist", "--playlist-end", str(PROFILE_MOST)] if kind == "profile"
                 else ["--flat-playlist", "--playlist-end", str(ALL_MOST)] if kind == "all" else ["--no-playlist"])
         try:
             pr = procjob.run(cmd + [url], capture_output=True, text=True, timeout=ALL_TIMEOUT if kind == "all" else TIMEOUT, stdin=subprocess.DEVNULL,
@@ -367,7 +368,7 @@ def read(kind: str, url: str) -> tuple:
         return None, "yt-dlp isn't installed"
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignore_no_formats_error": True,
             "socket_timeout": 30}
-    opts.update({"extract_flat": True, "playlistend": 15} if kind == "profile"
+    opts.update({"extract_flat": True, "playlistend": PROFILE_MOST} if kind == "profile"
                 else {"extract_flat": True, "playlistend": ALL_MOST} if kind == "all" else {"noplaylist": True})
     try:
         with yt_dlp.YoutubeDL(opts) as y:
@@ -633,15 +634,30 @@ def tick(now: Optional[float] = None) -> list:
             post = d["posts"][k]
             batch = []
             if site == "tiktok":
-                acct = post.get("account")
-                handles = (d["accounts"].get(acct) or {}).get("handles") or []
+                acct = _owner(post)
+                handles = [acct[1:]] if acct.startswith("@") else (d["accounts"].get(acct) or {}).get("handles") or []
                 # 5.16.0: an older post found in Studio isn't among the profile's newest, and nor is one the profile
                 # already left out (solo): each is read from its own page. The most overdue post must be in the batch,
                 # or it would wait behind it for ever
-                same = [x for x in due[site] if acct and d["posts"][x[1]].get("account") == acct
+                same = [x for x in due[site] if acct and _owner(d["posts"][x[1]]) == acct
                         and x[2][0] not in ("again", LIFE) and not d["posts"][x[1]].get("solo")]
                 if handles and len(same) >= BATCH and any(x[1] == k for x in same):
                     batch = same
+                elif not batch:
+                    # 5.38.1: the most overdue post can't go with others, but a whole profile's worth is due: one request
+                    # reads them all now and clears them, so the post read by itself comes next round (it isn't starved)
+                    groups: dict = {}
+                    for x in due[site]:
+                        px = d["posts"][x[1]]
+                        if x[2][0] not in ("again", LIFE) and not px.get("solo") and _owner(px):
+                            groups.setdefault(_owner(px), []).append(x)
+                    best = max(groups.values(), key=len, default=[])
+                    if len(best) >= BATCH:
+                        o = _owner(d["posts"][best[0][1]])
+                        hs = [o[1:]] if o.startswith("@") else (d["accounts"].get(o) or {}).get("handles") or []
+                        if hs:
+                            batch, handles, k, m = best, hs, best[0][1], best[0][2]
+                            post = d["posts"][k]
             url = f"https://www.tiktok.com/@{handles[-1]}" if batch else post["url"]
             kind_of = "profile" if batch else "post"
             if not batch and m[0] == LIFE:
@@ -676,6 +692,14 @@ def tick(now: Optional[float] = None) -> list:
             _state["checked"] = now
             _save()
     return done
+
+
+def _owner(post: dict) -> str:
+    """Whose TikTok posts read together from one profile: the account once a reading has said it, else "@handle" from
+    the link. 5.38.1: posts linked from TikTok Studio have a handle but no account until their first reading, so they
+    were never read with the others: one page at a time, about five an hour, they missed their 1-hour and 1-day
+    readings and sat at "waiting" for days."""
+    return str(post.get("account") or (f"@{post['handle']}" if post.get("handle") else ""))
 
 
 def _bulk(d: dict, site: str, due: list) -> tuple:
