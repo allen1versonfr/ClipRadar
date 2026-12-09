@@ -51,6 +51,11 @@ Set by the owner on 2026-12-04 (5.35.0):
 - **Long explanations go behind a "?"** (`<Help>`); a panel or card shows a one-line summary.
 - **Where a clip came from** is a tick on a thin strip under its source (`SrcStrip`), only when the video's length
   is known.
+- **Waiting is quiet** (5.38.0): something waiting (a target whose streamer is offline) is dim, with one word for
+  its state, and its row's buttons are plain words until pointed at. What's happening (live, running) keeps full
+  colour.
+- **A source in a list is one word** (`sourceWord`: Twitch, YouTube, File...), the full link or path on hover.
+- **Long work says how far it's got in real units** (GB written, time left) when there's a real number to give.
 
 ## Type
 

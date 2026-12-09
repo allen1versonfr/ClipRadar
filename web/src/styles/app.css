@@ -172,9 +172,16 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 @keyframes rec-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .rec-badge i { animation: none !important; } }
 .status-bar .task.rec i { background: var(--danger); }
-.targets-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.target { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; }
+.targets-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* 5.38.0: rows with a line between them, not a box each; one waiting for its streamer is dim, and its buttons are
+   plain words until pointed at, so a live one stands out on its own */
+.target { border-top: 1px solid var(--line); padding: 7px 2px; }
+.target:first-child { border-top: 0; }
 .target.off { opacity: .6; }
+.target.idle .target-row { color: var(--tx2); }
+.target.idle .target-row b { font-weight: 500; color: var(--tx1); }
+.target-row .btn.ghost { border-color: transparent; color: var(--tx2); }
+.target-row .btn.ghost:hover, .target-row .btn.ghost:focus-visible, .target-row .btn.ghost[aria-expanded="true"] { border-color: var(--line2); color: var(--tx0); }
 .target-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .target-row b { max-width: 220px; }
 .target-note { min-width: 160px; }
@@ -207,6 +214,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
    Windows starts): its display: flex beat the bubble's display: none, so the explanation was always up, in the window's
    top-left corner, and stuck next to the setting once hovered */
 .chk span:not(.tip, .tip-bubble, .tip-bubble *) { display: flex; flex-direction: column; }
+/* 5.38.0: a checkbox in a form grid stays box-then-words (.form-grid label stacked it, the box above its own words) */
+.form-grid label.chk { flex-direction: row; gap: 8px; }
 .chk small, .hint, .fine { color: var(--tx2); font-size: 12px; }
 .fine { margin: 0; }
 /* links are text, not actions: the green is kept for the main action, the selection and progress */
@@ -239,6 +248,9 @@ details.adv[open] summary { margin-bottom: 10px; }
 .src-main small { color: var(--tx2); }
 .src-acts { display: flex; gap: 6px; align-items: center; }
 .recent h2 { margin-bottom: 8px; }
+.recent .recent-src { width: 76px; }
+.recent .recent-len { width: 84px; }
+.recent .recent-at { width: 104px; }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .table th { text-align: left; font-weight: 500; color: var(--tx2); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .table td { padding: 7px 8px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -249,12 +261,14 @@ details.adv[open] summary { margin-bottom: 10px; }
    compact (about 30 px controls), as dense work screens are. */
 /* settings: one column of panels, like the original page */
 .settings { padding: 20px 24px 32px; display: grid; grid-template-columns: 200px minmax(0, 860px); gap: 24px; align-items: start; justify-content: center; }
-.set-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 10px; max-height: calc(100 * var(--vh) - 120px); overflow-y: auto; padding: 0 2px 8px; }
+/* 5.38.0: rows a little tighter so the list fits a normal window; on a short one its scrollbar is thin and quiet */
+.set-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px; max-height: calc(100 * var(--vh) - 120px); overflow-y: auto; padding: 0 2px 8px;
+  scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
 .set-nav h1 { margin: 0 0 2px; }
 .set-nav-group { display: flex; flex-direction: column; gap: 1px; }
 .set-nav-label, .set-group-label { color: var(--tx2); font-size: 12px; font-weight: 650; }   /* weight and grey carry the level, not capitals */
 .set-nav-label { padding: 4px 10px 2px; }
-.set-nav a { color: var(--tx1); text-decoration: none; padding: 5px 10px; border-radius: var(--r); border-left: 2px solid transparent; }
+.set-nav a { color: var(--tx1); text-decoration: none; padding: 3px 10px; border-radius: var(--r); border-left: 2px solid transparent; }
 .set-nav a:hover { background: var(--bg3); color: var(--tx0); }
 .set-nav a.on { color: var(--tx0); background: var(--bg2); border-left-color: var(--accent); }
 .set-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
@@ -353,7 +367,7 @@ p.notice { margin: 0; }
 .modal-actions { justify-content: flex-end; margin-top: 6px; }
 
 @media (pointer: coarse) {
-  .btn, .btn.sm, .input, select.input, .seg button, .rail a, .ibtn, .link, .table tbody tr td { min-height: 44px; }
+  .btn, .btn.sm, .input, select.input, .seg button, .rail a, .ibtn, .tok, .link, .table tbody tr td { min-height: 44px; }
   .btn, .btn.sm, .rail a { display: inline-flex; align-items: center; }
   .chk { min-height: 44px; align-items: center; }
   .chk input { width: 22px; height: 22px; margin-top: 0; }
@@ -1070,3 +1084,11 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .empty-state h2 { margin: 0; font-size: 18px; font-weight: 700; }
 .empty-state p { margin: 0; color: var(--tx1); line-height: 1.5; }
 .empty-state .btn { margin-top: 6px; }
+
+/* Settings › Export format › File names (5.38.0): the parts to add are small code chips, not buttons */
+.tok { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: var(--bg3); color: var(--tx1); border: 1px solid transparent;
+  border-radius: 4px; padding: 2px 7px; cursor: pointer; }
+.tok:hover, .tok:focus-visible { color: var(--tx0); border-color: var(--line2); }
+.tok-row { gap: 4px; }
+/* a checkbox's words with a "?" beside them (5.38.0), on one line above its small note */
+.chk span.chk-head { flex-direction: row; align-items: center; gap: 4px; }

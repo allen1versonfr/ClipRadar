@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.38.0] - 12/9/2026
+
+### Added
+- **Joining a VOD shows how far it's got.** Home › Running now said "Putting the video together · 0%" for minutes on a
+  20 GB Twitch VOD. It now says how much of the joined copy is written and the time left ("7.4 of 19.8 GB · about
+  3:00 left"), and when a VOD is opened again the bar moves with it.
+- A VOD opened again from Recent shows its title in Running now while it's opened, not its link.
+
+### Changed
+- **Targets are quiet while nobody's live.** A target waiting for its streamer says "Offline" (the card already says
+  each starts on its own), its row is dim, and Settings and Remove are plain words until pointed at. Targets are
+  rows with a line between them, not a box each, so a live one stands out.
+- **Recent gives the name the room.** Source is one word (Twitch, YouTube, X, Kick, Link or File), with the full link
+  or path on hover; names were cut off after 18 letters.
+- **New project keeps Find clips in sight.** The long notes under Deep scan, Save the whole stream and Recognise
+  songs while recording are behind a ? now, with a short line left under each.
+- **Settings › Export format.** The file-name parts ({title}, {streamer}, ...) are small code chips instead of buttons.
+  The settings list has tighter rows, so it fits a normal window, and a thin, quiet scrollbar on a short one.
+
+### Fixed
+- The checkboxes in Settings › Export format › Sound (and Home's Advanced options) sat above their own words. They're
+  box-then-words again, like every other checkbox.
+
 ## [5.37.1] - 12/6/2026
 
 ### Fixed

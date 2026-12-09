@@ -81,7 +81,7 @@ export function TargetsCard() {
         ? <p className="muted small" data-testid="targets-empty">No targets yet. Add a streamer and they're clipped every time they go live.</p>
         : <ul className="targets-list" aria-label="Targets">
           {list.map(t => (
-            <li key={t.id} className={`target${t.on ? '' : ' off'}`} data-testid="target">
+            <li key={t.id} className={`target${!t.on ? ' off' : !t.live && !t.session ? ' idle' : ''}`} data-testid="target">
               <div className="target-row">
                 <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
                 <b className="ellipsis" title={t.source}>{t.name || t.channel}</b>

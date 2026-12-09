@@ -97,6 +97,11 @@ describe('Home', () => {
 
   it('a Recent video opens again with one click', async () => {
     renderHome()
+    // 5.38.0: its source in one word, the link on hover, so the name has the room
+    const row = await screen.findByTestId('recent-row')
+    const src = row.querySelectorAll('td')[1]!
+    expect(src.textContent).toBe('Twitch')
+    expect(src.getAttribute('title')).toBe('https://www.twitch.tv/videos/42')
     fireEvent.click(await screen.findByTestId('recent-row'))
     await waitFor(() => expect(calls.find(c => c[0] === '/api/analyze')?.[1]?.source).toBe('https://www.twitch.tv/videos/42'))
   })

@@ -90,6 +90,23 @@ status, v = call("POST", "/api/sources/forget", {"all": True})
 check("Clear all forgets every stopped one, and leaves what's running", status == 200 and paused["id"] not in server.jobs
       and cancelled["id"] not in server.jobs and running["id"] in ids(v), ids(v))
 
+# 5.38.0: a VOD opened again shows the title it had (from Recent) while it's opened, not its link
+real_recent = server.engine.recent_projects
+server.engine.recent_projects = lambda root, limit=8: [{"title": "CHRISTMAS DECORATING", "source": "https://www.twitch.tv/videos/17",
+                                                         "updated": 1}]
+live_glue._titles["at"] = 0.0
+try:
+    again = job("running", "https://www.twitch.tv/videos/17")
+    fresh = job("running", "https://www.twitch.tv/videos/18")
+    rows = {x["id"]: x for x in live_glue.sources_view()["items"]}
+finally:
+    server.engine.recent_projects = real_recent
+    live_glue._titles["at"] = 0.0
+check("a VOD opened again is shown by its title while it's being opened", rows[again["id"]]["title"] == "CHRISTMAS DECORATING",
+      rows[again["id"]]["title"])
+check("one never opened before still shows its link", "videos/18" in rows[fresh["id"]]["title"], rows[fresh["id"]]["title"])
+again["status"] = fresh["status"] = "done"
+
 # a GET that fails answers with the error
 real = live_glue.sources_view
 live_glue.sources_view = lambda: 1 / 0

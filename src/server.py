@@ -1984,7 +1984,7 @@ import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
     live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     _live_rendered, live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
-    sources_view, start_live_session,
+    _known_title, _titles, sources_view, start_live_session,
 )
 
 

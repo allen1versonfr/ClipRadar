@@ -16,3 +16,14 @@ export function ago(t: number, now = Date.now() / 1000): string {
 export function fill(f: number): { transform: string } {
   return { transform: `scaleX(${Math.max(0, Math.min(1, Number.isFinite(f) ? f : 0))})` }
 }
+
+/** Where a video came from, in one word (Home › Recent, 5.38.0): its site, or File for one on this PC. */
+export function sourceWord(src: string): string {
+  const s = src.trim().toLowerCase()
+  if (!/^https?:\/\//.test(s) && !/^(www\.)?[a-z0-9-]+\.[a-z]{2,}\//.test(s)) return 'File'
+  if (/(^|[/.])twitch\.tv\//.test(s)) return 'Twitch'
+  if (/(^|[/.])(youtube\.com|youtu\.be)\//.test(s)) return 'YouTube'
+  if (/(^|[/.])(x\.com|twitter\.com)\//.test(s)) return 'X'
+  if (/(^|[/.])kick\.com\//.test(s)) return 'Kick'
+  return 'Link'
+}
