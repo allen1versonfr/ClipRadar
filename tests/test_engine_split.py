@@ -45,7 +45,7 @@ MOVED = {
                 "_write_info", "_sound_part", "_size_of", "_Soon", "_check_download_space", "probe_url",
                 "_youtube_chat", "_download_video", "_Stepper", "_finish_download", "_ytdlp_cli", "FRAGMENTS",
                 "DOWNLOAD_STALL_S", "SOUND_GRACE_S", "NO_FASTSTART", "TDL_PART", "_watch_stall", "_container",
-                "_reusable", "_download_bytes", "_download_sig", "_carry_caches", "_drop_leftovers", "_fragmented", "_rejoin", "_unfragment", "_join_line", "_file_size", "_join_progress", "kill_tree", "_ytdlp_module",
+                "_reusable", "_download_bytes", "_download_sig", "_carry_caches", "_drop_leftovers", "_fragmented", "_rejoin", "_unfragment", "_join_line", "_file_size", "_join_progress", "_move_over", "kill_tree", "_ytdlp_module",
                 "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times"],
