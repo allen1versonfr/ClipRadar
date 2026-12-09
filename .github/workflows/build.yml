@@ -96,6 +96,7 @@ jobs:
           python tests/test_takedowns.py
           python tests/test_shot_scores.py
           python tests/test_screen.py
+          python tests/test_live_delay.py
           python tests/test_signals.py
           python tests/test_persist.py
           python tests/test_studio_settings.py

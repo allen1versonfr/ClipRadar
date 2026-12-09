@@ -31,14 +31,35 @@ export function vodNote(L: LiveView): Bit | null {
   }
 }
 
-/** The line under the live controls: chat, moments forming, how soon a clip is ready, what was passed on. */
-export function liveStatus(L: LiveView): Bit[] {
+/** Seconds as the live header says them: "23 s" under a minute (like Chat delay), "1:05" past it. */
+const secs = (s: number) => (Math.round(s) < 60 ? `${Math.max(0, Math.round(s))} s` : fmt(s))
+
+/** 5.38.1: a forming moment's countdown, "in the list in 23 s", from its ready time and the server's clock now;
+ *  '' while there's nothing to go by (no moment made yet this session), never a guess. */
+export function readyIn(readyAt: number | null | undefined, now: number): string {
+  if (readyAt == null || !now) return ''
+  const left = Math.round(readyAt - now)
+  return left > 0 ? `in the list in ${secs(left)}` : 'in the list any second'
+}
+
+/** 5.38.1: how far behind the stream Clip Radar is reading, for the header ("8 s"); '–' while it can't tell. */
+export function behindText(L: LiveView): string {
+  return L.behind == null ? '–' : secs(L.behind)
+}
+
+/** The line under the live controls: chat, moments forming, how soon a clip is ready, what was passed on.
+ *  now: the server's clock at this instant (the countdowns tick between polls). */
+export function liveStatus(L: LiveView, now: number = L.now): Bit[] {
   const bits: Bit[] = []
   const chat = ({ offline: "Chat not connected: clipping from the stream's sound",
     quiet: "Chat went quiet: clipping from the stream's sound until it's back" } as Record<string, string>)[L.chat_state]
   if (chat) bits.push({ text: chat, tone: 'warn' })
   else if (L.chat_state === 'ok') bits.push({ text: `Chat delay ${Math.round(L.chat_delay)} s${L.delay_auto ? (L.delay_sure ? ' (worked out)' : ' (working it out)') : ''}` })
-  for (const f of L.forming.slice(-2)) bits.push({ text: `Moment forming at ${fmt(f.at)} · score ${f.quality}` })
+  for (const f of L.forming.slice(-2)) {
+    const eta = readyIn(f.ready_at, now)
+    const text = `Moment forming at ${fmt(f.at)} · score ${f.quality}`
+    bits.push(eta ? { text: `${text} · ${eta}`, title: 'Going by how long the last moments took to reach the list' } : { text })
+  }
   const lat = L.latency
   if (lat.total != null) {
     const parts = Object.keys(LAT_LABEL).filter(k => lat[k] != null).map(k => `${LAT_LABEL[k]} ${lat[k]} s`).join(' · ')

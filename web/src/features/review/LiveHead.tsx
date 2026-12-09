@@ -1,6 +1,7 @@
+import { useEffect, useMemo, useState } from 'react'
 import type { LiveView } from '../../api/schemas'
 import { plural } from '../../format'
-import { LIVE_LABEL, LIVE_ON, liveStatus, vodNote } from './live'
+import { LIVE_LABEL, LIVE_ON, behindText, liveStatus, vodNote } from './live'
 import { fmt } from './model'
 import { RecBadge } from '../../components/RecBadge'
 import { MinScoreSelect } from '../../components/ScoreSelect'
@@ -13,6 +14,17 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
 }) {
   const on = ['recording', 'reconnecting'].includes(L.status), active = LIVE_ON.includes(L.status)
   const vod = vodNote(L)
+  // 5.38.1: the forming moments' countdowns tick each second between polls. The server's clock is read off each poll
+  // (offset), so a phone on Remote with its own clock counts the same
+  const offset = useMemo(() => (L.now ? L.now - Date.now() / 1000 : 0), [L.now])
+  const counting = L.forming.some(f => f.ready_at != null)
+  const [now, setNow] = useState(() => Date.now() / 1000 + offset)
+  useEffect(() => {
+    setNow(Date.now() / 1000 + offset)
+    if (!counting) return
+    const t = setInterval(() => setNow(Date.now() / 1000 + offset), 1000)
+    return () => clearInterval(t)
+  }, [offset, counting])
   return (
     <div className="rv-live" data-testid="rv-live">
       <div className="rv-live-row">
@@ -22,6 +34,8 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         <span className="rv-facts-head muted small">
           <span>Recorded <b className="tnum">{fmt(L.recorded)}</b></span>
           <span>Chat <b className="tnum">{L.chat_connected ? L.chat_per_min : '–'}</b>/min</span>
+          {on && <span title="From something happening on stream to Clip Radar reading it, Twitch's own delay included when it says"
+                       data-testid="rv-live-behind">Behind live <b className="tnum">{behindText(L)}</b></span>}
           <span><b className="tnum">{moments}</b> {moments === 1 ? 'moment' : 'moments'}</span>
           {L.songs.on && <span title={L.songs.pending ? `${plural(L.songs.pending, 'music stretch', 'music stretches')} still being recognised` : 'Songs recognised while recording, named in Export VOD'}
                                data-testid="rv-live-songs">Songs <b className="tnum">{L.songs.named}</b></span>}
@@ -41,7 +55,7 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         {active && <button className="btn" onClick={onStop} data-testid="rv-live-stop">Stop</button>}
       </div>
       <p className="muted small rv-live-status">
-        {liveStatus(L).map((b, i) => <span key={i} className={b.tone === 'warn' ? 'warn-tx' : ''} title={b.title}>{b.text}</span>)}
+        {liveStatus(L, L.now ? now : 0).map((b, i) => <span key={i} className={b.tone === 'warn' ? 'warn-tx' : ''} title={b.title}>{b.text}</span>)}
         {L.status === 'error' && L.error && <span className="err-tx">{L.error}</span>}
         {vod && <span className={vod.tone === 'warn' ? 'warn-tx' : vod.tone === 'err' ? 'err-tx' : ''} title={vod.title}
                       data-testid="rv-live-vod">{vod.text}{vod.href && <> · <a href={vod.href}>Open in Export VOD</a></>}</span>}
