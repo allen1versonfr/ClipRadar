@@ -29,6 +29,9 @@ function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
 
 const optNum = (s: string) => (s === '' ? undefined : Number(s))
 
+const DEEP_HELP = 'Also transcribes the whole stream to find quiet funny lines that chat and volume miss. Takes longer '
+  + '(Moments shows how long, and the time left); you can start reviewing right away.'
+
 export function VodCard({ status, source, onSource, start = 0 }: { status: Status | undefined; source: string; onSource: (s: string) => void; start?: number }) {
   const toast = useToast()
   const [count, setCount] = usePref('count2', '0')
@@ -145,8 +148,9 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
       </div>
       <label className="chk">
         <input type="checkbox" checked={deep && !noWhisper} disabled={noWhisper} onChange={e => setDeep(e.target.checked)} />
-        <span>Deep scan<small>{noWhisper ? "Needs Whisper, which isn't available in this install."
-          : 'Also transcribes the whole stream to find quiet funny lines that chat and volume miss. Takes longer (Moments shows how long, and the time left); you can start reviewing right away.'}</small></span>
+        {/* 5.38.0: the long note behind the ? so Find clips stays in sight */}
+        <span><span className="chk-head">Deep scan{!noWhisper && <Help label="Deep scan" text={DEEP_HELP} />}</span><small>{noWhisper ? "Needs Whisper, which isn't available in this install."
+          : 'Also finds quiet funny lines.'}</small></span>
       </label>
       <details className="adv">
         <summary>Advanced</summary>

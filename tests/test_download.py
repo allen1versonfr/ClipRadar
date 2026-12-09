@@ -483,6 +483,33 @@ finally:
     engine.which = acquire.which = real_which
     acquire.DOWNLOAD_STALL_S = 4
 
+# ---------------------------------------------------------------- 5.38.0: a join says how far it's got
+GB = 1e9
+line = acquire._join_line("Putting the video together (Twitch sent it in pieces)", int(7.4 * GB), 19.8 * GB, 60.0)
+check("a join part way says how much is written and the time left, without the bracket",
+      line is not None and line[0] == "Putting the video together · 7.4 of 19.8 GB · about 1:41 left"
+      and abs(line[1] - 7.4 / 19.8) < 1e-6, line)
+check("nothing written yet: nothing to say", acquire._join_line("Joining", 0, 19.8 * GB, 10.0) is None)
+early = acquire._join_line("Joining", int(0.1 * GB), 19.8 * GB, 2.0)
+check("too early to tell the time left: the size only", early is not None and "left" not in early[0], early)
+check("a copy a little bigger than the original stays under a full bar",
+      acquire._join_line("Joining", int(20 * GB), 19.8 * GB, 300.0)[1] == 0.99)
+
+# the join itself moves the step and the bar: the first look at the new file's size comes on its first half-second
+if ff:
+    jd = tempfile.mkdtemp(prefix="vc_slowjoin_")
+    slow = os.path.join(jd, "vod.mp4")
+    subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=20", "-f", "lavfi",
+                    "-i", "sine=d=20", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-c:a", "aac", "-shortest",
+                    "-movflags", "frag_keyframe+empty_moov", slow], check=True)
+    steps, bars = [], []
+    got = acquire._unfragment(slow, lambda m: None, steps.append, lambda: None, jd, bars.append)
+    check("a join shows how much is written (MB on a small one) on the step and moves the bar",
+          got == slow and not acquire._fragmented(slow) and any(" MB" in x for x in steps)
+          and bool(bars) and all(0 < b < 1 for b in bars), (steps, bars))
+else:
+    print("[skip] no FFmpeg: a real join's progress isn't checked")
+
 # ---------------------------------------------------------------- 4.45: only a low resolution on offer
 yt360 = {"requested_formats": [{"height": 360, "vcodec": "avc1"}, {"vcodec": "none"}],
          "formats": [{"height": 144, "vcodec": "avc1"}, {"height": 360, "vcodec": "avc1"}, {"vcodec": "none"}]}

@@ -22,7 +22,7 @@ beforeEach(() => {
     if (path === '/api/targets/add') {
       if (body!.source === 'nope!') return new Response(JSON.stringify({ error: 'Type a Twitch channel (a name or twitch.tv/name) or a YouTube channel link.' }), { status: 400 })
       list.push({ id: 't3', platform: 'twitch', channel: 'pokimane', name: 'pokimane', source: 'https://www.twitch.tv/pokimane', on: true,
-        settings: body!.settings, live: false, session: '', note: 'Offline. Starts clipping when they go live.' })
+        settings: body!.settings, live: false, session: '', note: 'Offline' })
     }
     return new Response(JSON.stringify({ targets: list, watching: true }), { status: 200 })
   }))
@@ -43,6 +43,18 @@ describe('Targets', () => {
     expect(within(rows[1]!).queryByRole('link', { name: 'Open' })).toBeNull()
     expect(within(rows[1]!).queryByTestId('rec-badge')).toBeNull()
     expect((within(rows[1]!).getByTestId('target-on') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('5.38.0: one waiting for its streamer is dim and just says Offline; a live one and a switched-off one are not', async () => {
+    list.push({ id: 't3', platform: 'twitch', channel: 'meily', name: 'meily', source: 'https://www.twitch.tv/meily', on: true,
+      settings: SET, live: false, session: '', note: 'Offline' })
+    show()
+    const rows = await screen.findAllByTestId('target')
+    expect(rows[2]!.className).toContain('idle')
+    expect(within(rows[2]!).getByTestId('target-note').textContent).toBe('Offline')
+    expect(rows[0]!.className).not.toContain('idle')         // live
+    expect(rows[1]!.className).toContain('off')              // switched off: its own look
+    expect(rows[1]!.className).not.toContain('idle')
   })
 
   it('adds a streamer with the Live stream settings and your render style', async () => {

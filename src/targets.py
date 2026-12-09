@@ -384,7 +384,7 @@ def check(S, now: Optional[float] = None, twitch: Optional[Callable] = None, you
                 st["ended"] = now
                 st["session"] = ""
             if not st.get("live"):
-                st["note"] = st.get("error") or "Offline. Starts clipping when they go live."
+                st["note"] = st.get("error") or "Offline"     # 5.38.0: the card says once that each starts when they go live
                 st.pop("stopped_stream", None)
                 continue
             if st.get("stopped_stream") and st.get("stopped_stream") == st.get("stream"):

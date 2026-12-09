@@ -502,7 +502,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
     os.makedirs(dl, exist_ok=True)
     existing = _video_in(dl) or _video_in(workdir)
     if existing:
-        existing = _reusable(existing, log, step, check, workdir)
+        existing = _reusable(existing, log, step, check, workdir, progress)
     meta_p = os.path.join(workdir, "meta.json")
     if existing:
         log("VOD already downloaded, reusing it.")
@@ -745,7 +745,7 @@ def _finish_download(workdir: str, title: str, duration, progress: Progress, log
     video = _video_in(out_dir or workdir)
     if not video:
         raise RuntimeError("the download finished but no video file was found")
-    video = _unfragment(video, log, step, check, workdir)
+    video = _unfragment(video, log, step, check, workdir)      # the bar's full after the download: the step says how far
     progress(1.0)
     log(f"Downloaded: {title}")
     return video, title
@@ -1003,9 +1003,12 @@ def _carry_caches(folders, old: os.stat_result, new: os.stat_result):
             pass
 
 
-def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str, workdir: str = "") -> str:
+def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str, workdir: str = "",
+            progress: Progress = _noop) -> str:
     """Copy a VOD into one ordinary MP4 (no re-encoding: the same copy yt-dlp makes) and swap it in. On
-    failure the file is left as it is, with a note. What was worked out from it is kept (_carry_caches)."""
+    failure the file is left as it is, with a note. What was worked out from it is kept (_carry_caches).
+    5.38.0: how far it's got (the new file's size against the old one's) on the step and the bar: a 20 GB VOD sat at
+    0% for minutes."""
     folder = os.path.dirname(video)
     try:
         before = os.stat(video)
@@ -1022,6 +1025,8 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                          creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))
     procjob.adopt(p)
+    total = float(before.st_size) if before is not None else 0.0
+    t0, shown = time.monotonic(), 0.0
     try:
         while p.poll() is None:
             try:
@@ -1030,6 +1035,12 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
                 kill_tree(p)
                 raise
             time.sleep(0.5)
+            if total > 0 and time.monotonic() - shown >= 2.0:
+                shown = time.monotonic()
+                line = _join_line(why_step, _file_size(tmp), total, shown - t0)
+                if line:
+                    step(line[0])
+                    progress(line[1])
     finally:
         p.wait()
         err = (p.stderr.read() or b"").decode("utf-8", "replace") if p.stderr else ""
@@ -1048,13 +1059,34 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
     return video
 
 
-def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> str:
+def _join_line(why: str, done: int, total: float, took: float) -> Optional[tuple]:
+    """(what the step says, the bar 0..1) part way through a join: "Putting the video together · 7.4 of 19.8 GB ·
+    about 3:00 left", or None before anything's written. The copy comes out about the size of the original."""
+    if done <= 0 or total <= 0:
+        return None
+    frac = min(0.99, done / total)
+    unit, n = ("GB", 1e9) if total >= 1e9 else ("MB", 1e6)
+    bits = [why.split(" (")[0], f"{done / n:.1f} of {total / n:.1f} {unit}"]
+    if took >= 4 and frac >= 0.02:
+        bits.append(f"about {fmt_ts(took * (1 - frac) / frac)} left")
+    return " · ".join(bits), frac
+
+
+def _file_size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "",
+                progress: Progress = _noop) -> str:
     """A fragmented MP4 made into one ordinary MP4 (see _fragmented); anything else as it is."""
     if not video.lower().endswith((".mp4", ".m4v")) or not _fragmented(video):
         return video
     return _rejoin(video, log, step, check, "Putting the video together (Twitch sent it in pieces)",
                    "The VOD came in thousands of pieces, which makes every clip slow to cut. "
-                   "Joining it into one video (once; a few minutes for a long stream).", workdir)
+                   "Joining it into one video (once; a few minutes for a long stream).", workdir, progress)
 
 
 def _drop_leftovers(folder: str):
@@ -1071,7 +1103,8 @@ def _drop_leftovers(folder: str):
         pass
 
 
-def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "") -> Optional[str]:
+def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "",
+              progress: Progress = _noop) -> Optional[str]:
     """A VOD found on disk from an earlier download, made usable, or None to download it again.
 
     yt-dlp joins a Twitch download in place: the pieces become vod.mp4 (really MPEG-TS), then FFmpeg
@@ -1090,7 +1123,7 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, wor
                 pass
     _drop_leftovers(folder)
     if video.lower().endswith((".mp4", ".m4v")) and _fragmented(video):
-        return _unfragment(video, log, step, check, workdir)   # before FFprobe, which takes minutes to open one
+        return _unfragment(video, log, step, check, workdir, progress)   # before FFprobe, which takes minutes to open one
     kind = _container(video)
     if kind is None:
         return video                                   # can't tell (no FFprobe): as before
@@ -1103,7 +1136,7 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, wor
         return None
     if "mpegts" in kind and video.lower().endswith((".mp4", ".m4v")):
         return _rejoin(video, log, step, check, "Putting the video together (its download was stopped while it was joined)",
-                       "The VOD downloaded before was never joined into one video. Joining it now.", workdir)
+                       "The VOD downloaded before was never joined into one video. Joining it now.", workdir, progress)
     return video
 
 

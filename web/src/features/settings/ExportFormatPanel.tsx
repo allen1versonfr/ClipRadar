@@ -134,9 +134,9 @@ export function ExportFormatPanel() {
       <label className="fld">File names
         <input className="input" ref={tplBox} spellCheck={false} placeholder="{title}" value={tpl ?? pr.template} onChange={e => template(e.target.value)} />
       </label>
-      <div className="row wrap" aria-label="Add to the file name">
+      <div className="row wrap tok-row" aria-label="Add to the file name">
         {v.tokens.map(t => (
-          <button key={t} className="btn sm ghost" onClick={() => {
+          <button key={t} className="tok" onClick={() => {
             const box = tplBox.current, cur = tpl ?? pr.template
             template(insertToken(cur, box?.selectionStart ?? cur.length, t), true)
           }}>{`{${t}}`}</button>

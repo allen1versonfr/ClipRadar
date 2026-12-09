@@ -59,6 +59,29 @@ def _same_source(a: str, b: str) -> bool:
     return (ca["platform"], ca["id"] or ca["url"].lower()) == (cb["platform"], cb["id"] or cb["url"].lower())
 
 
+_titles: dict = {"at": 0.0, "by": {}}
+
+
+def _known_title(source: str) -> str:
+    """The title a VOD had when it was opened before (Home › Recent), for Running now while it's opened again: the
+    link said nothing about which stream it was (5.38.0). The Recent list is read at most every 30 s."""
+    if not source:
+        return ""
+    if time.time() - _titles["at"] > 30:
+        by = {}
+        try:
+            import locations
+            import storage
+            for root in (locations.project_roots() or [S.WORKROOT]):
+                for r in storage.recent_projects(root, limit=50):
+                    if r.get("source") and r.get("title"):
+                        by.setdefault(r["source"], r["title"])
+        except Exception:       # noqa: BLE001  a title is a nicety: the link is shown instead
+            pass
+        _titles.update(at=time.time(), by=by)
+    return _titles["by"].get(source, "")
+
+
 def sources_view() -> dict:
     """Everything going on, per source (Home › Sources): VODs being opened and streams being clipped."""
     out = []
@@ -76,7 +99,8 @@ def sources_view() -> dict:
         out.append({"type": "vod", "id": j["id"], "status": j["status"], "step": j["step"], "progress": round(j["progress"], 3),
                     "cancelling": bool(j.get("cancelling")),
                     "eta": j.get("eta"), "source": body.get("source", ""), "label": c["label"],
-                    "title": res.get("title") or (os.path.basename(body.get("source", "")) if c["platform"] == "local" else c["url"]),
+                    "title": res.get("title") or (os.path.basename(body.get("source", "")) if c["platform"] == "local"
+                                                    else _known_title(body.get("source", "")) or c["url"]),
                     "pid": res.get("pid", ""), "error": (j.get("error") or "").splitlines()[0] if j.get("error") else "",
                     "started": j["started"], "ended": j.get("ended"),
                     # 5.29.1: Hide on a finished one takes it off Home › Running now only; Review still lists it

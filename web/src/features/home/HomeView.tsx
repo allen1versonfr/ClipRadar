@@ -5,6 +5,7 @@ import { useToast } from '../../components/Toasts'
 import { useJob } from '../../hooks/useJob'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref } from '../../prefs'
+import { sourceWord } from '../../format'
 import { fmtTime } from '../exports/renderStatus'
 import { LiveCard } from './LiveCard'
 import { RunningNow } from './RunningNow'
@@ -35,6 +36,8 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
         <section className="recent" aria-labelledby="recent-h">
           <h2 id="recent-h">Recent</h2>
           <table className="table" data-testid="recent-table">
+            {/* 5.38.0: the source as one word (the link or path on hover), so the name has the room */}
+            <colgroup><col /><col className="recent-src" /><col className="recent-len" /><col className="recent-at" /></colgroup>
             <thead><tr><th>Name</th><th>Source</th><th className="r">Length</th><th className="r">Last opened</th></tr></thead>
             <tbody>
               {recent.map(r => (
@@ -42,7 +45,7 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
                     onClick={() => pick(r.source)} onKeyDown={e => { if (e.key === 'Enter') pick(r.source) }}>
                   <td title={r.title}>{r.title}{r.review && (r.review.kept || r.review.skipped)
                     ? <span className="muted"> · {r.review.kept} kept, {r.review.todo} to review</span> : null}</td>
-                  <td title={r.source}>{r.source}</td>
+                  <td className="muted" title={r.source}>{sourceWord(r.source)}</td>
                   <td className="r tnum">{r.duration ? fmtTime(r.duration) : ''}</td>
                   <td className="r">{r.updated ? ago(r.updated) : ''}</td>
                 </tr>

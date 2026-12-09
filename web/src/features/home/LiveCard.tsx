@@ -101,11 +101,12 @@ export function LiveCard({ status }: { status: Status | undefined }) {
       <label className="chk"><input type="checkbox" checked={keep} onChange={e => save('liveKeep', setKeep)(e.target.checked)} />
         <span>Keep watching after the stream ends<small>Waits for the channel's next stream and starts again.</small></span></label>
       <label className="chk"><input type="checkbox" checked={saveVod} onChange={e => save('liveSaveVod', setSaveVod)(e.target.checked)} />
-        <span>Save the whole stream<small>Keeps the full recording and saves it as one video when the stream ends, ready in Export VOD. About 3 GB an hour at 1080p.</small></span></label>
+        <span><span className="chk-head">Save the whole stream<Help label="Save the whole stream" text="Keeps the full recording and saves it as one video when the stream ends, ready in Export VOD. About 3 GB an hour at 1080p." /></span>
+          <small>Ready in Export VOD when it ends.</small></span></label>
       <label className="chk"><input type="checkbox" checked={saveVod && prepSongs} disabled={!saveVod}
                                     onChange={e => save('livePrepSongs', setPrepSongs)(e.target.checked)} data-testid="live-songs" />
-        <span>Recognise songs while recording<small>{saveVod ? 'Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam.'
-          : 'Needs Save the whole stream.'}</small></span></label>
+        <span><span className="chk-head">Recognise songs while recording{saveVod && <Help label="Recognise songs while recording" text="Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam." />}</span>
+          <small>{saveVod ? 'Songs named, ready to erase.' : 'Needs Save the whole stream.'}</small></span></label>
       <AutoExportForm c={auto} onChange={changeAuto} needsVod={!saveVod} testid="live-auto" />
       <p className="fine">
         {twitch?.signed_in
