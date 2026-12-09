@@ -77,6 +77,28 @@ check("reading the screen switched off: nothing from it",
       not safety.scan([], cfg=dict(CFG, screen=False), screen=lines)["flags"])
 check("switching it doesn't bring back flags you dismissed", safety.rules_sig(CFG) == safety.rules_sig(dict(CFG, screen=False)))
 
+# 5.38.1: swearing on screen couldn't be muted; it was chat, captions, or text read out
+def screen_flags(lines, said=None):
+    return [f for f in safety.scan(said or [], cfg=CFG, screen=lines)["flags"] if f["source"] == "screen"]
+
+
+check("swearing written on screen isn't flagged (it can't be muted, and no platform acts on it)",
+      not screen_flags([{"start": 2.0, "end": 4.0, "text": "WE FUCKING KINDA CAN TELL"}]))
+said = [{"start": 5.0 + i * 0.3, "end": 5.2 + i * 0.3, "word": w}
+        for i, w in enumerate("the pill contained mdma and ecstasy".split())]
+check("captions of what's said aren't flagged again from the screen (the speech flag can be muted)",
+      not screen_flags([{"start": 4.0, "end": 8.0, "text": "The pill contained MDMA and ecstasy"}], said))
+check("... but the same words on screen with nothing said are",
+      any(f["cat"] == "drugs" for f in screen_flags([{"start": 4.0, "end": 8.0, "text": "The pill contained MDMA and ecstasy"}])))
+chat = [{"start": 6.0, "end": 8.0, "text": "KidViciousTV:"}, {"start": 6.0, "end": 8.0, "text": "peak. Like gambling unless youre rich."},
+        {"start": 6.0, "end": 8.0, "text": "outlavv: he needs to gamble"}]
+check("a chat overlay's gambling talk isn't flagged, wrapped lines included", not screen_flags(chat), screen_flags(chat))
+check("a hate slur or self-harm in chat still is",
+      any(f["cat"] == "harassment" for f in screen_flags([{"start": 1.0, "end": 3.0, "text": "zed_99: just kys"}])))
+check("a screenshot's file name with a date isn't a phone number",
+      not screen_flags([{"start": 1.0, "end": 3.0, "text": "Screenshot 2026-11-25 015429"}]))
+check("nor a clock and a date", not screen_flags([{"start": 1.0, "end": 3.0, "text": "12/09/2026 11:47 PM"}]))
+
 # through Review's check: the clip's own lines, with times from its start; fixes that fit; one fingerprint per moment
 d = {"id": "c1", "start": 100.0, "end": 130.0, "title": "", "post": "", "words": [],
      "screen": {"span": [100.0, 130.0], "lines": [{"start": 110.0, "end": 112.0, "text": "sieg heil"},

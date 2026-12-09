@@ -425,6 +425,31 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
 
 # on screen, a number is only a phone or card number written like one: a game's scoreboard has strings of digits too
 WRITTEN_NUMBER = re.compile(r"\d[-.)(]\s?\d|\(\d{3}\)|\+\d")
+# 5.38.1: a date or a time on screen (a screenshot's file name, a clock) is not a phone number
+DATE_OR_TIME = re.compile(r"\b(?:19|20)\d\d[-./]\d{1,2}[-./]\d{1,2}\b|\b\d{1,2}[-./]\d{1,2}[-./](?:19|20)?\d\d\b|\b\d{1,2}:\d\d")
+
+# 5.38.1: what's flagged from the screen. Swearing written on screen was flagged and couldn't be muted (only speech
+# can be): it was nearly always viewers in the stream's chat overlay, or captions of what the streamer says (flagged
+# already, as speech, where it can be muted). TikTok and YouTube don't act on a written swear word in a stream's
+# picture, so it isn't flagged from the screen at all.
+SCREEN_NOT = {"profanity"}
+# a chat overlay's line ("name: message", or a name alone above its message): only the most serious kinds are flagged
+# from it (hate, self-harm, personal info: TikTok removes those wherever they show)
+CHAT_LINE = re.compile(r"^(?:\S{1,3}\s)?\W{0,3}[\w.\-*]{2,26}\s?:(?:\s|$)")     # badges read as a letter or two
+CAPTION_NEAR = 6.0      # seconds around a line in which what's said counts as the same words (captions lag a little)
+
+
+def _spoken_line(line: dict, words: list) -> bool:
+    """A line on screen that is what's being said around then: captions (the streamer's, or burned into a YouTube
+    video) or text read out loud. Its words are flagged as speech already, where they can be muted."""
+    toks = [t for t in (norm(x) for x in re.findall(r"\S+", str(line.get("text") or ""))) if len(t) >= 2]
+    if not toks or not words:
+        return False
+    s, e = float(line.get("start") or 0) - CAPTION_NEAR, float(line.get("end") or 0) + CAPTION_NEAR
+    said = {norm(str(w.get("word") or "")) for w in words if s <= float(w.get("start") or 0) <= e}
+    said.discard("")
+    hits = sum(1 for t in toks if t in said)
+    return hits >= max(1, round(len(toks) * 0.6))
 
 
 def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None) -> dict:
@@ -442,10 +467,19 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
                       "start": words[a]["start"], "end": words[b]["end"], "first": a, "last": b, "term": term})
     # 5.28.0: the text on screen, each line once, with when it shows
     if cfg.get("screen", True):
+        # a frame showing a chat overlay (a "name:" line first seen in it): its other new lines are chat messages
+        # wrapped onto a second line
+        chat_at = {round(float(x.get("start") or 0), 1) for x in screen or [] if CHAT_LINE.match(str(x.get("text") or ""))}
         for line in screen or []:
+            if _spoken_line(line, words):
+                continue
+            chat = round(float(line.get("start") or 0), 1) in chat_at
             parts = re.findall(r"\S+", str(line.get("text") or ""))
             for cat, sev, a, b, term in _scan_tokens(parts, cfg):
-                if cat == "personal" and term in ("phone number", "card number") and not WRITTEN_NUMBER.search(line["text"]):
+                if cat in SCREEN_NOT or (chat and CATEGORIES.get(cat, {}).get("severity", 0) < 3):
+                    continue
+                if cat == "personal" and term in ("phone number", "card number") and (
+                        not WRITTEN_NUMBER.search(line["text"]) or DATE_OR_TIME.search(line["text"])):
                     continue
                 flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "screen",
                               "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")

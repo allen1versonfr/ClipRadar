@@ -417,7 +417,8 @@ def _screen_done(it: dict, wait: float = SCREEN_WAIT):
     if t.is_alive() or not screen.relative(it):
         return
     cfg = safety.load_config()
-    found = safety.scan([], "", "", cfg, screen=screen.relative(it))["flags"]
+    found = [f for f in safety.scan(getattr(t, "words", None) or [], "", "", cfg, screen=screen.relative(it))["flags"]
+             if f.get("source") == "screen"]
     if not found:
         return
     cur = it.get("safety") if isinstance(it.get("safety"), dict) else {"level": "clean", "flags": []}
@@ -470,6 +471,7 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         if not preview and screen.wanted(it, pr.get("video") or "", cfg):
             _screen_jobs.pop(it.get("id", ""), None)          # one left from a render that failed: not waited for
             t = threading.Thread(target=screen.ensure, args=(it, pr.get("video") or "", cfg, check), name="screen", daemon=True)
+            t.words = list(words or [])      # 5.38.1: so captions of what's said aren't flagged again from the screen
             _screen_jobs[it.get("id", "")] = t
             t.start()
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
