@@ -5,7 +5,7 @@ import { LiveHead } from './LiveHead'
 
 const noop = () => {}
 
-describe('live header delay counters (5.38.1)', () => {
+describe('live header delay counters (5.39.0)', () => {
   afterEach(() => { cleanup(); vi.useRealTimers() })
   it('ticks a forming moment down between polls and shows how far behind live clipping is', () => {
     vi.useFakeTimers()

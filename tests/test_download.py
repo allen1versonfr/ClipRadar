@@ -510,7 +510,7 @@ if ff:
 else:
     print("[skip] no FFmpeg: a real join's progress isn't checked")
 
-# ---------------------------------------------------------------- 5.38.1: downloaded on the SSD, landed on the hard drive
+# ---------------------------------------------------------------- 5.39.0: downloaded on the SSD, landed on the hard drive
 import locations  # noqa: E402
 real_seek = locations.seek_penalty
 try:

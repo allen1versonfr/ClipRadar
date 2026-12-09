@@ -1,5 +1,5 @@
 """
-5.38.1: Moments' delay counters, while live clipping.
+5.39.0: Moments' delay counters, while live clipping.
 
   - a forming moment says when its clip should be in the list: when it happened plus how long the last moments took
   - no timing yet (no moment made this session): no countdown, never a guess

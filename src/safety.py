@@ -425,10 +425,10 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
 
 # on screen, a number is only a phone or card number written like one: a game's scoreboard has strings of digits too
 WRITTEN_NUMBER = re.compile(r"\d[-.)(]\s?\d|\(\d{3}\)|\+\d")
-# 5.38.1: a date or a time on screen (a screenshot's file name, a clock) is not a phone number
+# 5.39.0: a date or a time on screen (a screenshot's file name, a clock) is not a phone number
 DATE_OR_TIME = re.compile(r"\b(?:19|20)\d\d[-./]\d{1,2}[-./]\d{1,2}\b|\b\d{1,2}[-./]\d{1,2}[-./](?:19|20)?\d\d\b|\b\d{1,2}:\d\d")
 
-# 5.38.1: what's flagged from the screen. Swearing written on screen was flagged and couldn't be muted (only speech
+# 5.39.0: what's flagged from the screen. Swearing written on screen was flagged and couldn't be muted (only speech
 # can be): it was nearly always viewers in the stream's chat overlay, or captions of what the streamer says (flagged
 # already, as speech, where it can be muted). TikTok and YouTube don't act on a written swear word in a stream's
 # picture, so it isn't flagged from the screen at all.

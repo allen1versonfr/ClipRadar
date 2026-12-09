@@ -1147,7 +1147,14 @@ def strength(an: Analysis, rank: float) -> int:
     the biggest (up to 6 points by itself): a video without chat (a YouTube upload, a file) adds up sound,
     laughter, captions and YouTube's own signals only, so its clearest moments score lower than a stream's."""
     import detect
-    return detect.quality(rank if an.has_chat else rank * NO_CHAT_SCALE)
+    if not an.has_chat:
+        return detect.quality(rank * NO_CHAT_SCALE)
+    # 5.39.0: 5.29.0 gave a small stream's sparse chat as little as half its weight (detect.chat_share), to put its
+    # moments in a better order. That also made every one of its scores smaller, and the 0-100 scale didn't follow:
+    # a small stream's clips came out at 30 to 45 where they'd been 55 to 75, and your lowest score threw them away.
+    # The order stays; the scale is put back
+    share = float(getattr(an, "_share", 1.0) or 1.0)
+    return detect.quality(rank / min(1.0, max(detect.SPARSE_SHARE, share)))
 
 
 def grades(an: Analysis, ranks: list) -> list:

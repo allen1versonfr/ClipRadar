@@ -215,7 +215,7 @@ fake.answers = [(tt_info(5, vid="7714000000000000009"), "")]
 P.tick(T0 - 29 * H)                                      # an earlier post teaches the account and its handle
 for i in range(3):
     P._add(item(id=f"b{i}"), P.parse_url(f"https://www.tiktok.com/@novaclips.daily/video/77140000000000000{i:02d}"), "pasted", T0)
-# 5.38.1: none of the three has been read yet, so their account isn't known: they go together by their link's handle
+# 5.39.0: none of the three has been read yet, so their account isn't known: they go together by their link's handle
 entries = [dict(tt_info(100 + i, vid=f"77140000000000000{i:02d}")) for i in range(3)]
 fake.asked.clear()
 fake.answers = [({"entries": entries}, "")]
@@ -229,7 +229,7 @@ check("each of them got its reading from the profile", all(posts[f"tiktok:771400
 check("... and they learn their account from it", all(posts[f"tiktok:77140000000000000{i:02d}"]["account"] == f"tiktok:{SECUID}"
                                                      for i in range(3)), [posts[f"tiktok:77140000000000000{i:02d}"].get("account") for i in range(3)])
 
-# 5.38.1: the most overdue post goes alone, but a profile's worth is due too: the profile is read first, in one request
+# 5.39.0: the most overdue post goes alone, but a profile's worth is due too: the profile is read first, in one request
 fresh()
 P._add(item(id="old"), P.parse_url("https://www.tiktok.com/@other.acct/video/7713000000000000001"), "pasted", T0 - 2 * H)
 P._load()["posts"]["tiktok:7713000000000000001"]["solo"] = True
@@ -280,6 +280,15 @@ check("a gone post isn't read again", P.tick(T0 + 30 * H) == [])
 P._load()["posts"][k]["snaps"] = []
 P.check_now(k)
 check("Check now gives a gone post another look", P._load()["posts"][k]["state"] == "confirming")
+
+# 5.39.0: yt-dlp answers a deleted video with an empty page (no numbers) and says why only in a warning
+fresh()
+P._add(item(), P.parse_url(TT), "pasted", T0)
+fake.answers = [({"id": "7714", "title": "youtube video #7714"},
+                 "WARNING: [youtube] Video unavailable. This video has been removed by the uploader\nWARNING: No video formats found!")]
+got = P.tick(T0 + 1.1 * H)
+check("an empty page whose warning says it was removed: being confirmed gone, not an unknown failure",
+      got == [("tiktok", "gone")] and P._load()["posts"][k]["state"] == "confirming", (got, P._load()["posts"][k]["state"]))
 
 fresh()
 P._add(item(), P.parse_url(TT), "pasted", T0)

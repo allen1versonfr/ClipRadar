@@ -59,7 +59,7 @@ CONFIRM_GAP = 6 * 3600        # a post that reads as gone or private is read aga
 CONFIRM = {"gone": 3, "private": 2}     # readings that say so before it's believed (TikTok says "not available" on a bad day)
 PUBLIC_WAIT = 7 * 86400       # a YouTube upload left private or unlisted: looked at daily for this long
 BATCH = 3                     # TikTok: this many of one account's posts due at once are read from its profile in one go
-PROFILE_MOST = 60             # ... from its newest this many (5.38.1: 15 left out a day's posts when you post a lot)
+PROFILE_MOST = 60             # ... from its newest this many (5.39.0: 15 left out a day's posts when you post a lot)
 TIMEOUT = 60
 MAX_SNAPS = 8
 FIND_EVERY = 10 * 60          # a look for missing links gets a turn at least this often, even with readings due
@@ -346,7 +346,10 @@ def read(kind: str, url: str) -> tuple:
         return READER(kind, url)
     exe = _ytdlp()
     if exe:
-        cmd = [exe, "-J", "--skip-download", "--ignore-no-formats-error", "--no-warnings", "--ignore-config"]
+        # 5.39.0: warnings kept. With --ignore-no-formats-error a deleted video still "succeeds", as an empty page whose
+        # only word on why is a warning ("Video unavailable. This video has been removed by the uploader"). Hidden, every
+        # deleted YouTube Short was read again and again as a failure nobody could explain (kind "unknown")
+        cmd = [exe, "-J", "--skip-download", "--ignore-no-formats-error", "--ignore-config"]
         cmd += (["--flat-playlist", "--playlist-end", str(PROFILE_MOST)] if kind == "profile"
                 else ["--flat-playlist", "--playlist-end", str(ALL_MOST)] if kind == "all" else ["--no-playlist"])
         try:
@@ -366,13 +369,25 @@ def read(kind: str, url: str) -> tuple:
         import yt_dlp
     except ImportError:
         return None, "yt-dlp isn't installed"
-    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignore_no_formats_error": True,
-            "socket_timeout": 30}
+    said: list = []
+
+    class _Heard:
+        def debug(self, msg):
+            pass
+
+        def warning(self, msg):
+            said.append(str(msg))
+
+        def error(self, msg):
+            said.append(str(msg))
+
+    opts = {"quiet": True, "skip_download": True, "ignore_no_formats_error": True, "socket_timeout": 30,
+            "logger": _Heard()}
     opts.update({"extract_flat": True, "playlistend": PROFILE_MOST} if kind == "profile"
                 else {"extract_flat": True, "playlistend": ALL_MOST} if kind == "all" else {"noplaylist": True})
     try:
         with yt_dlp.YoutubeDL(opts) as y:
-            return y.extract_info(url, download=False) or {}, ""
+            return y.extract_info(url, download=False) or {}, "\n".join(said)
     except Exception as e:
         return None, str(e)
 
@@ -644,7 +659,7 @@ def tick(now: Optional[float] = None) -> list:
                 if handles and len(same) >= BATCH and any(x[1] == k for x in same):
                     batch = same
                 elif not batch:
-                    # 5.38.1: the most overdue post can't go with others, but a whole profile's worth is due: one request
+                    # 5.39.0: the most overdue post can't go with others, but a whole profile's worth is due: one request
                     # reads them all now and clears them, so the post read by itself comes next round (it isn't starved)
                     groups: dict = {}
                     for x in due[site]:
@@ -683,7 +698,8 @@ def tick(now: Optional[float] = None) -> list:
                 outcome.log("views", "ok" if n else "failed", site=site, via=kind_of, posts=n, kind="" if n else kind)
             else:
                 ok = info is not None and _record(post, info, m, now, "page")
-                kind = "ok" if ok else (classify(err) if info is None else "unknown")
+                # 5.39.0: a page with no numbers says why in its warnings (a deleted video), so they're read too
+                kind = "ok" if ok else classify(err)
                 if not ok:
                     _failed(post, kind, err, now)
                 done.append((site, kind))
@@ -696,7 +712,7 @@ def tick(now: Optional[float] = None) -> list:
 
 def _owner(post: dict) -> str:
     """Whose TikTok posts read together from one profile: the account once a reading has said it, else "@handle" from
-    the link. 5.38.1: posts linked from TikTok Studio have a handle but no account until their first reading, so they
+    the link. 5.39.0: posts linked from TikTok Studio have a handle but no account until their first reading, so they
     were never read with the others: one page at a time, about five an hour, they missed their 1-hour and 1-day
     readings and sat at "waiting" for days."""
     return str(post.get("account") or (f"@{post['handle']}" if post.get("handle") else ""))

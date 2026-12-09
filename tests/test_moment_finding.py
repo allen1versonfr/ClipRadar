@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import numpy as np  # noqa: E402
 
 import detect  # noqa: E402
+import analysis  # noqa: E402
 import engine  # noqa: E402
 import live  # noqa: E402
 import live_replay as lr  # noqa: E402
@@ -172,6 +173,12 @@ check("a tiny chat: its chat counts for half", abs(tiny._share - 0.5) < 0.1, tin
 check("a tiny chat: the streamer laughing beats one regular typing three times",
       float(tiny.score[1195:1212].max()) > 1.5 * float(tiny.score[595:612].max()),
       (float(tiny.score[1195:1212].max()), float(tiny.score[595:612].max())))
+# 5.39.0: sparse chat counting for less reorders a small stream's moments; it doesn't grade all of them lower
+r = float(tiny.score[1195:1212].max())
+check("a tiny chat: its best moment graded on the full scale, not halved with chat's weight",
+      analysis.strength(tiny, r) == detect.quality(r / tiny._share), (analysis.strength(tiny, r), detect.quality(r)))
+busy = small_stream(60)
+check("a busy chat: graded as before", analysis.strength(busy, 3.0) == detect.quality(3.0))
 before = small_stream(2)
 before.pace = 1.0
 before.combine(60)

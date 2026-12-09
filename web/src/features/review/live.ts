@@ -34,7 +34,7 @@ export function vodNote(L: LiveView): Bit | null {
 /** Seconds as the live header says them: "23 s" under a minute (like Chat delay), "1:05" past it. */
 const secs = (s: number) => (Math.round(s) < 60 ? `${Math.max(0, Math.round(s))} s` : fmt(s))
 
-/** 5.38.1: a forming moment's countdown, "in the list in 23 s", from its ready time and the server's clock now;
+/** 5.39.0: a forming moment's countdown, "in the list in 23 s", from its ready time and the server's clock now;
  *  '' while there's nothing to go by (no moment made yet this session), never a guess. */
 export function readyIn(readyAt: number | null | undefined, now: number): string {
   if (readyAt == null || !now) return ''
@@ -42,7 +42,7 @@ export function readyIn(readyAt: number | null | undefined, now: number): string
   return left > 0 ? `in the list in ${secs(left)}` : 'in the list any second'
 }
 
-/** 5.38.1: how far behind the stream Clip Radar is reading, for the header ("8 s"); '–' while it can't tell. */
+/** 5.39.0: how far behind the stream Clip Radar is reading, for the header ("8 s"); '–' while it can't tell. */
 export function behindText(L: LiveView): string {
   return L.behind == null ? '–' : secs(L.behind)
 }

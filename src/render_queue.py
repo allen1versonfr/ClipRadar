@@ -471,7 +471,7 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         if not preview and screen.wanted(it, pr.get("video") or "", cfg):
             _screen_jobs.pop(it.get("id", ""), None)          # one left from a render that failed: not waited for
             t = threading.Thread(target=screen.ensure, args=(it, pr.get("video") or "", cfg, check), name="screen", daemon=True)
-            t.words = list(words or [])      # 5.38.1: so captions of what's said aren't flagged again from the screen
+            t.words = list(words or [])      # 5.39.0: so captions of what's said aren't flagged again from the screen
             _screen_jobs[it.get("id", "")] = t
             t.start()
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))

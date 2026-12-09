@@ -77,7 +77,7 @@ check("reading the screen switched off: nothing from it",
       not safety.scan([], cfg=dict(CFG, screen=False), screen=lines)["flags"])
 check("switching it doesn't bring back flags you dismissed", safety.rules_sig(CFG) == safety.rules_sig(dict(CFG, screen=False)))
 
-# 5.38.1: swearing on screen couldn't be muted; it was chat, captions, or text read out
+# 5.39.0: swearing on screen couldn't be muted; it was chat, captions, or text read out
 def screen_flags(lines, said=None):
     return [f for f in safety.scan(said or [], cfg=CFG, screen=lines)["flags"] if f["source"] == "screen"]
 

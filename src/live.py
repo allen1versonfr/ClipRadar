@@ -170,7 +170,7 @@ def parse_playlist(text: str, base: str) -> dict:
     clock, prev, left = None, 0.0, 0.0
     for s in pl["segments"]:
         clock = s["pdt"] if s["pdt"] is not None else (clock + prev if clock is not None else None)
-        s["clock"] = clock                     # 5.38.1: when it went out on the stream (wall clock), None if unknown
+        s["clock"] = clock                     # 5.39.0: when it went out on the stream (wall clock), None if unknown
         prev = s["dur"]
         t = s["title"].lower()
         ad = "amazon" in t or t.startswith("ad|") or t in ("ad", "advertisement", "commercial")
@@ -289,7 +289,7 @@ class LiveSession:
         self._chat_first: Optional[float] = None   # wall clock of the first chat message, and how many came (quiet_after)
         self._chat_count = 0
         self._arrive: list = []                # (media end, wall clock, seconds spent measuring) per piece
-        self._air: list = []                   # 5.38.1: (media end, wall clock it went out on Twitch) per segment
+        self._air: list = []                   # 5.39.0: (media end, wall clock it went out on Twitch) per segment
         self._cand: dict = {}                  # peak -> timings while a moment forms
         self.forming: dict = {}                # peak -> what the UI shows while a moment forms
         self.lat: dict = {k: [] for k in self.LAT_STAGES}   # recent latencies per stage (seconds)
@@ -420,7 +420,7 @@ class LiveSession:
         res = self.songs.results()
         return {"on": True, "named": sum(1 for r in res if r.get("song")), "pending": self.songs.pending()}
 
-    # ------------------------------------------------------------------ 5.38.1: Moments' delay counters
+    # ------------------------------------------------------------------ 5.39.0: Moments' delay counters
     READY_STAGES = ("ingest", "detect", "context", "cut", "title")
 
     def ready_at(self, at: float) -> Optional[float]:

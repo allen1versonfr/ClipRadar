@@ -14,7 +14,7 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
 }) {
   const on = ['recording', 'reconnecting'].includes(L.status), active = LIVE_ON.includes(L.status)
   const vod = vodNote(L)
-  // 5.38.1: the forming moments' countdowns tick each second between polls. The server's clock is read off each poll
+  // 5.39.0: the forming moments' countdowns tick each second between polls. The server's clock is read off each poll
   // (offset), so a phone on Remote with its own clock counts the same
   const offset = useMemo(() => (L.now ? L.now - Date.now() / 1000 : 0), [L.now])
   const counting = L.forming.some(f => f.ready_at != null)

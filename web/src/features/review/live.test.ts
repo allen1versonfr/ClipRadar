@@ -14,7 +14,7 @@ describe('live session header', () => {
       latency: { ingest: 2, detect: 1, total: 31.6 }, skipped: { confidence: 2, repeat: 1 } })).map(b => b.text)
     expect(bits).toEqual(['Moment forming at 1:10 · score 55', 'Moment forming at 2:10 · score 61', 'Ready about 32 s after it happens', 'Passed on 3'])
   })
-  it('counts down to a forming moment reaching the list, by the server clock (5.38.1)', () => {
+  it('counts down to a forming moment reaching the list, by the server clock (5.39.0)', () => {
     const v = view({ now: 1000, forming: [{ at: 70, quality: 55, ready_at: 1023 }] })
     expect(liveStatus(v)[0]!.text).toBe('Moment forming at 1:10 · score 55 · in the list in 23 s')
     expect(liveStatus(v, 1010)[0]!.text).toBe('Moment forming at 1:10 · score 55 · in the list in 13 s')

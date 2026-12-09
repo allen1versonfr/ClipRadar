@@ -1043,7 +1043,7 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
         before = None
     step(why_step)
     log(why_log)
-    out_dir = dest or folder           # 5.38.1: from a staging SSD, written straight to the video's real folder
+    out_dir = dest or folder           # 5.39.0: from a staging SSD, written straight to the video's real folder
     tmp = os.path.join(out_dir, "vod.temp" + os.path.splitext(video)[1])
     final = os.path.join(out_dir, os.path.basename(video))
     # Only carry picture and sound into the joined MP4. "-map 0" also copies timed-text/data

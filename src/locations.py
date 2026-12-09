@@ -231,7 +231,7 @@ STAGING = "downloading"     # under the app's data folder: never emptied by Clea
 
 
 def staging_dir(workdir: str, need: float = 0) -> str:
-    """5.38.1: where a download is fetched and joined before it goes to its real folder, or '' to download
+    """5.39.0: where a download is fetched and joined before it goes to its real folder, or '' to download
     straight there. A download on a hard drive was written three times on it (the pieces, then yt-dlp joining
     them, then the join into one ordinary MP4) while a live recording and the early sound wrote alongside: the
     joins took 7 to 30 minutes, longer than the download. On an SSD those are quick, and the hard drive gets
