@@ -71,8 +71,9 @@ def _known_title(source: str) -> str:
         by = {}
         try:
             import locations
+            import storage
             for root in (locations.project_roots() or [S.WORKROOT]):
-                for r in engine.recent_projects(root, limit=50):
+                for r in storage.recent_projects(root, limit=50):
                     if r.get("source") and r.get("title"):
                         by.setdefault(r["source"], r["title"])
         except Exception:       # noqa: BLE001  a title is a nicety: the link is shown instead
