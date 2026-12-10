@@ -1521,6 +1521,7 @@ def _start(S, pid: str, key: str, kind: str, fn) -> dict:
         return old
     job = S.new_job(kind)
     job["pid"] = pid
+    job["name"] = pr.get("title") or ""          # 5.46.0: for the notification when it ends
     pr[key] = job["id"]
     S.run_job(job, lambda: fn(job))
     return job

@@ -10,6 +10,7 @@ import { LearningPanel } from './LearningPanel'
 import { ViewsPanel } from './ViewsPanel'
 import { SchedulePanel } from './SchedulePanel'
 import { StoragePanel } from './StoragePanel'
+import { BackupPanel } from './BackupPanel'
 import { TitlesPanel } from './TitlesPanel'
 import { AboutPanel, HotkeyPanel, PerformancePanel, ToolsPanel } from './SystemPanels'
 import { TikTokPanel } from './TikTokPanel'
@@ -48,6 +49,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     perf: <PerformancePanel />,
     tools: <ToolsPanel status={status} refreshStatus={refreshStatus} />,
     storage: <StoragePanel refreshStatus={refreshStatus} />,
+    backup: <BackupPanel />,
     server: <ServerModePanel />,
     updates: <UpdatesPanel version={status?.version} />,
     about: <AboutPanel />,

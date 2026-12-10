@@ -80,6 +80,9 @@ DEFAULTS = {
     "cap_presets": [], "frame_presets": [],
     # a short sound when you queue a clip and when a render is ready
     "sounds": True,
+    # 5.46.0: a desktop notification when an export ends: off | failed | long (Export VOD and Segments, and any failure)
+    # | all (every clip too)
+    "export_alerts": "long",
     # watermark on exports (the source is never changed): layers, and saved sets of layers (watermarks.py)
     "watermark": {"on": False, "marks": []}, "wm_presets": [],
     # 5.19.0: the watermark on YouTube videos (YouTube edits, Export VOD, Segments): the clips' one, its own, or none;
@@ -88,6 +91,7 @@ DEFAULTS = {
 }
 
 YT_WM_MODES = ("same", "own", "none")
+EXPORT_ALERTS = ("off", "failed", "long", "all")
 
 
 def _yt_wm(d) -> dict:
@@ -178,6 +182,7 @@ def clean(d: dict) -> dict:
     q = OLD_QUALITY.get(d.get("quality"), d.get("quality"))
     out["quality"] = q if q in QUALITY else "balanced"
     out["denoise"], out["voice"] = bool(d.get("denoise")), bool(d.get("voice"))
+    out["export_alerts"] = d.get("export_alerts") if d.get("export_alerts") in EXPORT_ALERTS else "long"
     rep = []
     for pair in (d.get("replace") or [])[:200]:
         if isinstance(pair, (list, tuple)) and len(pair) == 2 and str(pair[0]).strip():

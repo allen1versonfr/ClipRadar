@@ -38,16 +38,20 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   const [prepSongs, setPrepSongs] = useState(() => pref('livePrepSongs', true))
   const [auto, setAuto] = useState<Choices>(() => ({ ...AUTO_DEFAULTS, ...pref<Partial<Choices>>('liveAutoExport', {}) }))
   const changeAuto = (p: Partial<Choices>) => setAuto(cur => { const n = { ...cur, ...p }; setPref('liveAutoExport', n); return n })
+  // 5.46.0: Replay: a video already on this PC, read as if it were live, to see what live clipping would clip
+  const [replay, setReplay] = useState(() => pref('liveReplay', false))
+  const [speed, setSpeed] = useState(() => pref('liveReplaySpeed', '4'))
+  const [replaySrc, setReplaySrc] = useState(() => pref('liveReplaySrc', ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const twitch = usePoll(loadTwitch, 60_000).data
   const save = <T,>(k: string, set: (v: T) => void) => (v: T) => { set(v); setPref(k, v) }
 
   async function start() {
-    const source = src.trim()
+    const source = (replay ? replaySrc : src).trim().replace(/^"(.*)"$/, '$1')
     if (!source) return
     if (status?.ffmpeg === false) { toast('Download the missing tools first.', 'err'); return }
-    setPref('liveSrc', source)
+    setPref(replay ? 'liveReplaySrc' : 'liveSrc', source)
     setError('')
     setBusy(true)
     const opts = renderOpts()
@@ -60,6 +64,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         auto_export: { ...auto, on: auto.on && saveVod }, opts, model: opts.whisper_model, language: opts.language,
         max_height: Number(getPref('maxh', '1080')), cookies: getPref('cookies', ''),
         chat_delay: delay === '' ? 'auto' : Number(delay), preset, emotes: getPref('useEmotes', true), min_quality: snapScore(minQ),
+        ...(replay ? { replay: Number(speed) } : {}),
       })
       if (v.id) go(liveUrl(v.id))
     } catch (e) {
@@ -75,9 +80,21 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         <h2 id="live-h">Live stream</h2>
         <p className="muted">Clip a stream that's on air now.<Help label="Live stream" text="Clip a Twitch or YouTube stream that's on air now, so you can just watch. You can clip more than one at once. To clip a streamer as soon as they go live, add them under Targets." /></p>
       </header>
-      <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
-             spellCheck={false} autoComplete="off" value={src} onChange={e => setSrc(e.target.value)}
-             onKeyDown={e => { if (e.key === 'Enter') void start() }} />
+      {replay
+        ? <input className="input" aria-label="Video to replay" placeholder="A video file, or a past broadcast you've opened before"
+                 spellCheck={false} autoComplete="off" value={replaySrc} onChange={e => save('liveReplaySrc', setReplaySrc)(e.target.value)}
+                 onKeyDown={e => { if (e.key === 'Enter') void start() }} data-testid="live-replay-src" />
+        : <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
+                 spellCheck={false} autoComplete="off" value={src} onChange={e => save('liveSrc', setSrc)(e.target.value)}
+                 onKeyDown={e => { if (e.key === 'Enter') void start() }} />}
+      <div className="row wrap">
+        <label className="chk"><input type="checkbox" checked={replay} onChange={e => save('liveReplay', setReplay)(e.target.checked)} data-testid="live-replay" />
+          <span><span className="chk-head">Replay a saved video<Help label="Replay a saved video" text="Reads a video already on this PC as if it were live, with the settings below, to see what live clipping would have clipped. Use a video file or the link of a past broadcast you've opened before. Its saved chat is read along with it. The live page's times are real seconds: at 4×, a minute of the video goes by in 15 s." /></span></span></label>
+        {replay && <label>Speed
+          <select className="input" value={speed} onChange={e => save('liveReplaySpeed', setSpeed)(e.target.value)} data-testid="live-replay-speed">
+            <option value="1">1× (as live)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+          </select></label>}
+      </div>
       <div className="fld">Mode
         <Seg label="Mode" value={mode} options={MODES} onChange={save('liveMode', setMode)} />
       </div>
@@ -98,6 +115,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           </select>
         </label>
       </div>
+      {!replay && <>
       <label className="chk"><input type="checkbox" checked={keep} onChange={e => save('liveKeep', setKeep)(e.target.checked)} />
         <span>Keep watching after the stream ends<small>Waits for the channel's next stream and starts again.</small></span></label>
       <label className="chk"><input type="checkbox" checked={saveVod} onChange={e => save('liveSaveVod', setSaveVod)(e.target.checked)} />
@@ -108,15 +126,16 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         <span><span className="chk-head">Recognise songs while recording{saveVod && <Help label="Recognise songs while recording" text="Each song that plays is recognised in the background as the stream goes on, so the saved stream opens in Export VOD with its music found and its songs named, ready to erase. Sends a few 12-second samples of each song to Shazam." />}</span>
           <small>{saveVod ? 'Songs named, ready to erase.' : 'Needs Save the whole stream.'}</small></span></label>
       <AutoExportForm c={auto} onChange={changeAuto} needsVod={!saveVod} testid="live-auto" />
-      <p className="fine">
+      </>}
+      {!replay && <p className="fine">
         {twitch?.signed_in
           ? twitch.turbo ? <>Signed in to Twitch as <b>{twitch.login}</b> with Turbo: recordings come without ads.</>
             : <>Signed in to Twitch as <b>{twitch.login}</b>. Without Turbo or a sub, ad breaks are left out of the recording.</>
           : <>Ad breaks are left out of recordings. <a href="#settings/twitch">Sign in to Twitch</a> with Turbo for an ad-free stream.</>}
-      </p>
-      {(hk?.registered || !saveVod) && <p className="fine">{hk?.registered ? `Press ${hk.keys ?? ''} anywhere to clip the last 30 seconds. ` : ''}{saveVod ? '' : 'Only the last 15 minutes of the stream are kept on disk.'}</p>}
+      </p>}
+      {!replay && (hk?.registered || !saveVod) && <p className="fine">{hk?.registered ? `Press ${hk.keys ?? ''} anywhere to clip the last 30 seconds. ` : ''}{saveVod ? '' : 'Only the last 15 minutes of the stream are kept on disk.'}</p>}
       {error && <p className="err-tx" role="alert">{error}</p>}
-      <footer><button className="btn" disabled={busy} onClick={() => void start()}>Start live clipping</button></footer>
+      <footer><button className="btn" disabled={busy} onClick={() => void start()}>{replay ? 'Start replay' : 'Start live clipping'}</button></footer>
     </section>
   )
 }

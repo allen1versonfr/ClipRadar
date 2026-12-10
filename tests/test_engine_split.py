@@ -108,7 +108,7 @@ SERVER_MOVED = {
                   "_where", "_speed_file", "speed", "_remember", "_left", "fmt_left",
                   # 5.23.1: what a job waiting for Whisper says
                   "WHO", "waiting_text"],
-    "live_glue": ["LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
+    "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "_live_rendered", "live_on_moment", "_live_delay",
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "live_view",
                   "_session_ended"],

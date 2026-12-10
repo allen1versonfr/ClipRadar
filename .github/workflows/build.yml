@@ -260,6 +260,9 @@ jobs:
           python tests/test_preview_fallback.py
           python tests/test_live_switch.py
           python tests/test_live_vod.py        # joins the recorded pieces with FFmpeg
+          python tests/test_live_replay.py     # 5.46.0: a saved video read as if live, faster
+          python tests/test_export_alerts.py   # 5.46.0: a notification when an export ends
+          python tests/test_backup.py          # 5.46.0: settings backup and restore
           python tests/test_live_moments.py    # a saved stream opens with its live moments (needs FFmpeg)
           python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)
           python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg

@@ -1013,6 +1013,8 @@ def queue_worker(idx: int = 0):
                 outcome.log("render", "ok", live=bool(it.get("live")))
                 S.save_queue_soon(0)
                 autopilot.render_done(it)      # sound, Discord, cleanup, latency: autopilot_steps
+                import notify
+                notify.export_ended("clip", it.get("name") or it.get("title") or "", True)        # 5.46.0
             except engine.Cancelled:
                 outcome.log("render", "cancelled", live=bool(it.get("live")), closing=bool(S.SHUTTING_DOWN[0]))
                 with S.queue_lock:
@@ -1048,6 +1050,8 @@ def queue_worker(idx: int = 0):
                 it["error_kind"], it["retryable"] = kind, retryable
                 print(f"  Render failed [{kind}]: {it['error']} ({it['detail'][:300]})", flush=True)
                 outcome.log("render", "failed", kind=kind, live=bool(it.get("live")))
+                import notify
+                notify.export_ended("clip", it.get("name") or it.get("title") or "", False, it["error"])     # 5.46.0
                 errorlog.record(f"render:{kind}", msg, detail, clip=it.get("title", ""), source=it.get("source_title", ""),
                                 attempt=it["attempts"], retryable=retryable)
                 if not isinstance(e, (RuntimeError, OSError, engine.RenderInputError)):

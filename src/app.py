@@ -142,6 +142,7 @@ def run_window(url: str) -> bool:
             res = window.create_file_dialog(fd.FOLDER if fd else webview.FOLDER_DIALOG)
             return (res[0] if isinstance(res, (list, tuple)) else str(res)) if res else ""
         types = (("Chat logs (*.json;*.gz)", "All files (*.*)") if kind == "chat" else
+                 ("Clip Radar settings (*.json)", "All files (*.*)") if kind == "backup" else
                  ("Images (*.png;*.jpg;*.jpeg;*.webp)", "All files (*.*)") if kind == "image" else
                  ("Clip Radar files and images (*.json;*.png;*.jpg;*.jpeg;*.webp)", "All files (*.*)") if kind == "shared" else
                  ("Videos (*.mp4;*.mkv;*.mov;*.flv;*.ts;*.webm;*.m4v;*.avi)", "All files (*.*)"))
@@ -477,6 +478,8 @@ def main():
         i = sys.argv.index("--selftest")
         args = sys.argv[i + 1:] + ["", ""]
         os._exit(selftest(args[0] or str(paths.DATA_DIR / "selftest.json"), args[1]))
+    import notify
+    notify.ENABLED[0] = True             # the app: notifications may show (5.46.0)
     import instance
     if not instance.claim():
         # 5.41.0: already running on this data folder: show that copy, don't start a second one

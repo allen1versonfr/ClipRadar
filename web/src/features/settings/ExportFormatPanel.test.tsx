@@ -47,6 +47,14 @@ describe('Export format', () => {
     await waitFor(() => expect(screen.getByTestId('ex-describe').textContent).toBe('x · high'))
   })
 
+  it('5.46.0: when to be told an export ended: long exports and failures, unless changed', async () => {
+    renderPanel()
+    const sel = await screen.findByTestId('ex-alerts') as HTMLSelectElement
+    expect(sel.value).toBe('long')
+    fireEvent.change(sel, { target: { value: 'failed' } })
+    await waitFor(() => expect(saved.at(-1)).toEqual({ export_alerts: 'failed' }))
+  })
+
   it('advanced settings are your changes on top of the preset, and can be reset', async () => {
     renderPanel()
     fireEvent.change(await screen.findByLabelText('Resolution'), { target: { value: '0.5' } })

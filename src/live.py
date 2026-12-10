@@ -209,7 +209,8 @@ class LiveSession:
                  chat_delay="auto", chat_weight: float = 60, max_height: int = 1080, cookies: str = "",
                  warmup: float = 90, buffer_minutes: float = 15, wait_for_live: bool = False,
                  events: bool = True, on_moment: Callable = None, log: Callable = None, min_quality: int = 0,
-                 on_end: Callable = None, save_vod: bool = False, save_vod_note: str = "", prep_songs: bool = False):
+                 on_end: Callable = None, save_vod: bool = False, save_vod_note: str = "", prep_songs: bool = False,
+                 replay: float = 0, replay_chat: Optional[list] = None):
         self.id = sid
         self.source = source.strip()
         import sources
@@ -219,6 +220,11 @@ class LiveSession:
         # YouTube livestreams (a video link, youtube.com/live/…, or a channel's /live page) go through yt-dlp
         self.via_ytdlp = not self.channel and not self.direct and self.origin["platform"] == "youtube" \
             and self.origin["kind"] in ("video", "live", "vod")
+        # 5.46.0: Replay: a video already on this PC, read as if it were live, this many times faster than real time
+        self.replay = float(replay or 0) if os.path.isfile(self.source) else 0.0
+        self._replay_chat = sorted(replay_chat or []) if self.replay else []
+        if replay and not self.replay:
+            raise ValueError("That video isn't on this PC. Pick a video file, or a past broadcast you've opened before.")
         if not self.channel and not self.direct and not self.via_ytdlp:
             raise ValueError("Enter a Twitch channel (twitch.tv/name) or a YouTube livestream link.")
         label = self.channel or (re.sub(r"[^\w-]", "", self.origin.get("id") or "")[:24] if self.via_ytdlp else "") or "stream"
@@ -373,7 +379,7 @@ class LiveSession:
         wall, media = self._anchor
         if self.in_ad:
             return media
-        return media + min(max(0.0, _now() - wall), self._slack)
+        return media + min(max(0.0, _now() - wall) * (self.replay or 1.0), self._slack)    # Replay: read faster
 
     def _note_media(self, seconds: float):
         self._media += seconds
@@ -476,6 +482,8 @@ class LiveSession:
     def chat_state(self) -> str:
         """none (no chat for this stream), offline (can't connect), quiet (went silent after being
         busy: probably delayed or dropped) or ok."""
+        if self.replay:
+            return "ok" if self._replay_chat else "none"      # its saved chat, read along with the video
         if not self.channel and not self.via_ytdlp:
             return "none"
         if not self.irc_ok:
@@ -523,7 +531,10 @@ class LiveSession:
 
     def start(self):
         threading.Thread(target=self._record_loop, daemon=True, name=f"live-rec-{self.id}").start()
-        if self.channel:
+        if self.replay:
+            if self._replay_chat:
+                threading.Thread(target=self._replay_chat_loop, daemon=True, name=f"live-rechat-{self.id}").start()
+        elif self.channel:
             threading.Thread(target=self._chat_loop, daemon=True, name=f"live-chat-{self.id}").start()
         elif self.via_ytdlp:
             threading.Thread(target=self._yt_chat_loop, daemon=True, name=f"live-ytchat-{self.id}").start()
@@ -628,7 +639,7 @@ class LiveSession:
                     raise RuntimeError(f"couldn't load the playlist ({e})")
                 except Exception as e:
                     raise RuntimeError(f"couldn't load the playlist ({e})")
-            if os.path.isfile(self.source):
+            if os.path.isfile(self.source) and self.source.lower().endswith(".m3u8"):     # not a whole video file
                 with open(self.source, encoding="utf-8", errors="replace") as f:
                     if "#EXT-X-ENDLIST" in f.read():
                         raise NotLive("The stream has ended.")
@@ -754,6 +765,10 @@ class LiveSession:
                 use_ffmpeg = True
                 self._run_ffmpeg(hls)
             if self.stop_flag.is_set():
+                break
+            if self.replay:                       # read to its end: nothing to reconnect to
+                self._set_status("ended")
+                self.log("Replay finished: the whole video was read.")
                 break
             if how == "ended":
                 self._set_status("ended")
@@ -937,6 +952,8 @@ class LiveSession:
         if hls.startswith("http"):
             cmd += ["-rw_timeout", "20000000", "-reconnect", "1", "-reconnect_streamed", "1",
                     "-reconnect_delay_max", "5"]
+        if self.replay:
+            cmd += ["-readrate", f"{self.replay:g}"]      # as fast as a live stream would arrive, times the speed
         cmd += ["-i", hls, "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy",
                 "-f", "segment", "-segment_time", str(SEG_SECONDS), "-reset_timestamps", "1",
                 "-segment_start_number", str(self._seg_number),
@@ -1554,6 +1571,23 @@ class LiveSession:
         return "irc.chat.twitch.tv", 6697, True
 
     _LINE = re.compile(r"^:([^ !]+)(?:!\S+)? (PRIVMSG|USERNOTICE) #\S+(?: :(.*))?$")
+
+    def _replay_chat_loop(self):
+        """5.46.0: Replay: the video's saved chat, each message added once the reading gets to it, as live chat
+        arrives while the stream goes on."""
+        msgs = self._replay_chat
+        i = 0
+        while i < len(msgs) and not self.stop_flag.is_set():
+            if self._anchor is not None:
+                upto = self.live_edge()
+                while i < len(msgs) and msgs[i][0] <= upto:
+                    m = msgs[i]
+                    if m[0] >= 0:
+                        self.add_chat(float(m[0]), str(m[1]), str(m[2]).lower(), str(m[3]) if len(m) > 3 else "")
+                    i += 1
+            if self.status in self.ENDED:
+                break
+            self.stop_flag.wait(0.25)
 
     def _on_chat(self, raw_line: str):
         tags = {}

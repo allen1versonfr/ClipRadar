@@ -336,6 +336,10 @@ def _start(S, eid: str, key: str, kind: str, fn) -> dict:
     if old and old["status"] == "running":
         return old
     job = S.new_job(kind)
+    try:
+        job["name"] = _find(eid).get("name") or ""            # 5.46.0: for the notification when it ends
+    except LookupError:
+        job["name"] = ""
     _jobs.setdefault(eid, {})[key] = job["id"]
     S.run_job(job, lambda: fn(job))
     return job

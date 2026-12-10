@@ -83,6 +83,8 @@
 | POST | `/api/spelling/check` |
 | POST | `/api/queue/post_url` |
 | POST | `/api/discord/send` |
+| POST | `/api/backup/make` |
+| POST | `/api/backup/restore` |
 | POST | `/api/pick_file` |
 | POST | `/api/update/check` |
 | POST | `/api/update/token` |

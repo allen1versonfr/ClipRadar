@@ -75,6 +75,24 @@ describe('Exports', () => {
     expect(await screen.findByText('Rendering again…')).toBeTruthy()
   })
 
+  it('5.46.0: ticked clips are rendered again or removed together, after asking', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    render(<ConfirmProvider><ToastProvider><ExportsView /></ToastProvider></ConfirmProvider>)
+    expect(screen.queryByTestId('ex-bulk')).toBeNull()
+    fireEvent.click(await screen.findByTestId('ex-tick-all'))
+    expect(screen.getByTestId('ex-bulk').textContent).toContain('3 ticked')
+    fireEvent.click(screen.getByTestId('ex-bulk-retry'))
+    await waitFor(() => expect(calls.filter(c => c[0] === '/api/queue/retry')).toEqual([['/api/queue/retry', { id: 'e1' }]]))
+    await waitFor(() => expect(screen.queryByTestId('ex-bulk')).toBeNull())
+    const ticks = screen.getAllByTestId('export-tick')
+    fireEvent.click(ticks[0]!)
+    fireEvent.click(ticks[2]!)
+    fireEvent.click(screen.getByTestId('ex-bulk-remove'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls.filter(c => c[0] === '/api/queue/remove').map(c => (c[1] as { id: string }).id).sort()).toEqual(['d1', 'r1']))
+  })
+
   it('retries every failed clip at once, and cancels from the list', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))

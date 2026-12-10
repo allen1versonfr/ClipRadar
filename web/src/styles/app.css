@@ -91,6 +91,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .ex-table { width: 100%; border-collapse: collapse; }
 .ex-table th { text-align: left; font-weight: 500; color: var(--tx2); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .ex-table td.tnum { color: var(--tx1); }
+.ex-table .tick { width: 28px; padding-right: 0; }
+.bulk-bar { gap: 8px; align-items: center; padding: 6px 0; }
 .ex-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .ex-table tr { cursor: pointer; }
 .ex-table tbody tr:hover { background: var(--bg2); }

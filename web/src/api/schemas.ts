@@ -756,7 +756,7 @@ export const ExportFormat = z.looseObject({
     preset: z.string().default('tiktok'), quality: z.string().default('balanced'),
     custom: z.record(z.string(), z.unknown()).default({}),
     subtitles: z.enum(['burn', 'burn_srt', 'srt']).catch('burn'),
-    sounds: z.boolean().default(true), denoise: z.boolean().default(false), voice: z.boolean().default(false),
+    sounds: z.boolean().default(true), export_alerts: z.enum(["off", "failed", "long", "all"]).catch("long").default("long"), denoise: z.boolean().default(false), voice: z.boolean().default(false),
     template: z.string().default('{title}'),
     watermark: z.looseObject({ on: z.boolean().default(false), marks: z.array(Mark).default([]) }).default({ on: false, marks: [] }),
     /** 5.19.0: the watermark on YouTube videos: the clips' one, its own, or none; long: on Export VOD and Segments too */

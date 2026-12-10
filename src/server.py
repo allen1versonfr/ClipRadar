@@ -454,6 +454,7 @@ def run_job(job, fn):
             job["progress"] = 1.0
             job["step"] = "Done"
             job["ended"] = time.time()
+            _export_alert(job, True)
         except Exception as e:
             if job.get("detached"):
                 return
@@ -468,6 +469,19 @@ def run_job(job, fn):
     t.start()
 
 
+def _export_alert(job: dict, ok: bool) -> None:
+    """5.46.0: a notification when an Export VOD or Segments export ends (notify.export_ended says when)."""
+    import notify
+    if job.get("kind") not in notify.LONG:
+        return
+    try:
+        res = job.get("result") if isinstance(job.get("result"), dict) else {}
+        name = job.get("name") or os.path.basename(str(res.get("path") or res.get("folder") or ""))
+        notify.export_ended(job["kind"], name, ok, str(job.get("error") or ""))
+    except Exception:
+        pass
+
+
 def _job_ended(job, e: Exception):
     """How a job that didn't finish ends: paused, cancelled, or an error said in its own words."""
     job["ended"] = time.time()
@@ -480,6 +494,7 @@ def _job_ended(job, e: Exception):
     job["status"] = "error"
     mem = memory_error(e)
     job["error"] = mem[1] if mem else str(e) or type(e).__name__
+    _export_alert(job, False)
     job_logger(job)(f"Error: {job['error'].splitlines()[0]}")
     if not isinstance(e, RuntimeError):
         traceback.print_exception(e)
@@ -1797,6 +1812,7 @@ def pick_file(kind: str) -> str:
         except Exception:
             return ""
         types = ([("Chat logs", "*.json *.json.gz"), ("All files", "*.*")] if kind == "chat" else
+                 [("Clip Radar settings", "*.json"), ("All files", "*.*")] if kind == "backup" else
                  [("Images", "*.png *.jpg *.jpeg *.webp"), ("All files", "*.*")] if kind == "image" else
                  [("Clip Radar files and images", "*.json *.png *.jpg *.jpeg *.webp"), ("All files", "*.*")] if kind == "shared" else
                  [("Videos", "*.mp4 *.mkv *.mov *.flv *.ts *.webm *.m4v *.avi"), ("All files", "*.*")])
@@ -1946,6 +1962,8 @@ _worker_started = [False]
 
 
 def main():
+    import notify
+    notify.ENABLED[0] = True             # the app run on its own (server mode): notifications may show (5.46.0)
     srv, url = start()
     print(f"\n  Clip Radar is running at {url}\n"
           f"  Clips are saved under {WORKROOT}\n"
@@ -1986,7 +2004,7 @@ from listening import (  # noqa: E402,F401
 # live_glue.py: re-exported, so server.<name> still works; code calls live_glue.<name>
 import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
-    live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
+    REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     _live_rendered, live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
     _known_title, _titles, sources_view, start_live_session,
 )

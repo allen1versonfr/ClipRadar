@@ -183,6 +183,21 @@ describe('Home', () => {
     expect(within(rows[1]!).queryByTestId('rec-badge')).toBeNull()
   })
 
+  it('5.46.0: Replay reads a saved video as if live, at the speed chosen, with the same settings', async () => {
+    renderHome()
+    const live = screen.getByRole('region', { name: 'Live stream' })
+    fireEvent.click(within(live).getByTestId('live-replay'))
+    expect(within(live).queryByTestId('live-auto-on')).toBeNull()          // nothing comes after a saved video
+    fireEvent.change(within(live).getByTestId('live-replay-speed'), { target: { value: '8' } })
+    fireEvent.change(within(live).getByLabelText('Video to replay'), { target: { value: '"C:\Videos\old.mp4"' } })
+    fireEvent.click(within(live).getByRole('button', { name: 'Start replay' }))
+    await waitFor(() => expect(calls.some(c => c[0] === '/api/live/start')).toBe(true))
+    const body = calls.find(c => c[0] === '/api/live/start')![1]!
+    expect(body.source).toBe('C:\Videos\old.mp4')
+    expect(body.replay).toBe(8)
+    expect(body.frequency).toBe('normal')
+  })
+
   it("Live stream doesn't wait for an offline channel (Targets does), and can export the saved stream when it ends", async () => {
     renderHome()
     expect(screen.queryByText('Wait for the stream to start')).toBeNull()

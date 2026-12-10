@@ -18,6 +18,9 @@ import sys
 import threading
 
 SENT: list = []           # (title, body) when CLIPRADAR_FAKE_NOTIFY is set, for the tests
+# 5.46.0: only the app itself shows notifications (app.main and server.main turn this on). Tests that ran an export
+# brought up a real Windows notification for each one, through PowerShell, again and again.
+ENABLED = [False]
 
 _PS = r"""
 $ErrorActionPreference = 'Stop'
@@ -59,6 +62,9 @@ def desktop(title: str, body: str) -> bool:
     if os.environ.get("CLIPRADAR_FAKE_NOTIFY"):
         SENT.append((title, body))
         return True
+    if not ENABLED[0] or os.environ.get("CLIPRADAR_NO_BROWSER") == "1":
+        SENT.append((title, body))       # not the app (a test, a script) or a quiet run: nothing on the screen
+        return False
     if sys.platform == "win32":
         if _tray(title, body):
             return True
@@ -77,3 +83,25 @@ def desktop(title: str, body: str) -> bool:
         cmd, env = ["notify-send", "--app-name=Clip Radar", title, body], None
     threading.Thread(target=_run, args=(cmd, env), daemon=True, name="notify").start()
     return True
+
+
+LONG = {"vodexport": "Export VOD", "segexport": "Segments"}
+
+
+def export_ended(kind: str, name: str, ok: bool, error: str = "") -> bool:
+    """5.46.0: tell you an export ended, as Settings › Export format › Tell me when exports end says. kind is "clip"
+    (a clip in the render queue), "vodexport" or "segexport". Off, failures only, long exports and failures (the
+    default: clips in a live session finish all the time), or every export. True when a notification went out."""
+    try:
+        import exports
+        how = exports.load().get("export_alerts", "long")
+    except Exception:
+        how = "long"
+    if how == "off" or (ok and how == "failed") or (ok and how == "long" and kind not in LONG):
+        return False
+    where = LONG.get(kind, "Exports")
+    name = (name or "Your video").strip()[:80]
+    if ok:
+        return desktop(f"Exported: {name}", f"Ready in {where}.")
+    why = ((error or "").strip().splitlines() or ["Something went wrong"])[0][:160].rstrip(". ")
+    return desktop(f"Export failed: {name}", f"{why}. See {where}.")
