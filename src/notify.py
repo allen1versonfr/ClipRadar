@@ -18,6 +18,9 @@ import sys
 import threading
 
 SENT: list = []           # (title, body) when CLIPRADAR_FAKE_NOTIFY is set, for the tests
+# 5.46.0: only the app itself shows notifications (app.main and server.main turn this on). Tests that ran an export
+# brought up a real Windows notification for each one, through PowerShell, again and again.
+ENABLED = [False]
 
 _PS = r"""
 $ErrorActionPreference = 'Stop'
@@ -59,6 +62,9 @@ def desktop(title: str, body: str) -> bool:
     if os.environ.get("CLIPRADAR_FAKE_NOTIFY"):
         SENT.append((title, body))
         return True
+    if not ENABLED[0] or os.environ.get("CLIPRADAR_NO_BROWSER") == "1":
+        SENT.append((title, body))       # not the app (a test, a script) or a quiet run: nothing on the screen
+        return False
     if sys.platform == "win32":
         if _tray(title, body):
             return True

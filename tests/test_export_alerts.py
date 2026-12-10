@@ -61,5 +61,16 @@ other["_thread"].join(10)
 check("a finished or failed export job is said, other jobs aren't", notify.SENT == [
     ("Exported: Big stream", "Ready in Export VOD."), ("Export failed: Best bits", "No room on the drive. See Segments.")], notify.SENT)
 
+# 5.46.0: outside the app (a test, a script) nothing reaches the screen, even without the fake
+del os.environ["CLIPRADAR_FAKE_NOTIFY"]
+import subprocess  # noqa: E402
+real_popen, started = subprocess.Popen, []
+subprocess.Popen = lambda *a, **k: started.append(a) or (_ for _ in ()).throw(RuntimeError("no"))
+try:
+    shown = notify.desktop("Exported: x", "Ready in Exports.")
+finally:
+    subprocess.Popen = real_popen
+check("5.46.0: not the app: no notification on the screen, no PowerShell started", shown is False and not started, started)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

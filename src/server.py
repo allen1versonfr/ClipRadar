@@ -1962,6 +1962,8 @@ _worker_started = [False]
 
 
 def main():
+    import notify
+    notify.ENABLED[0] = True             # the app run on its own (server mode): notifications may show (5.46.0)
     srv, url = start()
     print(f"\n  Clip Radar is running at {url}\n"
           f"  Clips are saved under {WORKROOT}\n"
