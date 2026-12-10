@@ -87,6 +87,7 @@
 | POST | `/api/update/token` |
 | POST | `/api/update/settings` |
 | POST | `/api/update/install` |
+| POST | `/api/window/show` |
 | POST | `/api/quit` |
 | POST | `/api/delete` |
 | POST | `/api/uninstall` |
