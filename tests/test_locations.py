@@ -179,7 +179,6 @@ check("5.45.0: emptied, all but a video in use, and the empty folders inside it;
       r["deleted"] == 2 and r["freed"] == 3000 and left == ["in use.mp4"], (r, left))
 
 # 5.45.0: a Recent row taken off the list stays off until it's opened again; nothing is deleted
-import json  # noqa: E402
 rr = os.path.join(BASE, "recent_root")
 for name, src in (("vod_a", "https://www.twitch.tv/videos/1"), ("vod_b", "https://www.twitch.tv/videos/2")):
     os.makedirs(os.path.join(rr, name), exist_ok=True)
