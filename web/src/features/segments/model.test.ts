@@ -31,6 +31,9 @@ describe('editing', () => {
     const s = addCut(addCut(seg({ start: 10, end: 50 }), 20, 30), 28, 60)
     expect(s.cuts).toEqual([[20, 50]])
   })
+  it('5.45.0: a cut chosen backwards (to before from) cuts the same stretch', () => {
+    expect(addCut(seg({ start: 10, end: 50 }), 30, 20).cuts).toEqual([[20, 30]])
+  })
   it('skips a cut while a segment plays', () => {
     expect(pastCut(seg({ cuts: [[10, 20]] }), 12)).toBe(20)
     expect(pastCut(seg({ cuts: [[10, 20]] }), 25)).toBeNull()

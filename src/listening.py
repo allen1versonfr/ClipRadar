@@ -467,7 +467,10 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
             if progress is not None:
                 # how far into [a, b] Whisper has got (5.21.0: Deep scan's bar moves while a stretch is heard)
                 kw["progress"] = lambda f, ga=ga, gb=gb: progress(min(1.0, (ga - a + f * (gb - ga)) / max(1e-6, b - a)))
-            label = f"{who or WHO.get(task, 'captions')} to finish hearing {engine.fmt_ts(ga)} to {engine.fmt_ts(gb)}"
+            # 5.45.0: which video: a job waiting on another video's titles showed that video's times as if they were its own
+            name = (pr.get("title") or os.path.splitext(os.path.basename(pr.get("video") or ""))[0] or "").strip()
+            name = f" on {name[:40]}" if name else ""
+            label = f"{who or WHO.get(task, 'captions')}{name} to finish hearing {engine.fmt_ts(ga)} to {engine.fmt_ts(gb)}"
 
             def still(ga=ga, gb=gb) -> bool:
                 # 5.32.0: after waiting for another job's Whisper: is any of this stretch still unheard? (Suggest segments

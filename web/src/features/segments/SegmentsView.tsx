@@ -360,7 +360,9 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
           : 'The ticked segments are played one after another in one video, in the order shown.'}</p>
         <div className="row wrap"><span className="muted">Size<Help label="Size" text="Original copies each segment's picture as it is, the quickest by far (a segment then starts on the keyframe just before where you set it). Any other size makes every frame again." /></span><Seg label="Size" value={c.size} options={SIZES} onChange={size => set({ size })} /></div>
         <div className="row wrap"><span className="muted">Quality<Help label="Quality" text="How hard the encoder works on each frame when the picture is made again (any size but Original)." /></span><Seg label="Quality" value={c.quality} options={QUALITY} onChange={quality => set({ quality })} /></div>
-        <p className="hint" data-testid="segv-speed">{c.size === 'source'
+        <p className="hint" data-testid="segv-speed">{c.size === 'source' && yt?.watermark
+          ? 'Your YouTube watermark goes on these (Settings › Watermark), so every frame is made again, even at Original. That takes much longer than copying the picture.'
+          : c.size === 'source'
           ? 'Quick: the picture is copied as it is and only the sound is made again. Each segment starts on the nearest keyframe up to 2.5 seconds before where you set it. No captions: YouTube adds its own.'
           : 'A new size means every frame is made again. Original makes the export many times quicker.'}</p>
         <label className="chk"><input type="checkbox" checked={c.clean_music} data-testid="segv-clean-music" onChange={e => set({ clean_music: e.target.checked })} />
@@ -414,9 +416,11 @@ function SegmentPanel({ seg, now, seek, update, edit, exporting, canExport, onEx
           {cutFrom < 0
             ? <button className="btn sm" disabled={!inside} onClick={() => setCutFrom(now)} data-testid="segv-cut-a">Cut from here</button>
             : <>
-                <button className="btn sm primary" disabled={now <= cutFrom} data-testid="segv-cut-b"
+                {/* 5.45.0: going back before "Cut from" cuts that stretch too; the button used to stay greyed out, unexplained */}
+                <button className="btn sm primary" disabled={Math.abs(now - cutFrom) < 0.1} data-testid="segv-cut-b"
                         onClick={() => { update(addCut(seg, cutFrom, now)); setCutFrom(-1) }}>Cut to here</button>
-                <span className="small tnum">From {fmtTime(cutFrom)}{now > cutFrom ? ` to ${fmtTime(now)} (${fmtTime(now - cutFrom)})` : ''}</span>
+                <span className="small tnum">{Math.abs(now - cutFrom) < 0.1 ? `From ${fmtTime(cutFrom)}: play on or go back to choose where the cut ends`
+                  : `From ${fmtTime(Math.min(cutFrom, now))} to ${fmtTime(Math.max(cutFrom, now))} (${fmtTime(Math.abs(now - cutFrom))})`}</span>
                 <button className="btn sm ghost" onClick={() => setCutFrom(-1)}>Never mind</button>
               </>}
         </div>

@@ -48,6 +48,8 @@ WHISPER_KEEP = 2                    # models kept loaded at most
 # 5.23.1: what each Whisper is busy with ("the Deep scan to finish hearing 1:20:00 to 1:25:00"), so a job waiting for its
 # turn says what it's waiting for. "cpu": faster-whisper (_whisper_lock), "card": whisper.cpp on the card (whispercpp._lock)
 _holder: dict = {"cpu": "", "card": ""}
+_wanted: dict = {}                  # 5.45.0: jobs other than titles waiting for each Whisper
+LOW_FIRST = "the clips' titles"     # who titles say they are (listening.WHO): they let others go first
 WAIT_POLL = 0.5                     # seconds between looks while waiting for a turn (Stop works while waiting)
 
 
@@ -63,11 +65,25 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
     still: asked once the turn is ours, after a wait; False raises Unneeded (5.32.0: Suggest segments and a Deep scan on the
     same video each waited for the other's stretch, then heard it again: every stretch twice, twice as long)."""
     waited = False
-    while not lock.acquire(timeout=WAIT_POLL):
-        waited = True
+    low = who.startswith(LOW_FIRST)
+    # 5.45.0: titles are heard clip by clip, and each clip took the next turn: a flagged-words check or Suggest segments
+    # pressed on another video waited behind all 40 titles. Titles now let a job that's waiting go first.
+    while low and _wanted.get(slot, 0) > 0:
         check()
-        if waiting is not None:
-            waiting(_holder.get(slot) or "")
+        time.sleep(WAIT_POLL)
+    if not low:
+        with _busy_lock:
+            _wanted[slot] = _wanted.get(slot, 0) + 1
+    try:
+        while not lock.acquire(timeout=WAIT_POLL):
+            waited = True
+            check()
+            if waiting is not None:
+                waiting(_holder.get(slot) or "")
+    finally:
+        if not low:
+            with _busy_lock:
+                _wanted[slot] = max(0, _wanted.get(slot, 0) - 1)
     if waited and still is not None:
         try:
             need = still()

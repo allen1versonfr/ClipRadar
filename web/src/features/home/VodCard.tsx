@@ -12,6 +12,9 @@ import { fill } from '../../format'
 
 const COUNTS = ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55', '60', '70', '80', '90', '100']
 const LENGTHS: Array<[string, string]> = [['0', 'Auto (15–120 s)'], ['15', '15 s'], ['20', '20 s'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min']]
+/** 5.45.0: changing it here didn't change a stream already open in Results, and nothing said so. */
+export const STREAM_TYPE_TIP = 'What kind of stream the next Find clips looks at: it sets what counts as a moment and how long clips are. '
+  + 'A stream already open in Results keeps its own. Change that one in Results › Detection settings.'
 export const PRESETS: Array<[string, string]> = [['any', 'Any stream'], ['gaming', 'Gaming'], ['irl', 'IRL / Just Chatting'],
   ['reactions', 'Reactions'], ['interviews', 'Interviews'], ['podcasts', 'Podcasts']]
 // a stream type moves "Rank by" to where that kind of stream's moments show best (as in the original page)
@@ -135,7 +138,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
             <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={cw} aria-label="Chat versus audio" onChange={e => setCw(Number(e.target.value))} /></Tip>
             <span className="tiny">Chat</span></span>
         </label>
-        <label>Stream type
+        <label>Stream type <Help text={STREAM_TYPE_TIP} label="Stream type" />
           <select className="input" value={preset} onChange={e => { setPreset(e.target.value); setCw(PRESET_CHAT[e.target.value] ?? 60) }}>
             {PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>

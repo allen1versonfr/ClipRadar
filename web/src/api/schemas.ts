@@ -1041,6 +1041,8 @@ export const SegEdit = z.looseObject({
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),
+  /** 5.45.0: the YouTube watermark goes on these exports (so Original doesn't copy the picture) */
+  watermark: z.boolean().default(false),
   /** 5.1.3: each exported segment file sent to YouTube, and whether Clip Radar can upload for you */
   youtube: z.record(z.string(), z.looseObject({ auto: z.string().optional(), error: z.string().optional(), left: z.string().optional(),
     url: z.string().optional() })).default({}),

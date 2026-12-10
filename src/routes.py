@@ -1345,9 +1345,13 @@ class Handler(BaseHTTPRequestHandler):
                 if o and not o.get("manual"):
                     # the same moment: it keeps its number, title and transcript
                     o.update(score=c.score, reason=c.reason, feat=c.feat, tuned=c.tuned)
-                    if o.get("len_mode", 0) != length or recut:     # new length or settings: new cuts, then a fresh listen
-                        o.update(start=c.start, end=c.end, peak=c.peak, len_mode=length, listened=False,
-                                 orig=[c.start, c.end])
+                    if o.get("len_mode", 0) != length or recut:     # new length or settings: new cuts
+                        # 5.45.0: heard again only when its cut moved. A new stream type re-titled all 40 clips with
+                        # large-v3 when most cuts stayed where they were, and held up every other job behind it.
+                        moved = abs(float(o.get("start", 0)) - c.start) > 0.5 or abs(float(o.get("end", 0)) - c.end) > 0.5
+                        o.update(start=c.start, end=c.end, peak=c.peak, len_mode=length, orig=[c.start, c.end])
+                        if moved:
+                            o["listened"] = False
                     order.append(o)
                 else:
                     fresh.append(c)

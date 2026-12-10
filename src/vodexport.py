@@ -791,18 +791,21 @@ def _start_time(video: str) -> float:
         return 0.0
 
 
+CUT_SLACK = 0.25          # 5.45.0: seconds more than you cut that a copied stretch after a cut may lose
 SNAP_MAX = 2.5            # seconds a copied segment's edge may move to a keyframe (Twitch and YouTube: one every 2 s)
 
 
 def snap_to_keyframes(stretches: list, kf: list, first_back: bool = True, most: float = SNAP_MAX) -> list:
     """Stretches [(a, b)] moved so each starts on a keyframe, for a copied picture (which can only start on one):
     the first one back to the keyframe before it (a few seconds more at the start, nothing lost), the ones after a
-    cut forward to the keyframe after (a little more cut, nothing that was cut shown). An edge that would move more
+    cut forward to a keyframe at most CUT_SLACK after (nothing that was cut shown, next to nothing more cut). An edge that would move more
     than `most` seconds is None (the caller makes that segment the slow way instead, exactly where you set it)."""
     out = []
     for i, (a, b) in enumerate(stretches):
         before = [k for k in kf if a - most - 0.001 <= k <= a + 0.001]
-        after = [k for k in kf if a - 0.001 <= k <= min(b - 0.5, a + most)]
+        # 5.45.0: after a cut, at most CUT_SLACK more is cut. Moving to the keyframe after cut up to 2.5 s more than you
+        # chose (about 1 s on Twitch): further than that, the segment is made the slow way, exactly where you cut.
+        after = [k for k in kf if a - 0.001 <= k <= min(b - 0.5, a + (most if i == 0 and not first_back else CUT_SLACK))]
         k = (before[-1] if before else None) if (i == 0 and first_back) else (after[0] if after else None)
         if k is not None and b - k >= 0.5:
             out.append((k, b))

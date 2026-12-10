@@ -216,6 +216,15 @@ def vod_checks(a, tmp):
         and (pod.get("detect") or {}).get("max_len") == 150 and auto_lens and all(29.5 <= x <= 150.5 for x in auto_lens),
         (pod.get("detect_text"), [round(x, 1) for x in auto_lens]))
     post("/api/repick", {"pid": pid, "count": 0, "length": 0, "chat_weight": 60, "detect": {"preset": "any"}})
+    # 5.45.0: new settings hear again only the clips whose cut moved (a new stream type re-titled all 40)
+    was = {c["id"]: c for c in get(f"/api/clips/{pid}").get("clips", [])}
+    nudge = post("/api/repick", {"pid": pid, "count": 0, "length": 0, "chat_weight": 60,
+                                 "detect": {"preset": "any", "max_len": float((pod.get("detect") or {}).get("max_len") or 120) + 1}})
+    stayed = [c for c in nudge.get("clips", []) if c["id"] in was and was[c["id"]].get("listened")
+              and abs(c["start"] - was[c["id"]]["start"]) <= 0.5 and abs(c["end"] - was[c["id"]]["end"]) <= 0.5]
+    rec("new settings don't hear again a clip whose cut stayed", all(c.get("listened") for c in stayed),
+        [(c["id"], c.get("listened")) for c in stayed])
+    post("/api/repick", {"pid": pid, "count": 0, "length": 0, "chat_weight": 60, "detect": {"preset": "any"}})
     post("/api/feedback", {"pid": pid, "clip": made[0].get("id"), "action": "reason", "reason": "noise"})
     prof2 = next((p for p in get("/api/learning").get("profiles", []) if p["streamer"] == "e2estreamer"), {})
     rec("skip reasons and acceptance are tracked", prof2.get("reasons") and prof2["reasons"][0]["key"] == "noise"
