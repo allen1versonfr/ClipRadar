@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.46.0] - 12/10/2026
+
+### Added
+- **Replay a saved video as if it were live.** Home › Live stream › Replay a saved video reads a video file, or a past
+  broadcast you've opened before, through live clipping at 1×, 2×, 4× or 8×, with the same settings. Its saved chat is
+  read along with it. You see what live clipping would have clipped without waiting for a stream.
+- **A notification when an export ends.** Settings › Export format › Tell me when exports end. By default Export VOD
+  and Segments say when they're ready, and any export says when it fails. You can also pick every clip, only
+  failures, or never.
+- **Tick several rows at once.** In Exports you can render the failed ones again or take them off the list. In
+  Results you can stop tracking them.
+- **Settings backup.** Settings › Backup saves every setting to one file, including what Clip Radar learned if you
+  want, and restores it on this PC or another. Sign-ins, this PC's folders and your clips are never in it. Your
+  settings are saved before a restore, so you can undo it.
+
 ## [5.45.0] - 12/10/2026
 
 ### Added
