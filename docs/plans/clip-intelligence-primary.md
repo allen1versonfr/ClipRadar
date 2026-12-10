@@ -10,8 +10,7 @@ lasting record of every stream, moment, rendered version and post (the **ledger*
 5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
 
 **Also in this update (owner's decisions, 10 Dec 2026):** campaigns and hands-free clipping are removed from Clip Radar
-(Phase 0), and the effort hands-free took goes to using Clip Radar **on the go**, from a phone away from home (Track B,
-§8). Both were untouched in use.
+(Phase 0). Both were untouched in use. Using Clip Radar from a phone stays as today's server mode; no new work.
 
 Everything larger (storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain
 English) is in [clip-intelligence-future.md](clip-intelligence-future.md). Nothing here is built only to serve that plan.
@@ -298,35 +297,6 @@ changes:
 
 Phase 6 of that plan (Studio analytics: watch time) and controlled A/B posting stay out; both are in the future plan.
 
-### Track B: on the go (releases; runs alongside Phases 1 to 5)
-
-Clip Radar runs on the PC; this makes it usable from a phone anywhere, not only on the home network. It touches no
-ledger code, so it can be built in parallel. Today's server mode (`remote.py`, 5.2) is the base: an access code, a
-30-day cookie, Origin checks, but plain HTTP and home network only.
-
-- **B1, reach it from anywhere, safely.** Recommended route: **Tailscale** on the PC and the phone, with
-  `tailscale serve 7870` giving a private `https://<pc>.<tailnet>.ts.net` address with a real certificate, reachable
-  only by the owner's own devices (MagicDNS and HTTPS certificates turned on in the tailnet). No port forwarding, no
-  public address, nothing for Clip Radar to host. Settings › Server mode gains a section that detects Tailscale, shows
-  the address and a QR code, and says in plain words what to install. Funnel (public internet) is never suggested.
-  - **Must hold:** Serve points at the server-mode port (7870), never at the local window's port, whose requests
-    skip the access code. Clip Radar refuses a proxied request (`X-Forwarded-For` present) on the local port.
-  - **To verify:** the Origin-matches-Host check through Serve's proxy (Host is the `ts.net` name), and that the
-    cookie can be marked `Secure` when the request came over HTTPS.
-- **B2, phone layout.** The screens used away from the PC, in order: Review (keep, skip, trim), Exports (post, links),
-  Schedule, Results, and History once Phase 4 ships. One column under 720 px, 44 px touch targets, no hover-only
-  controls, the timeline draggable by touch. `DESIGN.md` gets a phone section. Settings stays desktop-first.
-- **B3, add to home screen.** A web app manifest and icons, so the address opens like an app, full screen.
-- **B4, told when something's ready.** Moments found on a live stream, a render done, a post's 1-day reading: shown
-  in the app, and (decided when B4 starts) by the Discord message the go-live alert already sends, or Web Push.
-- **B5, heavy work stays on the PC.** Videos stream to the phone at the preview size; nothing big is uploaded from
-  it. A dropped connection never cancels a render.
-- Tests: a request through a local proxy on 7870 without a cookie is refused; one on the local port with
-  `X-Forwarded-For` is refused; Playwright at 375×812 for each B2 screen (no horizontal scroll, every control
-  reachable by touch); the manifest loads.
-- **Accept:** from a phone on mobile data, sign in with the access code, keep a clip, post it, and see it scheduled,
-  without touching the PC.
-
 ## 9. Deleting, forgetting, and what's kept
 
 | Action | Ledger effect |
@@ -357,6 +327,5 @@ and your notes. Nothing leaves the PC.
 ## 11. Open questions for the owner
 
 Answered on 10 Dec 2026: uninstall asks, default keep (Phase 0); campaigns are removed, so only an agreement's credit
-text is added; hands-free is removed, so the permission question applies to Exports and Schedule only.
-
-- Track B4: notifications by Discord message or Web Push?
+text is added; hands-free is removed, so the permission question applies to Exports and Schedule only. Phone use
+stays as today's server mode. Nothing is open.
