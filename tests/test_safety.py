@@ -87,6 +87,8 @@ nw, spans, mode = safety.censored(w, r, dict(CFG, censor="off"))
 check("censor off leaves words", nw == w and spans == [])
 check("mask_text title", safety.mask_text("Bro said FUCK this", dict(CFG, censor="bleep")) == "Bro said F*** this")
 check("mask keeps punctuation", safety.mask("fucking!") == "f******!")
+check("5.45.0: a word in circled or bold letters is masked too", (safety.mask("ⓕⓤⓒⓚ"), safety.mask("𝐟𝐮𝐜𝐤")) == ("ⓕ***", "𝐟***"),
+      (safety.mask("ⓕⓤⓒⓚ"), safety.mask("𝐟𝐮𝐜𝐤")))
 
 # 5.37.0: what TikTok and YouTube would do with each flag
 def plat(res, cat, source=None):

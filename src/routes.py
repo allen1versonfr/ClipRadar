@@ -1076,6 +1076,11 @@ class Handler(BaseHTTPRequestHandler):
             threading.Timer(0.3, lambda: S.shutdown_hook[0]()).start()
             return
 
+        if p == "/api/recent/remove":
+            src_ = str(body.get("source") or "")
+            n = sum(storage.hide_recent(root, src_) for root in (locations.project_roots() or [S.WORKROOT]))
+            return self._json({"ok": bool(n), "removed": n})
+
         if p == "/api/delete":
             what = body.get("what")
             if what not in ("vods", "clips") + tuple(locations.SUBFOLDERS):
@@ -1189,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
                     sess.set_frequency(level)
                 if "min_quality" in body:
                     try:
-                        sess.min_quality = engine.score_floor(body["min_quality"])
+                        sess.set_min_quality(body["min_quality"])          # 5.45.0: says what it brings back
                     except (TypeError, ValueError):
                         pass
                 for k in ("keep_watching",):

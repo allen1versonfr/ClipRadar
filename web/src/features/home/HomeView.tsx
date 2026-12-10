@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import { JobStarted, Recent, type Status } from '../../api/schemas'
+import { JobStarted, Ok, Recent, type Status } from '../../api/schemas'
+import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { useJob } from '../../hooks/useJob'
 import { usePoll } from '../../hooks/usePoll'
@@ -21,7 +22,13 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
   const [source, setSource] = useState(() => getPref('src', ''))
   const [reopen, setReopen] = useState(0)      // a Recent row opens its video again, as in the original page
   const pick = (src: string) => { setSource(src); setReopen(n => n + 1) }
-  const recent = usePoll(useCallback(() => api(Recent, '/api/recent'), []), 30_000).data ?? []
+  const recentPoll = usePoll(useCallback(() => api(Recent, '/api/recent'), []), 30_000)
+  const recent = recentPoll.data ?? []
+  const toast = useToast()
+  async function removeRecent(src: string) {
+    try { await api(Ok, '/api/recent/remove', { source: src }) } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
+    await recentPoll.refresh()
+  }
   return (
     <section className="home" aria-labelledby="home-h">
       <ToolsBanner status={status} refreshStatus={refreshStatus} />
@@ -37,8 +44,8 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
           <h2 id="recent-h">Recent</h2>
           <table className="table" data-testid="recent-table">
             {/* 5.38.0: the source as one word (the link or path on hover), so the name has the room */}
-            <colgroup><col /><col className="recent-src" /><col className="recent-len" /><col className="recent-at" /></colgroup>
-            <thead><tr><th>Name</th><th>Source</th><th className="r">Length</th><th className="r">Last opened</th></tr></thead>
+            <colgroup><col /><col className="recent-src" /><col className="recent-len" /><col className="recent-at" /><col className="recent-x" /></colgroup>
+            <thead><tr><th>Name</th><th>Source</th><th className="r">Length</th><th className="r">Last opened</th><th><span className="sr-only">Remove</span></th></tr></thead>
             <tbody>
               {recent.map(r => (
                 <tr key={r.source} tabIndex={0} title="Open it again" data-testid="recent-row"
@@ -48,6 +55,11 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
                   <td className="muted" title={r.source}>{sourceWord(r.source)}</td>
                   <td className="r tnum">{r.duration ? fmtTime(r.duration) : ''}</td>
                   <td className="r">{r.updated ? ago(r.updated) : ''}</td>
+                  {/* 5.45.0: test streams and the like stayed listed for good */}
+                  <td className="r"><Tip text="Takes it off this list. Nothing is deleted, and it comes back when you open it again.">
+                    <button className="ibtn" aria-label={`Remove ${r.title} from Recent`} data-testid="recent-remove"
+                            onClick={e => { e.stopPropagation(); void removeRecent(r.source) }}
+                            onKeyDown={e => e.stopPropagation()}>×</button></Tip></td>
                 </tr>
               ))}
             </tbody>

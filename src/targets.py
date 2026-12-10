@@ -270,7 +270,10 @@ def apply_live(sess, s: dict) -> str:
     import detect
     import engine
     sess.set_frequency(s["frequency"])
-    sess.min_quality = engine.score_floor(s["min_quality"])
+    if hasattr(sess, "set_min_quality"):
+        sess.set_min_quality(s["min_quality"])               # 5.45.0: moments it now clears come back
+    else:
+        sess.min_quality = engine.score_floor(s["min_quality"])
     sess.weights = detect.preset(s["preset"])
     sess.length = float(s["length"] or 0)
     sess.extra["auto_render"] = s["mode"] == "hands"

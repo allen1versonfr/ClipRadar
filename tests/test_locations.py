@@ -178,5 +178,22 @@ left = sorted(os.listdir(rec))
 check("5.45.0: emptied, all but a video in use, and the empty folders inside it; the folder itself stays",
       r["deleted"] == 2 and r["freed"] == 3000 and left == ["in use.mp4"], (r, left))
 
+# 5.45.0: a Recent row taken off the list stays off until it's opened again; nothing is deleted
+import json  # noqa: E402
+rr = os.path.join(BASE, "recent_root")
+for name, src in (("vod_a", "https://www.twitch.tv/videos/1"), ("vod_b", "https://www.twitch.tv/videos/2")):
+    os.makedirs(os.path.join(rr, name), exist_ok=True)
+    with open(os.path.join(rr, name, "vod.mp4"), "wb") as f:
+        f.write(b"x" * 2048)
+    engine._save_meta(os.path.join(rr, name), source=src, title=name)
+before = [r["source"] for r in storage.recent_projects(rr)]
+n = storage.hide_recent(rr, "https://www.twitch.tv/videos/1")
+after = [r["source"] for r in storage.recent_projects(rr)]
+check("5.45.0: Remove takes it off Recent and keeps its files", n == 1 and len(before) == 2
+      and after == ["https://www.twitch.tv/videos/2"] and os.path.isfile(os.path.join(rr, "vod_a", "vod.mp4")), (before, after))
+time.sleep(1.1)
+engine._save_meta(os.path.join(rr, "vod_a"), title="vod_a")       # opened again
+check("... and opening it again puts it back", "https://www.twitch.tv/videos/1" in [r["source"] for r in storage.recent_projects(rr)])
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

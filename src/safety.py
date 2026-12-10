@@ -310,11 +310,13 @@ def _first_index(terms: list) -> dict:
 
 
 def mask(word: str) -> str:
-    """'fucking!' -> 'f******!'"""
-    m = re.match(r"^(\W*)(\w)(\w*)(.*)$", word, re.S)
-    if not m:
+    """'fucking!' -> 'f******!'. 5.45.0: by what each character reads as (norm), so a word spelled in circled or other
+    fancy letters (ⓕⓤⓒⓚ, which aren't word characters) is masked too: it came back as it was."""
+    letters = [i for i, ch in enumerate(word) if ch.isalnum() or (not ch.isascii() and norm(ch))]
+    if not letters:
         return word
-    return m.group(1) + m.group(2) + "*" * len(m.group(3)) + m.group(4)
+    keep = letters[0]
+    return "".join(ch if i <= keep or i not in letters else "*" for i, ch in enumerate(word))
 
 
 PERSONAL = [

@@ -460,6 +460,7 @@ describe('Export VOD', () => {
     expect(talked).toContain('starts where the topic changes')
     expect(talked).not.toContain('named like')
     expect(screen.getByTestId('vodx-learned').textContent).toContain('Learned from 12 of your segments, 2 names.')
+    expect(screen.getByTestId('vodx-learned-names').textContent).toContain('Just chatting · Plays Valorant')   // 5.45.0: the names too
     fireEvent.click(screen.getByTestId('vodx-forget'))
     fireEvent.click(await screen.findByTestId('confirm-yes'))
     await waitFor(() => expect(sent(calls, '/api/seglearn/forget')).toEqual({}))

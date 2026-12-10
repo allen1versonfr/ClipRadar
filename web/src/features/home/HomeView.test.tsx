@@ -106,6 +106,13 @@ describe('Home', () => {
     await waitFor(() => expect(calls.find(c => c[0] === '/api/analyze')?.[1]?.source).toBe('https://www.twitch.tv/videos/42'))
   })
 
+  it('5.45.0: a Recent row can be taken off the list without opening it', async () => {
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Big stream from Recent' }))
+    await waitFor(() => expect(calls.find(c => c[0] === '/api/recent/remove')?.[1]).toEqual({ source: 'https://www.twitch.tv/videos/42' }))
+    expect(calls.some(c => c[0] === '/api/analyze')).toBe(false)
+  })
+
   it('a stream type moves Rank by, as in the original page', () => {
     renderHome()
     const vod = screen.getByRole('region', { name: 'Past broadcast or video' })

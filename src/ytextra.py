@@ -219,8 +219,13 @@ def fetch_comments(url: str, duration: float, log=lambda m: None, cookie_args: l
         if info.get("comments"):
             break
     out = comments_from_info(info, duration)
+    read = len(info.get("comments") or [])
     if out:
         log(f"{len({c[2] for c in out}):,} commenters pointed at moments in this video.")
+    elif read:              # 5.45.0: it said nothing, so you couldn't tell comments were read at all
+        log(f"Read {read:,} comment{'s' if read != 1 else ''}: none mentions a time in the video.")
+    else:
+        log("No comments could be read for this video.")
     return out
 
 

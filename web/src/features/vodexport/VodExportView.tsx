@@ -477,6 +477,12 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
         {learned.segments > 0 && <Tip text="Forgets where you start and end parts, and the names you gave them. Your edits in Segments stay.">
           <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
       </p>
+      {/* 5.45.0: the names it learned, not only how many */}
+      {learned.names.length > 0 && (
+        <details className="small" data-testid="vodx-learned-names">
+          <summary>Show the {plural(learned.names.length, 'name')}</summary>
+          <p className="muted">{learned.names.join(' · ')}</p>
+        </details>)}
       {!canHear && <p className="hint">Without the speech model (Whisper), the picture, pauses and game changes split it, but topics don't. Get it in {toolsLink}.</p>}
       {canHear && !found && <p className="hint">The whole video is listened to first, quickly, the way Deep scan does: it only
         needs the topics, not exact captions. On a long stream that still takes a while, and the time left shows as it goes.

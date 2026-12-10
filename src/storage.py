@@ -211,6 +211,26 @@ def delete_clips(workroot: str) -> dict:
     return {"deleted": count, "freed": freed, "failed": failed}
 
 
+def hide_recent(workroot: str, source: str) -> int:
+    """5.45.0: take a video off Home's Recent list (Remove on its row). Nothing is deleted: the project's notes say when
+    it was taken off, and opening it again (which saves them, later) puts it back. Returns how many were taken off."""
+    import persist
+    n = 0
+    if not source or not os.path.isdir(workroot):
+        return 0
+    for d in os.listdir(workroot):
+        meta_p = os.path.join(workroot, d, "meta.json")
+        try:
+            m = json.load(open(meta_p, encoding="utf-8"))
+        except Exception:
+            continue
+        if m.get("source") == source:
+            m["recent_hidden"] = time.time() + 1
+            persist.write_json(meta_p, m, indent=1)
+            n += 1
+    return n
+
+
 def recent_projects(workroot: str, limit: int = 8) -> list:
     from engine import project_video
     out = []
@@ -227,6 +247,8 @@ def recent_projects(workroot: str, limit: int = 8) -> list:
         src = m.get("source", "")
         if m.get("live"):
             continue
+        if float(m.get("recent_hidden") or 0) > float(m.get("updated") or 0):
+            continue                    # 5.45.0: taken off Recent, until it's opened again (that saves it, newer)
         if not src or (m.get("local") and not os.path.exists(src)):
             continue
         if not m.get("local") and not project_video(os.path.join(workroot, d)):
