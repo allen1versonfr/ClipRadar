@@ -82,10 +82,10 @@ export function LiveCard({ status }: { status: Status | undefined }) {
       </header>
       {replay
         ? <input className="input" aria-label="Video to replay" placeholder="A video file, or a past broadcast you've opened before"
-                 spellCheck={false} autoComplete="off" value={replaySrc} onChange={e => setReplaySrc(e.target.value)}
+                 spellCheck={false} autoComplete="off" value={replaySrc} onChange={e => save('liveReplaySrc', setReplaySrc)(e.target.value)}
                  onKeyDown={e => { if (e.key === 'Enter') void start() }} data-testid="live-replay-src" />
         : <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
-                 spellCheck={false} autoComplete="off" value={src} onChange={e => setSrc(e.target.value)}
+                 spellCheck={false} autoComplete="off" value={src} onChange={e => save('liveSrc', setSrc)(e.target.value)}
                  onKeyDown={e => { if (e.key === 'Enter') void start() }} />}
       <div className="row wrap">
         <label className="chk"><input type="checkbox" checked={replay} onChange={e => save('liveReplay', setReplay)(e.target.checked)} data-testid="live-replay" />
