@@ -165,6 +165,40 @@ def delete_vods(workroot: str) -> dict:
     return {"deleted": count, "freed": freed, "failed": failed}
 
 
+VIDEO_EXT = (".mp4", ".mkv", ".ts", ".flv", ".webm", ".mov")
+
+
+def _folder_files(folder: str) -> list:
+    """Every file under a folder of Clip Radar's own (VODs › Recorded streams, VODs › Exported VODs)."""
+    out = []
+    if folder and os.path.isdir(folder):
+        for root, _dirs, names in os.walk(folder):
+            out += [os.path.join(root, n) for n in names]
+    return out
+
+
+def folder_use(folder: str) -> dict:
+    """5.45.0: {"count": videos, "bytes": every file, "path"} for one of those folders."""
+    files = _folder_files(folder)
+    return {"count": sum(1 for f in files if f.lower().endswith(VIDEO_EXT)), "bytes": _size(files), "path": folder}
+
+
+def delete_folder(folder: str, keep=()) -> dict:
+    """5.45.0: delete what's in one of those folders (the videos and what goes with them: subtitles, notes), all but
+    `keep` (files something is using), then the empty folders inside it. The folder itself stays."""
+    keep = {os.path.normcase(os.path.realpath(k)) for k in keep if k}
+    files = [f for f in _folder_files(folder) if os.path.normcase(os.path.realpath(f)) not in keep]
+    count = sum(1 for f in files if f.lower().endswith(VIDEO_EXT))
+    freed, failed = _remove(files)
+    for root, _dirs, _names in sorted(os.walk(folder), key=lambda w: -len(w[0])) if os.path.isdir(folder) else []:
+        if os.path.normcase(root) != os.path.normcase(folder) and not os.listdir(root):
+            try:
+                os.rmdir(root)
+            except OSError:
+                pass
+    return {"deleted": count - sum(1 for f in failed if str(f).lower().endswith(VIDEO_EXT)), "freed": freed, "failed": failed}
+
+
 def delete_clips(workroot: str) -> dict:
     """Delete every rendered TikTok clip. Downloaded VODs are kept."""
     files = []

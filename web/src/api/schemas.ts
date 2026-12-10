@@ -483,6 +483,9 @@ const Count = z.looseObject({ count: z.number().default(0), bytes: z.number().de
 export const StorageUse = z.looseObject({
   vods: Count,
   clips: Count,
+  /** 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach */
+  recorded: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
+  exported: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
 })

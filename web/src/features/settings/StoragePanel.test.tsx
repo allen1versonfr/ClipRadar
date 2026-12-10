@@ -22,7 +22,8 @@ function fakeServer() {
     calls.push([path, body])
     const answer = (() => {
       if (path === '/api/locations') return { locations: LOCS, errors: body ? locErrors : {} }
-      if (path === '/api/storage') return { vods: { count: 3, bytes: 12e9 }, clips: { count: 1, bytes: 40e6 }, workroot: 'D:\\Clips', uninstaller: false }
+      if (path === '/api/storage') return { vods: { count: 3, bytes: 12e9 }, clips: { count: 1, bytes: 40e6 }, workroot: 'D:\\Clips', uninstaller: false,
+        recorded: { count: 2, bytes: 30e9, path: 'D:\\VODs\\Recorded streams' }, exported: { count: 0, bytes: 0, path: 'D:\\VODs\\Exported VODs' } }
       if (path === '/api/cleanup') {
         if (body) cleanCfg = body.config as Record<string, unknown>
         return { config: cleanCfg, last: { at: 0, freed: 0, removed: [], failed: [] } }
@@ -84,6 +85,18 @@ describe('Storage', () => {
     expect(await screen.findByText("Clip Radar can't write to that folder.")).toBeTruthy()
   })
 
+  it('5.45.0: deletes the recorded streams after asking; an empty folder has nothing to delete', async () => {
+    renderPanel()
+    expect((await screen.findByTestId('recorded-use')).textContent).toBe('2 videos, 30.0 GB')
+    expect(screen.getByTestId('exported-use').textContent).toBe('None')
+    expect((screen.getByTestId('exported-delete') as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect((screen.getByTestId('recorded-delete') as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByTestId('recorded-delete'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 recorded streams?' })
+    expect(dialog.textContent).toContain("Recorded streams is deleted, and it can't be undone")
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete recordings' }))
+    await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'recorded' }]))
+  })
   it('deletes VODs only after asking, and says what it freed', async () => {
     renderPanel()
     expect((await screen.findByTestId('vod-use')).textContent).toBe('3 streams, 12.0 GB')

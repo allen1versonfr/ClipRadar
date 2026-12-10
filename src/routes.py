@@ -43,6 +43,7 @@ import hotkey
 import learning
 import performance
 import locations
+import storage
 import posting
 import poster
 import schedule
@@ -1077,12 +1078,21 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/delete":
             what = body.get("what")
-            if what not in ("vods", "clips"):
+            if what not in ("vods", "clips") + tuple(locations.SUBFOLDERS):
                 return self._err("Unknown delete request.")
             if live_glue.live_active():
                 return self._err("Stop live clipping first, then delete.", 409)
             if S.busy():
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
+            if what in locations.SUBFOLDERS:
+                # 5.45.0: VODs › Recorded streams or Exported VODs. A video with a job running on it is left alone.
+                using = [pr.get("video") for pid, pr in S.projects.items() if vodexport.busy(S, pid, pr)]
+                res = storage.delete_folder(locations.folder(what), keep=using)
+                for pid, pr in list(S.projects.items()):
+                    if pr.get("video") and not os.path.exists(pr["video"]):
+                        S.projects.pop(pid, None)
+                res["storage"] = S._storage_all()
+                return self._json(res)
             # stop background listening so it isn't reading a VOD while it's deleted
             for j in list(S.jobs.values()):
                 if j["kind"] in ("listen", "deepscan") and j["status"] == "running":

@@ -94,8 +94,10 @@ o = vodexport.clean_options({"captions": "nope", "words": "bleep", "size": 720, 
                              "music": [[5, 9], ["x", 1], [50, 900, "voice"], [3, 3.05], [20, 30, "nonsense"]],
                              "word_spans": [[12, 12.4], [200, 201], ["a", "b"]],
                              "style": {"caption_size": 80, "caption_style": "box", "layout": "cam", "words_per_line": 4}}, 100)
-check("no captions, whatever is asked (5.1.2: YouTube makes its own)", o["captions"] == "off"
-      and vodexport.clean_options({"captions": "burn"}, 100)["captions"] == "off")
+check("no captions unless asked (5.1.2: YouTube makes its own), and an unknown kind is none", o["captions"] == "off"
+      and vodexport.clean_options({}, 100)["captions"] == "off")
+check("5.45.0: a subtitle file or captions on the picture when asked (Segments)",
+      [vodexport.clean_options({"captions": k}, 100)["captions"] for k in ("srt", "burn", "both")] == ["srt", "burn", "off"])
 check("music spans are kept inside the video with what to do, bad ones dropped",
       o["music"] == [(5.0, 9.0, "mute"), (20.0, 30.0, "mute"), (50.0, 100.0, "voice")], o["music"])
 check("flagged word spans are kept inside the video", o["word_spans"] == [(12.0, 12.4)], o["word_spans"])
@@ -110,7 +112,8 @@ check("the stream keeps its own volume", ro.loudness == 0.0)
 src = vodexport.clean_options({"captions": "off"}, 100)
 check("the video's own size: a 720p video stays 720p", abs(vodexport.render_opts(server, src, {"width": 1280, "height": 720}).scale - 0.6667) < 0.01)
 check("the picture is copied when nothing is drawn on it", vodexport.can_copy(src, {"vcodec": "h264"}))
-check("asking for burned-in captions doesn't stop the copy any more", vodexport.can_copy(vodexport.clean_options({"captions": "burn"}, 100), {"vcodec": "h264"}))
+check("5.45.0: captions on the picture mean every frame is made again (no copy)",
+      not vodexport.can_copy(vodexport.clean_options({"captions": "burn"}, 100), {"vcodec": "h264"}))
 check("not at another size", not vodexport.can_copy(vodexport.clean_options({"captions": "off", "size": "720"}, 100), {"vcodec": "h264"}))
 check("not a kind of video an .mp4 can't hold", not vodexport.can_copy(src, {"vcodec": "vp9"}))
 

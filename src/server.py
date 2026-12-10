@@ -125,6 +125,7 @@ def ui_mode() -> str:
     """For /api/status: "web", or "missing" when there's no build."""
     return "web" if web_available() else "missing"
 import locations  # noqa: E402
+import storage  # noqa: E402
 WORKROOT = locations.path("projects")        # where new projects go (Settings › Storage › Projects)
 PORT = int(os.environ.get("CLIPRADAR_PORT", "7860"))
 paths.ensure_dirs()
@@ -146,6 +147,8 @@ def _storage_all() -> dict:
             tot[k]["count"] += st[k]["count"]
             tot[k]["bytes"] += st[k]["bytes"]
         tot["other_bytes"] += st["other_bytes"]
+    for k in locations.SUBFOLDERS:      # 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach
+        tot[k] = storage.folder_use(locations.folder(k))
     return tot
 
 

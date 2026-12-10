@@ -164,5 +164,19 @@ check("storage view lists every folder with free space", [x["key"] for x in v["l
 m = L.memory()
 check("memory is read", m["total"] is None or (m["total"] > 0 and 0 <= (m["free"] or 0) <= m["total"]), m)
 
+# 5.45.0: VODs › Recorded streams and Exported VODs can be emptied from Settings › Storage
+import storage  # noqa: E402
+rec = os.path.join(BASE, "rec")
+os.makedirs(os.path.join(rec, "streamer"), exist_ok=True)
+for n in ("streamer/a.mp4", "streamer/a.srt", "b.ts", "in use.mp4"):
+    with open(os.path.join(rec, n), "wb") as f:
+        f.write(b"x" * 1000)
+u = storage.folder_use(rec)
+check("5.45.0: a folder's videos are counted, and every file's size", u["count"] == 3 and u["bytes"] == 4000, u)
+r = storage.delete_folder(rec, keep=[os.path.join(rec, "in use.mp4")])
+left = sorted(os.listdir(rec))
+check("5.45.0: emptied, all but a video in use, and the empty folders inside it; the folder itself stays",
+      r["deleted"] == 2 and r["freed"] == 3000 and left == ["in use.mp4"], (r, left))
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

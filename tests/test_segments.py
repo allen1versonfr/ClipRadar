@@ -225,8 +225,9 @@ if shutil.which("ffmpeg"):
         check("each only as long as what it keeps (Late: 6 s with 2 cut out)", abs(engine.probe(late)["duration"] - 4.0) < 0.35
               and abs(engine.probe(early)["duration"] - 4.0) < 0.35, (engine.probe(late)["duration"], engine.probe(early)["duration"]))
         check("Late's cut stretch is left out", abs(luma(late, 2.5) - 34 * 6 % 256) < 30, luma(late, 2.5))
-        check("no subtitle file, even when asked for (5.1.2: YouTube makes its own captions)",
-              not os.path.isfile(os.path.splitext(early)[0] + ".srt"))
+        srt_ = os.path.splitext(early)[0] + ".srt"
+        check("5.45.0: a subtitle file when asked for, with a segment's lines as edited",
+              os.path.isfile(srt_) and "edited by hand" in open(srt_, encoding="utf-8").read())
     # ---- 5.14.0: music and flagged words dealt with each on its own
     real_sug, real_songs = vodexport.suggested, vodexport.suggested_songs
     vodexport.suggested = lambda pr: ([(1.0, 2.0, "mute")], [(3.0, 3.5)])
@@ -324,7 +325,7 @@ if shutil.which("ffmpeg"):
         check("in the edit's order: Late first", luma(out, 0.5) > luma(out, 5.0) + 40, (luma(out, 0.5), luma(out, 5.0)))
         check("the cut stretch is left out (32 s jumps to 34 s)", abs(luma(out, 2.5) - 34 * 6 % 256) < 30, luma(out, 2.5))
         check("Late is turned down, Early isn't", rms(out, 0.5) < rms(out, 5.5) * 0.5, (rms(out, 0.5), rms(out, 5.5)))
-        check("no captions in the joined video either", not res.get("srt"), res.get("srt"))
+        check("5.45.0: the joined video gets its subtitle file too, when asked", bool(res.get("srt")), res.get("srt"))
         check("named after the edit", res["name"].startswith("Best bits"), res)
         check("saved in the stream's folder in the Segments folder, not with the clips (5.0, 5.31.0)",
               os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), segments.stream_folder(cur)))

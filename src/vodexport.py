@@ -478,8 +478,9 @@ def clean_options(body: dict, duration: float) -> dict:
     spans are numbers inside the video, in order."""
     style = {k: v for k, v in (body.get("style") or {}).items() if k in STYLE_KEYS} if isinstance(body.get("style"), dict) else {}
     return {
-        # 5.1.2: no captions on Export VOD and Segments: YouTube makes its own, and nothing is listened to for them
-        "captions": "off",
+        # 5.1.2: no captions by default on Export VOD and Segments: YouTube makes its own, and nothing is listened to for
+        # them. 5.45.0: Segments can ask for a subtitle file ("srt") or captions drawn on the picture ("burn")
+        "captions": body.get("captions") if body.get("captions") in ("srt", "burn") else "off",
         "words": body.get("words") if body.get("words") in WORD_MODES else "mute",
         # the flagged words ticked in the queue: [(start, end)]
         "word_spans": _pairs(body.get("word_spans"), duration),
