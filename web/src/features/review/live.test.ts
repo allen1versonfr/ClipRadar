@@ -11,8 +11,13 @@ describe('live session header', () => {
   })
   it('shows the last two moments forming, how soon clips are ready, and what was passed on', () => {
     const bits = liveStatus(view({ forming: [{ at: 10, quality: 40 }, { at: 70, quality: 55 }, { at: 130, quality: 61 }],
-      latency: { ingest: 2, detect: 1, total: 31.6 }, skipped: { confidence: 2, repeat: 1 } })).map(b => b.text)
-    expect(bits).toEqual(['Moment forming at 1:10 · score 55', 'Moment forming at 2:10 · score 61', 'Ready about 32 s after it happens', 'Passed on 3'])
+      latency: { ingest: 2, detect: 1, context: 6, cut: 2.4, total: 76.6 }, skipped: { confidence: 2, repeat: 1 } })).map(b => b.text)
+    expect(bits).toEqual(['Moment forming at 1:10 · score 55', 'Moment forming at 2:10 · score 61',
+      'In the list about 11 s after it happens, its video about 77 s after', 'Passed on 3'])
+  })
+  it('5.45.0: without rendering, only when it is in the list', () => {
+    expect(liveStatus(view({ latency: { ingest: 2, detect: 1, context: 6, cut: 2 } })).map(b => b.text))
+      .toContain('In the list about 11 s after it happens')
   })
   it('counts down to a forming moment reaching the list, by the server clock (5.39.0)', () => {
     const v = view({ now: 1000, forming: [{ at: 70, quality: 55, ready_at: 1023 }] })

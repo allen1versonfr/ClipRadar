@@ -80,6 +80,14 @@ truth = [{"at": t} for t in TRUTH]
 old = lr.replay(loud, chat=chat, step=live.SEG_SECONDS)
 new = lr.replay(loud, chat=chat, step="auto")
 r_old, r_new = lr.score(old.found, truth), lr.score(new.found, truth)
+mid = lr.replay(loud, chat=chat, step="auto", end=False)
+stale = [p for p in mid.forming if any(ts - 2 <= p <= te + 2 for ts, te in mid.taken)
+         or any(abs(p - q) < mid.DUP_GAP for q in mid.auto_peaks)]
+check("5.45.0: no moment is still \"forming\" once one in the list covers it", mid.found and not stale, stale)
+pk = int(mid.auto_peaks[0]) + 3
+mid.forming[pk] = {"at": float(pk), "quality": 60, "since": 0, "early": True}
+mid._detect(final=False)
+check("5.45.0: and one spotted early is dropped once a listed moment covers it", pk not in mid.forming)
 check("live: the same moments are found", r_new["recall"] == r_old["recall"] == 1.0
       and r_new["precision"] >= r_old["precision"], (r_old, r_new))
 print(f"  live: cut {r_old['delay_median']} s after the moment before, {r_new['delay_median']} s now (median); "

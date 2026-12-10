@@ -62,11 +62,13 @@ export function liveStatus(L: LiveView, now: number = L.now): Bit[] {
     bits.push(eta ? { text: `${text} · ${eta}`, title: 'Going by how long the last moments took to reach the list' } : { text })
   }
   const lat = L.latency
-  if (lat.total != null) {
+  // 5.45.0: when a moment is in the list (cut), which is what you wait for; rendering its video (hands-free) is said
+  // apart. "Ready about 77 s after it happens" was the render, while moments were in the list in 10 to 13 s.
+  if (lat.context != null) {
     const parts = Object.keys(LAT_LABEL).filter(k => lat[k] != null).map(k => `${LAT_LABEL[k]} ${lat[k]} s`).join(' · ')
-    bits.push({ text: `Ready about ${Math.round(lat.total)} s after it happens`, title: parts })
-  } else if (lat.context != null) {
-    bits.push({ text: `Cut about ${Math.round((lat.ingest ?? 0) + (lat.detect ?? 0) + lat.context + (lat.cut ?? 0))} s after it happens` })
+    const listed = Math.round((lat.ingest ?? 0) + (lat.detect ?? 0) + lat.context + (lat.cut ?? 0))
+    bits.push({ text: `In the list about ${listed} s after it happens`
+      + (lat.total != null ? `, its video about ${Math.round(lat.total)} s after` : ''), title: parts })
   }
   const sk = L.skipped, passed = (sk.confidence ?? 0) + (sk.crowd ?? 0) + (sk.learned ?? 0)
   if (passed || sk.repeat) bits.push({ text: `Passed on ${passed + (sk.repeat ?? 0)}`,

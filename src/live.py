@@ -200,6 +200,7 @@ class LiveSession:
     WAIT_POLL = float(os.environ.get("CLIPRADAR_WAIT_POLL", "30"))
     STALL = 45.0
     DUP_GAP = 20.0          # two automatic moments with peaks this close are the same moment
+    FORMING_STALE = 120.0   # a moment spotted early this far behind what's read isn't forming any more (5.45.0)
     CHAT_QUIET = 120.0      # chat that went silent this long (after being busy) is treated as gone
     DELAY_EVERY = 120       # re-work-out the chat delay every this many recorded seconds
     LAT_STAGES = ("ingest", "detect", "context", "cut", "title", "render", "total")
@@ -1246,7 +1247,12 @@ class LiveSession:
                               lat=lat, aired=cand.get("aired"), quality=q)
         # candidates that were dropped before they became moments
         for p in list(self.forming):
-            if p not in self.pending and not (self.forming[p].get("early") and not final):
+            # 5.45.0: one spotted early stays while its peak may still come, but not once a moment in the list covers
+            # it, or it's 2 minutes behind what's read: "Moment forming at ..." stayed up for minutes after that
+            # moment was in the list
+            gone = (any(ts - 2 <= p <= te + 2 for ts, te in self.taken)
+                    or any(abs(p - q) < self.DUP_GAP for q in self.auto_peaks) or p < n - self.FORMING_STALE)
+            if p not in self.pending and (gone or not (self.forming[p].get("early") and not final)):
                 self.forming.pop(p, None)
                 self._cand.pop(p, None)
 
