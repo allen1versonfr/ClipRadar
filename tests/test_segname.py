@@ -131,5 +131,18 @@ try:
 except ValueError as e:
     check("the last part has nothing after it to merge with", "no part after it" in str(e), str(e))
 
+# ---- 5.42.0: what the audit's real streams were called
+check("a game said by name with none of its words isn't played (\"GTA\" 3 times in an hour of cooking)",
+      segname.spoken_game(segname._norm("gta is wild " * 3 + "the turkey is cooking " * 20), 78) == "")
+check("its words around its name still say it is", segname.spoken_game(
+      segname._norm("fortnite storm zone build victory royale storm zone"), 20) == "Fortnite")
+check("contractions and filler are never a topic (\"talks about they're\", \"i'll never\")", segname.topic(
+      ["they're gonna cook the turkey they're", "i'll never do it you're and he's turkey cook"] * 3, Counter(), 5, set())
+      == "turkey cook")
+check("a slur or swearing is never a topic: a part's name becomes a video's title",
+      segname.flagged("fuck") and not segname.flagged("turkey"))
+check("a learned \"plays GTA\" only goes on a part that is GTA", not segname.learned_fits("Pokimane plays GTA", "talk", "")
+      and segname.learned_fits("Pokimane plays GTA", "game", "GTA") and segname.learned_fits("Just chatting", "talk", ""))
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

@@ -253,7 +253,23 @@ def _awkward_word(tok: str) -> str:
     return tok
 
 
-def chat_weight(text: str) -> float:
+def names_in(chat: list) -> frozenset:
+    """5.42.0: the lone-message game words ("ace", "diff", "sold") that are a name or an ordinary word in this stream's
+    chat: said inside sentences ("respect ace", "@ace", "thats ace") at least as often as on their own and at least 5
+    times. There a lone "ACE" is chat greeting Ace, not a 1v5."""
+    inside: dict = {}
+    alone: dict = {}
+    for m in chat or []:
+        toks = [x for x in _TOKEN.findall(str(m[1] if isinstance(m, (list, tuple)) else m).lower()) if x.isalnum()]
+        if not toks:
+            continue
+        one = len(set(toks)) == 1
+        for w in set(toks) & GAME_ALONE.keys():
+            (alone if one else inside)[w] = (alone if one else inside).get(w, 0) + 1
+    return frozenset(w for w, k in inside.items() if k >= 5 and k >= alone.get(w, 0))
+
+
+def chat_weight(text: str, names: frozenset = frozenset()) -> float:
     t = text.lower()
     w = 1.0
     if "clip it" in t or "clip that" in t or "clip this" in t:
@@ -274,7 +290,7 @@ def chat_weight(text: str) -> float:
         w += 1.0
     seen: dict = {}
     toks = _TOKEN.findall(t)
-    alone = len([x for x in toks if x.isalnum()]) <= 1
+    alone = len({x for x in toks if x.isalnum()}) <= 1        # "ACE ACE ACE" is one word said three times
     popular: set = set()
     for tok in _EMOTE_TOK.findall(text):
         # the 7TV emotes chat uses most, by their exact name ("CAUGHT", not "caught")
@@ -286,7 +302,7 @@ def chat_weight(text: str) -> float:
     for tok in toks:
         if tok in popular:
             continue                      # counted above by its exact name
-        v = _react_points(tok) or _awkward_points(tok, alone)[0] or _game_points(tok, alone)[0]
+        v = _react_points(tok) or _awkward_points(tok, alone)[0] or             (_game_points(tok, alone)[0] if tok not in names else 0.0)
         if v <= 0:
             continue
         key = _STRETCH.sub(r"\1", tok)
@@ -763,7 +779,8 @@ def chat_rate(chat: list, n: int, chat_delay: float, scorer=None) -> tuple:
     scorer.said_rate, scorer.talk_rate: messages per second, and those that were plain talk rather than
     reactions (detect.talk_mult)."""
     import chatsignal
-    sc = scorer or chatsignal.ChatScorer(chat_weight)
+    names = names_in(chat) if scorer is None else frozenset()
+    sc = scorer or chatsignal.ChatScorer(lambda t: chat_weight(t, names) if names else chat_weight(t))
     rate = np.zeros(n, dtype=np.float32)
     said_rate = np.zeros(n, dtype=np.float32)
     talk_rate = np.zeros(n, dtype=np.float32)

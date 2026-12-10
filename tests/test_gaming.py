@@ -158,5 +158,16 @@ hint = detect.PRESETS["gaming"]["hint"]
 check("the Gaming stream type says what it does with gunfire and fights", "gunfire" in hint and "fight" in hint, hint)
 check("What it learned lists the rule", any("Gunfire" in r for r in learning.RULES))
 
+
+# 5.42.0: "ace" in a stream where Ace is someone: chat greeting them isn't a 1v5
+import analysis  # noqa: E402
+names = analysis.names_in([(i, "respect ace") for i in range(6)] + [(9, "ACE"), (10, "thats ace")])
+check("a word chat mostly says inside sentences is a name in this stream", names == frozenset({"ace"}), names)
+check("there a lone \"ACE\" is a greeting, not hype", analysis.chat_weight("ACE", names) == analysis.chat_weight("hello"))
+check("elsewhere it's an ace", analysis.chat_weight("ACE") > analysis.chat_weight("hello")
+      and not analysis.names_in([(i, "ACE") for i in range(9)]))
+check("\"ACE ACE ACE\" is one word said three times: an ace too", analysis.chat_weight("ACE ACE ACE") > analysis.chat_weight("ACE"))
+check("gunfire is taken down from the level a real Fortnite stream's mostly is (5.42.0)", detect.GAME_FROM <= 0.07)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

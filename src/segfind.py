@@ -62,6 +62,9 @@ FEATS = ("screen", "flash", "topic", "pause", "game", "same")
 # Checked on made-up streams and a real 1h42 Twitch VOD (chatting, Discord, a browser game, YouTube reacts).
 PRIOR = {"bias": -4.0, "screen": 4.5, "flash": 0.3, "topic": 3.5, "pause": 4.5, "game": 6.0, "same": -1.0}
 KIND = 2.5                # a change from one of your named kinds of segment to another
+SWITCH_TOP = 99.0          # 5.42.0: a picture switch in the stream's top 1% cuts (Evidence.switches)
+SWITCH_GAP = 180.0        # and at least this far from any other cut (a room walked through isn't a part of its own)
+SWITCH_FLOOR = 0.2        # and only at least this much: a stream that hardly changes isn't cut on its noise
 
 _WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
 # words that say nothing about the topic (English; other languages' fillers weigh little anyway, being everywhere)
@@ -201,6 +204,21 @@ class Evidence:
         self.desc = desc if desc is not None and len(desc) >= 10 else None
         self.x = segscan.reduce(self.desc) if self.desc is not None else None
         self._flash: Optional[np.ndarray] = None
+        self._switch: Optional[np.ndarray] = None
+
+    def switches(self) -> list:
+        """5.42.0: where the picture switches clearly for this stream: the peaks of segscan.switch (2 minutes apart at
+        least) in its top SWITCH_TOP share, and at least SWITCH_FLOOR. One camera carried room to room (a kitchen, the
+        street, a basketball court) switches far less than a game against a desktop, so the fixed bar (a switch of
+        about 0.9) missed every change of an IRL stream; measured on two real ones, against frame-by-frame lists of
+        what changed, this finds 18 of 30 changes with 12 extras, where the fixed bar found 12 with 14."""
+        if self.x is None:
+            return []
+        if self._switch is None:
+            self._switch = segscan.switch(self.x, np.arange(len(self.x)))
+        sw = self._switch
+        thr = max(SWITCH_FLOOR, float(np.percentile(sw, SWITCH_TOP))) if len(sw) else 1.0
+        return [k * segscan.STEP for k in _peaks(sw, int(60 / segscan.STEP), thr)]
 
     @classmethod
     def build(cls, words: list, duration: float, desc: Optional[np.ndarray] = None, games: Optional[list] = None,
@@ -271,6 +289,7 @@ class Evidence:
         for a, b in self.silences:                            # a short pause: its middle; a long one: its ends
             at += [(a + b) / 2] if b - a < 60 else [a + 2, b - 2]
         at += list(self.games)
+        at += self.switches()
         out: list = []
         for t in sorted(at):
             if MIN_PART / 2 <= t <= d - MIN_PART / 2 and (not out or t - out[-1] >= 4):
@@ -355,6 +374,71 @@ def _edge_reason(row: np.ndarray, kind: float, model: Optional[dict]) -> str:
     return "screen" if best == "flash" else best
 
 
+FLASH_BACK = 60.0         # 5.42.0: a cut found by the picture or a new category moves back this far at most
+
+
+def _to_flash(ev: "Evidence", t: float) -> float:
+    """5.42.0: the moment the picture actually changes, in the minute before t. The switch is surest once the new
+    activity has been on for a while, and Twitch's category is changed after the stream has: these parts started 20
+    to 55 s late (the kitchen at 1:07:36 for 1:07:00, off Fortnite at 4:05:45 for 4:05:00)."""
+    f = ev.flash()
+    if not len(f):
+        return t
+    a, b = int(max(0.0, t - FLASH_BACK) / segscan.STEP), int((t + SNAP_SCREEN) / segscan.STEP) + 1
+    seg = f[a:min(b, len(f))]
+    if not len(seg) or float(seg.max()) < 0.3:
+        return t
+    # a sharp change right here already: the cut stays (the biggest in the minute can be a shot inside what came before)
+    here = f[max(0, int((t - SNAP_SCREEN) / segscan.STEP)):int((t + SNAP_SCREEN) / segscan.STEP) + 1]
+    if len(here) and float(here.max()) >= 0.8 * float(seg.max()):
+        return t
+    return round(float((a + int(np.argmax(seg))) * segscan.STEP), 2)
+
+
+def _game_spans(chapters: list, duration: float) -> list:
+    """The stretches Twitch's category is a game (not Just Chatting, IRL, Music...): [(start, end)]."""
+    ch = sorted(((float(c.get("start", 0)), str(c.get("game") or "")) for c in chapters or []), key=lambda x: x[0])
+    out = []
+    for i, (a, g) in enumerate(ch):
+        b = ch[i + 1][0] if i + 1 < len(ch) else duration
+        if g and g.strip().lower() not in segname.CATEGORY:
+            out.append((a, b))
+    return out
+
+
+BREAK_ALIKE = 0.12        # segscan.likeness under this: two quiet parts show the same screen (one BRB, one break)
+
+
+def _join_breaks(cuts: dict, words: list, duration: float, ev: "Evidence") -> None:
+    """5.42.0: two quiet parts side by side that show the same screen are one break. A BRB screen with music came out
+    as four parts, cut at each gap in the music. Your own cuts stay."""
+    if ev.desc is None:
+        return
+    talk = np.zeros(int(duration) + 2, np.float32)
+    for w in words:
+        talk[int(max(0, w["start"])):int(min(duration, w["end"])) + 1] = 1.0
+
+    def quiet(a, b):
+        return float(talk[int(a):int(b)].mean()) < QUIET_TALK if b - a >= 1 else False
+
+    def frames(a, b):
+        return int(a / segscan.STEP), int(math.ceil(b / segscan.STEP))
+
+    while True:
+        edges = [0.0] + sorted(cuts) + [round(duration, 2)]
+        drop = None
+        for a, t, b in zip(edges, edges[1:], edges[2:]):
+            if cuts[t][1] in ("mine", "game") or cuts[t][0] > 1.0 or not (quiet(a, t) and quiet(t, b)):
+                continue
+            sig = segscan.signature(ev.desc, *frames(a, t))
+            if sig and segscan.likeness(ev.desc, *frames(t, b), sig) < BREAK_ALIKE:
+                drop = t
+                break
+        if drop is None:
+            return
+        cuts.pop(drop)
+
+
 def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score: Optional[np.ndarray] = None,
          games: Optional[list] = None, model: Optional[dict] = None, bank: Optional[list] = None,
          mine: Optional[list] = None, ev: Optional[Evidence] = None, name_limit: float = 0.0, progress=None,
@@ -392,18 +476,42 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
     kind = _kind_changes(ev, cand, bank, limit)
     p = chance(feats, model, kind)
     chosen: dict = {}
+    in_game = _game_spans(chapters if chapters is not None else games, duration)
+    strong = ev.switches()
+    forced: set = set()
+    for i, t in enumerate(cand):
+        # 5.42.0: a clear switch for this stream cuts, outside a game (inside one, it's a lobby or a death screen)
+        if p[i] < 0.5 and any(abs(t - k) < 1 for k in strong) and not any(a < t < b for a, b in in_game):
+            p[i] = 0.55
+            feats[i][FEATS.index("screen")] = max(feats[i][FEATS.index("screen")], 1.0)
+            forced.add(i)
+    used_games: set = set()
     for i in np.argsort(-p):
         if p[i] < 0.5:
             break
         t = cand[i]
-        if all(abs(t - c) >= MIN_GAP for c in list(chosen) + list(fixed)):
-            chosen[t] = (float(p[i]), _edge_reason(feats[i], float(kind[i]), model))
+        why = _edge_reason(feats[i], float(kind[i]), model)
+        # 5.42.0: one cut for each change of Twitch category: a minute either side of it every candidate counts as
+        # that change, and two of them were cut two minutes apart (2:00:34 and 2:02:42 around Fortnite starting)
+        g = next((g for g in ev.games if abs(g - t) <= 60), None) if feats[i][FEATS.index("game")] else None
+        if g is not None and g in used_games:
+            continue
+        # 5.42.0: inside one game's category, a pause or a change of topic is a lobby, a death or a quiet round, not a
+        # new activity: Fortnite was cut three times at its lobbies. The picture switching still cuts.
+        if why in ("pause", "topic") and any(a + 60 < t < b - 60 for a, b in in_game):
+            continue
+        if all(abs(t - c) >= (SWITCH_GAP if i in forced else MIN_GAP) for c in list(chosen) + list(fixed)):
+            chosen[t] = (float(p[i]), why)
+            if g is not None:
+                used_games.add(g)
     # each found edge moved into a pause near it, so a part doesn't start mid-sentence. 5.32.0: only the words near it
     # are looked through (every word of the stream was, for every edge: seconds on a long VOD, the bar standing still)
     by_start = sorted(words, key=lambda w: float(w["start"]))
     starts = [float(w["start"]) for w in by_start]
     cuts: dict = {}
     for t, (pp, why) in chosen.items():
+        if why in ("screen", "game"):
+            t = _to_flash(ev, t)
         within = SNAP_SCREEN if why in ("screen", "kind") else SNAP
         near = by_start[bisect.bisect_left(starts, t - within - 30):bisect.bisect_right(starts, t + within + 30)]
         tt = snap(t, near, duration, within)
@@ -423,6 +531,7 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         if drop is None:
             break
         cuts.pop(drop)
+    _join_breaks(cuts, words, duration, ev)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]
     parts = [(a, b) for a, b in zip(edges, edges[1:]) if b - a >= 1.0]
     out = _describe_parts(parts, cuts, words, duration, score, games if chapters is None else chapters, bank, mine, ev,
@@ -471,7 +580,10 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
             name, named = yours["name"], "mine"
         else:
             k, _ = kind_of(ev, a, b, bank, limit)
-            if k >= 0:
+            ch = segname.chapter_at(chapters, a, b)
+            game = segname.activity(segname._norm(" ".join(raw[i])), (b - a) / 60.0, ch, quiet)
+            # only the part's own words or category can say it isn't that game: with neither, the picture decides
+            if k >= 0 and (not (raw[i] or ch) or segname.learned_fits(bank[k]["name"], *game)):
                 name, named = bank[k]["name"], bank[k]["name"]
             else:
                 name = auto

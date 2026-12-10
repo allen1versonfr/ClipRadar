@@ -295,7 +295,7 @@ from analysis import (  # noqa: E402,F401
     AGREE_WEIGHT, Analysis, _analysis_key, ANALYSIS_VERSION, analyze, analyze_cached, _audio_z, _awkward_points,
     _awkward_word, chat_mood, chat_rate, chat_weight, Clip, clip_features, CONFUSED, _CONFUSED_ASK,
     CONFUSED_PHRASES, CRINGE, CRINGE_PHRASES, _EMOTE_TOK, _ends_sentence, estimate, EVENT_WEIGHTS, FINE_HZ,
-    _finish, _fit, fixed_bounds, GAME_ALONE, GAME_PHRASES, GAME_REACT, _game_points, grades, _HMM, HYPE, is_reaction, _KIND_OF, KINDS, LAUGH_TEXT, _load_analysis,
+    _finish, _fit, fixed_bounds, GAME_ALONE, GAME_PHRASES, GAME_REACT, _game_points, grades, _HMM, HYPE, is_reaction, _KIND_OF, KINDS, LAUGH_TEXT, _load_analysis, names_in,
     make_thumb, MAX_AUTO_CLIPS, measure_audio, MIN_AUTO_CLIPS, moment_scores, MOOD_LABEL, MOOD_MIN, NO_CHAT_JOIN,
     NO_CHAT_SCALE, pick_clips, REACT, REACT_PHRASES, _react_points, reaction_kind, _reason, refine_with_words,
     _ONE_V, _robust_z, _rolling, _save_analysis, score_signals, smart_bounds, _snap, standout_bar, STANDOUT_GAP, strength,

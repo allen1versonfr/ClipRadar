@@ -98,6 +98,34 @@ playing played gonna wanna gotta yeah okay alright guys bro dude wait rewind pau
 crazy funny cursed comments documentary fyp hungry""".split())
 
 
+# 5.42.0: everyday words that said "talks about i'll never" and "you're and he's" ("never", "again"); and any word with
+# an apostrophe (they're, i'll, y'all) is filler, never a topic
+_FILLER = set("""never ever always again already yet maybe probably definitely sure gonna other another first last next
+little big good bad best worst great nice cool shit fuck fucking damn hell bitch ass god omg wow yes nope
+someone anyone everyone nobody somebody anybody everybody somewhere anywhere thing things stuff whatever
+cause cuz like literally actually today tomorrow yesterday tonight morning night day days week year years
+hello welcome goodbye though although however anyway put puts keep kept give gave find found try tried trying
+use used start started call called work whole part every each word words""".split())
+
+
+_FLAGGED: dict = {}
+
+
+def flagged(word: str) -> bool:
+    """5.42.0: a word the content check flags (a slur, swearing, anything it looks for), never a part's topic: a name
+    becomes a video's title. It said "plays GTA: n****" on a real stream."""
+    got = _FLAGGED.get(word)
+    if got is None:
+        import safety
+        cfg = dict(safety.DEFAULTS, categories={c: c != "learned" for c in safety.CATEGORIES}, custom=[])
+        try:
+            got = bool(safety._scan_tokens([word], cfg))
+        except Exception:       # noqa: BLE001  the word lists can't be read: the topic is left out to be safe
+            got = True
+        _FLAGGED[word] = got
+    return got
+
+
 def _norm(text: str) -> str:
     return " " + " ".join(m.group(0).lower().replace("’", "'") for m in _WORD.finditer(text or "")) + " "
 
@@ -114,7 +142,9 @@ def spoken_game(text: str, minutes: float) -> str:
         if not said:
             continue
         around = _hits(text, cues.split()) if cues else 0
-        ok = (said >= 2 and around >= 3) if strict else (said >= 3 or (said >= 1 and around >= 3))
+        # 5.42.0: the game's own words around its name, always. "GTA" said 3 times in 78 minutes of cooking with no
+        # GTA word named it "plays GTA"; the real Fortnite hour had 31 Fortnite words
+        ok = (said >= 2 and around >= 3) if strict else (said >= 1 and around >= 3)
         s = said + around / 3
         if ok and s > score:
             best, score = name, s
@@ -148,12 +178,13 @@ def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=()) -> str:
     seq = [w for t in raw for w in _norm(t).split()]
     if not seq:
         return ""
-    keep = lambda w: len(w) >= 3 and w not in bad and not w.isdigit()      # noqa: E731
+    keep = lambda w: len(w) >= 3 and w not in bad and w not in _FILLER and "'" not in w and not w.isdigit()  # noqa: E731
     idf = lambda w: math.log((1 + n_parts) / (1 + df.get(w, 0))) + 0.1     # noqa: E731
     one = Counter(w for w in seq if keep(w))
     two = Counter((a, b) for a, b in zip(seq, seq[1:]) if a != b and keep(a) and keep(b))
-    singles = sorted(((c * idf(w), w) for w, c in one.items() if c >= 2), reverse=True)
-    pairs = sorted(((c * (idf(a) + idf(b)), f"{a} {b}") for (a, b), c in two.items() if c >= 2), reverse=True)
+    singles = sorted(((c * idf(w), w) for w, c in one.items() if c >= 2 and not flagged(w)), reverse=True)
+    pairs = sorted(((c * (idf(a) + idf(b)), f"{a} {b}") for (a, b), c in two.items()
+                    if c >= 2 and not flagged(a) and not flagged(b)), reverse=True)
     if pairs and (not singles or pairs[0][0] >= 0.6 * singles[0][0]):
         return pairs[0][1]
     if not singles:
@@ -205,6 +236,25 @@ def describe(raw: list, seconds: float, chapter: str, quiet: bool, df: Counter, 
     kind, what = activity(text, seconds / 60.0, chapter, quiet)
     about = topic(raw, df, n_parts, stop, avoid=[what, who]) if kind in ("talk", "react", "game") else ""
     return title(who, kind, what, about), kind, about
+
+
+def game_in(name: str) -> str:
+    """5.42.0: the game a name says is played ("Pokimane plays GTA" -> "GTA"), '' when it names none."""
+    m = re.search(r"\bplays\s+(.+?)(?::|$)", name or "")
+    if m:
+        return m.group(1).strip()
+    low = _norm(name)
+    return next((g for g, aliases, _, strict in GAMES if not strict and _hits(low, aliases)), "")
+
+
+def learned_fits(learned: str, kind: str, what: str) -> bool:
+    """5.42.0: whether a name learned from your segments can go on a part. One that names a game ("plays GTA") only
+    goes on a part whose own words or Twitch category say that game is played: a part that looks like your GTA
+    segment (the same facecam, the same room) was named "plays GTA" on a stream with no game in it."""
+    game = game_in(learned)
+    if not game:
+        return True
+    return kind == "game" and bool(what) and (game.lower() in what.lower() or what.lower() in game.lower())
 
 
 def chapter_at(chapters: list, a: float, b: float) -> str:
