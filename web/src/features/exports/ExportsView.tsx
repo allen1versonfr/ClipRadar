@@ -64,6 +64,11 @@ export function ExportsView() {
   const confirm = useConfirm()
   // newest first, like the original page
   const rows = items.slice().reverse()
+  // 5.46.0: tick several clips to retry or remove them together
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set())
+  const tickedItems = items.filter(q => ticked.has(q.id))
+  const tick = (id: string, on: boolean) => setTicked(cur => { const n = new Set(cur); if (on) n.add(id); else n.delete(id); return n })
+  const allTicked = rows.length > 0 && rows.every(q => ticked.has(q.id))
   const sel = rows.find(q => q.id === selId) ?? rows[0]
   const failed = items.filter(q => q.status === 'error').length
   const camps = usePoll(useCallback(() => api(Campaigns, '/api/campaigns'), []), 30_000).data
@@ -124,6 +129,33 @@ export function ExportsView() {
     if (n && !await confirm({ title: 'Remove a scheduled clip?', ok: 'Remove and unschedule', danger: true,
       body: `“${q.title}” has ${n === 1 ? 'a post' : `${n} posts`} scheduled. Removing it from Exports unschedules ${n === 1 ? 'it' : 'them'}.` })) return
     await act('/api/queue/remove', { id: q.id })
+    await sched.refresh()
+  }
+
+  async function retryTicked() {
+    const failed = tickedItems.filter(q => q.status === 'error')
+    for (const q of failed) {
+      try { await api(Ok, '/api/queue/retry', { id: q.id }) } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
+    }
+    toast(`Rendering ${failed.length} again…`)
+    setTicked(new Set())
+    await queue.refresh()
+  }
+
+  async function removeTicked() {
+    const n = tickedItems.length
+    const posts = tickedItems.filter(q => pendingPosts(q) > 0).length
+    const running = tickedItems.filter(q => q.status === 'rendering' || q.status === 'queued').length
+    const body = [`Takes ${n} clip${n === 1 ? '' : 's'} off the list. Rendered files stay in your clips folder.`,
+      running ? `${running} not finished ${running === 1 ? 'is' : 'are'} cancelled.` : '',
+      posts ? `${posts} with a post scheduled ${posts === 1 ? 'is' : 'are'} unscheduled.` : ''].filter(Boolean).join(' ')
+    if (!await confirm({ title: `Remove ${n} clip${n === 1 ? '' : 's'}?`, body, ok: 'Remove', danger: posts > 0 || running > 0 })) return
+    for (const q of tickedItems) {
+      try { await api(Ok, '/api/queue/remove', { id: q.id }) } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
+    }
+    if (selId && ticked.has(selId)) setSelId(undefined)
+    setTicked(new Set())
+    await queue.refresh()
     await sched.refresh()
   }
 
@@ -192,18 +224,30 @@ export function ExportsView() {
           ? `No ${plat === 'youtube' ? 'YouTube' : 'TikTok'} exports${plat === 'youtube' ? '. Turn on YouTube too in Moments to make a YouTube edit of each clip you keep' : ''}.`
           : null}</p>
       )}
+      {tickedItems.length > 0 && (
+        <div className="row wrap bulk-bar" role="toolbar" aria-label="Ticked clips" data-testid="ex-bulk">
+          <span>{tickedItems.length} ticked</span>
+          {tickedItems.some(q => q.status === 'error') &&
+            <button className="btn sm" onClick={() => void retryTicked()} data-testid="ex-bulk-retry">
+              Render {tickedItems.filter(q => q.status === 'error').length} failed again</button>}
+          <button className="btn sm ghost" onClick={() => void removeTicked()} data-testid="ex-bulk-remove">Remove from list</button>
+          <button className="btn sm ghost" onClick={() => setTicked(new Set())}>Untick all</button>
+        </div>)}
       {items.length > 0 && (
         <div className="ex-split">
           <div className="table-scroll">
             <table className="ex-table" data-testid="exports-table">
               <thead>
                 {/* 5.14.0: views are on the Results screen now, not here */}
-                <tr><th aria-label="Thumbnail" /><th>Clip</th><th className="r">Length</th><th>Status</th><th>Posted</th>
+                <tr><th className="tick"><input type="checkbox" aria-label="Tick every clip" checked={allTicked} data-testid="ex-tick-all"
+                  onChange={e => setTicked(e.target.checked ? new Set(rows.map(q => q.id)) : new Set())} /></th>
+                  <th aria-label="Thumbnail" /><th>Clip</th><th className="r">Length</th><th>Status</th><th>Posted</th>
                   <th aria-label="Remove" /></tr>
               </thead>
               <tbody>
                 {rows.map(q => (
                   <Row key={q.id} q={q} now={now} selected={q.id === sel?.id} onSelect={() => setSelId(q.id)}
+                       ticked={ticked.has(q.id)} onTick={on => tick(q.id, on)}
                        onRemove={() => void removeItem(q)}
                        onRetry={() => act('/api/queue/retry', { id: q.id }, 'Rendering again…')} />
                 ))}
@@ -227,14 +271,18 @@ interface RowProps {
   onSelect: () => void
   onRemove: () => void
   onRetry: () => void
+  ticked: boolean
+  onTick: (on: boolean) => void
 }
 
-function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
+function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: RowProps) {
   const st = statusText(q, now)
   const removeLabel = q.status === 'done' ? 'Remove from list (the file stays)' : q.status === 'error' ? 'Remove' : 'Cancel'
   return (
     <tr className={selected ? 'sel' : ''} data-testid="export-row" data-id={q.id} data-status={q.status}
         onClick={onSelect} aria-selected={selected}>
+      <td className="tick" onClick={e => e.stopPropagation()}>
+        <input type="checkbox" aria-label={`Tick ${q.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="export-tick" /></td>
       {/* 5.45.0: when the thumbnail went with its recorded VOD, a frame of the clip itself */}
       <td><span className="vt">{(q.thumb || q.status === 'done') && <img src={q.thumb || `/api/queue/thumb/${q.id}`} alt="" loading="lazy" decoding="async"
         onError={e => { const im = e.currentTarget; if (q.status === 'done' && !im.src.includes('/api/queue/thumb/')) im.src = `/api/queue/thumb/${q.id}` }} />}</span></td>

@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import { Ok, PerfChecked, PerfLinked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
+import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
@@ -23,6 +24,7 @@ const STUDIO: Record<string, string> = { tiktok: 'TikTok Studio', youtube: 'YouT
  *  Shorts, each against your own usual, and the posts whose link Clip Radar still needs. */
 export function ResultsView({ select }: { select?: string | undefined }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const [platform, setPlatform] = useState(() => getPref<string>('resultsPlatform', ''))
   const [account, setAccount] = useState('')
   // 5.20.0: everything by default (it was the last 90 days, which left your older posts from Studio out of sight)
@@ -50,6 +52,21 @@ export function ResultsView({ select }: { select?: string | undefined }) {
     } catch (e) {
       toast(err(e), 'err')
     }
+    await poll.refresh()
+  }
+
+  // 5.46.0: tick several posts to stop tracking them together
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set())
+  const tick = (keys: string[], on: boolean) => setTicked(cur => { const n = new Set(cur); keys.forEach(k => on ? n.add(k) : n.delete(k)); return n })
+  async function stopTicked() {
+    const keys = [...ticked]
+    if (!await confirm({ title: `Stop tracking ${keys.length} post${keys.length === 1 ? '' : 's'}?`, ok: 'Stop tracking',
+      body: 'Clip Radar stops checking them and leaves them out of what it learns. Their numbers so far stay until you forget the account.' })) return
+    for (const key of keys) {
+      try { await api(Ok, '/api/performance/stop', { key }) } catch (e) { toast(err(e), 'err') }
+    }
+    toast(`Stopped tracking ${keys.length} post${keys.length === 1 ? '' : 's'}.`)
+    setTicked(new Set())
     await poll.refresh()
   }
 
@@ -193,17 +210,23 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             <WhatWorked items={r.items} />
           </div>
           <h2>Your posts</h2>
+          {ticked.size > 0 && (
+            <div className="row wrap bulk-bar" role="toolbar" aria-label="Ticked posts" data-testid="results-bulk">
+              <span>{ticked.size} ticked</span>
+              <button className="btn sm ghost" onClick={() => void stopTicked()} data-testid="results-bulk-stop">Stop tracking</button>
+              <button className="btn sm ghost" onClick={() => setTicked(new Set())}>Untick all</button>
+            </div>)}
           <div className="table-scroll">
             <table className="ex-table rs-table" data-testid="results-table">
               <thead><tr>
-                <th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
+                <th className="tick" aria-label="Tick" /><th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
                 <th><span className="th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(r.span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span></th>
               </tr></thead>
               <tbody>
                 {r.needed.map(n => (
                   <tr key={needKey(n)} className={needKey(n) === shownKey ? 'sel' : ''} onClick={() => pick(needKey(n))}
                       data-testid="results-row" data-key={needKey(n)} aria-selected={needKey(n) === shownKey}>
-                    <td><Thumb src={n.thumb} /></td>
+                    <td className="tick" /><td><Thumb src={n.thumb} /></td>
                     <td><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div><div className="t2">{n.streamer}</div></td>
                     <td className="t2 nowrap">{postedAt(n.at)}</td>
                     <td className="r views">—</td>
@@ -213,8 +236,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                 {groups.map((g, i) => {
                   const day = groupDay(g), first = !!day && (i === 0 || groupDay(groups[i - 1]!) !== day)
                   return <Fragment key={g.key}>
-                    {first && <tr className="rs-day" data-testid="results-day"><td colSpan={5}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
+                    {first && <tr className="rs-day" data-testid="results-day"><td colSpan={6}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
                     <PostRow g={g} span={r.span} selected={g.posts.some(p => p.key === shownKey)}
+                             ticked={g.posts.every(p => ticked.has(p.key))} onTick={on => tick(g.posts.map(p => p.key), on)}
                              onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
                   </Fragment>
                 })}
@@ -321,11 +345,14 @@ function NotEnough({ r }: { r: PerfResults }) {
   )
 }
 
-function PostRow({ g, span, selected, onSelect }: { g: PostGroup; span: number; selected: boolean; onSelect: () => void }) {
+function PostRow({ g, span, selected, onSelect, ticked, onTick }: { g: PostGroup; span: number; selected: boolean; onSelect: () => void
+  ticked: boolean; onTick: (on: boolean) => void }) {
   const p = g.posts[0]!
   const two = g.posts.length > 1
   return (
     <tr className={selected ? 'sel' : ''} onClick={onSelect} data-testid="results-row" data-key={p.key} aria-selected={selected}>
+      <td className="tick" onClick={e => e.stopPropagation()}>
+        <input type="checkbox" aria-label={`Tick ${p.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="results-tick" /></td>
       <td><Thumb src={p.thumb} /></td>
       <td><div className="t1">{p.title || 'Clip'}{g.posts.map(x => <span key={x.platform} className={`plat ${x.platform}`}>{SITE[x.platform]}</span>)}</div>
         <div className="t2">{p.streamer}</div></td>

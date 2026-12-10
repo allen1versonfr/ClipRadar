@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { ResultsView } from './ResultsView'
 
@@ -37,9 +38,24 @@ function server(calls: Array<[string, unknown]>, body: Record<string, unknown> =
     return new Response(JSON.stringify(out), { status: 200 })
   })
 }
-const show = (select?: string) => render(<ToastProvider><ResultsView select={select} /></ToastProvider>)
+const show = (select?: string) => render(<ConfirmProvider><ToastProvider><ResultsView select={select} /></ToastProvider></ConfirmProvider>)
 
 describe('Results (5.10.0)', () => {
+  it('5.46.0: ticked posts stop being tracked together, after asking', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls))
+    show()
+    const ticks = await screen.findAllByTestId('results-tick')
+    expect(screen.queryByTestId('results-bulk')).toBeNull()
+    ticks.forEach(t => fireEvent.click(t))
+    expect(screen.getByTestId('results-bulk').textContent).toContain('2 ticked')
+    fireEvent.click(screen.getByTestId('results-bulk-stop'))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls.filter(c => c[0] === '/api/performance/stop').map(c => (c[1] as { key: string }).key).sort())
+      .toEqual(['tiktok:1', 'youtube:2']))
+    await waitFor(() => expect(screen.queryByTestId('results-bulk')).toBeNull())
+  })
+
   it('5.40.0: says when a site has paused view checks, and until when', async () => {
     const until = Date.now() / 1000 + 2 * 3600
     vi.stubGlobal('fetch', server([], { ...base, paused: { tiktok: until } }))
