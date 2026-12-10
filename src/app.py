@@ -228,6 +228,23 @@ def run_window(url: str) -> bool:
 
     window.events.closing += on_closing
     server.shutdown_hook[0] = really_quit
+
+    def show_front():
+        """5.41.0: Clip Radar opened again while running: this window comes back, in front."""
+        try:
+            import tray
+            tray.hide()
+        except Exception:
+            pass
+        try:
+            window.show()
+            window.restore()
+            window.on_top = True        # Windows won't let another process take the focus; a moment on top will do
+            time.sleep(0.3)
+            window.on_top = False
+        except Exception as e:
+            print(f"  Couldn't bring the window to the front ({e}).", flush=True)
+    server.show_hook[0] = show_front
     if to_tray_at_start:
         def start_in_tray():
             import tray
@@ -460,7 +477,14 @@ def main():
         i = sys.argv.index("--selftest")
         args = sys.argv[i + 1:] + ["", ""]
         os._exit(selftest(args[0] or str(paths.DATA_DIR / "selftest.json"), args[1]))
+    import instance
+    if not instance.claim():
+        # 5.41.0: already running on this data folder: show that copy, don't start a second one
+        shown = instance.wake_other()
+        print("Clip Radar is already running" + ("; showed its window." if shown else "."), flush=True)
+        return
     srv, url = server.start()
+    instance.announce(int(url.rsplit(":", 1)[1]))
     print(f"Clip Radar {server.VERSION} at {url}; clips folder {server.WORKROOT}", flush=True)
     if "--browser" in sys.argv or not run_window(url):
         run_browser(url)

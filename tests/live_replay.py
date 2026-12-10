@@ -50,13 +50,13 @@ class ReplaySession(live.LiveSession):
         self.irc_ok = chat
         self.found: list = []
 
-    def _make_moment(self, start, end, peak, reason, an, chat, manual=False, lat=None, aired=None):
+    def _make_moment(self, start, end, peak, reason, an, chat, manual=False, lat=None, aired=None, quality=None):
         self.taken.append((start, end))
         self._moment_n += 1
         sc = round(float(an.score[min(int(peak), len(an.score) - 1)]), 2)
         self.found.append({"start": float(start), "end": float(end), "peak": float(peak), "manual": manual,
                            "emitted": float(len(self.loud)), "lat": dict(lat or {}), "reason": reason,
-                           "quality": self.grade(sc, an), "score": sc})     # graded as LiveSession._make_moment does
+                           "quality": quality if quality is not None else self.grade(sc, an), "score": sc})  # as LiveSession does
         self.clip_scores.append(sc)
 
 

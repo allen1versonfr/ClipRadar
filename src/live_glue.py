@@ -204,12 +204,15 @@ def live_on_moment(sess, m: dict):
     d = pr["clips"][0]
     d.update(moment=m["number"], manual=m["manual"], live=sess.id, created=time.time(),
              at=round(m["offset"] + clip.peak, 1), abs_start=round(m["offset"] + clip.start, 1),
-             abs_end=round(m["offset"] + clip.end, 1), len_mode=sess.length, lat=dict(m.get("lat") or {}))
+             abs_end=round(m["offset"] + clip.end, 1), len_mode=sess.length, lat=dict(m.get("lat") or {}),
+             floor=0 if m["manual"] else int(sess.min_quality))
     sess.moments.append(mid)
     # more of the stream is known now: every moment's score again, so 90+ stays the session's best few
     ds = [S.projects[x]["clips"][0] for x in sess.moments if x in S.projects and S.projects[x].get("clips")]
+    # 5.41.0: but a moment kept for passing your lowest score doesn't sink under it afterwards ("44" listed on a
+    # "Score 50+" session); one you clipped yourself has no floor
     for c, q in zip(ds, sess.grades([float(c.get("score") or 0) for c in ds])):
-        c["quality"] = q
+        c["quality"] = max(q, int(c.get("floor") or 0))
     autopilot.moment_found(sess, mid, d, m.get("aired"))     # titled, then maybe rendered: autopilot_steps
     S.save_project_soon(mid, 0.5)           # kept in the session's folder, for the saved stream (livemoments.py)
 

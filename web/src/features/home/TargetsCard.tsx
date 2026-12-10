@@ -86,7 +86,7 @@ export function TargetsCard() {
                 <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
                 <b className="ellipsis" title={t.source}>{t.name || t.channel}</b>
                 <span className="muted small">{t.platform === 'youtube' ? 'YouTube' : 'Twitch'}</span>
-                <span className="grow small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}</span>
+                <span className="grow small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}{t.next ? ` ${t.next}` : ''}</span>
                 {t.session && <RecBadge vod={t.vod} active={t.recording} compact />}
                 {t.session && <a className="btn sm" href={liveUrl(t.session)}>Open</a>}
                 <label className="chk inline" title={t.on ? 'Watching: clipped when they go live' : 'Not watched'}>

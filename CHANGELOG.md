@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.43.0] - 12/10/2026
+
+### Fixed
+- **Only one Clip Radar runs at a time.** Opening it again while it's running brings the open window to the front.
+  Two copies used to watch the same targets, so a streamer was recorded twice, a saved stream was exported twice,
+  and each copy wrote its settings over the other's.
+- **A target's settings reach its stream while it's live.** Changing a live target's lowest score, how often it clips,
+  stream type, clip length, hands-free or Export when saved now changes the recording that's running, not only their
+  next stream. Save the whole stream and Recognise songs can't start part way through, so the target's row says they
+  start with the next stream.
+- **Websites are checked by their name.** A link in a title, caption or on screen ("onlyfans.com/bob", "roobet.com",
+  "stake.us") was read as one long word and never flagged. Now its words are checked like any others. Fansly is
+  flagged as sexual, and stake.com as gambling.
+- **Export VOD's YouTube box starts with Settings › YouTube's title and description**, and Open YouTube Studio
+  copies them to paste there, as Segments and Exports already did.
+- **Live moments aren't listed under your lowest score.** A session on "Score 50+" showed moments at 44 and 46. A
+  moment was saved with a score that left out what Clip Radar learned from your clips, and each new moment scored the
+  earlier ones again lower. A moment kept for passing your lowest score now stays at or above it. One you clip
+  yourself keeps whatever it scores.
+- **Merging two segments with different volumes says which volume it kept.** It's the first one's. The second
+  one's used to be dropped without a word.
+
 ## [5.42.0] - 12/10/2026
 
 ### Changed

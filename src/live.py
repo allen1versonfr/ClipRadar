@@ -1243,7 +1243,7 @@ class LiveSession:
                 self.note_latency(k, v)
             self.auto_peaks.append(p)
             self._make_moment(st, en, float(p), analysis._reason(an, p, chat, chat_t, self.chat_delay), an, chat,
-                              lat=lat, aired=cand.get("aired"))
+                              lat=lat, aired=cand.get("aired"), quality=q)
         # candidates that were dropped before they became moments
         for p in list(self.forming):
             if p not in self.pending and not (self.forming[p].get("early") and not final):
@@ -1280,7 +1280,8 @@ class LiveSession:
         return now >= usual + 3
 
     def _make_moment(self, start: float, end: float, peak: float, reason: str, an, chat: list,
-                     manual: bool = False, lat: Optional[dict] = None, aired: Optional[float] = None):
+                     manual: bool = False, lat: Optional[dict] = None, aired: Optional[float] = None,
+                     quality: Optional[int] = None):
         self.taken.append((start, end))
         margin = 12.0                 # room to move the start or end to a sentence boundary later
         segs = [g for g in self.segments if g["start"] + g["dur"] > start - margin and g["start"] < end + margin
@@ -1319,7 +1320,10 @@ class LiveSession:
         import detect
         sc = round(float(an.score[min(int(peak), len(an.score) - 1)]), 2)
         clip = analysis.Clip(1, round(start - offset, 2), round(end - offset, 2), round(peak - offset, 2),
-                           sc, reason, feat, quality=self.grade(sc, an), parts=detect.breakdown(an, peak))
+                           sc, reason, feat, parts=detect.breakdown(an, peak),
+                           # 5.41.0: the score your lowest score was checked against (it counts what it learned
+                           # from your clips), not the raw one graded again without it
+                           quality=quality if quality is not None else self.grade(sc, an))
         self.clip_scores.append(sc)
         self.log(f"Moment {self._moment_n} at {engine.fmt_ts(peak)}" + (" (yours)" if manual else ""))
         try:

@@ -270,6 +270,17 @@ describe('Export VOD', () => {
     await waitFor(() => expect(calls.filter(([p]) => p === '/api/vodexport/youtube').at(-1)?.[1]).toMatchObject({ auto: false }))
   })
 
+  it('5.41.0: starts with Settings › YouTube\'s title and description, and Open YouTube Studio copies them', async () => {
+    const calls: Array<[string, unknown]> = []
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => {}) } })
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true,
+      yt_text: { title: 'Friday stream', description: "From bob's stream: https://twitch.tv/videos/1" } }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    fireEvent.click(await screen.findByTestId('vodx-yt-open'))
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Friday stream\n\nFrom bob's stream: https://twitch.tv/videos/1"))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/youtube')).toMatchObject({ description: "From bob's stream: https://twitch.tv/videos/1", auto: false }))
+  })
+
   it('5.7.4: before it starts, how long the export would take and what\'s holding it back; while it runs, the time left and why', async () => {
     const calls: Array<[string, unknown]> = []
     const est = { seconds: 5400, note: 'About 1 h 30 min, from typical speeds.', held: ['The picture is made again at 720p (1 h 20 min).'] }

@@ -452,6 +452,23 @@ def _spoken_line(line: dict, words: list) -> bool:
     return hits >= max(1, round(len(toks) * 0.6))
 
 
+LINK = re.compile(r"^(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,6}(?:[/?#:]\S*)?$", re.I)
+LINK_SKIP = {"http", "https", "www"}
+
+
+def _parts(text: str) -> list:
+    """The words of written text. 5.41.0: a link is split into its words ("onlyfans.com/bob" is onlyfans, com, bob),
+    so the site's name is checked like any other word; as one word it read "onlyfanscombob" and matched nothing."""
+    out = []
+    for t in re.findall(r"\S+", text):
+        bare = t.strip("()[]<>\"'.,!?")
+        if LINK.match(bare) and not re.fullmatch(r"[\d.]+", bare):
+            out += [w for w in re.findall(r"[^\W_]+", bare) if w.lower() not in LINK_SKIP]
+        else:
+            out.append(t)
+    return out
+
+
 def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None) -> dict:
     """words: [{start, end, word}] (any time base). screen: [{start, end, text}] the text on screen (screen.py), in the
     same time base. Returns {level, flags, enabled}."""
@@ -474,7 +491,7 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
             if _spoken_line(line, words):
                 continue
             chat = round(float(line.get("start") or 0), 1) in chat_at
-            parts = re.findall(r"\S+", str(line.get("text") or ""))
+            parts = _parts(str(line.get("text") or ""))
             for cat, sev, a, b, term in _scan_tokens(parts, cfg):
                 if cat in SCREEN_NOT or (chat and CATEGORIES.get(cat, {}).get("severity", 0) < 3):
                     continue
@@ -486,7 +503,7 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
                               else " ".join(mask(t) for t in parts[a:b + 1]),
                               "start": float(line.get("start") or 0), "end": float(line.get("end") or 0), "term": term})
     for source, text in (("title", title or ""), ("post", post or "")):
-        parts = re.findall(r"\S+", text)
+        parts = _parts(text)
         for cat, sev, a, b, term in _scan_tokens(parts, cfg):
             flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": source,
                           "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
