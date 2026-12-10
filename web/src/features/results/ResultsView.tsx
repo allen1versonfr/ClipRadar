@@ -352,7 +352,7 @@ function PostRow({ g, span, selected, onSelect, ticked, onTick }: { g: PostGroup
   return (
     <tr className={selected ? 'sel' : ''} onClick={onSelect} data-testid="results-row" data-key={p.key} aria-selected={selected}>
       <td className="tick" onClick={e => e.stopPropagation()}>
-        <input type="checkbox" aria-label={`Tick ${p.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="results-tick" /></td>
+        <label className="cell-chk"><input type="checkbox" aria-label={`Tick ${p.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="results-tick" /></label></td>
       <td><Thumb src={p.thumb} /></td>
       <td><div className="t1">{p.title || 'Clip'}{g.posts.map(x => <span key={x.platform} className={`plat ${x.platform}`}>{SITE[x.platform]}</span>)}</div>
         <div className="t2">{p.streamer}</div></td>

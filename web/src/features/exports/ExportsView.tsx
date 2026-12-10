@@ -239,8 +239,8 @@ export function ExportsView() {
             <table className="ex-table" data-testid="exports-table">
               <thead>
                 {/* 5.14.0: views are on the Results screen now, not here */}
-                <tr><th className="tick"><input type="checkbox" aria-label="Tick every clip" checked={allTicked} data-testid="ex-tick-all"
-                  onChange={e => setTicked(e.target.checked ? new Set(rows.map(q => q.id)) : new Set())} /></th>
+                <tr><th className="tick"><label className="cell-chk"><input type="checkbox" aria-label="Tick every clip" checked={allTicked} data-testid="ex-tick-all"
+                  onChange={e => setTicked(e.target.checked ? new Set(rows.map(q => q.id)) : new Set())} /></label></th>
                   <th aria-label="Thumbnail" /><th>Clip</th><th className="r">Length</th><th>Status</th><th>Posted</th>
                   <th aria-label="Remove" /></tr>
               </thead>
@@ -282,7 +282,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: 
     <tr className={selected ? 'sel' : ''} data-testid="export-row" data-id={q.id} data-status={q.status}
         onClick={onSelect} aria-selected={selected}>
       <td className="tick" onClick={e => e.stopPropagation()}>
-        <input type="checkbox" aria-label={`Tick ${q.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="export-tick" /></td>
+        <label className="cell-chk"><input type="checkbox" aria-label={`Tick ${q.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="export-tick" /></label></td>
       {/* 5.45.0: when the thumbnail went with its recorded VOD, a frame of the clip itself */}
       <td><span className="vt">{(q.thumb || q.status === 'done') && <img src={q.thumb || `/api/queue/thumb/${q.id}`} alt="" loading="lazy" decoding="async"
         onError={e => { const im = e.currentTarget; if (q.status === 'done' && !im.src.includes('queue/thumb/')) im.src = `/api/queue/thumb/${q.id}` }} />}</span></td>
