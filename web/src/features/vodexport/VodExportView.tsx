@@ -784,8 +784,8 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
   const toast = useToast()
   const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number }
   const show = useCallback(() => {
-    api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods' }).catch(e => toast(err(e), 'err'))
-  }, [r.folder, toast])
+    api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods', name: r.name ?? '' }).catch(e => toast(err(e), 'err'))
+  }, [r.folder, r.name, toast])
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="vodx-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
   if (job.status !== 'done') return null

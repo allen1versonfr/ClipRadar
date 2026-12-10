@@ -140,6 +140,15 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const [unplayable, setUnplayable] = useState(false)
   useEffect(() => { setSrc(`/vod/${edit.pid}`); setUnplayable(false) }, [edit.pid])
   const seek = useCallback((t: number) => { const el = vid.current; if (el) { el.currentTime = t; setNow(t) } }, [])
+  // 5.45.0: the video's own seek bar, moved while paused, left "Set to" at 0:00 in the audit. Its events are listened
+  // to (onTimeUpdate, onSeeked); as well, while paused, where it is is looked at four times a second.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const el = vid.current
+      if (el && el.paused) setNow(n => (Math.abs(el.currentTime - n) > 0.05 ? el.currentTime : n))
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [])
   const playing = mode === 'edit' ? segs.find(s => s.id === list[at.current]?.seg) : seg
   useEffect(() => { if (vid.current) vid.current.volume = gainToVolume(playing?.gain_db ?? 0) }, [playing?.gain_db, playing?.id])
   function playSeg() {
@@ -482,7 +491,7 @@ function ExportDone({ job, edit, yt, refresh }: {
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
-      <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
+      <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments', name: files.length === 1 ? files[0]!.name : '' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
       {/* 5.1.3: each exported segment to YouTube */}
       {files.filter(f => f.path).map(f => (
         <YouTubeBox key={f.path} id={f.path!} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}

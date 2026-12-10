@@ -5,6 +5,10 @@ import { behindText, liveStatus, readyIn, vodNote } from './live'
 const view = (extra: Record<string, unknown>) => LiveView.parse({ id: 's1', ...extra })
 
 describe('live session header', () => {
+  it('5.45.0: says nothing about chat once the session is stopped or over', () => {
+    for (const status of ['stopped', 'ended', 'error'])
+      expect(liveStatus(view({ status, chat_state: 'offline' })).some(b => /Chat/.test(b.text))).toBe(false)
+  })
   it('says how chat is doing', () => {
     expect(liveStatus(view({ chat_state: 'offline' }))[0]).toMatchObject({ tone: 'warn', text: expect.stringContaining('Chat not connected') })
     expect(liveStatus(view({ chat_state: 'ok', chat_delay: 4.4, delay_auto: true, delay_sure: true }))[0]!.text).toBe('Chat delay 4 s (worked out)')

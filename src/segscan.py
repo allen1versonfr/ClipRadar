@@ -156,6 +156,7 @@ def frames_for(pr: dict, sig: str, progress=None, check=None, log=None) -> np.nd
         # 5.32.0: a read that got stuck is used this once and read again next time; a video that simply ends sooner
         # than its length said is kept (reading it again would end at the same place)
         save(pr["workdir"], sig, got, whole=not info.get("stalled") or len(got) >= COMPLETE * info.get("want", 1))
+    pr["_pic_stalled"] = bool(info.get("stalled"))      # 5.45.0: a read that got stuck isn't a file that's cut off
     if info.get("stalled") and log is not None:
         log(f"Couldn't read the picture past {engine.fmt_ts(len(got) * STEP)}: FFmpeg stopped giving frames. "
             "The rest is split by what's said, pauses and game changes; Suggest again reads it again.")

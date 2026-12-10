@@ -506,6 +506,23 @@ class Handler(BaseHTTPRequestHandler):
             if q.get("preview") and os.path.isfile(previews.preview_path(pr)):
                 return self._send_file(previews.preview_path(pr), "video/mp4")   # the copy the window can play
             return self._send_file(pr["video"])
+        m = re.fullmatch(r"/api/queue/thumb/(\w+)", p)
+        if m:
+            # 5.45.0: a frame of the rendered clip itself, for an Exports row whose thumbnail went with its recorded VOD
+            # (the VOD's thumbs folder is deleted with it, so rows were blank while the clips were all still there)
+            with S.queue_lock:
+                it = next((x for x in S.queue if str(x.get("id")) == m.group(1)), None)
+            made = (it or {}).get("path") or ""
+            if not made or not os.path.isfile(made):
+                return self._err("not found", 404)
+            out = os.path.join(str(paths.DATA_DIR), "export_thumbs", f"{m.group(1)}.jpg")
+            if not os.path.isfile(out):
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                try:
+                    analysis.make_thumb(made, 1.0, out, width=320)        # exact: a clip may have one keyframe, at 0 s
+                except Exception as e:      # noqa: BLE001
+                    return self._err(str(e), 500)
+            return self._send_file(out, "image/jpeg", cache=True)
         m = re.fullmatch(r"/api/frame/(\w+)", p)
         if m and m.group(1) in S.projects:
             pr = S.projects[m.group(1)]
@@ -1875,6 +1892,13 @@ class Handler(BaseHTTPRequestHandler):
                 folder = locations.path(folder) or S.WORKROOT
             if folder and os.path.isdir(folder) and any(os.path.realpath(folder) == r_ or os.path.realpath(folder).startswith(r_ + os.sep)
                                                         for r_ in S._allowed_roots()):
+                # 5.45.0: with the file's name, it's shown selected (Show in folder opened the folder and left you to find it)
+                name = os.path.basename(str(body.get("name") or ""))
+                if name and os.path.isfile(os.path.join(folder, name)) and studio.reveal(os.path.join(folder, name)):
+                    return self._json({"ok": True})
+                if studio._quiet():               # tests: nothing opens on the PC (5.45.0)
+                    studio.opened.append(("folder", folder))
+                    return self._json({"ok": True})
                 try:
                     if sys.platform == "win32":
                         os.startfile(folder)  # type: ignore[attr-defined]

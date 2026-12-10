@@ -52,10 +52,12 @@ export function behindText(L: LiveView): string {
  *  now: the server's clock at this instant (the countdowns tick between polls). */
 export function liveStatus(L: LiveView, now: number = L.now): Bit[] {
   const bits: Bit[] = []
-  const chat = ({ offline: "Chat not connected: clipping from the stream's sound",
+  // 5.45.0: a session that's over isn't reading chat on purpose: no red "Chat not connected" after Stop
+  const over = ['stopped', 'ended', 'error'].includes(L.status)
+  const chat = over ? undefined : ({ offline: "Chat not connected: clipping from the stream's sound",
     quiet: "Chat went quiet: clipping from the stream's sound until it's back" } as Record<string, string>)[L.chat_state]
   if (chat) bits.push({ text: chat, tone: 'warn' })
-  else if (L.chat_state === 'ok') bits.push({ text: `Chat delay ${Math.round(L.chat_delay)} s${L.delay_auto ? (L.delay_sure ? ' (worked out)' : ' (working it out)') : ''}` })
+  else if (L.chat_state === 'ok' && !over) bits.push({ text: `Chat delay ${Math.round(L.chat_delay)} s${L.delay_auto ? (L.delay_sure ? ' (worked out)' : ' (working it out)') : ''}` })
   for (const f of L.forming.slice(-2)) {
     const eta = readyIn(f.ready_at, now)
     const text = `Moment forming at ${fmt(f.at)} · score ${f.quality}`

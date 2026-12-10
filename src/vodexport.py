@@ -1855,6 +1855,9 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
     return heard(pr, model, lang, 0.0, dur)["words"], model, lost
 
 
+CUT_OFF_SLACK = 30.0     # 5.45.0: seconds a video's picture may end before its length before it's said to be cut off
+
+
 def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     """Suggest segments (segfind.py): split the video into its activities, as long as each one goes on (5.22.0).
     The picture is read (segscan.py: keyframes, quick) while the whole video is listened to when it can be (the same
@@ -1943,6 +1946,15 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
         got = "some" if words else "none"
     frames = picture()
     check = S.job_check(job)
+    # 5.45.0: a file that stops sooner than the length it says (a download or recording that didn't finish): said, and
+    # the parts end where it stops. A file saying 30:00 that stopped at 25:42 had its last part run to 30:00, unsaid.
+    data_end = len(frames) * segscan.STEP if len(frames) else 0.0
+    cut_off = data_end if data_end and data_end < dur - CUT_OFF_SLACK and not pr.pop("_pic_stalled", False) else 0.0
+    if cut_off:
+        msg = (f"This video stops at {engine.fmt_ts(cut_off)}, though it says it's {engine.fmt_ts(dur)} long: the file may be "
+               "cut off (a download or recording that didn't finish). The parts end where it stops.")
+        log(msg)
+        _warn(job, msg)
     at(0.95)
     step("Finding where each part starts and ends")
     check()
@@ -1970,10 +1982,12 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
                          progress=lambda f: at(0.97 + 0.03 * f), who=segname.who_from(streamer_of(pr)),
                          chapters=chapters)
     check()
+    if cut_off:
+        parts = [dict(p, end=min(float(p["end"]), cut_off)) for p in parts if float(p["start"]) < cut_off - 1]
     for i, p in enumerate(parts):
         p["name"] = p["name"] or f"Part {i + 1}"
         p["on"] = not p["quiet"]
-    pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames))}
+    pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames)), "cut_off": cut_off}
     _write_json(_segfind_file(pr), dict(pr["vod_found"], video=sig))
     log(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
                       + ("" if got == "all" else " (without the whole video heard: from the picture, pauses and games)") + ".")
