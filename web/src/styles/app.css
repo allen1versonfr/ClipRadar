@@ -41,6 +41,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover { background: var(--accent-2); }
+/* 5.42.0: a main button that can't be pressed yet (Send 0 parts) looks like a plain one, not a dimmed call to act */
+.btn.primary:disabled { background: var(--bg2); border-color: var(--line2); color: var(--tx2); font-weight: 400; opacity: 1; }
 .btn.ghost { background: transparent; }
 .btn.sm { padding: 3px 9px; font-size: 12px; }
 .ibtn { border: 0; background: transparent; color: var(--tx2); font-size: 16px; line-height: 1; padding: 4px 8px; border-radius: var(--r); }
@@ -671,7 +673,9 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .vodx-vid { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: var(--r); border: 0; background: transparent; color: var(--tx0); cursor: pointer; transition: background-color 120ms; }
 .vodx-vid:hover { background: var(--bg3); }
 .vodx-vid.on { background: var(--accent-soft); }
-.vodx-vid .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* 5.42.0: a long name takes two lines before it's cut, so "catnado stream 12/08/2026 1…" keeps its date and time */
+.vodx-vid { text-decoration: none; }
+.vodx-vid .t1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; max-width: 100%; overflow-wrap: anywhere; }
 .vodx-vid .t2 { color: var(--tx2); font-size: 12px; }
 .vodx-body { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; max-width: 760px; }
 /* 5.0: the preview beside the settings, as in Moments: it stays in view while the panels scroll */
@@ -758,7 +762,13 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .segv-seg.dragging { opacity: .5; }
 .segv-seg input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
 .segv-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; background: transparent; color: var(--tx0); padding: 4px; cursor: pointer; }
-.segv-pick .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segv-pick .t1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+/* 5.42.0: Merge ↓ on every row is quiet (no box) until you point at the row, with a mouse; on touch it stays as it is */
+@media (hover: hover) {
+  .segv-seg .segv-merge, .vodx-found .vodx-merge { border-color: transparent; color: var(--tx2); }
+  .segv-seg:hover .segv-merge, .segv-seg:focus-within .segv-merge,
+  .vodx-found > li:hover .vodx-merge, .vodx-found > li:focus-within .vodx-merge { border-color: var(--line2); color: var(--tx0); }
+}
 .segv-acts { display: flex; flex: none; align-items: center; gap: 2px; }
 /* 5.25.0: each segment numbered, the same number as on the timeline; a line between them so they don't run together */
 .segv-num { flex: none; min-width: 22px; height: 22px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
