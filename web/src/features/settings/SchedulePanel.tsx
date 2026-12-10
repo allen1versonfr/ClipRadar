@@ -98,9 +98,9 @@ export function SchedulePanel() {
       </label>
 
       <h3 className="sub">If it can't post</h3>
-      <p className="fine">Clip Radar checks you're signed in 10 minutes before each post, and once more 5 minutes later if you weren't. If a post
-        fails, it tries once more 15 minutes later, then puts it under Needs you. Once Post has been pressed it never tries again on its own:
-        the clip may have gone out.</p>
+      <p className="fine">A failed post is tried once more, then put under Needs you. Once Post has been pressed it never tries again on its
+        own: the clip may have gone out.{' '}
+        <Help label="If it can't post" text="Clip Radar checks you're signed in 10 minutes before each post, and once more 5 minutes later if you weren't. A post that fails is tried again 15 minutes later." /></p>
       <label className="fld">
         <span className="lbl">Also tell me on Discord
           <Help label="Also tell me on Discord" text="A Discord webhook for your own channel or DMs. Clip Radar sends a message there when a post needs you, so you hear about it away from the PC. Not your campaign's webhook: that one gets clips." /></span>

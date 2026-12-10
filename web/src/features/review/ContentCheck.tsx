@@ -94,11 +94,12 @@ export function ContentCheck({ clip: c, safety, flaggedTab, proposal, onAct, onP
         </ul>
       )}
       <div className="row wrap">
-        {!kept && spoken > 0 && <>
+        {/* 5.42.0: only for two or more. With one flag its own Mute it / Bleep it, just above, does the same */}
+        {!kept && spoken > 1 && <>
           <button className="btn sm" data-testid="cc-mute-all" title="Silence every flagged word that's said in this clip"
-                  onClick={() => onAct('fix_all', { kind: 'mute' })}>{spoken > 1 ? `Mute all ${spoken}` : 'Mute it'}</button>
+                  onClick={() => onAct('fix_all', { kind: 'mute' })}>Mute all {spoken}</button>
           <button className="btn sm" data-testid="cc-bleep-all" title="Bleep every flagged word that's said in this clip"
-                  onClick={() => onAct('fix_all', { kind: 'bleep' })}>{spoken > 1 ? `Bleep all ${spoken}` : 'Bleep it'}</button>
+                  onClick={() => onAct('fix_all', { kind: 'bleep' })}>Bleep all {spoken}</button>
         </>}
         {!kept && (c.safety?.open ?? 0) > 0 && <button className="btn sm" title="Keep the clip exactly as it is" onClick={() => onAct('leave')}>Leave as is</button>}
         {!kept && flags.some(f => f.source === 'speech' && f.status !== 'corrected') && <button className="btn sm" title="Jump to the flagged words in the Captions tab" onClick={onEdit}>Review and edit</button>}

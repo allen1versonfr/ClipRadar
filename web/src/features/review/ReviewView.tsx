@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { Campaigns, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
-import { Tip } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { plural } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
@@ -24,6 +24,7 @@ import { Timeline, type TimelineHandle } from './Timeline'
 import { Overview } from './Overview'
 import { filterFor, type Span } from './streamMap'
 import { LiveHead } from './LiveHead'
+import { LIVE_LABEL, LIVE_ON } from './live'
 import { SCORE_STEPS } from '../../components/ScoreSelect'
 import { ClipHappened } from '../autopilot/WhatHappened'
 import { setReviewTodo } from '../../shell'
@@ -69,6 +70,10 @@ function FlagIcon({ serious }: { serious: boolean }) {
   )
 }
 
+/** Moments' keys, behind the "?" under a clip. */
+const KEYS = 'Enter keep · X skip · ↑ ↓ clips · Space play · ← → 2 s · T another title · M mute · I / O start / end here · '
+  + ', . frame · [ ] clip edges · Ctrl+Z undo'
+
 function Picker() {
   const src = usePoll(useCallback(() => api(Sources, '/api/sources'), []), 5000)
   const ready = (src.data?.items ?? []).filter(x => x.type === 'vod' && x.status === 'done' && x.pid)
@@ -83,7 +88,10 @@ function Picker() {
           {lives.map(x => (
             <li key={x.id}><a className="rv-open-row" href={`#review/live/${x.id}`}>
               <b>{x.title || x.source}</b>
-              <span className="muted small"><span className="live-word">Live</span> · {plural(x.moments, 'moment')} so far</span>
+              {/* 5.42.0: only one still going says Live; a stopped or ended one says so */}
+              {LIVE_ON.includes(x.status)
+                ? <span className="muted small"><span className="live-word">{LIVE_LABEL[x.status] ?? 'Live'}</span> · {plural(x.moments, 'moment')} so far</span>
+                : <span className="muted small">{LIVE_LABEL[x.status] ?? 'Stopped'} · {plural(x.moments, 'moment')}</span>}
             </a></li>
           ))}
           {ready.map(x => (
@@ -1202,7 +1210,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   <button className="btn sm ghost" onClick={() => navigator.clipboard.writeText(postFor(c, hashtagsOn)).then(() => toast('Post caption copied.'), () => toast(postFor(c, hashtagsOn)))}>Copy post caption</button>
                 </div>
 
-                <p className="muted small">Keys: Enter keep · X skip · ↑ ↓ clips · Space play · ← → 2 s · T another title · M mute · I / O start / end here · , . frame · [ ] clip edges · Ctrl+Z undo</p>
+                {/* 5.42.0: the keys behind a "?", the way long notes are everywhere else */}
+                <p className="muted small rv-keys">Keyboard shortcuts <Help label="Keyboard shortcuts" text={KEYS} /></p>
               </div>
               </aside>
             </>

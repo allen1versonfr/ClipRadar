@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.42.0] - 12/10/2026
+
+### Changed
+- **Moments: a stopped stream shows what it found.** Score, How many clips, Hands-free, Clip last 30s and the chat and
+  delay notes only show while a stream is live. The header of a stream that has ended is two lines instead of four.
+  The saved stream is named by its file, with the whole path on hover.
+- **Moments: one flag, one Mute it.** A clip with one flagged word no longer shows Mute it and Bleep it twice. The
+  clip-wide buttons show for two or more and say how many ("Mute all 3").
+- **Moments: the key list is behind a "?"** under the clip, instead of a line of small print.
+- **Long Settings notes are shorter.** Titles from what chat said, Views, If it can't post, Clean up, Learn from my
+  picks, Twitch and Campaigns show their first sentence; the rest is behind a "?". Notes that warn you about something
+  stay in full.
+- **Export VOD and Segments: names take two lines** before they're cut, so a VOD keeps its date and time. Segments'
+  list of edits is no longer underlined.
+- **Merge ↓ is quiet until you point at its row** in Suggest segments and Segments (with a mouse; on touch it stays).
+- A main button that can't be pressed yet ("Send 0 parts to Segments") looks like a plain button, not a dimmed green one.
+
+### Fixed
+- **Moments said "Live" for streams that had stopped.** The list of open streams says Stopped (or Stream ended) for
+  those, and "so far" only for one still going.
+
 ## [5.40.0] - 12/9/2026
 
 ### Added
