@@ -1023,6 +1023,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             return self._json(dict(r, item=render_queue.queue_public(it)))
 
+        if p == "/api/backup/make":                  # 5.46.0: Settings › Backup
+            import backup
+            try:
+                path_ = backup.make(body.get("prefs") if isinstance(body.get("prefs"), dict) else {}, bool(body.get("learned")))
+            except OSError as e:
+                return self._err(f"The backup couldn't be saved: {e}")
+            studio.reveal(path_)
+            return self._json({"ok": True, "path": path_})
+        if p == "/api/backup/restore":
+            import backup
+            path_ = str(body.get("path") or "") or S.pick_file("backup")
+            if not path_:
+                return self._json({"ok": False, "cancelled": True})
+            try:
+                return self._json(dict(backup.restore(path_), ok=True))
+            except ValueError as e:
+                return self._err(str(e))
+
         if p == "/api/pick_file":
             kind = body.get("kind", "video")
             return self._json({"path": S.pick_file(kind)})

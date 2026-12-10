@@ -1812,6 +1812,7 @@ def pick_file(kind: str) -> str:
         except Exception:
             return ""
         types = ([("Chat logs", "*.json *.json.gz"), ("All files", "*.*")] if kind == "chat" else
+                 [("Clip Radar settings", "*.json"), ("All files", "*.*")] if kind == "backup" else
                  [("Images", "*.png *.jpg *.jpeg *.webp"), ("All files", "*.*")] if kind == "image" else
                  [("Clip Radar files and images", "*.json *.png *.jpg *.jpeg *.webp"), ("All files", "*.*")] if kind == "shared" else
                  [("Videos", "*.mp4 *.mkv *.mov *.flv *.ts *.webm *.m4v *.avi"), ("All files", "*.*")])
