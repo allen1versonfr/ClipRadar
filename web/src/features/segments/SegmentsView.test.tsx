@@ -65,6 +65,19 @@ describe('Segments (5.0.1: a video for each segment)', () => {
       segments: [{ id: 'a', name: 'Opening', start: 10, end: 120, cuts: [[40, 100]] }, { id: 'c' }] }), { timeout: 3000 })
   })
 
+  it('5.41.0: merging two segments with different volumes says which volume the merged one kept', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const body = path === '/api/segments' ? { edits: [{ ...EDIT, segments: [{ ...seg('a', 'Opening', 10, 40), gain_db: 3 }, seg('b', 'The fight', 100, 120)] }] }
+        : path.startsWith('/api/vodexport/words') ? { words: [], covered: [] }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    await screen.findAllByTestId('segv-seg')
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Opening with the next segment' }))
+    expect(await screen.findByText(/Its volume is \+3 dB, the first one's; the second was 0 dB/)).toBeTruthy()
+  })
+
   it('one segment can be exported on its own', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))

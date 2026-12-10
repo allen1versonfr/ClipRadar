@@ -38,7 +38,7 @@ TERMS = {
         "ghost gun~", "3d printed gun~", "gun for sale", "selling guns", "buy a gun off",
     ],
     "sexual": [
-        "porn*", "onlyfans", "nude~", "naked:1", "horny", "cum", "cumming", "boobs", "tits", "titties", "dildo~",
+        "porn*", "onlyfans", "fansly", "nude~", "naked:1", "horny", "cum", "cumming", "boobs", "tits", "titties", "dildo~",
         "blowjob~", "handjob~", "masturbat*", "cock~", "pussy", "penis", "vagina", "sexting", "nsfw", "hentai",
         "send nudes", "strip club", "milf~", "orgasm~", "erection", "jerk off", "jerking off", "whore~", "slut~",
         # 5.28.0: TikTok removes asking for pictures and sextortion outright, and sends people off to OnlyFans
@@ -63,7 +63,7 @@ TERMS = {
         "csgo empire", "case opening site~", "skin gambling", "deposit bonus",
         # 5.37.0: YouTube age-restricts social casinos and gambling with game skins (Nov 2025), not only online casinos
         "social casino~", "sweepstakes casino~", "sweeps casino~", "crypto casino~", "skin betting", "case battle~",
-        "csgoroll", "csgo roll", "gamdom", "hellcase", "rollbit", "duelbits", "rustclash", "stake us", "stakeus",
+        "csgoroll", "csgo roll", "gamdom", "hellcase", "rollbit", "duelbits", "rustclash", "stake us", "stakeus", "stake com",
     ],
     # 5.28.0, from TikTok's Community Guidelines (released Aug 25, 2026). Each is something TikTok names as taken down,
     # or held back from the For You feed, that a clip's words can show.

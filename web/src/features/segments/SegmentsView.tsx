@@ -239,7 +239,10 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     if (!a || !b) return
     setSegs(ss => mergeNext(ss, i))
     setSelId(a.id)
-    toast(`Merged ${b.name || `segment ${i + 2}`} into ${a.name || `segment ${i + 1}`}.`)
+    const db = (v: number) => `${v > 0 ? '+' : ''}${v} dB`
+    // 5.41.0: one segment has one volume; when the two differed, say which one it kept instead of dropping the other quietly
+    toast(`Merged ${b.name || `segment ${i + 2}`} into ${a.name || `segment ${i + 1}`}.`
+      + (a.gain_db !== b.gain_db ? ` Its volume is ${db(a.gain_db)}, the first one's; the second was ${db(b.gain_db)}. Change it under Volume.` : ''))
   }
   function addSeg(a: number, b: number) {
     const s: Segment = { id: Math.random().toString(36).slice(2, 10), name: `Segment ${segs.length + 1}`, start: a, end: b, cuts: [], gain_db: 0, on: true, lines: null }

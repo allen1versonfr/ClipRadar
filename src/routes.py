@@ -1045,6 +1045,12 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=S._install_update, daemon=True).start()
             return self._json(updater.view())
 
+        if p == "/api/window/show":       # 5.41.0: Clip Radar opened again: this copy shows itself instead
+            if getattr(self.server, "remote", False):
+                return self._err("forbidden", 403)
+            threading.Thread(target=lambda: S.show_hook[0](), daemon=True).start()
+            return self._json({"ok": True})
+
         if p == "/api/quit" and getattr(self.server, "remote", False):
             return self._err("Quit Clip Radar on the PC itself.", 403)
         if p == "/api/quit":

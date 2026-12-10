@@ -86,7 +86,12 @@ class Sess:
         Sess.n += 1
         self.source, self.body, self.status, self.extra, self.title = src, body, "recording", {}, src
         self.seg_dir = os.path.join(os.environ["CLIPRADAR_WORK"], self.id, "segments")
+        self.save_vod, self.prep_songs = bool(body.get("save_vod")), bool(body.get("prep_songs"))
+        self.frequency, self.min_quality, self.weights, self.length = "normal", 0, {}, 0.0
         server.live_sessions[self.id] = self
+
+    def set_frequency(self, level):
+        self.frequency = level
 
 
 def fake_start(src, body):
@@ -123,6 +128,20 @@ round_()
 check("and only once while it's being clipped", len(started) == 1)
 v = {t["channel"]: t for t in targets.view(server)["targets"]}
 check("the screen shows it live, with its session", v["shroud"]["live"] is True and v["shroud"]["session"] == started[0].id, v["shroud"])
+
+# 5.41.0: settings changed while it's live reach the recording it started; saving waits for the next stream
+targets.update(a["id"], {"settings": {"min_quality": 50, "frequency": "lots", "preset": "gaming", "save_vod": True}})
+sess = started[0]
+check("a changed lowest score, frequency and stream type reach the running recording",
+      sess.min_quality == 50 and sess.frequency == "lots" and sess.weights.get("key") == "gaming",
+      (sess.min_quality, sess.frequency, sess.weights.get("key")))
+check("Save the whole stream can't start part way: it isn't turned on", sess.save_vod is False)
+v = {t["channel"]: t for t in targets.view(server)["targets"]}
+check("and the screen says it starts with their next stream", "Save the whole stream starts with their next stream"
+      in v["shroud"]["next"], v["shroud"]["next"])
+targets.update(a["id"], {"settings": {"save_vod": False}})
+v = {t["channel"]: t for t in targets.view(server)["targets"]}
+check("put back: nothing waits, so nothing is said", v["shroud"]["next"] == "", v["shroud"]["next"])
 
 # you stop it: not started again for this stream, but for the next one
 started[0].extra["user_stopped"] = True

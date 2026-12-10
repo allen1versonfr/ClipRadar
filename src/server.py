@@ -187,6 +187,7 @@ autopilot_steps.register()       # here, not in start(): tests and tools drive t
 
 
 shutdown_hook = [shutdown_all]
+show_hook = [lambda: None]     # 5.41.0: bring the window to the front (app.run_window sets it)
 
 projects: dict = {}
 jobs: dict = {}

@@ -126,5 +126,23 @@ check("every override names a real term", all(
     any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts) for k in safety.PLATFORM_TERMS),
     [k for k in safety.PLATFORM_TERMS if not any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts)])
 
+
+# 5.41.0: a website in a title, caption or on screen is checked by its name
+def cats(title):
+    return [f["cat"] for f in safety.scan([], title=title)["flags"]]
+
+
+check("onlyfans.com/bob is flagged as sexual", cats("onlyfans.com/bob") == ["sexual"], cats("onlyfans.com/bob"))
+check("a full link to fansly is flagged", cats("https://www.fansly.com/x") == ["sexual"], cats("https://www.fansly.com/x"))
+check("gambling sites written as links are flagged", cats("go to roobet.com") == ["gambling"]
+      and cats("stake.com code BOB") == ["gambling"] and cats("stake.us") == ["gambling"])
+check("an ordinary website isn't", cats("visit google.com") == [])
+check("version numbers, decimals and a full stop aren't links", cats("v1.2 out now") == [] and cats("3.14 pi") == []
+      and cats("nice.") == [])
+check("an email address is still personal info, whole",
+      [(f["cat"], f["text"]) for f in safety.scan([], title="me@gmail.com")["flags"]] == [("personal", "me@gmail.com")])
+r = safety.scan([], screen=[{"start": 5, "end": 9, "text": "my site onlyfans.com/bob"}])
+check("on screen too", [f["cat"] for f in r["flags"]] == ["sexual"], r["flags"])
+
 print(f"\n{'FAILED' if fails else 'PASSED'}: {len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

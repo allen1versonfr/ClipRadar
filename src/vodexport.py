@@ -2074,6 +2074,7 @@ def view(S) -> dict:
             "flags": load_flags(pr), "words_job": job("vod_words_job"), "hear_job": job("vod_hear_job"),
             "preview_job": job("vod_preview_job"), "export_job": job("vodexport_job"),
             "exported": bool(out and os.path.isfile(out)), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
+            "yt_text": yt_text(pr),
             # 5.18.0: a saved live stream exported on its own (Export when saved)
             "auto": autoexport.view_of(autoexport.for_video(pr.get("workdir") or "")),
         })
@@ -2085,6 +2086,18 @@ def view(S) -> dict:
             "seglearn": seglearn.summary(),                   # 5.22.0: what Suggest segments learned from your segments
             "censor": cfg.get("censor", "off"), "censor_categories": [safety.CATEGORIES[c]["label"] for c in
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
+
+
+def yt_text(pr: dict) -> dict:
+    """5.41.0: the title and description Export VOD's YouTube Studio box starts with: Settings › YouTube's templates
+    filled in for the whole video, as Segments and Exports do for theirs."""
+    import ytclips
+    title = pr.get("title") or os.path.splitext(os.path.basename(pr.get("video") or ""))[0]
+    try:
+        return ytclips.texts({"title": title, "platform": "youtube", "link": pr.get("source") or "",
+                              "name_fields": {"streamer": pr.get("streamer_display") or pr.get("streamer") or ""}})
+    except Exception:       # noqa: BLE001  the box still opens, with the video's name
+        return {"title": title, "description": ""}
 
 
 def suggested_songs(pr: dict) -> list:

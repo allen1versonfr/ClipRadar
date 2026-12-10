@@ -253,8 +253,39 @@ def update(tid: str, patch: dict) -> dict:
         if "params" in patch:
             t["params"] = {k: v for k, v in (patch.get("params") or {}).items() if k in PARAM_KEYS}
         _save(ts)
+        if "settings" in patch:
+            st = state.setdefault(t["id"], {})
+            sess = _session_for(None, t)
+            mine = sess is not None and st.get("session") == sess.id    # not a recording you started on Home
+            st["next"] = apply_live(sess, t["settings"]) if mine else ""
     _wake.set()
     return t
+
+
+def apply_live(sess, s: dict) -> str:
+    """5.41.0: a target's settings changed while it's being clipped reach that recording now, not only its next
+    stream. Saving the whole stream and recognising songs can't start part way, so those wait, and the screen says so.
+    Returns that line ("" when everything applied)."""
+    import autoexport
+    import detect
+    import engine
+    sess.set_frequency(s["frequency"])
+    sess.min_quality = engine.score_floor(s["min_quality"])
+    sess.weights = detect.preset(s["preset"])
+    sess.length = float(s["length"] or 0)
+    sess.extra["auto_render"] = s["mode"] == "hands"
+    if sess.save_vod:
+        c = autoexport.clean(s["auto_export"])
+        sess.extra["auto_export"] = c
+        sess.extra.setdefault("params", {})["auto_export"] = c
+    waiting = []
+    if bool(s["save_vod"]) != bool(sess.save_vod):
+        waiting.append("Save the whole stream")
+    if bool(s["prep_songs"]) and bool(s["save_vod"]) and not getattr(sess, "prep_songs", False):
+        waiting.append("Recognise songs while recording")
+    if not waiting:
+        return ""
+    return f"{' and '.join(waiting)} start{'s' if len(waiting) == 1 else ''} with their next stream; the rest applies now."
 
 
 def set_params(params: dict) -> None:
@@ -335,7 +366,7 @@ def _start(S, t: dict, stream: str) -> str:
                 prep_songs=s["prep_songs"], auto_export=s["auto_export"],
                 wait_for_live=True, keep_watching=False, target=t["id"])
     sess = live_glue.start_live_session(t["source"], body)
-    st.update(session=sess.id, stream=stream, started=time.time())
+    st.update(session=sess.id, stream=stream, started=time.time(), next="")
     return f"Live: clipping since {time.strftime('%H:%M')}."
 
 
@@ -409,6 +440,7 @@ def view(S) -> dict:
             out.append(dict(t, params=None, live=bool(st.get("live")) if t["on"] else None,
                             session=sess.id if sess is not None else "", note=st.get("note") or ("Checking…" if t["on"] else "Off"),
                             checked=st.get("checked", 0), alert_error=st.get("alert_error", ""),
+                            next=st.get("next", "") if sess is not None else "",
                             # its session saving the full stream (shown, so you know the recording is being kept)
                             vod=(getattr(sess, "vod", None) or {}).get("state", "off") if sess is not None else "off",
                             recording=sess is not None and getattr(sess, "status", "") in ("recording", "reconnecting")))

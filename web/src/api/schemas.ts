@@ -290,6 +290,7 @@ export const Target = z.looseObject({
   live: z.boolean().nullable().default(null), session: z.string().default(''), note: z.string().default(''),
   vod: z.string().default('off'), recording: z.boolean().default(false),
   alert_error: z.string().default(''),            // the Discord message about it couldn't be sent (5.23.0)
+  next: z.string().default(''),                   // settings changed while live that wait for the next stream (5.41.0)
 })
 export type Target = z.infer<typeof Target>
 /** 5.23.0: a target went live: how you're told, and the alerts given */
@@ -944,6 +945,8 @@ export type VodFlag = z.infer<typeof VodFlag>
 const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean().default(false) }).nullable().optional()
 export const VodExportVideo = z.looseObject({
   pid: z.string(),
+  /** 5.41.0: the YouTube title and description it starts with, from Settings › YouTube */
+  yt_text: z.object({ title: z.string(), description: z.string() }).nullish(),
   /** Suggest segments: the video split into its activities, each part as long as the activity goes on (5.22.0)
    *  edge: why a part starts there (screen, topic, pause, game, kind, mine); named: the name of yours it was given;
    *  kind (5.25.0): what the streamer does in it (talk, game, react, tiktok, quiet, ...) */
