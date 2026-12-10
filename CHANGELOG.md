@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.42.0] - 12/10/2026
+
+### Fixed
+- **Suggest segments splits IRL streams where the picture changes.** A cut needed a picture change of a size that
+  a game against a desktop makes. One camera carried from the kitchen to the street to a basketball court never
+  made one, so a part ran 2 hours. Now a clear change for that stream cuts. Checked against two real streams, by
+  hand frame by frame, it finds 17 of the 30 changes, where it found 12, with fewer parts that shouldn't be there.
+- **A game isn't cut at its lobbies.** Inside one game's Twitch category, a pause or a change of topic doesn't start
+  a new part: Fortnite came out as four parts, cut at each lobby, and now it's one.
+- **One part at a change of category.** A new category could cut twice, two minutes apart.
+- **Parts start on time.** A part found by the picture or a new category started 20 to 55 seconds late. It moves
+  back to where the picture actually changed.
+- **Part names don't make up a game.** "plays GTA" on a stream with no game, "plays Fortnite" on an hour of cooking
+  and "plays Roblox" on reading chat. Saying a game's name now needs that game's own words around it ("storm",
+  "victory royale"). A name learned from your segments that names a game only goes on a part whose words or Twitch
+  category say that game.
+- **Part names don't use filler or flagged words.** No more "talks about they're", "i'll never" or "you're and
+  he's". A word the content check flags, a slur or swearing, is never in a part's name.
+- **"ace" in chat isn't hype when Ace is someone.** In a stream where chat says "respect ace" and "@ace", a lone
+  "ACE" is a greeting. "ACE ACE ACE" counts as an ace now.
+- **Gaming takes down more gunfire.** It started at a level a real Fortnite stream's gunfire is mostly under.
+- A break whose music stops and starts (a BRB screen) is one part, not one for each gap.
+
 ## [5.41.0] - 12/10/2026
 
 ### Fixed

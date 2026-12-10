@@ -76,7 +76,9 @@ MIN_LEN_LIMIT, MAX_LEN_LIMIT = 3.0, 180.0
 
 
 GAME_DAMP = 0.5         # how much of the loudness game action (gunfire, explosions) takes away, when a preset doesn't say
-GAME_FROM, GAME_FULL = 0.15, 0.5     # the sound detector's gunfire/explosion level where that starts, and is full
+GAME_FROM, GAME_FULL = 0.07, 0.35     # the sound detector's gunfire/explosion level where that starts, and is full (5.42.0: from
+                                     # 0.15 and 0.5: a real Fortnite stream's gunfire was mostly under 0.15, so 2 of 15 clips were damped;
+                                     # under 1% of cooking, a basketball court or chatting reaches 0.07)
 
 
 def game_level(an) -> np.ndarray:
