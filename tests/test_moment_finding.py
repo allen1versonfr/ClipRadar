@@ -224,6 +224,20 @@ try:
 finally:
     live._now = old_now
 
+# 5.40.0: a very fast chat (a raid, a sub train, a huge channel) can't fall behind: real Twitch lines with their ~1 KB of
+# tags take about 45 µs each, so 500 a second is 2% of one core. Held well under what would let the reader lag
+_tags = ("@badge-info=subscriber/14;badges=subscriber/12,bits/1000;color=#FF4500;display-name=V;emotes=25:0-4;"
+         "id=8d1f3a7e-4b2c-4d1e-9f3a-7e4b2c4d1e9f;mod=0;room-id=1;subscriber=1;tmi-sent-ts=1702160000000;user-id=9;user-type=")
+fast = lr.ReplaySession(tempfile.mkdtemp())
+fast._anchor = (live._now(), 100.0)
+_lines = [f"{_tags} :v{i}!v{i}@v{i}.tmi.twitch.tv PRIVMSG #big :Kappa LUL W W {i}" for i in range(20000)]
+_t = time.perf_counter()
+for _ln in _lines:
+    fast._on_chat(_ln)
+_per = (time.perf_counter() - _t) / len(_lines)
+check(f"a fast chat: {1e6 * _per:.0f} µs a line, so 500 lines a second take under a fifth of a core",
+      _per * 500 < 0.2 and len(fast.chat) == len(_lines), (_per, len(fast.chat)))
+
 # ---------------------------------------------------------------- IRL: the place isn't a reaction
 
 
