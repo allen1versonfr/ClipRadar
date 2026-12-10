@@ -390,7 +390,8 @@ def start_prehear():
 
 def _wait_prehear(it: dict, check, timer: Optional[timing.Timer]):
     """A clip whose captions are being heard ahead waits for that instead of hearing them a second time."""
-    ev = _prehear.get(it["id"])
+    # 5.40.0: a preview's item has no id (it isn't in the queue), and this stopped a censored preview with KeyError
+    ev = _prehear.get(it.get("id"))
     if ev is None or ev.is_set():
         return
     t0 = time.time()
