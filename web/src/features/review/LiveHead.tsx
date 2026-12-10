@@ -42,7 +42,8 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
           {L.ads_skipped > 0 && <span title="Ads Twitch put in the stream, kept out of the recording">Ads skipped <b className="tnum">{fmt(L.ads_skipped)}</b></span>}
         </span>
       </div>
-      <div className="rv-live-row">
+      {/* 5.42.0: a stream that has stopped keeps only what it found: no controls for clipping it, no chat or delay */}
+      {active && <div className="rv-live-row">
         <MinScoreSelect value={L.min_quality} any="Any score" prefix="Score " onChange={v => onSettings({ min_quality: v })} />
         <select className="input" aria-label="How many clips to make" value={L.frequency} onChange={e => onSettings({ frequency: e.target.value })}>
           <option value="fewer">Fewer clips</option><option value="normal">Normal</option><option value="more">More clips</option><option value="lots">Lots of clips</option>
@@ -52,10 +53,10 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         </label>
         <span className="grow" />
         <button className="btn" disabled={L.status !== 'recording'} onClick={onClip} title="Clip the last 30 seconds (C)" data-testid="rv-live-clip">Clip last 30s</button>
-        {active && <button className="btn" onClick={onStop} data-testid="rv-live-stop">Stop</button>}
-      </div>
+        <button className="btn" onClick={onStop} data-testid="rv-live-stop">Stop</button>
+      </div>}
       <p className="muted small rv-live-status">
-        {liveStatus(L, L.now ? now : 0).map((b, i) => <span key={i} className={b.tone === 'warn' ? 'warn-tx' : ''} title={b.title}>{b.text}</span>)}
+        {active && liveStatus(L, L.now ? now : 0).map((b, i) => <span key={i} className={b.tone === 'warn' ? 'warn-tx' : ''} title={b.title}>{b.text}</span>)}
         {L.status === 'error' && L.error && <span className="err-tx">{L.error}</span>}
         {vod && <span className={vod.tone === 'warn' ? 'warn-tx' : vod.tone === 'err' ? 'err-tx' : ''} title={vod.title}
                       data-testid="rv-live-vod">{vod.text}{vod.href && <> · <a href={vod.href}>Open in Export VOD</a></>}</span>}

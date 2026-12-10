@@ -23,7 +23,8 @@ export function vodNote(L: LiveView): Bit | null {
     case 'saving':
       return { text: 'Joining the full stream into one video.' }
     case 'saved':
-      return { text: `Full stream saved to ${v.path}`, title: v.title, href: '#vod' }
+      // 5.42.0: the file's name, with the whole path on hover: a full path ran the header onto a second line
+      return { text: `Full stream saved: ${v.path.split(/[\\/]/).pop()}`, title: v.path, href: '#vod' }
     case 'failed':
       return { text: v.note, tone: 'err' }
     default:

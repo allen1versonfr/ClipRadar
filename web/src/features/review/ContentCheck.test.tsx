@@ -30,3 +30,23 @@ describe('content check flags (5.37.0)', () => {
     expect(screen.queryByTestId('cc-platforms')).toBeNull()
   })
 })
+
+describe('Mute all and Bleep all (5.42.0)', () => {
+  const spoken = (fp: string, start: number) => ({ fp, source: 'speech', cat: 'profanity', label: 'Swearing', text: 's***',
+    severity: 1, status: 'open', fixes: ['mute', 'bleep', 'cut_end'], start })
+  const withFlags = (...flags: object[]) => Clip.parse({ id: 1, pid: 'p', start: 10, end: 30, listened: true,
+    safety: { level: 'low', flags, open: flags.length, status: 'needs_review' } })
+
+  it("isn't offered for one flag, whose own Mute it and Bleep it do the same", () => {
+    show(withFlags(spoken('a', 7)))
+    expect(screen.queryByTestId('cc-mute-all')).toBeNull()
+    expect(screen.queryByTestId('cc-bleep-all')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Mute it' })).toHaveLength(1)
+  })
+
+  it('says how many it fixes when there are two or more', () => {
+    show(withFlags(spoken('a', 7), spoken('b', 12)))
+    expect(screen.getByTestId('cc-mute-all').textContent).toBe('Mute all 2')
+    expect(screen.getByTestId('cc-bleep-all').textContent).toBe('Bleep all 2')
+  })
+})

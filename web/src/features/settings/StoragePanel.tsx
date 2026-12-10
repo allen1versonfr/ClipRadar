@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
 import { fmtBytes, plural } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
+import { Help } from '../../components/Tip'
 
 const errText = (e: unknown) => e instanceof Error ? e.message : String(e)
 const DAYS: Array<[number, string]> = [[1, '1 day'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']]
@@ -168,7 +169,8 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
             </select>
           </label>
         )}
-        <p className="fine">Finished means: every suggested clip kept or skipped, every kept clip rendered, and no render waiting or failed (a retry needs the video). Only the downloaded video goes; your rendered clips and your review always stay.</p>
+        <p className="fine">Only the downloaded video goes; your rendered clips and your review always stay.{' '}
+          <Help label="What finished means" text="Every suggested clip kept or skipped, every kept clip rendered, and no render waiting or failed (a retry needs the video)." /></p>
         {last && <p className="fine" data-testid="clean-last">{last}</p>}
       </div>
     </section>

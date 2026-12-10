@@ -48,7 +48,10 @@ Set by the owner on 2026-12-04 (5.35.0):
   Results' Total views) and the rest are smaller.
 - **Empty screens give the next step.** What the screen is for in a heading and one line, and one button to where
   it starts (`EmptyState` in `web/src/components/EmptyState.tsx`). An ended session is said calmly, not as an error.
-- **Long explanations go behind a "?"** (`<Help>`); a panel or card shows a one-line summary.
+- **Long explanations go behind a "?"** (`<Help>`); a panel or card shows a one-line summary. A note that warns about a
+  consequence (posting for you, an unencrypted connection) stays in full.
+- **Controls show only while they can do something.** A stopped stream keeps what it found, not its live controls; a
+  main button that can't be pressed yet looks plain, not like a dimmed call to act.
 - **Where a clip came from** is a tick on a thin strip under its source (`SrcStrip`), only when the video's length
   is known.
 - **Waiting is quiet** (5.38.0): something waiting (a target whose streamer is offline) is dim, with one word for

@@ -52,11 +52,10 @@ export function ViewsPanel() {
           setOnNow(enabled)
           void post('/api/performance/settings', { enabled }).finally(() => setOnNow(undefined))
         }} /><span>Check how my posts do</span></label>
-        <Help label="Check how my posts do" text="A few requests a day to TikTok and YouTube, one at a time and spaced out, only while Clip Radar is open. Off: nothing is read, and the numbers already read are kept." />
+        <Help label="Check how my posts do" text="It reads them from TikTok and YouTube about 1 hour, 1 day, 3 days and 7 days after a post: a few requests a day, one at a time and spaced out, only while Clip Radar is open. Public pages only: it never signs in, and nothing about you is sent anywhere. Later versions use them to learn which moments do well. Off: nothing is read, and the numbers already read are kept." />
       </header>
-      <p className="muted">After you post a clip, Clip Radar reads its public view, like and comment counts from TikTok and YouTube
-        after about 1 hour, 1 day, 3 days and 7 days, while it's open. You see them in Exports. It reads public pages only: it never
-        signs in, and nothing about you is sent anywhere. Later versions use them to learn which moments do well.</p>
+      {/* 5.42.0: the rest of this note joined the "?" beside the switch, rather than a second "?" */}
+      <p className="muted">After you post a clip, Clip Radar reads its public view, like and comment counts. You see them in Exports.</p>
       {paused.length > 0 && (
         <p className="warn-tx small" role="status" data-testid="views-paused">{paused.map(([s, t]) => `${SITE[s] ?? s} is limiting checks; trying again ${clock(t)}.`).join(' ')}</p>
       )}

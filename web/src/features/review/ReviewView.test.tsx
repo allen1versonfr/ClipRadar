@@ -374,3 +374,23 @@ describe('Review', () => {
     expect(screen.getByRole('link', { name: 'Home › Recent' })).toBeTruthy()
   })
 })
+
+describe('Moments with no video open (5.42.0)', () => {
+  it('says Live only for a stream still going, and Stopped for one that ended', async () => {
+    const live = (id: string, status: string, moments: number) =>
+      ({ type: 'live', id, status, title: `${id} (live)`, source: `https://www.twitch.tv/${id}`, moments })
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => new Response(JSON.stringify(path === '/api/sources'
+      ? { items: [live('kyedae', 'recording', 4), live('summit1g', 'stopped', 2)], limits: { downloads: 2, lives: 3 } }
+      : { ok: true }), { status: 200 })))
+    render(<ToastProvider><ConfirmProvider><ReviewView pid={undefined} /></ConfirmProvider></ToastProvider>)
+    const rows = await screen.findAllByRole('link')
+    expect(rows.map(r => r.textContent)).toEqual(['kyedae (live)Live · 4 moments so far', 'summit1g (live)Stopped · 2 moments'])
+  })
+
+  it('keeps the keys behind a "?" under a clip', async () => {
+    renderReview()
+    const help = await screen.findByText('Keyboard shortcuts')
+    expect(help.querySelector('[data-help="Keyboard shortcuts"]')).toBeTruthy()
+    expect(screen.getByText(/Enter keep · X skip/).getAttribute('role')).toBe('tooltip')   // only in the hover bubble
+  })
+})
