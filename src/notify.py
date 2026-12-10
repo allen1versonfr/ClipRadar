@@ -77,3 +77,25 @@ def desktop(title: str, body: str) -> bool:
         cmd, env = ["notify-send", "--app-name=Clip Radar", title, body], None
     threading.Thread(target=_run, args=(cmd, env), daemon=True, name="notify").start()
     return True
+
+
+LONG = {"vodexport": "Export VOD", "segexport": "Segments"}
+
+
+def export_ended(kind: str, name: str, ok: bool, error: str = "") -> bool:
+    """5.46.0: tell you an export ended, as Settings › Export format › Tell me when exports end says. kind is "clip"
+    (a clip in the render queue), "vodexport" or "segexport". Off, failures only, long exports and failures (the
+    default: clips in a live session finish all the time), or every export. True when a notification went out."""
+    try:
+        import exports
+        how = exports.load().get("export_alerts", "long")
+    except Exception:
+        how = "long"
+    if how == "off" or (ok and how == "failed") or (ok and how == "long" and kind not in LONG):
+        return False
+    where = LONG.get(kind, "Exports")
+    name = (name or "Your video").strip()[:80]
+    if ok:
+        return desktop(f"Exported: {name}", f"Ready in {where}.")
+    why = ((error or "").strip().splitlines() or ["Something went wrong"])[0][:160].rstrip(". ")
+    return desktop(f"Export failed: {name}", f"{why}. See {where}.")

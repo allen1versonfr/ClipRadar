@@ -454,6 +454,7 @@ def run_job(job, fn):
             job["progress"] = 1.0
             job["step"] = "Done"
             job["ended"] = time.time()
+            _export_alert(job, True)
         except Exception as e:
             if job.get("detached"):
                 return
@@ -468,6 +469,19 @@ def run_job(job, fn):
     t.start()
 
 
+def _export_alert(job: dict, ok: bool) -> None:
+    """5.46.0: a notification when an Export VOD or Segments export ends (notify.export_ended says when)."""
+    import notify
+    if job.get("kind") not in notify.LONG:
+        return
+    try:
+        res = job.get("result") if isinstance(job.get("result"), dict) else {}
+        name = job.get("name") or os.path.basename(str(res.get("path") or res.get("folder") or ""))
+        notify.export_ended(job["kind"], name, ok, str(job.get("error") or ""))
+    except Exception:
+        pass
+
+
 def _job_ended(job, e: Exception):
     """How a job that didn't finish ends: paused, cancelled, or an error said in its own words."""
     job["ended"] = time.time()
@@ -480,6 +494,7 @@ def _job_ended(job, e: Exception):
     job["status"] = "error"
     mem = memory_error(e)
     job["error"] = mem[1] if mem else str(e) or type(e).__name__
+    _export_alert(job, False)
     job_logger(job)(f"Error: {job['error'].splitlines()[0]}")
     if not isinstance(e, RuntimeError):
         traceback.print_exception(e)
