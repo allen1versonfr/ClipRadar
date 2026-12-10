@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LiveView } from '../../api/schemas'
-import { liveStatus, vodNote } from './live'
+import { behindText, liveStatus, readyIn, vodNote } from './live'
 
 const view = (extra: Record<string, unknown>) => LiveView.parse({ id: 's1', ...extra })
 
@@ -13,6 +13,22 @@ describe('live session header', () => {
     const bits = liveStatus(view({ forming: [{ at: 10, quality: 40 }, { at: 70, quality: 55 }, { at: 130, quality: 61 }],
       latency: { ingest: 2, detect: 1, total: 31.6 }, skipped: { confidence: 2, repeat: 1 } })).map(b => b.text)
     expect(bits).toEqual(['Moment forming at 1:10 · score 55', 'Moment forming at 2:10 · score 61', 'Ready about 32 s after it happens', 'Passed on 3'])
+  })
+  it('counts down to a forming moment reaching the list, by the server clock (5.39.0)', () => {
+    const v = view({ now: 1000, forming: [{ at: 70, quality: 55, ready_at: 1023 }] })
+    expect(liveStatus(v)[0]!.text).toBe('Moment forming at 1:10 · score 55 · in the list in 23 s')
+    expect(liveStatus(v, 1010)[0]!.text).toBe('Moment forming at 1:10 · score 55 · in the list in 13 s')
+    expect(liveStatus(v, 1030)[0]!.text).toBe('Moment forming at 1:10 · score 55 · in the list any second')
+    expect(readyIn(1100, 1000)).toBe('in the list in 1:40')
+  })
+  it('makes up no countdown before there is timing to go by', () => {
+    expect(liveStatus(view({ now: 1000, forming: [{ at: 70, quality: 55 }] }))[0]!.text).toBe('Moment forming at 1:10 · score 55')
+    expect(readyIn(1023, 0)).toBe('')
+  })
+  it('says how far behind the stream clipping is, or a dash while it cannot tell', () => {
+    expect(behindText(view({ behind: 7.6 }))).toBe('8 s')
+    expect(behindText(view({ behind: 95 }))).toBe('1:35')
+    expect(behindText(view({}))).toBe('–')
   })
   it('says the full stream is being saved, and where it went', () => {
     expect(vodNote(view({ status: 'recording', vod: { state: 'keeping' } }))!.text).toContain('Saving the full stream')

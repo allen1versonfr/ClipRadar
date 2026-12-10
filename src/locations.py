@@ -181,6 +181,93 @@ def download_dir(workdir: str) -> str:
     return os.path.join(root, os.path.basename(workdir)) if root else workdir
 
 
+_SEEK: dict = {}
+
+
+def seek_penalty(folder: str) -> Optional[bool]:
+    """Whether the drive a folder is on is a spinning hard drive (True), an SSD (False), or can't be told (None).
+    Asked of Windows once per drive; needs no administrator rights."""
+    drive = os.path.splitdrive(os.path.abspath(folder))[0].upper()
+    if os.name != "nt" or len(drive) != 2 or not drive.endswith(":"):
+        return None
+    if drive in _SEEK:
+        return _SEEK[drive]
+    got = None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        class Query(ctypes.Structure):
+            _fields_ = [("PropertyId", wintypes.DWORD), ("QueryType", wintypes.DWORD), ("Extra", ctypes.c_ubyte * 4)]
+
+        class Seek(ctypes.Structure):
+            _fields_ = [("Version", wintypes.DWORD), ("Size", wintypes.DWORD), ("IncursSeekPenalty", ctypes.c_ubyte)]
+
+        h = k32.CreateFileW(f"\\\\.\\{drive}", 0, 3, None, 3, 0, None)     # no access asked: no admin needed
+        if h and h != wintypes.HANDLE(-1).value:
+            q, d, n = Query(7, 0), Seek(), wintypes.DWORD()               # StorageDeviceSeekPenaltyProperty
+            if k32.DeviceIoControl(h, 0x2D1400, ctypes.byref(q), ctypes.sizeof(q), ctypes.byref(d),
+                                   ctypes.sizeof(d), ctypes.byref(n), None):
+                got = bool(d.IncursSeekPenalty)
+            k32.CloseHandle(h)
+    except Exception:      # noqa: BLE001  unknown: downloads go where they always went
+        got = None
+    _SEEK[drive] = got
+    return got
+
+
+def _drive(folder: str) -> str:
+    return os.path.splitdrive(os.path.abspath(folder))[0].upper()
+
+
+STAGING = "downloading"     # under the app's data folder: never emptied by Clear temporary files
+
+
+def staging_dir(workdir: str, need: float = 0) -> str:
+    """5.39.0: where a download is fetched and joined before it goes to its real folder, or '' to download
+    straight there. A download on a hard drive was written three times on it (the pieces, then yt-dlp joining
+    them, then the join into one ordinary MP4) while a live recording and the early sound wrote alongside: the
+    joins took 7 to 30 minutes, longer than the download. On an SSD those are quick, and the hard drive gets
+    the finished video in one straight write. Only when the app's own drive
+    is an SSD (and the downloads' drive isn't known to be one), and it has room for the pieces and the joined copy (need: the download's size, 0 if unknown)."""
+    final = download_dir(workdir)
+    root = os.path.join(str(paths.DATA_DIR), STAGING)
+    if _drive(final) == _drive(root):
+        return ""
+    # an old hard drive may not say what it is (a 2009 WD Green answers nothing): anything but a known SSD
+    if seek_penalty(root) is not False or seek_penalty(final) is False:
+        return ""
+    free = free_space(root)
+    want = (need * 2.2 if need > 0 else 40e9) + 10e9
+    if free is None or free < want:
+        return ""
+    return os.path.join(root, os.path.basename(os.path.normpath(workdir)))
+
+
+def drop_stale_staging(keep: str = "", older_than: float = 3 * 86400):
+    """Downloads stopped part way in the staging folder long ago (their project was deleted or never reopened)."""
+    root = os.path.join(str(paths.DATA_DIR), STAGING)
+    if not os.path.isdir(root):
+        return
+    now = time.time()
+    for name in os.listdir(root):
+        p = os.path.join(root, name)
+        if keep and os.path.normcase(os.path.abspath(p)) == os.path.normcase(os.path.abspath(keep)):
+            continue
+        try:
+            if now - _newest(p) > older_than:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def clips_dir(workdir: str) -> str:
     root = path("clips")
     return os.path.join(root, os.path.basename(workdir)) if root else os.path.join(workdir, "tiktok")
@@ -320,7 +407,7 @@ def stale_partials(roots: list, older_than: float = 24 * 3600) -> list:
             for f in files:
                 # also a join that was stopped (vod.temp.*) and TwitchDownloader's unfinished file (4.45)
                 if f.startswith("vod.") and (f.endswith((".part", ".ytdl")) or ".part-Frag" in f
-                                             or f.startswith("vod.temp.") or f == "vod.tdl-part.mp4"):
+                                             or f.startswith(("vod.temp.", "vod.landing.")) or f == "vod.tdl-part.mp4"):
                     fp = os.path.join(pd, f)
                     try:
                         if now - os.path.getmtime(fp) > older_than:

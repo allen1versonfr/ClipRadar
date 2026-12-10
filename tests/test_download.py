@@ -510,6 +510,58 @@ if ff:
 else:
     print("[skip] no FFmpeg: a real join's progress isn't checked")
 
+# ---------------------------------------------------------------- 5.39.0: downloaded on the SSD, landed on the hard drive
+import locations  # noqa: E402
+real_seek = locations.seek_penalty
+try:
+    locations.seek_penalty = lambda folder: False if "elsewhere" not in folder else None
+    real_dl = locations.download_dir
+    locations.download_dir = lambda wd: wd
+    other = os.path.join(tempfile.gettempdir(), "elsewhere", "vod_1")
+    real_drive, real_free = locations._drive, locations.free_space
+    locations._drive = lambda p: "Z:" if "elsewhere" in p else "C:"
+    locations.free_space = lambda p: int(500e9)
+    st = locations.staging_dir(other, 1e9)
+    check("a download headed for a drive that isn't a known SSD is fetched on the app's SSD",
+          bool(st) and st.startswith(os.path.join(str(locations.paths.DATA_DIR), "downloading")), st)
+    locations.seek_penalty = lambda folder: False
+    check("both drives SSDs: straight to its folder", locations.staging_dir(other, 1e9) == "")
+    locations.seek_penalty = lambda folder: None
+    check("the app's drive not known to be an SSD: straight to its folder", locations.staging_dir(other, 1e9) == "")
+    locations.free_space = lambda p: int(5e9)
+    locations.seek_penalty = lambda folder: False if "elsewhere" not in folder else None
+    check("too little room on the SSD for the pieces and the joined copy: straight to its folder",
+          locations.staging_dir(other, 1e9) == "")
+    locations._drive, locations.free_space = real_drive, real_free
+    locations.download_dir = real_dl
+finally:
+    locations.seek_penalty = real_seek
+
+stage_d, land_d = tempfile.mkdtemp(prefix="vc_stage_"), tempfile.mkdtemp(prefix="vc_land_")
+open(os.path.join(stage_d, "vod.mp4"), "wb").write(b"v" * 300_000)
+open(os.path.join(stage_d, "vod.f140.m4a"), "wb").write(b"x" * 2000)
+moves = []
+got = engine._finish_download(stage_d, "t", 4, lambda f: None, lambda m: None, out_dir=stage_d, step=moves.append,
+                              land_in=land_d)
+check("a staged download that needs no join is moved to its folder, whole",
+      got[0] == os.path.join(land_d, "vod.mp4") and os.path.getsize(got[0]) == 300_000, got)
+check("and the staging folder is gone with its leftovers", not os.path.exists(stage_d))
+check("a stopped move leaves nothing that looks finished",
+      engine._video_in(os.path.dirname(os.path.join(land_d, "x"))) == got[0]
+      and not any(f.startswith("vod.landing") for f in os.listdir(land_d)))
+if ff:
+    stage_f, land_f = tempfile.mkdtemp(prefix="vc_stagef_"), tempfile.mkdtemp(prefix="vc_landf_")
+    fsrc = os.path.join(stage_f, "vod.mp4")
+    subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4", "-f", "lavfi",
+                    "-i", "sine=d=4", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-c:a", "aac", "-shortest",
+                    "-movflags", "frag_keyframe+empty_moov", fsrc], check=True, stdin=subprocess.DEVNULL)
+    got = engine._finish_download(stage_f, "t", 4, lambda f: None, lambda m: None, out_dir=stage_f, land_in=land_f)
+    check("a staged Twitch download in pieces is joined straight into its folder",
+          got[0] == os.path.join(land_f, "vod.mp4") and not acquire._fragmented(got[0]) and not os.path.exists(stage_f),
+          got)
+else:
+    print("[skip] no FFmpeg: a staged join isn't checked")
+
 # ---------------------------------------------------------------- 4.45: only a low resolution on offer
 yt360 = {"requested_formats": [{"height": 360, "vcodec": "avc1"}, {"vcodec": "none"}],
          "formats": [{"height": 144, "vcodec": "avc1"}, {"height": 360, "vcodec": "avc1"}, {"vcodec": "none"}]}

@@ -170,6 +170,7 @@ def parse_playlist(text: str, base: str) -> dict:
     clock, prev, left = None, 0.0, 0.0
     for s in pl["segments"]:
         clock = s["pdt"] if s["pdt"] is not None else (clock + prev if clock is not None else None)
+        s["clock"] = clock                     # 5.39.0: when it went out on the stream (wall clock), None if unknown
         prev = s["dur"]
         t = s["title"].lower()
         ad = "amazon" in t or t.startswith("ad|") or t in ("ad", "advertisement", "commercial")
@@ -288,6 +289,7 @@ class LiveSession:
         self._chat_first: Optional[float] = None   # wall clock of the first chat message, and how many came (quiet_after)
         self._chat_count = 0
         self._arrive: list = []                # (media end, wall clock, seconds spent measuring) per piece
+        self._air: list = []                   # 5.39.0: (media end, wall clock it went out on Twitch) per segment
         self._cand: dict = {}                  # peak -> timings while a moment forms
         self.forming: dict = {}                # peak -> what the UI shows while a moment forms
         self.lat: dict = {k: [] for k in self.LAT_STAGES}   # recent latencies per stage (seconds)
@@ -404,7 +406,8 @@ class LiveSession:
             "signed_in": self.signed_in, "laughter": fin["laughter"] if fin else self.events is not None,
             "chat_state": self.chat_state(), "chat_delay": self.chat_delay, "delay_sure": self.delay_sure,
             "delay_auto": self.delay_auto, "min_quality": self.min_quality,
-            "forming": sorted(self.forming.values(), key=lambda f: f["at"]),
+            "forming": [dict(f, ready_at=self.ready_at(f["at"])) for f in sorted(self.forming.values(), key=lambda f: f["at"])],
+            "behind": self.behind_live(), "now": round(_now(), 2),
             "latency": self.latency_summary(), "latency_last": dict(self.last_lat), "skipped": dict(self.skipped),
             "save_vod": self.save_vod, "vod": dict(self.vod),
             "songs": self._songs_state(),
@@ -416,6 +419,39 @@ class LiveSession:
             return {"on": False, "named": 0, "pending": 0}
         res = self.songs.results()
         return {"on": True, "named": sum(1 for r in res if r.get("song")), "pending": self.songs.pending()}
+
+    # ------------------------------------------------------------------ 5.39.0: Moments' delay counters
+    READY_STAGES = ("ingest", "detect", "context", "cut", "title")
+
+    def ready_at(self, at: float) -> Optional[float]:
+        """Wall clock a forming moment's clip should show in Moments: when it happened on stream plus how long the
+        last moments took to get from there to the list. None until a moment has been made, so there's something
+        to go by."""
+        lat = self.latency_summary()
+        if lat.get("context") is None:
+            return None
+        took = sum(lat[k] for k in self.READY_STAGES if lat.get(k) is not None)
+        cand = self._cand.get(int(at)) or self._cand.get(at) or {}
+        aired = cand.get("aired")
+        if aired is None:
+            arr = self._arrival(at + 1)
+            aired = arr[0] - (arr[1] - at) - arr[2] if arr else _now()
+        return round(aired + took, 2)
+
+    def behind_live(self) -> Optional[float]:
+        """Seconds between something happening on the stream and Clip Radar looking at it: from Twitch's own clock on
+        each segment when it has one (that includes Twitch's delay), else how much recorded stream isn't read yet.
+        None before anything is read, and during an ad break (the stream is paused for us)."""
+        if not self._arrive or self.in_ad or self.status != "recording":
+            return None
+        end = self._arrive[-1][0]
+        if self._air:
+            import bisect
+            i = bisect.bisect_left([a[0] for a in self._air], end - 0.05)
+            if i < len(self._air):
+                m, clock = self._air[i]
+                return round(max(0.0, _now() - (clock - (m - end))), 1)
+        return round(max(0.0, self.live_edge() - end), 1)
 
     # ------------------------------------------------------------------ latency and chat health
     def note_latency(self, stage: str, seconds: Optional[float]):
@@ -856,6 +892,8 @@ class LiveSession:
                     piece["f"].write(data)
                     piece["dur"] += s["dur"]
                     self._note_media(s["dur"])
+                    if s.get("clock") is not None:
+                        self._air = (self._air + [(self._media, s["clock"] + s["dur"])])[-4000:]
                     if self.status != "recording":
                         self._set_status("recording")
                     if piece["dur"] >= self.piece_seconds() - 0.05:

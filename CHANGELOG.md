@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.39.0] - 12/9/2026
+
+### Added
+- **Moments shows when a forming moment will be ready.** Each forming moment counts down ("in the list in 12 s"),
+  going by how long the last few moments took to get through. The live header also shows how far behind the stream
+  clipping is.
+
+### Fixed
+- **Small streams get their clips back.** Since 5.29.0 a stream with a quiet chat (a few messages a minute) put its
+  moments in a better order, but also scored every one of them about 20 points lower. Its clips came out at 30 to 45
+  and your lowest score threw most of them away. The order stays and the scores are back where they were: on real
+  small-stream VODs the middle clip now scores about 50 to 56 (it was 32 to 41). Busy streams aren't affected.
+- **VOD downloads are much faster on a hard drive.** When the project folder is on a hard drive and there's room on
+  an SSD, a VOD downloads and joins on the SSD and is copied to the hard drive once. Putting a 20 GB VOD together had
+  been taking 7 to 30 minutes.
+- **Screen text flags are fewer and real.** Text read off the screen no longer flags chat-overlay swearing (only
+  serious words in chat do), captions or anything the streamer said aloud (that's already checked as speech, where it
+  can be muted), or dates and times taken for phone numbers. Swearing is never a screen flag.
+- **Results stops leaving TikTok posts at "waiting".** Posts found in TikTok Studio before their account was known
+  were read one at a time, a few an hour, and missed their 1 hour and 1 day readings. They're now read together from
+  the profile, in one request.
+- **Results knows when a YouTube Short was deleted.** A deleted Short came back from yt-dlp as an empty page, which
+  Results kept reading again as an unexplained failure. Now it says it's gone, after the usual double check.
+
 ## [5.38.0] - 12/9/2026
 
 ### Added

@@ -854,9 +854,12 @@ export const LiveView = z.looseObject({
   chat_delay: z.number().default(0), delay_auto: z.boolean().default(false), delay_sure: z.boolean().default(false),
   in_ad: z.boolean().default(false), ads_skipped: z.number().default(0), frequency: z.string().default('normal'),
   min_quality: z.number().default(0), hands_free: z.boolean().default(false), listening: z.boolean().default(false),
-  forming: z.array(z.looseObject({ at: z.number(), quality: z.number().default(0) })).default([]),
+  // ready_at (5.39.0): the server's clock time the moment's clip should be in the list, null until there's timing to go by
+  forming: z.array(z.looseObject({ at: z.number(), quality: z.number().default(0), ready_at: z.number().nullish() })).default([]),
   latency: z.record(z.string(), z.number()).default({}),
   skipped: z.record(z.string(), z.number()).default({}),
+  // 5.39.0: seconds from something happening on stream to Clip Radar reading it (null: not reading right now); the server's clock
+  behind: z.number().nullish(), now: z.number().default(0),
   clips: z.array(Clip).default([]),
   next: z.string().default(''),                // Keep watching: the channel's next stream, once this one ended
   // Save the whole stream: off | keeping | stopped (disk nearly full, kept up to `upto` s) | saving | saved | failed

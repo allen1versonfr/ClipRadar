@@ -154,10 +154,18 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
         _save_meta(workdir, platform="twitch", kind="vod", label="Twitch past broadcast")
 
     fresh = not project_video(workdir)
+    tmeta = None
     if vod_id and fresh:
         step("Checking the VOD")
         tmeta, _err = probe_url(url, cookies_browser, cookie_file, _video_format(max_height))
         _check_download_space(workdir, _size_of(tmeta))
+    stage = ""
+    if fresh:
+        import locations
+        stage = locations.staging_dir(workdir, _size_of(tmeta if vod_id else meta))
+        locations.drop_stale_staging(keep=stage)
+        if stage:
+            os.makedirs(stage, exist_ok=True)
     # Chat replay and the stream's sound don't need the video: get them while it downloads. A 9-hour VOD
     # (measured): the video takes 18 minutes, its chat 1 minute after it, then listening to the sound 2.5
     # minutes more. Twitch's sound-only version (about 1 GB) downloads in under a minute.
@@ -192,18 +200,18 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
     part = _sound_part(meta) if c["platform"] == "youtube" else None
     if early_sound and vod_id and fresh:
         sound = _Soon.start(("sound", workdir), lambda s: _early_sound(s, url, workdir, cookies_browser, cookie_file,
-                                                                       events, log, check))
+                                                                       events, log, check, scratch=stage))
     elif early_sound and part and fresh:
         import locations
-        handoff = os.path.join(locations.download_dir(workdir), f"vod.f{part[0]}.{part[1]}")
+        handoff = os.path.join(stage or locations.download_dir(workdir), f"vod.f{part[0]}.{part[1]}")
         sound = _Soon.start(("sound", workdir), lambda s: _early_sound(s, url, workdir, cookies_browser, "", events, log,
                                                                        check, fmt=part[0], info_file=info_file,
-                                                                       handoff=handoff))
+                                                                       handoff=handoff, scratch=stage))
     step("Downloading the VOD" if c["platform"] == "twitch" else "Downloading the video")
     got_video = False
     try:
         video, title = _download_video(url, vod_id, workdir, max_height, cookies_browser,
-                                       log, progress, step, check, cookie_file, info_file)
+                                       log, progress, step, check, cookie_file, info_file, stage=stage)
         got_video = True
     except Cancelled:
         raise
@@ -496,7 +504,9 @@ def _youtube_chat(url: str, workdir: str, log: Log, cookies_browser: str = "", c
 
 def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: int,
                     cookies_browser: str, log: Log, progress: Progress, step: Log, check: Check,
-                    cookie_file: str = "", info_file: str = ""):
+                    cookie_file: str = "", info_file: str = "", stage: str = ""):
+    """stage: an SSD folder to download and join in before the video goes to its real folder (locations.staging_dir),
+    '' to download straight there."""
     import locations
     dl = locations.download_dir(workdir)              # Settings › Storage › Downloaded videos
     os.makedirs(dl, exist_ok=True)
@@ -524,14 +534,14 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         try:
             try:
                 return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
-                                  out_dir=dl, info_file=info_file)
+                                  out_dir=stage or dl, info_file=info_file, land_in=dl)
             except DownloadStalled as e:
                 # 5.29.1: a stall usually clears on a fresh connection; yt-dlp carries on from the pieces it has
                 log(f"{e} Trying once more by itself.")
                 step("The download stopped moving; trying again")
                 check()
                 return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
-                                  out_dir=dl, info_file=info_file)
+                                  out_dir=stage or dl, info_file=info_file, land_in=dl)
         except Cancelled:
             raise
         except Exception as e:
@@ -740,19 +750,35 @@ class _Stepper:
 
 
 def _finish_download(workdir: str, title: str, duration, progress: Progress, log: Log, streamer: str = "", out_dir: str = "",
-                     step: Log = _noop, check: Check = _noop):
+                     step: Log = _noop, check: Check = _noop, land_in: str = ""):
+    """land_in: the video's real folder when it was downloaded into a staging folder (out_dir) on an SSD. The join
+    into one MP4 then reads the SSD and writes the real folder, so its drive gets one straight write; a video
+    that needs no join is moved over."""
     _save_meta(workdir, title=title, duration=duration or 0, **({"streamer": streamer} if streamer else {}))
-    video = _video_in(out_dir or workdir)
+    src = out_dir or workdir
+    video = _video_in(src)
     if not video:
         raise RuntimeError("the download finished but no video file was found")
-    video = _unfragment(video, log, step, check, workdir)      # the bar's full after the download: the step says how far
+    away = bool(land_in) and os.path.normcase(os.path.abspath(land_in)) != os.path.normcase(os.path.abspath(src))
+    if away:
+        os.makedirs(land_in, exist_ok=True)
+    if away and video.lower().endswith((".mp4", ".m4v")) and _fragmented(video):
+        video = _rejoin(video, log, step, check, "Putting the video together (Twitch sent it in pieces)",
+                        "The VOD came in thousands of pieces. Joining it into one video as it goes to its folder.",
+                        workdir, dest=land_in)
+    else:
+        video = _unfragment(video, log, step, check, workdir)  # the bar's full after the download: the step says how far
+    if away and os.path.dirname(os.path.abspath(video)) != os.path.abspath(land_in):
+        video = _move_over(video, land_in, step, check)
+    if away and os.path.dirname(os.path.abspath(video)) == os.path.abspath(land_in):
+        shutil.rmtree(src, ignore_errors=True)                 # the pieces, the sound handed over: all done with
     progress(1.0)
     log(f"Downloaded: {title}")
     return video, title
 
 
 def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file="", out_dir="",
-               info_file=""):
+               info_file="", land_in=""):
     """info_file: the link check's metadata (_write_info), so yt-dlp doesn't look the video up again. When its
     links don't work any more, yt-dlp looks it up by itself ("trying with URL")."""
     out_dir = out_dir or workdir
@@ -869,7 +895,8 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
         raise RuntimeError(errors[-1] if errors else (tail[-1] if tail else f"yt-dlp exited with code {p.returncode}"))
     return _finish_download(workdir, info.get("title") or "vod", info.get("duration"), progress, log,
-                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir, step, check)
+                            str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir, step, check,
+                            land_in=land_in)
 
 
 # pieces of a download fetched at once (yt-dlp -N, TwitchDownloader -t). Nothing limits a download's
@@ -1004,7 +1031,7 @@ def _carry_caches(folders, old: os.stat_result, new: os.stat_result):
 
 
 def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_log: str, workdir: str = "",
-            progress: Progress = _noop) -> str:
+            progress: Progress = _noop, dest: str = "") -> str:
     """Copy a VOD into one ordinary MP4 (no re-encoding: the same copy yt-dlp makes) and swap it in. On
     failure the file is left as it is, with a note. What was worked out from it is kept (_carry_caches).
     5.38.0: how far it's got (the new file's size against the old one's) on the step and the bar: a 20 GB VOD sat at
@@ -1016,7 +1043,9 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
         before = None
     step(why_step)
     log(why_log)
-    tmp = os.path.join(folder, "vod.temp" + os.path.splitext(video)[1])
+    out_dir = dest or folder           # 5.39.0: from a staging SSD, written straight to the video's real folder
+    tmp = os.path.join(out_dir, "vod.temp" + os.path.splitext(video)[1])
+    final = os.path.join(out_dir, os.path.basename(video))
     # Only carry picture and sound into the joined MP4. "-map 0" also copies timed-text/data
     # tracks from Twitch; "-dn" doesn't exclude a data stream that was explicitly mapped.
     cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", video,
@@ -1050,10 +1079,15 @@ def _rejoin(video: str, log: Log, step: Log, check: Check, why_step: str, why_lo
             except OSError:
                 pass
     if p.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 1024:
-        os.replace(tmp, video)
+        os.replace(tmp, final)
+        if final != video:
+            try:
+                os.remove(video)
+            except OSError:
+                pass
         if before is not None:
-            _carry_caches([folder, workdir], before, os.stat(video))
-        return video
+            _carry_caches([folder, workdir, out_dir], before, os.stat(final))
+        return final
     log(f"Couldn't join it ({err.strip().splitlines()[-1][:160] if err.strip() else 'FFmpeg failed'}); "
         "using it as it is.")
     return video
@@ -1077,6 +1111,48 @@ def _file_size(path: str) -> int:
         return os.path.getsize(path)
     except OSError:
         return 0
+
+
+def _move_over(video: str, folder: str, step: Log = _noop, check: Check = _noop) -> str:
+    """Move a downloaded video from the staging SSD to its real folder in one straight write, saying how far it's
+    got. It's copied under a temporary name and only takes its own once whole, so a stop part way leaves nothing
+    that looks finished. On failure the video stays where it is and is used from there."""
+    target = os.path.join(folder, os.path.basename(video))
+    tmp = os.path.join(folder, "vod.landing" + os.path.splitext(video)[1])
+    total = float(_file_size(video))
+    t0, shown, done = time.monotonic(), 0.0, 0
+    try:
+        with open(video, "rb") as a, open(tmp, "wb") as b:
+            while True:
+                chunk = a.read(16 << 20)
+                if not chunk:
+                    break
+                b.write(chunk)
+                done += len(chunk)
+                check()
+                if total and time.monotonic() - shown >= 2.0:
+                    shown = time.monotonic()
+                    line = _join_line("Moving the video to its folder", done, total, shown - t0)
+                    if line:
+                        step(line[0])
+        os.replace(tmp, target)
+    except Cancelled:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return video
+    try:
+        os.remove(video)
+    except OSError:
+        pass
+    return target
 
 
 def _unfragment(video: str, log: Log, step: Log = _noop, check: Check = _noop, workdir: str = "",
@@ -1116,7 +1192,7 @@ def _reusable(video: str, log: Log, step: Log = _noop, check: Check = _noop, wor
     download starts again instead of failing later at every step."""
     folder = os.path.dirname(video)
     for f in os.listdir(folder):
-        if f.startswith("vod.temp."):                 # a join that was stopped: only half a file
+        if f.startswith(("vod.temp.", "vod.landing.")):   # a join or a move that was stopped: only half a file
             try:
                 os.remove(os.path.join(folder, f))
             except OSError:
@@ -1319,7 +1395,7 @@ def _with_info(fn) -> tuple:
 
 def _early_sound(soon: "_Soon", url: str, workdir: str, cookies_browser: str, cookie_file: str, events: bool,
                  log: Log, check: Check, fmt: str = "Audio_Only/ba", info_file: str = "",
-                 handoff: str = "") -> Optional[tuple]:
+                 handoff: str = "", scratch: str = "") -> Optional[tuple]:
     """Download a Twitch VOD's sound-only version and listen to it, while the video downloads alongside.
     Returns measure_audio's (loud, fine, events), or None if anything went wrong (the video is listened to
     instead, as before). soon.mark is set as soon as the download part is over.
@@ -1328,7 +1404,7 @@ def _early_sound(soon: "_Soon", url: str, workdir: str, cookies_browser: str, co
     instead of downloading it again. The video comes first and is about nine tenths of the bytes, so the
     sound is nearly always there in time; if yt-dlp got to it first, it's left alone."""
     from analysis import measure_audio     # analysis.py imports engine, which imports this module
-    d = os.path.join(workdir, "sound_first")
+    d = os.path.join(scratch or workdir, "sound_first")      # scratch: the staging SSD, off the video's drive
     exe = which("yt-dlp")
 
     def stop():
