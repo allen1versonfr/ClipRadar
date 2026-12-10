@@ -1,0 +1,362 @@
+# Clip Intelligence, part 1: memory, streamers, history, and learning from views
+
+Clip Radar finds good moments in one stream, then forgets most of what happened to them. This plan gives it a
+lasting record of every stream, moment, rendered version and post (the **ledger**), and builds five things on it:
+
+1. **Memory:** every moment, decision, export and post is kept, including after its VOD and clips are deleted.
+2. **Analytics:** how posts did, split by streamer, kind of moment, game and edit settings.
+3. **Streamer intelligence:** a page per streamer with their numbers, your relationship and agreements with them.
+4. **Discovery:** search every moment ever found, warn before posting a moment twice, list kept-but-unposted ones.
+5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
+
+**Also in this update (owner's decisions, 10 Dec 2026):** campaigns and hands-free clipping are removed from Clip Radar
+(Phase 0), and the effort hands-free took goes to using Clip Radar **on the go**, from a phone away from home (Track B,
+§8). Both were untouched in use.
+
+Everything larger (storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain
+English) is in [clip-intelligence-future.md](clip-intelligence-future.md). Nothing here is built only to serve that plan.
+
+The product-level version of this plan, written for the owner, is the "Clip Radar Intelligence: the plan" doc. This
+file is its implementation counterpart. Read [`README.md`](README.md) in this folder first. Function names are from
+Clip Radar 5.40.0; search for them rather than trusting line numbers.
+
+**Ground rule:** the intelligence layer never sits in front of finding, reviewing, rendering or posting a clip. If the
+ledger is missing, broken or switched off, those work exactly as in 5.40.0.
+
+---
+
+## 1. What exists today (5.40.0)
+
+| What | Where | Kept until |
+|---|---|---|
+| A VOD's review: suggestions, keep/skip, trims, titles, reasons, `feat` signals, `kind` | `<workdir>/project.json` (`persist.project_payload`, `load_project`) | `storage._prune` removes the folder once it has no VOD and no clips |
+| A VOD's facts: title, streamer, `game` and `games` chapters, `uploaded` (yt-dlp sources, a date) | `<workdir>/meta.json` (`engine._save_meta`, `acquire._chat_games`) | Same |
+| Rendered clips and their posts' link state | `DATA_DIR/queue.json` (`render_queue.queue_add`, `persist.queue_payload`) | Removed from Exports, or Clear queue |
+| Each post: link, account, readings at 1 h / 1 d / 3 d / 7 d, takedown, and `clip_info()` (streamer, source, `key`, title, score, `feat`, words, flags) | `DATA_DIR/performance.json` (`performance._load`, `_save`) | Lasts; `forget(account)` removes an account's |
+| Older posts found in TikTok Studio or YouTube Studio (link, caption, time, cover, takedown status), up to 3,000 | `studio_links.read_list` → `performance.from_studio` | Lasts, with an empty `clip` (no streamer, source or key) |
+| Older posts found on the public profile or channel through yt-dlp, up to `ALL_MOST` (3,000) | `performance.read("all", …)` | Lasts |
+| Keep/skip/post decisions with signals, per streamer | `DATA_DIR/learning.json` (`learning.record`) | Lasts |
+| Kept titles and captions | `titlelearn.py` | Lasts |
+| Watched streamers, campaigns, schedule | `targets.json`, `campaigns.json`, `schedule.json` | Lasts (campaigns removed in Phase 0) |
+| Results screen: views against your usual, finding links | `web/src/features/results/`, `performance.results` | — |
+
+**The moment key that already exists.** A kept clip's `learn_key` is `"<pr.live or pr.source>|<int(at or peak)>"`. It
+doesn't change on trim. `performance.clip_info` and `titlelearn` already use it. It's built in two places
+(`server.record_feedback` and `render_queue.queue_add`), which is audit item 2 below.
+
+**Uninstall** (`installer/clipradar.iss`, `CurUninstallStepChanged`) already deletes the whole data folder without
+asking, so `performance.json` and `learning.json` go with it today. Owner's decision: Phase 0 makes it an option,
+asked at uninstall, with **keep** as the default (§9).
+
+## 2. Audit of 5.40.0: fix or pin before building
+
+| # | Priority | Finding | Fix | Phase |
+|---|---|---|---|---|
+| 1 | High | `performance._load` and `learning._load` treat an unreadable file as empty, and the next save overwrites it. One bad read erases all view history. | Keep `<file>.bak` and fall back to it, as `schedule.py` does. Never save over a file that failed to read; log it. | 0 |
+| 2 | High | The moment key is built by two copies of the same expression. | One function, `ledger.moment_key(pr, d)`, used by both, plus a test pinning its output for VOD, live and local sources. | 0 |
+| 3 | Medium | A local file's key includes its path, so moving or renaming the file makes every moment look new. | The ledger identifies local files by size and duration (§3). Old keys become aliases. | 1 |
+| 4 | Medium | A Twitch VOD's start time (`createdAt`) is fetched by `twitchclips.fetch` but not saved. yt-dlp sources save only a date. | Save `started_at` (UTC epoch) in `meta.json` at download. Import fills older VODs (§5). | 1 |
+| 5 | Medium | Delete VODs removes `chat.json` and `analysis.npz` at once, and `_prune` removes the folder with `project.json` once it's empty. History not yet in the ledger is lost. | `delete_vods` and `delete_clips` call `ledger.catch_up(pdir)` for each folder before removing anything. | 1 |
+| 6 | Medium | No direct tests for `learning.json` saving, what the delete buttons remove, or `performance.from_studio` matching. | Characterisation tests that pin today's behaviour, as #50 did. | 0 |
+| 7 | Low | `learning._save` writes its own `.tmp` without fsync instead of `persist.write_json`. | Use `persist.write_json`. | 0 |
+| 8 | Low | A live clip's key uses the random session id, so it can't be matched to the same moment in the saved VOD. | Link by `started_at` + offset; check what the `vc-offset` branch already does. | 1 (link), 4 (shown) |
+| 9 | Verify | FTS5 works in the dev Python (SQLite 3.49.1). Not yet checked in the PyInstaller build or the macOS port. | A build step that runs one FTS5 query inside the packaged app. | 0 |
+| 10 | Verify | A post's key changes on `performance.relink`; `forget(account)` removes posts. | The ledger follows both (§9), each with a test. | 2 |
+
+## 3. Identity: four levels
+
+A peak second isn't a lasting identity on its own: re-analysis moves it by a second or two, and one moment can be
+rendered and posted several times. The ledger separates four things:
+
+| Level | Id | Built from |
+|---|---|---|
+| **Stream** | `stream_id` (text) | `twitch:<vod id>`, `youtube:<video id>`, `x:<id>`; a live session: `live:twitch:<channel>:<started_at>`; a local file: `file:<size>:<duration ms>`. Links are normalised first (no `?t=`, no mobile host). |
+| **Moment** | `moment_id` (integer, the ledger's own) | One per real moment. Every `learn_key` seen for it is a row in `moment_aliases`. A new key on a known stream is checked with `persist.same_moment` (peaks within `MATCH_PEAK_S`, or half overlap) before a new moment is made. |
+| **Version** | `version_id` = the queue item's `id` | One render: its cut (start, end), platform shape and `opts` (caption style, font, layout, punch-in). Several per moment. |
+| **Post** | `post_id` = `performance.key_of(platform, video id)` | One upload. Belongs to a version when known, otherwise to a moment, otherwise to a streamer, otherwise to nothing yet (§6). |
+
+A live moment and the same moment in that stream's saved VOD are linked when both streams carry `started_at`:
+`started_at + offset` within 4 s, the same rule as `same_moment`.
+
+## 4. The ledger
+
+### 4.1 Storage
+
+- `src/ledger.py`, standard library only (it has to port to the macOS repo as is). `DATA_DIR/ledger.db`, SQLite in WAL
+  mode. Schema version in `PRAGMA user_version`; migrations go forward only, one function each, each tested from
+  every earlier version. An older app that finds a newer schema opens it read-only and says so in History.
+- Tables: `streams`, `moments`, `moment_aliases`, `versions`, `posts`, `readings`, `events`, `streamers`,
+  `agreements`, `streamer_log`, `labels`, `imports`, and `moments_fts` (FTS5 over title, words, reason, streamer, game).
+- Words are stored once per moment, not per event.
+
+### 4.2 Where the data comes from, and why the JSON files stay first
+
+The JSON files above are written first, atomically and with fsync (`persist.write_json`). The ledger is **derived**
+from them. That answers the crash case: if Windows dies after a render finishes but before the ledger hears of it,
+`queue.json` already has the item, and the next `ledger.catch_up()` adds it.
+
+- **Live hooks** (fast path): one call each in `server.record_feedback` (keep/skip/post/undo), the project save
+  (found), `render_queue` when an item reaches `done` (version), `performance._add` (post), `performance._record`
+  (reading), `performance.set_takedown` and `from_studio`'s flagging (takedown). Each puts an event on an in-memory
+  queue and returns at once. One writer thread drains it in batches, one transaction per batch.
+- **Catch-up** (recovery path): `ledger.catch_up()` runs in the background at start and every 10 minutes. It re-reads
+  any `project.json`, `meta.json`, `queue.json` and `performance.json` whose size or modified time changed since its
+  last pass (kept in `imports`). It also runs synchronously for one folder before a delete (audit 5).
+- **Idempotent:** every event has a natural unique key (`moment, kind, source, at`, or `post_id, milestone` for a
+  reading), and inserts are `INSERT … ON CONFLICT DO NOTHING`. Hook and catch-up can both see the same thing.
+- **Append-only:** events are never rewritten. A correction (you re-link a post, re-label a moment, confirm a match)
+  is a new event with `by = 'you'`; the current state is the latest event of each kind. Every row records its
+  `source`: `project`, `queue`, `performance`, `studio`, `profile`, `import`, `you`.
+- **Never raises** into the caller: failures go to `outcome.log("ledger", "failed", step=…)`, so
+  `scripts/reliability_report.py` counts them like other features.
+- **Once the files are gone, the ledger is the only copy.** That's the owner's choice: history stays after deletes.
+
+### 4.3 Health
+
+- At start: `PRAGMA integrity_check`, then a backup through SQLite's backup API to `ledger.db.bak1`, rotating 3.
+- Damaged: rename it `ledger.db.broken-<date>`, restore the newest good backup, run `catch_up()` over everything still
+  on disk, and show one line in History saying what was recovered and from when.
+- Speed budget: any History query under 100 ms at 50,000 moments on the owner's PC; checked by a test that builds
+  a 50,000-moment ledger.
+
+## 5. Request budget
+
+No change to how TikTok and YouTube are read: the plan only uses what `performance.py` and `studio_links.py` already
+fetch, at their existing limits. New requests are to Twitch's public GQL only:
+
+| Request | When | At most |
+|---|---|---|
+| A VOD's `createdAt` (audit 4) | Once per Twitch VOD that lacks `started_at`, during import, then saved | 1 every 2 s; never repeated for a VOD |
+| A channel's recent videos and their `viewCount` (streamer page) | When a streamer page opens and the cached value is older than a day | 1 per streamer per day |
+
+Both go through `twitchclips._gql`'s existing timeout. A refusal is logged and the page shows the last value with its
+date; nothing retries in a loop.
+
+## 6. Matching posts made before the ledger
+
+Old posts already in `performance.json` (from Studio lists, profile reads, or pasted links) get a streamer, a moment
+and a version where the evidence allows. Each link records a **confidence** and **which evidence made it**, so a rule
+that turns out wrong can be undone in one query.
+
+| Evidence | Confidence | Linked automatically? |
+|---|---|---|
+| The post's `clip_info().key` (posts since 5.9.0) | Certain | Yes |
+| The post's video matches a rendered file on disk: same duration within 0.3 s **and** cover perceptual-hash match to a frame of that file | Very high | Yes |
+| Caption matches a kept clip's title or post text (`performance.similarity`, the same threshold `candidates` uses) **and** same streamer **and** posted after the clip was kept, within 14 days | High | Only if it's the single best candidate by a clear margin (`choose`); otherwise a suggestion |
+| Caption alone | Low | No: offered as a suggestion only |
+| Streamer's own hashtag, channel name or @mention in the caption | Very low for the moment, high for the **streamer** | Streamer only |
+| Nothing | — | Listed under "Which streamer?" in History, assignable in bulk by hashtag |
+
+- Rules: two posts are never linked to each other because they share a caption; a match you confirm or reject is never
+  changed by a later run; running the matcher again only fills blanks.
+- History shows coverage: "640 posts: 410 linked to a moment, 180 to a streamer only, 50 not yet".
+- **Duration:** `performance.numbers` drops yt-dlp's `duration` today. Keep it on the post (Phase 0, check A, confirms
+  it's there for TikTok and YouTube).
+
+## 7. Two evaluations, kept apart
+
+- **Detection quality:** unchanged. `scripts/eval_ranking.py`, the rule in [README.md](README.md). It measures the
+  moments viewers clipped on Twitch, not TikTok success.
+- **Publishing results:** [learning-from-views.md](learning-from-views.md) §7 and §10: each post scored against the
+  same account's earlier posts on the same platform (`pct`), and `scripts/eval_views.py` as the offline check.
+
+A change that touches ranking states both results in its pull request. Passing one doesn't count as passing the other.
+
+**Thresholds come from learning-from-views.md and aren't replaced here:** ranking starts using views at 20 posts with a
+week of data and reaches its full effect at 100; an insight compares groups of at least 8 posts with a median
+difference of at least 10 points, Holm-corrected; the default for "Use views when ranking clips" is set from 60 scored
+posts. New splits this plan adds (streamer, kind, game, edit settings) use the same rules.
+
+**Confounding:** a setting you use mostly for one streamer looks good because of that streamer. Edit-setting insights
+compare within one streamer and one account, and say "for Jason's clips" rather than in general.
+
+## 8. Phases
+
+Each phase is one pull request and, except Phase 0's checks, one release (version bump, README badge, CHANGELOG, per
+CLAUDE.md). Phases 2 and 3 can be built in either order after Phase 1.
+
+### Phase 0: foundation and removals (release)
+
+- Audit items 1, 2, 6, 7 and 9.
+- **Check A, post data: done** (10 Dec 2026), from the records on disk:
+  [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md). 1,225 posts; 926 TikTok posts unlinked,
+  80% of them naming a streamer on disk; few can reach a moment. What it changes: Phase 2 aims at streamer-level links
+  first; posts keep their video length (`performance.numbers` stops dropping `duration`) and cover from now on; the
+  119 YouTube "unknown" and "gone" failures are looked at here. Still to check: a live re-read of Studio and the
+  public profiles with Clip Radar running, and whether yt-dlp returns `duration` for TikTok posts.
+- **Remove campaigns:** `campaigns.py`, Settings › Campaigns (`CampaignsPanel`), the campaign parts of `exports.py`,
+  `poster.py`, `render_queue.py`, `performance.py`, `discordhook.py` (campaign sends only; the go-live alert in
+  `targets.py` stays), `routes.py`, `server.py`, `SchedBox`, `WatermarkPanel`, `ExportsView`, `Posting`,
+  `postStatus`, `postViews`, `ReviewView`, `schemas.ts`, `sections.ts`, their tests and `docs/api-routes.md`. An
+  existing `campaigns.json` is left on disk untouched, not read, and named in the CHANGELOG. Posts that recorded a
+  campaign keep that field in `performance.json` (history isn't rewritten); nothing shows it.
+- **Remove hands-free clipping:** `targets.MODES` loses `"hands"` (a target saved as hands-free loads as review);
+  `live_glue` stops rendering on its own (`auto_render`, `hands_free`); the hands-free steps in `autopilot_steps.py`
+  and their `autopilot` events go; Home › Live stream and Targets lose the switch; `LiveCard`, `LiveHead`,
+  `WhatHappened`/`happened.ts` and Schedule lose their hands-free parts. **Kept:** live detection and review,
+  scheduled posting, export-when-saved (`autoexport.py`), go-live alerts, the content check (`safety.py`), and the
+  `autopilot` core itself, which these still use. Pin first: a test per kept feature that passes before and after.
+- **Uninstall asks about history:** a page in `clipradar.iss`, like the clips question: "Keep your history (views,
+  what Clip Radar learned, the ledger)?", default **keep**. Keep leaves the data folder; delete removes it as today.
+  Silent uninstalls keep it.
+- **Check B:** an FTS5 query inside the packaged exe (audit 9), added to `build.yml`.
+- Tests: `.bak` fallback for both files (corrupt file, missing file, both bad); `moment_key` outputs; characterisation
+  tests for `delete_vods`, `delete_clips`, `from_studio` and `learning._save`.
+- **Accept:** a deliberately corrupted `performance.json` loads from its backup and the log says so; no screen,
+  route or setting mentions campaigns or hands-free (search the built `web/dist` and `src/`); a target saved as
+  hands-free in 5.40.0 opens as review; uninstall with the default keeps the data folder.
+
+### Phase 1: the ledger (release; no new screen)
+
+- `src/ledger.py` (§3, §4), hooks, `catch_up`, backups, `started_at` in `meta.json` (audit 4), delete hooks (audit 5),
+  local-file identity (audit 3), live-to-VOD links (audit 8).
+- First run imports every `project.json` and `meta.json` on disk, `queue.json` and `performance.json`, in the
+  background at low priority. Progress is in `ledger.status()` for Phase 4 to show.
+- Files: `src/ledger.py` (new), `server.py`, `render_queue.py`, `performance.py`, `storage.py`, `acquire.py`,
+  `engine.py` (`_save_meta`), `app.py` (start the writer, flush on `SHUTTING_DOWN`), `docs/api-routes.md`.
+- Tests (`tests/test_ledger.py`): each hook writes the right event; hook and catch-up together give one row; import
+  twice adds nothing; a crash halfway through import resumes; a render whose hook was lost is recovered by
+  `catch_up`; re-analysis with a peak 2 s away makes an alias, not a moment; a moved local file keeps its moments;
+  every migration path; a damaged file is restored; 8 threads writing at once; the 50,000-moment speed test; the
+  ledger raising inside a hook doesn't fail the render or the keep.
+- **Real-data check:** import a copy of the owner's data folder (never the original) with `CLIPRADAR_DATA` pointed at
+  the copy; a count report must match the files exactly: moments per stream, kept and skipped, versions, posts per
+  account, readings per post. Any mismatch blocks the release.
+- **Ships when:** the count report matches, and a week of normal use shows no `ledger` failures in the reliability
+  report.
+
+### Phase 2: posts made before the ledger (release)
+
+- §6's matcher, `ledger.match_posts()`, run after import and after each Studio read; duration kept on posts;
+  following `relink` and `forget` (audit 10).
+- Files: `ledger.py`, `performance.py` (`numbers` keeps `duration`; `relink`, `forget` notify the ledger).
+- Tests (`tests/test_ledger_match.py`), built from anonymised copies of real `performance.json` and `project.json`:
+  each evidence row in §6 links at its confidence; two near-equal candidates give a suggestion, not a link; a caption
+  alone never links; a confirmed match survives a re-run; a rejected one stays rejected; relink moves the post;
+  forget removes the account's posts and readings and leaves moments.
+- **Accept:** the coverage line for the owner's real data, recorded in the PR.
+
+### Phase 3: streamer pages (release)
+
+- A page per streamer, opened from Targets, Results and (after Phase 4) History.
+- **Filled in by Clip Radar:** channels (Targets), games and how often (`meta.json` via the ledger), moments found,
+  kept and posted, median `pct` and median views of your posts of them, takedowns, what `learning.py` learned for
+  them (`learning.explain`), average VOD views (§5).
+- **Filled in by you:** status (not contacted, contacted, replied, approved, declined); notes; a dated log; known
+  collaborators (typed; detection is in the future plan); who else clips them.
+- **Agreements**, one or more per streamer: platforms allowed, accounts or channels it covers, monetisation allowed,
+  compilations allowed, credit text required, start date, end date (optional), revoked (date). An agreement past its
+  end date or revoked counts as none.
+- **Permission check:** Exports and Schedule warn (not block) when the streamer has no current agreement covering
+  that platform and account, or has declined. A scheduled post that would go out without you looking is held, the
+  way risky clips are held today.
+- **Credit text:** a current agreement's credit text is added to the post caption, once.
+- A list of every streamer, sortable by status and by median `pct`.
+- Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),
+  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`.
+- Tests: the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
+  the hold on a scheduled post; credit text added once; vitest for the page's empty, loading,
+  error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
+  statuses).
+
+### Phase 4: History, its own tab (release)
+
+- New menu entry **History** (owner's choice, not part of Results).
+- **Search:** FTS5 over what was said, titles, reasons, streamer and game.
+- **Filters:** stage (Found, Kept, Rendered, Posted, Tracked, Skipped; Skipped is an ending), streamer, game, account,
+  date, label.
+- **Labels, more than one per moment:** from detection (`analysis.KINDS`: laugh, hype, shock, confused, cringe, fail;
+  laughter, scream and cheer from `audio_events`; chat answering the streamer; gaming) mapped to Funny, Rage,
+  Unexpected, Awkward, Chat interaction, Gameplay; plus labels you add (Wholesome, Drama, anything). Each label
+  records `auto` or `you`; one you remove stays removed.
+- **Each row:** title, streamer, where it sits in the stream (`SrcStrip`), stage, best views and `pct`, versions and
+  posts (the "family" of the moment), and a link to the source at that second (`sources.link_at`).
+- **Saved questions:** a filter saved and pinned. "Best" means `pct` if posted, otherwise score; the row says which.
+- **Discovery:**
+  - *Posted before:* in Review, a suggestion that's the same moment as one already posted (same `moment_id`, or a
+    re-upload of the same stream with matching words) shows "posted on 3 Dec, 41k views".
+  - *Kept, never posted:* a saved question, built in.
+  - *Did well, never posted elsewhere:* posts above your usual whose moment was never posted on the other platform.
+  - *Which streamer?* (§6) and match suggestions to confirm.
+- **Analytics panel** on History's filtered set: median `pct` per label, per streamer, per game, per edit setting,
+  each with its post count and the §7 rules ("not enough posts yet" below them).
+- Files: `ledger.py` (queries), `routes.py`, `web/src/features/history/` (new), `web/src/features/review/` (posted
+  before), `App.tsx`, `docs/api-routes.md`.
+- Tests: search finds words, not only titles; each filter; labels add, remove and stay removed; posted-before fires on
+  a same-moment and on a re-upload, and not on a different moment of the same stream; the analytics panel hides
+  splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
+  contrast.
+
+### Phase 5: learning from views (releases as in learning-from-views.md)
+
+Carried out as designed in [learning-from-views.md](learning-from-views.md) §8 to §11, phases 3 to 5, with two
+changes:
+
+- Samples come from the ledger, so each post carries its moment's `feat`, streamer, labels, game and version `opts`,
+  including old posts linked in Phase 2. That gives the 20, 60 and 100-post marks much sooner.
+- `insights()` gains the splits from Phase 4's analytics panel, under the same certainty rules.
+
+Phase 6 of that plan (Studio analytics: watch time) and controlled A/B posting stay out; both are in the future plan.
+
+### Track B: on the go (releases; runs alongside Phases 1 to 5)
+
+Clip Radar runs on the PC; this makes it usable from a phone anywhere, not only on the home network. It touches no
+ledger code, so it can be built in parallel. Today's server mode (`remote.py`, 5.2) is the base: an access code, a
+30-day cookie, Origin checks, but plain HTTP and home network only.
+
+- **B1, reach it from anywhere, safely.** Recommended route: **Tailscale** on the PC and the phone, with
+  `tailscale serve 7870` giving a private `https://<pc>.<tailnet>.ts.net` address with a real certificate, reachable
+  only by the owner's own devices (MagicDNS and HTTPS certificates turned on in the tailnet). No port forwarding, no
+  public address, nothing for Clip Radar to host. Settings › Server mode gains a section that detects Tailscale, shows
+  the address and a QR code, and says in plain words what to install. Funnel (public internet) is never suggested.
+  - **Must hold:** Serve points at the server-mode port (7870), never at the local window's port, whose requests
+    skip the access code. Clip Radar refuses a proxied request (`X-Forwarded-For` present) on the local port.
+  - **To verify:** the Origin-matches-Host check through Serve's proxy (Host is the `ts.net` name), and that the
+    cookie can be marked `Secure` when the request came over HTTPS.
+- **B2, phone layout.** The screens used away from the PC, in order: Review (keep, skip, trim), Exports (post, links),
+  Schedule, Results, and History once Phase 4 ships. One column under 720 px, 44 px touch targets, no hover-only
+  controls, the timeline draggable by touch. `DESIGN.md` gets a phone section. Settings stays desktop-first.
+- **B3, add to home screen.** A web app manifest and icons, so the address opens like an app, full screen.
+- **B4, told when something's ready.** Moments found on a live stream, a render done, a post's 1-day reading: shown
+  in the app, and (decided when B4 starts) by the Discord message the go-live alert already sends, or Web Push.
+- **B5, heavy work stays on the PC.** Videos stream to the phone at the preview size; nothing big is uploaded from
+  it. A dropped connection never cancels a render.
+- Tests: a request through a local proxy on 7870 without a cookie is refused; one on the local port with
+  `X-Forwarded-For` is refused; Playwright at 375×812 for each B2 screen (no horizontal scroll, every control
+  reachable by touch); the manifest loads.
+- **Accept:** from a phone on mobile data, sign in with the access code, keep a clip, post it, and see it scheduled,
+  without touching the PC.
+
+## 9. Deleting, forgetting, and what's kept
+
+| Action | Ledger effect |
+|---|---|
+| Delete VODs, Delete all clips, remove from Exports, Clear queue | Ledger catches up first, then keeps everything. File paths are shown as "file deleted". |
+| Stop tracking a post (`performance.stop`) | Post kept, marked stopped; no more readings. |
+| "I didn't post it" (`performance.dismiss`) | No post is created; nothing else changes. |
+| Forget an account (Settings › Views) | That account's posts and readings are deleted. Moments and versions stay. |
+| Forget a streamer (new, on the streamer page) | Notes, log and agreements deleted. Moments stay unless "also their history" is ticked, which deletes their moments, versions, posts and readings. |
+| Delete all history (new, Settings › Storage) | `ledger.db` and its backups deleted after a confirmation that names the counts. |
+| Uninstall | Asks (Phase 0): keep your history (default) or delete it. Keep leaves the data folder, ledger included. |
+
+The README's data section lists what the ledger keeps: what was said in each moment, titles, captions, links, views,
+and your notes. Nothing leaves the PC.
+
+## 10. Risks
+
+- **Words kept for a long time.** Transcripts of other people's streams now outlive the VOD. Local only, listed in the
+  README, removable per streamer and in full.
+- **Matching that's wrong but confident.** Mitigated by §6's evidence rules, the stored evidence per link, and Phase 2's
+  real-data coverage line. A bad rule is undone by its `source` in one query.
+- **The writer falls behind.** The queue is bounded (10,000 events); beyond that, events are dropped and `catch_up`
+  recovers them from the files. Logged.
+- **Scope creep.** Anything in the future plan that seems to need "just a table now" waits until that plan's phase.
+- **Slower app.** The 100 ms budget, background import, and a test that keeping a clip with the ledger on is no slower
+  than with it off by more than 5 ms.
+
+## 11. Open questions for the owner
+
+Answered on 10 Dec 2026: uninstall asks, default keep (Phase 0); campaigns are removed, so only an agreement's credit
+text is added; hands-free is removed, so the permission question applies to Exports and Schedule only.
+
+- Track B4: notifications by Discord message or Web Push?
