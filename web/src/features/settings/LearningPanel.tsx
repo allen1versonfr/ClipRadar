@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
 import { plural } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
+import { Help } from '../../components/Tip'
 
 const errText = (e: unknown) => e instanceof Error ? e.message : String(e)
 
@@ -71,7 +72,8 @@ export function LearningPanel() {
           void post('/api/learning', { enabled }).finally(() => setOnNow(undefined))
         }} /><span>Learn from my picks</span></label>
       </header>
-      <p className="muted">Clip Radar learns from the clips you keep, skip and post, separately for each streamer, and moves moments like the ones you pick up the list. It starts after about {L?.min_decisions ?? 8} decisions. <b>What it learned</b> shows exactly what's stored and what it changes.</p>
+      <p className="muted">Clip Radar learns from the clips you keep, skip and post, separately for each streamer.{' '}
+        <Help label="Learn from my picks" text={<>It moves moments like the ones you pick up the list, and starts after about {L?.min_decisions ?? 8} decisions. <b>What it learned</b> shows exactly what's stored and what it changes.</>} /></p>
       {on && (
         <>
           {!L ? null : !rows.length ? <p className="muted">Nothing learned yet. Keep and skip a few suggested clips.</p> : (

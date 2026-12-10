@@ -35,7 +35,9 @@ describe('live session header', () => {
     expect(vodNote(view({ status: 'ended', vod: { state: 'keeping' } }))).toBeNull()
     expect(vodNote(view({ status: 'ended', vod: { state: 'saving' } }))!.text).toBe('Joining the full stream into one video.')
     expect(vodNote(view({ status: 'ended', vod: { state: 'saved', path: 'D:/Clips/x_stream/vod.mp4', title: 'x stream' } })))
-      .toEqual({ text: 'Full stream saved to D:/Clips/x_stream/vod.mp4', title: 'x stream', href: '#vod' })
+      .toEqual({ text: 'Full stream saved: vod.mp4', title: 'D:/Clips/x_stream/vod.mp4', href: '#vod' })
+    expect(vodNote(view({ status: 'ended', vod: { state: 'saved', path: 'D:\\Recorded streams\\kyedae stream.mp4' } }))!.text)
+      .toBe('Full stream saved: kyedae stream.mp4')
   })
   it('warns when the disk filled up, saving failed or it was never on', () => {
     expect(vodNote(view({ status: 'recording', vod: { state: 'stopped', upto: 3725 } })))

@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
+import { Help } from '../../components/Tip'
 
 /** discordhook.HOOK_RE: a channel webhook, and nothing else */
 export const HOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+$/
@@ -147,7 +148,8 @@ export function CampaignsPanel({ reloadKey = 0, onChange }: { reloadKey?: number
   return (
     <section className="panel set" aria-labelledby="set-campaigns" data-testid="set-campaigns">
       <header><h2 id="set-campaigns">Campaigns</h2></header>
-      <p className="muted">For clipping campaigns and clipping Discords. A campaign keeps one organisation's rules together: the text and hashtags every post needs, how long clips must be, its watermark, and the Discord channel finished clips go to. Clips you keep while it's active follow its rules.</p>
+      <p className="muted">For clipping campaigns and clipping Discords. Clips you keep while one is active follow its rules.{' '}
+        <Help label="Campaigns" text="A campaign keeps one organisation's rules together: the text and hashtags every post needs, how long clips must be, its watermark, and the Discord channel finished clips go to." /></p>
       <div className="row wrap">
         <label className="fld inline">Active campaign
           <select className="input" value={v.active} onChange={e => void setActive(e.target.value)}>

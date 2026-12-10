@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
 import { useJob } from '../../hooks/useJob'
 import { usePoll } from '../../hooks/usePoll'
+import { Help } from '../../components/Tip'
 
 const loadTwitch = () => api(Twitch, '/api/twitch')
 
@@ -71,7 +72,8 @@ export function TwitchPanel() {
           {!t ? '' : t.signed_in ? `${t.login || 'Signed in'}${t.turbo ? ' · Turbo' : t.turbo === false ? ' · no Turbo' : ''}` : 'Not signed in'}
         </span>
       </header>
-      <p className="muted">Twitch puts ads into live streams for viewers without Turbo. Clip Radar spots those ad breaks and leaves them out of recordings either way. Sign in with an account that has Turbo (or a sub to the channel) and Twitch sends the ad-free stream instead, so recording never pauses for an ad.</p>
+      <p className="muted">Clip Radar leaves Twitch's ad breaks out of recordings. Sign in with Turbo (or a sub to the channel) and recording never pauses for an ad.{' '}
+        <Help label="Twitch ads" text="Twitch puts ads into live streams for viewers without Turbo. Clip Radar spots those ad breaks and leaves them out either way. Signed in with Turbo or a sub, Twitch sends the ad-free stream instead." /></p>
       <div className="row wrap">
         {t?.signed_in
           ? <button className="btn" onClick={() => void logout()}>Sign out</button>

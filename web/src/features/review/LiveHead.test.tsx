@@ -29,3 +29,20 @@ describe('live header delay counters (5.39.0)', () => {
     expect(screen.queryByTestId('rv-live-behind')).toBeNull()
   })
 })
+
+describe('a stopped stream (5.42.0)', () => {
+  afterEach(cleanup)
+  it('keeps what it found and drops the controls for clipping it', () => {
+    const { rerender } = render(<LiveHead live={LiveView.parse({ id: 's', status: 'recording', chat_state: 'offline' })} moments={3}
+                                          onSettings={noop} onClip={noop} onStop={noop} />)
+    expect(screen.getByTestId('rv-live-clip')).toBeTruthy()
+    expect(screen.getByTestId('rv-live-stop')).toBeTruthy()
+    expect(screen.getByText(/Chat not connected/)).toBeTruthy()
+    rerender(<LiveHead live={LiveView.parse({ id: 's', status: 'stopped', chat_state: 'offline' })} moments={3}
+                       onSettings={noop} onClip={noop} onStop={noop} />)
+    expect(screen.queryByTestId('rv-live-clip')).toBeNull()
+    expect(screen.queryByTestId('rv-live-auto')).toBeNull()
+    expect(screen.queryByText(/Chat not connected/)).toBeNull()
+    expect(screen.getByText('3 moments stay here to review.')).toBeTruthy()
+  })
+})
