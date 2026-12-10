@@ -237,7 +237,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
         onClick={onSelect} aria-selected={selected}>
       {/* 5.45.0: when the thumbnail went with its recorded VOD, a frame of the clip itself */}
       <td><span className="vt">{(q.thumb || q.status === 'done') && <img src={q.thumb || `/api/queue/thumb/${q.id}`} alt="" loading="lazy" decoding="async"
-        onError={e => { const im = e.currentTarget; if (q.status === 'done' && !im.src.includes('/api/queue/thumb/')) im.src = `/api/queue/thumb/${q.id}` }} />}</span></td>
+        onError={e => { const im = e.currentTarget; if (q.status === 'done' && !im.src.includes('queue/thumb/')) im.src = `/api/queue/thumb/${q.id}` }} />}</span></td>
       <td>
         <div className="t1">{q.title || `Clip ${q.rank ?? ''}`.trim()}
           <span className={`plat ${q.platform}`} data-testid="export-platform">{q.platform === 'youtube' ? 'YouTube' : 'TikTok'}</span></div>

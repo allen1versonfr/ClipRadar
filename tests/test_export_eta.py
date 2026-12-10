@@ -280,7 +280,8 @@ if shutil.which("ffmpeg"):
     check("and what that rests on, and what's holding it back, sent to the screen",
           pub.get("eta_note", "").startswith("Time left from") and isinstance(pub.get("held"), list), pub.get("eta_note"))
     exporteta.MIN_TIMED = 3.0
-    check("the time this PC took is kept for next time", exporteta._speed("vodrender") is not None, exporteta._speed("vodrender"))
+    kept_ = [k for k in (exporteta.persist.read_json(exporteta._FILE(), {}) or {}) if k.startswith("vodrender")]
+    check("the time this PC took is kept for next time (5.45.0: by size, and per pixel for other sizes)", bool(kept_), kept_)
     e = segments.add(server, pid, 2, 8)
     e = segments.add(server, pid, 12, 20, "Two", e["id"])
     est3 = segments.estimate_export(server, e["id"], {"size": "480"})

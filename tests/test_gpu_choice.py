@@ -41,6 +41,7 @@ import listening  # noqa: E402
 import whispercpp  # noqa: E402
 
 failures = []
+VK_BEFORE = {n for n in os.listdir(tempfile.gettempdir()) if n.startswith("vk_")}   # older runs, not this one
 
 
 def check(name, ok, detail=""):
@@ -121,7 +122,7 @@ check("its progress comes through", steps == [0.5], steps)
 cmd = " ".join(real_command("large-v3", ""))
 check("the command matches engine._transcribe's choices",
       all(x in cmd for x in ("-l auto", "-bs 5", "-mc 0", "-vsd 400", "-vspd 0", "-vp 400", "ggml-large-v3.bin")), cmd)
-check("no leftovers in the temp folder", not [n for n in os.listdir(tempfile.gettempdir()) if n.startswith("vk_")])
+check("no leftovers in the temp folder", not [n for n in os.listdir(tempfile.gettempdir()) if n.startswith("vk_") and n not in VK_BEFORE])
 
 os.environ["FAKE_CLI"] = "crash"
 for n in range(whispercpp.STRIKES):
