@@ -14,7 +14,7 @@ Most items depend on history piling up, so they're listed roughly in the order t
 
 | Item | Needs | Can start after |
 |---|---|---|
-| F1. Deep scan cost check | Nothing | Any time |
+| F1. Deep scan cost check | Nothing | Mostly answered (see F1) |
 | F2. Collaborators, detected | Primary Phase 1, F1 helps | Primary Phase 3 |
 | F3. Context panel in Review | F2, primary Phase 4 | F2 |
 | F4. Continuity: callbacks to earlier streams | Primary Phase 4, F1 | A few months of history |
@@ -40,6 +40,9 @@ Most items depend on history piling up, so they're listed roughly in the order t
 clips. They only work on streams that were transcribed in full. The answer decides whether that's every stream, an
 opt-in per target, or on demand.
 **Default until measured:** whole-stream transcription stays opt-in, as Deep scan is today.
+**Measured so far (10 Dec 2026, [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md)):** the owner's
+PC hears about 61 seconds of stream per second (small model, Vulkan), so a 6-hour stream takes about 6 minutes.
+Left to check: larger models, and slower PCs (`listening.GUESS`).
 
 ## F2. Collaborators, detected
 

@@ -148,9 +148,13 @@ that turns out wrong can be undone in one query.
 
 - Rules: two posts are never linked to each other because they share a caption; a match you confirm or reject is never
   changed by a later run; running the matcher again only fills blanks.
-- History shows coverage: "640 posts: 410 linked to a moment, 180 to a streamer only, 50 not yet".
-- **Duration:** `performance.numbers` drops yt-dlp's `duration` today. Keep it on the post (Phase 0, check A, confirms
-  it's there for TikTok and YouTube).
+- History shows coverage, e.g. "1,225 posts: 270 linked to a moment, 750 to a streamer only, 205 not yet".
+- **What check A found** ([post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md)): most old posts will
+  get a **streamer** link from the caption (about 745 of 926 unlinked TikTok posts name a streamer on disk), and few a
+  moment (about 50 strong caption matches), because their reviews were deleted with their VODs.
+- **Duration and cover:** 81% of TikTok posts have no video length and 72% no cover, so the "very high" row only works
+  for posts from now on. `performance.numbers` drops yt-dlp's `duration` today; Phase 0 keeps it, and keeps the cover
+  for every post Studio lists. Whether yt-dlp returns `duration` for TikTok posts is checked in Phase 0.
 
 ## 7. Two evaluations, kept apart
 
@@ -183,6 +187,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
 ### Phase 0: foundation and removals (release 6.0.0)
 
 - Audit items 1, 2, 6, 7 and 9.
+- **Keep each post's video length and cover** from now on (`performance.numbers` stops dropping `duration`).
 - **Check A, post data: done** (10 Dec 2026), from the records on disk:
   [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md). 1,225 posts; 926 TikTok posts unlinked,
   80% of them naming a streamer on disk; few can reach a moment. What it changes: Phase 2 aims at streamer-level links
@@ -211,7 +216,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   route or setting mentions campaigns or hands-free (search the built `web/dist` and `src/`); a target saved as
   hands-free in 5.40.0 opens as review; uninstall with the default keeps the data folder.
 
-### Phase 1: the ledger (release; no new screen)
+### Phase 1: the ledger (6.1.0; no new screen)
 
 - `src/ledger.py` (§3, §4), hooks, `catch_up`, backups, `started_at` in `meta.json` (audit 4), delete hooks (audit 5),
   local-file identity (audit 3), live-to-VOD links (audit 8).
@@ -230,18 +235,20 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
 - **Ships when:** the count report matches, and a week of normal use shows no `ledger` failures in the reliability
   report.
 
-### Phase 2: posts made before the ledger (release)
+### Phase 2: posts made before the ledger (6.2.0)
 
-- §6's matcher, `ledger.match_posts()`, run after import and after each Studio read; duration kept on posts;
+- §6's matcher, `ledger.match_posts()`, run after import and after each Studio read. Streamer links first (check A:
+  they're most of what old posts can get), then moment links and suggestions;
   following `relink` and `forget` (audit 10).
-- Files: `ledger.py`, `performance.py` (`numbers` keeps `duration`; `relink`, `forget` notify the ledger).
+- Files: `ledger.py`, `performance.py` (`relink`, `forget` notify the ledger).
 - Tests (`tests/test_ledger_match.py`), built from anonymised copies of real `performance.json` and `project.json`:
   each evidence row in §6 links at its confidence; two near-equal candidates give a suggestion, not a link; a caption
   alone never links; a confirmed match survives a re-run; a rejected one stays rejected; relink moves the post;
   forget removes the account's posts and readings and leaves moments.
-- **Accept:** the coverage line for the owner's real data, recorded in the PR.
+- **Accept:** the coverage line for the owner's real data, recorded in the PR, close to check A's estimate (about 750
+  streamer-only links, about 50 moment links among the old TikTok posts). Far off either way means a rule is wrong.
 
-### Phase 3: streamer pages (release)
+### Phase 3: streamer pages (6.3.0)
 
 - A page per streamer, opened from Targets, Results and (after Phase 4) History.
 - **Filled in by Clip Radar:** channels (Targets), games and how often (`meta.json` via the ledger), moments found,
@@ -264,7 +271,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
 
-### Phase 4: History, its own tab (release)
+### Phase 4: History, its own tab (6.4.0)
 
 - New menu entry **History** (owner's choice, not part of Results).
 - **Search:** FTS5 over what was said, titles, reasons, streamer and game.
@@ -292,7 +299,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
   contrast.
 
-### Phase 5: learning from views (releases as in learning-from-views.md)
+### Phase 5: learning from views (6.5.0 to 6.7.0, one per learning-from-views phase)
 
 Carried out as designed in [learning-from-views.md](learning-from-views.md) §8 to §11, phases 3 to 5, with two
 changes:
