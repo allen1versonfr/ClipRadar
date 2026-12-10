@@ -1,6 +1,11 @@
 """Unit tests for the content check: python tests/test_safety.py"""
 import os
 import sys
+for _s in (sys.stdout, sys.stderr):      # 5.45.0: words in circled letters print on any console
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 import tempfile
 
 os.environ.setdefault("CLIPRADAR_DATA", tempfile.mkdtemp(prefix="vc_safety_"))
