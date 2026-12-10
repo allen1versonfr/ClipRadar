@@ -273,6 +273,24 @@ pr = project(600.0)
 pr["duration"] = 600.0
 vodexport.hear_topics(server, server.new_job("segfind"), pr, "en", 0.0, 0.93)
 check("pressed by you: it doesn't wait for clips, and hears 5 minutes at a time", len(heard_at) == 2, heard_at)
+# 5.45.0: loading Whisper comes first on any length: a 10-minute stream said "under a minute" and took 2:43
+heard_at[:] = []
+pr = project(600.0)
+pr["duration"] = 600.0
+j2 = server.new_job("segfind")
+lines: list = []
+real_log = server.job_logger
+server.job_logger = lambda j: (lambda m: (lines.append(m), real_log(j)(m)))
+real_speed, listening.speed = listening.speed, lambda m, w="": 20.0
+j2_eta: list = []
+real_ensure2 = listening.ensure_words
+listening.ensure_words = lambda *a, **k: (j2_eta.append(j2.get("eta")), real_ensure2(*a, **k))[1]
+vodexport.hear_topics(server, j2, pr, "en", 0.0, 0.93)
+listening.speed, server.job_logger, listening.ensure_words = real_speed, real_log, real_ensure2
+said = next((m for m in lines if "Listening for the topics" in m), "")
+check("5.45.0: the time it says counts starting Whisper (10 min at 20x is 30 s, plus loading)",
+      "about 1 min" in said, said)
+check("5.45.0: and the time left before the first stretch counts it too", j2_eta and j2_eta[0] >= 15, j2_eta)
 listening.ensure_words, vodexport.clips_busy, vodexport.BG_WAIT, server.job_step = real_ensure, real_busy, real_wait, real_step
 
 # 10. 5.33.0: pressed by you, the picture is read alongside the listening; in the background, nothing runs alongside:

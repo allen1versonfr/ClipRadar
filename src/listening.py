@@ -134,6 +134,34 @@ def _remember(model: str, rate: float, where: str = ""):
         pass
 
 
+START_GUESS = 20.0      # seconds to load Whisper and start reading the sound, until it's been timed here (5.45.0)
+
+
+def start_seconds(model: str) -> float:
+    """Seconds before hearing gets going: loading the model (unless it's loaded) and reading the sound out."""
+    import whisper
+    if model in getattr(whisper, "_whisper_cache", {}):
+        return 3.0
+    got = persist.read_json(_speed_file(), {})
+    v = got.get(f"start|{_where()}|{model}") if isinstance(got, dict) else None
+    return float(v) if isinstance(v, (int, float)) and v > 0 else START_GUESS
+
+
+def note_start(model: str, seconds: float) -> None:
+    """The first stretch took `seconds` more than hearing it should: loading, kept for start_seconds."""
+    if not 0 < seconds < 600:
+        return
+    got = persist.read_json(_speed_file(), {})
+    got = got if isinstance(got, dict) else {}
+    k = f"start|{_where()}|{model}"
+    old = got.get(k)
+    got[k] = round(seconds if not isinstance(old, (int, float)) else 0.5 * old + 0.5 * seconds, 1)
+    try:
+        persist.write_json(_speed_file(), got)
+    except OSError:
+        pass
+
+
 def _left(pr: dict, model: str, lang: str, at: float) -> float:
     """Seconds of the stream from at to its end that haven't been heard with model yet."""
     dur = pr["analysis"].duration
@@ -144,9 +172,9 @@ def _left(pr: dict, model: str, lang: str, at: float) -> float:
 
 def fmt_left(seconds: float) -> str:
     """"about 25 min", "about 1 h 10 min", "under a minute"."""
-    m = int(round(seconds / 60))
-    if m < 1:
+    if seconds < 45:        # 5.45.0: 89 s rounded down to "under a minute"
         return "under a minute"
+    m = max(1, int(round(seconds / 60)))
     if m < 60:
         return f"about {m} min"
     return f"about {m // 60} h" + (f" {m % 60} min" if m % 60 else "")

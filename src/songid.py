@@ -282,13 +282,25 @@ def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop,
     cache: dict = {}
     todo = [i for i, s in enumerate(spans) if float(s["end"]) - float(s["start"]) >= 8]
     asked = [0]
-    most = max(1, len(todo) * TRIES)
     lock = threading.Lock()
+    # 5.45.0: the bar moves with the time each round should take, not with the requests. A request as it is takes about
+    # a second (AT_ONCE at a time); one with the music pulled out takes the model's run too, many times longer. Counted
+    # alike, the quick first round raced the bar and the time left grew from 2 min to 9 for 11:41. Until the first
+    # round says which stretches need the model, every stretch is counted as needing it, so the time left comes down.
+    t_ask, t_model = REQUEST_S / AT_ONCE, model_seconds()
+    w1 = len(todo) * TRIES * t_ask
+    plan = {"done": 0.0, "whole": w1 + len(todo) * MODEL_TRIES * (t_model + REQUEST_S), "each": t_ask}
+    shown = [0.0]
+
+    def show(x: float):
+        shown[0] = max(shown[0], min(0.85, x))       # never back: going back started the time left over
+        progress(shown[0])
 
     def tick():
         with lock:
             asked[0] += 1
-            progress(min(0.85, 0.85 * asked[0] / most))
+            plan["done"] += plan["each"]
+            show(0.85 * plan["done"] / max(1e-6, plan["whole"]))
 
     def one(i, plain=True):
         s = spans[i]
@@ -298,10 +310,14 @@ def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop,
     # named in minutes. Then the music pulled out (the song eraser model, one run at a time) only for the stretches not
     # recognised, MODEL_TRIES samples each. Before, a stretch's model runs came between its own requests, and held the
     # other requests up behind the model's lock: an hour and more for a stream of mostly unrecognised music.
-    found = _each(one, todo, check, lambda k: progress(max(0.0, min(0.5, 0.5 * k / max(1, len(todo))))))
+    found = _each(one, todo, check)
     again = [j for j, got in enumerate(found) if not got]
     if again:
-        most = asked[0] + len(again) * MODEL_TRIES
+        with lock:          # now it's known which stretches need the model: what's left is their runs
+            plan["each"] = t_model + REQUEST_S
+            f, rest = min(0.99, shown[0] / 0.85), len(again) * MODEL_TRIES * plan["each"]
+            plan["whole"] = rest / (1 - f)      # so the bar goes on from where it is to the end of the round
+            plan["done"] = f * plan["whole"]
         more = _each(lambda j: one(todo[j], plain=False), again, check)
         for j, got in zip(again, more):
             found[j] = got
@@ -321,6 +337,20 @@ def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop,
         progress(0.85 + 0.15 * (j + 1) / max(1, len(todo)))
     progress(1.0)
     return named
+
+
+REQUEST_S = 1.4         # 5.45.0: seconds a Shazam request takes, about
+
+
+def model_seconds() -> float:
+    """Seconds the song eraser model takes for one WINDOW-second sample on this PC, for name_spans' bar."""
+    try:
+        import exporteta
+        import songerase
+        block = songerase.expected_block_seconds() or 10.0 / exporteta.rate("voderase")[0]
+        return block * WINDOW / 10.0
+    except Exception:       # noqa: BLE001
+        return 30.0
 
 
 def _ts(t: float) -> str:

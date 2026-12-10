@@ -995,9 +995,18 @@ def plan_range(info: dict, o: dict, ro, length: float, voice: list, known: list,
                        encoder=enc, out_h=out_h, fps=fps, erase_s=erase_s, known_s=known_s,
                        claim_s=(erase_s + known_s) if claim else 0.0, separate=claim and can_erase() and songerase.available(),
                        pieces=max(1, n_pieces), together=apart and bool(voice or known or claim),
-                       copyable=info.get("vcodec") in COPY_CODECS)
+                       copyable=info.get("vcodec") in COPY_CODECS, bps=info.get("bps") or 0.0)
     p["key"] = exporteta.render_key(enc or "cpu", out_h, fps, o.get("quality", "balanced"))
     return p
+
+
+def _bytes_per_second(video: str) -> float:
+    """The file's size over its length: how much a copied picture has to read for each second (5.45.0)."""
+    try:
+        d = float(engine.probe(video).get("duration") or 0)
+        return os.path.getsize(video) / d if d > 0 else 0.0
+    except (OSError, RuntimeError):
+        return 0.0
 
 
 def _basis(plan: dict) -> str:
@@ -1015,7 +1024,7 @@ def _sound_parts(o: dict, a: float, b: float, has_audio: bool) -> tuple:
 
 def estimate(S, pr: dict, o: dict, a: float, b: float, whole: bool = True, part: bool = False, copy: bool = False) -> dict:
     """The plan for one export (or one Segments stretch) before it starts, made the way render_range will make it."""
-    info = engine.probe(pr["video"])
+    info = dict(engine.probe(pr["video"]), bps=_bytes_per_second(pr["video"]))
     ro = render_opts(S, o, info)
     voice, known = _sound_parts(o, a, b, bool(info.get("has_audio")))
     claim = bool((voice or known) and o.get("claim_check", True) and _can_recognise())
@@ -1206,6 +1215,8 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                     where = songerase.status()
                     if where.get("where") == "cpu":         # the graphics card's speed is kept by songerase itself
                         exporteta.learn("voderase", "", total, time.time() - t0)
+                    elif where.get("where") == "gpu":       # and on real exports (5.45.0)
+                        exporteta.learn("voderase", "gpu", total, time.time() - t0)
                     log(f"The song eraser ran on the {'graphics card' if where.get('where') == 'gpu' else 'processor'}"
                         + (f" ({where['why']})" if where.get("why") else "") + ".")
                     if where.get("note"):
@@ -1291,6 +1302,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                     raise RuntimeError(bad)
                 if not part:
                     exporteta.learn("vodcopy", "", length, time.time() - t_pic)
+                    exporteta.learn_copy(length * _bytes_per_second(video), time.time() - t_pic)
                 tr.done("picture")
             except engine.Cancelled:
                 raise
@@ -1768,11 +1780,14 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
     key, where = f"{model}|{lang}", listening._where()
     unheard = dur - _covered(pr, key, 0.0, dur)
     rate0 = listening.speed(model, where)
+    # 5.45.0: loading Whisper and reading the sound out come first, on any length: "under a minute" was said for 2:43
+    start = listening.start_seconds(model) if unheard >= 1 else 0.0
     if unheard >= 1:
         log(f"Listening for the topics with Whisper '{model}' on {_where_text(where)}: {engine.fmt_ts(unheard)} of the "
-            f"stream to hear, {listening.fmt_left(unheard / max(rate0, 0.01))} on this PC.")
+            f"stream to hear, {listening.fmt_left(start + unheard / max(rate0, 0.01))} on this PC.")
     else:
         log(f"The whole stream has been heard already (Whisper '{model}'): nothing to listen to.")
+    t_start = time.time()
     heard_s, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
     held = [0.0]                                 # seconds the stretch being heard waited for another job's Whisper
     lost, last_save = 0.0, time.time()
@@ -1781,10 +1796,12 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
         at = min(dur, max(0.0, at))
         job["progress"] = round(lo + (hi - lo) * (at / dur if dur else 1.0), 4)
         job["moved"] = time.time()
-        rate = heard_s / spent if heard_s >= 120 and spent > 0 else rate0
-        job["eta"] = round((dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
+        going = heard_s >= 60 and spent > 0
+        rate = heard_s / spent if going else rate0
+        still = 0.0 if not first else max(0.0, start - (time.time() - t_start))
+        job["eta"] = round(still + (dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
         job["eta_note"] = (f"Whisper '{model}' on {_where_text(where)}, hearing quickly: Suggest segments only needs the topics. "
-                           + ("Time left from how fast it's going." if heard_s >= 120 and spent > 0
+                           + ("Time left from how fast it's going." if going
                               else "Time left from this PC's earlier Deep scans (a guess until it has heard a few minutes)."))
         step(f"Listening for the topics ({engine.fmt_ts(at)} of {engine.fmt_ts(dur)})")
 
@@ -1816,13 +1833,15 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
             heard_s += todo
             spent += took
         # the first stretch also loads Whisper (and may download it): it doesn't count toward this PC's speed
+        if first and todo >= 30:
+            listening.note_start(model, took - todo / max(rate0, 0.01))     # what starting took, over hearing (5.45.0)
         first = first and todo < 30
         show(b)
         if time.time() - last_save >= SAVE_EVERY:
             listening._save_transcripts(pr)       # stopped part way, the next Suggest segments carries on from here
             last_save = time.time()
         a = b
-    if heard_s >= 300 and spent > 0:
+    if heard_s >= 120 and spent > 0:          # 5.45.0: from 2 minutes heard, so a short stream teaches it too
         listening._remember(model, heard_s / spent, where)    # the same speed Deep scan's time left uses
     listening._save_transcripts(pr)
     job["eta"] = None
