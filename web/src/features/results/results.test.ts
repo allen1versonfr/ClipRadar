@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, viewsAt, viewsBetween, viewsToday, startOfDay, whyNeeded } from './results'
+import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, viewsAt, viewsBetween, viewsToday, startOfDay, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -179,5 +179,23 @@ describe('Views today (5.36.0)', () => {
     const { today, yesterday } = viewsToday([r], now)
     expect(today.views).toBe(600)                            // midnight to its reading at 6 am; nothing read after
     expect(yesterday.views).toBe(2400)
+  })
+})
+
+describe('a paused site (5.40.0)', () => {
+  const now = new Date(2026, 11, 9, 14, 0).getTime() / 1000
+  it('says until when: the time today, the day too when it is later', () => {
+    expect(pausedLine({ tiktok: now + 2 * 3600 }, now)).toMatch(/^TikTok turned away too many view checks, so its numbers are paused until \d{1,2}:\d\d/)
+    expect(pausedLine({ tiktok: now + 2 * 3600 }, now)).not.toMatch(/Wed|Thu/)
+    expect(pausedLine({ tiktok: now + 24 * 3600 }, now)).toMatch(/until Thu /)
+  })
+  it('a pause that is over, or none, says nothing', () => {
+    expect(pausedLine({ tiktok: now - 60 }, now)).toBe('')
+    expect(pausedLine({}, now)).toBe('')
+    expect(pausedLine(undefined, now)).toBe('')
+  })
+  it('both sites, soonest first', () => {
+    const t = pausedLine({ youtube: now + 3 * 3600, tiktok: now + 3600 }, now)
+    expect(t.indexOf('TikTok')).toBeLessThan(t.indexOf('YouTube'))
   })
 })

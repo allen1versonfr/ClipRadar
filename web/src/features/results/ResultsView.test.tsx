@@ -40,6 +40,20 @@ function server(calls: Array<[string, unknown]>, body: Record<string, unknown> =
 const show = (select?: string) => render(<ToastProvider><ResultsView select={select} /></ToastProvider>)
 
 describe('Results (5.10.0)', () => {
+  it('5.40.0: says when a site has paused view checks, and until when', async () => {
+    const until = Date.now() / 1000 + 2 * 3600
+    vi.stubGlobal('fetch', server([], { ...base, paused: { tiktok: until } }))
+    show()
+    const note = await screen.findByTestId('results-paused')
+    expect(note.getAttribute('role')).toBe('status')
+    expect(note.textContent).toMatch(/^TikTok turned away too many view checks, so its numbers are paused until .+\. Clip Radar picks them up again on its own\.$/)
+  })
+  it('5.40.0: no pause, no notice', async () => {
+    vi.stubGlobal('fetch', server([]))
+    show()
+    await screen.findAllByTestId('results-row')
+    expect(screen.queryByTestId('results-paused')).toBeNull()
+  })
   it('lists each post against your usual, with the first-week chart and its numbers as a table', async () => {
     vi.stubGlobal('fetch', server([]))
     show()
