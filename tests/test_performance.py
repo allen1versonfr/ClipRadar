@@ -302,7 +302,7 @@ for n in range(1, 4):
         check(f"refused {n}x: tried again in {P.BACKOFF[n - 1] // 60} min", post["next"] == t + P.BACKOFF[n - 1], post["next"] - t)
         t = post["next"] + 1
 site = P._load()["sites"]["tiktok"]
-check("refused 3x in a row: TikTok is left alone for a day", site.get("paused_until") and site["paused_until"] - t == P.PAUSE, site)
+check("refused 3x in a row: TikTok is left alone, 2 h the first time", site.get("paused_until") and site["paused_until"] - t == P.PAUSES[0], site)
 check("... and Settings › Views says so", "tiktok" in P.view(t + 60)["paused"])
 P._state["last"].clear()
 P._load()["posts"][k]["next"] = 0
@@ -311,6 +311,31 @@ fake.answers = [(tt_info(77), "")]
 P._state["last"].clear()
 P.tick(t + P.PAUSE + 1)
 check("after the pause a good reading clears it", "paused_until" not in P._load()["sites"]["tiktok"])
+
+# 5.40.0: one refusal slows the whole site down, not just that post; pauses step up; a day-long pause from before is cut
+fresh()
+P._site_result("tiktok", "limited", T0)
+check("one refusal: the site waits COOL before its next request", P._state["gap"]["tiktok"] == P.COOL[0], P._state["gap"].get("tiktok"))
+P._state["last"]["tiktok"] = T0
+check("... so no other post is asked about a minute later", not P._site_ok("tiktok", T0 + 60) and P._site_ok("tiktok", T0 + P.COOL[0] + 1))
+P._site_result("tiktok", "limited", T0 + 700)
+check("a second: longer still", P._state["gap"]["tiktok"] == P.COOL[1])
+P._site_result("tiktok", "limited", T0 + 2500)
+st = P._load()["sites"]["tiktok"]
+check("a third: paused 2 h", st["paused_until"] == T0 + 2500 + P.PAUSES[0], st)
+for i in range(3):
+    P._site_result("tiktok", "limited", T0 + 3 * H + i)
+check("paused again before a good reading: 6 h", P._load()["sites"]["tiktok"]["paused_until"] == T0 + 3 * H + 2 + P.PAUSES[1])
+P._site_result("tiktok", "ok", T0 + 10 * H)
+check("a good reading clears the steps", "strikes" not in P._load()["sites"]["tiktok"])
+P._load()["sites"]["tiktok"] = {"limited_row": 0, "paused_until": T0 + 20 * H}       # as 5.39.0 left it
+P._site_ok("tiktok", T0)
+check("a day-long pause from before 5.40.0 is held to 2 h", P._load()["sites"]["tiktok"]["paused_until"] == T0 + P.PAUSES[0])
+P._load()["sites"]["tiktok"] = {}
+P._state["last"].clear()
+P._state["hour"]["tiktok"] = [T0] * P.SITE_PER_HOUR["tiktok"]
+check("TikTok: at most 30 requests an hour", not P._site_ok("tiktok", T0 + 60) and P._site_ok("youtube", T0 + 60))
+P._state["hour"]["tiktok"] = []
 
 fresh()
 P._add(item(), P.parse_url(TT), "pasted", T0)

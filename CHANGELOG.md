@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.40.0] - 12/9/2026
+
+### Added
+- **Results says when view checks are paused.** If TikTok or YouTube turns away too many checks, Results shows it at
+  the top: which site, and until when ("TikTok turned away too many view checks, so its numbers are paused until
+  6:43 PM"). It was only in Settings › Views before.
+
+### Fixed
+- **Results posts stop sitting with no views for a day.** One refusal from TikTok used to slow down only that post:
+  the next post was asked about a minute later, refused too, and three minutes in every TikTok check stopped for 24
+  hours. Now the whole site waits 10 minutes after a refusal, then 30. A pause is 2 hours the first time, then 6, and
+  a day only after that. TikTok gets 30 checks an hour instead of 60, since its posts are read many at a time from the
+  profile. A day-long pause from before this version is cut to 2 hours.
+- **YouTube videos get their comments again.** With your browser's cookies, yt-dlp couldn't work out the video's
+  formats and the comment read failed. Every YouTube video since had no comments. Comments are what point at a
+  video's moments when there's no chat.
+- **Calm vlogs get their clips.** A video without chat dropped every moment scored under 50, so a levelled, edited vlog
+  lost most of what stood out in it (a 23-minute Disneyland vlog got 3 clips of 10). Moments close to the video's
+  own best are kept now. A video with a couple of strong moments still isn't padded out with weak ones.
+- A censored preview no longer stops with "Couldn't transcribe the clip to censor it ('id')".
+
 ## [5.39.0] - 12/9/2026
 
 ### Added

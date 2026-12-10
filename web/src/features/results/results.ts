@@ -459,3 +459,16 @@ export function leadText(label: string): string {
   if (kind === 'Had') return `moments with ${r}`
   return label
 }
+
+/** 5.40.0: a site that refused view checks a few times in a row is left alone for a while (performance._site_result).
+ *  Settings › Views said so; Results, where the numbers stop moving, didn't. One line per paused site, or "". */
+export function pausedLine(paused: Record<string, number> | undefined, now: number = Date.now() / 1000): string {
+  const at = (t: number) => {
+    const d = new Date(t * 1000)
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    return dayOf(t) === dayOf(now) ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`
+  }
+  return Object.entries(paused ?? {}).filter(([, t]) => t > now).sort((a, b) => a[1] - b[1])
+    .map(([s, t]) => `${SITE[s] ?? s} turned away too many view checks, so its numbers are paused until ${at(t)}. Clip Radar picks them up again on its own.`)
+    .join(' ')
+}

@@ -9,7 +9,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, viewsToday, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, viewsToday, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -140,12 +140,14 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const yesterday = perDay.get(dayOf(Date.now() / 1000 - 86400)) ?? 0
   const views = viewTotals(r.items, Number(viewSpan))
   const daily = viewsToday(r.items)
+  const paused = pausedLine(r.paused)
   const groupDay = (g: PostGroup) => dayOf(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))
 
   return (
     <section className="results" aria-labelledby="res-title">{head}
       <div className="rs-body">
         <div className="rs-main">
+          {paused && <div className="notice" role="status" data-testid="results-paused"><span>{paused}</span></div>}
           {r.needed.length > 0 && (
             <div className="notice" role="status" data-testid="results-needed">
               <span>{r.needed.length === 1 ? '1 posted clip has no link, so its views can’t be checked.'

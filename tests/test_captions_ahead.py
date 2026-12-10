@@ -136,5 +136,13 @@ t.join(5)
 check("a clip removed from the queue stops being heard", not t.is_alive())
 check("and the next pass forgets it", server._prehear_one() is False and "c2" not in server._prehear, list(server._prehear))
 
+# 5.40.0: the exact preview's item isn't in the queue and has no id: censoring it stopped with KeyError 'id'
+try:
+    render_queue._wait_prehear({"start": 10.0, "end": 14.0}, lambda: None, None)
+    ok = True
+except KeyError as e:
+    ok = e
+check("a preview (no id) doesn't wait for captions heard ahead, and doesn't fail", ok is True, ok)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

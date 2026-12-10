@@ -13,7 +13,8 @@ and its public view, like and comment counts a few times in its first week.
 Readings come from yt-dlp (the standalone yt-dlp.exe first: it has what TikTok's pages need), reading public pages
 only: never signed in, no cookies. Each post is read after about 1 hour, 1 day, 3 days and 7 days, only while Clip
 Radar runs; missed readings are caught up at start, within each one's window (MILESTONES). At most one request at a
-time per site, at least GAP seconds apart and PER_HOUR an hour; a site that keeps refusing is left alone for a day.
+time per site, at least GAP seconds apart and PER_HOUR an hour (TikTok half that); a site that refuses waits a while,
+and one that keeps refusing is left alone for 2 h, then 6 h, then a day.
 
 Stored in performance.json in Clip Radar's data folder. Nothing leaves the PC except the requests that read those
 public pages.
@@ -52,9 +53,17 @@ OLD_AFTER = 240 * 3600        # a post found in Studio this long after it went u
 GAP = 20.0                    # seconds between two requests to one site, at least
 JITTER = 10.0                 # plus up to this much, so the requests don't tick like a clock
 PER_HOUR = 60                 # requests an hour to one site, at most
+# 5.40.0: TikTok refused a page about once an hour at 60 an hour, and with its posts read 3 to 60 at a time from the
+# profile (5.39.0) far fewer requests are needed: half as many, so it stops pushing back
+SITE_PER_HOUR = {"tiktok": 30}
 BACKOFF = (15 * 60, 3600, 4 * 3600)     # after a refusal: try that post again in 15 min, then 1 h, then 4 h
 PAUSE_AFTER = 3               # refusals in a row before a site is left alone ...
-PAUSE = 24 * 3600             # ... for this long
+PAUSE = 24 * 3600             # ... for this long, at most
+# 5.40.0: one refusal used to slow down only that post: the next post went a minute later, was refused too, and three
+# minutes after the first refusal every reading on the site stopped for a day. Now the whole site waits COOL after a
+# refusal (then the second entry), and a pause is 2 h the first time, 6 h the next, a day only after that
+COOL = (10 * 60, 30 * 60)
+PAUSES = (2 * 3600, 6 * 3600, PAUSE)
 CONFIRM_GAP = 6 * 3600        # a post that reads as gone or private is read again this much later before believing it
 CONFIRM = {"gone": 3, "private": 2}     # readings that say so before it's believed (TikTok says "not available" on a bad day)
 PUBLIC_WAIT = 7 * 86400       # a YouTube upload left private or unlisted: looked at daily for this long
@@ -504,13 +513,19 @@ def next_check(post: dict, now: Optional[float] = None) -> Optional[float]:
 def _site_ok(site: str, now: float) -> bool:
     d = _load()
     st = d["sites"].get(site) or {}
-    if now < float(st.get("paused_until") or 0):
+    until = float(st.get("paused_until") or 0)
+    if until:
+        # a pause set before 5.40.0 (a whole day, every time) is held to how long this one would be now
+        longest = PAUSES[min(max(int(st.get("strikes") or 1), 1), len(PAUSES)) - 1]
+        if until - now > longest:
+            st["paused_until"] = until = now + longest
+    if now < until:
         return False
     last = _state["last"].get(site, 0.0)
     gap = _state["gap"].get(site, GAP)
     hour = [t for t in _state["hour"].get(site, []) if now - t < 3600]
     _state["hour"][site] = hour
-    return now - last >= gap and len(hour) < PER_HOUR
+    return now - last >= gap and len(hour) < SITE_PER_HOUR.get(site, PER_HOUR)
 
 
 def _spent(site: str, now: float):
@@ -525,10 +540,14 @@ def _site_result(site: str, kind: str, now: float):
     if kind == "limited":
         st["limited_row"] = int(st.get("limited_row") or 0) + 1
         if st["limited_row"] >= PAUSE_AFTER:
-            st["paused_until"] = now + PAUSE
+            st["strikes"] = min(int(st.get("strikes") or 0) + 1, len(PAUSES))
+            st["paused_until"] = now + PAUSES[st["strikes"] - 1]
             st["limited_row"] = 0
+        else:
+            _state["gap"][site] = COOL[min(st["limited_row"], len(COOL)) - 1]
     elif kind in ("ok", "private", "gone"):
         st["limited_row"] = 0
+        st.pop("strikes", None)
         st.pop("paused_until", None)
 
 

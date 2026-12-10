@@ -241,6 +241,15 @@ auto = engine.pick_clips(an_w, count=0)
 check("automatic, no chat: weak moments aren't added just to fill the count",
       len(auto) == 3 and all(c.quality >= 50 for c in auto[:2]), [(round(c.peak), c.quality) for c in auto])
 check("a number you chose still gets them", len(engine.pick_clips(an_w, count=6)) == 6)
+# 5.40.0: a calm, edited vlog: no moment much stronger than the rest, so they're all about as clear as its best
+calm = np.zeros(n, dtype=np.float32)
+for k, at in enumerate(range(150, 1700, 160)):
+    calm[at:at + 6] = 3.5 - 0.2 * k                  # 3.5 down to 1.7: half as strong as the best at the end
+an_v = engine.Analysis(float(n), np.zeros(n, np.float32), np.zeros(n, np.float32), False, True)
+an_v.score = calm
+vlog = engine.pick_clips(an_v, count=0)
+check("automatic, a calm vlog: the moments near its best are all offered, even under 50",
+      len(vlog) >= 9 and min(c.quality for c in vlog) < 50, [(round(c.peak), c.quality) for c in vlog])
 an_c = engine.Analysis(float(n), np.zeros(n, np.float32), np.zeros(n, np.float32), True, True)
 an_c.score = sw
 check("with chat, automatic picks are unchanged by this", len(engine.pick_clips(an_c, count=0)) >= len(auto))

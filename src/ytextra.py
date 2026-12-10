@@ -201,14 +201,23 @@ def fetch_comments(url: str, duration: float, log=lambda m: None, cookie_args: l
     exe = engine.which("yt-dlp")
     if not exe:
         return []
-    cmd = [exe, "-J", "--skip-download", "--write-comments", "--no-warnings", "--ignore-config", "--no-playlist",
-           "--extractor-args", f"youtube:max_comments={MAX_COMMENTS},{MAX_COMMENTS},0,0;comment_sort=top", *cookie_args]
-    try:
-        p = procjob.run(cmd + [url], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
-                           encoding="utf-8", errors="replace", creationflags=engine.CREATE_NO_WINDOW)
-        info = json.loads(p.stdout) if p.returncode == 0 and p.stdout.strip().startswith("{") else {}
-    except Exception:
-        return []
+    # 5.40.0: --ignore-no-formats-error. Signed in (your browser's cookies), YouTube gives yt-dlp a player whose video
+    # formats it can't work out, and -J then failed outright with "Requested format is not available": every YouTube
+    # video since lost its comments, the only crowd signal a video without chat has. Nothing is downloaded here, so
+    # the formats don't matter. Still nothing with the cookies: once more without them (comments are public)
+    base = [exe, "-J", "--skip-download", "--write-comments", "--no-warnings", "--ignore-config", "--no-playlist",
+            "--ignore-no-formats-error",
+            "--extractor-args", f"youtube:max_comments={MAX_COMMENTS},{MAX_COMMENTS},0,0;comment_sort=top"]
+    info: dict = {}
+    for extra in ([list(cookie_args), []] if cookie_args else [[]]):
+        try:
+            p = procjob.run(base + extra + [url], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
+                            encoding="utf-8", errors="replace", creationflags=engine.CREATE_NO_WINDOW)
+            info = json.loads(p.stdout) if p.returncode == 0 and p.stdout.strip().startswith("{") else {}
+        except Exception:
+            info = {}
+        if info.get("comments"):
+            break
     out = comments_from_info(info, duration)
     if out:
         log(f"{len({c[2] for c in out}):,} commenters pointed at moments in this video.")
