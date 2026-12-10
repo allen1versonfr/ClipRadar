@@ -50,6 +50,7 @@
 | GET | `/api/job/{id}` |
 | GET | `/export/{id}` |
 | GET | `/vod/{id}` |
+| GET | `/api/queue/thumb/{id}` |
 | GET | `/api/frame/{id}` |
 | GET | `/files/{id}/{path}` |
 | POST | `/api/analyze` |
@@ -89,6 +90,7 @@
 | POST | `/api/update/install` |
 | POST | `/api/window/show` |
 | POST | `/api/quit` |
+| POST | `/api/recent/remove` |
 | POST | `/api/delete` |
 | POST | `/api/uninstall` |
 | POST | `/api/live/start` |

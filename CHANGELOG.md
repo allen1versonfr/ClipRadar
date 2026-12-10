@@ -5,6 +5,47 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [5.45.0] - 12/10/2026
+
+### Added
+- **Clear recorded and exported VODs.** Settings › Storage lists VODs › Recorded streams and VODs › Exported VODs, with
+  how much each takes, and deletes them after asking. Delete VODs never reached those two folders.
+- **Captions on segment exports.** Segments can add a subtitle file next to each video, or draw the captions on the
+  picture. None is still the default, and YouTube still makes its own.
+- **Remove from Recent.** A × on each row of Home's Recent list takes it off. Nothing is deleted, and it comes back
+  when you open it again.
+- **Lowering the lowest score brings moments back.** Lower it while a stream is live, and the moments passed on for a
+  score under the old one that clear the new one are clipped now. The log says how many, and how many stay passed on.
+- Suggest segments lists the names it learned from your segments, not only how many.
+- The log says when comments were read but none mentions a time in the video.
+
+### Fixed
+- **Export time estimates.** A 720p export said 18 s and took 1:11: it went by the only render this PC had timed, a
+  tiny one, so speeds are now kept for each size and scaled by the pixels. A copy said 2 min and took 4 s: copying goes
+  as fast as the drive reads, so it's timed by the file's size. Loading the song eraser model is counted (an exact
+  preview said 13 s and took 26 s), and so is its speed on real exports on the graphics card.
+- **Song recognition's time left comes down.** The quick first round and the slow one with the music pulled out moved
+  the bar alike, so the time left grew from 2 min to 9 while it took 11:41. The bar now moves with the time each round
+  takes, and never goes back.
+- **Topic listening's time counts starting Whisper.** It said "under a minute" for 2:43. Anything from 45 s on now
+  says "about 1 min".
+- **The live header says when a moment is in the list**, about 11 s after it happens, and when its video is made, apart.
+  It said "Ready about 77 s after", which was the video.
+- **"Moment forming" doesn't stay up** once that moment is in the list.
+- **Titling doesn't hold up other jobs.** A new stream type re-titled every clip, even ones whose cut didn't move, and
+  the flagged-words check waited behind all of them. Now only a clip whose cut moved is heard again, titles let a waiting
+  job go first, and a wait names the other video.
+- **Cuts in Segments cut what you chose.** A copied stretch after a cut started up to a second late. Further than a
+  quarter second from a keyframe, that segment is made exactly. A cut can also be chosen backwards.
+- **Show in folder selects the file**, in Exports, Export VOD and Segments.
+- **Exports rows show their thumbnail** after the recorded VOD is deleted: a frame of the clip itself.
+- **A cut-off file is said.** Suggest segments on a file that says 30:00 but stops at 25:42 says so, and its parts end there.
+- Segments says the picture is made again when your YouTube watermark goes on it, not "copied as it is".
+- Segments follows the video's own seek bar while paused.
+- A stopped live session doesn't show a red "Chat not connected".
+- A flagged word in circled or bold letters (ⓕⓤⓒⓚ) is masked like the rest.
+- Home's Stream type explains it's for the next stream, and Your usual from explains that Better than N% changes with it.
+
 ## [5.44.0] - 12/10/2026
 
 ### Fixed
