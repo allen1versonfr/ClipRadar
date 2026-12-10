@@ -1174,6 +1174,13 @@ def grades(an: Analysis, ranks: list) -> list:
 
 
 WEAK_QUALITY = 50          # a 0-100 score under this isn't "a clear moment" (detect.quality)
+# 5.40.0: an automatic list of a video without chat, after its first few, took nothing under WEAK_QUALITY. A calm,
+# edited vlog (everything levelled, nothing shouted) lost most of the moments that stood out in it: a 23-minute
+# Disneyland vlog got 3 clips of 10, the rest scoring 44 to 49. On real vlogs, clips scored under 55 were kept as
+# often as 55 to 64 (15%) and more often than 65 to 74 (8%). What tells them from padding is the video's own best:
+# those were 43 to 56% as strong as it, the 45s that padded a 28-minute upload with 2 strong moments a quarter
+NO_CHAT_WEAK = 40          # never under this
+NO_CHAT_CLOSE = 0.4        # under WEAK_QUALITY, only this close to the video's best moment
 MIN_AUTO_CLIPS = 3         # automatic picks never drop below this many when the video has them
 
 
@@ -1241,7 +1248,8 @@ def pick_clips(an: Analysis, count: int = 10, length: float = 0, lead: float = 0
     # automatic, no chat (an ordinary YouTube video, a file): after the first few, weak moments aren't
     # suggested just to reach the usual number (real-world test: 2 strong moments in a 28-min upload,
     # padded with clips scoring 45). With chat, the floor above already does this.
-    weak = WEAK_QUALITY if auto and not an.has_chat else 0
+    weak = auto and not an.has_chat
+    best = float(items[0]["rank"]) if items else 0.0
     # two moments this close are one: with chat, two waves of it; in a talked-through video without chat (its
     # captions rank), one scene told across a pause (4.39: a vlog's "before the massage" and "after it", 9 s
     # apart, were two clips). Loud moments with nothing said stay apart
@@ -1249,8 +1257,10 @@ def pick_clips(an: Analysis, count: int = 10, length: float = 0, lead: float = 0
     for it in items:
         if len(clips) >= count:
             break
-        if weak and len(clips) >= MIN_AUTO_CLIPS and strength(an, it["rank"]) < weak:
-            continue
+        if weak and len(clips) >= MIN_AUTO_CLIPS:
+            q = strength(an, it["rank"])
+            if q < NO_CHAT_WEAK or (q < WEAK_QUALITY and it["rank"] < NO_CHAT_CLOSE * best):
+                continue
         st, en = it["start"], it["end"]
         near = next((c for c in clips if st < c.end + join and en > c.start - join), None)
         if near is not None:

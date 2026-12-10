@@ -195,5 +195,34 @@ if shutil.which("ffmpeg"):
 else:
     print("[skip] no ffmpeg here: ranking not checked")
 
+# 5.40.0: signed in, yt-dlp couldn't work out the video's formats and -J failed: every video lost its comments
+import json as _json  # noqa: E402
+import procjob  # noqa: E402
+
+calls = []
+
+
+class _Done:
+    def __init__(self, code, out):
+        self.returncode, self.stdout, self.stderr = code, out, ""
+
+
+def _fake_run(cmd, **kw):
+    calls.append(cmd)
+    if "--cookies-from-browser" in cmd:
+        return _Done(1, "null")                     # "Requested format is not available"
+    return _Done(0, _json.dumps({"comments": [{"text": "1:05 he fell off the chair", "parent": "root", "author_id": "a"}]}))
+
+
+_old_run, _old_which = procjob.run, engine.which
+procjob.run, engine.which = _fake_run, (lambda name: "yt-dlp.exe")
+try:
+    got = Y.fetch_comments("https://www.youtube.com/watch?v=x", 600.0, cookie_args=["--cookies-from-browser", "firefox"])
+finally:
+    procjob.run, engine.which = _old_run, _old_which
+check("comments are read whatever formats the video offers", calls and all("--ignore-no-formats-error" in c for c in calls), calls)
+check("nothing with the browser's cookies: read again without them, and the timestamp is found",
+      len(calls) == 2 and "--cookies-from-browser" not in calls[1] and got and got[0][0] == 65, (len(calls), got))
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

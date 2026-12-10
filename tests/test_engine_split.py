@@ -84,7 +84,7 @@ MOVED = {
                  "_load_analysis", "analyze_cached", "_finish", "chat_rate", "_audio_z", "score_signals",
                  "Clip", "estimate", "MAX_AUTO_CLIPS", "STANDOUT_GAP", "standout_bar", "_snap", "smart_bounds",
                  "fixed_bounds", "_ends_sentence", "refine_with_words", "clip_features", "moment_scores",
-                 "NO_CHAT_JOIN", "NO_CHAT_SCALE", "strength", "grades", "WEAK_QUALITY", "MIN_AUTO_CLIPS",
+                 "NO_CHAT_JOIN", "NO_CHAT_SCALE", "strength", "grades", "WEAK_QUALITY", "NO_CHAT_WEAK", "NO_CHAT_CLOSE", "MIN_AUTO_CLIPS",
                  "pick_clips", "_reason", "make_thumb", "MIN_LEN", "MAX_LEN", "STRONG", "GOOD"],
 }
 
