@@ -174,7 +174,13 @@ compare within one streamer and one account, and say "for Jason's clips" rather 
 Each phase is one pull request and, except Phase 0's checks, one release (version bump, README badge, CHANGELOG, per
 CLAUDE.md). Phases 2 and 3 can be built in either order after Phase 1.
 
-### Phase 0: foundation and removals (release)
+**Versions (owner's decision):** this update is **Clip Radar 6.0.0**. Phase 0 ships as 6.0.0, because it removes
+campaigns and hands-free, which people could rely on. Each later phase is the next minor version (Phase 1 is 6.1.0,
+and so on; Phase 5's three releases follow in order). The 6.0.0 CHANGELOG entry starts with what was removed and
+what happens to it (`campaigns.json` left unread; hands-free targets open as review), and the GitHub release
+notes repeat it. Fixes between phases are patch versions (6.1.1).
+
+### Phase 0: foundation and removals (release 6.0.0)
 
 - Audit items 1, 2, 6, 7 and 9.
 - **Check A, post data: done** (10 Dec 2026), from the records on disk:
