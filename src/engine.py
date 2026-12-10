@@ -268,7 +268,8 @@ def _save_meta(workdir: str, **kv):
 # --------------------------------------------------------------------------
 from storage import (  # noqa: E402,F401
     _clip_files, _dir_size, _has_vod, _project_dirs, _prune, _remove, _size, _vod_files,
-    delete_clips, delete_vods, recent_projects, storage_summary,
+    delete_clips, delete_vods, recent_projects, storage_summary, VIDEO_EXT, _folder_files, delete_folder, folder_use,
+    hide_recent,
 )
 
 
@@ -309,7 +310,7 @@ from analysis import (  # noqa: E402,F401
 # --------------------------------------------------------------------------
 # whisper: whisper.py (re-exported here, so engine.<name> still works; callers use whisper.<name>)
 from whisper import (  # noqa: E402,F401
-    _busy_lock, _CARD_ERROR, CARD_GAIN, CARD_REST, _card_rest, extract_audio, FEW_WORDS, _HALLUCINATION, _hear,
+    LOW_FIRST, _wanted, _busy_lock, _CARD_ERROR, CARD_GAIN, CARD_REST, _card_rest, extract_audio, FEW_WORDS, _HALLUCINATION, _hear,
     _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,

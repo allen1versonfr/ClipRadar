@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 # the sections moved out of engine.py so far: module -> the names it took
 MOVED = {
-    "storage": ["storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
+    "storage": ["VIDEO_EXT", "_folder_files", "delete_folder", "folder_use", "hide_recent", "storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
                 "_has_vod", "_clip_files", "_size", "_dir_size", "_remove", "_prune"],
     "acquire": ["Source", "local_workdir", "_meta", "acquire", "LOW_HEIGHT", "low_quality", "_video_format",
                 "_write_info", "_sound_part", "_size_of", "_Soon", "_check_download_space", "probe_url",
@@ -49,7 +49,7 @@ MOVED = {
                 "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times"],
-    "whisper": ["_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
+    "whisper": ["LOW_FIRST", "_wanted", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
@@ -100,7 +100,7 @@ SERVER_MOVED = {
                      "HISTORY_KEEP", "_attempt_start", "_attempt_end", "_after_render", "MAX_WORKERS",
                      "apply_perf", "_workers", "background_priority", "_lowered", "_set_priority", "open_priority_gate", "_priority_gate", "queue_eta", "queue_note", "MEM_RESERVE", "_mem_short", "queue_worker",
                      "youtube_opts"],
-    "listening": ["_deep_model", "deep_status", "_covered", "_update_gems", "start_deep_scan", "_tx_file",
+    "listening": ["START_GUESS", "note_start", "start_seconds", "_deep_model", "deep_status", "_covered", "_update_gems", "start_deep_scan", "_tx_file",
                   "_video_sig", "_load_transcripts", "_save_transcripts", "_tx", "_vocab", "_without",
                   "ensure_words", "start_listening",
                   # 5.21.0: Deep scan's speed, ETA and limits
