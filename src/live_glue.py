@@ -265,10 +265,64 @@ def _live_outcome(start):
     return wrapped
 
 
+REPLAY_SPEEDS = (1.0, 2.0, 4.0, 8.0)
+
+
+def replay_source(src: str) -> tuple:
+    """5.46.0: Replay: (the video file, its saved chat [(sec, text, user, kind)], a name) for a video file, or for a
+    past broadcast or video opened before (its project's downloaded copy). ValueError when it isn't on this PC."""
+    import acquire
+    src = (src or "").strip().strip('"')
+    video, chat_p, name = "", "", ""
+    if os.path.isfile(src):
+        video, name = src, os.path.splitext(os.path.basename(src))[0]
+        base = os.path.splitext(src)[0]
+        chat_p = next((c for c in (base + ".chat.json", base + "_chat.json", os.path.join(os.path.dirname(src), "chat.json"))
+                       if os.path.isfile(c)), "")
+    else:
+        import json
+        for root in (locations.project_roots() or [S.WORKROOT]):
+            for d in (os.listdir(root) if os.path.isdir(root) else []):
+                d = os.path.join(root, d)
+                try:
+                    m = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
+                except Exception:
+                    continue
+                v = engine.project_video(d) if m.get("source") == src and not m.get("live") else None
+                if v:
+                    video, name = v, m.get("title") or "video"
+                    chat_p = os.path.join(d, "chat.json") if os.path.isfile(os.path.join(d, "chat.json")) else ""
+                    break
+            if video:
+                break
+    if not video:
+        raise ValueError("That video isn't on this PC. Pick a video file, or a past broadcast you've opened before.")
+    chat = []
+    if chat_p:
+        try:
+            chat = acquire.load_chat(chat_p)
+        except Exception:
+            chat = []
+    return video, chat, name
+
+
 @_live_outcome
 def start_live_session(src: str, body: dict):
     """Create and start a live session. body holds every setting so 'keep watching' can start the next one."""
     sid = uuid.uuid4().hex[:8]
+    replay = 0.0
+    replay_chat: list = []
+    replay_name = ""
+    if body.get("replay"):
+        try:
+            replay = float(body.get("replay"))
+        except (TypeError, ValueError):
+            replay = 4.0
+        replay = min(REPLAY_SPEEDS, key=lambda s: abs(s - replay))
+        src, replay_chat, replay_name = replay_source(src)
+        # the video is already saved, and nothing comes after it: none of these apply
+        body = dict(body, save_vod=False, prep_songs=False, keep_watching=False, wait_for_live=False,
+                    auto_export={"on": False})
     save_vod, vod_note = live_vod_setting(body)
     sess = live.LiveSession(
         sid, src, S.WORKROOT, temp_root=locations.path("temp"), length=float(body.get("length", 0) or 0), events=bool(body.get("events", True)),
@@ -280,7 +334,12 @@ def start_live_session(src: str, body: dict):
         wait_for_live=bool(body.get("wait_for_live", False)), save_vod=save_vod, save_vod_note=vod_note,
         prep_songs=bool(body.get("prep_songs", True)),
         on_moment=live_on_moment, on_end=_session_ended,      # Keep watching: autopilot_steps.keep_watching
-        log=lambda m: print("  [live] " + m, flush=True))
+        log=lambda m: print("  [live] " + m, flush=True), replay=replay, replay_chat=replay_chat)
+    if replay:
+        sess.title = f"{replay_name} (replay {replay:g}×)"
+        engine._save_meta(sess.dir, title=sess.title, source=sess.source, live=True, replay=replay)
+        sess.log(f"Replaying {replay_name} at {replay:g}× with your live settings"
+                 + (f", with its {len(replay_chat):,} chat messages." if replay_chat else ", without chat (none was saved with it)."))
     if body.get("chat_channel"):
         sess.channel = live.parse_channel(body["chat_channel"]) or sess.channel
         if sess.channel and sess.title == "stream (live)":
