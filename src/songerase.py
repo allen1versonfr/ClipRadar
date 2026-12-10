@@ -537,8 +537,30 @@ def _load():
             p = model_path()
             if p is None:
                 raise RuntimeError("the song eraser model isn't installed")
+            t0 = time.time()
             _session = _place(ort, p)
+            try:                # 5.45.0: how long loading took, for the next estimate (a short export is mostly this)
+                seen = _remembered()
+                took = time.time() - t0
+                seen["load"] = round(took if not seen.get("load") else 0.6 * float(seen["load"]) + 0.4 * took, 2)
+                _remember(seen)
+            except Exception:       # noqa: BLE001
+                pass
         return _session
+
+
+LOAD_GUESS = 12.0       # seconds to load the model, until it has been timed here
+
+
+def load_seconds() -> float:
+    """Seconds before erasing starts: loading the model, or nothing when it's loaded (5.45.0). An exact preview said
+    13 s and took 26 s: most of it was this."""
+    if session_impl[0] is not None or _session is not None:
+        return 0.0
+    try:
+        return float(_remembered().get("load") or LOAD_GUESS)
+    except Exception:       # noqa: BLE001
+        return LOAD_GUESS
 
 
 def release() -> None:

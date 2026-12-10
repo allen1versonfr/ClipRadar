@@ -273,6 +273,24 @@ pr = project(600.0)
 pr["duration"] = 600.0
 vodexport.hear_topics(server, server.new_job("segfind"), pr, "en", 0.0, 0.93)
 check("pressed by you: it doesn't wait for clips, and hears 5 minutes at a time", len(heard_at) == 2, heard_at)
+# 5.45.0: loading Whisper comes first on any length: a 10-minute stream said "under a minute" and took 2:43
+heard_at[:] = []
+pr = project(600.0)
+pr["duration"] = 600.0
+j2 = server.new_job("segfind")
+lines: list = []
+real_log = server.job_logger
+server.job_logger = lambda j: (lambda m: (lines.append(m), real_log(j)(m)))
+real_speed, listening.speed = listening.speed, lambda m, w="": 20.0
+j2_eta: list = []
+real_ensure2 = listening.ensure_words
+listening.ensure_words = lambda *a, **k: (j2_eta.append(j2.get("eta")), real_ensure2(*a, **k))[1]
+vodexport.hear_topics(server, j2, pr, "en", 0.0, 0.93)
+listening.speed, server.job_logger, listening.ensure_words = real_speed, real_log, real_ensure2
+said = next((m for m in lines if "Listening for the topics" in m), "")
+check("5.45.0: the time it says counts starting Whisper (10 min at 20x is 30 s, plus loading)",
+      "about 1 min" in said, said)
+check("5.45.0: and the time left before the first stretch counts it too", j2_eta and j2_eta[0] >= 15, j2_eta)
 listening.ensure_words, vodexport.clips_busy, vodexport.BG_WAIT, server.job_step = real_ensure, real_busy, real_wait, real_step
 
 # 10. 5.33.0: pressed by you, the picture is read alongside the listening; in the background, nothing runs alongside:
@@ -321,6 +339,29 @@ for bg in (False, True):
               and next(o for o in order if o[0] == "picture")[2] == "segfind-picture", (job["status"], job.get("error"), order))
 segscan.frames_for, vodexport.hear_topics, whisper.whisper_available = real_frames, real_hear, real_avail
 vodexport.clips_busy, vodexport.BG_WAIT = real_busy, real_wait
+
+# 11. 5.45.0: a file that stops sooner than its length says: said, and the parts end where it stops
+#     (a file saying 30:00 that stopped at 25:42 had its last part run to 30:00, and nothing said so)
+CPID = "cutoff"
+cwork = tempfile.mkdtemp(prefix="vc_sgf_")
+server.projects[CPID] = {"workdir": cwork, "video": os.path.join(cwork, "v.mp4"), "title": "S", "light": True, "live": "",
+                         "info": {"has_audio": True, "duration": 1800.0}, "duration": 1800.0, "tx_lock": threading.Lock()}
+open(server.projects[CPID]["video"], "wb").close()
+rng = np.random.default_rng(3)
+short = rng.integers(0, 255, (771, segscan.H, segscan.W, 3), dtype=np.uint8)      # 771 frames, 2 s apart: 25:42
+segscan.frames_for = lambda pr_, sig, progress=None, check=None, log=None: short
+vodexport.hear_topics = lambda S, job, pr_, lang, lo, hi, background=False: ([], "base", 0.0)
+whisper.whisper_available = lambda: True
+job = vodexport.start_segfind(server, CPID, {})
+end = time.time() + 60
+while job["status"] == "running" and time.time() < end:
+    time.sleep(0.05)
+found = server.projects[CPID].get("vod_found") or {}
+check("5.45.0: a cut-off file is said, with where it stops", "stops at 25:42" in (job.get("warning") or ""),
+      (job["status"], job.get("error"), job.get("warning")))
+check("... and no part runs past where it stops", found.get("parts") and max(p["end"] for p in found["parts"]) <= 1542.0,
+      [(p["start"], p["end"]) for p in found.get("parts") or []])
+segscan.frames_for, vodexport.hear_topics, whisper.whisper_available = real_frames, real_hear, real_avail
 
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

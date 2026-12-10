@@ -1,6 +1,11 @@
 """Unit tests for the content check: python tests/test_safety.py"""
 import os
 import sys
+for _s in (sys.stdout, sys.stderr):      # 5.45.0: words in circled letters print on any console
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 import tempfile
 
 os.environ.setdefault("CLIPRADAR_DATA", tempfile.mkdtemp(prefix="vc_safety_"))
@@ -87,6 +92,8 @@ nw, spans, mode = safety.censored(w, r, dict(CFG, censor="off"))
 check("censor off leaves words", nw == w and spans == [])
 check("mask_text title", safety.mask_text("Bro said FUCK this", dict(CFG, censor="bleep")) == "Bro said F*** this")
 check("mask keeps punctuation", safety.mask("fucking!") == "f******!")
+check("5.45.0: a word in circled or bold letters is masked too", (safety.mask("ⓕⓤⓒⓚ"), safety.mask("𝐟𝐮𝐜𝐤")) == ("ⓕ***", "𝐟***"),
+      (safety.mask("ⓕⓤⓒⓚ"), safety.mask("𝐟𝐮𝐜𝐤")))
 
 # 5.37.0: what TikTok and YouTube would do with each flag
 def plat(res, cat, source=None):

@@ -290,6 +290,35 @@ t.join()
 with whisper.turn(lock, "cpu", "Suggest segments to finish hearing 0:00:00 to 0:05:00"):
     check("whoever has Whisper is known while they have it", whisper.busy_with("cpu") == "Suggest segments to finish hearing 0:00:00 to 0:05:00")
 check("... and not after", whisper.busy_with("cpu") == "")
+# 5.45.0: titles let a waiting job go first: the flagged-words check waited behind all 40 titles of another video
+order: list = []
+first_title = threading.Event()
+done_title = threading.Event()
+
+
+def title(n):
+    with whisper.turn(lock, "cpu", f"the clips' titles on x to finish hearing {n}"):
+        order.append(f"title {n}")
+        if n == 1:
+            first_title.set()
+            done_title.wait(5)
+
+
+t1 = threading.Thread(target=title, args=(1,))
+t1.start()
+first_title.wait(5)
+flag = threading.Thread(target=lambda: (whisper.turn(lock, "cpu", "the flagged-words check").__enter__(), order.append("flag"),
+                                         lock.release()))
+flag.start()
+time.sleep(0.2)
+t2 = threading.Thread(target=title, args=(2,))
+t2.start()
+time.sleep(0.2)
+done_title.set()
+for th in (t1, flag, t2):
+    th.join(5)
+check("5.45.0: a job waiting for Whisper goes before the next clip's title", order == ["title 1", "flag", "title 2"], order)
+whisper._holder["cpu"] = ""
 whisper.WAIT_POLL = old_poll
 check("the waiting step in words", listening.waiting_text("the Deep scan to finish hearing 1:20:00 to 1:25:00")
       == "Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…"
@@ -337,7 +366,7 @@ check("... and what it's based on", "hearing quickly" in (job.get("eta_note") or
 check("a wait for another job's Whisper is said in the step",
       any(st == "Waiting for the Deep scan to finish hearing 5:00 to 10:00…" for _, st, _ in steps), [st for _, st, _ in steps])
 check("the words come back, the whole video heard", len(words) == 6 and lost == 0.0, (len(words), lost))
-check("it says who it is while it has Whisper", seen_kw[0].get("who") == "Suggest segments to finish hearing 0:00 to 5:00",
+check("it says who it is while it has Whisper", seen_kw[0].get("who") == "Suggest segments on x to finish hearing 0:00 to 5:00",
       seen_kw[0].get("who"))
 check("its job moved, for the stall warning", time.time() - job["moved"] < 5)
 n = len(seen_kw)

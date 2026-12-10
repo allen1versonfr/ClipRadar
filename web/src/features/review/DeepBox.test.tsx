@@ -12,6 +12,9 @@ describe('5.21.0: Deep scan says how long', () => {
     expect([fmtLeft(20), fmtLeft(25 * 60), fmtLeft(60 * 60), fmtLeft(70 * 60)])
       .toEqual(['under a minute', 'about 25 min', 'about 1 h', 'about 1 h 10 min'])
   })
+  it('5.45.0: 50 s is about a minute, not under one', () => {
+    expect([fmtLeft(44), fmtLeft(50), fmtLeft(89)]).toEqual(['under a minute', 'about 1 min', 'about 1 min'])
+  })
   it('before it starts: how long it would take on this PC, explained on the button', () => {
     const go = vi.fn()
     render(<DeepBox deep={st({ state: 'none', estimate: 25 * 60 })} gems={0} onStart={go} onStop={() => {}} />)

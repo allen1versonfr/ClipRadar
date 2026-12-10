@@ -200,6 +200,7 @@ class LiveSession:
     WAIT_POLL = float(os.environ.get("CLIPRADAR_WAIT_POLL", "30"))
     STALL = 45.0
     DUP_GAP = 20.0          # two automatic moments with peaks this close are the same moment
+    FORMING_STALE = 120.0   # a moment spotted early this far behind what's read isn't forming any more (5.45.0)
     CHAT_QUIET = 120.0      # chat that went silent this long (after being busy) is treated as gone
     DELAY_EVERY = 120       # re-work-out the chat delay every this many recorded seconds
     LAT_STAGES = ("ingest", "detect", "context", "cut", "title", "render", "total")
@@ -301,6 +302,8 @@ class LiveSession:
         self._graded_an = None                 # the stream so far, as last scored
         self.pending: list = []                # peaks waiting for their reaction to finish
         self.passed: list = []                 # (peak, reason) already reported as passed on (see _pass)
+        self.low: dict = {}                    # 5.45.0: peak -> score, for moments passed on for a score under the lowest
+        self._back: list = []                  # 5.45.0: those to look at again, now the lowest score is lower
         self.manual: list = []                 # requested "clip that" ranges
         self.moments: list = []                # project ids, filled in by the server
         self.score = np.zeros(0, dtype=np.float32)
@@ -1142,10 +1145,32 @@ class LiveSession:
         livesongs.write(wd, out, livesongs.scan_for(music, speech, dur, self.songs.results(), complete=False))
         self.songs_merge = livesongs.merge_later(wd, out, self.songs, music, speech, dur, log=self.log)
 
+    def set_min_quality(self, value) -> None:
+        """5.45.0: a new lowest score while it runs. Lowered, the moments passed on for a score under the old one that
+        clear the new one are clipped now, and the log says how many; it used to leave them passed on, saying nothing."""
+        new = engine.score_floor(value)
+        old, self.min_quality = self.min_quality, new
+        if new >= old or not self.low:
+            return
+        back = sorted(p for p, q in self.low.items() if q >= new)
+        for p in back:
+            self.low.pop(p, None)
+            self.passed = [(x, w) for x, w in self.passed if not (w == "confidence" and abs(x - p) <= 12)]
+            self.skipped["confidence"] = max(0, self.skipped.get("confidence", 0) - 1)
+        self._back += back
+        stay = len(self.low)
+        self.log(f"Lowest score now {new}: " + (f"{len(back)} moment{'s' if len(back) != 1 else ''} passed on for "
+                 f"{'their' if len(back) != 1 else 'its'} score {'are' if len(back) != 1 else 'is'} clipped now"
+                 if back else "no moment passed on for its score clears it")
+                 + (f"; {stay} still under it stay passed on." if stay else "."))
+
     def _detect(self, final: bool = False):
         n = len(self.loud)
         if n < 5:
             return
+        if self._back:                          # passed on for a score that now clears the lowest (set_min_quality)
+            back, self._back = self._back, []
+            self.pending += [int(p) for p in back if int(p) not in self.pending]
         an = self._analysis(n)
         self.score = an.score
         self._graded_an = an
@@ -1231,6 +1256,10 @@ class LiveSession:
             q = self.grade(float(s[p]) + adj, an)
             if q < self.min_quality:
                 self._pass(p, "confidence", f"Passed on a moment at {engine.fmt_ts(p)}: score {q}, under your minimum of {self.min_quality}")
+                self.low[int(p)] = q
+                del_old = [k for k in self.low if k < p - 4 * 3600]        # only the last hours are kept
+                for k in del_old:
+                    self.low.pop(k, None)
                 continue
             now = _now()
             lat = {}
@@ -1246,7 +1275,12 @@ class LiveSession:
                               lat=lat, aired=cand.get("aired"), quality=q)
         # candidates that were dropped before they became moments
         for p in list(self.forming):
-            if p not in self.pending and not (self.forming[p].get("early") and not final):
+            # 5.45.0: one spotted early stays while its peak may still come, but not once a moment in the list covers
+            # it, or it's 2 minutes behind what's read: "Moment forming at ..." stayed up for minutes after that
+            # moment was in the list
+            gone = (any(ts - 2 <= p <= te + 2 for ts, te in self.taken)
+                    or any(abs(p - q) < self.DUP_GAP for q in self.auto_peaks) or p < n - self.FORMING_STALE)
+            if p not in self.pending and (gone or not (self.forming[p].get("early") and not final)):
                 self.forming.pop(p, None)
                 self._cand.pop(p, None)
 

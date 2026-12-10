@@ -290,8 +290,12 @@ with sync_playwright() as pw:
         check("schedule: it's listed as not scheduled on its own, with why", "Hate slur" in page.get_by_test_id("sched-held").inner_text())
         check("schedule: says how far ahead the posts reach", "Scheduled up to TikTok" in page.get_by_test_id("sched-reach").inner_text(),
               page.get_by_test_id("sched-reach").inner_text())
-        check("schedule: the hands-free post says so",
-              page.locator("[data-testid=sched-row]", has_text="Hands free win").locator("[data-testid=sched-state]").inner_text().find("hands-free") >= 0)
+        hf_state = page.locator("[data-testid=sched-row]", has_text="Hands free win").locator("[data-testid=sched-state]")
+        try:     # 5.45.0: waits for it (read once, it could come before the schedule's next refresh)
+            page.wait_for_function("el => el && el.innerText.includes('hands-free')", arg=hf_state.element_handle(timeout=10000), timeout=10000)
+        except Exception:
+            pass
+        check("schedule: the hands-free post says so", "hands-free" in hf_state.inner_text(), hf_state.inner_text())
 
         # ---- 5.13.0: Who posts it: TikTok's own schedule, set in Clip Radar's TikTok window on the stand-in page
         schedule.save({"hands_free": "off"})

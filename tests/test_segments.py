@@ -225,8 +225,9 @@ if shutil.which("ffmpeg"):
         check("each only as long as what it keeps (Late: 6 s with 2 cut out)", abs(engine.probe(late)["duration"] - 4.0) < 0.35
               and abs(engine.probe(early)["duration"] - 4.0) < 0.35, (engine.probe(late)["duration"], engine.probe(early)["duration"]))
         check("Late's cut stretch is left out", abs(luma(late, 2.5) - 34 * 6 % 256) < 30, luma(late, 2.5))
-        check("no subtitle file, even when asked for (5.1.2: YouTube makes its own captions)",
-              not os.path.isfile(os.path.splitext(early)[0] + ".srt"))
+        srt_ = os.path.splitext(early)[0] + ".srt"
+        check("5.45.0: a subtitle file when asked for, with a segment's lines as edited",
+              os.path.isfile(srt_) and "edited by hand" in open(srt_, encoding="utf-8").read())
     # ---- 5.14.0: music and flagged words dealt with each on its own
     real_sug, real_songs = vodexport.suggested, vodexport.suggested_songs
     vodexport.suggested = lambda pr: ([(1.0, 2.0, "mute")], [(3.0, 3.5)])
@@ -324,7 +325,7 @@ if shutil.which("ffmpeg"):
         check("in the edit's order: Late first", luma(out, 0.5) > luma(out, 5.0) + 40, (luma(out, 0.5), luma(out, 5.0)))
         check("the cut stretch is left out (32 s jumps to 34 s)", abs(luma(out, 2.5) - 34 * 6 % 256) < 30, luma(out, 2.5))
         check("Late is turned down, Early isn't", rms(out, 0.5) < rms(out, 5.5) * 0.5, (rms(out, 0.5), rms(out, 5.5)))
-        check("no captions in the joined video either", not res.get("srt"), res.get("srt"))
+        check("5.45.0: the joined video gets its subtitle file too, when asked", bool(res.get("srt")), res.get("srt"))
         check("named after the edit", res["name"].startswith("Best bits"), res)
         check("saved in the stream's folder in the Segments folder, not with the clips (5.0, 5.31.0)",
               os.path.normcase(res["folder"]) == os.path.normcase(os.path.join(locations.segments_dir(), segments.stream_folder(cur)))
@@ -341,8 +342,10 @@ if shutil.which("ffmpeg"):
     kf = vodexport.keyframes(kv, [5.0, 31.0])
     check("the keyframes near each cut are found", [k for k in kf if k <= 12] == [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0][:len([k for k in kf if k <= 12])]
           and 4.0 in kf and 30.0 in kf, kf)
-    snap = vodexport.snap_to_keyframes([(5.0, 9.0), (33.0, 38.0)], kf)
-    check("a segment starts on the keyframe before it, after a cut on the one after", snap == [(4.0, 9.0), (34.0, 38.0)], snap)
+    snap = vodexport.snap_to_keyframes([(5.0, 9.0), (33.8, 38.0)], kf)
+    check("a segment starts on the keyframe before it, after a cut on the one just after", snap == [(4.0, 9.0), (34.0, 38.0)], snap)
+    check("5.45.0: but not a whole second more than you cut (cuts skipped about 1 s more)",
+          vodexport.snap_to_keyframes([(5.0, 9.0), (33.0, 38.0)], kf)[1] is None)
     check("an edge too far from a keyframe isn't copied", vodexport.snap_to_keyframes([(5.0, 9.0)], [0.0, 10.0]) == [None])
     server.projects[PID]["video"] = kv
     server.projects[PID]["info"] = engine.probe(kv)
@@ -353,14 +356,15 @@ if shutil.which("ffmpeg"):
     t0 = time.time()
     job = wait(segments.start_export(server, e["id"], {"captions": "off", "size": "source", "quality": "balanced", "hw_encode": False}))
     res = job.get("result") or {}
-    check("both copied, not made again", job["status"] == "done" and res.get("copied") == 2, (job.get("error"), res.get("copied")))
+    check("the one without a cut copied; the one whose cut ends 1 s before a keyframe made exactly (5.45.0)",
+          job["status"] == "done" and res.get("copied") == 1, (job.get("error"), res.get("copied")))
     if job["status"] == "done":
         plain, cut = (f["path"] for f in res["files"])
         dp, dc = engine.probe(plain)["duration"], engine.probe(cut)["duration"]
         check("each as long as asked, plus at most the keyframe before (Plain: 10 s from 4 s)", abs(dp - 11.0) < 0.3, dp)
-        check("a cut copied from the keyframe after it (20-25, then 32-36)", abs(dc - 9.0) < 0.3, dc)
+        check("5.45.0: the cut exactly as chosen (20-25, then 31-36)", abs(dc - 10.0) < 0.3, dc)
         check("Plain starts at the keyframe before 5 s (4 s in)", abs(luma(plain, 0.2) - luma(kv, 4.2)) < 2, (luma(plain, 0.2), luma(kv, 4.2)))
-        check("the cut stretch isn't shown: 25 s jumps to 32 s", abs(luma(cut, 5.5) - luma(kv, 32.5)) < 2, (luma(cut, 5.5), luma(kv, 32.5)))
+        check("the cut stretch isn't shown: 25 s jumps to 31 s", abs(luma(cut, 5.5) - luma(kv, 31.5)) < 2, (luma(cut, 5.5), luma(kv, 31.5)))
         sa = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=duration", "-of", "csv=p=0", cut],
                             capture_output=True, text=True).stdout.strip()
         check("the sound is as long as the picture (in step)", abs(float(sa or 0) - dc) < 0.15, (sa, dc))

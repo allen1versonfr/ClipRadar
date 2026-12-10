@@ -224,5 +224,15 @@ check("comments are read whatever formats the video offers", calls and all("--ig
 check("nothing with the browser's cookies: read again without them, and the timestamp is found",
       len(calls) == 2 and "--cookies-from-browser" not in calls[1] and got and got[0][0] == 65, (len(calls), got))
 
+# 5.45.0: comments read but none with a time: the log says so (it said nothing)
+said: list = []
+procjob.run, engine.which = (lambda cmd, **kw: _Done(0, _json.dumps({"comments": [{"text": "great stream", "parent": "root",
+                                                                                   "author_id": "a"}] * 3}))), (lambda name: "yt-dlp.exe")
+try:
+    none_ = Y.fetch_comments("https://www.youtube.com/watch?v=x", 600.0, said.append)
+finally:
+    procjob.run, engine.which = _old_run, _old_which
+check("5.45.0: comments with no time in them: said", not none_ and said == ["Read 3 comments: none mentions a time in the video."], said)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

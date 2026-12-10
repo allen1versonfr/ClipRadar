@@ -22,6 +22,14 @@ interface Draft { name: string; segments: Segment[]; ver: number }
 const fromEdit = (e: SegEdit): Draft => ({ name: e.name, segments: e.segments as Segment[], ver: e.ver })
 
 /** Segments: parts of a video sent from Export VOD, trimmed, put in order and exported as one video. */
+type SegCaptions = 'off' | 'srt' | 'burn'
+const SEG_CAPTIONS: Array<[string, string, string]> = [
+  ['off', 'None', 'No captions. YouTube makes its own from the sound.'],
+  ['srt', 'Subtitle file', 'A .srt file next to each video, with the lines heard (or as you edited them). Upload it with the video. The picture stays quick to copy.'],
+  ['burn', 'On the picture', 'The lines drawn on the video, in your caption style. Every frame is made again, so it takes much longer.']]
+const CAPTIONS_TIP = "Captions for each exported video, from what was heard in it (a segment's edited lines are used as you left them). "
+  + 'None lets YouTube make its own; a subtitle file goes up with the video; on the picture draws them on it.'
+
 export function SegmentsView({ open }: { open: string | undefined }) {
   const poll = usePoll(loadView, 2000)
   const edits = poll.data?.edits ?? []
@@ -140,6 +148,15 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const [unplayable, setUnplayable] = useState(false)
   useEffect(() => { setSrc(`/vod/${edit.pid}`); setUnplayable(false) }, [edit.pid])
   const seek = useCallback((t: number) => { const el = vid.current; if (el) { el.currentTime = t; setNow(t) } }, [])
+  // 5.45.0: the video's own seek bar, moved while paused, left "Set to" at 0:00 in the audit. Its events are listened
+  // to (onTimeUpdate, onSeeked); as well, while paused, where it is is looked at four times a second.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const el = vid.current
+      if (el && el.paused) setNow(n => (Math.abs(el.currentTime - n) > 0.05 ? el.currentTime : n))
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [])
   const playing = mode === 'edit' ? segs.find(s => s.id === list[at.current]?.seg) : seg
   useEffect(() => { if (vid.current) vid.current.volume = gainToVolume(playing?.gain_db ?? 0) }, [playing?.gain_db, playing?.id])
   function playSeg() {
@@ -197,11 +214,11 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const d = Math.max(1, edit.duration)
   // mode: each segment a video of its own (5.0.1), or the ticked ones joined into one
   // 5.14.0: music and flagged words each on their own; a choice saved before then (cleanup) starts both the same way
-  const [c, setC] = useState<Choices & { clean_music: boolean; clean_words: boolean; mode: 'each' | 'join' }>(() => {
+  const [c, setC] = useState<Choices & { clean_music: boolean; clean_words: boolean; mode: 'each' | 'join'; captions: SegCaptions }>(() => {
     const saved = getPref<{ cleanup?: boolean; clean_music?: boolean; clean_words?: boolean }>('segx', {})
     const both = saved.cleanup !== false
     const { cleanup: _old, ...rest } = saved
-    return { ...DEFAULTS, ...getPref<Partial<Choices>>('vodx', {}), mode: 'each' as const, ...rest,
+    return { ...DEFAULTS, ...getPref<Partial<Choices>>('vodx', {}), mode: 'each' as const, captions: 'off' as SegCaptions, ...rest,
       clean_music: saved.clean_music ?? both, clean_words: saved.clean_words ?? both }
   })
   const set = (patch: Partial<typeof c>) => setC(cur => { const n = { ...cur, ...patch }; setPref('segx', n); return n })
@@ -211,7 +228,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const tl = useRef<VodTimelineHandle>(null)
   const exporting = edit.export_job?.status === 'running'
   const ticked = segs.filter(s => s.on && segLen(s) > 0)
-  const exportBody = (one?: string) => ({ id: edit.id, ...c, captions: 'off', segment: one ?? '', whisper_model: model, language, hw_encode: base.hw_encode })
+  const exportBody = (one?: string) => ({ id: edit.id, ...c, captions: c.captions ?? 'off', segment: one ?? '', whisper_model: model, language, hw_encode: base.hw_encode })
   function startExport(one?: string) {
     void api(JobStarted, '/api/segments/export', exportBody(one))
       .then(() => toast(one ? `Exporting ${segs.find(s => s.id === one)?.name || 'the segment'}…`
@@ -360,8 +377,15 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
           : 'The ticked segments are played one after another in one video, in the order shown.'}</p>
         <div className="row wrap"><span className="muted">Size<Help label="Size" text="Original copies each segment's picture as it is, the quickest by far (a segment then starts on the keyframe just before where you set it). Any other size makes every frame again." /></span><Seg label="Size" value={c.size} options={SIZES} onChange={size => set({ size })} /></div>
         <div className="row wrap"><span className="muted">Quality<Help label="Quality" text="How hard the encoder works on each frame when the picture is made again (any size but Original)." /></span><Seg label="Quality" value={c.quality} options={QUALITY} onChange={quality => set({ quality })} /></div>
-        <p className="hint" data-testid="segv-speed">{c.size === 'source'
-          ? 'Quick: the picture is copied as it is and only the sound is made again. Each segment starts on the nearest keyframe up to 2.5 seconds before where you set it. No captions: YouTube adds its own.'
+        {/* 5.45.0: captions were always off on segment exports, though the lines heard for each segment can be edited */}
+        <div className="row wrap"><span className="muted">Captions<Help label="Captions" text={CAPTIONS_TIP} /></span>
+          <Seg label="Captions" value={c.captions ?? 'off'} options={SEG_CAPTIONS} onChange={v => set({ captions: v as SegCaptions })} /></div>
+        <p className="hint" data-testid="segv-speed">{c.size === 'source' && c.captions === 'burn'
+          ? 'Captions drawn on the picture mean every frame is made again, even at Original. A subtitle file keeps it quick.'
+          : c.size === 'source' && yt?.watermark
+          ? 'Your YouTube watermark goes on these (Settings › Watermark), so every frame is made again, even at Original. That takes much longer than copying the picture.'
+          : c.size === 'source'
+          ? 'Quick: the picture is copied as it is and only the sound is made again. Each segment starts on the nearest keyframe up to 2.5 seconds before where you set it.'
           : 'A new size means every frame is made again. Original makes the export many times quicker.'}</p>
         <label className="chk"><input type="checkbox" checked={c.clean_music} data-testid="segv-clean-music" onChange={e => set({ clean_music: e.target.checked })} />
           <span>Deal with music<small>Music the copyright scan found is erased or muted, as set on Export VOD. Scan the video in Export VOD first.</small></span></label>
@@ -414,9 +438,11 @@ function SegmentPanel({ seg, now, seek, update, edit, exporting, canExport, onEx
           {cutFrom < 0
             ? <button className="btn sm" disabled={!inside} onClick={() => setCutFrom(now)} data-testid="segv-cut-a">Cut from here</button>
             : <>
-                <button className="btn sm primary" disabled={now <= cutFrom} data-testid="segv-cut-b"
+                {/* 5.45.0: going back before "Cut from" cuts that stretch too; the button used to stay greyed out, unexplained */}
+                <button className="btn sm primary" disabled={Math.abs(now - cutFrom) < 0.1} data-testid="segv-cut-b"
                         onClick={() => { update(addCut(seg, cutFrom, now)); setCutFrom(-1) }}>Cut to here</button>
-                <span className="small tnum">From {fmtTime(cutFrom)}{now > cutFrom ? ` to ${fmtTime(now)} (${fmtTime(now - cutFrom)})` : ''}</span>
+                <span className="small tnum">{Math.abs(now - cutFrom) < 0.1 ? `From ${fmtTime(cutFrom)}: play on or go back to choose where the cut ends`
+                  : `From ${fmtTime(Math.min(cutFrom, now))} to ${fmtTime(Math.max(cutFrom, now))} (${fmtTime(Math.abs(now - cutFrom))})`}</span>
                 <button className="btn sm ghost" onClick={() => setCutFrom(-1)}>Never mind</button>
               </>}
         </div>
@@ -478,7 +504,7 @@ function ExportDone({ job, edit, yt, refresh }: {
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
-      <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
+      <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments', name: files.length === 1 ? files[0]!.name : '' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
       {/* 5.1.3: each exported segment to YouTube */}
       {files.filter(f => f.path).map(f => (
         <YouTubeBox key={f.path} id={f.path!} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}

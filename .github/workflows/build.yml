@@ -94,6 +94,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python tests/test_safety.py
           python tests/test_instance.py
+          python tests/test_show_file.py
           python tests/test_live_floor.py
           python tests/test_takedowns.py
           python tests/test_shot_scores.py

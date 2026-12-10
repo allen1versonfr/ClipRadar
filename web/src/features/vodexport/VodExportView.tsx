@@ -477,6 +477,12 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
         {learned.segments > 0 && <Tip text="Forgets where you start and end parts, and the names you gave them. Your edits in Segments stay.">
           <button className="btn sm ghost" data-testid="vodx-forget" onClick={() => void forget()}>Forget</button></Tip>}
       </p>
+      {/* 5.45.0: the names it learned, not only how many */}
+      {learned.names.length > 0 && (
+        <details className="small" data-testid="vodx-learned-names">
+          <summary>Show the {plural(learned.names.length, 'name')}</summary>
+          <p className="muted">{learned.names.join(' · ')}</p>
+        </details>)}
       {!canHear && <p className="hint">Without the speech model (Whisper), the picture, pauses and game changes split it, but topics don't. Get it in {toolsLink}.</p>}
       {canHear && !found && <p className="hint">The whole video is listened to first, quickly, the way Deep scan does: it only
         needs the topics, not exact captions. On a long stream that still takes a while, and the time left shows as it goes.
@@ -784,8 +790,8 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
   const toast = useToast()
   const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number }
   const show = useCallback(() => {
-    api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods' }).catch(e => toast(err(e), 'err'))
-  }, [r.folder, toast])
+    api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods', name: r.name ?? '' }).catch(e => toast(err(e), 'err'))
+  }, [r.folder, r.name, toast])
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="vodx-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
   if (job.status !== 'done') return null

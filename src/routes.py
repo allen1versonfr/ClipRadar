@@ -43,6 +43,7 @@ import hotkey
 import learning
 import performance
 import locations
+import storage
 import posting
 import poster
 import schedule
@@ -506,6 +507,23 @@ class Handler(BaseHTTPRequestHandler):
             if q.get("preview") and os.path.isfile(previews.preview_path(pr)):
                 return self._send_file(previews.preview_path(pr), "video/mp4")   # the copy the window can play
             return self._send_file(pr["video"])
+        m = re.fullmatch(r"/api/queue/thumb/(\w+)", p)
+        if m:
+            # 5.45.0: a frame of the rendered clip itself, for an Exports row whose thumbnail went with its recorded VOD
+            # (the VOD's thumbs folder is deleted with it, so rows were blank while the clips were all still there)
+            with S.queue_lock:
+                it = next((x for x in S.queue if str(x.get("id")) == m.group(1)), None)
+            made = (it or {}).get("path") or ""
+            if not made or not os.path.isfile(made):
+                return self._err("not found", 404)
+            out = os.path.join(str(paths.DATA_DIR), "export_thumbs", f"{m.group(1)}.jpg")
+            if not os.path.isfile(out):
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                try:
+                    analysis.make_thumb(made, 1.0, out, width=320)        # exact: a clip may have one keyframe, at 0 s
+                except Exception as e:      # noqa: BLE001
+                    return self._err(str(e), 500)
+            return self._send_file(out, "image/jpeg", cache=True)
         m = re.fullmatch(r"/api/frame/(\w+)", p)
         if m and m.group(1) in S.projects:
             pr = S.projects[m.group(1)]
@@ -1058,14 +1076,28 @@ class Handler(BaseHTTPRequestHandler):
             threading.Timer(0.3, lambda: S.shutdown_hook[0]()).start()
             return
 
+        if p == "/api/recent/remove":
+            src_ = str(body.get("source") or "")
+            n = sum(storage.hide_recent(root, src_) for root in (locations.project_roots() or [S.WORKROOT]))
+            return self._json({"ok": bool(n), "removed": n})
+
         if p == "/api/delete":
             what = body.get("what")
-            if what not in ("vods", "clips"):
+            if what not in ("vods", "clips") + tuple(locations.SUBFOLDERS):
                 return self._err("Unknown delete request.")
             if live_glue.live_active():
                 return self._err("Stop live clipping first, then delete.", 409)
             if S.busy():
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
+            if what in locations.SUBFOLDERS:
+                # 5.45.0: VODs › Recorded streams or Exported VODs. A video with a job running on it is left alone.
+                using = [pr.get("video") for pid, pr in S.projects.items() if vodexport.busy(S, pid, pr)]
+                res = storage.delete_folder(locations.folder(what), keep=using)
+                for pid, pr in list(S.projects.items()):
+                    if pr.get("video") and not os.path.exists(pr["video"]):
+                        S.projects.pop(pid, None)
+                res["storage"] = S._storage_all()
+                return self._json(res)
             # stop background listening so it isn't reading a VOD while it's deleted
             for j in list(S.jobs.values()):
                 if j["kind"] in ("listen", "deepscan") and j["status"] == "running":
@@ -1162,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
                     sess.set_frequency(level)
                 if "min_quality" in body:
                     try:
-                        sess.min_quality = engine.score_floor(body["min_quality"])
+                        sess.set_min_quality(body["min_quality"])          # 5.45.0: says what it brings back
                     except (TypeError, ValueError):
                         pass
                 for k in ("keep_watching",):
@@ -1345,9 +1377,13 @@ class Handler(BaseHTTPRequestHandler):
                 if o and not o.get("manual"):
                     # the same moment: it keeps its number, title and transcript
                     o.update(score=c.score, reason=c.reason, feat=c.feat, tuned=c.tuned)
-                    if o.get("len_mode", 0) != length or recut:     # new length or settings: new cuts, then a fresh listen
-                        o.update(start=c.start, end=c.end, peak=c.peak, len_mode=length, listened=False,
-                                 orig=[c.start, c.end])
+                    if o.get("len_mode", 0) != length or recut:     # new length or settings: new cuts
+                        # 5.45.0: heard again only when its cut moved. A new stream type re-titled all 40 clips with
+                        # large-v3 when most cuts stayed where they were, and held up every other job behind it.
+                        moved = abs(float(o.get("start", 0)) - c.start) > 0.5 or abs(float(o.get("end", 0)) - c.end) > 0.5
+                        o.update(start=c.start, end=c.end, peak=c.peak, len_mode=length, orig=[c.start, c.end])
+                        if moved:
+                            o["listened"] = False
                     order.append(o)
                 else:
                     fresh.append(c)
@@ -1871,6 +1907,13 @@ class Handler(BaseHTTPRequestHandler):
                 folder = locations.path(folder) or S.WORKROOT
             if folder and os.path.isdir(folder) and any(os.path.realpath(folder) == r_ or os.path.realpath(folder).startswith(r_ + os.sep)
                                                         for r_ in S._allowed_roots()):
+                # 5.45.0: with the file's name, it's shown selected (Show in folder opened the folder and left you to find it)
+                name = os.path.basename(str(body.get("name") or ""))
+                if name and os.path.isfile(os.path.join(folder, name)) and studio.reveal(os.path.join(folder, name)):
+                    return self._json({"ok": True})
+                if studio._quiet():               # tests: nothing opens on the PC (5.45.0)
+                    studio.opened.append(("folder", folder))
+                    return self._json({"ok": True})
                 try:
                     if sys.platform == "win32":
                         os.startfile(folder)  # type: ignore[attr-defined]

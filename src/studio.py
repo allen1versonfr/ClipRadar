@@ -39,7 +39,9 @@ def reveal(path: str) -> bool:
         return True
     try:
         if sys.platform == "win32":
-            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+            # 5.45.0: one argument, /select,"path": given apart, a path with spaces was quoted on its own and Explorer
+            # opened the folder (or Documents) without the file selected
+            subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
         elif sys.platform == "darwin":
             subprocess.Popen(["open", "-R", path])
         else:

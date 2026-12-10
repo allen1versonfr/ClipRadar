@@ -255,7 +255,15 @@ ten[:, int(300 * SR):int(340 * SR)] = 0.8   # 0.8: named only with the music pul
 songref.read = lambda v, t, k: ten[:, int(t * SR):int((t + k) * SR)]
 songid.find_recording = lambda *a, **k: {"url": "https://example.invalid/x", "name": "x"}
 spans = [{"start": float(a0), "end": float(a0) + 40} for a0 in (0, 100, 200, 300, 400)]
-n_named = songid.name_spans("v.mp4", spans, tempfile.mkdtemp())
+bar: list = []
+real_ms, songid.model_seconds = songid.model_seconds, lambda: 30.0
+n_named = songid.name_spans("v.mp4", spans, tempfile.mkdtemp(), progress=lambda x: bar.append((x, "model" in events)))
+songid.model_seconds = real_ms
+check("5.45.0: the bar never goes back (going back started the time left over)",
+      all(y[0] >= x[0] - 1e-9 for x, y in zip(bar, bar[1:])) and bar[-1][0] == 1.0, bar)
+plain_end = max([b for b, m in bar if not m] or [0.0])
+check("5.45.0: asking as it is, the quick round, is a small share of the bar: the model's runs are most of the time",
+      0 < plain_end < 0.4, plain_end)
 check("songs recognised: all three named", n_named == 3 and [bool(s.get("song")) for s in spans] == [True, True, False, True, False],
       (n_named, spans))
 first_model = events.index("model") if "model" in events else len(events)

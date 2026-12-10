@@ -165,6 +165,40 @@ def delete_vods(workroot: str) -> dict:
     return {"deleted": count, "freed": freed, "failed": failed}
 
 
+VIDEO_EXT = (".mp4", ".mkv", ".ts", ".flv", ".webm", ".mov")
+
+
+def _folder_files(folder: str) -> list:
+    """Every file under a folder of Clip Radar's own (VODs › Recorded streams, VODs › Exported VODs)."""
+    out = []
+    if folder and os.path.isdir(folder):
+        for root, _dirs, names in os.walk(folder):
+            out += [os.path.join(root, n) for n in names]
+    return out
+
+
+def folder_use(folder: str) -> dict:
+    """5.45.0: {"count": videos, "bytes": every file, "path"} for one of those folders."""
+    files = _folder_files(folder)
+    return {"count": sum(1 for f in files if f.lower().endswith(VIDEO_EXT)), "bytes": _size(files), "path": folder}
+
+
+def delete_folder(folder: str, keep=()) -> dict:
+    """5.45.0: delete what's in one of those folders (the videos and what goes with them: subtitles, notes), all but
+    `keep` (files something is using), then the empty folders inside it. The folder itself stays."""
+    keep = {os.path.normcase(os.path.realpath(k)) for k in keep if k}
+    files = [f for f in _folder_files(folder) if os.path.normcase(os.path.realpath(f)) not in keep]
+    count = sum(1 for f in files if f.lower().endswith(VIDEO_EXT))
+    freed, failed = _remove(files)
+    for root, _dirs, _names in sorted(os.walk(folder), key=lambda w: -len(w[0])) if os.path.isdir(folder) else []:
+        if os.path.normcase(root) != os.path.normcase(folder) and not os.listdir(root):
+            try:
+                os.rmdir(root)
+            except OSError:
+                pass
+    return {"deleted": count - sum(1 for f in failed if str(f).lower().endswith(VIDEO_EXT)), "freed": freed, "failed": failed}
+
+
 def delete_clips(workroot: str) -> dict:
     """Delete every rendered TikTok clip. Downloaded VODs are kept."""
     files = []
@@ -175,6 +209,26 @@ def delete_clips(workroot: str) -> dict:
     for pdir in _project_dirs(workroot):
         _prune(pdir)
     return {"deleted": count, "freed": freed, "failed": failed}
+
+
+def hide_recent(workroot: str, source: str) -> int:
+    """5.45.0: take a video off Home's Recent list (Remove on its row). Nothing is deleted: the project's notes say when
+    it was taken off, and opening it again (which saves them, later) puts it back. Returns how many were taken off."""
+    import persist
+    n = 0
+    if not source or not os.path.isdir(workroot):
+        return 0
+    for d in os.listdir(workroot):
+        meta_p = os.path.join(workroot, d, "meta.json")
+        try:
+            m = json.load(open(meta_p, encoding="utf-8"))
+        except Exception:
+            continue
+        if m.get("source") == source:
+            m["recent_hidden"] = time.time() + 1
+            persist.write_json(meta_p, m, indent=1)
+            n += 1
+    return n
 
 
 def recent_projects(workroot: str, limit: int = 8) -> list:
@@ -193,6 +247,8 @@ def recent_projects(workroot: str, limit: int = 8) -> list:
         src = m.get("source", "")
         if m.get("live"):
             continue
+        if float(m.get("recent_hidden") or 0) > float(m.get("updated") or 0):
+            continue                    # 5.45.0: taken off Recent, until it's opened again (that saves it, newer)
         if not src or (m.get("local") and not os.path.exists(src)):
             continue
         if not m.get("local") and not project_video(os.path.join(workroot, d)):

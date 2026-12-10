@@ -21,6 +21,25 @@ function server(calls: Array<[string, Record<string, unknown> | undefined]>) {
 const renderIt = () => render(<ToastProvider><ConfirmProvider><SegmentsView open="e1" /></ConfirmProvider></ToastProvider>)
 
 describe('Segments (5.0.1: a video for each segment)', () => {
+  it('5.45.0: moving the video by its own seek bar while paused moves "Set to"', async () => {
+    vi.stubGlobal('fetch', server([]))
+    renderIt()
+    const v = await screen.findByTestId('segv-player') as HTMLVideoElement
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => true })
+    fireEvent.click((await screen.findAllByTestId('segv-seg'))[0]!.querySelector('button')!)
+    v.currentTime = 25
+    await waitFor(() => expect(screen.getAllByText(/^Set to 0:25$/).length).toBeGreaterThan(0), { timeout: 2000 })
+  })
+  it('5.45.0: with the YouTube watermark on, Original says every frame is made again, not copied', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const body = path === '/api/segments' ? { edits: [EDIT], watermark: true } : path.startsWith('/api/vodexport/words') ? { words: [], covered: [] }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    await waitFor(() => expect(screen.getByTestId('segv-speed').textContent).toMatch(/watermark goes on these.*every frame is made again/))
+    expect(screen.getByTestId('segv-speed').textContent).not.toMatch(/copied as it is/)
+  })
   it('5.8.7: Clear list deletes every edit after asking; the videos and exports stay', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {

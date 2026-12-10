@@ -53,8 +53,8 @@ export function HeadTools({ meta, onDetect }: { meta: Project; onDetect: () => v
 
 /** "about 25 min", "about 1 h 10 min", "under a minute" (as listening.fmt_left says it). */
 export function fmtLeft(seconds: number): string {
-  const m = Math.round(seconds / 60)
-  if (m < 1) return 'under a minute'
+  if (seconds < 45) return 'under a minute'      // 5.45.0: 89 s rounded down to "under a minute"
+  const m = Math.max(1, Math.round(seconds / 60))
   if (m < 60) return `about ${m} min`
   return `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
 }

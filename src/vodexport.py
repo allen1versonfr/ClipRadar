@@ -478,8 +478,9 @@ def clean_options(body: dict, duration: float) -> dict:
     spans are numbers inside the video, in order."""
     style = {k: v for k, v in (body.get("style") or {}).items() if k in STYLE_KEYS} if isinstance(body.get("style"), dict) else {}
     return {
-        # 5.1.2: no captions on Export VOD and Segments: YouTube makes its own, and nothing is listened to for them
-        "captions": "off",
+        # 5.1.2: no captions by default on Export VOD and Segments: YouTube makes its own, and nothing is listened to for
+        # them. 5.45.0: Segments can ask for a subtitle file ("srt") or captions drawn on the picture ("burn")
+        "captions": body.get("captions") if body.get("captions") in ("srt", "burn") else "off",
         "words": body.get("words") if body.get("words") in WORD_MODES else "mute",
         # the flagged words ticked in the queue: [(start, end)]
         "word_spans": _pairs(body.get("word_spans"), duration),
@@ -791,18 +792,21 @@ def _start_time(video: str) -> float:
         return 0.0
 
 
+CUT_SLACK = 0.25          # 5.45.0: seconds more than you cut that a copied stretch after a cut may lose
 SNAP_MAX = 2.5            # seconds a copied segment's edge may move to a keyframe (Twitch and YouTube: one every 2 s)
 
 
 def snap_to_keyframes(stretches: list, kf: list, first_back: bool = True, most: float = SNAP_MAX) -> list:
     """Stretches [(a, b)] moved so each starts on a keyframe, for a copied picture (which can only start on one):
     the first one back to the keyframe before it (a few seconds more at the start, nothing lost), the ones after a
-    cut forward to the keyframe after (a little more cut, nothing that was cut shown). An edge that would move more
+    cut forward to a keyframe at most CUT_SLACK after (nothing that was cut shown, next to nothing more cut). An edge that would move more
     than `most` seconds is None (the caller makes that segment the slow way instead, exactly where you set it)."""
     out = []
     for i, (a, b) in enumerate(stretches):
         before = [k for k in kf if a - most - 0.001 <= k <= a + 0.001]
-        after = [k for k in kf if a - 0.001 <= k <= min(b - 0.5, a + most)]
+        # 5.45.0: after a cut, at most CUT_SLACK more is cut. Moving to the keyframe after cut up to 2.5 s more than you
+        # chose (about 1 s on Twitch): further than that, the segment is made the slow way, exactly where you cut.
+        after = [k for k in kf if a - 0.001 <= k <= min(b - 0.5, a + (most if i == 0 and not first_back else CUT_SLACK))]
         k = (before[-1] if before else None) if (i == 0 and first_back) else (after[0] if after else None)
         if k is not None and b - k >= 0.5:
             out.append((k, b))
@@ -995,9 +999,18 @@ def plan_range(info: dict, o: dict, ro, length: float, voice: list, known: list,
                        encoder=enc, out_h=out_h, fps=fps, erase_s=erase_s, known_s=known_s,
                        claim_s=(erase_s + known_s) if claim else 0.0, separate=claim and can_erase() and songerase.available(),
                        pieces=max(1, n_pieces), together=apart and bool(voice or known or claim),
-                       copyable=info.get("vcodec") in COPY_CODECS)
+                       copyable=info.get("vcodec") in COPY_CODECS, bps=info.get("bps") or 0.0)
     p["key"] = exporteta.render_key(enc or "cpu", out_h, fps, o.get("quality", "balanced"))
     return p
+
+
+def _bytes_per_second(video: str) -> float:
+    """The file's size over its length: how much a copied picture has to read for each second (5.45.0)."""
+    try:
+        d = float(engine.probe(video).get("duration") or 0)
+        return os.path.getsize(video) / d if d > 0 else 0.0
+    except (OSError, RuntimeError):
+        return 0.0
 
 
 def _basis(plan: dict) -> str:
@@ -1015,7 +1028,7 @@ def _sound_parts(o: dict, a: float, b: float, has_audio: bool) -> tuple:
 
 def estimate(S, pr: dict, o: dict, a: float, b: float, whole: bool = True, part: bool = False, copy: bool = False) -> dict:
     """The plan for one export (or one Segments stretch) before it starts, made the way render_range will make it."""
-    info = engine.probe(pr["video"])
+    info = dict(engine.probe(pr["video"]), bps=_bytes_per_second(pr["video"]))
     ro = render_opts(S, o, info)
     voice, known = _sound_parts(o, a, b, bool(info.get("has_audio")))
     claim = bool((voice or known) and o.get("claim_check", True) and _can_recognise())
@@ -1206,6 +1219,8 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                     where = songerase.status()
                     if where.get("where") == "cpu":         # the graphics card's speed is kept by songerase itself
                         exporteta.learn("voderase", "", total, time.time() - t0)
+                    elif where.get("where") == "gpu":       # and on real exports (5.45.0)
+                        exporteta.learn("voderase", "gpu", total, time.time() - t0)
                     log(f"The song eraser ran on the {'graphics card' if where.get('where') == 'gpu' else 'processor'}"
                         + (f" ({where['why']})" if where.get("why") else "") + ".")
                     if where.get("note"):
@@ -1291,6 +1306,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                     raise RuntimeError(bad)
                 if not part:
                     exporteta.learn("vodcopy", "", length, time.time() - t_pic)
+                    exporteta.learn_copy(length * _bytes_per_second(video), time.time() - t_pic)
                 tr.done("picture")
             except engine.Cancelled:
                 raise
@@ -1768,11 +1784,14 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
     key, where = f"{model}|{lang}", listening._where()
     unheard = dur - _covered(pr, key, 0.0, dur)
     rate0 = listening.speed(model, where)
+    # 5.45.0: loading Whisper and reading the sound out come first, on any length: "under a minute" was said for 2:43
+    start = listening.start_seconds(model) if unheard >= 1 else 0.0
     if unheard >= 1:
         log(f"Listening for the topics with Whisper '{model}' on {_where_text(where)}: {engine.fmt_ts(unheard)} of the "
-            f"stream to hear, {listening.fmt_left(unheard / max(rate0, 0.01))} on this PC.")
+            f"stream to hear, {listening.fmt_left(start + unheard / max(rate0, 0.01))} on this PC.")
     else:
         log(f"The whole stream has been heard already (Whisper '{model}'): nothing to listen to.")
+    t_start = time.time()
     heard_s, spent, first = 0.0, 0.0, True       # stream seconds heard this run, and the seconds it took
     held = [0.0]                                 # seconds the stretch being heard waited for another job's Whisper
     lost, last_save = 0.0, time.time()
@@ -1781,10 +1800,12 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
         at = min(dur, max(0.0, at))
         job["progress"] = round(lo + (hi - lo) * (at / dur if dur else 1.0), 4)
         job["moved"] = time.time()
-        rate = heard_s / spent if heard_s >= 120 and spent > 0 else rate0
-        job["eta"] = round((dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
+        going = heard_s >= 60 and spent > 0
+        rate = heard_s / spent if going else rate0
+        still = 0.0 if not first else max(0.0, start - (time.time() - t_start))
+        job["eta"] = round(still + (dur - at - _covered(pr, key, at, dur)) / max(rate, 0.01))
         job["eta_note"] = (f"Whisper '{model}' on {_where_text(where)}, hearing quickly: Suggest segments only needs the topics. "
-                           + ("Time left from how fast it's going." if heard_s >= 120 and spent > 0
+                           + ("Time left from how fast it's going." if going
                               else "Time left from this PC's earlier Deep scans (a guess until it has heard a few minutes)."))
         step(f"Listening for the topics ({engine.fmt_ts(at)} of {engine.fmt_ts(dur)})")
 
@@ -1816,13 +1837,15 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
             heard_s += todo
             spent += took
         # the first stretch also loads Whisper (and may download it): it doesn't count toward this PC's speed
+        if first and todo >= 30:
+            listening.note_start(model, took - todo / max(rate0, 0.01))     # what starting took, over hearing (5.45.0)
         first = first and todo < 30
         show(b)
         if time.time() - last_save >= SAVE_EVERY:
             listening._save_transcripts(pr)       # stopped part way, the next Suggest segments carries on from here
             last_save = time.time()
         a = b
-    if heard_s >= 300 and spent > 0:
+    if heard_s >= 120 and spent > 0:          # 5.45.0: from 2 minutes heard, so a short stream teaches it too
         listening._remember(model, heard_s / spent, where)    # the same speed Deep scan's time left uses
     listening._save_transcripts(pr)
     job["eta"] = None
@@ -1831,6 +1854,9 @@ def hear_topics(S, job: dict, pr: dict, lang: str, lo: float, hi: float, backgro
     if lost:
         log(f"Couldn't read the sound in {engine.fmt_ts(lost)} of it: those parts are split by the picture.")
     return heard(pr, model, lang, 0.0, dur)["words"], model, lost
+
+
+CUT_OFF_SLACK = 30.0     # 5.45.0: seconds a video's picture may end before its length before it's said to be cut off
 
 
 def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
@@ -1921,6 +1947,15 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
         got = "some" if words else "none"
     frames = picture()
     check = S.job_check(job)
+    # 5.45.0: a file that stops sooner than the length it says (a download or recording that didn't finish): said, and
+    # the parts end where it stops. A file saying 30:00 that stopped at 25:42 had its last part run to 30:00, unsaid.
+    data_end = len(frames) * segscan.STEP if len(frames) else 0.0
+    cut_off = data_end if data_end and data_end < dur - CUT_OFF_SLACK and not pr.pop("_pic_stalled", False) else 0.0
+    if cut_off:
+        msg = (f"This video stops at {engine.fmt_ts(cut_off)}, though it says it's {engine.fmt_ts(dur)} long: the file may be "
+               "cut off (a download or recording that didn't finish). The parts end where it stops.")
+        log(msg)
+        _warn(job, msg)
     at(0.95)
     step("Finding where each part starts and ends")
     check()
@@ -1948,10 +1983,12 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
                          progress=lambda f: at(0.97 + 0.03 * f), who=segname.who_from(streamer_of(pr)),
                          chapters=chapters)
     check()
+    if cut_off:
+        parts = [dict(p, end=min(float(p["end"]), cut_off)) for p in parts if float(p["start"]) < cut_off - 1]
     for i, p in enumerate(parts):
         p["name"] = p["name"] or f"Part {i + 1}"
         p["on"] = not p["quiet"]
-    pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames))}
+    pr["vod_found"] = {"parts": parts, "at": time.time(), "heard": got, "picture": bool(len(frames)), "cut_off": cut_off}
     _write_json(_segfind_file(pr), dict(pr["vod_found"], video=sig))
     log(f"Found {len(parts)} part{'s' if len(parts) != 1 else ''}"
                       + ("" if got == "all" else " (without the whole video heard: from the picture, pauses and games)") + ".")

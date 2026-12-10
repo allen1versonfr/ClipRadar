@@ -570,7 +570,8 @@ def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     # 5.1.1: with nothing drawn on the picture (no burned-in captions, the video's own size) each stretch's picture is
     # copied as it is and only the sound is made again: many times faster. A copied picture starts on a keyframe, so
     # a segment starts on the keyframe just before where you set it (a second or two more, nothing lost), and after a
-    # cut on the keyframe just after (a little more cut). Burned-in captions mean every frame is made again.
+    # cut on a keyframe at most a quarter second after; when there's none that close, that segment is made the slow way,
+    # exactly where you cut (5.45.0). Burned-in captions mean every frame is made again.
     copied = set()
     if vodexport.can_copy(o, engine.probe(pr["video"])):
         if not snap:
@@ -725,4 +726,5 @@ def view(S) -> dict:
         out.append(dict(e, length=round(edit_len(e), 1), open=vodexport.usable(pr),
                         exists=os.path.isfile(e.get("video") or ""),
                         export_job=job("export"), hear_job=job("hear")))
-    return {"edits": out, "youtube": youtube_states()}
+    # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
+    return {"edits": out, "youtube": youtube_states(), "watermark": bool(exports.long_watermark())}

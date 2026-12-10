@@ -80,6 +80,24 @@ truth = [{"at": t} for t in TRUTH]
 old = lr.replay(loud, chat=chat, step=live.SEG_SECONDS)
 new = lr.replay(loud, chat=chat, step="auto")
 r_old, r_new = lr.score(old.found, truth), lr.score(new.found, truth)
+mid = lr.replay(loud, chat=chat, step="auto", end=False)
+stale = [p for p in mid.forming if any(ts - 2 <= p <= te + 2 for ts, te in mid.taken)
+         or any(abs(p - q) < mid.DUP_GAP for q in mid.auto_peaks)]
+check("5.45.0: no moment is still \"forming\" once one in the list covers it", mid.found and not stale, stale)
+pk = int(mid.auto_peaks[0]) + 3
+mid.forming[pk] = {"at": float(pk), "quality": 60, "since": 0, "early": True}
+mid._detect(final=False)
+check("5.45.0: and one spotted early is dropped once a listed moment covers it", pk not in mid.forming)
+# 5.45.0: lowering the lowest score while it runs brings back the moments passed on for their score, and says so
+hi_ = lr.replay(loud, chat=chat, step="auto", end=False, min_quality=max(engine.SCORE_STEPS))
+had = len([f for f in hi_.found if not f["manual"]])
+low_n = len(hi_.low)
+hi_.set_min_quality(0)
+hi_._detect(final=True)
+got = len([f for f in hi_.found if not f["manual"]])
+check("5.45.0: moments passed on for their score are clipped once the lowest score is lowered",
+      low_n > 0 and got > had and not hi_.low, (had, low_n, got))
+check("... and the log says so", any("Lowest score now 0" in m and "clipped now" in m for m in hi_.log_lines), hi_.log_lines[-4:])
 check("live: the same moments are found", r_new["recall"] == r_old["recall"] == 1.0
       and r_new["precision"] >= r_old["precision"], (r_old, r_new))
 print(f"  live: cut {r_old['delay_median']} s after the moment before, {r_new['delay_median']} s now (median); "

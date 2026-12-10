@@ -195,6 +195,30 @@ check("never more than 8 times, whatever one export did", exporteta.seg_factor()
 exporteta.learn_seg(100.0, 1.0)
 check("a run too short to time isn't learned from", exporteta.seg_factor() <= 8.0)
 
+# ---- 5.45.0: speeds that fit the export they're used for
+INFO = {"vcodec": "h264", "height": 1080, "fps": 60.0}
+args = dict(info=INFO, size="720", quality="balanced", encoder="h264_amf", out_h=720, fps=60.0)
+exporteta.learn("vodrender", exporteta.render_key("h264_amf", 45, 10, "balanced"), 600.0, 12.0)
+p720 = exporteta.plan(length=600, copying=False, **args)
+check("a tiny render timed here doesn't make a 720p60 one look quick (said 18 s, took 1:11)", p720["steps"]["picture"] > 25,
+      p720["steps"])
+exporteta.learn("vodrender", exporteta.render_key("h264_amf", 1080, 60, "balanced"), 600.0, 100.0)
+p720 = exporteta.plan(length=600, copying=False, **args)
+check("a 1080p60 render with this encoder: 720p60 goes by it, scaled by the pixels", 35 < p720["steps"]["picture"] < 55,
+      p720["steps"])
+exporteta.learn_copy(200e6, 4.0)
+cp = exporteta.plan(length=2400, copying=True, bps=200e6 / 2400, **args)
+check("a copy goes by bytes a second: 40 min of a small file in a few seconds (said 2 min, took 4 s)",
+      cp["steps"]["picture"] < 8, cp["steps"])
+big = exporteta.plan(length=2400, copying=True, bps=1e6, **args)
+check("and a big file's copy by its own size", 40 < big["steps"]["picture"] < 60, big["steps"])
+
+import songerase  # noqa: E402
+pv = exporteta.plan(length=10, copying=False, erase_s=10, **args)
+pv_only = 10 / exporteta.rate("voderase")[0] if not songerase.expected_block_seconds() else 10 / (10 / songerase.expected_block_seconds())
+check("an exact preview with Erase song counts loading the model (said 13 s, took 26 s)",
+      pv["steps"]["erase"] >= pv_only + songerase.LOAD_GUESS - 0.5, (pv["steps"], pv_only))
+
 # ---- 5.23.0: waiting for the song eraser: said, and Stop stops it
 import songerase  # noqa: E402
 import voicekeep  # noqa: E402
@@ -256,7 +280,8 @@ if shutil.which("ffmpeg"):
     check("and what that rests on, and what's holding it back, sent to the screen",
           pub.get("eta_note", "").startswith("Time left from") and isinstance(pub.get("held"), list), pub.get("eta_note"))
     exporteta.MIN_TIMED = 3.0
-    check("the time this PC took is kept for next time", exporteta._speed("vodrender") is not None, exporteta._speed("vodrender"))
+    kept_ = [k for k in (exporteta.persist.read_json(exporteta._FILE(), {}) or {}) if k.startswith("vodrender")]
+    check("the time this PC took is kept for next time (5.45.0: by size, and per pixel for other sizes)", bool(kept_), kept_)
     e = segments.add(server, pid, 2, 8)
     e = segments.add(server, pid, 12, 20, "Two", e["id"])
     est3 = segments.estimate_export(server, e["id"], {"size": "480"})

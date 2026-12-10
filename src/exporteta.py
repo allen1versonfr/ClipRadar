@@ -56,14 +56,14 @@ def _speed(key: str) -> Optional[float]:
     return float(v) if v else None
 
 
-def _keep(key: str, factor: float) -> None:
+def _keep(key: str, factor: float, base: bool = True) -> None:
     """A step's speed (seconds done per second), blended with what was kept before. Kept apart from the clips' render
     speeds (exports.record_speed): a copied picture runs hundreds of times faster than it plays, past their bounds."""
     if not (1e-3 < factor < 1e5):
         return
     with _lock:
         d = persist.read_json(_FILE(), {}) or {}
-        for k in (key, key.split("|")[0]):
+        for k in ((key, key.split("|")[0]) if base else (key,)):
             old = d.get(k)
             d[k] = round(factor if not old else 0.6 * float(old) + 0.4 * factor, 4)
         try:
@@ -78,10 +78,17 @@ def _cores() -> int:
 
 def rate(kind: str, key: str = "", scale: float = 1.0) -> tuple:
     """(speed, measured here?) for a step. key: the finer kind (encoder, size), tried before the step's own kind."""
-    for k in ([f"{kind}|{key}"] if key else []) + [kind]:
+    for k in ([f"{kind}|{key}"] if key else []) + ([] if kind == "vodrender" else [kind]):
         got = _speed(k)
         if got:
             return float(got), True
+    if kind == "vodrender" and key:
+        # 5.45.0: another size timed with this encoder, scaled by the pixels. The bare "vodrender" speed isn't read: it was
+        # whichever render was timed last, and a 180p one made a 720p export say 18 s that took 1:11.
+        enc, h, fps = _render_parts(key)
+        per = _speed(f"vodrender~{enc}")
+        if per and h:
+            return per / _pixel_rate(h, fps), True
     # not timed here yet: the measured speed, scaled for this PC's cores (sublinear: the model and FFmpeg don't use
     # every core fully)
     return DEFAULTS[kind] * scale * (_cores() / BASE_CORES) ** 0.8, False
@@ -94,8 +101,33 @@ def claim_key(separate: bool) -> str:
 
 def learn(kind: str, key: str, seconds_done: float, took: float) -> None:
     """A step of `seconds_done` (of video or song) took `took` seconds: kept for the next estimate."""
-    if took >= MIN_TIMED and seconds_done > 0:
+    if took < MIN_TIMED or seconds_done <= 0:
+        return
+    if kind == "vodrender":
+        _keep(f"{kind}|{key}", seconds_done / took, base=False)
+        enc, h, fps = _render_parts(key)
+        if h >= 360:        # a tiny picture is mostly starting up: it says little about a real size
+            _keep(f"vodrender~{enc}", seconds_done / took * _pixel_rate(h, fps), base=False)
+    elif kind == "voderase" and key:        # 5.45.0: the graphics card's speed on real exports, kept apart
+        _keep(f"{kind}|{key}", seconds_done / took, base=False)
+    else:
         _keep(f"{kind}|{key}" if key else kind, seconds_done / took)
+
+
+def learn_copy(nbytes: float, took: float) -> None:
+    """A copied picture of `nbytes` took `took` seconds. 5.45.0: copying goes as fast as the drive reads, so it's kept in
+    MB a second: by seconds of video, a small test file made a 40-minute copy say 2 min that took 4 s."""
+    if took >= 1.0 and nbytes > 0:
+        _keep("vodcopy|mb", nbytes / 1e6 / took, base=False)
+
+
+def _render_parts(key: str) -> tuple:
+    """(encoder, height, fps) from a render_key."""
+    bits = (key or "").split("|")
+    try:
+        return bits[0], int(bits[1]), float(bits[2])
+    except (IndexError, ValueError):
+        return bits[0] if bits else "", 0, 60.0
 
 
 def _fmt(sec: float) -> str:
@@ -114,6 +146,14 @@ def _eraser_block() -> Optional[float]:
         return None
 
 
+def _load_seconds() -> float:
+    try:
+        import songerase
+        return songerase.load_seconds()
+    except Exception:       # noqa: BLE001
+        return 0.0
+
+
 def render_key(enc: str, out_h: int, fps: float, quality: str) -> str:
     return f"{enc}|{out_h}|{int(round(fps))}|{quality}"
 
@@ -125,7 +165,7 @@ def _pixel_rate(out_h: int, fps: float) -> float:
 
 def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, encoder: str, out_h: int, fps: float,
          erase_s: float = 0.0, known_s: float = 0.0, claim_s: float = 0.0, separate: bool = False,
-         pieces: int = 1, together: bool = False, copyable: bool = True) -> dict:
+         pieces: int = 1, together: bool = False, copyable: bool = True, bps: float = 0.0) -> dict:
     """The steps of making `length` seconds of video and how long each should take here:
     {"steps": {name: seconds}, "seconds": total, "together": picture made alongside the sound, "basis": [what the
     estimate rests on], "held": [what's notable about why it takes this long]}."""
@@ -138,10 +178,12 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
     gpu_block = _eraser_block()
     if erase_s > 0:
         if gpu_block:                       # 5.7.5: on the graphics card, timed on this PC when it was first tried
-            r, m = 10.0 / gpu_block, True
+            # 5.45.0: its speed on real exports first: the first try's block includes loading the model, so 5 min
+            # was said for 2:19
+            r, m = _speed("voderase|gpu") or 10.0 / gpu_block, True
         else:
             r, m = rate("voderase")
-        steps["erase"] = erase_s / r
+        steps["erase"] = erase_s / r + _load_seconds()
         measured.append(m)
     if claim_s > 0:
         whole = _speed(f"{CLAIM_KEY}|{claim_key(separate)}")
@@ -156,8 +198,12 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
         steps["claim"] = t
     hw = bool(encoder) and encoder not in ("libx264", "libx265", "libvpx-vp9", "CPU", "")
     if copying:
-        r, m = rate("vodcopy")
-        steps["picture"] = length / r
+        mb_s = _speed("vodcopy|mb")
+        if mb_s and bps:
+            steps["picture"], m = length * bps / 1e6 / mb_s, True
+        else:
+            r, m = rate("vodcopy")
+            steps["picture"] = length / r
         measured.append(m)
     else:
         key = render_key(encoder or "cpu", out_h, fps, quality)
@@ -201,7 +247,7 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
             "basis": basis, "held": held,
             "inputs": dict(length=length, info=info, copying=copying, size=size, quality=quality, encoder=encoder, out_h=out_h,
                            fps=fps, erase_s=erase_s, known_s=known_s, claim_s=claim_s, separate=separate, pieces=pieces,
-                           together=together, copyable=copyable)}
+                           together=together, copyable=copyable, bps=bps)}
 
 
 SEG_KEY = "segments"            # 5.23.0: how far off Segments' own estimates have been on this PC (actual / planned)

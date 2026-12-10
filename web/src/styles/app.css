@@ -253,6 +253,7 @@ details.adv[open] summary { margin-bottom: 10px; }
 .recent .recent-src { width: 76px; }
 .recent .recent-len { width: 84px; }
 .recent .recent-at { width: 104px; }
+.recent .recent-x { width: 36px; }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .table th { text-align: left; font-weight: 500; color: var(--tx2); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .table td { padding: 7px 8px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

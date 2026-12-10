@@ -213,7 +213,7 @@ export function ExportsView() {
           {sel && <Detail q={sel} campaigns={camps} onChanged={queue.refresh} uploads={queue.data?.uploads}
                           onRetry={() => act('/api/queue/retry', { id: sel.id }, 'Rendering again…')}
                           onRemove={() => void removeItem(sel)} sched={sched.data} onSched={refreshAll}
-                          onShow={() => act('/api/open_folder', { folder: sel.folder ?? 'root' })} />}
+                          onShow={() => act('/api/open_folder', { folder: sel.folder ?? 'root', name: sel.name ?? '' })} />}
         </div>
       )}
     </section>
@@ -235,7 +235,9 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry }: RowProps) {
   return (
     <tr className={selected ? 'sel' : ''} data-testid="export-row" data-id={q.id} data-status={q.status}
         onClick={onSelect} aria-selected={selected}>
-      <td><span className="vt">{q.thumb && <img src={q.thumb} alt="" loading="lazy" decoding="async" />}</span></td>
+      {/* 5.45.0: when the thumbnail went with its recorded VOD, a frame of the clip itself */}
+      <td><span className="vt">{(q.thumb || q.status === 'done') && <img src={q.thumb || `/api/queue/thumb/${q.id}`} alt="" loading="lazy" decoding="async"
+        onError={e => { const im = e.currentTarget; if (q.status === 'done' && !im.src.includes('queue/thumb/')) im.src = `/api/queue/thumb/${q.id}` }} />}</span></td>
       <td>
         <div className="t1">{q.title || `Clip ${q.rank ?? ''}`.trim()}
           <span className={`plat ${q.platform}`} data-testid="export-platform">{q.platform === 'youtube' ? 'YouTube' : 'TikTok'}</span></div>
