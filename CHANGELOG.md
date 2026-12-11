@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.1.1] - 12/11/2026
+
+### Fixed
+- **Games no longer stutter while live clipping titles a moment.** With a game in front, titles and Deep scan were
+  moved to the processor, because the graphics card looked busy and the processor didn't. Whisper then ran on every
+  core beside the game for about 25 seconds per title. Now they stay on the graphics card while a full-screen program
+  is in front. Captions still need the processor, and Settings › Performance › CPU still wins.
+- **Choosing the graphics card in Settings › Performance holds during a game.** Two titles that took longer than their
+  sound because a game shared the card counted as the card failing, and turned it off for 10 minutes. A slow title
+  while a game is in front no longer counts.
+
 ## [6.1.0] - 12/10/2026
 
 ### Added

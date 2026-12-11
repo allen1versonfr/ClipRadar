@@ -5,7 +5,8 @@ each Whisper task runs on (4.37).
 Which card this is comes from Windows, and choose() picks per task and load: on NVIDIA with its libraries,
 faster-whisper uses the card by itself. On AMD and Intel (or NVIDIA without them) whisper.cpp on Vulkan
 (whispercpp.py) takes titles and Deep scan, the CPU keeps final captions, whose words have to be right, and
-titles move to the CPU while the card is busy (a game, the render slots full) and the CPU has room.
+titles move to the CPU while the card is busy (the render slots full) and the CPU has room. A game in front keeps
+them on the card (6.1.1): Whisper on the CPU beside a game makes it stutter.
 
 Rendering uses the GPU by itself: FFmpeg's NVIDIA, Intel and AMD encoders and the GPU decoders (engine.py).
 Whisper (titles, captions, Deep scan) runs on an NVIDIA GPU only with NVIDIA's CUDA 12 libraries, cuBLAS and
@@ -54,6 +55,7 @@ MODES = ("auto", "gpu", "cpu")
 GPU_BUSY = 85              # percent of the card's busiest engine: a game, or something else with a full load on it
 CPU_ROOM = 60              # percent: below this the CPU can take a title without slowing the rest of a live session
 LOAD_FOR = 5               # seconds a reading of the load stays good: whole clips arrive seconds apart
+QUNS_FULL_SCREEN = (2, 3)  # SHQueryUserNotificationState: QUNS_BUSY (a full-screen window), QUNS_RUNNING_D3D_FULL_SCREEN
 _load: dict = {}
 _routes: dict = {}         # task -> {"on": "gpu" or "cpu", "why": ...}, last decided
 
@@ -218,6 +220,25 @@ def gpu_load(wait: bool = True) -> float:
     return _load.get("gpu", 0.0)
 
 
+def game_up() -> bool:
+    """6.1.1: a full-screen program is in front, a game mostly (a full-screen video counts too). The CPU's load can't
+    tell: on a 6-core Ryzen a game runs at 40 to 50%, under CPU_ROOM, so titles went to the CPU beside it and Whisper
+    on every core made the game stutter (measured: 25.7 s of title, the PC at 84 to 99%, the game hitching throughout)."""
+    now = time.time()
+    if now - _load.get("game_at", 0) < LOAD_FOR:
+        return _load["game"]
+    up = False
+    if sys.platform == "win32":
+        try:
+            state = ctypes.c_int()
+            up = (ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) == 0
+                  and state.value in QUNS_FULL_SCREEN)
+        except (OSError, AttributeError):
+            up = False
+    _load.update(game=up, game_at=now)
+    return up
+
+
 def mode() -> str:
     """Settings › Performance: "auto", or the user's "gpu" / "cpu" for Whisper."""
     try:
@@ -251,9 +272,10 @@ def _fits(size: str) -> bool:
     return bool(m) and (not vram or vram >= m[1] * 1.3)
 
 
-def decide(task: str, want: str, can: bool, cpu: float, busy: bool) -> tuple:
+def decide(task: str, want: str, can: bool, cpu: float, busy: bool, game: bool = False) -> tuple:
     """Pure: (engine, why). engine is "vulkan" or "whisper" (faster-whisper, on the CPU or NVIDIA's GPU).
-    task: "titles", "scan" or "captions". can: Vulkan can run this. busy: the card is taken (a game, renders)."""
+    task: "titles", "scan" or "captions". can: Vulkan can run this. busy: the card is taken (a game, renders).
+    game: a full-screen program is in front (game_up): sharing the card slows the game less than the CPU does."""
     if not can:
         return "whisper", "the graphics card can't run this"
     if want == "cpu":
@@ -262,6 +284,8 @@ def decide(task: str, want: str, can: bool, cpu: float, busy: bool) -> tuple:
         return "vulkan", "you chose the graphics card"
     if task == "captions":
         return "whisper", "captions need exact words and timing"
+    if busy and game:
+        return "vulkan", "a game is in front: on the CPU it would stutter"
     if busy and cpu < CPU_ROOM:
         return "whisper", "the graphics card is busy and the CPU has room"
     return "vulkan", "the graphics card is free" if not busy else "both are busy, this takes the least CPU"
@@ -285,7 +309,7 @@ def choose(task: str, size: str, log: Callable[[str], None] = lambda m: None) ->
     else:
         import render
         renders_full = render._hw_slots._value == 0
-        pick = decide(task, want, True, cpu_load(), renders_full or gpu_load() >= GPU_BUSY)
+        pick = decide(task, want, True, cpu_load(), renders_full or gpu_load() >= GPU_BUSY, game_up())
     _routes[task] = {"on": "gpu" if pick[0] == "vulkan" or whisper_gpu_ok() else "cpu", "why": pick[1]}
     return {"engine": pick[0], "why": pick[1], "task": task}
 
