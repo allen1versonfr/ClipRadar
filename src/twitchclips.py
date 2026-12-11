@@ -44,6 +44,23 @@ FORMAT = 2               # 2: a clip's start and end where it really is (offset 
 MAX_CLIP_S = 90          # a clip over twice this long says little about where the moment is: left out
 
 
+def created_epoch(created_iso) -> Optional[float]:
+    """6.1.0: Twitch's createdAt (an ISO time) as a Unix time, or None."""
+    try:
+        return datetime.fromisoformat(str(created_iso).replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def created_at(vod_id: str, timeout: float = 8.0) -> Optional[float]:
+    """6.1.0 (audit item 4): when a Twitch VOD's broadcast started, from its createdAt; None when Twitch didn't say.
+    One request, with _gql's timeout; raises when Twitch can't be asked (the caller logs it and doesn't retry)."""
+    if not str(vod_id).isdigit():
+        return None
+    v = (_gql('query{video(id:"%s"){createdAt}}' % vod_id, timeout).get("data") or {}).get("video") or {}
+    return created_epoch(v.get("createdAt"))
+
+
 def _period(created_iso: str, now: Optional[float] = None) -> str:
     """The shortest of Twitch's clip periods that covers a VOD this old."""
     try:
@@ -84,7 +101,8 @@ def fetch(vod_id: str, log=lambda m: None, timeout: float = 8.0) -> Optional[dic
         return None
     edges += vod_edges(vod_id, timeout)
     return {"vod": vod_id, "fetched": time.time(), "format": FORMAT, "period": period,
-            "length": v.get("lengthSeconds") or 0, "clips": parse(edges, vod_id)}
+            "length": v.get("lengthSeconds") or 0, "created": created_epoch(v.get("createdAt")),
+            "clips": parse(edges, vod_id)}
 
 
 def vod_edges(vod_id: str, timeout: float = 8.0) -> list:

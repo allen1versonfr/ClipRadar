@@ -281,13 +281,31 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
         chat = []
         log("No chat for this video, ranking by audio.")
     streamer = _meta(workdir).get("streamer") or info.get("streamer", "")
+    started = started_at(_meta(workdir), tmeta, meta)
     _save_meta(workdir, title=title, source=url, local=False, streamer=streamer, start=c["start"],
+               **({"started_at": started} if started else {}),
                **({"streamer_id": info["streamer_id"]} if info.get("streamer_id") else {}),
                **({"game": info["game"]} if info.get("game") else {}), **({"games": info["games"]} if info.get("games") else {}))
     m = _meta(workdir)
     return Source(video, chat, title, workdir, streamer, start=c["start"],
                   info={k: m.get(k, "") for k in ("platform", "kind", "label", "uploader", "uploaded")},
                   sound=sound.wait if sound is not None else None)
+
+
+def started_at(saved: dict, *probes) -> Optional[float]:
+    """6.1.0 (audit item 4): when the stream or video started, as a Unix time (UTC), for meta.json: what's saved
+    already, else what yt-dlp said (a Twitch VOD's timestamp is its createdAt; a YouTube stream's release_timestamp is
+    when it went live). Before, only a date was kept (`uploaded`), too coarse to line a live moment up with the VOD."""
+    if isinstance(saved.get("started_at"), (int, float)) and saved["started_at"] > 0:
+        return float(saved["started_at"])
+    for m in probes:
+        if not isinstance(m, dict):
+            continue
+        for k in ("release_timestamp", "timestamp"):
+            v = m.get(k)
+            if isinstance(v, (int, float)) and 1_000_000_000 < v < time.time() + 86400:
+                return float(v)
+    return None
 
 
 LOW_HEIGHT = 480        # a download this tall or less makes blurry 1080x1920 clips

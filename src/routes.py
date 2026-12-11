@@ -40,6 +40,7 @@ import framing
 import hashtags
 import hotkey
 import learning
+import ledger
 import performance
 import locations
 import storage
@@ -357,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(twitchauth.status(refresh="refresh" in q))
         if p == "/api/learning":
             return self._json(learning.summary())
+        if p == "/api/ledger":
+            return self._json(ledger.status())          # 6.1.0: the ledger's state and first import (no screen yet)
         if p == "/api/performance":
             return self._json(performance.view())         # 5.9.0: Settings › Views
         if p == "/api/performance/results":
@@ -1080,6 +1083,7 @@ class Handler(BaseHTTPRequestHandler):
                         S.projects.pop(pid, None)
                         closed.append(pid)
             with S.queue_lock:
+                ledger.versions_seen(S.queue)       # 6.1.0: finished renders are in the ledger before any leaves
                 S.queue[:] = [it for it in S.queue if not (it["status"] == "done" and not os.path.exists(it.get("path", "")))
                             and not (it["status"] == "error" and it["pid"] in closed)]
             S.save_queue_soon()
@@ -1702,6 +1706,7 @@ class Handler(BaseHTTPRequestHandler):
                 if it and it["status"] == "rendering":
                     render_queue.cancel_item(it)     # the worker drops it once its tools have stopped
                 elif it:
+                    ledger.version_done(it)         # 6.1.0: the ledger keeps the render after it leaves Exports
                     S.queue.remove(it)
             S.save_queue_soon()
             return self._json({"ok": True})
@@ -1722,6 +1727,7 @@ class Handler(BaseHTTPRequestHandler):
                     if poster.pending_count(it) and not body.get("unschedule"):
                         kept += 1
                         continue
+                    ledger.version_done(it)         # 6.1.0
                     S.queue.remove(it)
                     removed += 1
             S.save_queue_soon()

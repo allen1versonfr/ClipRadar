@@ -180,6 +180,7 @@ def shutdown_all(wait: float = 6.0):
                                  or any(it["status"] == "rendering" for it in queue)):
         time.sleep(0.2)
     flush_saves()
+    ledger.stop(3.0)                 # 6.1.0: what the ledger was handed is written before the process ends
     os._exit(0)
 
 
@@ -547,6 +548,8 @@ def save_project(pid: str):
         engine._save_meta(pr["workdir"], review=persist.summary(data["clips"]))
     except OSError as e:
         print(f"  Couldn't save the project: {e}", flush=True)
+        return
+    ledger.folder_saved(pr["workdir"])      # 6.1.0: the ledger reads the folder it just saved
 
 
 def save_queue():
@@ -602,6 +605,8 @@ def save_live_moments(sid: str, workdir: str):
         livemoments.save(workdir, ds)
     except OSError as e:
         print(f"  Couldn't save the live moments: {e}", flush=True)
+        return
+    ledger.folder_saved(workdir)            # 6.1.0
 
 
 def _live_dir_for(workdir: str, video: str, duration: float) -> str:
@@ -1423,7 +1428,10 @@ def record_feedback(pid, cid, action: str):
     if not pr or action not in ("keep", "skip", "post", "undo"):
         return
     d = _find_clip(pr, cid)
-    if not d or not d.get("feat"):
+    if not d:
+        return
+    ledger.decision(pr, d, action)          # 6.1.0: kept in the ledger; returns at once, never raises
+    if not d.get("feat"):
         return
     learning.record(pr.get("streamer", ""), ledger.moment_key(pr, d), d["feat"], action)
     _refresh_live_learning()
@@ -1849,6 +1857,7 @@ def start(port: int = PORT):
         import poster
         poster.start(sys.modules[__name__])    # scheduled posting (5.11.0): missed posts first, then the worker
         _keeper.start()
+        ledger.start()          # 6.1.0: the ledger's writer; the first import runs in the background, below normal
     return srv, f"http://127.0.0.1:{port}"
 
 

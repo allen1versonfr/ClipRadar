@@ -21,6 +21,7 @@
 | GET | `/api/live/{id}` |
 | GET | `/api/twitch` |
 | GET | `/api/learning` |
+| GET | `/api/ledger` |
 | GET | `/api/performance` |
 | GET | `/api/performance/results` |
 | GET | `/api/titles` |

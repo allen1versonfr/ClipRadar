@@ -242,7 +242,9 @@ class LiveSession:
         self.moment_dir = os.path.join(self.dir, "moments")
         os.makedirs(self.seg_dir, exist_ok=True)
         os.makedirs(self.moment_dir, exist_ok=True)
-        engine._save_meta(self.dir, title=self.title, source=self.source, live=True, streamer=self.channel or "")
+        # 6.1.0: the session's id, so the ledger knows its moments' keys (live_id|second) after a restart
+        engine._save_meta(self.dir, title=self.title, source=self.source, live=True, streamer=self.channel or "",
+                          live_id=sid)
 
         self.length = float(length or 0)          # 0 = each moment gets its own length (15-120 s)
         self.set_frequency(sensitivity)
@@ -934,6 +936,14 @@ class LiveSession:
 
     def _add_segment(self, path: str, dur: float):
         start = self.segments[-1]["start"] + self.segments[-1]["dur"] if self.segments else 0.0
+        if not self.segments and not self.replay:
+            # 6.1.0 (audit item 8): when recording time 0 was, as a Unix time: the piece just arrived whole, so it began
+            # dur seconds ago. A live moment at recording second t happened at started_at + t, which lines it up with
+            # the same moment in the broadcast's VOD (ledger._link_live)
+            try:
+                engine._save_meta(self.dir, started_at=round(time.time() - dur, 1))
+            except Exception:       # noqa: BLE001  never stops the recording
+                pass
         self.segments.append({"path": path, "start": start, "dur": dur, "name": os.path.basename(path)})
         if self._kept(len(self.segments) - 1):
             try:
