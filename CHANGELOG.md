@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.1.0] - 12/10/2026
+
+### Added
+- **A lasting history of your clips** (`ledger.db` in the data folder). Every moment Clip Radar finds, what you
+  decided about it, the clips rendered from it, and your posts and their views are kept in one place. Deleting VODs or
+  clips no longer loses a video's review: Clip Radar reads the folder into the history before deleting anything. There
+  is no screen for it yet; History comes in a later update.
+- The first start after updating reads what's already on disk into the history, in the background and at low
+  priority. Your project folders, Exports list and views are read, never changed.
+- A video file on your PC is recognised by its size and length, so moving or renaming it keeps its moments.
+- A live moment is linked to the same moment in the saved stream, and in the broadcast's Twitch VOD when both know
+  when the stream started.
+- `GET /api/ledger`: the history's state and how far its first import has got.
+
+### Changed
+- A downloaded VOD's `meta.json` keeps when the stream started (`started_at`), and a live session's keeps when its
+  recording began. Older Twitch VODs get it from Twitch once each, at most one request every 2 seconds.
+- The history file is checked at every start and backed up (three copies). A damaged one is set aside, the newest good
+  backup is put back, and whatever is still on disk is read in again.
+
+### Notes
+- If the history can't be opened, or is turned off with `CLIPRADAR_LEDGER=0`, finding, reviewing, rendering and
+  posting work exactly as before. A problem with it is logged (`Outcome ledger result=failed`) and never stops what you
+  were doing.
+
 ## [6.0.0] - 12/10/2026
 
 ### Removed

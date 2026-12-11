@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.0.0" src="https://img.shields.io/badge/version-6.0.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.1.0" src="https://img.shields.io/badge/version-6.1.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -71,6 +71,14 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Hashtags in file names and posts**, set separately: real `#Tag` text in each exported file's name (the streamer's own tag, your tags per streamer, general tags), and default hashtags for post captions per streamer and per platform.
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.
+
+## What Clip Radar keeps
+
+Since 6.1.0 Clip Radar keeps a history file, `ledger.db`, in its data folder (`%LOCALAPPDATA%\ClipRadar`). It holds
+every moment Clip Radar found and what you decided about it, what was said in it, its title, the clips you rendered from
+it, your posts' links and captions, and their views. It's built from the files Clip Radar already writes, so it stays
+when Delete VODs or Delete all clips removes a video's folder. Nothing in it leaves your PC. Uninstalling asks whether to
+keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same without it.
 
 ## Screenshots
 
