@@ -1,0 +1,169 @@
+# Clip Intelligence, part 2: later
+
+The larger ideas from the Clip Radar Intelligence proposal, kept so they aren't lost. **This is a roadmap, not active
+work.** Nothing here is built as part of [clip-intelligence-primary.md](clip-intelligence-primary.md), and the primary
+plan adds no table, field or hook only to prepare for it.
+
+Each item says what it is, why it's worth having, what it needs from the primary plan, and what has to be true before
+it's started. When one is picked up, it gets its own plan in this folder, in the usual format (what exists, design,
+phases, tests, risks).
+
+## Order of readiness
+
+Most items depend on history piling up, so they're listed roughly in the order they become useful:
+
+| Item | Needs | Can start after |
+|---|---|---|
+| F1. Deep scan cost check | Nothing | Mostly answered (see F1) |
+| F2. Collaborators, detected | Primary Phase 1, F1 helps | Primary Phase 3 |
+| F3. Context panel in Review | F2, primary Phase 4 | F2 |
+| F4. Continuity: callbacks to earlier streams | Primary Phase 4, F1 | A few months of history |
+| F5. Storylines | F4 | F4 |
+| F6. The same event across streamers | Primary Phase 1 (`started_at`) | Primary Phase 4 |
+| F7. Community knowledge | F2, F4 | F4 |
+| F8. Untapped potential and the opportunities board | Primary Phase 3 | Primary Phase 3 has data for several streamers |
+| F9. Channel and business numbers | Primary Phase 2 | Primary Phase 2 |
+| F10. Compilations and "Make again" | Primary Phase 4, F5 or F6 helps | Primary Phase 4 |
+| F11. Controlled A/B posts | Primary Phase 5 | Primary Phase 5 |
+| F12. Watch time from Studio analytics | Primary Phase 5 | Views alone prove too noisy |
+| F13. Knowledge graph and Obsidian export | Primary Phase 4 | Any time after |
+| F14. Questions in plain English | Primary Phase 4 saved questions | After F13 or alone |
+| F15. Smaller ideas | Varies | Varies |
+
+---
+
+## F1. Deep scan cost check
+
+**What:** time Deep scan (whole-stream transcription) on the owner's PC for 1, 3 and 6-hour streams, and write
+`docs/audits/deep-scan-cost-<date>.md`.
+**Why:** F4, F5 and F7 find passing mentions ("remember the haircut?") that get no chat reaction and so never become
+clips. They only work on streams that were transcribed in full. The answer decides whether that's every stream, an
+opt-in per target, or on demand.
+**Default until measured:** whole-stream transcription stays opt-in, as Deep scan is today.
+**Measured so far (10 Dec 2026, [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md)):** the owner's
+PC hears about 61 seconds of stream per second (small model, Vulkan), so a 6-hour stream takes about 6 minutes.
+Left to check: larger models, and slower PCs (`listening.GUESS`).
+
+## F2. Collaborators, detected
+
+**What:** suggest who else is in a stream from @names in its title and channel names said out loud (matched against
+known streamers), shown on the streamer page for you to confirm. The primary plan only has them typed in.
+**Why:** collaborations are some of the best-performing clips, and F3, F6 and F7 build on knowing who was there.
+**Rule:** suggestions only; a rejected name isn't suggested again for that streamer.
+
+## F3. Context panel in Review
+
+**What:** beside the clip in Review: the stream's title and game, who else is in it, earlier moments with the same
+people or phrases, and the streamer's recurring jokes (F7).
+**Why:** some moments make no sense without background. The panel gives it while you decide.
+
+## F4. Continuity: callbacks to earlier streams
+
+**What:** find words or phrases that are rare in general but recur for one streamer (a nickname, a running bit),
+scored by how unusual they are across all their history (a TF-IDF style score), plus chat lines like "again" or
+"remember when". Link today's moment to the earlier one: "This connects to a moment from 18 Nov."
+**Why:** a callback is content a single-moment detector can't see, and it's a ready-made title hook ("part 2").
+**Limit:** only finds what was transcribed (F1).
+
+## F5. Storylines
+
+**What:** follow a recurring thread (a feud, a challenge, "Day 12 of the subathon"). Its page lists every moment in
+order with its stream and timestamp, and doubles as a compilation script (F10).
+**Why:** multi-stream stories can become a series.
+
+## F6. The same event across streamers
+
+**What:** convert each moment to real-world time (`started_at` + offset). Spikes from different streamers within about
+30 s, in overlapping streams, make a candidate event. An event page shows each streamer's reaction with a link to the
+right second. Viewers' Twitch clips, which carry their creation time, show other points of view without downloading
+those streams.
+**Why:** group streams (Friendsgiving and the like) produce the same moment from several angles.
+**Rules:** two chats reacting at once isn't proof of the same event: show the evidence (time gap, words in common, who
+was in both streams) and a confidence, and let you confirm. Clocks aren't perfectly in sync, so the window is a range,
+not a second.
+
+## F7. Community knowledge
+
+**What:** per streamer, the emotes and words their chat uses most, inside jokes that keep recurring, groups of streamers
+who keep appearing together (worked out from F2), recurring events, and important community people (typed in).
+**Why:** a moment can be meaningless without its community context, and titles land better when they use the
+community's words.
+
+## F8. Untapped potential and the opportunities board
+
+**What:** a ranked list of streamers with the reasons on each row, grouped rather than reduced to one score:
+- high audience, little clipping competition;
+- high audience, crowded;
+- smaller audience, strong engagement or an underserved niche;
+- proven on your own accounts (good median `pct`).
+
+Factors: average VOD views and live viewers, viewers' clips per stream, operators you've logged, your results, and
+permission (declined is left out). Next to it, a board of ideas tracked by hand: streamers who need a clip channel,
+upcoming events, formats to test, clip channels that went quiet.
+**Why:** points limited time at the streamers most worth it. A 100k-view streamer isn't automatically better than a
+15k one with nobody clipping them.
+**Limit:** checking other people's TikTok channels automatically means scraping TikTok, which risks the owner's own
+accounts and IP. That part stays manual.
+
+## F9. Channel and business numbers
+
+**What:** per account: posts a week, median views at 7 days, takedowns, growth over time; **estimated earnings** from
+pay per 1,000 views × views, for any deal typed on a streamer page (campaigns are removed in the primary plan's Phase 0); your costs, typed in; return on effort per streamer. "Changes worth
+knowing" on Home, only for real changes with their post counts ("Meily's clips doubled your usual this week, 9 posts").
+**Why:** for running several channels.
+**Limit:** real payouts can't be read; earnings are estimates or typed in.
+
+## F10. Compilations and "Make again"
+
+**What:** collections of moments in order (best of the month, two streamers' best interactions, a storyline, reactions
+to one event, a streamer's progress over time), assembled into one longer render. "Make again" downloads only the
+needed part of a stream whose VOD was deleted locally, to repost or make a 16:9 version.
+**Why:** more posts from work already done.
+**Limits:** only offered when the source is still online (Twitch VODs expire; deleted videos are gone); the ledger
+keeps the metadata either way and says when the source is unavailable. Check whether `acquire.py` can already download
+one section.
+
+## F11. Controlled A/B posts
+
+**What:** post two versions of one moment that differ in one thing (caption style, framing, length), recorded as an
+experiment, and compare them.
+**Why:** passive comparisons (primary Phase 5) show what goes with better views; only an experiment shows what causes it.
+**Rules:** same platform and same account, at comparable times (different accounts have different audiences, which
+spoils the comparison); TikTok's handling of near-duplicate uploads must be checked first; enough pairs before any
+conclusion, under the same certainty rules as learning-from-views §7.3.
+
+## F12. Watch time from Studio analytics
+
+**What:** learning-from-views.md phase 6: read retention and average watch time from TikTok Studio and YouTube Studio,
+signed in, in Clip Radar's own window.
+**Why:** the best signal of whether an edit works. Views alone don't show it.
+**When:** only if views alone prove too noisy to learn from. More selectors on pages that change make it fragile.
+
+## F13. Knowledge graph and Obsidian export
+
+**What:** a one-way export, one Markdown note per streamer, stream, event, moment and channel, linked with
+`[[wikilinks]]`. In Obsidian, its graph view shows the connections. Clip Radar owns the fields at the top of each note;
+anything you write below a marker line is never overwritten.
+**Why:** a visual map for people who want it, and a readable backup that doesn't need Clip Radar.
+**Rule:** Clip Radar never reads its data back from the vault, and nothing in Clip Radar depends on it. Deleting the
+folder breaks nothing.
+
+## F14. Questions in plain English
+
+**What:** type a question ("best moments from the last month with Jason and his collabs") and a small model on the PC
+turns it into History's filters, shown so you can check and fix them.
+**Why:** quicker than clicking filters for one-off questions.
+**Rules:** starts with a test: about 50 real questions with the right filters written down, and it ships only if it
+gets enough right (issue #49's local model lost to the built-in titles, so this is proven first). The model only
+translates; what "best" or "untapped" means stays in tested code. A cloud model is not the default: data would leave
+the PC and each question would cost money.
+
+## F15. Smaller ideas
+
+- **Guest names in titles and hashtags:** with confirmed collaborators (F2), suggest "with Dub" and `#dub` as title
+  and hashtag candidates.
+- **"Story so far" intro:** when F4 finds a callback, offer the earlier clip as a 2-second intro or a caption line
+  ("3 weeks ago…").
+- **CSV export of the ledger.**
+- **Cross-platform and editing-style comparison views** for one moment's versions, beyond the counts primary Phase 4
+  shows.
