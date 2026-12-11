@@ -269,7 +269,7 @@ def _save_meta(workdir: str, **kv):
 from storage import (  # noqa: E402,F401
     _clip_files, _dir_size, _has_vod, _project_dirs, _prune, _remove, _size, _vod_files,
     delete_clips, delete_vods, recent_projects, storage_summary, VIDEO_EXT, _folder_files, delete_folder, folder_use,
-    hide_recent,
+    hide_recent, _keep_history,
 )
 
 
@@ -281,7 +281,7 @@ from acquire import (  # noqa: E402,F401
     _fragmented, _file_size, _join_line, _rejoin, _unfragment,
     _download_chat, DOWNLOAD_STALL_S, _download_video, _early_sound, _finish_download, FRAGMENTS, game_at,
     _hand_over, _join_progress, _move_over, kill_tree, DownloadStalled, PIPE_GRACE_S, _lines, _wait_ended, load_chat, local_workdir,
-    LOW_HEIGHT, low_quality, _meta, NO_FASTSTART,
+    LOW_HEIGHT, low_quality, _meta, NO_FASTSTART, started_at,
     probe_url, _reusable, _sidecar_chat, _size_of, _Soon, SOUND_GRACE_S, _sound_part, Source, _Stepper, TDL_PART,
     _video_format, _watch_stall, _with_info, _write_info, _youtube_chat, _yt_chat, _yt_emoji, _ytdlp_cli,
     _ytdlp_module,
