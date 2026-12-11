@@ -71,10 +71,11 @@ P.READER = fake
 
 def fresh():
     P.reset_cache()
-    try:
-        os.remove(P._path())
-    except OSError:
-        pass
+    for f in (P._path(), P._path() + ".bak"):      # 6.0.0: the backup too, or it's loaded in the file's place
+        try:
+            os.remove(f)
+        except OSError:
+            pass
     P._cache.clear()
     fake.asked.clear()
     fake.answers.clear()

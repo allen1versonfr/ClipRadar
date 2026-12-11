@@ -63,6 +63,7 @@ import analysis
 import render
 import paths
 import studio
+import ledger
 import titlelearn
 import titles
 import hotkey
@@ -1426,9 +1427,7 @@ def record_feedback(pid, cid, action: str):
     d = _find_clip(pr, cid)
     if not d or not d.get("feat"):
         return
-    at = d.get("at", d.get("peak", 0))
-    key = f"{pr.get('live') or pr.get('source', '')}|{int(at)}"
-    learning.record(pr.get("streamer", ""), key, d["feat"], action)
+    learning.record(pr.get("streamer", ""), ledger.moment_key(pr, d), d["feat"], action)
     _refresh_live_learning()
     if action == "skip":
         # Settings › Storage may delete a hands-free render you then skipped: autopilot_steps.delete_skipped_render

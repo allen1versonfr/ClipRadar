@@ -102,6 +102,8 @@ jobs:
           python tests/test_live_delay.py
           python tests/test_signals.py
           python tests/test_persist.py
+          python tests/test_history_safety.py
+          python tests/test_kept_features.py
           python tests/test_studio_settings.py
           python tests/test_checkflow.py
           python tests/test_editing.py
@@ -302,6 +304,19 @@ jobs:
             src/app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist/ClipRadar/_internal/av.libs) { Write-Host "::error title=PyAV::the real PyAV got bundled"; exit 1 }
+
+      # 6.0.0, check B: the SQLite inside the packaged app can search text (FTS5), which the ledger needs. Runs on every
+      # build, release builds included (the self-test below is skipped for a merge a pull request already tested)
+      - name: FTS5 inside the exe
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\fts5.json"
+          $p = Start-Process dist/ClipRadar/ClipRadar.exe -ArgumentList "--fts5-check", $out -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Host "::error title=FTS5::timed out"; exit 1 }
+          if (-not (Test-Path $out)) { Write-Host "::error title=FTS5::no report written"; exit 1 }
+          $r = Get-Content $out -Raw | ConvertFrom-Json
+          if (-not $r.ok) { Write-Host "::error title=FTS5::$($r.detail)"; exit 1 }
+          Write-Host "::notice title=FTS5::$($r.detail)"
 
       - name: Add tools and readme
         shell: pwsh

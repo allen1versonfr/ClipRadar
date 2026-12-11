@@ -13,7 +13,6 @@ Stored in learning.json in Clip Radar's data folder. Nothing leaves the PC.
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import threading
@@ -23,6 +22,7 @@ from typing import Optional
 import numpy as np
 
 import paths
+import persist
 
 FEATURES = ("chat", "audio", "laugh", "scream", "cheer", "speech", "length", "clipreq", "pos", "emotes")
 MAX_SAMPLES = 600
@@ -43,25 +43,19 @@ def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
     data = {"enabled": True, "profiles": {}}
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            got = json.load(f)
-        if isinstance(got, dict):
-            data.update(got)
-    except (OSError, ValueError):
-        pass
+    got = persist.read_kept(_path(), "What Clip Radar learned (learning.json)")
+    if isinstance(got, dict):
+        data.update(got)
     _cache["data"] = data
     return data
 
 
 def _save(data: dict):
-    tmp = _path() + ".tmp"
+    """Atomic and flushed to disk (persist.write_json), with a backup copy beside it (6.0.0, audit items 1 and 7)."""
     try:
-        os.makedirs(os.path.dirname(tmp), exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f)
-        os.replace(tmp, _path())
-    except OSError:
+        os.makedirs(os.path.dirname(_path()), exist_ok=True)
+        persist.write_kept(_path(), data)
+    except (OSError, RuntimeError):
         pass
 
 

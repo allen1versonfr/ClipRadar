@@ -47,6 +47,7 @@ import performance
 import sources
 import hashtags
 import learning
+import ledger
 import titlelearn
 import persist
 import timing
@@ -144,7 +145,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         it["feat"] = dict(d.get("feat") or {})
         it["score"] = d.get("quality")
         it["title_from"] = performance.title_from(it["title"], dict(d.get("title_src") or {}, titles=d.get("titles") or []))
-        it["learn_key"] = f"{pr.get('live') or pr.get('source', '')}|{int(d.get('at', d.get('peak', 0)))}"
+        it["learn_key"] = ledger.moment_key(pr, d)
         if platform != "youtube":
             # 5.23.0: the title and caption you kept, next to the ones written for it (titlelearn.py)
             try:

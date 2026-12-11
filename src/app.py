@@ -319,6 +319,8 @@ def selftest(out_json: str, media: str = "") -> int:
         except Exception as e:
             rec(f"tool {tool}", False, e)
 
+    import ledger
+    rec("sqlite fts5", *ledger.fts5_check())
     rec("ui bundled", (paths.RES_DIR / "web" / "index.html").is_file(), paths.RES_DIR)
     rec("ui fonts bundled", (paths.RES_DIR / "ui" / "fonts" / "Inter-Regular.woff").is_file(), paths.RES_DIR)
     try:
@@ -474,6 +476,15 @@ def selftest(out_json: str, media: str = "") -> int:
 
 
 def main():
+    if "--fts5-check" in sys.argv:
+        # 6.0.0, check B: one full-text query inside the packaged app, written to the file named after it
+        import json
+        import ledger
+        ok, detail = ledger.fts5_check()
+        out = (sys.argv[sys.argv.index("--fts5-check") + 1:] + [""])[0] or str(paths.DATA_DIR / "fts5.json")
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"ok": ok, "detail": detail}, f)
+        os._exit(0 if ok else 1)
     if "--selftest" in sys.argv:
         i = sys.argv.index("--selftest")
         args = sys.argv[i + 1:] + ["", ""]

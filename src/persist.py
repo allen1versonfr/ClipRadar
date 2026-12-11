@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
+import time
 from typing import Optional
 
 PROJECT_V = 1
@@ -91,6 +93,43 @@ def read_json(path: str, default=None):
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+def read_kept(path: str, what: str) -> Optional[dict]:
+    """A file saved with write_kept: the file, else its backup (<path>.bak), else None.
+
+    6.0.0: performance.json and learning.json used to read an unreadable file as empty, and the next save wrote the
+    empty data over it: one bad read lost every view reading. Now a file that exists but can't be read is copied
+    aside first (<path>.unreadable-<time>), so whatever is saved next can't erase it, and the backup is used."""
+    d = read_json(path)
+    if isinstance(d, dict):
+        return d
+    bak = read_json(path + ".bak")
+    if os.path.exists(path):
+        aside = f"{path}.unreadable-{int(time.time())}"
+        try:
+            shutil.copy2(path, aside)
+        except OSError:
+            aside = ""
+        if isinstance(bak, dict):
+            msg = f"{what} couldn't be read; using its backup copy."
+        else:
+            msg = f"{what} couldn't be read and its backup couldn't either; starting empty."
+        if aside:
+            msg += f" The unreadable file was kept as {os.path.basename(aside)}."
+        print("  " + msg, flush=True)
+        try:
+            import errorlog
+            errorlog.record("data", msg, detail=path)
+        except Exception:       # noqa: BLE001  never let logging stop the app from starting
+            pass
+    return bak if isinstance(bak, dict) else None
+
+
+def write_kept(path: str, data, indent: Optional[int] = None):
+    """Write atomically (write_json), then the same data to <path>.bak, the copy read_kept falls back to."""
+    write_json(path, data, indent)
+    write_json(path + ".bak", data, indent)
 
 
 # ---------------------------------------------------------------- clip numbers
