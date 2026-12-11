@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Status } from '../../api/schemas'
 import { WatermarkPanel } from '../watermark/WatermarkPanel'
-import { CampaignsPanel } from './CampaignsPanel'
 import { CaptionWordsPanel } from './CaptionWordsPanel'
 import { ContentCheckPanel } from './ContentCheckPanel'
 import { ExportFormatPanel } from './ExportFormatPanel'
@@ -24,8 +23,6 @@ import { SECTIONS, GROUPS, matches, reading } from './sections'
  *  across them. #settings/<section> (twitch, updates, …) opens it at that section. */
 export function SettingsView({ status, refreshStatus, section }: { status: Status | undefined; refreshStatus: () => Promise<void>; section?: string | undefined }) {
   const [tagsKey, setTagsKey] = useState(0)
-  const [wmKey, setWmKey] = useState(0)          // Campaigns changed: the active campaign's watermark may be the one shown
-  const [cpKey, setCpKey] = useState(0)          // Watermark changed or imported a campaign
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(section ?? SECTIONS[0]!.id)
   const [text, setText] = useState<Record<string, string>>({})     // what each section says, for the search
@@ -33,7 +30,7 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
 
   const panels: Record<string, ReactNode> = {
     export: <ExportFormatPanel />,
-    watermark: <WatermarkPanel reloadKey={wmKey} onCampaigns={() => setCpKey(k => k + 1)} />,
+    watermark: <WatermarkPanel />,
     titles: <TitlesPanel onHashtags={() => setTagsKey(k => k + 1)} />,
     words: <CaptionWordsPanel />,
     tags: <HashtagsPanel reloadKey={tagsKey} />,
@@ -42,7 +39,6 @@ export function SettingsView({ status, refreshStatus, section }: { status: Statu
     youtube: <YouTubePanel />,
     schedule: <SchedulePanel />,
     views: <ViewsPanel />,
-    campaigns: <CampaignsPanel reloadKey={cpKey} onChange={() => setWmKey(k => k + 1)} />,
     learn: <LearningPanel />,
     twitch: <TwitchPanel />,
     live: <HotkeyPanel status={status} refreshStatus={refreshStatus} />,

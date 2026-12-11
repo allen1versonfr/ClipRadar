@@ -7,7 +7,7 @@ import { RecBadge } from '../../components/RecBadge'
 import { MinScoreSelect } from '../../components/ScoreSelect'
 
 /** A live session's header: its state, what's recorded, chat, moments, and the controls (lowest score, how many
- *  clips, Hands-free, Clip last 30s, Stop). */
+ *  clips, Clip last 30s, Stop). */
 export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
   live: LiveView; moments: number
   onSettings: (body: Record<string, unknown>) => void; onClip: () => void; onStop: () => void
@@ -48,9 +48,6 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         <select className="input" aria-label="How many clips to make" value={L.frequency} onChange={e => onSettings({ frequency: e.target.value })}>
           <option value="fewer">Fewer clips</option><option value="normal">Normal</option><option value="more">More clips</option><option value="lots">Lots of clips</option>
         </select>
-        <label className="fld inline" title="Title, check and render every moment by itself">
-          <input type="checkbox" checked={L.hands_free} onChange={e => onSettings({ hands_free: e.target.checked })} data-testid="rv-live-auto" />Hands-free
-        </label>
         <span className="grow" />
         <button className="btn" disabled={L.status !== 'recording'} onClick={onClip} title="Clip the last 30 seconds (C)" data-testid="rv-live-clip">Clip last 30s</button>
         <button className="btn" onClick={onStop} data-testid="rv-live-stop">Stop</button>

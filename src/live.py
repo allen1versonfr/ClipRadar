@@ -723,7 +723,7 @@ class LiveSession:
                     self._set_status("ended")
                     self.log(f"Stream ended. {e}")
                 elif self.wait_for_live and e.kind == "offline":
-                    # hands-free: sit and wait for the stream to start
+                    # a target or Keep watching: sit and wait for the stream to start
                     if self.status != "waiting":
                         self.log(f"{self.channel or 'The stream'} isn't live yet. Checking every {int(self.WAIT_POLL)}s.")
                     self._set_status("waiting")

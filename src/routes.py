@@ -26,7 +26,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from version import VERSION
 import audio_events
-import campaigns
 import checkflow
 import cleanup
 import errorlog
@@ -411,8 +410,6 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/errors":
             # Settings › About › Error log: every failure recorded, newest first (errorlog.py)
             return self._json(errorlog.view())
-        if p == "/api/campaigns":
-            return self._json(S.campaigns_view())
         if p == "/api/sources":
             return self._json(live_glue.sources_view())
         if p == "/api/locations":
@@ -632,12 +629,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if act == "rules":
                 body = dict(body) if isinstance(body, dict) else {}
-                # 5.12.0: hands-free clips scheduled on their own: Clip Radar posts for you, so the first-time agreement
-                # is asked first, as for the first clip you schedule
-                if body.get("hands_free") not in (None, "off") and not schedule.load()["agreed"]:
-                    if not body.get("agree"):
-                        return self._err("agree_first", 409)
-                    body["agreed"] = time.time()
                 body.pop("agree", None)
                 if "autostart" in body:
                     # Open Clip Radar when Windows starts: kept in Windows' own Run key (autostart.py)
@@ -864,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"image": img, "url": "/wmimg/" + os.path.basename(img)})
 
         if p == "/api/import":
-            # a Clip Radar file shared in Discord (a campaign or a watermark), or an image for a layer,
+            # a Clip Radar watermark file shared in Discord, or an image for a layer,
             # from a file on this PC or from its link
             try:
                 if body.get("url"):
@@ -880,17 +871,13 @@ class Handler(BaseHTTPRequestHandler):
                 if watermarks.image_kind(data):
                     img = watermarks.store_image(data)
                     return self._json({"kind": "image", "image": img, "url": "/wmimg/" + os.path.basename(img)})
-                res = campaigns.import_any(data)
+                pre = watermarks.read_pack(watermarks.parse(data))
             except (ValueError, RuntimeError, OSError) as e:
                 return self._err(str(e))
-            if res["kind"] == "watermark":
-                pre = res["preset"]
-                ex = exports.load()
-                keep = [x for x in ex["wm_presets"] if x["name"].lower() != pre["name"].lower()]
-                exports.save({"wm_presets": keep + [pre]})        # saved; the window puts it in use
-                return self._json({"kind": "watermark", "name": pre["name"], "marks": pre["marks"], "export": S.export_view()})
-            return self._json({"kind": "campaign", "name": res["campaign"]["name"], "id": res["campaign"]["id"],
-                               "campaigns": S.campaigns_view()})
+            ex = exports.load()
+            keep = [x for x in ex["wm_presets"] if x["name"].lower() != pre["name"].lower()]
+            exports.save({"wm_presets": keep + [pre]})        # saved; the window puts it in use
+            return self._json({"kind": "watermark", "name": pre["name"], "marks": pre["marks"], "export": S.export_view()})
 
         if p == "/api/watermark/share":
             # Settings › Watermark › Share: one file with the layers and their images, for Discord
@@ -898,34 +885,6 @@ class Handler(BaseHTTPRequestHandler):
             if not pack["marks"]:
                 return self._err("Add a text or image layer first.")
             return self._json(S._share_file(pack, f"{watermarks.safe_name(pack['name'])} - watermark.json"))
-
-        if p.startswith("/api/campaigns/"):
-            act = p.rsplit("/", 1)[1]
-            try:
-                if act == "save":
-                    camps = campaigns.save(body.get("campaign") or {})
-                    if body.get("activate"):
-                        cid = (body.get("campaign") or {}).get("id") or camps["list"][-1]["id"]
-                        campaigns.set_active(cid)
-                elif act == "delete":
-                    campaigns.delete(str(body.get("id") or ""))
-                elif act == "active":
-                    campaigns.set_active(str(body.get("id") or ""))
-                elif act == "share":
-                    c = campaigns.get(str(body.get("id") or ""))
-                    if not c:
-                        return self._err("That campaign isn't there any more.")
-                    pack = campaigns.make_pack(c, with_webhook=bool(body.get("webhook")))
-                    return self._json(S._share_file(pack, f"{watermarks.safe_name(c['name'])} - campaign.json"))
-                elif act == "test":
-                    hook = str(body.get("webhook") or "")
-                    discordhook.send(hook, "Clip Radar is connected. Finished clips will be sent here.")
-                    return self._json({"ok": True})
-                else:
-                    return self._err("not found", 404)
-            except (ValueError, RuntimeError) as e:
-                return self._err(str(e))
-            return self._json(S.campaigns_view())
 
         if p in ("/api/performance/link", "/api/performance/dismiss"):
             # 5.9.0: Exports › Links to the posts: a link pasted for one platform, or "I didn't post it"
@@ -992,36 +951,6 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/spelling/check":
             # 5.16.0: Windows' own spell checker on a title, caption or description, for Fix spelling
             return self._json({"fixes": spelling.check(str(body.get("text") or "")[:6000])})
-
-        if p == "/api/queue/post_url":
-            # Exports › Submit: where you posted the clip, for the campaign's Discord channel
-            url = str(body.get("url") or "").strip()[:300]
-            if url and not re.match(r"https?://\S+$", url):
-                return self._err("Paste the link to your post (it starts with https://).")
-            with S.queue_lock:
-                it = next((x for x in S.queue if x["id"] == body.get("item")), None)
-                if not it:
-                    return self._err("That clip isn't in Exports any more.")
-                it["post_url"] = url
-                # 5.9.0: a TikTok or YouTube link here is also where the clip went, for its views
-                p_ = performance.parse_url(url) if url else None
-                if p_ and p_.get("id"):
-                    performance.track(it, p_["platform"], url, "campaign")
-            S.save_queue_soon()
-            return self._json({"ok": True})
-
-        if p == "/api/discord/send":
-            with S.queue_lock:
-                it = next((x for x in S.queue if x["id"] == body.get("item")), None)
-            if not it or it["status"] != "done":
-                return self._err("That clip isn't rendered yet.")
-            if "post_url" in body:
-                it["post_url"] = str(body.get("post_url") or "").strip()[:300]
-            try:
-                r = S.send_to_discord(it, with_file=body.get("file"))
-            except RuntimeError as e:
-                return self._err(str(e))
-            return self._json(dict(r, item=render_queue.queue_public(it)))
 
         if p == "/api/backup/make":                  # 5.46.0: Settings › Backup
             import backup
@@ -1203,8 +1132,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("Recording hasn't started yet." if sess.status == "starting" else "The stream isn't recording.")
                 sess.clip_now(float(body.get("seconds", 30)))
             else:
-                if "auto_render" in body:
-                    sess.extra["auto_render"] = bool(body["auto_render"])
                 if "opts" in body:
                     sess.extra["opts"] = dict(body["opts"] or {})
                 level = body.get("frequency") or body.get("sensitivity")
@@ -1218,8 +1145,6 @@ class Handler(BaseHTTPRequestHandler):
                 for k in ("keep_watching",):
                     if k in body:
                         sess.extra[k] = bool(body[k])
-                if "hands_free" in body:
-                    sess.extra["auto_render"] = bool(body["hands_free"])
                 if "auto_export" in body:
                     # Export when saved (5.18.0): changed while it records, and for its next stream with Keep watching
                     c = autoexport.clean(body["auto_export"]) if sess.save_vod else autoexport.clean(None)

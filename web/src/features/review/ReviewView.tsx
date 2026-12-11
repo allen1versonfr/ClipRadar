@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Campaigns, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -163,11 +163,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     setYtOverState(o => { const n = { ...o, ...patch }; if (persist) setPref('ytOpts', n); return n })
   }, [])
   const [guides, setGuides] = useState(() => !!getPref('guides', false))
-  // the watermark clips get: the active campaign's own, or yours (Settings › Watermark)
+  // the watermark clips get (Settings › Watermark)
   const exp = usePoll(useCallback(() => api(ExportFormat, '/api/export'), []), 30_000)
-  const camps = usePoll(useCallback(() => api(Campaigns, '/api/campaigns'), []), 30_000)
-  const camp = camps.data?.list.find(x => x.id === camps.data?.active && x.watermark.use)
-  const wmServer = camp ? { on: true, marks: camp.watermark.marks } : exp.data?.prefs.watermark
+  const wmServer = exp.data?.prefs.watermark
   const [dragMarks, setDragMarks] = useState<Mark[]>()
   const marksAll = wmServer?.on ? dragMarks ?? wmServer.marks : []
   // 5.19.0: Settings › Watermark › On YouTube videos: the clips' watermark, the YouTube one, or none
@@ -176,10 +174,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const replace = useMemo(() => Object.fromEntries((exp.data?.prefs.replace ?? []).map(([a, b]) => [a.toLowerCase(), b])), [exp.data])
   async function saveMarks(ms: Mark[]) {
     try {
-      if (camp) await api(Campaigns, '/api/campaigns/save', { campaign: { ...camp, watermark: { use: true, marks: ms } } })
-      else await api(ExportFormat, '/api/export', { watermark: { on: true, marks: ms } })
+      await api(ExportFormat, '/api/export', { watermark: { on: true, marks: ms } })
     } catch (e) { toast(err(e), 'err') }
-    await Promise.all([exp.refresh(), camps.refresh()])
+    await exp.refresh()
     setDragMarks(undefined)
   }
   const [tracks, setTracks] = useState<Record<string, Track | null>>({})
@@ -223,8 +220,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
       setLive(v)
       setMeta(Project.parse({ pid, title: v.channel || v.title, duration: Math.max(1, v.recorded), curve: v.curve }))
       setClips(cs)
-      if (v.hands_free) setFilter('all')
-      const first = cs.find(c => (v.hands_free || c.state === 'todo'))
+      const first = cs.find(c => c.state === 'todo')
       setCur(first && keyOf(first))
     }).catch(e => setFailed(err(e)))
   }, [pid, isLive])
@@ -258,7 +254,6 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     setLive(v => (v ? { ...v, ...body } : v))         // shown at once; the session's answer follows
     try {
       setLive(await api(LiveView, `/api/live/${pid}/settings`, body))
-      if ('hands_free' in body) toast(body.hands_free ? 'Hands-free is on: new moments render by themselves.' : 'Hands-free is off: new moments wait for you in Moments.')
     } catch (e) { toast(err(e), 'err') }
   }
   async function clipNow() {
@@ -815,9 +810,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
 
   // the UI test's way in (tests/test_ui.py), the same as the original page's window.ClipRadarTest
   const probe = useRef<{ hits: () => Hits; width: () => number } | null>(null)
-  const exp_ = useRef(exp), camps_ = useRef(camps)
+  const exp_ = useRef(exp)
   exp_.current = exp
-  camps_.current = camps
   useEffect(() => {
     const t = {
       clips: () => clipsRef.current.map(x => ({ state: x.state, quality: x.quality, gem: isGem(x) })),
@@ -828,7 +822,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
         let i = 0
         setClips(cs => cs.map(x => (x.state === 'todo' && !isGem(x) && i < qs.length ? { ...x, quality: qs[i++]! } : x)))
       },
-      reloadExport: () => Promise.all([exp_.current.refresh(), camps_.current.refresh()]),
+      reloadExport: () => exp_.current.refresh(),
       hitBox: (name: string) => probe.current?.hits()[name] ?? null,
       previewWidth: () => probe.current?.width() ?? 0,
       volume: () => {
@@ -1179,9 +1173,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
 
                 {c.reason && <p className="muted small">{c.reason}</p>}
                 {kept && q?.status === 'error' && <p className="notice err" role="alert"><b>Render failed.</b>&nbsp;{q.error}</p>}
-                {c.held && !kept && <p className="notice"><b>{c.held}.</b>&nbsp;Hands-free didn't render this one. Watch it, then keep or skip it.</p>}
                 {isLive && <ClipHappened pid={c.pid} cid={c.id}
-                                         version={`${c.listened}|${c.held}|${c.auto_log?.length ?? 0}|${q?.status ?? ''}|${q?.discord?.at ?? ''}`} />}
+                                         version={`${c.listened}|${c.held}|${c.auto_log?.length ?? 0}|${q?.status ?? ''}`} />}
                 <label className="fld">{yt ? 'YouTube title' : 'Title'}
                   <span className="row">
                     <input className="input grow" value={c.title} disabled={kept} maxLength={120} data-testid="rv-title-input" spellCheck

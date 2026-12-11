@@ -3,7 +3,7 @@ How posted clips do (docs/plans/learning-from-views.md, phase 1): where each cli
 and its public view, like and comment counts a few times in its first week.
 
   track(it, platform, url, how)   a posted clip: its post's link (or that the link is needed)
-  link(it, platform, url)         a link you pasted (Exports › Links to the posts, or a campaign's field)
+  link(it, platform, url)         a link you pasted (Exports › Links to the posts)
   dismiss(it, platform)           "I didn't post it": stop looking for that post
   tick(now)                       one round of the collector: at most one request per site (start() runs it every minute)
   views_for(it)                   what Exports shows for a queue item, per platform
@@ -93,7 +93,7 @@ def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
     data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "imported": False}
-    got = persist.read_json(_path(), None)
+    got = persist.read_kept(_path(), "Views (performance.json)")
     if isinstance(got, dict):
         data.update({k: v for k, v in got.items() if k in data})
     for k in ("accounts", "posts", "sites"):
@@ -107,7 +107,7 @@ def _save():
     try:
         os.makedirs(os.path.dirname(_path()), exist_ok=True)
         with _lock:                         # 5.29.1: never written while another thread changes it
-            persist.write_json(_path(), _load())
+            persist.write_kept(_path(), _load())
     except (OSError, RuntimeError):
         pass
 
@@ -368,7 +368,7 @@ def read(kind: str, url: str) -> tuple:
             return None, "timed out"
         except Exception as e:
             return None, str(e)
-        if pr.stdout.strip().startswith("{"):
+        if (pr.stdout or "").strip().startswith("{"):    # 6.0.0: None when the tool had no output at all
             try:
                 return json.loads(pr.stdout), (pr.stderr or "").strip()
             except ValueError:
@@ -402,6 +402,10 @@ def read(kind: str, url: str) -> tuple:
 
 
 _KINDS = (
+    # 6.0.0: YouTube's answer when it's had too many requests from this PC for a while, "Video unavailable. This content
+    # isn't available.", read as "gone" before: every Short read in such a spell was counted as deleted, three in a row
+    # and it stopped being read (docs/audits/post-coverage-2026-12-10.md). A deleted video says "This video ..."
+    ("limited", re.compile(r"this content isn.?t available|content isn.?t available, try again later", re.I)),
     ("private", re.compile(r"status code 1021[6]|status code 10222|private video|this video is private|permission to view "
                            r"this post|account is (?:likely )?(?:either )?private", re.I)),
     ("gone", re.compile(r"video not available|video unavailable|has been removed|no longer available|"
@@ -411,6 +415,18 @@ _KINDS = (
     ("network", re.compile(r"timed out|timeout|name resolution|getaddrinfo|connection (?:refused|reset|aborted)|"
                            r"network is unreachable|no route to host|urlopen error|remote end closed", re.I)),
 )
+
+
+def _said(err: str) -> str:
+    """The last line of a failed reading's message (yt-dlp's ERROR line), at most 160 characters, secrets blanked."""
+    lines = [ln.strip() for ln in str(err or "").splitlines() if ln.strip()]
+    text = next((ln for ln in reversed(lines) if ln.startswith("ERROR")), lines[-1] if lines else "")
+    try:
+        import errorlog
+        text = errorlog.redact(text)
+    except Exception:       # noqa: BLE001
+        pass
+    return text[:160]
 
 
 def classify(err: str) -> str:
@@ -435,6 +451,22 @@ def numbers(info: dict) -> Optional[dict]:
         return None
     return {"views": views, "likes": _num(info.get("like_count")), "comments": _num(info.get("comment_count")),
             "shares": _num(info.get("repost_count")), "saves": _num(info.get("save_count"))}
+
+
+def keep_length(post: dict, info: dict):
+    """6.0.0: the video's length as the site gives it (yt-dlp's `duration`), kept on the post as `duration`, and as the
+    clip's `length` when the post has none (a post found on Studio's list or your profile). Readings used to drop it,
+    so 81% of TikTok posts had no length to match a rendered file by (docs/audits/post-coverage-2026-12-10.md)."""
+    try:
+        dur = round(float(info.get("duration")), 2)
+    except (TypeError, ValueError):
+        return
+    if not 0 < dur < 86400:
+        return
+    post["duration"] = dur
+    clip = post.setdefault("clip", {})
+    if clip.get("length") is None:
+        clip["length"] = dur
 
 
 # ---------------------------------------------------------------- accounts
@@ -573,6 +605,7 @@ def _record(post: dict, info: dict, m: tuple, now: float, via: str) -> bool:
         post["snaps"] = [s for s in post.get("snaps", []) if s.get("m") != name]
         post["snaps"].append(dict(nums, t=round(now), age_h=round((now - t0) / 3600, 2), m=name, via=via))
         post["snaps"] = sorted(post["snaps"], key=lambda s: s["t"])[-MAX_SNAPS:]
+    keep_length(post, info)
     if not (post.get("clip") or {}).get("thumb") and not (post.get("clip") or {}).get("thumb_src"):
         _cover_from(post, str(info.get("thumbnail") or ""))      # 5.24.0: what yt-dlp says the cover is
     post["last"] = dict(nums, t=round(now))
@@ -595,7 +628,9 @@ def _takedowns_changed():
 
 
 def _failed(post: dict, kind: str, err: str, now: float):
-    post.setdefault("fails", []).append({"t": round(now), "kind": kind})
+    # 6.0.0: what the site said, kept short, so a failure nobody can explain can be looked at later
+    said = _said(err)
+    post.setdefault("fails", []).append(dict({"t": round(now), "kind": kind}, **({"said": said} if said else {})))
     post["fails"] = post["fails"][-10:]
     post["fail"] = kind
     if kind in ("private", "gone"):
@@ -862,21 +897,6 @@ def repair_links(items: list) -> int:
         ON_CHANGE()
         _wake.set()
     return n
-
-
-def import_campaign_links(items: list):
-    """Once (phase 1's first start): every Exports clip with a campaign's post link becomes a tracked post."""
-    with _lock:
-        d = _load()
-        if d.get("imported"):
-            return
-        d["imported"] = True
-        _save()
-    for it in items:
-        u = str(it.get("post_url") or "")
-        p = parse_url(u) if u else None
-        if p and p.get("id"):
-            track(it, p["platform"], u, "campaign")
 
 
 # ---------------------------------------------------------------- what the UI shows

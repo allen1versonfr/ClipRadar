@@ -1,7 +1,7 @@
 """
 The new UI's Settings screen against the real server, in a real browser. What you change there is
 saved on the server: how many clips render at once, render priority, download
-quality, the update settings, export format, the watermark, campaigns, caption words, titles, Hashtags and Content check. Clip ranking explains and forgets what it learned. Storage counts the VODs and clips, and Delete VODs asks first and
+quality, the update settings, export format, the watermark, caption words, titles, Hashtags and Content check. Clip ranking explains and forgets what it learned. Storage counts the VODs and clips, and Delete VODs asks first and
 then deletes only the VODs. A Twitch token Twitch can't accept is explained, an update check that
 can't reach GitHub says so, and the
 screen fits a narrow window without sideways scrolling.
@@ -57,7 +57,6 @@ except ImportError:
     print("SKIPPED: Playwright isn't installed (pip install playwright)")
     sys.exit(0)
 
-import campaigns  # noqa: E402
 import cleanup  # noqa: E402
 import learning  # noqa: E402
 import safety  # noqa: E402
@@ -160,10 +159,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(400)
     marked = nav.locator("a[aria-current=true]").all_inner_texts()
     check("scrolled to the end, the menu marks the last section", marked == ["About"], marked)
-    page.get_by_test_id("set-search").fill("webhook")
+    page.get_by_test_id("set-search").fill("discord")
     page.wait_for_timeout(300)
-    visible = [x for x in ("set-campaigns", "set-export", "set-storage") if page.get_by_test_id(x).is_visible()]
-    check("a search shows only the sections that match", visible == ["set-campaigns"], visible)
+    visible = [x for x in ("set-schedule", "set-export", "set-storage") if page.get_by_test_id(x).is_visible()]
+    check("a search shows only the sections that match", visible == ["set-schedule"], visible)
     page.get_by_test_id("set-search").fill("")
     # 5.26.1: a link to a section from another screen lands on it, though the sections above it load after the jump
     page.evaluate("location.hash = '#home'")
@@ -315,32 +314,9 @@ with sync_playwright() as pw:
     check("dragging it on the preview places it by hand there", m0["pos"] == "free" and abs(m0["x"] - 0.3) < 0.03
           and abs(m0["y"] - 0.3) < 0.03, m0)
 
-    # Campaigns: a new one with a copy of your watermark becomes the active one, and Watermark then edits its copy
-    cp = page.locator("[data-testid=set-campaigns]")
-    cp.get_by_role("button", name="+ New").click()
-    cp.get_by_placeholder("Kai Cenat clipping").fill("Clip Co")
-    cp.get_by_placeholder("#ad #KaiCenatClips").fill("#ad #clipco")
-    cp.get_by_role("button", name="Copy my current watermark").click()
-    page.wait_for_function("document.querySelector('[data-testid=cp-wm-info]').textContent.includes('save to keep')", timeout=10000)
-    cp.get_by_role("button", name="Save", exact=True).click()
-    deadline = time.time() + 10
-    while time.time() < deadline and not campaigns.load()["active"]:
-        time.sleep(0.1)
-    cd = campaigns.load()
-    c0 = cd["list"][0] if cd["list"] else {}
-    check("a campaign made in the new UI is saved and active", cd["active"] == c0.get("id") and c0.get("name") == "Clip Co"
-          and c0.get("tags") == ["#ad", "#clipco"] and c0["watermark"]["use"]
-          and [m["text"] for m in c0["watermark"]["marks"]] == ["@clipradar"], cd)
-    page.wait_for_selector("[data-testid=wm-camp]", timeout=10000)
-    check("Watermark then shows the campaign's own watermark", "Clip Co" in wm.locator("[data-testid=wm-camp]").inner_text())
-    wm.get_by_role("button", name="Use mine instead").click()
-    deadline = time.time() + 10
-    while time.time() < deadline and campaigns.load()["list"][0]["watermark"]["use"]:
-        time.sleep(0.1)
-    check("'Use mine instead' turns the campaign's own watermark off", not campaigns.load()["list"][0]["watermark"]["use"])
-    page.wait_for_function("!document.querySelector('[data-testid=wm-camp]')", timeout=10000)
-    page.wait_for_function("!document.querySelector('[data-testid=set-campaigns] .cp-row').textContent.includes('watermark')", timeout=10000)
-    check("and the campaign's row no longer lists a watermark", True)
+    # 6.0.0: campaigns are gone: no section, and Watermark says nothing about them
+    check("no Campaigns section", page.locator("[data-testid=set-campaigns]").count() == 0
+          and page.locator("[data-testid=wm-camp]").count() == 0)
 
     # Caption words: saved when you leave the box
     cw = page.locator("[data-testid=set-words]")

@@ -41,7 +41,7 @@ export const PostViews = z.looseObject({
   platform: z.enum(['tiktok', 'youtube']),
   /** found: the post's link is known; needed: paste it; dismissed: "I didn't post it" */
   link: z.enum(['found', 'needed', 'dismissed']).catch('needed'),
-  /** where the link came from: studio (TikTok's list of posts), youtube_dialog, pasted, campaign; by_hand while needed */
+  /** where the link came from: studio (TikTok's list of posts), youtube_dialog, pasted, campaign (posts from before 6.0.0); by_hand while needed */
   how: z.string().default(''),
   url: z.string().default(''),
   key: z.string().optional(),
@@ -89,7 +89,7 @@ export const QueueItem = z.looseObject({
   history: z.array(Attempt).default([]),
   pid: z.string().optional(),
   clip_id: z.number().optional(),
-  // posting: the caption, a link to the source at this moment, TikTok Studio, the campaign and its Discord
+  // posting: the caption, a link to the source at this moment, TikTok Studio
   post: z.string().default(''),
   link: z.string().nullish(),
   handoff: z.looseObject({ at: z.number().default(0), auto: z.string().optional(), step: z.string().optional(),
@@ -101,10 +101,6 @@ export const QueueItem = z.looseObject({
   /** sent to YouTube: Open YouTube Studio (url), or Upload to YouTube (auto: working | ready | published | failed) */
   yt: z.looseObject({ at: z.number().default(0), url: z.string().optional(), auto: z.string().optional(), step: z.string().optional(),
     error: z.string().optional(), left: z.string().optional(), job: z.string().optional() }).nullish(),
-  campaign: z.looseObject({ id: z.string(), name: z.string().default('') }).nullish(),
-  discord: z.looseObject({ at: z.number().default(0), error: z.string().nullish(), attached: z.boolean().optional(),
-    post_url: z.string().nullish(), note: z.string().nullish() }).nullish(),
-  post_url: z.string().default(''),
   auto_log: z.array(AutoEntry).optional(),
   views: z.array(PostViews).default([]),
   /** 5.11.0: its scheduled posts, by platform (tiktok, shorts): src/poster.py */
@@ -138,8 +134,6 @@ export const SchedRules = z.looseObject({
   agreed: z.number().default(0), paused: z.boolean().default(false),
   platforms: z.looseObject({ tiktok: PlatRules, shorts: PlatRules }),
   keep_awake: z.boolean().default(true), missed: z.enum(['respread', 'ask']).catch('respread'), discord: z.string().default(''),
-  /** 5.12.0: hands-free clips scheduled as they render: off, or which platforms */
-  hands_free: z.enum(['off', 'tiktok', 'shorts', 'both']).catch('off'),
 })
 export type SchedRules = z.infer<typeof SchedRules>
 export const Schedule = z.looseObject({
@@ -151,10 +145,8 @@ export const Schedule = z.looseObject({
   labels: z.record(z.string(), z.string()).default({}),
   /** Open Clip Radar when Windows starts (src/autostart.py): whether this PC can, and whether it's on */
   autostart: z.looseObject({ can: z.boolean().default(false), on: z.boolean().default(false) }).default({ can: false, on: false }),
-  /** 5.12.0: how far ahead the posts still to go reach, per platform (a local time), and the clips hands-free held back */
+  /** 5.12.0: how far ahead the posts still to go reach, per platform (a local time) */
   reach: z.record(z.string(), z.string()).default({}),
-  held: z.array(z.looseObject({ item: z.string(), title: z.string().default(''), thumb: z.string().default(''),
-    source_title: z.string().default(''), why: z.string().default(''), t: z.number().default(0), auto: z.boolean().default(true) })).default([]),
 })
 export type Schedule = z.infer<typeof Schedule>
 export const SchedAdded = z.looseObject({
@@ -165,7 +157,6 @@ export type SchedAdded = z.infer<typeof SchedAdded>
 /** Exports › TikTok: whether Clip Radar can drive a browser, and Press Post for me. */
 export const Studio = z.looseObject({ available: z.boolean().default(false), press_post: z.boolean().default(false) })
 export type Studio = z.infer<typeof Studio>
-export const DiscordSent = z.looseObject({ attached: z.boolean().optional(), note: z.string().nullish(), item: QueueItem.optional() })
 
 /** Settings › About › Error log (/api/errors): every failure recorded, newest first. */
 export const ErrorEntry = z.looseObject({
@@ -276,7 +267,7 @@ export type AutoExport = z.infer<typeof AutoExport>
 
 /** Home › Targets (5.5): streamers clipped on their own as soon as they go live */
 export const TargetSettings = z.object({
-  mode: z.enum(['hands', 'review']).catch('hands'), frequency: z.string().default('normal'), preset: z.string().default('any'),
+  frequency: z.string().default('normal'), preset: z.string().default('any'),
   min_quality: z.number().default(0), length: z.number().default(0), save_vod: z.boolean().default(true),
   prep_songs: z.boolean().default(true),         // Recognise songs while recording (5.8)
   auto_export: AutoExport.default(AutoExport.parse({})),
@@ -499,7 +490,6 @@ export const Deleted = z.looseObject({
 export const Cleanup = z.looseObject({
   config: z.looseObject({
     temp: z.boolean().default(true),
-    skipped: z.boolean().default(false),
     vods: z.boolean().default(false),
     vod_days: z.number().default(7),
   }),
@@ -562,7 +552,7 @@ export const PerfCandidate = z.looseObject({
 export const PerfNeeded = z.looseObject({
   item: z.string(), platform: z.enum(['tiktok', 'youtube']), title: z.string().default(''), streamer: z.string().default(''),
   thumb: z.string().default(''), length: z.number().nullish(), at: z.number().nullish(),
-  /** by_hand: finished in Studio yourself; no_link_read: posted, but the link couldn't be read; campaign; … */
+  /** by_hand: finished in Studio yourself; no_link_read: posted, but the link couldn't be read; … */
   why: z.string().default('by_hand'), tries: z.number().default(0), searched: z.number().nullish(),
   candidates: z.array(PerfCandidate).default([]),
 })
@@ -715,30 +705,13 @@ export const Mark = z.looseObject({
 export type Mark = z.infer<typeof Mark>
 export const WmPreset = z.looseObject({ name: z.string(), marks: z.array(Mark).default([]) })
 
-/** A clipping campaign (campaigns.clean_one). */
-export const Campaign = z.looseObject({
-  id: z.string(), name: z.string().default(''), org: z.string().default(''), link: z.string().default(''), notes: z.string().default(''),
-  caption: z.string().default(''), caption_where: z.enum(['end', 'start']).catch('end'), tags: z.array(z.string()).default([]),
-  min_len: z.number().default(0), max_len: z.number().default(0),
-  watermark: z.looseObject({ use: z.boolean().default(false), marks: z.array(Mark).default([]) }).default({ use: false, marks: [] }),
-  discord: z.looseObject({
-    webhook: z.string().default(''), auto: z.boolean().default(false), file: z.boolean().default(true), message: z.string().default(''),
-  }).default({ webhook: '', auto: false, file: true, message: '' }),
-})
-export type Campaign = z.infer<typeof Campaign>
-export const Campaigns = z.looseObject({
-  list: z.array(Campaign).default([]), active: z.string().default(''),
-  default_message: z.string().default('**{title}**\n{post_url}'), upload_mb: z.number().default(10),
-  tokens: z.array(z.string()).default([]),
-})
-export type Campaigns = z.infer<typeof Campaigns>
+
 
 export const WmImage = z.looseObject({ image: z.string() })
 export const Shared = z.looseObject({ path: z.string().default(''), name: z.string().default('') })
 export const Imported = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('image'), image: z.string() }),
   z.looseObject({ kind: z.literal('watermark'), name: z.string(), marks: z.array(Mark).default([]) }),
-  z.looseObject({ kind: z.literal('campaign'), name: z.string() }),
 ])
 
 export const ExportFormat = z.looseObject({
@@ -857,7 +830,7 @@ export const LiveView = z.looseObject({
   chat_per_min: z.number().default(0), chat_connected: z.boolean().default(false), chat_state: z.string().default(''),
   chat_delay: z.number().default(0), delay_auto: z.boolean().default(false), delay_sure: z.boolean().default(false),
   in_ad: z.boolean().default(false), ads_skipped: z.number().default(0), frequency: z.string().default('normal'),
-  min_quality: z.number().default(0), hands_free: z.boolean().default(false), listening: z.boolean().default(false),
+  min_quality: z.number().default(0), listening: z.boolean().default(false),
   // ready_at (5.39.0): the server's clock time the moment's clip should be in the list, null until there's timing to go by
   forming: z.array(z.looseObject({ at: z.number(), quality: z.number().default(0), ready_at: z.number().nullish() })).default([]),
   latency: z.record(z.string(), z.number()).default({}),

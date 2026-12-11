@@ -461,8 +461,8 @@ with sync_playwright() as pw:
     check("Clip last 30s asks the session for a clip", wait_until(lambda: sess.clipped == [30.0]), sess.clipped)
     page.get_by_label("How many clips to make").select_option("more")
     check("how many clips is changed on the session", wait_until(lambda: sess.frequency == "more"), sess.frequency)
-    page.get_by_test_id("rv-live-auto").check()
-    check("Hands-free is switched on for the session", wait_until(lambda: sess.extra.get("auto_render") is True), sess.extra)
+    check("6.0.0: the session has no Hands-free switch", page.get_by_test_id("rv-live-auto").count() == 0
+          and "hands-free" not in page.get_by_test_id("rv-live").inner_text().lower())
     page.get_by_test_id("rv-live-stop").click()
     page.get_by_role("alertdialog").get_by_role("button", name="Stop").click()
     check("Stop stops it, after asking", wait_until(lambda: sess.stopped == [True]))

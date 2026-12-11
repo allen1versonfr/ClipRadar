@@ -152,19 +152,8 @@ os.listdir = real_listdir
 check("an unreadable folder (System Volume Information) is skipped, not the end of cleanup", isinstance(ok, list) and len(ok) == 2, ok)
 
 # ---- skipped clips
-out = tempfile.mkdtemp()
-def rendered(name, auto):
-    p = os.path.join(out, name)
-    open(p, "wb").write(b"v")
-    open(os.path.splitext(p)[0] + ".srt", "w").write("1")
-    return {"path": p, "status": "done", "auto": auto}
-mine = rendered("mine.mp4", False)
-hands = rendered("hands.mp4", True)
-check("skip cleanup is off by default", cleanup.skipped_render(hands) is False and os.path.exists(hands["path"]))
-cleanup.save({"skipped": True})
-check("a clip you rendered yourself is never removed on skip", cleanup.skipped_render(mine) is False and os.path.exists(mine["path"]))
-check("a hands-free render you skipped is removed, with its .srt", cleanup.skipped_render(hands) is True
-      and not os.path.exists(hands["path"]) and not os.path.exists(os.path.join(out, "hands.srt")))
+check("6.0.0: the skipped-render rule went with hands-free clipping", "skipped" not in cleanup.load()
+      and "skipped" not in cleanup.clean({"skipped": True}) and not hasattr(cleanup, "skipped_render"), cleanup.load())
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

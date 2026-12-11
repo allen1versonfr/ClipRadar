@@ -53,7 +53,7 @@ describe('Exports', () => {
     const box = within(screen.getByTestId('export-detail')).getByTestId('what-happened')
     expect(within(box).getByRole('heading', { name: 'What happened' })).toBeTruthy()
     const lines = within(box).getAllByRole('listitem')
-    expect(lines.map(l => l.textContent!.slice((l.querySelector('.muted')?.textContent?.length ?? 0) + 1))).toEqual(['Queued to render on its own (hands-free)',
+    expect(lines.map(l => l.textContent!.slice((l.querySelector('.muted')?.textContent?.length ?? 0) + 1))).toEqual(['Queued to render on its own',
       'Not sent to Discord on its own: Held for review: Hate slur (xx)'])
     expect(lines[1]!.className).toBe('warn')
     fireEvent.click(screen.getAllByTestId('export-row')[1]!)
@@ -109,31 +109,27 @@ describe('Exports', () => {
     render(<ToastProvider><ExportsView /></ToastProvider>)
     expect((await screen.findByRole('alert')).textContent).toMatch(/Lost connection to Clip Radar/)
   })
-  it('a rendered campaign clip: open TikTok Studio with your caption, then send your post link to Discord', async () => {
+  it('a rendered clip: open TikTok Studio with your caption; 6.0.0: no campaign notice or Submit panel', async () => {
     const calls: Array<[string, any]> = []
     const done = { id: 'c1', status: 'done', stage: 'done', title: 'Clutch', duration: 20, name: 'Clutch.mp4', url: '/export/c1', post: 'old caption',
-      link: 'https://twitch.tv/videos/1?t=0h1m0s', campaign: { id: 'k1', name: 'Big Server' }, history: [] }
+      link: 'https://twitch.tv/videos/1?t=0h1m0s', campaign: { id: 'k1', name: 'Big Server' }, history: [] }  // an old item keeps its field
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push([path, body])
       const answer = path === '/api/queue' ? { items: [done], eta: null, workers: 1 }
-        : path === '/api/campaigns' ? { list: [{ id: 'k1', name: 'Big Server', discord: { webhook: 'https://discord.com/api/webhooks/x' } }], active: 'k1' }
-        : path === '/api/studio' ? { available: false, press_post: false }
-        : path === '/api/discord/send' ? { attached: false } : { ok: true }
+        : path === '/api/studio' ? { available: false, press_post: false } : { ok: true }
       return new Response(JSON.stringify(answer), { status: 200 })
     }))
     Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => {}) } })
     render(<ToastProvider><ExportsView /></ToastProvider>)
-    expect((await screen.findByTestId('ex-campaign')).textContent).toContain('Campaign: Big Server')
     fireEvent.change(await screen.findByTestId('tt-caption'), { target: { value: 'new caption #fyp' } })
     fireEvent.click(screen.getByTestId('tt-studio'))
     await waitFor(() => expect(calls).toContainEqual(['/api/handoff', { item: 'c1', caption: 'new caption #fyp' }]))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('new caption #fyp')
     expect(screen.queryByTestId('tt-auto')).toBeNull()                 // no browser to drive: the manual way only
-    fireEvent.change(screen.getByTestId('submit-url'), { target: { value: 'https://www.tiktok.com/@me/video/9' } })
-    await waitFor(() => expect(calls).toContainEqual(['/api/queue/post_url', { item: 'c1', url: 'https://www.tiktok.com/@me/video/9' }]), { timeout: 2000 })
-    fireEvent.click(screen.getByTestId('submit-send'))
-    await waitFor(() => expect(calls).toContainEqual(['/api/discord/send', { item: 'c1', post_url: 'https://www.tiktok.com/@me/video/9' }]))
+    expect(screen.queryByTestId('ex-campaign')).toBeNull()
+    expect(screen.queryByTestId('submit-panel')).toBeNull()
+    expect(calls.some(c => c[0].includes('campaign') || c[0].includes('discord'))).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Copy source link' }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://twitch.tv/videos/1?t=0h1m0s')
   })

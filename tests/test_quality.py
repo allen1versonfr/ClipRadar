@@ -248,7 +248,7 @@ if shutil.which("ffmpeg") and shutil.which("ffprobe"):
 else:
     print("[skip] no ffmpeg here: renders not checked")
 
-# ---- watermark settings (layers, sharing and campaigns: tests/test_campaigns.py)
+# ---- watermark settings (layers and sharing)
 w = exports.clean(dict(exports.load(), watermark={"on": True, "text": "x" * 100, "pos": "zz", "opacity": 500, "size": 1}))["watermark"]
 m = w["marks"][0]
 check("watermark settings are kept within range", len(m["text"]) == 60 and m["pos"] == "tl" and m["opacity"] == 100 and m["size"] == 20, w)

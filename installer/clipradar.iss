@@ -4,9 +4,10 @@
 ; Installs per-user (no admin prompt) to %LOCALAPPDATA%\Programs\Clip Radar, adds Start menu
 ; and desktop shortcuts, and registers an uninstaller in Windows Settings > Apps.
 ;
-; The uninstaller also removes Clip Radar's app data (downloaded tools, caption models, logs)
-; and asks whether to delete the VODs and clips folder too (default: keep them).
-; Scripted uninstall that also deletes them:  unins000.exe /VERYSILENT /DELETECLIPS=1
+; The uninstaller asks whether to keep your history (6.0.0): Clip Radar's data folder, with your views,
+; what it learned, your settings, downloaded tools, caption models and logs. Default: keep it. A silent
+; uninstall keeps it too. Then it asks whether to delete the VODs and clips folder (default: keep them).
+; Scripted uninstall that deletes both:  unins000.exe /VERYSILENT /DELETEHISTORY=1 /DELETECLIPS=1
 ;
 ; In-app updates run the new Setup as:  ClipRadar-Setup.exe /SILENT /SUPPRESSMSGBOXES /UPDATE=1
 ; It waits for Clip Radar to close itself, upgrades in place and opens Clip Radar again.
@@ -157,6 +158,30 @@ begin
             ((CompareText(Name, 'Clip Radar') = 0) or (CompareText(Name, 'ClipRadar') = 0) or (CompareText(Name, 'VodClipper') = 0));
 end;
 
+{ 6.0.0: keep your history? Yes (the default) leaves the data folder as it is; a silent uninstall keeps it
+  unless /DELETEHISTORY=1 is given. }
+function KeepHistory(const Local: String): Boolean;
+var
+  Where: String;
+begin
+  if ExpandConstant('{param:DELETEHISTORY|0}') = '1' then
+    Result := False
+  else if UninstallSilent() then
+    Result := True
+  else
+  begin
+    Where := Local;
+    if (DataDir <> '') and DirExists(DataDir) then
+      Where := DataDir;
+    Result := SuppressibleMsgBox(
+      'Keep your history?' + #13#10#13#10 +
+      'Your views, what Clip Radar learned from the clips you kept and skipped, and your settings stay in:' + #13#10 +
+      Where + #13#10#13#10 +
+      'Install Clip Radar again and it picks up where you left off. Choose No to delete that folder.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON1, IDYES) = IDYES;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Local: String;
@@ -165,15 +190,18 @@ begin
   if CurUninstallStep <> usPostUninstall then
     exit;
 
-  { app data: downloaded tools, Whisper caption models, logs, window cache }
+  { app data: your history (views, what it learned), settings, downloaded tools, Whisper caption models, logs }
   Local := ExpandConstant('{localappdata}\ClipRadar');
-  if DirExists(Local) then
-    DelTree(Local, True, True, True);
-  if DirExists(ExpandConstant('{localappdata}\VodClipper')) then
-    DelTree(ExpandConstant('{localappdata}\VodClipper'), True, True, True);
+  if not KeepHistory(Local) then
+  begin
+    if DirExists(Local) then
+      DelTree(Local, True, True, True);
+    if DirExists(ExpandConstant('{localappdata}\VodClipper')) then
+      DelTree(ExpandConstant('{localappdata}\VodClipper'), True, True, True);
+    if (DataDir <> '') and (CompareText(DataDir, Local) <> 0) and IsAppFolder(DataDir) then
+      DelTree(DataDir, True, True, True);
+  end;
   RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\VodClipper');
-  if (DataDir <> '') and (CompareText(DataDir, Local) <> 0) and IsAppFolder(DataDir) then
-    DelTree(DataDir, True, True, True);
 
   { the user's VODs and clips: ask, default keep }
   if IsAppFolder(ClipsDir) then

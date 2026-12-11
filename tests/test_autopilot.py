@@ -13,15 +13,17 @@ The autopilot core on its own (issue 50): no server, no live session.
  10. render_done / render_failed: recorded on the queue item, in order; a failing step doesn't stop the next
      and doesn't raise into the render loop; shutting down skips them; the after-render steps are registered
      in queue_worker's old order
- 11. the gate for a rendered clip (4.46.0): the campaign's length; the clip in Review when its project is loaded
-     (flags you decided on don't hold it), the item's own check after a restart (keep_fps, fix_spans)
- 12. with the server: the Discord step is gated (held by the content check, held by the campaign's length,
-     sent when clean, never gated when you send it by hand) and GET /api/autopilot/<pid>/<cid>
- 13. clip_skipped, session_ended, app_started (issue 50, phase 5): only their steps, in order; the record on the
-     queue item (clip_skipped) or the session (session_ended); a failing step doesn't stop the next or raise;
-     shutting down skips them; the steps are registered: delete_skipped_render, keep_watching, cleanup_start
- 14. the steps with the server: a skipped hands-free render (Storage on, off, a render you made, no item);
-     Keep watching (ended, stopped by you, turned off, stopped, failed, couldn't start); the start-up sweep
+ 11. the gate for a rendered clip (4.46.0): the clip in Review when its project is loaded (flags you decided on
+     don't hold it), the item's own check after a restart (keep_fps, fix_spans)
+ 12. with the server: a render's record, the clip's merged with its item's, and GET /api/autopilot/<pid>/<cid>
+ 13. session_ended, app_started (issue 50, phase 5): only their steps, in order; the record on the session
+     (session_ended); a failing step doesn't stop the next or raise; shutting down skips them; the steps are
+     registered: keep_watching, auto_export, cleanup_start
+ 14. the steps with the server: Keep watching (ended, stopped by you, turned off, stopped, failed, couldn't start);
+     the start-up sweep
+
+6.0.0 removed hands-free clipping and campaigns: their steps (the campaign's Discord, a hands-free render, scheduling
+it, deleting it when skipped) and the clip_skipped event went, and these cases with them.
  15. a real LiveSession tells its end exactly once, after its recording thread has finished, on every way it
      can end (stream over, not live, failed to start, crashed, lost then stopped, stopped while waiting)
 
@@ -42,7 +44,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import autopilot  # noqa: E402
 import errorlog  # noqa: E402
 import safety  # noqa: E402
-from autopilot import (APP_STARTED, CLIP_SKIPPED, CLIP_TITLED, MOMENT_FOUND, RENDER_DONE, RENDER_FAILED,  # noqa: E402
+from autopilot import (APP_STARTED, CLIP_TITLED, MOMENT_FOUND, RENDER_DONE, RENDER_FAILED,  # noqa: E402
                        SESSION_ENDED, Ctx, Step)
 
 failures = []
@@ -259,32 +261,18 @@ check("10: each recorded on the item as skipped, shutting down",
 import autopilot_steps  # noqa: E402
 autopilot.reset()
 autopilot_steps.register()
-check("10: the after-render steps, in queue_worker's old order; scheduling hands-free clips (5.12.0) last",
-      [s.name for s in autopilot.steps(RENDER_DONE)] == ["ready_sound", "discord", "cleanup_vods", "latency_render", "schedule_post"],
-      [s.name for s in autopilot.steps(RENDER_DONE)])
-check("10: only Discord and scheduling are outward; none background (Discord sends on its own thread, as before)",
-      [s.name for s in autopilot.steps(RENDER_DONE) if s.outward] == ["discord", "schedule_post"]
-      and not any(s.background for s in autopilot.steps(RENDER_DONE)))
+check("10: the after-render steps, in queue_worker's old order",
+      [s.name for s in autopilot.steps(RENDER_DONE)] == ["ready_sound", "cleanup_vods"], [s.name for s in autopilot.steps(RENDER_DONE)])
+check("10: none outward, none background", not any(s.outward or s.background for s in autopilot.steps(RENDER_DONE)))
 check("10: no steps on render_failed yet", autopilot.steps(RENDER_FAILED) == [])
 
 # 11. the gate for a rendered clip --------------------------------------------------------------------------
-import campaigns  # noqa: E402
 import checkflow  # noqa: E402
 
 safety.save_config({"enabled": True, "hold": True, "export_flagged": "ask"})
-HOOK = "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_ABCDEFG-123"
-campaigns.save({"id": "c1", "name": "Kai clipping", "min_len": 15, "max_len": 40,
-                "discord": {"webhook": HOOK, "auto": True, "file": False}})
-camp = campaigns.get("c1")
-h = autopilot.gate({"start": 0, "end": 10}, camp)
-check("11: shorter than the campaign wants: held, with the campaign's warning",
-      h is not None and h.rule == "campaign" and "at least 15 s" in h.why, h)
-h = autopilot.gate({"start": 0, "end": 50}, camp)
-check("11: longer: held", h is not None and h.rule == "campaign" and "at most 40 s" in h.why, h)
-check("11: inside it: goes", autopilot.gate({"start": 0, "end": 30}, camp) is None)
-check("11: no campaign given (hands-free rendering): length doesn't hold it", autopilot.gate({"start": 0, "end": 10}) is None)
-h = autopilot.gate(dict(risky, end=50), camp)
-check("11: the content check comes first", h is not None and h.rule == "content_check", h)
+check("11: no length rule: a long clean clip goes", autopilot.gate({"start": 0, "end": 500}) is None)
+h = autopilot.gate(dict(risky, end=50))
+check("11: the content check holds it", h is not None and h.rule == "content_check", h)
 
 LOADED: dict = {}
 autopilot.find_clip = lambda it: LOADED.get(it.get("clip_id"))
@@ -293,8 +281,7 @@ SPEECH = {"severity": 3, "label": "Hate slur", "text": "xx", "source": "speech",
 
 
 def item(**kw):
-    return dict({"id": "i", "pid": "p", "clip_id": 1, "start": 100.0, "end": 130.0, "title": "t",
-                 "campaign": {"id": "c1", "name": "Kai clipping"}}, **kw)
+    return dict({"id": "i", "pid": "p", "clip_id": 1, "start": 100.0, "end": 130.0, "title": "t"}, **kw)
 
 
 LOADED[1] = {"id": 1, "start": 100.0, "end": 130.0, "safety": {"level": "high", "status": "needs_review",
@@ -303,9 +290,6 @@ h = autopilot.gate_item(item())
 check("11: loaded: an open high-risk flag in Review holds it", h is not None and h.rule == "content_check", h)
 LOADED[1]["safety"] = {"level": "high", "status": "reviewed", "flags": [dict(SLUR, status="accepted")]}
 check("11: loaded: a flag you accepted doesn't", autopilot.gate_item(item()) is None, autopilot.gate_item(item()))
-check("11: the item's length counts (what was rendered), not the clip's",
-      (autopilot.gate_item(item(end=145.0)) or autopilot.Hold("", "")).rule == "campaign")
-check("11: a campaign that's gone: no length rule", autopilot.gate_item(item(end=145.0, campaign={"id": "gone"})) is None)
 LOADED[1] = {"id": 1, "start": 100.0, "end": 130.0}
 check("11: loaded but never checked, the render's check is clean: goes",
       autopilot.gate_item(item(safety={"level": "clean", "flags": []})) is None)
@@ -322,8 +306,7 @@ check("11: not loaded: nor one inside a fix you applied (fix_spans)",
       autopilot.gate_item(item(safety={"level": "high", "flags": [SPEECH]}, fix_spans=[[103.9, 104.6, "bleep"]])) is None)
 check("11: not loaded: a fix elsewhere doesn't cover it",
       autopilot.gate_item(item(safety={"level": "high", "flags": [SPEECH]}, fix_spans=[[110.0, 111.0, "mute"]])) is not None)
-check("11: not loaded, no check on it: only the length", autopilot.gate_item(item()) is None
-      and autopilot.gate_item(item(end=105.0)).rule == "campaign")
+check("11: not loaded, no check on it: goes", autopilot.gate_item(item()) is None)
 safety.save_config({"enabled": True, "hold": False, "export_flagged": "block"})
 h = autopilot.gate_item(item(safety={"level": "low", "flags": [dict(SPEECH, severity=1)]}))
 check("11: not loaded, unreviewed flags block renders: held", h is not None and h.rule == "unreviewed", h)
@@ -331,11 +314,10 @@ safety.save_config({"enabled": True, "hold": True, "export_flagged": "ask"})
 
 check("still no server import", "server" not in sys.modules)
 
-# 12. with the server: the Discord step and the API -----------------------------------------------------------
+# 12. with the server: a render's record and the API -----------------------------------------------------------
 import http.client  # noqa: E402
 import json  # noqa: E402
 
-import discordhook  # noqa: E402
 import server  # noqa: E402
 import live_glue  # noqa: E402
 import render_queue  # noqa: E402
@@ -343,8 +325,6 @@ import render_queue  # noqa: E402
 autopilot.reset()
 autopilot_steps.register()
 check("12: the server points the gate at its projects", autopilot.find_clip is autopilot_steps.find_clip)
-SENT: list = []
-discordhook.send = lambda hook, text, path="", *a, **k: (SENT.append(text), {"attached": False, "note": ""})[1]
 render_queue.play_sound = lambda *a, **k: None
 
 
@@ -370,44 +350,26 @@ try:
     pid = "ap" + os.urandom(3).hex()
     clean = {"id": 1, "start": 100.0, "end": 130.0, "title": "Clean one", "safety": {"level": "clean", "status": "clean", "flags": []}}
     flagged = {"id": 2, "start": 200.0, "end": 230.0, "title": "Flagged one", "auto_log": [
-        {"t": 1.0, "event": "clip_titled", "step": "hands_free_render", "outcome": "ran", "ms": 0}],
+        {"t": 1.0, "event": "clip_titled", "step": "latency_title", "outcome": "ran", "ms": 0}],
         "safety": {"level": "high", "status": "needs_review", "flags": [dict(SLUR, status="open")]}}
     server.projects[pid] = {"clips": [clean, flagged], "gems": []}
 
     def rendered(cid, start, end, **kw):
         it = dict({"id": f"q{cid}{int(end)}", "pid": pid, "clip_id": cid, "start": start, "end": end, "title": f"clip {cid}",
-                   "status": "done", "campaign": {"id": "c1", "name": "Kai clipping"}}, **kw)
+                   "status": "done"}, **kw)
         server.queue.append(it)
         autopilot.render_done(it)
         return it
 
-    def discord_log(it):
-        return [(e["outcome"], e.get("why", "")) for e in it.get("auto_log", []) if e["step"] == "discord"]
-
     it = rendered(2, 200.0, 230.0)
-    check("12: held by the content check: not sent", SENT == [] and "discord" not in it, SENT)
-    check("12: its record says held, and why", discord_log(it) == [("held", "Held for review: Hate slur (xx)")], it.get("auto_log"))
-    it_long = rendered(1, 100.0, 160.0)
-    check("12: outside the campaign's length: not sent", SENT == [] and "discord" not in it_long, SENT)
-    check("12: its record says why", len(discord_log(it_long)) == 1 and discord_log(it_long)[0][0] == "held"
-          and "at most 40 s" in discord_log(it_long)[0][1], it_long.get("auto_log"))
-    it_ok = rendered(1, 100.0, 130.0)
-    check("12: clean and inside the length: sent", len(SENT) == 1 and isinstance(it_ok.get("discord"), dict)
-          and not it_ok["discord"].get("error"), (SENT, it_ok.get("discord")))
-    check("12: recorded as ran", discord_log(it_ok) == [("ran", "")], it_ok.get("auto_log"))
-    server.send_to_discord(it)
-    check("12: sent by hand (Exports' Discord button): never gated", len(SENT) == 2 and isinstance(it.get("discord"), dict))
-    campaigns.save(dict(campaigns.get("c1"), discord={"webhook": HOOK, "auto": False, "file": False}))
-    it_off = rendered(1, 100.0, 125.0)
-    check("12: campaign not set to send by itself: skipped, not held", discord_log(it_off) == [("skipped", "")]
-          and len(SENT) == 2, it_off.get("auto_log"))
+    check("12: a render's steps are recorded on its item", [e["step"] for e in it.get("auto_log", [])] == ["ready_sound", "cleanup_vods"],
+          it.get("auto_log"))
     check("12: the queue's answer carries the record", server.queue_public(it).get("auto_log") == it["auto_log"])
 
     # the API
     rec = server.autopilot_record(pid, 2)
-    check("12: the clip's record and its item's, merged by time", [e["step"] for e in rec][0] == "hands_free_render"
-          and [e["t"] for e in rec] == sorted(e["t"] for e in rec) and ("discord", "held") in [(e["step"], e["outcome"]) for e in rec],
-          rec)
+    check("12: the clip's record and its item's, merged by time", [e["step"] for e in rec] == ["latency_title", "ready_sound", "cleanup_vods"]
+          and [e["t"] for e in rec] == sorted(e["t"] for e in rec), rec)
     check("12: each entry has t, event, step, outcome, ms (why when there is one)",
           all({"t", "event", "step", "outcome", "ms"} <= set(e) for e in rec)
           and all(e.get("why") for e in rec if e["outcome"] == "held"), rec)
@@ -447,32 +409,13 @@ autopilot.reset()
 autopilot.shutting_down = lambda: False
 server.SHUTTING_DOWN[0] = False
 
-# 13. clip_skipped, session_ended, app_started: the core ---------------------------------------------------------
+# 13. session_ended, app_started: the core ---------------------------------------------------------
 import types  # noqa: E402
 
 GOT.clear()
-fresh(step("k1", on=CLIP_SKIPPED), step("kbad", on=CLIP_SKIPPED, fail=True), step("kbg", on=CLIP_SKIPPED, background=True),
-      Step("kseen", CLIP_SKIPPED, enabled=lambda ctx: True, run=lambda ctx: GOT.append((ctx.pid, ctx.it, ctx.extra.get("cid")))),
-      step("e1", on=SESSION_ENDED), step("ebad", on=SESSION_ENDED, fail=True),
+fresh(step("e1", on=SESSION_ENDED), step("ebad", on=SESSION_ENDED, fail=True),
       Step("eseen", SESSION_ENDED, enabled=lambda ctx: True, run=lambda ctx: GOT.append(ctx.sess)),
       step("a1", on=APP_STARTED), step("abad", on=APP_STARTED, fail=True), step("a2", on=APP_STARTED))
-it = {"id": "q9", "pid": "p9", "clip_id": 3, "title": "Skipped clip"}
-try:
-    autopilot.clip_skipped("p9", 3, it)
-    raised = None
-except Exception as e:      # noqa: BLE001
-    raised = e
-check("13: clip_skipped: a failing step doesn't raise into Review's feedback", raised is None, raised)
-check("13: clip_skipped: only its steps, in order", RAN == ["k1", "kbad", "kbg"], RAN)
-check("13: clip_skipped: with the ids and the item", GOT == [("p9", it, 3)], GOT)
-check("13: clip_skipped: recorded on the queue item", outcomes(it) == [("k1", "ran"), ("kbad", "failed"), ("kbg", "ran"), ("kseen", "ran")]
-      and all(e["event"] == CLIP_SKIPPED for e in it["auto_log"]), it.get("auto_log"))
-RAN.clear()
-GOT.clear()
-autopilot.clip_skipped("p9", 4, None)
-check("13: clip_skipped with no item: the steps still run, nothing to record on", RAN == ["k1", "kbad", "kbg"]
-      and GOT == [("p9", None, 4)], (RAN, GOT))
-
 RAN.clear()
 GOT.clear()
 sess = types.SimpleNamespace(extra={"keep_watching": True}, status="ended")
@@ -496,88 +439,25 @@ RAN.clear()
 GOT.clear()
 autopilot.shutting_down = lambda: True
 try:
-    it4 = {"id": "q4"}
     sess4 = types.SimpleNamespace(extra={}, status="ended")
-    autopilot.clip_skipped("p", 1, it4)
     autopilot.session_ended(sess4)
     autopilot.app_started()
 finally:
     autopilot.shutting_down = lambda: False
 check("13: shutting down: none of them runs", RAN == [] and GOT == [], (RAN, GOT))
-check("13: each recorded as skipped, shutting down", [o for _s, o in outcomes(it4)] == ["skipped"] * 4
-      and [o for _s, o in outcomes(sess4.extra)] == ["skipped"] * 3
-      and all(e.get("why") == "shutting down" for e in it4["auto_log"] + sess4.extra["auto_log"]),
-      (it4.get("auto_log"), sess4.extra.get("auto_log")))
+check("13: each recorded as skipped, shutting down", [o for _s, o in outcomes(sess4.extra)] == ["skipped"] * 3
+      and all(e.get("why") == "shutting down" for e in sess4.extra["auto_log"]), sess4.extra.get("auto_log"))
 
 autopilot.reset()
 autopilot_steps.register()
-check("13: the steps, one per new event", [s.name for s in autopilot.steps(CLIP_SKIPPED)] == ["delete_skipped_render"]
-      and [s.name for s in autopilot.steps(SESSION_ENDED)] == ["keep_watching", "auto_export"]      # 5.18.0: Export when saved
+check("13: the steps, one per new event", [s.name for s in autopilot.steps(SESSION_ENDED)] == ["keep_watching", "auto_export"]      # 5.18.0: Export when saved
       and [s.name for s in autopilot.steps(APP_STARTED)] == ["auto_export_start", "cleanup_start", "views_start"])   # 5.9.0: the view collector
 check("13: none outward, none background (each ran where it does today)",
-      not any(s.outward or s.background for e in (CLIP_SKIPPED, SESSION_ENDED, APP_STARTED) for s in autopilot.steps(e)))
+      not any(s.outward or s.background for e in (SESSION_ENDED, APP_STARTED) for s in autopilot.steps(e)))
 check("13: the old Keep watching thread is gone", not hasattr(server, "_watch_for_next"))
 
 # 14. the steps with the server -----------------------------------------------------------------------------------
-import cleanup  # noqa: E402
 import inspect  # noqa: E402
-
-OUTDIR = tempfile.mkdtemp(prefix="vc_out_")
-
-
-def done_item(pid, cid, auto=True):
-    path = os.path.join(OUTDIR, f"{pid}_{cid}_{int(auto)}.mp4")
-    with open(path, "wb") as f:
-        f.write(b"x" * 100)
-    it = {"id": os.urandom(4).hex(), "pid": pid, "clip_id": cid, "status": "done", "auto": auto, "path": path, "title": "c"}
-    server.queue.append(it)
-    return it
-
-
-SAVED: list = []
-_real_save_soon = server.save_queue_soon
-server.save_queue_soon = lambda *a, **k: SAVED.append(a)
-try:
-    cleanup.save({"skipped": True})
-    pid = "sk" + os.urandom(3).hex()
-    mine, yours = done_item(pid, 1), done_item(pid, 1, auto=False)
-    autopilot.clip_skipped(pid, 1, mine)
-    autopilot.clip_skipped(pid, 1, yours)
-    check("14: Storage › skipped on: a hands-free render's file goes, and the item", not os.path.exists(mine["path"])
-          and mine not in server.queue and SAVED == [(0,)], (mine["path"], SAVED))
-    check("14: its record says so", outcomes(mine) == [("delete_skipped_render", "ran")], mine.get("auto_log"))
-    check("14: a render you made yourself: kept, nothing recorded", os.path.isfile(yours["path"]) and yours in server.queue
-          and "auto_log" not in yours, yours.get("auto_log"))
-    cleanup.save({"skipped": False})
-    other = done_item(pid, 2)
-    autopilot.clip_skipped(pid, 2, other)
-    check("14: Storage › skipped off: kept, recorded as skipped", os.path.isfile(other["path"]) and other in server.queue
-          and outcomes(other) == [("delete_skipped_render", "skipped")], other.get("auto_log"))
-    cleanup.save({"skipped": True})
-    queued = dict(done_item(pid, 3), status="queued")
-    autopilot.clip_skipped(pid, 3, queued)
-    check("14: not rendered yet: nothing to delete", outcomes(queued) == [("delete_skipped_render", "skipped")]
-          and queued["auto_log"][0].get("why") == "nothing to delete", queued.get("auto_log"))
-
-    # record_feedback fires it once for each of the clip's items
-    FIRED: list = []
-    _real_skipped = autopilot.clip_skipped
-    autopilot.clip_skipped = lambda p, c, i: FIRED.append((p, c, i and i["id"]))
-    try:
-        server.projects[pid] = {"clips": [{"id": 2, "feat": {"chat": 1.0}, "at": 10.0}, {"id": 5, "feat": {"chat": 1.0}, "at": 20.0}],
-                                "gems": [], "streamer": "kai"}
-        server.record_feedback(pid, 2, "skip")
-        server.record_feedback(pid, 5, "skip")
-        server.record_feedback(pid, 2, "keep")
-    finally:
-        autopilot.clip_skipped = _real_skipped
-        del server.projects[pid]
-    check("14: record_feedback: skip fires clip_skipped for each of the clip's items, once with none when it has none",
-          FIRED == [(pid, 2, other["id"]), (pid, 5, None)], FIRED)
-finally:
-    server.save_queue_soon = _real_save_soon
-    cleanup.save({"skipped": False})
-    server.queue.clear()
 
 STARTED: list = []
 _real_start = server.start_live_session
@@ -593,7 +473,7 @@ def fake_start(src, body):
 class Sess:
     def __init__(self, status="ended", **extra):
         self.status, self.frequency, self.min_quality, self.logged = status, "normal", 0, []
-        self.extra = dict({"auto_render": True, "opts": {}, "model": "small", "language": "", "keep_watching": True,
+        self.extra = dict({"opts": {}, "model": "small", "language": "", "keep_watching": True,
                            "params": {"source": "https://www.twitch.tv/kai"}, "user_stopped": False}, **extra)
 
     def log(self, m):
@@ -745,7 +625,7 @@ STARTED.clear()
 live_glue.start_live_session = fake_start
 try:
     s, _told = session(lambda s: "https://x/hls.m3u8", on_end=autopilot.session_ended)
-    s.extra = {"auto_render": False, "opts": {}, "model": "small", "language": "", "keep_watching": True,
+    s.extra = {"opts": {}, "model": "small", "language": "", "keep_watching": True,
                "params": {"source": s.source}, "user_stopped": False}
     s._record_loop()
     s._set_status("stopped")

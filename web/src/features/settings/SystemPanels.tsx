@@ -292,7 +292,7 @@ export function AboutPanel() {
   const [gone, setGone] = useState(false)
   async function uninstall() {
     if (!await confirm({ title: 'Uninstall Clip Radar?', ok: 'Uninstall', danger: true,
-      body: 'Clip Radar will close and the Windows uninstaller will open. It asks before deleting your VODs and clips.' })) return
+      body: 'Clip Radar will close and the Windows uninstaller will open. It asks whether to keep your history (kept unless you say), and asks before deleting your VODs and clips.' })) return
     try {
       await api(Ok, '/api/uninstall', {})
       setGone(true)

@@ -9,7 +9,7 @@ import { useToast } from '../../components/Toasts'
 import { liveUrl } from '../../handoff'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, renderOpts } from '../../prefs'
-import { FREQS, MODES } from './LiveCard'
+import { FREQS } from './LiveCard'
 import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
 import { PRESETS } from './VodCard'
 
@@ -25,7 +25,7 @@ function liveParams() {
 
 /** A new target starts with the settings Live stream is on. */
 function liveDefaults(): TargetSettings {
-  return { mode: getPref<string>('liveMode', 'hands') === 'review' ? 'review' : 'hands', frequency: getPref('liveFreq', 'normal'),
+  return { frequency: getPref('liveFreq', 'normal'),
     preset: getPref('livePreset', 'any'), min_quality: snapScore(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
     save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true), alert: true,
     auto_export: { ...AUTO_DEFAULTS, ...getPref<Partial<Choices>>('liveAutoExport', {}) } }
@@ -107,12 +107,6 @@ export function TargetsCard() {
 function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: string; onChange: (p: Partial<TargetSettings> | { auto_export: Partial<Choices> }) => void }) {
   return (
     <div className="target-set" data-testid="target-settings">
-      <div className="fld">Mode
-        <Seg label={`Mode for ${name}`} value={s.mode} options={MODES} onChange={v => onChange({ mode: v as TargetSettings['mode'] })} />
-        <span className="hint">{s.mode === 'hands'
-          ? 'Every moment is titled, checked and rendered with your style on its own. Finished clips appear in Exports.'
-          : 'Moments wait for you in Moments. You keep the ones you want.'}</span>
-      </div>
       <div className="form-grid two">
         <div className="fld">How many clips<Seg label={`How many clips for ${name}`} value={s.frequency} options={FREQS} onChange={v => onChange({ frequency: v })} /></div>
         <label>Stream type

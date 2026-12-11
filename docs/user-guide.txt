@@ -147,12 +147,8 @@ USE
     (Recent on the Home screen) and everything is where you left it.
 
   Live mode
-    Pick a mode on the Home screen:
-      Hands-free         every moment is titled, checked and rendered by itself
-                         with your Text and Layout style. Finished clips appear
-                         in Exports while you watch. (Moments the content check
-                         flags as serious are held back for you in Review.)
-      Review each clip   moments wait in Review; you keep the ones you want.
+    Each moment is titled and waits in Review; you keep the ones you want.
+    (6.0.0 removed Hands-free, which rendered every moment by itself.)
     How many clips: Fewer, Normal, More or Lots. Lowest score: moments under
     it aren't clipped (50 is a clear moment, 75 a strong one). You can change
     both while live.
@@ -232,12 +228,7 @@ USE
     you). Everything is saved as it changes, so a crash or power cut loses
     nothing, and an upload cut off midway is never posted twice. Open Clip
     Radar when Windows starts (off by default) brings it back after a
-    restart, in the notification area. Schedule hands-free clips as they
-    render (5.12.0, off by default) schedules each clip a hands-free session
-    renders at the next free time; clips the content check holds, clips
-    with undecided flags, clips outside a campaign's length and clips you
-    rendered yourself never are, and each says why. Who posts it (5.13.0,
-    per platform): Clip Radar (the default: it posts at the time, so the PC
+    restart, in the notification area. Who posts it (5.13.0, per platform): Clip Radar (the default: it posts at the time, so the PC
     has to be on) or TikTok / YouTube: the clip is uploaded ahead and put in
     TikTok Studio's or YouTube Studio's own schedule, so the PC can be off.
     TikTok schedules up to 10 days ahead; later posts wait until they're in
@@ -363,10 +354,9 @@ FREEING UP SPACE
                       opened with Browse are never deleted.
     Delete all clips  removes every rendered TikTok clip. VODs are kept.
   Both ask for confirmation first.
-  Clean up automatically: old temporary files (on); a hands-free clip's file
-  when you skip it (off); and a downloaded VOD once you're finished with it
-  (off): every clip kept or skipped, every kept clip rendered, nothing waiting
-  or failed, and not opened for the days you choose. Rendered clips and your
+  Clean up automatically: old temporary files (on); and a downloaded VOD
+  once you're finished with it (off): every clip kept or skipped, every kept
+  clip rendered, nothing waiting or failed, and not opened for the days you choose. Rendered clips and your
   review are never removed. The last run, and anything it couldn't remove,
   shows there.
 
@@ -547,8 +537,8 @@ EXPORT FORMAT
   Corners sit below TikTok's top bar or above its caption area.
   Save as... keeps a set of layers under a name. Share... saves one file
   with the layers and their images (in the projects folder's Shared folder)
-  to drop into Discord. Import... and From link... bring in a watermark or
-  campaign file, or a logo image, from your PC or a Discord link.
+  to drop into Discord. Import... and From link... bring in a watermark file
+  or a logo image, from your PC or a Discord link.
   On YouTube videos (5.19.0): Same as clips, Its own (a second set of
   layers, placed on a 16:9 frame: another @handle, logo or place) or None.
   It goes on the YouTube edit of each clip. With On Export VOD and Segments
@@ -686,26 +676,6 @@ SEGMENTS (PARTS OF A STREAM, EDITED TOGETHER)
   the categories Settings > Content check mutes, so scan the video in Export
   VOD first. The file goes in the Segments folder (next to your project
   folders, or where you choose in Settings > Storage).
-
-  Settings > Campaigns keeps each clipping campaign's rules together:
-  - the text every post must carry (an @handle, a code, #ad), at the end or
-    the start of the post caption, and hashtags it must carry (added on top
-    of yours and never left out);
-  - the shortest and longest clip it accepts (clips outside get a warning in
-    Exports);
-  - its own watermark (Copy my current watermark, then edit it under Export
-    format > Watermark while the campaign is active);
-  - its Discord channel: paste the channel's webhook link (channel settings >
-    Integrations > Webhooks > Copy webhook URL) and press Test.
-  Pick the Active campaign: clips you keep from then on follow its rules, and
-  Exports shows which campaign is active. In Exports, Submit to <campaign>
-  sends a finished clip to its Discord channel: the video (up to 10 MB) until
-  you paste the link to your post, then the link. Or turn on Send each clip
-  as soon as it renders. The message can use {title}, {caption}, {post_url},
-  {campaign}, {source} and {file}; it never pings anyone.
-  Share... saves the campaign as one file (rules and watermark) to hand to
-  clippers. The webhook is left out unless you tick Include the webhook:
-  anyone with it can post in that channel.
 
 PERFORMANCE
   Settings > Performance sets how many clips render at once (1-3) and how

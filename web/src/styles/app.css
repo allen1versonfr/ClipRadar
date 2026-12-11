@@ -416,15 +416,6 @@ p.notice { margin: 0; }
 .wm-lab { display: flex; justify-content: space-between; gap: 8px; }
 .wm-lab .tnum { color: var(--tx0); }
 
-/* Settings › Campaigns */
-.cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.cp-row { width: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--tx0); text-align: left; }
-.cp-row:hover { background: var(--bg3); }
-.cp-row.on { border-color: var(--accent); }
-.pill { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line2); color: var(--tx0); }
-.cp-edit { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
-@media (pointer: coarse) { .cp-row { min-height: 44px; } }
-
 .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 
 /* Review */
@@ -1021,10 +1012,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
   .chip .ibtn { min-height: 44px; min-width: 44px; }
   .sched-mine .link, .sched-facts .link { min-height: 44px; }
 }
-/* 5.12.0: the clips hands-free scheduling held back */
-.sched-held { margin-top: 12px; }
-.sched-held-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.sched-held-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); }
 
 /* Results (5.16.0): the charts (two series: TikTok blue, YouTube Shorts orange, from the dataviz palette's dark steps,
    checked with its validator on --bg1; each also has its own shape), the Studio row and early reads */

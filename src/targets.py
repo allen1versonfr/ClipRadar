@@ -1,8 +1,8 @@
 """
 Targets (5.5): streamers Clip Radar watches on its own and starts clipping as soon as they go live.
 
-  - Home › Targets: a list of Twitch channels and YouTube channels, each with its own live clipping settings (hands-free
-    or review, how many clips, stream type, lowest score, clip length, save the whole stream) and an on/off switch.
+  - Home › Targets: a list of Twitch channels and YouTube channels, each with its own live clipping settings (how many
+    clips, stream type, lowest score, clip length, save the whole stream) and an on/off switch.
   - A watcher checks whether they're live: every Twitch target in one request to Twitch's public GQL each minute, each
     YouTube target's /live page every few minutes. A target that isn't live costs nothing else: no live session, no
     slot under Settings › Performance › Live streams at once.
@@ -38,9 +38,10 @@ TWITCH_EVERY = 60.0        # seconds between checks of the Twitch targets (one r
 YOUTUBE_EVERY = 180.0      # and of each YouTube target
 COOLDOWN = 300.0           # after a target's stream ended: not started again from a live answer that's out of date
 MAX_TARGETS = 50
-MODES = ("hands", "review")
 FREQS = ("fewer", "normal", "more", "lots")
-DEFAULTS = {"mode": "hands", "frequency": "normal", "preset": "any", "min_quality": 0, "length": 0, "save_vod": True,
+# 6.0.0: no "mode". Hands-free was removed: every target's moments wait for you in Review, and a target saved with
+# "mode": "hands" loads like any other (clean_settings keeps only what's here)
+DEFAULTS = {"frequency": "normal", "preset": "any", "min_quality": 0, "length": 0, "save_vod": True,
             "prep_songs": True, "alert": True}
 ALERT_DEFAULTS = {"desktop": True, "app": True, "discord": ""}     # how you're told a target went live (5.23.0)
 RECENT = 20                # alerts kept for the screen
@@ -78,8 +79,6 @@ def parse(source: str) -> Optional[dict]:
 def clean_settings(s: Optional[dict]) -> dict:
     s = s or {}
     out = dict(DEFAULTS)
-    if s.get("mode") in MODES:
-        out["mode"] = s["mode"]
     if s.get("frequency") in FREQS:
         out["frequency"] = s["frequency"]
     if isinstance(s.get("preset"), str) and re.fullmatch(r"[a-z_]{1,30}", s["preset"]):
@@ -276,7 +275,6 @@ def apply_live(sess, s: dict) -> str:
         sess.min_quality = engine.score_floor(s["min_quality"])
     sess.weights = detect.preset(s["preset"])
     sess.length = float(s["length"] or 0)
-    sess.extra["auto_render"] = s["mode"] == "hands"
     if sess.save_vod:
         c = autoexport.clean(s["auto_export"])
         sess.extra["auto_export"] = c
@@ -364,7 +362,7 @@ def _start(S, t: dict, stream: str) -> str:
         return (f"Live, but {len(on)} stream{'s are' if len(on) != 1 else ' is'} already being clipped (Settings › "
                 "Performance › Live streams at once). Starts as soon as one stops.")
     s = t["settings"]
-    body = dict(t.get("params") or {}, source=t["source"], hands_free=s["mode"] == "hands", frequency=s["frequency"],
+    body = dict(t.get("params") or {}, source=t["source"], frequency=s["frequency"],
                 preset=s["preset"], min_quality=s["min_quality"], length=s["length"], save_vod=s["save_vod"],
                 prep_songs=s["prep_songs"], auto_export=s["auto_export"],
                 wait_for_live=True, keep_watching=False, target=t["id"])

@@ -1,11 +1,10 @@
 """
-Discord webhooks: send a finished clip (or the link to where you posted it) to a clipping
-campaign's submission channel, and download files shared in Discord (a campaign or watermark file,
-a logo) from their link.
+Discord webhooks: a message to a channel (a target went live, a scheduled post needs you), and files shared in
+Discord (a watermark file, a logo) downloaded from their link. 6.0.0: sending clips to a campaign's channel was
+removed with campaigns.
 
 A webhook is a channel's own posting address (Server settings › Integrations › Webhooks); it can
-post into that one channel and nothing else. Clip Radar sends a message and, when the video is
-small enough for the server, the video itself.
+post into that one channel and nothing else. Clip Radar sends a message and, when asked and small enough, a file.
 """
 
 from __future__ import annotations

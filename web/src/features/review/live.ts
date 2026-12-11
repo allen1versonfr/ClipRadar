@@ -64,7 +64,7 @@ export function liveStatus(L: LiveView, now: number = L.now): Bit[] {
     bits.push(eta ? { text: `${text} · ${eta}`, title: 'Going by how long the last moments took to reach the list' } : { text })
   }
   const lat = L.latency
-  // 5.45.0: when a moment is in the list (cut), which is what you wait for; rendering its video (hands-free) is said
+  // 5.45.0: when a moment is in the list (cut), which is what you wait for; rendering its video is said
   // apart. "Ready about 77 s after it happens" was the render, while moments were in the list in 10 to 13 s.
   if (lat.context != null) {
     const parts = Object.keys(LAT_LABEL).filter(k => lat[k] != null).map(k => `${LAT_LABEL[k]} ${lat[k]} s`).join(' · ')

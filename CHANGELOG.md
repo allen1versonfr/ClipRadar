@@ -5,6 +5,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.0.0] - 12/10/2026
+
+### Removed
+- **Campaigns are gone.** Settings › Campaigns, the campaign notice and Submit panel in Exports, a campaign's own
+  watermark, post text, hashtags and length rules, and sending clips to a campaign's Discord.
+- **Hands-free clipping is gone.** Live clipping and Targets have no Mode any more: every moment waits for you in
+  Moments and you keep the ones you want. The Hands-free switch on a live session, Settings › Posting schedule ›
+  Schedule hands-free clips, Content check's hands-free hold and Storage's "a hands-free clip's file when you skip
+  it" are gone too.
+- **What happens to what you have:**
+  - `campaigns.json` stays in your data folder. Clip Radar doesn't read it.
+  - A target saved as hands-free opens as review, with all its other settings.
+  - Posts and clips from a campaign keep their campaign details. Clips from before still say what Clip Radar did with
+    them on its own.
+  - Hands-free posts already on the schedule still post, and are still checked again before they go.
+  - Importing a shared campaign file now says it isn't a watermark file. Watermark files and images import as before.
+- **Kept:** live clipping with review, Targets, Keep watching, scheduled posting, Export when saved, go-live alerts on
+  Discord, the content check, and the ready sound.
+
+### Changed
+- **Uninstalling asks whether to keep your history**: your views, what Clip Radar learned and your settings.
+  Keep is the default, and a silent uninstall keeps it, so installing again picks up where you left off. It used to
+  delete them without asking.
+
+### Fixed
+- **A file that can't be read doesn't wipe your views or what Clip Radar learned.** `performance.json` and
+  `learning.json` each keep a backup copy. If one can't be read, Clip Radar loads the backup, keeps the unreadable
+  file next to it, and says so in Settings › About › Error log. Before, the next save wrote an empty file over it.
+- **YouTube views stop marking posts as deleted when YouTube is only busy.** Many quick reads in a row get "This
+  content isn't available, try again later", which was read as the video being gone. It's now a limit that's tried
+  again later. What the site said is kept with each failed reading.
+- **Each post keeps its video's length**, read along with its views. A clip that had no length gets it.
+- The same moment has the same key when you keep or skip it and when it renders, so what Clip Radar learns from
+  each matches up.
+- The build checks that the packaged app's SQLite has full-text search (FTS5), which the next versions use.
+
 ## [5.46.0] - 12/10/2026
 
 ### Added

@@ -140,8 +140,8 @@ _end = time.time() + 5                        # the item shows done a moment bef
 while time.time() < _end and ("ready", a1["id"]) not in server.SOUND_LOG:
     time.sleep(0.05)
 check("and one ready sound when it renders", it and server.SOUND_LOG.count(("ready", a1["id"])) == 1, server.SOUND_LOG)
-server.queue_add("p2", dict(clip, start=30.0, end=40.0, title="Hands-free"), {})
-check("clips queued on their own (hands-free) don't make a queued sound", sum(1 for e, _ in server.SOUND_LOG if e == "queued") == 1)
+server.queue_add("p2", dict(clip, start=30.0, end=40.0, title="Queued by the app"), {})
+check("clips the app queues itself (not from a screen) don't make a queued sound", sum(1 for e, _ in server.SOUND_LOG if e == "queued") == 1)
 import exports  # noqa: E402
 exports.save({"sounds": False})
 n = len(server.SOUND_LOG)

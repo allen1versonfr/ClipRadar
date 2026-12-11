@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 5.46.0" src="https://img.shields.io/badge/version-5.46.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.0.0" src="https://img.shields.io/badge/version-6.0.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -48,7 +48,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - **Gaming streams:** the game's own gunfire and explosions don't pass for the streamer reacting, a clip of a clutch starts where the fight started, and gaming chat counts ("CLUTCH", "1v4", "he threw", "skill issue", "JUMPSCARE").
   - It learns from the clips you keep, skip and post, separately for each streamer.
   - **YouTube too:** each clip you keep is also made as a 16:9 YouTube video, and you can edit that one on its own (its own cut, title, description, captions and layout) with the same editor.
-- **Hands-free live clipping.** Start it and go watch the stream. Every strong moment is titled, checked and rendered on its own, and finished clips land in Exports.
+- **Live clipping.** Start it and go watch the stream. Every strong moment is titled and waits for you in Moments, where you keep the ones you want.
   - **Targets:** a list of streamers Clip Radar watches for you. As soon as one goes live it starts clipping them with their own settings (save the whole stream too, if you like), and starts again on their next stream.
   - It can wait for the stream to start and keep watching for the next one.
   - Choose how many clips you want (Fewer, Normal, More or Lots).
@@ -57,7 +57,6 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Content check and censoring.** Each clip's words, title and post caption are checked for things TikTok takes down: slurs, self-harm, threats, personal info, sexual terms, drugs, swearing, gambling and your own blocked words.
 - **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips.
   - Flagged words can be hidden in captions, muted or bleeped.
-  - Hands-free holds risky clips back for you to look at first.
 - **Go through the moments in TikTok format.** Each suggestion plays in a phone-sized preview with its layout, title and word-by-word captions. Keep it with <kbd>Enter</kbd>, skip it with <kbd>X</kbd>, and move between clips with <kbd>↑</kbd> <kbd>↓</kbd>.
 - **Auto titles and captions.** Whisper transcribes each clip. The title is the best line said near the peak, what chat agreed on or was talking about ("Chat lost it over the haircut"), or one that fits the mood, and every clip of a stream gets its own. Each gets a post caption and hashtags: the streamer, the game being played, what chat talked about and the mood.
 - **Edit like CapCut.** Drag the title and captions anywhere on the frame, fix any caption line by typing over it, and add your own captions.
@@ -68,10 +67,6 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - **Punch-in** (Layout tab): a short push toward the streamer on the clip's biggest moments, then back out, so a clip reads as edited rather than raw footage.
 - **Background render queue.** Clips render to 1080×1920 MP4 on your GPU (NVIDIA, Intel or AMD): it decodes the video and encodes H.264 or H.265, falling back to the CPU for a clip when it has to. With an NVIDIA card, Settings › Performance can add GPU support for Whisper (a one-time download), so titles, captions and Deep scan run on it too. If a render fails, Clip Radar says why in plain words and gives you a Retry button.
 - **Watermarks you can move and share.** Up to six layers of text (any bundled font, colour, outline or box) and logo images, in a corner or dragged anywhere on the clip preview, each with its own size, opacity, rotation and timing. Save sets of them, and share one as a single file (images inside) or import one from a file or a Discord link.
-- **Clipping campaigns and Discords.** Keep each clipping organisation's rules together under **Settings › Campaigns**: text and hashtags every post must carry, minimum and maximum clip length, the campaign's own watermark, and its Discord submission channel (a webhook).
-  - Clips you keep while a campaign is active follow its rules, and Exports warns about clips that are too short or too long for it.
-  - Finished clips can go to the campaign's Discord channel as soon as they render, with the video attached, or later with the link to your post.
-  - Campaigns are shared and imported as one file, so a server can hand its clippers the rules and watermark in one go. The webhook is only included when you choose.
 - **Post on TikTok** through TikTok Studio: the caption is copied, the video selected in File Explorer, and the upload page opened for you to finish.
 - **Hashtags in file names and posts**, set separately: real `#Tag` text in each exported file's name (the streamer's own tag, your tags per streamer, general tags), and default hashtags for post captions per streamer and per platform.
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
@@ -84,7 +79,7 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/layout.png" alt="Layout tab: shape, layout, Auto-frame, following the face and punch-in, on a clip with a content flag"><p align="center"><sub><b>Layout:</b> shape, layout, Auto-frame, follow the face, punch-in</sub></p></td>
-    <td width="50%"><img src="docs/images/home.png" alt="Home: a past broadcast or video, and hands-free live clipping"><p align="center"><sub><b>Home:</b> a past broadcast, or hands-free live clipping</sub></p></td>
+    <td width="50%"><img src="docs/images/home.png" alt="Home: a past broadcast or video, and live clipping"><p align="center"><sub><b>Home:</b> a past broadcast, or live clipping</sub></p></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/content-check.png" alt="Content check settings: what to look for, and what to censor"><p align="center"><sub><b>Content check:</b> flag, hide, mute or bleep</sub></p></td>
@@ -114,8 +109,8 @@ Clip Radar's first screenshots were taken on 12 October 2026, its first day, as 
 | Titles and captions | A Whisper title and word-by-word captions | Two titles to pick from, captions you fix by typing or drag anywhere, 5 caption styles and 8 fonts |
 | Framing | Three vertical layouts | Auto-frame, following the face, punch-in, 9:16, 1:1 or 16:9, and a YouTube edit of every clip |
 | Safety | None | A content check for what TikTok takes down: flag, hide, mute or bleep |
-| Live | Moments sent to you to review while the stream is on | Hands-free live clipping, targets that start when a streamer goes live, ad breaks left out |
-| After the clip | Render, then post to TikTok | TikTok and YouTube uploads, a posting schedule, campaigns and Discords, and Results with your views |
+| Live | Moments sent to you to review while the stream is on | Targets that start when a streamer goes live, ad breaks left out |
+| After the clip | Render, then post to TikTok | TikTok and YouTube uploads, a posting schedule, and Results with your views |
 | Whole VODs | None | Export VOD with songs found and erased, and Segments |
 
 
@@ -137,10 +132,10 @@ Prefer not to install? Use [ClipRadar-portable.zip](https://github.com/allen1ver
 | | |
 |---|---|
 | **Past broadcast** | Paste a VOD link (`twitch.tv/videos/…`) or browse to a recording on your PC, then press **Find clips**. |
-| **Live channel** | Enter a channel name or `twitch.tv/name`, pick **Hands-free** (clips render on their own) or **Review each clip**, choose how many clips you want, and press **Start live clipping**. It can start before the stream does. The first minute or two is spent learning what "normal" sounds like for the stream. |
+| **Live channel** | Enter a channel name or `twitch.tv/name`, choose how many clips you want, and press **Start live clipping**. It can start before the stream does. The first minute or two is spent learning what "normal" sounds like for the stream. |
 | **Moments** | Keep (<kbd>Enter</kbd>) or skip (<kbd>X</kbd>) each suggestion. Trim it and edit the title (<kbd>T</kbd> cycles through ideas). Fix captions in the **Captions** tab, pick styles and fonts in **Text**, and set the layout in **Layout**. Drag the title or captions on the preview to move them. During a live session, <kbd>C</kbd> clips the last 30 seconds. |
 | **Exports** | Kept clips render here, named after their titles, with the post caption saved next to them as `.txt`. Select one to watch it, post it, or schedule it. |
-| **Schedule** | Clips you scheduled for TikTok and YouTube Shorts, by day and time. Clip Radar posts each one at its time while it's open (closing the window hides it in the notification area), and anything that needs you is at the top. Posting times are in Settings › Posting schedule, where hands-free clips can be scheduled on their own as they render (5.12.0), and posts can go to TikTok's or YouTube's own schedule so your PC can be off (5.13.0). |
+| **Schedule** | Clips you scheduled for TikTok and YouTube Shorts, by day and time. Clip Radar posts each one at its time while it's open (closing the window hides it in the notification area), and anything that needs you is at the top. Posting times are in Settings › Posting schedule, where posts can also go to TikTok's or YouTube's own schedule so your PC can be off (5.13.0). |
 
 Clips are saved to `Videos\Clip Radar`. The full guide ships with the app as `README.txt`, and you can also read it in [docs/user-guide.txt](docs/user-guide.txt).
 
@@ -185,18 +180,18 @@ src/
   render.py       a clip cut, framed, captioned and encoded (GPU or CPU)
   live.py         live recording (own HLS reader that skips ads), chat reader, moment detection
   autopilot.py    what runs on its own: events, steps, the shared hold gate, each clip's record of what happened
-  autopilot_steps.py  the steps: hands-free titling and render, Discord, cleanup, Keep watching
+  autopilot_steps.py  the steps: titling, the ready sound, cleanup, Keep watching, export when saved
   chatsignal.py   chat cleaning: chatters not messages, bots, notices, raids, copypasta
   audio_events.py laughter / scream / cheering detector (ONNX, built by scripts/export_audio_model.py)
   gems.py         Deep scan: scores every transcribed line, finds quiet gems
   learning.py     learns per streamer from what you keep, skip and post
+  ledger.py       one key per moment across the history files, and the SQLite FTS5 check
   twitchauth.py   Twitch sign-in for ad-free live recording
   studio.py       TikTok Studio handoff (caption, file, upload page)
   studio_auto.py  uploading to TikTok Studio in Clip Radar's own browser window, and the page fingerprint
   youtube_auto.py uploading an exported VOD to YouTube Studio in that window
   watermarks.py   watermark layers, and watermark files to share and import
-  campaigns.py    clipping campaigns: post rules, length limits, own watermark, Discord channel
-  discordhook.py  sending clips to a Discord webhook, downloading shared files from a link
+  discordhook.py  Discord messages (go-live alerts, posts that need you), downloading shared files from a link
   hashtags.py     hashtags for file names and post captions
   chattitles.py   titles from phrases many chatters typed
   twitchclips.py  the clips viewers made from a Twitch VOD, as a ranking signal
@@ -227,7 +222,7 @@ Every push builds the exe on Windows in GitHub Actions, then:
 
 - runs the unit tests: content check (`tests/test_safety.py`), and chat cleaning, Twitch ad markers, smart cuts, learning and the sound detector (`tests/test_signals.py`);
 - runs the app's built-in self-test (`ClipRadar.exe --selftest`): rendering, captions on real Whisper output, auto titles, styled text placement and bleeping;
-- runs `tests/e2e.py` against the built exe: a VOD with a giveaway, a gift bomb, bots and a raid in its chat (the real moment has to win), Deep scan, learning from keeps and skips, hands-free live clipping from a pretend Twitch stream that starts late and has an ad break stitched in (no ad may be downloaded), a fake Twitch IRC chat with bots and sub notices, Twitch sign-in, the clip hotkey, the content check holding a clip back, a failed render being explained and retried, bleeping, hashtags in rendered file names, the TikTok Studio handoff, and private-repository updates;
+- runs `tests/e2e.py` against the built exe: a VOD with a giveaway, a gift bomb, bots and a raid in its chat (the real moment has to win), Deep scan, learning from keeps and skips, live clipping from a pretend Twitch stream that starts late and has an ad break stitched in (no ad may be downloaded), a fake Twitch IRC chat with bots and sub notices, Twitch sign-in, the clip hotkey, the content check holding a clip back, a failed render being explained and retried, bleeping, hashtags in rendered file names, the TikTok Studio handoff, and private-repository updates;
 - installs the app with the real installer, updates it in place through the app's own updater (against a mock GitHub release), then uninstalls it.
 
 Run the end-to-end tests locally against the source:

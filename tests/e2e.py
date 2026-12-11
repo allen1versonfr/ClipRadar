@@ -750,11 +750,11 @@ def main():
                 "whisper_model": a.model, "hw_encode": True}
         bad = post("/api/live/start", {"source": "not a channel!!"})
         rec("live rejects a bad channel", bad.get("_status") == 400, bad.get("error"))
-        # hands-free, started before the stream is up: it should wait for it
+        # started before the stream is up: it should wait for it
         # Save the whole stream off here, so the rolling buffer is what's checked below; the YouTube session
         # keeps the default (on) and is checked for its saved VOD when it stops
         v = post("/api/live/start", {"source": stream_url, "chat_channel": "testchan", "length": 20, "warmup": 30,
-                                     "buffer_minutes": 1, "hands_free": True, "wait_for_live": True,
+                                     "buffer_minutes": 1, "wait_for_live": True,
                                      "frequency": "normal", "opts": opts, "model": a.model, "save_vod": False})
         sid = v.get("id")
         rec("live session starts", sid, v.get("status"))
@@ -844,7 +844,7 @@ def main():
         mq = post(f"/api/live/{sid}/settings", {"min_quality": 60})
         rec("lowest score can be changed while live", mq.get("min_quality") == 60, mq.get("min_quality"))
         post(f"/api/live/{sid}/settings", {"min_quality": 0})
-        # content check: a word on your blocked list makes hands-free hold the clip back
+        # content check: a word on your blocked list flags the clip, and it waits for you (6.0.0: nothing renders on its own)
         post("/api/safety", {"custom": ["twitch"], "hold": True})
         held_clip = None
         if get(f"/api/live/{sid}")["status"] == "recording":
@@ -853,18 +853,21 @@ def main():
             held_clip = wait(lambda: (lambda c: c[-1] if len(c) > n0 and c[-1]["listened"] else None)(
                 get(f"/api/live/{sid}")["clips"]), 120, 2)
             queued = held_clip and any(i["pid"] == held_clip["pid"] for i in get("/api/queue")["items"])
-            rec("content check holds a risky clip back", held_clip and held_clip.get("held") and not queued,
-                held_clip and f"{held_clip.get('held')} | flags: {[f['label'] for f in (held_clip.get('safety') or {}).get('flags', [])]}")
+            rec("content check flags a risky clip, which waits for you", held_clip and (held_clip.get("safety") or {}).get("level") == "high"
+                and not queued, held_clip and f"flags: {[f['label'] for f in (held_clip.get('safety') or {}).get('flags', [])]}")
         else:
-            rec("content check holds a risky clip back", False, "stream ended before the test clip")
+            rec("content check flags a risky clip, which waits for you", False, "stream ended before the test clip")
         post("/api/safety", {"custom": []})
+        # the moments you keep render, as from Review (6.0.0: hands-free rendering, which did this on its own, was removed)
+        for c in titled or []:
+            post("/api/queue/add", {"pid": c["pid"], "clip": dict(c, rank=c["id"]), "opts": opts})
         rendered = wait(lambda: (lambda q: q if q and all(i["status"] in ("done", "error") for i in q) else None)(
             [i for i in get("/api/queue")["items"] if i["pid"] in [c["pid"] for c in (titled or [])]]), 400, 3)
         okr = rendered and all(i["status"] == "done" for i in rendered) and len(rendered) >= 1
         import re as _re
         rec("file names are just the title", okr and all(not _re.match(r"^\d+ - ", i.get("name", "")) for i in rendered),
             rendered and [i.get("name") for i in rendered])
-        rec("auto-render renders moments", okr,
+        rec("live moments you keep render", okr,
             rendered and "; ".join(f"{i['status']} {i.get('name') or i.get('error')}" for i in rendered))
         sess = get(f"/api/live/{sid}")
         diag["live log"] = sess.get("log", [])

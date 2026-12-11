@@ -57,7 +57,7 @@ describe('Settings', () => {
   it('has every section, so nothing sends you to the current UI', async () => {
     renderSettings()
     const names = (await screen.findAllByRole('heading', { level: 2 })).map(h => h.textContent)
-    for (const n of ['Export format', 'Watermark', 'Campaigns', 'Caption words', 'Hashtags', 'Content check', 'Storage', 'Updates'])
+    for (const n of ['Export format', 'Watermark', 'Caption words', 'Hashtags', 'Content check', 'Storage', 'Updates'])
       expect(names).toContain(n)
     expect(screen.queryByText(/More settings are in the current UI/)).toBeNull()
   })

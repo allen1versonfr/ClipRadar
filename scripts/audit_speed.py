@@ -27,7 +27,7 @@ What it records:
   - --pyspy: where the app's Python spent its time over the first run of each input, as collapsed stacks in profile.txt
     (needs py-spy: pip install py-spy)
 
-Your settings are used (SETTINGS_FILES below: export format, content check, campaigns, titles and so on, copied), and
+Your settings are used (SETTINGS_FILES below: export format, content check, titles and so on, copied), and
 your Whisper models, tools and GPU support (linked, not copied, so nothing downloads again and Whisper runs on the card as
 it does for you). Where things go, the render queue and cleanup are never copied: your projects and library aren't
 touched, and the run's projects and clips go to a throwaway folder that's deleted at the end (--keep keeps it). Each run
@@ -219,7 +219,7 @@ def link_dir(src: Path, dst: Path) -> str:
 # Settings only. 4.48's script copied every JSON file, so a run used the owner's locations.json (its projects went into
 # the real projects folder) and loaded the owner's queue.json (efficiency audit 2026-11-08, §6). Never copied: where
 # things go (locations), the render queue, cleanup (it deletes files), the hotkey, the updater's state.
-SETTINGS_FILES = ("campaigns.json", "export.json", "framing.json", "gpu.json", "hashtags.json", "learning.json",
+SETTINGS_FILES = ("export.json", "framing.json", "gpu.json", "hashtags.json", "learning.json",
                   "perf.json", "safety.json", "studio.json", "titles.json")
 # Linked, not copied: Whisper's models, the tools, whisper.cpp for the graphics card, and NVIDIA's CUDA files.
 # Without whisper-vulkan, titles ran on the CPU as they never do for the owner, and finding F1 didn't show.
@@ -846,7 +846,7 @@ def busy_programs() -> list:
 
 
 def real_timings(log) -> str:
-    """The Timing lines the app already wrote in real use (clipradar.log, including hands-free live moments), summarised."""
+    """The Timing lines the app already wrote in real use (clipradar.log, including live moments), summarised."""
     import re
     import statistics as st
     logs_dir = Path(_locations().get("logs") or real_data_dir())

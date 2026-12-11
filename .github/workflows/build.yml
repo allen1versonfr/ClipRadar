@@ -102,6 +102,8 @@ jobs:
           python tests/test_live_delay.py
           python tests/test_signals.py
           python tests/test_persist.py
+          python tests/test_history_safety.py
+          python tests/test_kept_features.py
           python tests/test_studio_settings.py
           python tests/test_checkflow.py
           python tests/test_editing.py
@@ -145,7 +147,7 @@ jobs:
           python tests/test_schedule.py
           python tests/test_poster.py
           python tests/test_schedule_restart.py
-          python tests/test_schedule_handsfree.py
+          python tests/test_schedule_regate.py
           python tests/test_poster_native.py
           python tests/test_chat_once.py
           python tests/test_autopilot_pin.py
@@ -154,7 +156,6 @@ jobs:
           python tests/test_preview_extras.py
           python tests/test_cleanup.py
           python tests/test_quality.py
-          python tests/test_campaigns.py
           python tests/test_captions_anim.py
           python tests/test_vodexport.py
           python tests/test_songref.py
@@ -302,6 +303,19 @@ jobs:
             src/app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist/ClipRadar/_internal/av.libs) { Write-Host "::error title=PyAV::the real PyAV got bundled"; exit 1 }
+
+      # 6.0.0, check B: the SQLite inside the packaged app can search text (FTS5), which the ledger needs. Runs on every
+      # build, release builds included (the self-test below is skipped for a merge a pull request already tested)
+      - name: FTS5 inside the exe
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\fts5.json"
+          $p = Start-Process dist/ClipRadar/ClipRadar.exe -ArgumentList "--fts5-check", $out -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Host "::error title=FTS5::timed out"; exit 1 }
+          if (-not (Test-Path $out)) { Write-Host "::error title=FTS5::no report written"; exit 1 }
+          $r = Get-Content $out -Raw | ConvertFrom-Json
+          if (-not $r.ok) { Write-Host "::error title=FTS5::$($r.detail)"; exit 1 }
+          Write-Host "::notice title=FTS5::$($r.detail)"
 
       - name: Add tools and readme
         shell: pwsh
@@ -491,7 +505,7 @@ jobs:
           foreach ($c in $r.checks) {
             $d = ($c.detail -replace "`r?`n", " | ")
             if (-not $c.ok) { Write-Host "::error title=FAIL $($c.name)::$d" }
-            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|auto-render|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
+            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
           }
           if ($code -ne 0 -and $r.diag) {
             foreach ($p in $r.diag.PSObject.Properties) {
@@ -600,7 +614,7 @@ jobs:
           Stop-Process -Id $gh.Id -Force -ErrorAction SilentlyContinue
           Remove-Item Env:VODCLIPPER_UPDATE_API -ErrorAction SilentlyContinue
           # clean up for the install tests below
-          if (Test-Path "$newApp\unins000.exe") { Start-Process "$newApp\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETECLIPS=1" -Wait }
+          if (Test-Path "$newApp\unins000.exe") { Start-Process "$newApp\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETEHISTORY=1","/DELETECLIPS=1" -Wait }
           foreach ($i in 1..30) { if (-not (Test-Path "$newApp\ClipRadar.exe")) { break }; Start-Sleep 2 }
           Start-Sleep 3
           Check "the upgraded install uninstalls cleanly" ((-not (Test-Path $newApp)) -and (-not (Test-Path $newData)))
@@ -677,7 +691,7 @@ jobs:
           Get-Process ClipRadar -ErrorAction SilentlyContinue | Stop-Process -Force
           Stop-Process -Id $gh.Id -Force -ErrorAction SilentlyContinue
           Remove-Item Env:CLIPRADAR_UPDATE_API -ErrorAction SilentlyContinue
-          if (Test-Path "$app\unins000.exe") { Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETECLIPS=1" -Wait }
+          if (Test-Path "$app\unins000.exe") { Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETEHISTORY=1","/DELETECLIPS=1" -Wait }
           foreach ($i in 1..30) { if (-not (Test-Path "$app\ClipRadar.exe")) { break }; Start-Sleep 2 }
           Start-Sleep 3
           Check "the updated install uninstalls cleanly" ((-not (Test-Path $app)) -and (-not (Test-Path $data)))
@@ -775,16 +789,18 @@ jobs:
           Remove-Item Env:CLIPRADAR_UPDATE_API -ErrorAction SilentlyContinue
           Uninstall @()
           Check "uninstall removed app" (-not (Test-Path $app))
-          Check "uninstall removed app data" (-not (Test-Path $data))
+          Check "uninstall kept the data folder (history) by default" (Test-Path $data)
           Check "uninstall removed shortcuts" ((-not (Test-Path $startLnk)) -and (-not (Test-Path $deskLnk)))
           Check "uninstall removed Apps entry" (-not (Test-Path $uninstKey))
           Check "uninstall removed settings key" (-not (Test-Path "HKCU:\Software\ClipRadar"))
           Check "uninstall kept clips by default" ($root -and (Test-Path "$root\vod_1\tiktok\clip_01.mp4"))
 
-          # ---- cycle 2: reinstall, uninstall choosing to delete clips too
+          # ---- cycle 2: reinstall (the kept history is picked up), uninstall choosing to delete history and clips too
           Install
           $st, $root = RunAppAndMakeClip
-          Uninstall @("/DELETECLIPS=1")
+          Check "reinstalled app runs on the kept data folder" ($st -ne $null) "clips folder: $root"
+          Uninstall @("/DELETEHISTORY=1", "/DELETECLIPS=1")
+          Check "uninstall can delete history when asked" (-not (Test-Path $data))
           Check "uninstall can delete clips when asked" ($root -and -not (Test-Path $root)) $root
           Check "second uninstall removed app" (-not (Test-Path $app))
 

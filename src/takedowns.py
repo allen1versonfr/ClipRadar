@@ -16,7 +16,7 @@ From those posts, and the ones that stayed up, the content check (safety.py) lea
 
   bumps   a kind of flag (Swearing, Drugs, …) found in LEARN_MIN or more of your taken-down posts, and in at least
           BUMP_SHARE of all your posts that had it, counts one step more serious from then on (Mild → Medium, …): a
-          Medium flag can be what holds a clip back in hands-free mode and stops "Skip mild" from leaving it out.
+          Medium flag can be what stops "Skip mild" from leaving it out.
           A post you said was taken down for that reason ("why") counts twice.
   words   a word or two-word phrase said, or written in the title or caption, in LEARN_MIN or more taken-down posts and
           in none (or very few) of the posts that stayed up becomes a flag of its own ("Like a post that was taken

@@ -249,16 +249,11 @@ with sync_playwright() as pw:
         page.wait_for_function(f"document.querySelectorAll('[data-testid=sched-row]').length === {n0 - 1}", timeout=10000)
         check("Delete unschedules the selected post, with Undo", page.locator(".toast", has_text="Unscheduled").count() >= 1)
 
-        # ---- 5.12.0: hands-free clips scheduled as they render
+        # ---- 6.0.0: hands-free scheduling is gone: no setting, and a clip that renders isn't scheduled on its own
         page.goto(url + "/#settings/schedule")
-        hf = page.get_by_test_id("sched-handsfree")
-        hf.wait_for()
-        hints = hf.locator(".tip-bubble").evaluate_all("bs => bs.map(b => b.textContent)")
-        check("hands-free: off by default, each choice explained on hover",
-              hf.get_by_role("radio", name="Off").get_attribute("aria-checked") == "true" and len(hints) == 4, hints)
-        with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
-            hf.get_by_role("radio", name="TikTok").click()       # agreed already (the first Schedule): no question again
-        check("hands-free: TikTok, saved", schedule.load()["hands_free"] == "tiktok", schedule.load()["hands_free"])
+        page.get_by_test_id("sched-discord").wait_for()
+        check("hands-free: no setting in Settings > Schedule", page.get_by_test_id("sched-handsfree").count() == 0
+              and "hands-free" not in page.get_by_test_id("set-schedule").inner_text().lower())
         import autopilot  # noqa: E402
         tmp2 = tempfile.mkdtemp(prefix="vc_hf_")
 
@@ -274,31 +269,14 @@ with sync_playwright() as pw:
                 server.queue.append(it)
             autopilot.render_done(it)
             return it
-        ok_it = rendered("hf1", "Hands free win")
-        bad = rendered("hf2", "Hands free spicy", safety={"level": "high", "flags": [
-            {"severity": 3, "label": "Hate slur", "text": "xx", "source": "speech", "cat": "slur", "term": "xx", "start": 1.0, "end": 1.2}]})
-        check("hands-free: a clip that renders is scheduled on its own", (ok_it.get("sched") or {}).get("tiktok", {}).get("by") == "hands_free",
-              ok_it.get("sched"))
-        check("hands-free: one the content check holds isn't", not bad.get("sched"), bad.get("sched"))
-        page.goto(url + "/#exports")
-        page.locator("[data-testid=export-row]", has_text="Hands free spicy").first.click()
-        page.get_by_test_id("sched-held-why").wait_for(timeout=10000)
-        check("exports: the held clip says why it wasn't scheduled", "Held for review: Hate slur" in page.get_by_test_id("sched-held-why").inner_text())
-        page.get_by_test_id("nav-schedule").click()
-        page.get_by_test_id("sched-held").wait_for(timeout=10000)
-        page.get_by_test_id("sched-held").locator("summary").click()
-        check("schedule: it's listed as not scheduled on its own, with why", "Hate slur" in page.get_by_test_id("sched-held").inner_text())
-        check("schedule: says how far ahead the posts reach", "Scheduled up to TikTok" in page.get_by_test_id("sched-reach").inner_text(),
-              page.get_by_test_id("sched-reach").inner_text())
-        hf_state = page.locator("[data-testid=sched-row]", has_text="Hands free win").locator("[data-testid=sched-state]")
-        try:     # 5.45.0: waits for it (read once, it could come before the schedule's next refresh)
-            page.wait_for_function("el => el && el.innerText.includes('hands-free')", arg=hf_state.element_handle(timeout=10000), timeout=10000)
-        except Exception:
-            pass
-        check("schedule: the hands-free post says so", "hands-free" in hf_state.inner_text(), hf_state.inner_text())
+        ok_it = rendered("hf1", "Rendered win")
+        check("hands-free: a clip that renders waits for you to schedule it", not ok_it.get("sched"), ok_it.get("sched"))
+        page.goto(url + "/#schedule")
+        page.get_by_test_id("sched-rules").wait_for(timeout=10000)
+        check("schedule: no hands-free line or held list", page.get_by_test_id("sched-hf").count() == 0
+              and page.get_by_test_id("sched-held").count() == 0)
 
         # ---- 5.13.0: Who posts it: TikTok's own schedule, set in Clip Radar's TikTok window on the stand-in page
-        schedule.save({"hands_free": "off"})
         page.goto(url + "/#settings/schedule")
         who = page.get_by_test_id("sched-who-tiktok")
         who.wait_for()

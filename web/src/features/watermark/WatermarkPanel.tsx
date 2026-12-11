@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Campaigns, ExportFormat, Imported, type Mark, Picked, Shared, WmImage } from '../../api/schemas'
+import { ExportFormat, Imported, type Mark, Picked, Shared, WmImage } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
@@ -15,22 +15,18 @@ export const NEW_MARK: Mark = { kind: 'text', text: '', image: '', pos: 'tl', x:
 interface Draft { on: boolean; marks: Mark[] }
 type Ask = { kind: 'save' | 'share' | 'link'; value: string }
 const ASK: Record<Ask['kind'], { label: string; ok: string; placeholder: string }> = {
-  save: { label: 'Name for this watermark', ok: 'Save', placeholder: 'The campaign or channel it’s for' },
+  save: { label: 'Name for this watermark', ok: 'Save', placeholder: 'The channel it’s for' },
   share: { label: 'Name of the watermark file', ok: 'Save file', placeholder: 'My watermark' },
   link: { label: 'Link to the file', ok: 'Import', placeholder: 'In Discord: right-click the file › Copy link' },
 }
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Settings › Watermark: text and image layers on every exported clip, saved sets, and files to share
- *  in Discord. While the active campaign has its own watermark, that's the one edited here (it's the
- *  one clips get), as in the current UI. */
-export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: number; onCampaigns: () => void }) {
+ *  in Discord. */
+export function WatermarkPanel() {
   const toast = useToast()
   const confirm = useConfirm()
   const ex = usePoll(() => api(ExportFormat, '/api/export'), 60_000)
-  const cp = usePoll(() => api(Campaigns, '/api/campaigns'), 60_000)
-  const active = cp.data?.list.find(c => c.id === cp.data?.active)
-  const camp = active?.watermark.use ? active : undefined
   const [draft, setDraft] = useState<Draft>()
   const [sel, setSel] = useState(0)
   const [preset, setPreset] = useState('')
@@ -42,22 +38,16 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   const seq = useRef(0)
   const dirty = useRef(false)           // edits not yet saved: the server's copy doesn't replace them
   const [synced, setSynced] = useState(0)
-  const target = useRef(camp)
-  target.current = camp
   const latest = useRef(draft)
   latest.current = draft
 
   useEffect(() => {
-    if (dirty.current || !ex.data || !cp.data) return
-    setDraft(camp ? { on: true, marks: camp.watermark.marks } : ex.data.prefs.watermark)
-  }, [ex.data, cp.data, camp, synced])
+    if (dirty.current || !ex.data) return
+    setDraft(ex.data.prefs.watermark)
+  }, [ex.data, synced])
   useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => {                  // Campaigns changed which one is active, or its watermark
-    if (!reloadKey) return
-    void Promise.all([ex.refresh(), cp.refresh()])
-  }, [reloadKey]) // reloadKey only: the polls are stable
 
-  async function refresh() { await Promise.all([ex.refresh(), cp.refresh()]) }
+  async function refresh() { await ex.refresh() }
   function settled() {
     dirty.current = false
     setSynced(n => n + 1)
@@ -70,16 +60,11 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
     timer.current = setTimeout(async () => {
       if (next.marks.some(m => m.kind === 'text' && !m.text.trim())) return      // still typing: an empty layer would be dropped
       try {
-        const c = target.current
-        if (c) {
-          await api(Campaigns, '/api/campaigns/save', { campaign: { ...c, watermark: { use: true, marks: next.marks } } })
-          onCampaigns()
-        }
-        else await api(ExportFormat, '/api/export', { watermark: next })
+        await api(ExportFormat, '/api/export', { watermark: next })
       } catch (e) {
         toast(err(e), 'err')
       }
-      await refresh()        // both answers first: one alone would put back the other's older copy
+      await refresh()
       if (mine === seq.current) settled()
     }, now ? 0 : 400)
   }
@@ -87,7 +72,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
   if (!draft) return <section className="panel set" data-testid="set-watermark"><header><h2>Watermark</h2></header></section>
   const marks = draft.marks
   const at = Math.max(0, Math.min(sel, marks.length - 1))
-  const setMarks = (ms: Mark[], now = true) => save({ on: camp ? true : draft.on || ms.length > 0, marks: ms }, now)
+  const setMarks = (ms: Mark[], now = true) => save({ on: draft.on || ms.length > 0, marks: ms }, now)
   const add = (mark: Partial<Mark>) => { setMarks([...marks, { ...NEW_MARK, ...mark }]); setSel(marks.length) }
   function use(ms: Mark[]) {
     setMarks(structuredClone(ms))
@@ -106,14 +91,11 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
     let r
     try { r = await api(Imported, '/api/import', body) } catch (e) { toast(err(e), 'err'); return }
     if (r.kind === 'image') { add({ kind: 'image', image: r.image }); toast('Image added as a watermark layer.') }
-    else if (r.kind === 'watermark') {
+    else {
       use(r.marks)
       setPreset(r.name)
       await ex.refresh()
       toast(`Imported the "${r.name}" watermark. It's in use and saved.`)
-    } else {
-      toast(`Imported the "${r.name}" campaign. Choose it under Campaigns to use it.`)
-      onCampaigns()
     }
   }
   async function answer(a: Ask) {
@@ -145,32 +127,15 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
       toast(err(e), 'err')
     }
   }
-  async function useMine() {
-    if (!active) return
-    try {
-      await api(Campaigns, '/api/campaigns/save', { campaign: { ...active, watermark: { ...active.watermark, use: false } } })
-      await refresh()
-      settled()
-      onCampaigns()
-    } catch (e) {
-      toast(err(e), 'err')
-    }
-  }
   const presets = ex.data?.prefs.wm_presets ?? []
 
   return (
     <section className="panel set" aria-labelledby="set-watermark" data-testid="set-watermark">
       <header><h2 id="set-watermark">Watermark</h2></header>
       <label className="chk">
-        <input type="checkbox" checked={draft.on} disabled={!!camp} onChange={e => save({ ...draft, on: e.target.checked }, true)} />
+        <input type="checkbox" checked={draft.on} onChange={e => save({ ...draft, on: e.target.checked }, true)} />
         <span>Put a watermark on exported clips<small>Your @handle or a logo, in the same place on every clip.</small></span>
       </label>
-      {camp && (
-        <div className="notice" data-testid="wm-camp">
-          <span>The <b>{camp.name}</b> campaign has its own watermark, so that's the one shown and changed here.</span>
-          <button className="btn sm" onClick={() => void useMine()}>Use mine instead</button>
-        </div>
-      )}
       {draft.on && (
         <>
           <div className="row wrap">
@@ -186,7 +151,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
             <button className="btn sm" disabled={!marks.length} onClick={() => setAsk({ kind: 'save', value: preset })}>Save as…</button>
             {presets.some(p => p.name === preset) && <button className="btn sm ghost" onClick={() => void deletePreset()}>Delete</button>}
             <span className="grow" />
-            <button className="btn sm" title="A watermark or campaign file someone shared, or a logo image"
+            <button className="btn sm" title="A watermark file someone shared, or a logo image"
                     onClick={async () => {
                       try {
                         const path = (await api(Picked, '/api/pick_file', { kind: 'shared' })).path
@@ -195,7 +160,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
                     }}>Import…</button>
             <button className="btn sm" title="The link of a file shared in Discord" onClick={() => setAsk({ kind: 'link', value: '' })}>From link…</button>
             <button className="btn sm" disabled={!marks.length} title="One file with the layers and their images, to share in Discord"
-                    onClick={() => setAsk({ kind: 'share', value: preset || camp?.name || 'My watermark' })}>Share…</button>
+                    onClick={() => setAsk({ kind: 'share', value: preset || 'My watermark' })}>Share…</button>
           </div>
           {ask && (
             <form className="row wrap" onSubmit={e => { e.preventDefault(); void answer(ask) }}>
@@ -211,7 +176,7 @@ export function WatermarkPanel({ reloadKey = 0, onCampaigns }: { reloadKey?: num
                   onDrop={() => { if (latest.current) save(latest.current, true) }} />
         </>
       )}
-      {ex.data && <YouTubeWatermark prefs={ex.data.prefs.yt_watermark} clipsOn={!!camp || draft.on} pickImage={pickImage} refresh={ex.refresh} />}
+      {ex.data && <YouTubeWatermark prefs={ex.data.prefs.yt_watermark} clipsOn={draft.on} pickImage={pickImage} refresh={ex.refresh} />}
     </section>
   )
 }
@@ -308,7 +273,7 @@ function Layers({ marks, sel, setSel, setMarks, pickImage, onMove, onDrop, wide 
 
 type YtWm = { mode: 'same' | 'own' | 'none'; marks: Mark[]; long: boolean }
 const YT_MODES: Array<[YtWm['mode'], string, string]> = [
-  ['same', 'Same as clips', 'YouTube videos get the watermark above (or the active campaign\'s), placed the same way on the 16:9 frame.'],
+  ['same', 'Same as clips', 'YouTube videos get the watermark above, placed the same way on the 16:9 frame.'],
   ['own', 'Its own', 'YouTube videos get a watermark of their own, made below on a 16:9 frame: a different @handle, logo or place.'],
   ['none', 'None', 'No watermark on YouTube videos at all.']]
 

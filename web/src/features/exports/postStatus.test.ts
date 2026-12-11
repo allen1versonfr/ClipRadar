@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { QueueItem } from '../../api/schemas'
-import { discordStatus, handoffCell, handoffStatus, postedCells, submission, ytCell } from './postStatus'
+import { handoffCell, handoffStatus, postedCells, ytCell } from './postStatus'
 
 const item = (extra: Record<string, unknown>) => QueueItem.parse({ id: 'q1', status: 'done', title: 'Big play', name: 'Big play.mp4', ...extra })
 
@@ -33,14 +33,6 @@ describe('posting', () => {
     expect(post.text).toBe('The upload stopped after Clip Radar pressed Post.')
     expect(post.more).toBe('It may have been posted.')
     expect(post.more).not.toContain('drag it in')
-  })
-  it("the campaign's Discord: sent with what, or why not", () => {
-    expect(discordStatus(item({ discord: { at: 1, attached: true } }))!.text).toMatch(/^Sent to Discord .+ with the video\.$/)
-    expect(discordStatus(item({ discord: { at: 1, error: 'The webhook was refused.' } }))).toMatchObject({ tone: 'err', text: 'The webhook was refused.' })
-  })
-  it('a submission is the title, where it was posted (or the file), and the caption', () => {
-    expect(submission(item({ post: 'so good #fyp' }), ' https://tiktok.com/@me/video/1 ')).toBe('Big play\nhttps://tiktok.com/@me/video/1\nso good #fyp')
-    expect(submission(item({}), '')).toBe('Big play\nBig play.mp4')
   })
 })
 

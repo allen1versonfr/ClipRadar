@@ -183,7 +183,7 @@ try:
         check("stylesheets are text/css", h.get("content-type", "").startswith("text/css"), h.get("content-type"))
         code, _, data = req("GET", "/robots.txt")
         check("other files in the build are served", code == 200 and data.startswith(b"User-agent"), code)
-        for route in ("/review", "/settings/campaigns", "/exports/"):
+        for route in ("/review", "/settings/storage", "/exports/"):
             code, h, data = req("GET", route)
             check(f"client-side route {route} gets the app", code == 200 and b'id="root"' in data, code)
         code, _, _ = req("GET", "/assets/missing-zzz.js")

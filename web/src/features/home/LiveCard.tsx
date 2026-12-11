@@ -11,11 +11,7 @@ import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
 import { Help } from '../../components/Tip'
 import { PRESETS } from './VodCard'
 
-// 5.35.0: what each mode does is its hint (it was a line under the choice)
-export const MODES: Array<[string, string, string]> = [
-  ['hands', 'Hands-free', 'Every moment is titled, checked and rendered with your style on its own. Finished clips appear in Exports.'],
-  ['review', 'Review each clip', 'Moments wait for you in Moments. You keep the ones you want.'],
-]
+// 6.0.0: hands-free is gone, so there's no mode to pick: moments wait for you in Moments
 // how many clips (live.py FREQUENCY: the score a moment needs, and the time between two)
 export const FREQS: Array<[string, string, string]> = [
   ['fewer', 'Fewer', 'Only the biggest moments, at least 2 minutes apart.'],
@@ -28,7 +24,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   const toast = useToast()
   const pref = <T,>(k: string, d: T) => getPref<T>(k, d)
   const [src, setSrc] = useState(() => pref('liveSrc', ''))
-  const [mode, setMode] = useState(() => pref('liveMode', 'hands'))
   const [freq, setFreq] = useState(() => pref('liveFreq', 'normal'))
   const [preset, setPreset] = useState(() => pref('livePreset', 'any'))
   const [minQ, setMinQ] = useState(() => pref('liveMinQ', '0'))
@@ -58,7 +53,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
     const delay = getPref('delay2', '')
     try {
       const v = await api(Ref, '/api/live/start', {
-        source, length: Number(length), frequency: freq, events: getPref('events', true), hands_free: mode === 'hands',
+        source, length: Number(length), frequency: freq, events: getPref('events', true),
         // 5.18.0: no waiting for an offline channel any more (Targets does that); Keep watching still waits for the next stream
         wait_for_live: false, keep_watching: keep, save_vod: saveVod, prep_songs: saveVod && prepSongs,
         auto_export: { ...auto, on: auto.on && saveVod }, opts, model: opts.whisper_model, language: opts.language,
@@ -94,9 +89,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           <select className="input" value={speed} onChange={e => save('liveReplaySpeed', setSpeed)(e.target.value)} data-testid="live-replay-speed">
             <option value="1">1× (as live)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
           </select></label>}
-      </div>
-      <div className="fld">Mode
-        <Seg label="Mode" value={mode} options={MODES} onChange={save('liveMode', setMode)} />
       </div>
       <div className="form-grid two">
         <div className="fld span2">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>
