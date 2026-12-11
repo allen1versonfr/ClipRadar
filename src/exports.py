@@ -103,7 +103,7 @@ def _yt_wm(d) -> dict:
 
 def youtube_watermark(clip_wm: dict, prefs: Optional[dict] = None) -> dict:
     """The watermark a YouTube video gets (5.19.0, Settings › Watermark › On YouTube videos): clip_wm (the one a clip
-    gets: yours, or the active campaign's) with "same", the YouTube layers with "own", nothing with "none"."""
+    gets) with "same", the YouTube layers with "own", nothing with "none"."""
     y = (prefs or load())["yt_watermark"]
     if y["mode"] == "none":
         return {"on": False, "marks": []}
@@ -117,8 +117,7 @@ def long_watermark(prefs: Optional[dict] = None) -> list:
     p = prefs or load()
     if not p["yt_watermark"]["long"]:
         return []
-    import campaigns
-    w = youtube_watermark(campaigns.watermark_for(campaigns.active(), p["watermark"]), p)
+    w = youtube_watermark(p["watermark"], p)
     return list(w["marks"]) if w["on"] else []
 
 

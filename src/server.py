@@ -69,7 +69,6 @@ import titles
 import hotkey
 import safety
 import updater
-import campaigns
 import chatsignal
 import chattitles
 import ytextra
@@ -79,7 +78,6 @@ import checkflow
 import detect
 import livefind
 import livemoments
-import discordhook
 import emotes
 import errorlog
 import exports
@@ -1429,12 +1427,6 @@ def record_feedback(pid, cid, action: str):
         return
     learning.record(pr.get("streamer", ""), ledger.moment_key(pr, d), d["feat"], action)
     _refresh_live_learning()
-    if action == "skip":
-        # Settings › Storage may delete a hands-free render you then skipped: autopilot_steps.delete_skipped_render
-        with queue_lock:
-            mine = [x for x in queue if x.get("pid") == pid and x.get("clip_id") == cid]
-        for it in mine or [None]:
-            autopilot.clip_skipped(pid, cid, it)
 
 
 def _refresh_live_learning():
@@ -1491,7 +1483,7 @@ def _clean_words(ws) -> Optional[list]:
 
 
 def _wm_opts(w: dict) -> dict:
-    """Settings › Export format › Watermark (or a campaign's own) as render options: nothing when
+    """Settings › Export format › Watermark as render options: nothing when
     it's off. Clips queued by older versions carry the single-mark settings; those still work."""
     w = watermarks.clean(w)
     if not w["on"] or not w["marks"]:
@@ -1564,12 +1556,6 @@ def _ropts(o: dict, ex: Optional[dict] = None) -> render.RenderOpts:
     )
 
 
-def campaigns_view() -> dict:
-    d = campaigns.load()
-    return dict(d, default_message=campaigns.DEFAULT_MESSAGE, upload_mb=discordhook.UPLOAD_LIMIT // (1024 * 1024),
-                tokens=["title", "caption", "post_url", "campaign", "source", "file"])
-
-
 def _share_file(pack: dict, name: str) -> dict:
     """Save a shareable file in the projects folder's Shared folder and show it in File Explorer."""
     folder = os.path.join(WORKROOT, "Shared")
@@ -1578,45 +1564,6 @@ def _share_file(pack: dict, name: str) -> dict:
     persist.write_json(path, pack)
     studio.reveal(path)
     return {"path": path, "name": name}
-
-
-def send_to_discord(it: dict, with_file=None) -> dict:
-    """Send one rendered clip to its campaign's Discord channel: the campaign's message, and the
-    video attached (when the campaign says so, there's no post link yet, and it's small enough)."""
-    camp = campaigns.get((it.get("campaign") or {}).get("id", ""))
-    hook = ((camp or {}).get("discord") or {}).get("webhook", "")
-    if not hook:
-        raise RuntimeError("This clip's campaign has no Discord webhook. Add one in Settings › Campaigns."
-                           if camp else "This clip wasn't made for a campaign with a Discord channel.")
-    if with_file is None:
-        with_file = camp["discord"]["file"] and not it.get("post_url")
-    text = campaigns.message(camp, {"title": it.get("title"), "caption": it.get("post"), "post_url": it.get("post_url"),
-                                    "source": it.get("link"), "file": it.get("name")})
-    try:
-        r = discordhook.send(hook, text, it.get("path", "") if with_file else "")
-    except RuntimeError as e:
-        it["discord"] = {"at": time.time(), "error": str(e)}
-        save_queue_soon()
-        raise
-    it["discord"] = {"at": time.time(), "attached": r["attached"], "note": r["note"], "post_url": bool(it.get("post_url"))}
-    save_queue_soon()
-    return r
-
-
-def auto_discord(it: dict):
-    """Campaigns set to send each clip as soon as it renders: in the background, so a slow upload
-    never holds up the next render."""
-    camp = campaigns.get((it.get("campaign") or {}).get("id", ""))
-    if not camp or not camp["discord"]["auto"] or not camp["discord"]["webhook"]:
-        return
-
-    def go():
-        try:
-            send_to_discord(it)
-            print(f"  Sent {it.get('name') or 'the clip'} to {camp['name']}'s Discord.", flush=True)
-        except RuntimeError as e:
-            print(f"  Couldn't send it to Discord: {e}", flush=True)
-    threading.Thread(target=go, daemon=True).start()
 
 
 def export_view(sample: Optional[dict] = None) -> dict:
@@ -1825,7 +1772,7 @@ def pick_file(kind: str) -> str:
             if kind == "folder":
                 return filedialog.askdirectory(parent=root, title="Choose a folder") or ""
             return filedialog.askopenfilename(parent=root, title={"chat": "Choose a chat log", "image": "Choose an image",
-                                                                  "shared": "Choose a campaign, watermark or image"}
+                                                                  "shared": "Choose a watermark or image"}
                                               .get(kind, "Choose a video"), filetypes=types) or ""
         except Exception:
             return ""
@@ -2004,7 +1951,7 @@ from listening import (  # noqa: E402,F401
 import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
     REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
-    _live_rendered, live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
+    live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
     _known_title, _titles, sources_view, start_live_session,
 )
 

@@ -47,7 +47,7 @@ check("a single video or a VOD isn't", targets.parse("https://www.youtube.com/wa
       and targets.parse("https://www.twitch.tv/videos/123456789") is None)
 s = targets.clean_settings({"mode": "review", "frequency": "lots", "min_quality": 500, "length": "45", "save_vod": False, "x": 1})
 import autoexport  # noqa: E402
-check("settings are checked", s == {"mode": "review", "frequency": "lots", "preset": "any", "min_quality": 90, "length": 45,
+check("settings are checked (6.0.0: no mode, hands-free was removed)", s == {"frequency": "lots", "preset": "any", "min_quality": 90, "length": 45,
                                     "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS, "alert": True}, s)
 check("Export when saved is off unless turned on (5.18.0)", targets.clean_settings({})["auto_export"]["on"] is False
       and targets.clean_settings({"auto_export": {"on": True, "music": "mute", "size": "9000"}})["auto_export"]
@@ -57,6 +57,8 @@ check("Recognise songs while recording is on unless turned off (5.8)",
 
 # ---- the list
 a = targets.add("shroud", {"mode": "hands", "save_vod": False}, {"opts": {"layout": "split"}, "model": "small", "junk": 1})
+check("6.0.0: a target saved as hands-free loads as review (no mode is kept; its moments wait for you)",
+      "mode" not in a["settings"] and a["settings"]["save_vod"] is False, a["settings"])
 targets.add("https://www.youtube.com/@somechannel")
 try:
     targets.add("twitch.tv/SHROUD")
@@ -120,7 +122,7 @@ check("offline targets start nothing and say they're waiting", not started and "
 TW["shroud"] = "111"
 round_()
 check("a target that goes live starts clipping with its own settings", len(started) == 1
-      and started[0].source == "https://www.twitch.tv/shroud" and started[0].body["hands_free"] is True
+      and started[0].source == "https://www.twitch.tv/shroud" and "hands_free" not in started[0].body
       and started[0].body["save_vod"] is False and started[0].body["prep_songs"] is True and started[0].body["opts"] == {"layout": "split"} and started[0].body["target"] == a["id"]
       and started[0].body["auto_export"]["on"] is False,
       started[0].body if started else None)
@@ -218,8 +220,8 @@ r = api("/api/targets/add", {"source": "twitch.tv/pokimane", "settings": {"frequ
 check("Home › Targets adds one", any(t["channel"] == "pokimane" and t["settings"]["frequency"] == "more" for t in r.get("targets", [])), r)
 check("its list comes back without what Live clipping sends", all(t.get("params") is None for t in api("/api/targets")["targets"]))
 tid = next(t["id"] for t in api("/api/targets")["targets"] if t["channel"] == "pokimane")
-r = api("/api/targets/update", {"id": tid, "settings": {"mode": "review"}})
-check("changes its settings", next(t for t in r["targets"] if t["id"] == tid)["settings"]["mode"] == "review")
+r = api("/api/targets/update", {"id": tid, "settings": {"frequency": "lots"}})
+check("changes its settings", next(t for t in r["targets"] if t["id"] == tid)["settings"]["frequency"] == "lots")
 api("/api/targets/update", {"id": tid, "settings": {"auto_export": {"on": True, "words": "bleep"}}})
 r = api("/api/targets/update", {"id": tid, "settings": {"auto_export": {"music": "mute"}}})
 ae = next(t for t in r["targets"] if t["id"] == tid)["settings"]["auto_export"]

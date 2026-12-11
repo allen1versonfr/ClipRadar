@@ -11,8 +11,8 @@ and fake engagement, scams, hate groups' slogans; and what it learned from your
 own posts that were taken down (takedowns.py).
 
 It can also censor: flagged words are masked in captions and titles ("f***")
-and muted or bleeped in the audio. In hands-free live mode, clips with
-serious flags are held back for you to look at instead of rendering.
+and muted or bleeped in the audio. A clip with serious flags is held back from
+anything Clip Radar would do with it on its own (autopilot.gate).
 
 5.28.0: it also reads the text on screen (screen.py: Windows' own text reader,
 a frame every 2 seconds), and words written to get past a filter: fancy
@@ -84,7 +84,7 @@ DEFAULTS = {
     "categories": {k: True for k in CATEGORIES},       # what to look for
     "censor": "off",                                   # off | mask (captions only) | mute | bleep
     "censor_categories": ["slurs", "harassment", "personal", "custom", "sexual", "profanity"],
-    "hold": True,                                      # hands-free: hold back clips with high-risk flags
+    "hold": True,                                      # hold back clips with high-risk flags from going out on their own
     "custom": [],                                      # extra words or phrases
     # review workflow (3.3)
     "auto": True,                                      # check clips by themselves (else: Check now on each clip)

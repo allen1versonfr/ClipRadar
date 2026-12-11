@@ -1,11 +1,11 @@
 """
 Live mode's glue to the rest of the app (moved from server.py, hardening phase 5b–c; no changes): starting a live
-session with the settings it was asked for, what happens to each moment it finds (a project per moment, rendered
-in order of strength when hands-free), Home › Sources, and the Ctrl+Alt+C hotkey. The recording and moment
+session with the settings it was asked for, what happens to each moment it finds (a project per moment, titled in
+order of strength), Home › Sources, and the Ctrl+Alt+C hotkey. The recording and moment
 detection themselves are in live.py.
 
   start_live_session(src, body)   a LiveSession, started (body keeps every setting, so Keep watching can start the next)
-  live_on_moment(sess, m)         a moment found: its project, and its render when hands-free
+  live_on_moment(sess, m)         a moment found: its project, titled and waiting in Review
   live_active(), live_view(sess)  the session running now; what the UI shows of one
   PriorityGate, live_gate         moments listened to strongest first, one at a time
 
@@ -174,23 +174,8 @@ def _live_prio(d: dict) -> float:
     return 1000.0 if d.get("manual") else float(d.get("quality") or 0)
 
 
-def _live_rendered(it: dict):
-    """Hands-free: how long rendering took, and the whole way from the moment on stream to the file."""
-    sess = S.live_sessions.get(it.get("live") or "")
-    if not sess or it.get("status") != "done":
-        return
-    now = time.time()
-    sess.note_latency("render", now - it.get("created", now))
-    lat = it.get("lat") or {}
-    if it.get("aired"):
-        lat["render"] = round(now - it.get("created", now), 2)
-        lat["total"] = round(now - it["aired"], 2)
-        sess.note_latency("total", lat["total"])
-        sess.last_lat = lat
-
-
 def live_on_moment(sess, m: dict):
-    """A live session found a moment: register it as a small project, title it, maybe render it."""
+    """A live session found a moment: register it as a small project and title it."""
     mid = uuid.uuid4().hex[:8]
     pr = {"video": m["video"], "chat": m["chat"], "title": f"{sess.title}, moment {m['number']}",
           "workdir": sess.dir, "analysis": m["analysis"], "info": engine.probe(m["video"]), "clips": [],
@@ -355,8 +340,7 @@ def start_live_session(src: str, body: dict):
                 se.scorer.hype = detect.weigher(es)
                 se.emote_set = es
         threading.Thread(target=load_emotes, daemon=True).start()
-    hands_free = bool(body.get("hands_free", body.get("auto_render")))
-    sess.extra = {"auto_render": hands_free, "opts": dict(body.get("opts") or {}),
+    sess.extra = {"opts": dict(body.get("opts") or {}),
                   "model": body.get("model") or "small", "language": body.get("language") or "",
                   "keep_watching": bool(body.get("keep_watching")),
                   # 5.18.0: Export when saved (autoexport.py), only with the whole stream saved
@@ -370,11 +354,8 @@ def start_live_session(src: str, body: dict):
 def live_view(sess) -> dict:
     v = sess.public()
     v["clips"] = [S.projects[mid]["clips"][0] for mid in sess.moments if mid in S.projects and S.projects[mid]["clips"]]
-    v["auto_render"] = bool(sess.extra.get("auto_render"))
-    v["hands_free"] = v["auto_render"]
     v["keep_watching"] = bool(sess.extra.get("keep_watching"))
     v["auto_export"] = bool((sess.extra.get("auto_export") or {}).get("on"))
-    v["held"] = sum(1 for c in v["clips"] if c.get("held"))
     v["hotkey_clips"] = getattr(sess, "hotkey_clips", 0)
     v["next"] = sess.extra.get("next", "")
     v["listening"] = any(j["status"] == "running" and j["kind"] == "listen" for j in

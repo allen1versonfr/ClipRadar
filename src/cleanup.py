@@ -1,13 +1,10 @@
 """
-Automatic cleanup (Settings › Storage › Clean up automatically). Three rules, each one opt-in except
-the first, and each careful about what it may touch:
+Automatic cleanup (Settings › Storage › Clean up automatically). Two rules, the second opt-in, each
+careful about what it may touch:
 
   temp            temporary files nobody has used for TEMP_DAYS days (exact previews, framing data,
                   finished live buffers) and downloads that stopped over a day ago. On by default:
                   it's the same as Clear temporary files, minus anything recent.
-  skipped         a clip rendered on its own (hands-free live clipping) that you then skip: its file
-                  goes, since you said you don't want it. Off by default. Clips you rendered yourself
-                  are never touched by this.
   vods            a downloaded VOD you're finished with. Off by default. A VOD only goes when:
                     - every suggested clip is kept or skipped (nothing left to review),
                     - every kept clip has rendered successfully (none waiting, rendering or failed:
@@ -30,7 +27,8 @@ from typing import Optional
 import paths
 import persist
 
-DEFAULTS = {"temp": True, "skipped": False, "vods": False, "vod_days": 7}
+# 6.0.0: the "skipped" rule (delete a clip that rendered on its own once you skipped it) went with hands-free clipping
+DEFAULTS = {"temp": True, "vods": False, "vod_days": 7}
 TEMP_DAYS = 3
 _lock = threading.Lock()
 _FILE = lambda: os.path.join(str(paths.DATA_DIR), "cleanup.json")  # noqa: E731
@@ -40,7 +38,7 @@ last: dict = {"at": 0, "freed": 0, "removed": [], "failed": [], "kept": []}
 def clean(d: dict) -> dict:
     d = d if isinstance(d, dict) else {}
     out = dict(DEFAULTS)
-    for k in ("temp", "skipped", "vods"):
+    for k in ("temp", "vods"):
         if k in d:
             out[k] = bool(d[k])
     try:
@@ -164,20 +162,3 @@ def sweep(roots: list, queue_items: list, open_dirs: set, live_dirs: tuple = (),
     if rep["failed"]:
         log(f"  Cleanup couldn't remove: {', '.join(map(str, rep['failed'][:5]))}")
     return rep
-
-
-def skipped_render(item: dict, cfg: Optional[dict] = None) -> bool:
-    """Delete the file of a clip that rendered on its own and was then skipped. True when removed."""
-    cfg = cfg or load()
-    if not cfg["skipped"] or not item.get("auto") or item.get("status") != "done":
-        return False
-    path = item.get("path") or ""
-    if not path or not os.path.isfile(path):
-        return False
-    import storage
-    stem = os.path.splitext(path)[0]
-    extra = [stem + ext for ext in (".srt", ".txt") if os.path.isfile(stem + ext)]
-    freed, failed = storage._remove([path] + extra)
-    if failed:
-        last.setdefault("failed", []).extend(failed)
-    return not failed

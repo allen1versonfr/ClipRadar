@@ -147,7 +147,7 @@ jobs:
           python tests/test_schedule.py
           python tests/test_poster.py
           python tests/test_schedule_restart.py
-          python tests/test_schedule_handsfree.py
+          python tests/test_schedule_regate.py
           python tests/test_poster_native.py
           python tests/test_chat_once.py
           python tests/test_autopilot_pin.py
@@ -506,7 +506,7 @@ jobs:
           foreach ($c in $r.checks) {
             $d = ($c.detail -replace "`r?`n", " | ")
             if (-not $c.ok) { Write-Host "::error title=FAIL $($c.name)::$d" }
-            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|auto-render|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
+            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
           }
           if ($code -ne 0 -and $r.diag) {
             foreach ($p in $r.diag.PSObject.Properties) {

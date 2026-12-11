@@ -415,17 +415,8 @@ check("Exports: the TikTok post's numbers, and where its link came from", rows["
 check("Exports: the Short's link is needed", rows["youtube"]["link"] == "needed" and rows["youtube"].get("views") is None,
       rows.get("youtube"))
 
-# campaign links already in Exports are imported once
-fresh()
-P._cache["data"] = None
-d = P._load()
-d["imported"] = False
-items = [item(id="c1", post_url=TT), item(id="c2", post_url="https://discord.com/x"), item(id="c3", post_url="")]
-P.import_campaign_links(items)
-check("a campaign's TikTok link becomes a tracked post", items[0]["posts"]["tiktok"]["how"] == "campaign"
-      and "tiktok:7714000000000000001" in P._load()["posts"] and "posts" not in items[1] and "posts" not in items[2])
-P.import_campaign_links([item(id="c4", post_url=YT)])
-check("... only once", "youtube:BGQWPY4IigY" not in P._load()["posts"])
+# 6.0.0: campaigns were removed, with importing their post links
+check("campaign links aren't imported any more", not hasattr(P, "import_campaign_links"))
 
 # ---------------------------------------------------------------- 5.10.0: scoring (plan §7.1)
 D = 86400.0
@@ -709,8 +700,7 @@ try:
     code, out = post_api("/api/performance/check", {})
     check("POST /api/performance/check", code == 200 and "queued" in out, out)
     code, out = post_api("/api/queue/post_url", {"item": "q1", "url": YT})
-    check("a campaign's post link that's a Short is also where the clip went",
-          code == 200 and qi["posts"]["youtube"]["how"] == "campaign", qi.get("posts"))
+    check("6.0.0: Exports › Submit (a campaign's post link) is gone", code == 404, (code, out))
     code, out = post_api("/api/performance/forget", {"account": ""})
     check("POST /api/performance/forget", code == 200 and out["posts"] == 0, out)
     check("queue items keep their posts through a save", "posts" in render_queue.queue_public(qi))

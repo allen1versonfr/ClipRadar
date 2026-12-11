@@ -3,7 +3,7 @@ How posted clips do (docs/plans/learning-from-views.md, phase 1): where each cli
 and its public view, like and comment counts a few times in its first week.
 
   track(it, platform, url, how)   a posted clip: its post's link (or that the link is needed)
-  link(it, platform, url)         a link you pasted (Exports › Links to the posts, or a campaign's field)
+  link(it, platform, url)         a link you pasted (Exports › Links to the posts)
   dismiss(it, platform)           "I didn't post it": stop looking for that post
   tick(now)                       one round of the collector: at most one request per site (start() runs it every minute)
   views_for(it)                   what Exports shows for a queue item, per platform
@@ -897,21 +897,6 @@ def repair_links(items: list) -> int:
         ON_CHANGE()
         _wake.set()
     return n
-
-
-def import_campaign_links(items: list):
-    """Once (phase 1's first start): every Exports clip with a campaign's post link becomes a tracked post."""
-    with _lock:
-        d = _load()
-        if d.get("imported"):
-            return
-        d["imported"] = True
-        _save()
-    for it in items:
-        u = str(it.get("post_url") or "")
-        p = parse_url(u) if u else None
-        if p and p.get("id"):
-            track(it, p["platform"], u, "campaign")
 
 
 # ---------------------------------------------------------------- what the UI shows

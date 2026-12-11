@@ -208,7 +208,7 @@ def run(S, e: dict, stop: threading.Event) -> dict:
             if st != "done":
                 return _end(S, eid, pr, "copyright_job", st, "The music scan")
         else:
-            # 5.24.0: a step you cancel on Export VOD ends the hands-free export there (it went on to export anyway)
+            # 5.24.0: a step you cancel on Export VOD ends the export when saved there (it went on to export anyway)
             if can_name and not scan.get("named"):
                 step("Recognising the songs")
                 if _you_cancelled(S, _wait_job(vodexport.start_scan(S, pid, recognise_only=True), stop), stop):

@@ -651,10 +651,10 @@ except socket.timeout:
 b.sendall(frame[5:])
 check("a message cut by the half-second wait isn't lost", half == "waited" and json.loads(ws.recv()) == {"id": 1, "result": {"ok": True}})
 
-# ---------------------------------------------------------------- 11. hands-free export: a step you cancel stops it there
+# ---------------------------------------------------------------- 11. export when saved: a step you cancel stops it there
 
 stop = threading.Event()
-check("a step you cancelled ends the hands-free export", autoexport._you_cancelled(server, "cancelled", stop) is True)
+check("a step you cancelled ends the export when saved", autoexport._you_cancelled(server, "cancelled", stop) is True)
 stop.set()
 check("Clip Radar closing doesn't (it's picked up again next time)", autoexport._you_cancelled(server, "cancelled", stop) is False)
 check("a step that failed doesn't", autoexport._you_cancelled(server, "error", threading.Event()) is False)

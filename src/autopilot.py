@@ -20,7 +20,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-import campaigns
 import checkflow
 import errorlog
 import safety
@@ -31,10 +30,9 @@ MOMENT_FOUND = "moment_found"
 CLIP_TITLED = "clip_titled"
 RENDER_DONE = "render_done"
 RENDER_FAILED = "render_failed"
-CLIP_SKIPPED = "clip_skipped"
 SESSION_ENDED = "session_ended"
 APP_STARTED = "app_started"
-EVENTS = (MOMENT_FOUND, CLIP_TITLED, RENDER_DONE, RENDER_FAILED, CLIP_SKIPPED, SESSION_ENDED, APP_STARTED)
+EVENTS = (MOMENT_FOUND, CLIP_TITLED, RENDER_DONE, RENDER_FAILED, SESSION_ENDED, APP_STARTED)
 
 
 @dataclass
@@ -45,7 +43,7 @@ class Ctx:
     d: Optional[dict] = None              # the clip dict; the record goes on it
     sess: object = None                   # the live session, for a live moment
     aired: Optional[float] = None         # when a live moment was on stream
-    it: Optional[dict] = None             # the queue item, for render_done/render_failed/clip_skipped; the record goes on it
+    it: Optional[dict] = None             # the queue item, for render_done/render_failed; the record goes on it
     extra: dict = field(default_factory=dict)
 
     @property
@@ -62,7 +60,7 @@ class Ctx:
 
 @dataclass(frozen=True)
 class Step:
-    name: str                                     # "hands_free_render", ...
+    name: str                                     # "title_moment", ...
     on: str                                       # the event it listens to
     enabled: Callable[[Ctx], bool]                # reads the switch where it lives today
     run: Callable[[Ctx], Optional[str]]           # returns an outcome ("ran", "held", ...) or None for "ran"
@@ -74,8 +72,7 @@ class Step:
 @dataclass(frozen=True)
 class Hold:
     """Why a clip may not go further on its own. rule is which check said so; why is shown and recorded."""
-    rule: str          # "content_check" (a high-risk flag, hold on), "unreviewed" (checkflow.blocks_render),
-                       # or "campaign" (outside the campaign's length; outward steps only)
+    rule: str          # "content_check" (a high-risk flag, hold on) or "unreviewed" (checkflow.blocks_render)
     why: str
 
     def __str__(self):
@@ -126,9 +123,8 @@ def reset():
 
 # ---------------------------------------------------------------- the gate
 
-def gate(d: dict, camp: Optional[dict] = None) -> Optional[Hold]:
-    """Why this clip may not go further on its own (shown and recorded), or None. With camp (an outward step:
-    the clip would leave the PC), the campaign's length rule applies too."""
+def gate(d: dict) -> Optional[Hold]:
+    """Why this clip may not go further on its own (shown and recorded), or None."""
     cfg = safety.load_config()
     sf = d.get("safety") or {}
     if cfg.get("enabled", True) and cfg.get("hold", True) and sf.get("level") == "high":
@@ -139,10 +135,6 @@ def gate(d: dict, camp: Optional[dict] = None) -> Optional[Hold]:
     why = checkflow.blocks_render(d, cfg)
     if why:
         return Hold("unreviewed", why)
-    if camp and "start" in d and "end" in d:
-        why = campaigns.length_warning(camp, float(d["end"]) - float(d["start"]))
-        if why:
-            return Hold("campaign", why)
     return None
 
 
@@ -182,8 +174,7 @@ def item_subject(it: dict) -> dict:
 
 def gate_item(it: dict) -> Optional[Hold]:
     """The gate for an outward step after a render: may this rendered clip leave the PC on its own?"""
-    camp = campaigns.get((it.get("campaign") or {}).get("id", ""))
-    return gate(item_subject(it), camp)
+    return gate(item_subject(it))
 
 
 # ---------------------------------------------------------------- the record
@@ -278,12 +269,6 @@ def render_done(it: dict):
 def render_failed(it: dict, kind: str):
     """A queue item's render failed for good (not a retry), with the error kind classify_render_error gave."""
     emit(Ctx(RENDER_FAILED, pid=it.get("pid") or "", it=it, extra={"kind": kind}))
-
-
-def clip_skipped(pid: str, cid, it: Optional[dict] = None):
-    """You skipped clip cid of project pid in Review; it is one of its queue items (fired once for each), or None
-    when it has none."""
-    emit(Ctx(CLIP_SKIPPED, pid=pid or "", it=it, extra={"cid": cid}))
 
 
 def session_ended(sess):

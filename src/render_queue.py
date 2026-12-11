@@ -36,7 +36,6 @@ import render
 import whisper
 import safety
 import screen
-import campaigns
 import ytextra
 import cleanup
 import checkflow
@@ -166,16 +165,11 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         t = {k: str(yt_text[k])[:5000 if k == "description" else 100] for k in ("title", "description") if isinstance(yt_text.get(k), str)}
         if t:
             it["yt_text"] = t
-    camp = campaigns.active()
-    if camp:
-        # Settings › Campaigns: the active campaign's watermark and post rules go with the clip
-        ex["watermark"] = campaigns.watermark_for(camp, ex["watermark"])
-        it["campaign"] = {k: camp[k] for k in ("id", "name", "caption", "caption_where", "tags")}
     if platform == "youtube":
         # 5.19.0: Settings › Watermark › On YouTube videos: the clip's watermark, the YouTube one, or none
         ex["watermark"] = exports.youtube_watermark(ex["watermark"], prefs)
     if c.get("no_watermark"):
-        # Moments › No watermark (5.6): this clip without Settings › Watermark's (or the campaign's) marks
+        # Moments › No watermark (5.6): this clip without Settings › Watermark's marks
         ex["watermark"] = {"on": False, "marks": []}
     if platform == "youtube":
         # 5.19.0: the YouTube edit has no captions (YouTube makes its own) and its title isn't drawn on it (it's the
@@ -193,9 +187,6 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     if mx and end_ - start_ > mx:
         it["warning"] = (f"{exports.PRESETS[ex['preset']]['label']} allows up to {engine.fmt_ts(mx)}; "
                          f"this clip is {engine.fmt_ts(end_ - start_)}. Trim it, or pick another preset.")
-    cw = campaigns.length_warning(camp, end_ - start_)
-    if cw:
-        it["warning"] = (it.get("warning", "") + " " + cw).strip()
     with S.queue_lock:
         # the same clip sent twice (double click, two windows): render it once
         dup = next((x for x in S.queue if x.get("sig") == it["sig"] and x["status"] in ("queued", "rendering")), None)
@@ -410,8 +401,8 @@ SCREEN_WAIT = 30.0     # seconds a finished encode waits for its screen read at 
 
 def _screen_done(it: dict, wait: float = SCREEN_WAIT):
     """After the encode: the screen read alongside it is waited for (only as long as it takes past the encode), and
-    what it found is added to the clip's content check (it["safety"]), so the steps after the render (hands-free's
-    gate, the Discord post) see it."""
+    what it found is added to the clip's content check (it["safety"]), so what reads it after the render (the gate
+    before a post Clip Radar scheduled on its own) sees it."""
     t = _screen_jobs.pop(it.get("id", ""), None)
     if t is None:
         return
@@ -538,9 +529,6 @@ def _render_item(it: dict):
     set_stage(it, "validating", "Checking the source")
     it["progress"] = 0.0
     timer = timing.Timer("render", it.get("title") or "")
-    for k, v in (it.get("lat") or {}).items():            # a hands-free moment: the way here, from the moment it aired
-        if k not in ("render", "total"):
-            timer.add(k, v)
     timer.add("waiting to render", timer.started - it.get("created", timer.started))
     timer.mark("checking the source")
     diag = it["_diag"] = {}
@@ -639,8 +627,6 @@ def _render_item(it: dict):
         except OSError:
             pass
     it["eta"] = 0
-    # the campaign's required text and hashtags, added after the content check so they're never masked
-    post = campaigns.apply_post(post, it.get("campaign"), title)
     # caption to paste when posting, saved next to the video
     if post:
         it["post"] = post

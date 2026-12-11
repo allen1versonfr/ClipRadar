@@ -63,7 +63,7 @@ check("a video file replays with the chat saved next to it", v == video and len(
 server.save_project_soon = lambda *a, **k: None
 t0 = time.time()
 sess = live_glue.start_live_session(video, {"replay": 8, "save_vod": True, "keep_watching": True, "events": False,
-                                           "hands_free": False, "min_quality": 0})
+                                           "min_quality": 0})
 try:
     check("the speed is one of the offered ones, and nothing is saved again", sess.replay == 8.0 and not sess.save_vod
           and not sess.extra["keep_watching"], (sess.replay, sess.save_vod))
