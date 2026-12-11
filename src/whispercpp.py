@@ -265,9 +265,12 @@ def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str],
         length = audio.size / 16000
         if length >= 20 and took > length:
             # a card this slow (an old integrated one) is better left alone, unless the CPU has no room either: with a
-            # game up (measured: Cyberpunk, large-v3) the card took 59 s for 45 s of sound, and the CPU 150 to 1000 s
+            # game up (measured: Cyberpunk, large-v3) the card took 59 s for 45 s of sound, and the CPU 150 to 1000 s.
+            # 6.1.1: nor while a game is in front. Its CPU load reads under CPU_ROOM on 12 threads, so two slow titles
+            # turned the card off for 10 minutes, even with the card chosen in Settings, and titles ran on the CPU
+            # beside the game, which stuttered.
             import gpu
-            if gpu.cpu_load() < gpu.CPU_ROOM:
+            if gpu.cpu_load() < gpu.CPU_ROOM and not gpu.game_up():
                 _strike("slower than the sound")
         elif length >= 20:
             _state["strikes"] = 0

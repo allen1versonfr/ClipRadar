@@ -64,6 +64,23 @@ check("a card nobody can use counts as none", gpu.card()["vendor"] == "")
 gpu.forget()
 check("the real list reads without failing", isinstance(gpu.cards(), list))
 check("the CPU's load reads", 0 <= gpu.cpu_load() <= 100)
+check("whether a game is in front reads without failing", gpu.game_up() in (True, False))
+gpu._load.pop("game_at", None)
+real_shell = getattr(gpu.ctypes, "windll", None)
+if real_shell is not None:
+    def quns(state):
+        class Shell:
+            @staticmethod
+            def SHQueryUserNotificationState(ref):
+                ref._obj.value = state
+                return 0
+        return type("W", (), {"shell32": Shell, "kernel32": real_shell.kernel32})()
+    for state, want in ((1, False), (2, True), (3, True), (4, False), (5, False)):
+        gpu._load.pop("game_at", None)
+        gpu.ctypes.windll = quns(state)
+        check(f"Windows' notification state {state} is {'a' if want else 'no'} game", gpu.game_up() is want)
+    gpu.ctypes.windll = real_shell
+    gpu._load.pop("game_at", None)
 line = ('"(PDH-CSV 4.0)","\\\\PC\\GPU Engine(pid_1_luid_0x0_0xC9_phys_0_eng_0_engtype_3D)\\Utilization Percentage",'
         '"\\\\PC\\GPU Engine(pid_2_luid_0x0_0xC9_phys_0_eng_0_engtype_3D)\\Utilization Percentage",'
         '"\\\\PC\\GPU Engine(pid_3_luid_0x0_0xC9_phys_0_eng_1_engtype_Compute_0)\\Utilization Percentage"\n'
@@ -82,6 +99,11 @@ check("Deep scan goes on a free card", d("scan", "auto", True, 30, False)[0] == 
 check("captions stay on the CPU, however free the card", d("captions", "auto", True, 95, False)[0] == "whisper")
 check("a busy card and a CPU with room: titles move to the CPU", d("titles", "auto", True, 30, True)[0] == "whisper")
 check("both busy: the card, which takes the least CPU", d("titles", "auto", True, 90, True)[0] == "vulkan")
+check("a game on the card, the CPU at 45%: titles stay on the card (6.1.1)", d("titles", "auto", True, 45, True, True)[0] == "vulkan")
+check("and Deep scan too", d("scan", "auto", True, 45, True, True)[0] == "vulkan")
+check("a game in front with the card free changes nothing", d("titles", "auto", True, 45, False, True)[0] == "vulkan")
+check("captions still need the CPU's exact words during a game", d("captions", "auto", True, 45, True, True)[0] == "whisper")
+check("you choosing the CPU still wins during a game", d("titles", "cpu", True, 45, True, True)[0] == "whisper")
 check("you choosing the CPU wins", d("titles", "cpu", True, 0, False)[0] == "whisper")
 check("you choosing the card wins, captions too", d("captions", "gpu", True, 95, True)[0] == "vulkan")
 check("no engine on the card, nothing goes there", d("titles", "gpu", False, 0, False)[0] == "whisper")
@@ -148,8 +170,9 @@ short = np.zeros(16000 * 20, dtype=np.float32)
 real_time = whispercpp.time.time
 t0 = real_time()
 whispercpp.time.time = lambda: t0 + (real_time() - t0) * 20    # as if this took 30 s for 20 s of sound
-real_cpu_load = gpu.cpu_load
+real_cpu_load, real_game_up = gpu.cpu_load, gpu.game_up
 gpu.cpu_load = lambda: 20.0
+gpu.game_up = lambda: False
 for n in range(whispercpp.STRIKES):
     whispercpp.transcribe(short, "small", "en", print)
 whispercpp.time.time = real_time
@@ -161,8 +184,18 @@ whispercpp.time.time = lambda: t0 + (real_time() - t0) * 20
 for n in range(whispercpp.STRIKES):
     whispercpp.transcribe(short, "small", "en", print)
 whispercpp.time.time = real_time
-gpu.cpu_load = real_cpu_load
 check("slow with the CPU full too: it stays on the card", not whispercpp.turned_off())
+gpu.forget()
+gpu.cpu_load = lambda: 45.0                  # a game on 12 threads: the CPU looks half free
+gpu.game_up = lambda: True
+t0 = real_time()
+whispercpp.time.time = lambda: t0 + (real_time() - t0) * 20
+for n in range(whispercpp.STRIKES):
+    whispercpp.transcribe(short, "small", "en", print)
+whispercpp.time.time = real_time
+check("slow while a game is in front: it stays on the card, the CPU's load notwithstanding (6.1.1)",
+      not whispercpp.turned_off())
+gpu.cpu_load, gpu.game_up = real_cpu_load, real_game_up
 gpu.forget()
 os.environ["FAKE_CLI"] = "ok"
 whispercpp._strike("a test")
@@ -191,7 +224,7 @@ except Stop:
     check("cancelling stops it, and it doesn't count against the card", not whispercpp.turned_off())
 
 # ---------------------------------------------------------------- the choice in practice
-real = (gpu.whisper_gpu_ok, whispercpp.installed, whispercpp.has_model, gpu.card, gpu.cpu_load, gpu.gpu_load)
+real = (gpu.whisper_gpu_ok, whispercpp.installed, whispercpp.has_model, gpu.card, gpu.cpu_load, gpu.gpu_load, gpu.game_up)
 ran = []
 real_cpp, real_cpu = whispercpp.transcribe, engine._transcribe
 whispercpp.transcribe = lambda *a, **k: ran.append("card") or [{"start": 2.0, "end": 2.5, "word": "card"}]
@@ -202,11 +235,17 @@ try:
     whispercpp.has_model = lambda s: True
     gpu.card = lambda: {"name": "AMD Radeon RX 7600 XT", "vendor": "amd", "vram_mb": 16368}
     gpu.cpu_load, gpu.gpu_load = (lambda: 30.0), (lambda wait=True: 5.0)
+    gpu.game_up = lambda: False
     check("a Radeon: titles on the card", gpu.choose("titles", "large-v3")["engine"] == "vulkan")
     check("and Settings is told why", gpu._routes["titles"]["on"] == "gpu" and "free" in gpu._routes["titles"]["why"])
     check("and a caption stays on the CPU", gpu.choose("captions", "large-v3")["engine"] == "whisper")
     gpu.gpu_load = lambda wait=True: 96.0
-    check("a game on the card: titles move to the CPU", gpu.choose("titles", "large-v3")["engine"] == "whisper")
+    check("a full card with nothing full-screen in front: titles move to the CPU",
+          gpu.choose("titles", "large-v3")["engine"] == "whisper")
+    gpu.game_up = lambda: True
+    check("a game in front filling the card: titles stay on it (6.1.1)", gpu.choose("titles", "large-v3")["engine"] == "vulkan")
+    check("and Settings says why", "game" in gpu._routes["titles"]["why"], gpu._routes["titles"])
+    gpu.game_up = lambda: False
     gpu.gpu_load = lambda wait=True: 5.0
     taken = [engine._hw_slots.acquire(blocking=False) for _ in range(engine.HW_SLOTS)]
     check("every render slot on the card taken: titles move too", gpu.choose("titles", "large-v3")["engine"] == "whisper")
@@ -366,7 +405,7 @@ try:
     check("and only the part a caption took stays exact", tx["rough"] == [(130, 140)] and (130, 150) in tx["covered"], tx)
     whispercpp.transcribe = lambda *a, **k: ran.append("card") or [{"start": 2.0, "end": 2.5, "word": "card"}]
 finally:
-    gpu.whisper_gpu_ok, whispercpp.installed, whispercpp.has_model, gpu.card, gpu.cpu_load, gpu.gpu_load = real
+    gpu.whisper_gpu_ok, whispercpp.installed, whispercpp.has_model, gpu.card, gpu.cpu_load, gpu.gpu_load, gpu.game_up = real
     whispercpp.transcribe, whisper._transcribe = real_cpp, real_cpu
 
 # ---------------------------------------------------------------- the download
