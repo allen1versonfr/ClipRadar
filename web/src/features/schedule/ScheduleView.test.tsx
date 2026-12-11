@@ -77,15 +77,16 @@ describe('Schedule (5.11.0)', () => {
     await waitFor(() => expect(calls.some(([p, b]) => p === '/api/schedule/add' && (b as { at: string }).at === '2026-11-30T21:00')).toBe(true))
   })
 
-  it('says how far ahead the posts reach, and lists the clips hands-free held back (5.12.0)', async () => {
+  it('says how far ahead the posts reach; 6.0.0: an old hands-free post shows, with no hands-free setting or held list', async () => {
     vi.stubGlobal('fetch', server([], { ...base, rules: { ...rules, hands_free: 'both' }, reach: { tiktok: '2026-12-01T18:30' },
       held: [{ item: 'h1', title: 'Spicy one', why: 'Held for review: Hate slur (xx)', t: 1, auto: true }],
       posts: [P({ by: 'hands_free' })] }))
     show()
     expect((await screen.findByTestId('sched-reach')).textContent).toBe('Scheduled up to TikTok tomorrow 6:30 PM')
-    expect(screen.getByTestId('sched-hf').textContent).toBe('Hands-free clips: TikTok and Shorts')
-    expect(screen.getByTestId('sched-held').textContent).toContain('Held for review: Hate slur (xx)')
-    expect(screen.getByTestId('sched-state').textContent).toContain('Scheduled on its own (hands-free)')
+    expect(screen.queryByTestId('sched-hf')).toBeNull()
+    expect(screen.queryByTestId('sched-held')).toBeNull()
+    expect(screen.getByTestId('sched-state').textContent).toContain('Scheduled on its own')
+    expect(screen.getByTestId('sched-rules').textContent).not.toMatch(/hands-free/i)
   })
 
   it('a post handed to TikTok: says TikTok posts it, offers only Forget it here, which says it stays in TikTok Studio (5.13.0)', async () => {

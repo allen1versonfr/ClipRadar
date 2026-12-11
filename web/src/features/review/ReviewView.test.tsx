@@ -289,19 +289,17 @@ describe('Review', () => {
     await waitFor(() => expect(screen.queryByTestId('rv-exact')).toBeNull())
   })
 
-  it('a live session: new moments arrive, Clip last 30s, Hands-free and Stop', async () => {
+  it('a live session: new moments arrive, Clip last 30s and Stop; 6.0.0: no Hands-free switch', async () => {
     const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
     const moment = (id: number, pid: string, abs: number) => ({ id, pid, start: 5, end: 20, abs_start: abs, title: `Moment ${id}`, vod: `/vod/${pid}`, listened: true })
     let clips = [moment(1, 'm1', 60)]
-    let hands = false
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, any> : undefined
       if (path.startsWith('/api/live/s1')) {
         calls.push([path, body])
-        if (path.endsWith('/settings')) hands = !!body!.hands_free
         if (path.endsWith('/clip') || path.endsWith('/stop')) return new Response(JSON.stringify({ ok: true }))
         return new Response(JSON.stringify({ id: 's1', channel: 'somechannel', status: 'recording', recorded: 300, curve: [1, 2, 3],
-          chat_connected: true, chat_per_min: 42, chat_state: 'ok', hands_free: hands, clips,
+          chat_connected: true, chat_per_min: 42, chat_state: 'ok', clips,
           songs: { on: true, named: 3, pending: 1 } }))
       }
       return base(path, init)
@@ -319,15 +317,15 @@ describe('Review', () => {
     expect(within(screen.getByTestId('toasts')).getByText('New moment: Moment 1')).toBeTruthy()
     fireEvent.click(screen.getByTestId('rv-live-clip'))
     await waitFor(() => expect(posted('/api/live/s1/clip')).toEqual([{ seconds: 30 }]))
-    fireEvent.click(screen.getByTestId('rv-live-auto'))
-    await waitFor(() => expect(posted('/api/live/s1/settings')).toEqual([{ hands_free: true }]))
+    expect(screen.queryByTestId('rv-live-auto')).toBeNull()
+    expect(screen.getByTestId('rv-live').textContent).not.toMatch(/hands-free/i)
     fireEvent.click(screen.getByTestId('rv-live-stop'))
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(posted('/api/live/s1/stop')).toEqual([{}]))
     expect(screen.queryByTestId('rv-detect-open')).toBeNull()
   })
 
-  it('a live moment says what hands-free did with it; a clip that is not live asks nothing', async () => {
+  it('a live moment says what Clip Radar did with it (an old record too); a clip that is not live asks nothing', async () => {
     const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
     const asked: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {

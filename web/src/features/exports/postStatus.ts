@@ -1,6 +1,6 @@
 import type { QueueItem } from '../../api/schemas'
 
-// Exports › posting: what Clip Radar knows about a clip's trip to TikTok and the campaign's Discord
+// Exports › posting: what Clip Radar knows about a clip's trip to TikTok
 // (the original page's handoffCell and renderTTStatus). Clip Radar only says a clip was posted when
 // TikTok confirmed it in Clip Radar's own TikTok window.
 
@@ -54,17 +54,6 @@ export function handoffStatus(q: QueueItem, step: string | undefined): { text: s
     default: return { text: `Opened TikTok Studio ${at}.`, more: "Finish uploading and posting there. Clip Radar can't see your browser, so it doesn't know whether the clip was posted.", tone: '' }
   }
 }
-
-/** The campaign's Discord: sent, or why it wasn't. */
-export function discordStatus(q: QueueItem): { text: string; note: string; tone: 'ok' | 'err' } | null {
-  const d = q.discord
-  if (!d) return null
-  if (d.error) return { text: d.error, note: '', tone: 'err' }
-  return { text: `Sent to Discord ${time(d.at)}${d.attached ? ' with the video' : d.post_url ? ' with your post link' : ''}.`, note: d.note ?? '', tone: 'ok' }
-}
-
-/** Copy submission: the title, where it was posted (or the file), and the caption. */
-export const submission = (q: QueueItem, url: string) => [q.title, url.trim() || q.name, q.post].filter(Boolean).join('\n')
 
 /** The YouTube part of the Posted column (5.14.0): a TikTok clip sent as a Short, or a clip's YouTube edit. */
 export function ytCell(q: QueueItem): { text: string; tone: CellTone; title: string } | null {

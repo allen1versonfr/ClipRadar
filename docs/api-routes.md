@@ -34,7 +34,6 @@
 | GET | `/api/targets` |
 | GET | `/api/spelling` |
 | GET | `/api/errors` |
-| GET | `/api/campaigns` |
 | GET | `/api/sources` |
 | GET | `/api/locations` |
 | GET | `/api/framing/{id}` |
@@ -66,11 +65,6 @@
 | POST | `/api/watermark/image` |
 | POST | `/api/import` |
 | POST | `/api/watermark/share` |
-| POST | `/api/campaigns/save` |
-| POST | `/api/campaigns/delete` |
-| POST | `/api/campaigns/active` |
-| POST | `/api/campaigns/share` |
-| POST | `/api/campaigns/test` |
 | POST | `/api/performance/link` |
 | POST | `/api/performance/dismiss` |
 | POST | `/api/performance/settings` |
@@ -81,8 +75,6 @@
 | POST | `/api/performance/check` |
 | POST | `/api/performance/studio` |
 | POST | `/api/spelling/check` |
-| POST | `/api/queue/post_url` |
-| POST | `/api/discord/send` |
 | POST | `/api/backup/make` |
 | POST | `/api/backup/restore` |
 | POST | `/api/pick_file` |

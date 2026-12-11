@@ -170,9 +170,8 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
           <span><b>TikTok</b> {rulesLine(d.rules.platforms.tiktok)}</span>
           <span><b>Shorts</b> {rulesLine(d.rules.platforms.shorts, 'YouTube')}</span>
           {d.rules.keep_awake && <span>PC kept awake while a post is due</span>}
-          {d.rules.hands_free !== 'off' && <span data-testid="sched-hf">Hands-free clips: {d.rules.hands_free === 'both' ? 'TikTok and Shorts' : PLAT_SHORT[d.rules.hands_free]}</span>}
           {Object.keys(d.reach).length > 0 && (
-            <Tip text="The last post still to go on each platform. Clips scheduled now, by you or hands-free, go after the free times before it, or after it when there are none.">
+            <Tip text="The last post still to go on each platform. Clips you schedule now go after the free times before it, or after it when there are none.">
               <span tabIndex={0} data-testid="sched-reach">Scheduled up to {(['tiktok', 'shorts'] as const).filter(p => d.reach[p])
                 .map(p => `${PLAT_SHORT[p]} ${whenLabel(d.reach[p]!, today)}`).join(' · ')}</span>
             </Tip>
@@ -222,14 +221,6 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
                 )
               })}
             {hiddenLater > 0 && <button className="btn ghost sm" onClick={() => setLater(true)}>Show later posts ({hiddenLater})</button>}
-            {d.held.length > 0 && (
-              <details className="adv sched-held" data-testid="sched-held">
-                <summary>Not scheduled on their own ({d.held.length})</summary>
-                <ul className="sched-held-list">{d.held.map(h => (
-                  <li key={h.item}><b className="ellipsis">{h.title}</b><span className="muted small">{h.why}</span></li>))}</ul>
-                <p className="fine">Schedule any of them yourself in <a href="#exports">Exports</a> once you've looked at it.</p>
-              </details>
-            )}
             {past.length > 0 && (
               <details className="adv" open={showPast} onToggle={e => setShowPast(e.currentTarget.open)}>
                 <summary>Posted in the last 7 days ({past.length})</summary>

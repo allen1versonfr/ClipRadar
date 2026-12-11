@@ -66,8 +66,8 @@ describe('Exports › Schedule box (5.11.0)', () => {
     expect(screen.getByText(/Turn on Post on a schedule for TikTok/)).toBeTruthy()
   })
 
-  it("says a campaign's length rule and offers Schedule anyway", () => {
-    show({ warning: 'This campaign wants clips under 0:30; this one lasts 0:44.' })
+  it("says the preset's length rule and offers Schedule anyway", () => {
+    show({ warning: 'TikTok allows up to 0:30; this clip is 0:44. Trim it, or pick another preset.' })
     expect(screen.getByTestId('sched-add').textContent).toBe('Schedule anyway')
   })
 
@@ -78,9 +78,9 @@ describe('Exports › Schedule box (5.11.0)', () => {
     expect(screen.getByRole('link', { name: 'See in Schedule' }).getAttribute('href')).toBe('#schedule/p_1')
   })
 
-  it('says why hands-free scheduling held a clip back (5.12.0)', () => {
+  it('6.0.0: says nothing about hands-free scheduling, even for an old clip that has its record', () => {
     show({ auto_log: [{ t: 1, event: 'render_done', step: 'schedule_post', outcome: 'held', why: 'Held for review: Hate slur (xx)', ms: 0 }] } as Partial<QueueItem>)
-    expect(screen.getByTestId('sched-held-why').textContent).toBe('Not scheduled on its own: Held for review: Hate slur (xx)')
+    expect(screen.queryByTestId('sched-held-why')).toBeNull()
   })
 
   it("isn't offered for the 16:9 YouTube edit", () => {

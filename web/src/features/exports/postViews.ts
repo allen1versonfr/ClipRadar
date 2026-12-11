@@ -47,7 +47,7 @@ export function linkHint(v: PostViews | undefined, platform: PostViews['platform
   switch (v.how) {
     case 'studio': return 'Found by Clip Radar after TikTok said it was posted.'
     case 'youtube_dialog': return 'Read from YouTube Studio while uploading.'
-    case 'campaign': return "From the campaign's link to your post."
+    case 'campaign': return 'From the link you gave for this post.'
     default: return 'Pasted by you.'
   }
 }

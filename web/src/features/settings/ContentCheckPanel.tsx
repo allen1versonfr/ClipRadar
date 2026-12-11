@@ -121,7 +121,6 @@ export function ContentCheckPanel() {
             <label className="chk"><input type="checkbox" checked={c.screen && c.screen_available} disabled={!c.screen_available}
                                           onChange={toggle('screen')} /><span>Read the text on screen</span></label>
           </Tip>
-          <label className="chk"><input type="checkbox" checked={c.hold} onChange={toggle('hold')} /><span>Hands-free: hold back clips with serious flags</span></label>
           <h3 className="sub">Reviewing flags</h3>
           <label className="chk"><input type="checkbox" checked={c.auto} onChange={toggle('auto')} /><span>Check clips by themselves</span></label>
           <div className="fld">Show flags

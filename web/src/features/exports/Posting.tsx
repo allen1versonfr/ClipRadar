@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { type Campaigns, DiscordSent, Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
+import { Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
 import { SpellHint } from '../spelling/SpellHint'
-import { discordStatus, handoffStatus, submission } from './postStatus'
+import { handoffStatus } from './postStatus'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -139,56 +139,6 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
   )
   // the buttons first, above the clip; the caption they use at the bottom
   return <>{actions}{children}{captionBox}</>
-}
-
-/** Submit to a campaign: the link to your post (saved as you type), Copy submission, Send to Discord. */
-export function SubmitPanel({ q, campaigns, onChanged }: { q: QueueItem; campaigns: Campaigns | undefined; onChanged: () => Promise<void> }) {
-  const toast = useToast()
-  const copy = useCopy()
-  const [url, setUrl] = useState(q.post_url)
-  const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
-  const t = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => { setUrl(q.post_url); setError('') }, [q.id])
-  const cp = q.campaign
-  if (!cp || q.status !== 'done') return null
-  const c = campaigns?.list.find(x => x.id === cp.id)
-  const sent = discordStatus(q)
-  function typed(v: string) {
-    setUrl(v)
-    clearTimeout(t.current)
-    t.current = setTimeout(() => {
-      api(Ok, '/api/queue/post_url', { item: q.id, url: v.trim() }).then(() => setError(''), e => setError(err(e)))
-    }, 500)
-  }
-  async function send() {
-    setError(''); setSending(true)
-    try {
-      const r = await api(DiscordSent, '/api/discord/send', { item: q.id, post_url: url.trim() })
-      toast(r.attached ? 'Sent to Discord with the video.' : 'Sent to Discord.')
-      if (r.note) toast(r.note)
-      await onChanged()
-    } catch (e) { setError(err(e)) } finally { setSending(false) }
-  }
-  return (
-    <section className="post-panel" aria-labelledby={`sub-${q.id}`} data-testid="submit-panel">
-      <h3 id={`sub-${q.id}`}>Submit to {cp.name}</h3>
-      <p className="muted small">{!c ? "This campaign was deleted, so there's nowhere to send it."
-        : c.discord.webhook ? `Sends ${c.discord.file ? 'the video (or your post link, once you have one)' : 'your post link'} to the campaign's Discord channel.${c.notes ? ` Notes: ${c.notes}` : ''}`
-        : "Add the campaign's Discord webhook in Settings › Campaigns to send clips from here."}</p>
-      <label className="fld">Link to your post
-        <input className="input" maxLength={300} placeholder="https://www.tiktok.com/@you/video/…" spellCheck={false} value={url}
-               onChange={e => typed(e.target.value)} data-testid="submit-url" />
-        <span className="hint">Paste it once you've posted: campaigns count views from the post.</span>
-      </label>
-      {error && <p className="err-tx" role="alert">{error}</p>}
-      <div className="row wrap">
-        <button className="btn" onClick={() => void copy(submission(q, url), 'Submission')}>Copy submission</button>
-        <button className="btn primary" disabled={!c?.discord.webhook || sending} onClick={() => void send()} data-testid="submit-send">Send to Discord</button>
-      </div>
-      {sent && <div className="post-status" data-testid="submit-status"><span className={sent.tone === 'err' ? 'err-tx' : ''}>{sent.text}</span>{sent.note && <span className="muted">{sent.note}</span>}</div>}
-    </section>
-  )
 }
 
 // YouTube uploads running, per clip: the step they're on

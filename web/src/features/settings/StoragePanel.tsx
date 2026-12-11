@@ -167,10 +167,6 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
           <span>Old temporary files</span>
         </label>
         <label className="chk">
-          <input type="checkbox" checked={c?.skipped ?? false} disabled={!c} onChange={e => void saveCleanup({ skipped: e.target.checked })} />
-          <span>Delete a hands-free clip's file when you skip it<small>Only clips that rendered on their own in hands-free live clipping. Clips you rendered yourself are never touched.</small></span>
-        </label>
-        <label className="chk">
           <input type="checkbox" checked={c?.vods ?? false} disabled={!c} onChange={e => void autoVods(e.target.checked)} />
           <span>Delete a VOD when you're finished with it</span>
         </label>

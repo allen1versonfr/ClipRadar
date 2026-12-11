@@ -68,7 +68,8 @@ describe('Targets', () => {
     await waitFor(() => expect(sent('/api/targets/add')).toHaveLength(1))
     const b = sent('/api/targets/add')[0]!
     expect(b.source).toBe('twitch.tv/pokimane')
-    expect(b.settings).toMatchObject({ frequency: 'lots', save_vod: false, prep_songs: false, mode: 'hands', auto_export: { on: false, music: 'erase' } })
+    expect(b.settings).toMatchObject({ frequency: 'lots', save_vod: false, prep_songs: false, auto_export: { on: false, music: 'erase' } })
+    expect(b.settings).not.toHaveProperty('mode')                // 6.0.0: hands-free is gone, every target is review
     expect(b.params.opts).toBeDefined()
     expect(await screen.findAllByTestId('target')).toHaveLength(3)
   })
@@ -88,8 +89,8 @@ describe('Targets', () => {
     await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', on: false }))
     fireEvent.click(within(rows[0]!).getByTestId('target-edit'))
     const form = await screen.findByTestId('target-settings')
-    fireEvent.click(within(form).getByRole('radio', { name: 'Review each clip' }))
-    await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', settings: { mode: 'review' } }))
+    expect(within(form).queryByRole('radio', { name: 'Review each clip' })).toBeNull()   // 6.0.0: no mode to pick
+    expect(form.textContent).not.toMatch(/hands-free/i)
     // Recognise songs while recording (5.8): its own setting, explained under it
     const songs = within(form).getByTestId('target-songs') as HTMLInputElement
     expect(songs.checked).toBe(true)

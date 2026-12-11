@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
-import { Campaigns, Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
+import { Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
 import { postedCells } from './postStatus'
 import { SrcStrip } from '../../components/SrcStrip'
 import { PostLinks } from './Views'
 import { WhatHappened } from '../autopilot/WhatHappened'
-import { SubmitPanel, TikTokPanel, YouTubeBox, YouTubePanel, useCopy } from './Posting'
+import { TikTokPanel, YouTubeBox, YouTubePanel, useCopy } from './Posting'
 import { usePoll } from '../../hooks/usePoll'
 import { useNow } from '../../hooks/useNow'
 import { useConfirm } from '../../components/Confirm'
@@ -71,7 +71,6 @@ export function ExportsView() {
   const allTicked = rows.length > 0 && rows.every(q => ticked.has(q.id))
   const sel = rows.find(q => q.id === selId) ?? rows[0]
   const failed = items.filter(q => q.status === 'error').length
-  const camps = usePoll(useCallback(() => api(Campaigns, '/api/campaigns'), []), 30_000).data
   // 5.11.0: scheduled posting, for the Schedule box, Schedule all and the Posted column
   const sched = usePoll(useCallback(() => api(Schedule, '/api/schedule'), []), 5000, all.length > 0)
   const where = getPref<Where>('scheduleWhere', 'tiktok')
@@ -100,7 +99,6 @@ export function ExportsView() {
     } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
     await refreshAll()
   }
-  const campaign = camps?.list.find(c => c.id === camps.active)
 
   /** Exports › Clear queue: the list emptied (files stay), waiting renders cancelled, the one rendering left to finish. */
   async function clearQueue() {
@@ -212,7 +210,6 @@ export function ExportsView() {
             <ul className="vodx-held small" aria-label="What's taking the time">{queue.data!.held!.map(h => <li key={h}>{h}</li>)}</ul>)}
         </div>
       )}
-      {campaign && <a className="notice" href="#settings/campaigns" data-testid="ex-campaign">Campaign: {campaign.name}. Clips you keep now follow its rules. Change it in Settings › Campaigns.</a>}
       {queue.error && <p className="banner err" role="alert">{queue.error}</p>}
       {!queue.data && !queue.error && <p className="muted pad">Loading…</p>}
       {queue.data && !items.length && !(plat && fromSrc.length) && (
@@ -254,7 +251,7 @@ export function ExportsView() {
               </tbody>
             </table>
           </div>
-          {sel && <Detail q={sel} campaigns={camps} onChanged={queue.refresh} uploads={queue.data?.uploads}
+          {sel && <Detail q={sel} onChanged={queue.refresh} uploads={queue.data?.uploads}
                           onRetry={() => act('/api/queue/retry', { id: sel.id }, 'Rendering again…')}
                           onRemove={() => void removeItem(sel)} sched={sched.data} onSched={refreshAll}
                           onShow={() => act('/api/open_folder', { folder: sel.folder ?? 'root', name: sel.name ?? '' })} />}
@@ -319,7 +316,6 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: 
         ))}
         {!postedCells(q).length && !q.sched && <span className="tt-cell">Not yet</span>}
         {schedCells(q, new Date()).map(c => <span key={c.text} className={`tt-cell ${c.tone}`} title={c.title} data-testid="export-sched">{c.text}</span>)}
-        {q.discord && !q.discord.error && <span className="tt-cell ok" title={`Sent to ${q.campaign?.name ?? 'the campaign'}'s Discord`}>Discord ✓</span>}
       </td>
       <td>
         <button className="ibtn" aria-label={removeLabel} title={removeLabel}
@@ -329,8 +325,8 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: 
   )
 }
 
-function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads, sched, onSched }: {
-  q: QueueItem; campaigns: Campaigns | undefined; onChanged: () => Promise<void>; onRetry: () => void; onRemove: () => void; onShow: () => void
+function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSched }: {
+  q: QueueItem; onChanged: () => Promise<void>; onRetry: () => void; onRemove: () => void; onShow: () => void
   uploads: Queue['uploads']; sched?: Schedule | undefined; onSched?: () => Promise<void>
 }) {
   const confirm = useConfirm()
@@ -390,7 +386,6 @@ function Detail({ q, campaigns, onChanged, onRetry, onRemove, onShow, uploads, s
       )}
       <WhatHappened entries={q.auto_log} />
       <PostLinks q={q} onChanged={onChanged} />
-      <SubmitPanel q={q} campaigns={campaigns} onChanged={onChanged} />
     </>
   )
   // not rendered yet: the one column, as before

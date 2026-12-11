@@ -8,7 +8,6 @@ import { WatermarkPanel } from './WatermarkPanel'
 
 const mark = (over: object) => Mark.parse({ kind: 'text', text: '@me', ...over })
 let prefs: Record<string, any>
-let camps: Record<string, any>
 type Call = [string, Record<string, any> | undefined]
 let calls: Call[]
 let slowExport = 0
@@ -17,7 +16,6 @@ let holdNextRead: Promise<void> | undefined     // the next read of the settings
 beforeEach(() => {
   calls = []
   prefs = { watermark: { on: true, marks: [mark({ text: '@kai' })] }, wm_presets: [{ name: 'Mafia', marks: [mark({ text: '@mafia', pos: 'br' })] }] }
-  camps = { list: [], active: '' }
   slowExport = 0
   holdNextRead = undefined
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
@@ -25,10 +23,6 @@ beforeEach(() => {
     calls.push([path, body])
     let answer: unknown = { prefs, settings: {} }
     if (path === '/api/export' && body) Object.assign(prefs, body)
-    if (path.startsWith('/api/campaigns')) {
-      if (body?.campaign) camps.list = camps.list.map((c: any) => (c.id === body.campaign.id ? body.campaign : c))
-      answer = camps
-    }
     if (path === '/api/pick_file') answer = { path: 'C:/logo.png' }
     if (path === '/api/watermark/image') answer = { image: 'D:/data/watermarks/ab12.png' }
     if (path === '/api/watermark/share') answer = { name: `${body?.name} - watermark.json`, path: 'x' }
@@ -43,7 +37,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const renderPanel = () => render(<ToastProvider><ConfirmProvider><WatermarkPanel onCampaigns={() => {}} /></ConfirmProvider></ToastProvider>)
+const renderPanel = () => render(<ToastProvider><ConfirmProvider><WatermarkPanel /></ConfirmProvider></ToastProvider>)
 const posted = (path: string) => calls.filter(([p, b]) => p === path && b).map(([, b]) => b!)
 
 describe('Watermark', () => {
@@ -67,7 +61,7 @@ describe('Watermark', () => {
   it('a new layer stays while the settings come back in any order', async () => {
     renderPanel()
     await screen.findByDisplayValue('@kai')
-    slowExport = 150                       // the campaigns answer comes back first
+    slowExport = 150                       // the settings come back slowly after the save
     fireEvent.click(screen.getByRole('button', { name: '+ Text layer' }))
     await waitFor(() => expect(prefs.watermark.marks).toHaveLength(2))
     const end = Date.now() + 400
@@ -127,19 +121,6 @@ describe('Watermark', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete the "Main" watermark?' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(prefs.wm_presets.map((p: any) => p.name)).toEqual(['Mafia']))
-  })
-
-  it("edits the active campaign's own watermark instead, until you choose yours", async () => {
-    camps = { active: 'c1', list: [{ id: 'c1', name: 'Clipping Co', watermark: { use: true, marks: [mark({ text: '@clipco' })] } }] }
-    renderPanel()
-    expect((await screen.findByTestId('wm-camp')).textContent).toContain('Clipping Co')
-    const text = await screen.findByDisplayValue('@clipco')
-    fireEvent.change(text, { target: { value: '@clipco2' } })
-    await waitFor(() => expect(posted('/api/campaigns/save').at(-1)!.campaign.watermark).toMatchObject({ use: true, marks: [{ text: '@clipco2' }] }))
-    expect(posted('/api/export')).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'Use mine instead' }))
-    expect(await screen.findByDisplayValue('@kai')).toBeTruthy()
-    expect(screen.queryByTestId('wm-camp')).toBeNull()
   })
 })
 

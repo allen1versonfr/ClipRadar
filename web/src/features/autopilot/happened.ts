@@ -3,6 +3,8 @@ import type { AutoEntry } from '../../api/schemas'
 // "What happened": what Clip Radar did with a clip on its own (src/autopilot.py's record, auto_log), as short lines.
 // Bookkeeping that ran as usual (timing, the ready sound, the storage check) isn't shown; a switch that was
 // off isn't either. Anything held back or failed is, with why.
+// 6.0.0 removed hands-free rendering and campaign Discord posts; their labels stay so clips from before then
+// still say what happened to them.
 
 export interface Line { key: string; at: string; text: string; tone: '' | 'warn' | 'err' }
 
