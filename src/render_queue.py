@@ -999,6 +999,7 @@ def queue_worker(idx: int = 0):
                 print(f"  Rendered {it.get('name') or 'the clip'} in {time.time() - t0:.0f} s.", flush=True)
                 outcome.log("render", "ok", live=bool(it.get("live")))
                 S.save_queue_soon(0)
+                ledger.version_done(it)        # 6.1.0: returns at once, never raises
                 autopilot.render_done(it)      # sound, Discord, cleanup, latency: autopilot_steps
                 import notify
                 notify.export_ended("clip", it.get("name") or it.get("title") or "", True)        # 5.46.0

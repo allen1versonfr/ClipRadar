@@ -142,10 +142,18 @@ def _prune(pdir: str):
                     pass
 
 
+def _keep_history(pdir: str):
+    """6.1.0 (audit item 5): the ledger reads a folder before anything in it is deleted, so its review outlives it. It
+    waits for the ledger at most a little while; a ledger that's off or broken doesn't stop the delete."""
+    import ledger
+    ledger.catch_up(pdir, wait=True, timeout=30)
+
+
 def delete_vods(workroot: str) -> dict:
     """Delete downloaded VODs (+ their chat and thumbnails). Rendered clips are kept."""
     files, count = [], 0
     for pdir in _project_dirs(workroot):
+        _keep_history(pdir)
         v = _vod_files(pdir)
         count += 1 if _has_vod(pdir) else 0
         files += v
@@ -203,6 +211,7 @@ def delete_clips(workroot: str) -> dict:
     """Delete every rendered TikTok clip. Downloaded VODs are kept."""
     files = []
     for pdir in _project_dirs(workroot):
+        _keep_history(pdir)
         files += _clip_files(pdir)
     count = len([f for f in files if f.lower().endswith(".mp4")])
     freed, failed = _remove(files)

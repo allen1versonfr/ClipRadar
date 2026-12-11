@@ -37,6 +37,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Optional
 
+import ledger
 import outcome
 import paths
 import persist
@@ -242,6 +243,7 @@ def set_takedown(key: str, verdict: str, why: str = "", how: str = "you") -> dic
         else:
             post.pop("takedown", None)
         _save()
+        ledger.post_changed(key, post)      # 6.1.0
         out = _post_view(key, post, time.time())
     takedowns.reset()
     outcome.log("views", "takedown", site=post["platform"], verdict=verdict or "none", how=how)
@@ -307,6 +309,7 @@ def _add(it: dict, p: dict, how: str, posted_at: Optional[float]) -> str:
                 post["clip"]["thumb"] = _copy_thumb(it, p["id"]) or cover or post["clip"]["thumb"]
         _set_link(it, p["platform"], key=k, url=p["url"], how=how, state="found")
         _save()
+        ledger.post_changed(k, post)        # 6.1.0: the ledger keeps it (never raises)
     _wake.set()
     return k
 
@@ -616,6 +619,7 @@ def _record(post: dict, info: dict, m: tuple, now: float, via: str) -> bool:
     post.update(state="collecting", tries=0, confirm=0, next=0.0, fail="")
     if _milestone(post, now) is None:
         post["state"] = "done"
+    ledger.post_changed(key_of(post["platform"], post.get("video_id", "")), post)       # 6.1.0: the reading
     return True
 
 
@@ -1483,6 +1487,7 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             if p.get("handle"):
                 post["handle"] = p["handle"]
             added += 1
+            ledger.post_changed(k, post)            # 6.1.0
         # 5.28.0: what Studio's list says about a post (a violation, not eligible for For You): taken down or held back,
         # unless you've said otherwise. Its own caption is taken out of the row first
         flagged = 0
@@ -1500,9 +1505,11 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
             if st and (post.get("takedown") or {}).get("verdict") != st:
                 post["takedown"] = {"verdict": st, "why": "", "how": "studio", "at": round(now)}
                 flagged += 1
+                ledger.post_changed(key_of(platform, r["id"]), post)       # 6.1.0
             elif not st and (post.get("takedown") or {}).get("how") == "studio" and post["takedown"].get("verdict") == "restricted":
                 post.pop("takedown", None)            # held back no more
                 flagged += 1
+                ledger.post_changed(key_of(platform, r["id"]), post)
         if flagged:
             _takedowns_changed()
         # 5.24.0: the cover Studio's list showed, for every post on it that has none yet (fetched in the background)
