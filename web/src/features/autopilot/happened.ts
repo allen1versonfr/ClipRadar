@@ -3,19 +3,19 @@ import type { AutoEntry } from '../../api/schemas'
 // "What happened": what Clip Radar did with a clip on its own (src/autopilot.py's record, auto_log), as short lines.
 // Bookkeeping that ran as usual (timing, the ready sound, the storage check) isn't shown; a switch that was
 // off isn't either. Anything held back or failed is, with why.
-// 6.0.0 removed hands-free rendering and campaign Discord posts; their labels stay so clips from before then
+// 6.0.0 removed rendering and posting to Discord on their own; their labels stay so clips from before then
 // still say what happened to them.
 
 export interface Line { key: string; at: string; text: string; tone: '' | 'warn' | 'err' }
 
 const STEP: Record<string, string> = {
-  title_moment: 'Titling', latency_title: 'Timing the title', hands_free_render: 'Hands-free render',
+  title_moment: 'Titling', latency_title: 'Timing the title', hands_free_render: 'Rendering on its own',
   ready_sound: 'Ready sound', discord: 'Discord', cleanup_vods: 'Storage cleanup', latency_render: 'Timing the render',
 }
 // what a step that ran says; null: not worth a line
 const RAN: Record<string, string | null> = {
-  title_moment: 'Sent to be captioned and titled', hands_free_render: 'Queued to render on its own (hands-free)',
-  discord: "Sent to the campaign's Discord", latency_title: null, ready_sound: null, cleanup_vods: null, latency_render: null,
+  title_moment: 'Sent to be captioned and titled', hands_free_render: 'Queued to render on its own',
+  discord: 'Sent to Discord', latency_title: null, ready_sound: null, cleanup_vods: null, latency_render: null,
 }
 const HELD: Record<string, string> = {
   hands_free_render: 'Not rendered on its own', discord: 'Not sent to Discord on its own',

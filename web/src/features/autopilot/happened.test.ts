@@ -17,8 +17,8 @@ describe('What happened', () => {
 
   it('newest last, whatever order the records came in', () => {
     const lines = happened([e(30, 'discord', 'ran'), e(10, 'title_moment', 'ran'), e(20, 'hands_free_render', 'ran')])
-    expect(lines.map(l => l.text)).toEqual(['Sent to be captioned and titled', 'Queued to render on its own (hands-free)',
-      "Sent to the campaign's Discord"])
+    expect(lines.map(l => l.text)).toEqual(['Sent to be captioned and titled', 'Queued to render on its own',
+      'Sent to Discord'])
     expect(lines.every(l => l.tone === '' && /\d/.test(l.at))).toBe(true)
   })
 

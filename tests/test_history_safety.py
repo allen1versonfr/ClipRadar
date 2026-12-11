@@ -244,5 +244,27 @@ check("a failure keeps what the site said, secrets blanked", "said" in post["fai
 ok, detail = ledger.fts5_check()
 check("FTS5 works in this Python's SQLite", ok, detail)
 
+# ---------------------------------------------------------------- an old campaign file (6.0.0)
+
+import watermarks  # noqa: E402
+try:
+    watermarks.read_pack(watermarks.parse(json.dumps({"clipradar": "campaign", "version": 1, "campaign": {"name": "Clip Co"}}).encode()))
+    said = ""
+except ValueError as e:
+    said = str(e)
+check("importing an old campaign file says it isn't a watermark file", said == "That file isn't a Clip Radar watermark.", said)
+
+# ---------------------------------------------------------------- uninstall keeps history (6.0.0)
+# The real uninstall runs in CI (build.yml, "Test install and uninstall"); this reads the script's rules.
+
+iss = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "installer", "clipradar.iss"), encoding="utf-8").read()
+keep = iss[iss.index("function KeepHistory"):iss.index("procedure CurUninstallStepChanged")]
+check("uninstall: the history question defaults to keep", "MB_DEFBUTTON1, IDYES) = IDYES" in keep and "Keep your history?" in keep)
+check("uninstall: a silent uninstall keeps history, /DELETEHISTORY=1 deletes it",
+      keep.index("DELETEHISTORY") < keep.index("UninstallSilent()") and "Result := True" in keep.split("UninstallSilent()")[1][:40])
+step = iss[iss.index("procedure CurUninstallStepChanged"):]
+check("uninstall: the data folder is only deleted when history isn't kept",
+      step.index("if not KeepHistory(Local) then") < step.index("DelTree(Local"))
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

@@ -156,7 +156,6 @@ jobs:
           python tests/test_preview_extras.py
           python tests/test_cleanup.py
           python tests/test_quality.py
-          python tests/test_campaigns.py
           python tests/test_captions_anim.py
           python tests/test_vodexport.py
           python tests/test_songref.py
@@ -615,7 +614,7 @@ jobs:
           Stop-Process -Id $gh.Id -Force -ErrorAction SilentlyContinue
           Remove-Item Env:VODCLIPPER_UPDATE_API -ErrorAction SilentlyContinue
           # clean up for the install tests below
-          if (Test-Path "$newApp\unins000.exe") { Start-Process "$newApp\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETECLIPS=1" -Wait }
+          if (Test-Path "$newApp\unins000.exe") { Start-Process "$newApp\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETEHISTORY=1","/DELETECLIPS=1" -Wait }
           foreach ($i in 1..30) { if (-not (Test-Path "$newApp\ClipRadar.exe")) { break }; Start-Sleep 2 }
           Start-Sleep 3
           Check "the upgraded install uninstalls cleanly" ((-not (Test-Path $newApp)) -and (-not (Test-Path $newData)))
@@ -692,7 +691,7 @@ jobs:
           Get-Process ClipRadar -ErrorAction SilentlyContinue | Stop-Process -Force
           Stop-Process -Id $gh.Id -Force -ErrorAction SilentlyContinue
           Remove-Item Env:CLIPRADAR_UPDATE_API -ErrorAction SilentlyContinue
-          if (Test-Path "$app\unins000.exe") { Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETECLIPS=1" -Wait }
+          if (Test-Path "$app\unins000.exe") { Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DELETEHISTORY=1","/DELETECLIPS=1" -Wait }
           foreach ($i in 1..30) { if (-not (Test-Path "$app\ClipRadar.exe")) { break }; Start-Sleep 2 }
           Start-Sleep 3
           Check "the updated install uninstalls cleanly" ((-not (Test-Path $app)) -and (-not (Test-Path $data)))
@@ -790,16 +789,18 @@ jobs:
           Remove-Item Env:CLIPRADAR_UPDATE_API -ErrorAction SilentlyContinue
           Uninstall @()
           Check "uninstall removed app" (-not (Test-Path $app))
-          Check "uninstall removed app data" (-not (Test-Path $data))
+          Check "uninstall kept the data folder (history) by default" (Test-Path $data)
           Check "uninstall removed shortcuts" ((-not (Test-Path $startLnk)) -and (-not (Test-Path $deskLnk)))
           Check "uninstall removed Apps entry" (-not (Test-Path $uninstKey))
           Check "uninstall removed settings key" (-not (Test-Path "HKCU:\Software\ClipRadar"))
           Check "uninstall kept clips by default" ($root -and (Test-Path "$root\vod_1\tiktok\clip_01.mp4"))
 
-          # ---- cycle 2: reinstall, uninstall choosing to delete clips too
+          # ---- cycle 2: reinstall (the kept history is picked up), uninstall choosing to delete history and clips too
           Install
           $st, $root = RunAppAndMakeClip
-          Uninstall @("/DELETECLIPS=1")
+          Check "reinstalled app runs on the kept data folder" ($st -ne $null) "clips folder: $root"
+          Uninstall @("/DELETEHISTORY=1", "/DELETECLIPS=1")
+          Check "uninstall can delete history when asked" (-not (Test-Path $data))
           Check "uninstall can delete clips when asked" ($root -and -not (Test-Path $root)) $root
           Check "second uninstall removed app" (-not (Test-Path $app))
 

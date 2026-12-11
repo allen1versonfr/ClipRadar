@@ -53,7 +53,7 @@ describe('Exports', () => {
     const box = within(screen.getByTestId('export-detail')).getByTestId('what-happened')
     expect(within(box).getByRole('heading', { name: 'What happened' })).toBeTruthy()
     const lines = within(box).getAllByRole('listitem')
-    expect(lines.map(l => l.textContent!.slice((l.querySelector('.muted')?.textContent?.length ?? 0) + 1))).toEqual(['Queued to render on its own (hands-free)',
+    expect(lines.map(l => l.textContent!.slice((l.querySelector('.muted')?.textContent?.length ?? 0) + 1))).toEqual(['Queued to render on its own',
       'Not sent to Discord on its own: Held for review: Hate slur (xx)'])
     expect(lines[1]!.className).toBe('warn')
     fireEvent.click(screen.getAllByTestId('export-row')[1]!)
