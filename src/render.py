@@ -49,7 +49,7 @@ import whisper  # noqa: E402  (after engine: whisper, imported first, would star
 
 @dataclass
 class RenderOpts:
-    layout: str = "split"           # split (cam + game) | full (whole frame) | blur | square (square crop on blur) | cam (facecam only)
+    layout: str = "split"           # split (cam + game) | full (whole frame) | blur | square (square crop on blur) | cam (facecam only) | square_cam
     cam: tuple = (0.0, 0.0, 0.25, 0.25)   # facecam crop x, y, w, h as fractions of source
     cams: list = field(default_factory=list)   # more facecams (a duo, a podcast), each a box like cam; at most 3
     cam_height: float = 0.33        # fraction of output height used by facecam in split
@@ -420,6 +420,21 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
              f"eq=brightness=-0.12,scale={W}:{H},setsar=1[bg];"
              f"[b]{fg}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2{punch_filter(o, W, H, 0.5, fr)},fps={fr},format=yuv420p[v]")
         cap_y = min(H / 2 + fg_h / 2 + 170, H * 0.8)
+    elif layout == "square_cam":
+        # Compose the selected cameras once. Only the square feeds the background, never gameplay.
+        side = min(W, H)
+        cams, labels = cam_row(side, side, False)
+        inputs = f"split={len(rects)}" if len(rects) > 1 else "null"
+        f = f"[0:v]{inputs}{labels};{cams};"
+        if W == H:
+            f += "[cam]null"
+        else:
+            bw, bh = _even(W / 4), _even(H / 4)
+            f += (f"[cam]split=2[fg][a];[a]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
+                  f"crop={bw}:{bh},boxblur=12:2,eq=brightness=-0.12,scale={W}:{H},setsar=1[bg];"
+                  "[bg][fg]overlay=(W-w)/2:(H-h)/2")
+        f += f"{punch_filter(o, W, H, 0.5, fr)},fps={fr},format=yuv420p[v]"
+        cap_y = min(H / 2 + side / 2 + 170, H * 0.8)
     elif layout == "square":
         # a square crop of the picture (Focus and Zoom pick which part), centred in the frame on a
         # blurred, darkened copy of the picture: the square gameplay look, in a 9:16 (or any) frame
@@ -1198,7 +1213,7 @@ def _graph_failed(err: str) -> bool:
 
 
 LAYOUT_NAMES = {"split": "Cam + game", "full": "Whole frame", "cam": "Facecam only", "blur": "Blur-fit",
-                "square": "Square blur"}
+                "square": "Square blur", "square_cam": "Square blur cam only"}
 
 
 def _first_reason(err: str) -> str:
@@ -1651,7 +1666,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             code, err = encode(enc_args, hwdec)
         elif code == 0 and enc_name not in CPU_ENCODERS:
             hw_worked()
-        if code != 0 and _crop_failed(err) and (layout != "blur" or _num(o.game_zoom, 1.0, 1.0, MAX_ZOOM) > 1):
+        # A failed camera-only square must never reveal the rest of the stream.
+        if (code != 0 and layout != "square_cam" and _crop_failed(err)
+                and (layout != "blur" or _num(o.game_zoom, 1.0, 1.0, MAX_ZOOM) > 1)):
             # Every crop is checked before FFmpeg runs (crop_filter), so this is FFmpeg refusing a crop that
             # fits: a source it can't handle the way it's set up. The first failure is kept as the attempt's
             # (graph, exit code, FFmpeg's words); then the same layout without following the face, and

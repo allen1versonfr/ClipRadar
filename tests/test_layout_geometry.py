@@ -221,6 +221,7 @@ LAYOUTS = [("Cam + game", dict(layout="split", cam=(0.7, 0.0, 0.3, 0.3))), ("Who
            ("Facecam only", dict(layout="cam", cam=(0.0, 0.6, 0.4, 0.4))), ("Blur-fit", dict(layout="blur")),
            ("zoomed in all the way, at the edge", dict(layout="full", game_zoom=2.0, game_x=1.0)),
            ("zoomed blur-fit", dict(layout="blur", game_zoom=2.0, game_x=0.0)),
+           ("Square blur cam only", dict(layout="square_cam", cam=(0.7, 0, 0.3, 0.3))),
            ("Square blur", dict(layout="square")), ("zoomed square blur, at the edge", dict(layout="square", game_zoom=2.0, game_x=1.0)),
            ("Cam + game, 3 facecams", dict(layout="split", cam=(0.0, 0.0, 0.3, 0.3), cams=[(0.7, 0.0, 0.3, 0.3), (0.35, 0.7, 0.3, 0.3)])),
            ("Facecam only, 2 facecams", dict(layout="cam", cam=(0.0, 0.0, 0.4, 0.4), cams=[(0.6, 0.6, 0.4, 0.4)]))]
@@ -277,6 +278,18 @@ for aspect, (ow, oh) in (("9:16", (1080, 1920)), ("16:9", (1920, 1080))):
     if not err and (diag.get("fallback") or diag.get("layout_used") != "Square blur"):
         bad.append(f"layout used {diag.get('layout_used')!r}, fallback {diag.get('fallback')!r}")
     check(f"Square blur {aspect}: a square of the picture, centred on the blurred copy", not bad, "; ".join(bad))
+
+# Only the right quarter of the gradient is selected. Both bands must stay bright, even after darkening.
+out, diag, warned, err = render(GRAD, 1.0, 2.0, layout="square_cam", cam=(0.75, 0, 0.25, 0.25))
+bad = [str(err)[-300:]] if err else verify(out, (1080, 1920), 2.0)
+if not bad:
+    mid = row(out, 1.0, 1080, 960)
+    band = row(out, 1.0, 1080, 200)
+    if not (mid and band and min(mid) > 185 and min(band) > 150 and max(band) < max(mid)):
+        bad.append(f"camera {mid}, background {band}")
+    if diag.get("fallback") or diag.get("layout_used") != "Square blur cam only":
+        bad.append(str(diag))
+check("Square blur cam only uses the facecam for both layers", not bad, "; ".join(bad))
 
 # 6. facecam boxes touching each edge, a tiny one, the whole frame; empty and malformed ones are settings to fix
 for name, box in (("top-left corner", (0, 0, 0.25, 0.25)), ("top-right corner", (0.75, 0, 0.25, 0.25)),
@@ -381,6 +394,8 @@ check("a crop that could leave the picture fails as a layout bug, before FFmpeg,
 # 11. blur-fit is still there for a crop FFmpeg won't make although it fits
 real_cf = engine.crop_filter
 render_mod.crop_filter = lambda sw, sh, w, h, x, y: real_cf(sw, sh, w, h, x, y).replace("crop=", "crop=4000:4000:0:0,crop=", 1)
+out, diag, warned, err = render(LAND, 1.0, 3.0, layout="square_cam", cam=(0.7, 0, 0.3, 0.3))
+check("a refused square camera crop never falls back to showing gameplay", err and not os.path.exists(out), diag)
 out, diag, warned, err = render(LAND, 1.0, 3.0, layout="split", cam=(0.7, 0, 0.3, 0.3))
 bad = [f"render failed: {str(err)[-300:]}"] if err else verify(out, (1080, 1920), 3.0)
 check("a crop FFmpeg refuses: the whole picture on a blurred background, said so", not bad and diag.get("layout_used") == "Blur-fit"

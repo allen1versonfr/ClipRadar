@@ -725,7 +725,7 @@ def fit(r: dict, layout: str, cam=None, picked: bool = True, auto: bool = False,
         if r["layout"] == "split" and aspect == "16:9":
             out["aspect"] = "9:16"           # Cam + game needs a tall frame
         return {"set": out, "note": r.get("reason", "") + sure}
-    if layout in ("split", "cam"):
+    if layout in ("split", "cam", "square_cam"):
         if found_cam:
             if auto and not _is_default_cam(cam):
                 return {"set": {}, "note": "Kept the facecam box you drew."}

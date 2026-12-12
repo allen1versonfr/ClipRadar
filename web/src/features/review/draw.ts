@@ -44,10 +44,28 @@ export function drawLayout(g: CanvasRenderingContext2D, src: CanvasImageSource, 
   }
   const rects = camRects(o)
   // one facecam filling a cell of the frame (scaled up to cover it, centred, as the render crops it)
-  const camCell = (c: number[], dx: number, dy: number, dw: number, dh: number) => {
+  const camCell = (c: number[], dx: number, dy: number, dw: number, dh: number, target = g) => {
     const x = c[0]! * sw, y = c[1]! * sh, w = Math.max(4, c[2]! * sw), h = Math.max(4, c[3]! * sh)
     const s = Math.max(dw / w, dh / h), vw = dw / s, vh = dh / s
-    g.drawImage(src, x + (w - vw) / 2, y + (h - vh) / 2, vw, vh, dx, dy, dw, dh)
+    target.drawImage(src, x + (w - vw) / 2, y + (h - vh) / 2, vw, vh, dx, dy, dw, dh)
+  }
+  if (lay === 'square_cam') {
+    const side = Math.min(Wd, Ht), ch = side / rects.length
+    if (push) pushIn(g, 0, 0, Wd, Ht, zoom, focus)
+    // A tiny copy of the same camera stack supplies the soft background without a full-size blur.
+    if (bg && Wd !== Ht) {
+      if (bg.width !== 36 || bg.height !== 36) bg.width = bg.height = 36
+      const b = bg.getContext('2d'), cell = 36 / rects.length, scale = Math.max(Wd, Ht)
+      if (b) {
+        rects.forEach((c, i) => camCell(c, 0, i * cell, 36, cell, b))
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+        g.drawImage(bg, (Wd - scale) / 2, (Ht - scale) / 2, scale, scale)
+      }
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, Wd, Ht)
+    }
+    rects.forEach((c, i) => camCell(c, (Wd - side) / 2, (Ht - side) / 2 + i * ch, side, ch))
+    if (push) g.restore()
+    return Math.min(Ht / 2 + side / 2 + Ht * 170 / oh, Ht * 0.8)
   }
   if (lay === 'cam') {
     // several facecams: one above the other

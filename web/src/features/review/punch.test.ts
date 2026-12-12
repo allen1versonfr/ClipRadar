@@ -60,6 +60,7 @@ describe('punch-in zoom (engine.punch_filter)', () => {
     expect(punchFocus('cam', 0.3, 1920)).toBe(0.4)
     expect(punchFocus('split', 0.3, 1920)).toBe(0.4)
     expect(punchFocus('blur', 0.3, 1920)).toBe(0.5)
+    expect(punchFocus('square_cam', null, 1920)).toBe(0.5)
     expect(punchFocus('square', null, 1920)).toBe(0.5)
   })
 })
