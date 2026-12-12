@@ -1036,10 +1036,11 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                           onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>}
                   <button className="btn sm" disabled={!!exactStep} onClick={() => void exactPreview(c)} data-testid="rv-exact-btn"
                           title="Render a few seconds around the playhead exactly like the export">{exactStep || 'Exact preview'}</button>
-                  <span className="grow" />
-                  <button className="btn sm ghost" onClick={() => timeline.current?.zoom(2)} aria-label="Zoom out (-)">−</button>
-                  <button className="btn sm ghost" onClick={() => timeline.current?.zoom(0.5)} aria-label="Zoom in (+)">+</button>
-                  <button className="btn sm ghost" onClick={() => timeline.current?.fit()} title="The whole clip (0)">Fit</button>
+                  <span className="rv-zoom-controls">
+                    <button className="btn sm ghost" onClick={() => timeline.current?.zoom(2)} aria-label="Zoom out (-)">−</button>
+                    <button className="btn sm ghost" onClick={() => timeline.current?.zoom(0.5)} aria-label="Zoom in (+)">+</button>
+                    <button className="btn sm ghost" onClick={() => timeline.current?.fit()} title="The whole clip (0)">Fit</button>
+                  </span>
                 </div>
                 <Timeline ref={timeline} clip={c} dur={isLive ? getVideo()?.duration || c.end + 30 : meta.duration} video={getVideo} locked={kept}
                           onDrag={(start, end) => {

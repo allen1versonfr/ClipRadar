@@ -75,6 +75,13 @@ describe('several facecams', () => {
     expect(out[2]![1]).toBe(317)                        // the game under them
     expect(capY).toBe(317)
   })
+  it('stacks only the selected cameras inside the centered square', () => {
+    const { g, out } = calls()
+    g.fillRect = () => {}
+    const capY = drawLayout(g, src, 1920, 1080, 540, 960, o({ layout: 'square_cam', cams: [[0.75, 0, 0.25, 0.25]] }), null, null)
+    expect(out.slice(-2)).toEqual([[0, 210, 540, 270], [0, 480, 540, 270]])
+    expect(capY).toBe(768)
+  })
   it('Cam only: one above the other, captions on the first seam', () => {
     const { g, out } = calls()
     const capY = drawLayout(g, src, 1920, 1080, 540, 960, o({ layout: 'cam', cams: [[0.75, 0, 0.25, 0.25], [0, 0.75, 0.25, 0.25]] }), null, null)
@@ -117,7 +124,7 @@ describe('punch-in on the layout (engine.punch_filter)', () => {
       'scale 1.08', 'draw 0,0,540,960', 'restore'])
   })
   it('Blur fit and Square blur: the whole finished frame', () => {
-    for (const layout of ['blur', 'square']) {
+    for (const layout of ['blur', 'square', 'square_cam']) {
       const { g, log } = rec()
       drawLayout(g, src, 1920, 1080, 540, 960, o({ layout }), null, null, 1.14, 0.5)
       expect(log.slice(0, 3)).toEqual(['save', 'rect 0,0,540,960', 'clip'])

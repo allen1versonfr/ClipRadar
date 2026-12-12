@@ -39,7 +39,7 @@ export function punchZoom(punch: unknown, beats: readonly number[] | null | unde
  *  punch_filter): the facecam strip and Cam only 0.4, Whole frame the followed face's height (else 0.4),
  *  Blur fit and Square blur the middle of the finished frame. H: the export's height (a face in pixels). */
 export function punchFocus(layout: string, faceY: number | null | undefined, H: number): number {
-  if (layout === 'blur' || layout === 'square') return 0.5
+  if (layout === 'blur' || layout === 'square' || layout === 'square_cam') return 0.5
   if (layout === 'full' && faceY != null && Number.isFinite(faceY)) return clamp01(faceY > 1 ? faceY / H : faceY)
   return 0.4
 }

@@ -19,6 +19,7 @@ export const LAYOUTS: Array<[string, string, string]> = [
   ['full', 'Whole frame', 'The picture cropped to fill the frame, kept on your face when one is found. Zoom and Focus pick the part.'],
   ['cam', 'Cam only', 'Just the facecam, filling the frame. Two or three facecams go one above the other.'],
   ['blur', 'Blur fit', 'The whole picture, never cropped, on a blurred copy of itself that fills the rest of the frame.'],
+  ['square_cam', 'Square blur cam only', 'Center your facecam in a square over a blurred copy of the camera. Multiple cameras stack inside the square.'],
   ['square', 'Square blur', 'A square of the picture (Zoom and Focus pick which part) in the middle, on a blurred copy of it.']]
 
 export const SWATCHES = ['#ffe600', '#ffd21f', '#ffb800', '#fff27a', '#ffffff', '#4fd1ff', '#5ee6a8', '#ff6b8b']
@@ -284,7 +285,7 @@ export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, 
           <span className="hint" data-testid="rv-track-note">{trackNote || 'Smooth, and it holds still while the face is hidden. If no face is found, the crop stays at the focus point.'}</span>
         </div>
       )}
-      {(lay === 'split' || lay === 'cam') && (
+      {(lay === 'split' || lay === 'cam' || lay === 'square_cam') && (
         <div className="fld">Facecam
           <div ref={picker} className="rv-picker" data-testid="rv-picker"
                onPointerDown={e => { const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
@@ -323,14 +324,16 @@ export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, 
                                      out={`${Math.round(Number(opts.cam_height) * 100)}%`} onChange={v => set({ cam_height: v / 100 })} />}
         </div>
       )}
-      <Range label={following ? 'Focus (when no face)' : 'Focus'} value={Math.round(Number(opts.game_x) * 100)} min={0} max={100}
-             out={Number(opts.game_x) < 0.45 ? 'Left' : Number(opts.game_x) > 0.55 ? 'Right' : 'Center'} onChange={v => set({ game_x: v / 100 })} />
-      {following && opts.track_target === 'point' && (
-        <Range label="Focus height" value={Math.round(Number(opts.focus_y ?? 0.4) * 100)} min={0} max={100}
-               out={Number(opts.focus_y) < 0.35 ? 'High' : Number(opts.focus_y) > 0.6 ? 'Low' : 'Middle'} onChange={v => set({ focus_y: v / 100 })} />
-      )}
-      <Range label="Zoom" value={Math.round(Number(opts.game_zoom) * 100)} min={100} max={200} step={5} out={`${+Number(opts.game_zoom).toFixed(2)}×`}
-             onChange={v => set({ game_zoom: v / 100 })} />
+      {lay !== 'square_cam' && <>
+        <Range label={following ? 'Focus (when no face)' : 'Focus'} value={Math.round(Number(opts.game_x) * 100)} min={0} max={100}
+               out={Number(opts.game_x) < 0.45 ? 'Left' : Number(opts.game_x) > 0.55 ? 'Right' : 'Center'} onChange={v => set({ game_x: v / 100 })} />
+        {following && opts.track_target === 'point' && (
+          <Range label="Focus height" value={Math.round(Number(opts.focus_y ?? 0.4) * 100)} min={0} max={100}
+                 out={Number(opts.focus_y) < 0.35 ? 'High' : Number(opts.focus_y) > 0.6 ? 'Low' : 'Middle'} onChange={v => set({ focus_y: v / 100 })} />
+        )}
+        <Range label="Zoom" value={Math.round(Number(opts.game_zoom) * 100)} min={100} max={200} step={5} out={`${+Number(opts.game_zoom).toFixed(2)}×`}
+               onChange={v => set({ game_zoom: v / 100 })} />
+      </>}
       <div className="fld">Punch-in
         <Seg label="Punch-in" value={String(opts.punch || 'off')} onChange={v => set({ punch: v })}
              options={[['off', 'Off'], ['subtle', 'Subtle'], ['strong', 'Strong']]} />

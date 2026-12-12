@@ -196,7 +196,7 @@ check("facecam only fills the frame with the camera", f.startswith("[0:v]scale=1
 # a live recording that crosses a Twitch ad break changes resolution part-way: every layout first brings
 # frames back to the size its crops were worked out for, or the render fails ("Error reinitializing filters")
 lay = {k: engine.build_filter({"width": 1920, "height": 1080}, engine.RenderOpts(layout=k), [(0, 0.3), (1, 0.4)] if k == "full" else None)[0]
-       for k in ("split", "full", "cam", "blur", "square")}
+       for k in ("split", "full", "cam", "blur", "square", "square_cam")}
 check("every layout scales frames to the probed size first", all(v.startswith("[0:v]scale=1920:1080,") and v.count("[0:v]") == 1
                                                                  for v in lay.values()), {k: v[:40] for k, v in lay.items()})
 f, _ = engine.build_filter({"width": 1920, "height": 1080}, engine.RenderOpts(layout="square", game_x=0.5))
@@ -267,6 +267,8 @@ check("... and a wide frame becomes tall for Cam + game", framing.fit(CAM_FOUND,
 check("untouched: picked by Auto-frame, or Cam + game with the box in its corner",
       framing.untouched("full", None, True) and framing.untouched("split", DEF) and not framing.untouched("split", [0.7, 0, 0.3, 0.3])
       and not framing.untouched("cam", DEF) and not framing.untouched("blur", DEF))
+r = framing.fit(CAM_FOUND, "square_cam", DEF)
+check("Square blur cam only keeps the layout and boxes the camera", r["set"] == {"cam": CAM_FOUND["cam"], "cams": []}, r)
 r = framing.fit(CAM_FOUND, "cam", DEF)
 check("Cam only stays Cam only, with the facecam boxed (it switched to Cam + game)", r["set"] == {"cam": CAM_FOUND["cam"], "cams": []}, r)
 check("Cam + game you chose: boxed, the layout kept", "layout" not in framing.fit(CAM_FOUND, "split", [0.7, 0.1, 0.2, 0.2])["set"])

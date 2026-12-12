@@ -127,14 +127,15 @@ def run_window(url: str) -> bool:
         print(f"App window unavailable ({e}), using the browser.", flush=True)
         return False
 
-    # 4.38: on a big monitor a 1480 x 920 window is a small box, too small for the app to scale up to the screen
-    big_screen = bool(webview.screens) and webview.screens[0].width >= 2200
+    # Let Windows size the maximized window to the work area (taskbar and DPI included).
+    screen = webview.screens[0] if webview.screens else None
+    maximize = bool(screen and (screen.width >= 2200 or screen.width <= 1920 or screen.height <= 1080))
     # 5.11.0: started by Windows (Settings › Posting schedule › Open Clip Radar when Windows starts): straight to the
     # notification area, the window hidden until you open it from there
     to_tray_at_start = "--tray" in sys.argv
     window = webview.create_window(
-        "Clip Radar", url, width=1480, height=920, min_size=(1100, 700),
-        background_color="#141518", text_select=True, maximized=big_screen, hidden=to_tray_at_start)
+        "Clip Radar", url, width=1480, height=920, min_size=(1000, 560),
+        background_color="#141518", text_select=True, maximized=maximize, hidden=to_tray_at_start)
 
     def native_pick(kind: str) -> str:
         if kind == "folder":

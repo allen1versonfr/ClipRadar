@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.0] - 12/12/2026
+
+### Added
+- Square blur cam only centers the selected facecams on a blurred copy of the cameras.
+
+### Fixed
+- Fit the desktop window and review controls to 1080p displays with Windows scaling.
+
 ## [6.1.1] - 12/11/2026
 
 ### Fixed
