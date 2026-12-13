@@ -149,7 +149,17 @@ document.getElementById('f').addEventListener('change', e => {
   const t = setInterval(() => { pct += 25; document.getElementById('status').innerText = pct < 100 ? 'Uploading ' + pct + '%' : 'Uploaded';
     if (pct >= 100) { clearInterval(t); document.getElementById('post').disabled = false; } }, 300);
 });
-document.getElementById('post').onclick = () => { document.getElementById('confirm').hidden = false; };
+if (MODE === 'blockedkeys') {
+  document.getElementById('cap').addEventListener('keydown', e => { if (e.key === 'Backspace') e.preventDefault(); });
+}
+document.getElementById('post').onclick = () => {
+  document.getElementById('confirm').hidden = false;
+  if (MODE === 'blockedkeys') {
+    const b = document.getElementById('postnow');
+    b.disabled = true;
+    setTimeout(() => { b.disabled = false; }, 850);
+  }
+};
 document.getElementById('postnow').onclick = async () => {
   const sched = document.getElementById('sched-radio');
   await fetch('/posted', { method: 'POST', body: JSON.stringify({ name: file.name, size: file.size,

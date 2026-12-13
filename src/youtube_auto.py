@@ -115,12 +115,12 @@ YT_LINK = {
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 24               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
-NEXT_EVERY = 1.0             # after a Next, how long the visibility step gets to show before Next is pressed again
+NEXT_EVERY = 0.5             # after a Next, how long the visibility step gets to show before Next is pressed again
 
 
 def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_WAIT) -> str:
     """The uploading video's link from the dialog ('' if it isn't shown in time). Only reads the page."""
-    if not studio_auto._wait(page, YT_LINK["link"], seconds, check, every=0.5):
+    if seconds and not studio_auto._wait(page, YT_LINK["link"], seconds, check, every=0.5):
         return ""
     try:
         return str(page.eval(f"(e => e ? e.href : '')({YT_LINK['link']})", timeout=10) or "")
@@ -156,13 +156,17 @@ def _yt_put(page: cdp.Page, box: str, text: str) -> bool:
         if not ok:
             return False
         page.call("Input.insertText", text=text)
-        time.sleep(0.3)
-        if studio_auto._caption_words(page.eval(f"(({box}) || {{}}).innerText || ''", timeout=10) or "") == want:
-            return True
+        end = time.monotonic() + 0.6
+        while True:
+            if studio_auto._caption_words(page.eval(f"(({box}) || {{}}).innerText || ''", timeout=10) or "") == want:
+                return True
+            if time.monotonic() >= end:
+                break
+            time.sleep(0.1)
     return False
 
 
-def _keep_title(page: cdp.Page, title: str, check: Callable[[], None], wait: float = 1.0) -> bool:
+def _keep_title(page: cdp.Page, title: str, check: Callable[[], None], wait: float = 0.5) -> bool:
     """5.19.0: the title still says what was typed once the description is in. YouTube names a new video after its file
     while it reads it, sometimes after the title was typed: that name is replaced again. True when the title is right."""
     want = studio_auto._caption_words(title)
@@ -177,8 +181,7 @@ def _keep_title(page: cdp.Page, title: str, check: Callable[[], None], wait: flo
 
 
 def _click(page: cdp.Page, what: str) -> bool:
-    return bool(page.eval(f"(() => {{ const e = {what}; if (!e) return false; e.scrollIntoView({{block: 'center'}}); e.click(); return true }})()",
-                          timeout=10))
+    return studio_auto._click_ready(page, what, lambda: None, 0)
 
 
 def _picked(what: str) -> str:
@@ -194,7 +197,7 @@ def _pick(page: cdp.Page, what: str, check: Callable[[], None]) -> bool:
     for _ in range(3):
         if page.eval(_picked(what), timeout=10):
             return True
-        if not _click(page, what):
+        if not studio_auto._click_ready(page, what, check, 4):
             return False
         if studio_auto._wait(page, _picked(what), 2, check):
             return True
@@ -221,6 +224,18 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
     return False
 
 
+def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
+    """Losing the connection after a final click is never a reason to start another upload."""
+    try:
+        if not studio_auto._click_ready(page, button, check, 60):
+            return False
+        out["pressed"] = True
+        return _out_or_anyway(page, check, out)
+    except (cdp.CDPError, OSError):
+        raise studio_auto.StudioError("publish", "Lost contact with YouTube during submission. "
+                                      "Check YouTube Studio before trying again to avoid a duplicate.") from None
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None]) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -228,8 +243,9 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     {"audience", "tags", "visibility", "published": done?, "left": what's left to do in the window, "url": the link}."""
     out = {"audience": False, "tags": False, "visibility": False, "published": False, "left": "", "url": ""}
     step("Setting who it's for")
-    if studio_auto._wait(page, YT_DIALOG["kids_no"], 30, check):
-        out["audience"] = _pick(page, YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"], check)
+    audience = YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"]
+    if studio_auto._wait(page, studio_auto._enabled(audience), 15, check):
+        out["audience"] = _pick(page, audience, check)
     tags = [x.strip() for x in str(opts.get("tags") or "").split(",") if x.strip()]
     if tags:
         step("Adding the tags")
@@ -240,22 +256,26 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         if page.eval(f"(() => {{ const e = {YT_DIALOG['tags']}; if (!e) return false; e.focus(); return true }})()", timeout=10):
             page.call("Input.insertText", text=", ".join(tags)[:500] + ",")
             out["tags"] = True
-    # 5.14.0: the link read here, after who it's for and the tags, instead of before them: it has nearly always shown
-    # by now, so this rarely waits, where reading it first could hold everything up by up to LINK_WAIT
-    out["url"] = video_link(page, check)
+    # The optional link can appear during the wizard. Never hold up an upload waiting for it.
+    out["url"] = video_link(page, check, seconds=0)
     step("Going to the visibility step")
-    # 5.14.0: Next pressed again as soon as a step has gone by. Waiting up to 6 s for the visibility step after each
-    # Next waited the full 6 s on Video elements and Checks, where it can't show: about 12 s of every upload.
-    end = time.time() + NEXT_WAIT
-    while time.time() < end:                        # Details › Video elements › Checks › Visibility
-        if page.eval(f"!!({YT_DIALOG['visibility']})", timeout=10):
+    visibility = studio_auto._shown(YT_DIALOG["visibility"])
+    end = time.monotonic() + NEXT_WAIT
+    while time.monotonic() < end:
+        check()
+        if page.eval(visibility, timeout=10):
             break
-        if not _click(page, YT_DIALOG["next"]):
+        if not out["url"]:
+            out["url"] = video_link(page, check, seconds=0)
+        # Next can be disabled or replaced between steps. Never click a hidden step.
+        _click(page, YT_DIALOG["next"])
+        if studio_auto._wait(page, visibility, NEXT_EVERY, check, every=0.1):
             break
-        studio_auto._wait(page, YT_DIALOG["visibility"], NEXT_EVERY, check)
+    if not out["url"]:
+        out["url"] = video_link(page, check, seconds=0)
     if opts.get("schedule_at"):
         # 5.13.0: YouTube's own schedule instead of publishing now; set and read back before anything final is pressed
-        if not page.eval(f"!!({YT_DIALOG['visibility']}) || !!({YT_SCHEDULE['schedule_option']})", timeout=10):
+        if not page.eval(f"({visibility}) || ({studio_auto._shown(YT_SCHEDULE['schedule_option'])})", timeout=10):
             raise studio_auto.ScheduleRefused("the visibility step didn't show")
         if not out["audience"]:
             # as for Publish: YouTube won't schedule a video until it's told who it's for (it would stay a draft)
@@ -264,15 +284,15 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         lang = str(page.eval("document.documentElement.lang || navigator.language || ''", timeout=10) or "")
         shown = studio_auto.set_schedule(page, str(opts["schedule_at"]), YT_SCHEDULE, check, lang)
         step("Pressing Schedule")
-        out["pressed"] = True
-        _click(page, YT_SCHEDULE["schedule_button"])
-        out["scheduled"] = _out_or_anyway(page, check, out)
+        out["scheduled"] = _submit(page, YT_SCHEDULE["schedule_button"], check, out)
+        if not out.get("pressed"):
+            raise studio_auto.ScheduleRefused("YouTube did not enable Schedule")
         out["at"] = shown
         if not out["scheduled"]:
             out["left"] = "Clip Radar pressed Schedule, but YouTube didn't say it's scheduled. Check the YouTube window."
         return out
     vis = VISIBILITY.get(str(opts.get("visibility") or "public"), "PUBLIC")
-    if page.eval(f"!!({YT_DIALOG['visibility']})", timeout=10):
+    if page.eval(visibility, timeout=10):
         out["visibility"] = _pick(page, f"document.querySelector('tp-yt-paper-radio-button[name={vis}]')", check)
     if not out["visibility"]:
         out["left"] = "Choose who can see it and publish it in the YouTube window."
@@ -286,8 +306,10 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
                        "and press Publish in the YouTube window.")
         return out
     step("Publishing")
-    if _click(page, YT_DIALOG["done"]) and _out_or_anyway(page, check, out):
+    if _submit(page, YT_DIALOG["done"], check, out):
         out["published"] = True
+    elif not out.get("pressed"):
+        out["left"] = "YouTube did not enable Publish. Check the upload in the YouTube window."
     else:
         out["left"] = "Clip Radar pressed Publish, but YouTube didn't say it's out. Check the YouTube window."
     return out
@@ -314,11 +336,12 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         step("Opening YouTube Studio")
         port = studio_auto.open_browser(url)
         page, fresh = _yt_tab(port, url)
-        studio_auto._clear_dialog(page)
-        page.call("Page.enable")
-        if not fresh:
-            studio_auto._navigate(page, url, check)             # a new upload dialog, not the last video's
-        page.call("Page.bringToFront")
+
+        def empty_picker():
+            return fresh or bool(page.eval(
+                f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5))
+
+        page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
         first = studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, 45, check)
         if first == "login":
             step("Sign in to YouTube in the window that opened. Clip Radar carries on when you're in.")
@@ -329,26 +352,26 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
             raise studio_auto.StudioError("file box", "YouTube Studio's upload box didn't appear. If YouTube is asking something in "
                                           "the window (to create a channel, for example), answer it and try again.")
         step("Putting the video in")
-        page.call("DOM.getDocument", depth=0)          # the DOM agent needs a document before files can be set
-        node = page.call("Runtime.evaluate", expression=YT["file"])["result"]
-        if node.get("subtype") == "null" or "objectId" not in node:
-            raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box. YouTube may have changed the page.")
-        page.call("DOM.setFileInputFiles", files=[os.path.abspath(path)], objectId=node["objectId"])
-        if not studio_auto._wait(page, TITLE_BOX, 120, check):
+        if not studio_auto._attach_file(page, YT["file"], path, check):
+            raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box.")
+        if not studio_auto._wait(page, studio_auto._shown(TITLE_BOX), 120, check):
             raise studio_auto.StudioError("details", "The video went in, but YouTube's title box didn't appear. Finish it in the "
                                          "YouTube window.")
         step("Typing the title")
-        time.sleep(0.5)                                # YouTube fills the title with the file's name first
         typed = bool(title) and _yt_put(page, TITLE_BOX, title)
         wrote = False
         if description.strip():
             step("Typing the description")
-            wrote = _yt_put(page, YT["description"], description.strip())
+            if studio_auto._wait(page, studio_auto._shown(YT["description"]), 5, check):
+                wrote = _yt_put(page, YT["description"], description.strip())
         if title:
-            typed = _keep_title(page, title, check) and typed
+            typed = _keep_title(page, title, check)
+        if opts is not None and ((title and not typed) or (description.strip() and not wrote)):
+            raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
         rest = _finish(page, opts, step, check) if opts is not None else {"url": ""}
-        page.call("Page.bringToFront")
+        if not rest.get("pressed"):
+            page.call("Page.bringToFront")
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)

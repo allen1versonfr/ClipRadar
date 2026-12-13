@@ -78,6 +78,8 @@ import listening
 _ui_errors: list = []        # when the UI last reported errors (/api/client_error)
 
 
+_HANDOFF_KEYS = {"/api/handoff": "handoff", "/api/yt_handoff": "yt"}
+_handoff_start = threading.Lock()  # serialize button requests only until a job has been registered
 _uploads_cache = {"at": 0.0, "v": {}}
 
 
@@ -607,6 +609,18 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._err("bad request")
         try:
+            if p in _HANDOFF_KEYS:
+                # A reload or a second client can send the same request before the first reply.
+                with _handoff_start:
+                    key = _HANDOFF_KEYS[p]
+                    with S.queue_lock:
+                        record = next((x.get(key) or {} for x in S.queue if x["id"] == body.get("item")), {})
+                    job = S.jobs.get(record.get("job"))
+                    if job and job["status"] == "running":
+                        if body.get("auto"):
+                            return self._json({"job": job["id"], "already": True})
+                        return self._err("An upload for this clip is already running.")
+                    return self._post(p, body)
             return self._post(p, body)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             raise

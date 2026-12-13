@@ -105,6 +105,16 @@ if (MODE === 'renamedboxes') {
   t.removeAttribute('id'); titleBox.removeAttribute('aria-label');
   const w = document.createElement('ytcp-video-description'); d.replaceWith(w); w.append(d); d.removeAttribute('id');
 }
+if (MODE === 'slowcontrols') {
+  document.querySelector('ytcp-video-info').remove();
+  const next = document.getElementById('next-button'), doneButton = document.getElementById('done-button');
+  next.disabled = true;
+  doneButton.disabled = true;
+  next.addEventListener('click', () => {
+    if (window.__step === 3) setTimeout(() => { doneButton.disabled = false; }, 750);
+  });
+  document.getElementById('f').addEventListener('change', () => setTimeout(() => { next.disabled = false; }, 2300));
+}
 const f = document.getElementById('f');
 f.addEventListener('change', () => {
   if (MODE === 'nodetails') return;

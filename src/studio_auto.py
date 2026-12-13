@@ -47,9 +47,10 @@ SELECTORS = {
     # the hidden file box TikTok's "Select video" button opens
     "file": "document.querySelector('input[type=file][accept*=video]') || document.querySelector('input[type=file]')",
     # the caption box: a rich text editor (contenteditable), in the caption area when it can be told apart
-    "caption": ("document.querySelector('[data-e2e=caption_container] [contenteditable=true]')"
-                " || document.querySelector('.public-DraftEditor-content[contenteditable=true]')"
-                " || document.querySelector('[contenteditable=true]')"),
+    "caption": ("(() => { for (const sel of ['[data-e2e=caption_container] [contenteditable=true]', "
+                "'.public-DraftEditor-content[contenteditable=true]', '[contenteditable=true]']) { "
+                "const e = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length && "
+                "getComputedStyle(x).visibility === 'visible'); if (e) return e } return null })()"),
     # the Post button (not "Save draft", not "Discard"), and whether it can be pressed yet. By TikTok's own mark
     # first; by its word in the languages TikTok Studio is in after that (4.36: English only before)
     "post": ("document.querySelector('button[data-e2e=post_video_button]') || [...document.querySelectorAll('button')]"
@@ -223,18 +224,20 @@ def open_browser(url: str) -> int:
     # 4.38: a browser can hold the profile with no DevTools port (nothing Clip Radar can drive, often nothing
     # on screen either), and every start is handed to it and lost until it goes. It's closed, then started again
     for attempt in range(2):
-        port = _start_browser(exe, url)
+        port = _start_browser(exe, url, recovering=bool(attempt))
         if port:
             _state["port"] = port
             return port
-        if attempt or not _close_profile_browser():
+        if attempt:
+            break
+        if not _close_profile_browser() and _profile_processes():
             break
     code = _state["proc"].poll() if _state["proc"] else None
     print(f"  TikTok window: the browser didn't open a DevTools port (exit code {code})", flush=True)
     raise StudioError("browser", "The browser wouldn't open Clip Radar's TikTok window.")
 
 
-def _start_browser(exe: str, url: str) -> int:
+def _start_browser(exe: str, url: str, recovering: bool = False) -> int:
     """Start the TikTok window; its DevTools port, or 0 if it never gave one."""
     port = _free_port()
     args = [exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
@@ -254,7 +257,8 @@ def _start_browser(exe: str, url: str) -> int:
         if _state["proc"].poll() is not None:
             # it handed over to a window already open with this profile, or restarted itself (a browser update):
             # either takes a moment to show, so look for a few seconds, not once
-            end = min(end, time.time() + 4)
+            # Edge's launcher can exit before the replacement process finishes restoring the profile.
+            end = min(end, time.time() + (15 if recovering else 4))
             got = _profile_port()
             if got:
                 return got
@@ -300,7 +304,31 @@ def _navigate(page: cdp.Page, url: str, check: Callable, seconds: float = 30) ->
         except cdp.CDPError:
             pass                                    # navigating, or held by a question (answered next time round)
         time.sleep(0.2)
-    raise cdp.CDPError(f"The TikTok page didn't open ({url}).")
+    raise cdp.CDPError(f"The Studio page didn't open ({url}).")
+
+
+def _shown(what: str) -> str:
+    """A control in the current step. Studio keeps inactive steps in the DOM."""
+    return (f"(e => !!e && e.isConnected && e.getClientRects().length > 0 && "
+            f"getComputedStyle(e).visibility === 'visible')({what})")
+
+
+def _enabled(what: str) -> str:
+    return (f"(e => {_shown('e')} && !e.disabled && !e.matches(':disabled, [disabled], [aria-disabled=true], .disabled') "
+            f"&& !/disabled/i.test(e.className) && !e.closest('[inert]') && !e.querySelector('button:disabled, button[aria-disabled=true]'))({what})")
+
+
+def _click_ready(page: cdp.Page, what: str, check: Callable, seconds: float) -> bool:
+    """Re-resolve and check in the same script as the click. Never retry an ambiguous click."""
+    end = time.monotonic() + seconds
+    while True:
+        check()
+        if page.eval(f"(() => {{ const e = {what}; if (!({_enabled('e')})) return false; "
+                     "e.scrollIntoView({block:'center'}); e.click(); return true })()", timeout=10):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.2)
 
 
 def _wait(page: cdp.Page, what: str, seconds: float, check: Callable, every: float = 0.25) -> bool:
@@ -353,13 +381,53 @@ def _fresh_page(page: cdp.Page, url: str, check: Callable) -> bool:
 
 
 def _tab(port: int, url: str) -> cdp.Page:
-    """A tab in Clip Radar's TikTok window: the one already on TikTok Studio, else any, else a new one
-    (you closed the tab but not the window)."""
+    """Do not navigate away from a YouTube upload when no TikTok tab exists."""
+    prefix = url.split("/tiktokstudio")[0]
+    for t in cdp.targets(port):
+        if t.get("type") == "page" and t.get("webSocketDebuggerUrl") and t.get("url", "").startswith(prefix):
+            return cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+    t = cdp.new_tab(port, url)
+    return cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+
+
+def _prepare_tab(port: int, page: cdp.Page, url: str, check: Callable, fresh: Callable) -> cdp.Page:
+    """Recover a stalled tab only before the file is attached. Never replay a submission."""
     try:
-        return cdp.Page.connect(port, url_prefix=url.split("/tiktokstudio")[0])
+        _clear_dialog(page)
+        page.call("Page.enable")
+        page.call("Page.bringToFront")
+        if not fresh():
+            _navigate(page, url, check, seconds=12)
+        return page
     except cdp.CDPError:
-        cdp.new_tab(port, url)
-        return cdp.Page.connect(port)
+        page.close()
+        check()
+        t = cdp.new_tab(port, url)
+        page = cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+        try:
+            page.call("Page.enable")
+            page.call("Page.bringToFront")
+            return page
+        except Exception:
+            page.close()
+            raise
+
+
+def _attach_file(page: cdp.Page, selector: str, path: str, check: Callable) -> bool:
+    """Both Studios can replace the file picker while loading. Only retry a missing or detached node."""
+    for _ in range(3):
+        check()
+        try:
+            page.call("DOM.getDocument", depth=0)
+            node = page.call("Runtime.evaluate", expression=selector)["result"]
+            if node.get("objectId") and node.get("subtype") != "null":
+                page.call("DOM.setFileInputFiles", files=[os.path.abspath(path)], objectId=node["objectId"])
+                return True
+        except cdp.CDPError as e:
+            if not re.search("detached|could not find (object|node)|no node with given id", str(e), re.I):
+                raise
+        time.sleep(0.2)
+    return False
 
 
 def _set_file(page: cdp.Page, path: str, check: Callable) -> None:
@@ -368,13 +436,15 @@ def _set_file(page: cdp.Page, path: str, check: Callable) -> None:
     for attempt in range(2):
         if not _wait(page, SELECTORS["file"], 60 if attempt == 0 else 10, check):
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
-        page.call("DOM.getDocument", depth=0)          # the DOM agent needs a document before files can be set
-        node = page.call("Runtime.evaluate", expression=SELECTORS["file"])["result"]
-        if node.get("subtype") == "null" or "objectId" not in node:
+        if not _attach_file(page, SELECTORS["file"], path, check):
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
-        page.call("DOM.setFileInputFiles", files=[os.path.abspath(path)], objectId=node["objectId"])
-        if _wait(page, SHOWN_CAPTION, 12 if attempt == 0 else 120, check):
+        if _wait(page, SHOWN_CAPTION, 4 if attempt == 0 else 120, check):
             return
+        # Only reselect a file when the picker explicitly reset. A slow upload may already be in progress.
+        if not attempt and not page.eval(f"(e => !!e && e.files?.length === 0)({SELECTORS['file']})"):
+            if _wait(page, SHOWN_CAPTION, 116, check):
+                return
+            break
     raise StudioError("caption box", "The video went in, but the caption box didn't appear.")
 
 
@@ -404,6 +474,12 @@ def _clear_caption(page: cdp.Page) -> None:
     there, once per try, and a clip was posted with its title three times. Ctrl+A with a longer pause each time,
     then the box's contents selected directly; if it still isn't empty, nothing is typed."""
     focus = f"(() => {{ const e = {SELECTORS['caption']}; e.focus(); return true }})()"
+    # Rich editors can intercept Backspace. Delete a selection confined to the editor and verify it.
+    page.eval(f"(() => {{ const e = {SELECTORS['caption']}; if (!e) return false; e.focus(); "
+              "if (document.activeElement !== e) return false; getSelection().selectAllChildren(e); "
+              "return document.execCommand('delete') })()")
+    if _box_empty(page, 0.2):
+        return
     for pause in (0.0, 0.15, 0.5):
         page.eval(focus)
         _key(page, "a", "KeyA", 65, modifiers=2, commands=["selectAll"])
@@ -739,15 +815,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
     port = open_browser(url)
     page = _tab(port, url)
     try:
-        _clear_dialog(page)
-        page.call("Page.enable")
-        # a fresh upload page every time: after an upload, the window is still on the page but with that
-        # clip in its editor (no upload box), so the next clip would wait for one that never comes. A clip left
-        # in the editor makes the page ask "Leave site?" (4.36: answered, see _navigate). A page that's still empty
-        # is used as it is (4.40): a window that just opened loaded it twice
-        if not _fresh_page(page, url, check):
-            _navigate(page, url, check)
-        page.call("Page.bringToFront")
+        page = _prepare_tab(port, page, url, check, lambda: _fresh_page(page, url, check))
         # signed in? the first time, TikTok asks; wait for you to sign in, in that window
         first = _first(page, {"file": SELECTORS["file"], "login": SELECTORS["login"]}, 30, check)
         if first == "login":
@@ -755,6 +823,8 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
             if not _wait(page, SELECTORS["file"], LOGIN_WAIT, check, every=1.0):
                 raise StudioError("sign-in", "TikTok Studio didn't open after signing in. Sign in in Clip Radar's "
                                              "TikTok window, then try again.")
+        elif first != "file":
+            raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
         step("Putting the video in")
         _set_file(page, path, check)
 
@@ -763,8 +833,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
             _type_caption(page, caption)
 
         step("Uploading the video to TikTok")
-        ready = (f"(() => {{ const b = {SELECTORS['post']}; return !!b && !b.disabled && "
-                 "b.getAttribute('aria-disabled') !== 'true' && !/disabled/i.test(b.className) })()")
+        ready = _enabled(SELECTORS["post"])
         # TikTok keeps Post off until the upload is in, or says it couldn't take the video
         got = _first(page, {"ready": ready, "error": SELECTORS["upload_error"]}, UPLOAD_WAIT, check, every=0.5)
         if got == "error":
@@ -789,12 +858,12 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
                 raise
             step("Pressing Schedule")
             at["pressed"] = True                # before the click: once pressed, TikTok may have it
-            page.eval(f"({SCHEDULE['schedule_button']}).click(), true")
-            got = _first(page, {"done": SELECTORS["posted"], "confirm": POST_NOW}, 10, check)
+            if not _click_ready(page, SCHEDULE["schedule_button"], check, 15):
+                raise ScheduleRefused("TikTok did not enable Schedule")
+            got = _first(page, {"done": SELECTORS["posted"], "confirm": _enabled(POST_NOW)}, 90, check, every=0.5)
             if got == "confirm":
-                page.eval(f"({POST_NOW}).click(), true")
-            done = got == "done" or _wait(page, SELECTORS["posted"], 90, check, every=0.5)
-            page.call("Page.bringToFront")
+                _click_ready(page, POST_NOW, check, 5)
+            done = got == "done" or (got == "confirm" and _wait(page, SELECTORS["posted"], 90, check, every=0.5))
             return {"scheduled": bool(done), "posted": False, "pressed": True, "at": shown, "url": ""}
         if not press_post:
             page.call("Page.bringToFront")
@@ -802,20 +871,20 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
 
         step("Pressing Post")
         at["pressed"] = True                    # set before the click: a click that went through can't be undone
-        page.eval(f"({SELECTORS['post']}).click(), true")
+        if not _click_ready(page, SELECTORS["post"], check, 15):
+            raise StudioError("post", "TikTok did not enable Post. Check the upload in the TikTok window.")
         # TikTok can ask to confirm (for example "Post now" after its content check): pressed as soon as it
         # shows, rather than after a fixed pause
-        got = _first(page, {"posted": SELECTORS["posted"], "confirm": POST_NOW}, 10, check)
+        got = _first(page, {"posted": SELECTORS["posted"], "confirm": _enabled(POST_NOW)}, 90, check, every=0.5)
         if got == "confirm":
-            page.eval(f"({POST_NOW}).click(), true")
-        posted = got == "posted" or _wait(page, SELECTORS["posted"], 90, check, every=0.5)
+            _click_ready(page, POST_NOW, check, 5)
+        posted = got == "posted" or (got == "confirm" and _wait(page, SELECTORS["posted"], 90, check, every=0.5))
         link = ""
         if posted:
             try:
-                link = post_link(page, caption, check, after=started)   # 5.9.0: where it went, to read its views later
-            except cdp.CDPError:
+                link = post_link(page, caption, check, seconds=5, after=started)   # 5.9.0: where it went, to read its views later
+            except (cdp.CDPError, OSError):
                 link = ""
-        page.call("Page.bringToFront")
         return {"posted": posted, "pressed": True, "url": link}
     except (StudioError, cdp.CDPError) as e:
         # a step the page didn't have: what the page looked like, for the error log (upload() records it)
@@ -1093,5 +1162,5 @@ import youtube_auto  # noqa: E402
 from youtube_auto import (  # noqa: E402,F401
     upload_youtube, youtube_title, YT, _yt_put, _yt_tab, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
     YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY, TITLE_BOX, TITLE_SETTLE, _keep_title,
-    YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS,
+    YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS, _submit,
 )

@@ -124,17 +124,26 @@ try:
     check("5.14.0: the dialog is gone through without waiting out each step", took < 8, round(took, 1))
     page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
     try:
-        got = page.eval("JSON.stringify({kids: window.__kids, vis: window.__vis, pub: window.__published, "
+        got = page.eval("JSON.stringify({steps: window.__step, kids: window.__kids, vis: window.__vis, pub: window.__published, "
                         "tags: document.getElementById('text-input').value})")
     finally:
         page.close()
     got = __import__("json").loads(got)
+    check("hidden visibility controls are ignored until three Next steps", got["steps"] == 3, got)
     check("a clip: not made for kids, as set", got["kids"] == "no" and r["audience"], (got, r))
     check("5.9.0: a clip's video link is read from the dialog, before Publish",
           r.get("url") == "https://youtube.com/shorts/BGQWPY4IigY", r)
     check("its tags typed", got["tags"].startswith("stream, funny") and r["tags"], got)
     check("Next to the visibility step, and the visibility set", got["vis"] == "UNLISTED" and r["visibility"], (got, r))
     check("Publish left to you when Publish for me is off", got["pub"] is False and r["published"] is False and "Publish" in r["left"], r)
+    srv.shutdown()
+
+    srv = start("slowcontrols")
+    t0 = time.monotonic()
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "", "visibility": "public", "publish": True})
+    check("delayed Next and Publish work without waiting for a missing optional link",
+          r["published"] and not r["url"] and time.monotonic() - t0 < 10, r)
     srv.shutdown()
 
     srv = start("renamedlink")
