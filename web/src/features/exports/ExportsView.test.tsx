@@ -32,6 +32,24 @@ function server(calls: Array<[string, unknown]>) {
 }
 
 describe('Exports', () => {
+  it('posts only eligible ticked clips to Shorts', async () => {
+    const sent: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/queue/post-selected') sent.push(JSON.parse(String(init?.body)))
+      const body = path === '/api/queue' ? { items, eta: null }
+        : path === '/api/queue/post-selected' ? { job: 'bulk1' }
+        : path === '/api/job/bulk1' ? { id: 'bulk1', kind: 'post-selected', status: 'done', result: { posted: 1 } }
+        : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    render(<ConfirmProvider><ToastProvider><ExportsView /></ToastProvider></ConfirmProvider>)
+    fireEvent.click(await screen.findByTestId('ex-tick-all'))
+    fireEvent.click(screen.getByRole('button', { name: 'Post selected to Shorts' }))
+    expect(sent).toEqual([])
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(sent).toEqual([{ platform: 'shorts', items: ['d1'] }]))
+  })
+
   it('lists renders newest first, with honest status for each stage', async () => {
     vi.stubGlobal('fetch', server([]))
     render(<ToastProvider><ExportsView /></ToastProvider>)

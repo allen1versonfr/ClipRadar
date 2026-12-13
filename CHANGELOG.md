@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.3] - 12/12/2026
+
+### Added
+- Post selected exports to TikTok or YouTube Shorts in one batch.
+
 ## [6.2.2] - 12/12/2026
 
 ### Added
