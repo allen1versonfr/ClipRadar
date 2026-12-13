@@ -1524,7 +1524,12 @@ def to_youtube(S, pid: str, body: dict) -> dict:
         raise RuntimeError("Export the video first: there's no exported file to upload yet.")
     title = youtube_auto.youtube_title(str(body.get("title") or pr.get("title") or ""))
     desc = str(body.get("description") or "")[:5000]
+    import performance
+    item = performance.external_item(path, "vod", title, float((pr.get("info") or {}).get("duration") or 0))
+    item["yt_text"] = {"title": title, "description": desc}
     if not body.get("auto"):
+        item["yt"] = {"at": time.time()}
+        performance.track(item, "youtube", how="by_hand")
         shown = studio.reveal(path)
         studio.open_url(YT_UPLOAD_URL)
         pr["vod_yt"] = {"at": time.time(), "state": "opened"}
@@ -1560,6 +1565,8 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
         pr["vod_yt"] = {"at": time.time(), "state": "ready"}
+        item["yt"] = {"at": time.time(), "auto": "ready"}
+        performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         return r
     S.run_job(job, go)
     return {"job": job["id"]}

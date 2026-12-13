@@ -911,6 +911,8 @@ class Handler(BaseHTTPRequestHandler):
             with S.queue_lock:
                 it = next((x for x in S.queue if x["id"] == body.get("item")), None)
             if not it:
+                it = next((item for item in performance.external_items() if item["id"] == body.get("item")), None)
+            if not it:
                 return self._err("That clip isn't in Exports any more.")
             if p.endswith("/dismiss"):
                 performance.dismiss(it, platform)
@@ -926,6 +928,9 @@ class Handler(BaseHTTPRequestHandler):
                         performance.link(it, platform, str(body.get("url") or "")[:300])
                 except ValueError as e:
                     return self._err(str(e))
+            if it.get("result_kind"):
+                performance._save()
+                return self._json({"ok": True})
             S.save_queue_soon()
             return self._json({"ok": True, "item": render_queue.queue_public(it)})
         if p == "/api/performance/settings":

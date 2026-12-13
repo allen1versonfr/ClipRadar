@@ -150,8 +150,14 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
     job = S.new_job("youtube")
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
+    def save_item():
+        if it.get("result_kind"):
+            performance._save()
+        else:
+            S.save_queue_soon()
+
     performance.track(it, "youtube", how=how)
-    S.save_queue_soon()
+    save_item()
 
     def go():
         try:
@@ -164,13 +170,13 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
             # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
             outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")
             it["yt"].update(auto="failed", step="schedule box", error=e.why)
-            S.save_queue_soon()
+            save_item()
             raise
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
             if quiet:
                 it["yt"].update(auto="failed", step=e.step, error=str(e))
-                S.save_queue_soon()
+                save_item()
                 raise RuntimeError(str(e)) from None
             studio.reveal(it.get("path", ""))
             where = "the YouTube window"
@@ -178,24 +184,24 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
                 studio.open_url(UPLOAD_URL)
                 where = "YouTube Studio, opening in your browser now"
             it["yt"].update(auto="failed", step=e.step, error=str(e))
-            S.save_queue_soon()
+            save_item()
             raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
         except engine.Cancelled:
             outcome.log("upload", "cancelled", site="youtube")
             it["yt"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
-            S.save_queue_soon()
+            save_item()
             raise
         except Exception as e:
             outcome.log("upload", "failed", site="youtube", step="error")
             it["yt"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
-            S.save_queue_soon()
+            save_item()
             raise
         outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
         it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""),
                         **({"for": r.get("at", "")} if r.get("scheduled") else {}))
         if r.get("url"):
             performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
-        S.save_queue_soon()
+        save_item()
         return r
     S.run_job(job, go)
     return {"job": job["id"], "publish": cfg["publish"]}

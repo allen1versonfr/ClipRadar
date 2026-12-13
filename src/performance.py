@@ -22,6 +22,8 @@ public pages.
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right, insort
+import hashlib
 import json
 import os
 import random
@@ -93,11 +95,11 @@ def _path() -> str:
 def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
-    data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "imported": False}
+    data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "external": {}, "imported": False}
     got = persist.read_kept(_path(), "Views (performance.json)")
     if isinstance(got, dict):
         data.update({k: v for k, v in got.items() if k in data})
-    for k in ("accounts", "posts", "sites"):
+    for k in ("accounts", "posts", "sites", "external"):
         if not isinstance(data.get(k), dict):
             data[k] = {}
     _cache["data"] = data
@@ -117,7 +119,7 @@ def reset_cache():
     """Read performance.json again next time (tests that swap the data folder)."""
     with _lock:
         _cache.clear()
-        _state.update(last={}, hour={}, gap={}, checked=0.0, found={})
+        _state.update(last={}, hour={}, gap={}, checked=0.0, found={}, old_turn={})
 
 
 # ---------------------------------------------------------------- links
@@ -199,7 +201,7 @@ def title_from(title: str, src: Optional[dict]) -> str:
 
 def clip_info(it: dict) -> dict:
     """The copy of a clip a post keeps, so its numbers stay useful after the clip leaves Exports."""
-    return {"streamer": str(it.get("streamer") or ""), "source": str(it.get("source_title") or ""),
+    return {"kind": str(it.get("result_kind") or ""), "streamer": str(it.get("streamer") or ""), "source": str(it.get("source_title") or ""),
             "key": str(it.get("learn_key") or ""), "title": str(it.get("title") or ""),
             "title_from": str(it.get("title_from") or ""),
             "length": round(float(it.get("end", 0)) - float(it.get("start", 0)), 2),
@@ -250,12 +252,30 @@ def set_takedown(key: str, verdict: str, why: str = "", how: str = "you") -> dic
     return out
 
 
+def external_items() -> list:
+    with _lock:
+        return list(_load()["external"].values())
+
+
+def external_item(path: str, kind: str, title: str, duration: float = 0) -> dict:
+    """Keep the upload and its pending link independently of the export screen and queue."""
+    key = hashlib.sha256(os.path.normcase(os.path.abspath(path)).encode()).hexdigest()[:24]
+    item_id = f"{kind}-{key}"
+    with _lock:
+        item = _load()["external"].setdefault(item_id, {"id": item_id, "posts": {}})
+        item.update(path=path, title=title, source_title="Export VOD" if kind == "vod" else "Segments",
+                    result_kind=kind, end=duration)
+        return item
+
+
 def _set_link(it: dict, platform: str, **kw):
     posts = it.setdefault("posts", {})
     cur = dict(posts.get(platform) or {})
     cur.update({k: v for k, v in kw.items() if v is not None})
     cur.setdefault("at", time.time())
     posts[platform] = cur
+    if it.get("result_kind"):
+        _save()
 
 
 def track(it: dict, platform: str, url: str = "", how: str = "", posted_at: Optional[float] = None) -> str:
@@ -281,6 +301,8 @@ def track(it: dict, platform: str, url: str = "", how: str = "", posted_at: Opti
 
 
 def _add(it: dict, p: dict, how: str, posted_at: Optional[float]) -> str:
+    if p["platform"] == "youtube" and it.get("result_kind"):
+        p = dict(p, url=f"https://www.youtube.com/watch?v={p['id']}")
     k = key_of(p["platform"], p["id"])
     now = time.time()
     with _lock:
@@ -297,7 +319,7 @@ def _add(it: dict, p: dict, how: str, posted_at: Optional[float]) -> str:
                 post["handle"] = p["handle"]
             post["clip"]["thumb"] = _copy_thumb(it, p["id"]) or post["clip"]["thumb"]
         else:
-            post["url"] = p["url"] if p.get("handle") or not post.get("url") else post["url"]
+            post["url"] = p["url"] if p.get("handle") or it.get("result_kind") or not post.get("url") else post["url"]
             if post.get("state") == "stopped":
                 post["state"] = "collecting" if post["snaps"] else "waiting"
             if _orphan(post) and it.get("id"):
@@ -516,6 +538,9 @@ def _milestone(post: dict, now: float) -> Optional[tuple]:
             post.setdefault("missed", []).append(name)
             continue
         return name, t0 + at * 3600, t0 + until * 3600
+    # If the app was closed or the collector fell behind, still fetch a current total.
+    if "7d" in post.get("missed", []) and LIFE not in taken and "7d" not in taken:
+        return LIFE, t0 + OLD_AFTER, float("inf")
     return None
 
 
@@ -523,6 +548,9 @@ ACTIVE = ("waiting", "collecting", "unreadable", "public_wait", "confirming")
 
 
 def _due(post: dict, now: float) -> Optional[tuple]:
+    if (post.get("state") == "done" and not post.get("old") and "7d" in post.get("missed", [])
+            and not any(s.get("m") in ("7d", LIFE) for s in post.get("snaps", []))):
+        post["state"] = "collecting" if post.get("snaps") else "waiting"
     if post.get("state") not in ACTIVE:
         return None
     if post.get("state") in ("public_wait", "confirming"):
@@ -702,11 +730,16 @@ def tick(now: Optional[float] = None) -> list:
             if not _site_ok(site, now):
                 continue
             _spent(site, now)
-            due[site].sort()
+            old_turn = _state.setdefault("old_turn", {})
+            older = [x for x in due[site] if x[2][0] == LIFE]
+            if older and now - old_turn.setdefault(site, now) >= 30 * 60:
+                due[site].sort(key=lambda x: (x[2][0] != LIFE, x[0]))
+            else:
+                due[site].sort()
             k, m = due[site][0][1], due[site][0][2]
             post = d["posts"][k]
             batch = []
-            if site == "tiktok":
+            if site == "tiktok" and m[0] != LIFE:
                 acct = _owner(post)
                 handles = [acct[1:]] if acct.startswith("@") else (d["accounts"].get(acct) or {}).get("handles") or []
                 # 5.16.0: an older post found in Studio isn't among the profile's newest, and nor is one the profile
@@ -734,6 +767,7 @@ def tick(now: Optional[float] = None) -> list:
             url = f"https://www.tiktok.com/@{handles[-1]}" if batch else post["url"]
             kind_of = "profile" if batch else "post"
             if not batch and m[0] == LIFE:
+                old_turn[site] = now
                 bulk_url, group = _bulk(d, site, due[site])
                 if bulk_url:
                     batch, url, kind_of = group, bulk_url, "all"
@@ -747,8 +781,10 @@ def tick(now: Optional[float] = None) -> list:
                     pp = d["posts"].get(kk)
                     if pp and pp["video_id"] in got and _record(pp, got[pp["video_id"]], mm, now, kind_of):
                         n += 1
-                    elif pp and info is not None:
-                        pp["solo"] = True          # not on the profile's list: read from its own page from now on
+                    elif pp and (info is not None or kk == k):
+                        # Missing from a list, or the lead post of a failed list request.
+                        # A site failure should not force every post onto individual reads.
+                        pp["solo"] = True
                 kind = "ok" if n else classify(err) if info is None else "unknown"
                 if not n and kind in ("private", "gone"):
                     kind = "unknown"          # a profile that didn't list them says nothing about one post
@@ -783,7 +819,7 @@ def _bulk(d: dict, site: str, due: list) -> tuple:
     groups: dict = {}
     for x in due:
         p = d["posts"][x[1]]
-        if x[2][0] != LIFE or p.get("solo"):
+        if x[2][0] != LIFE or p.get("solo") or (p.get("clip") or {}).get("kind") == "vod":
             continue
         acct = d["accounts"].get(p.get("account") or "") or {}
         if site == "tiktok":
@@ -805,7 +841,7 @@ def waiting_old(d: Optional[dict] = None) -> dict:
     d = d or _load()
     out: dict = {}
     for p in d["posts"].values():
-        if p.get("old") and p.get("state") in ACTIVE and not any(s.get("m") == LIFE for s in p.get("snaps", [])):
+        if p.get("old") and p.get("state") in ("waiting", "collecting", "confirming") and not any(s.get("m") == LIFE for s in p.get("snaps", [])):
             out[p["platform"]] = out.get(p["platform"], 0) + 1
     return out
 
@@ -828,6 +864,8 @@ def check_now(key: str = "") -> int:
                 n += 1
             elif post.get("state") in ACTIVE:
                 post["next"] = 0.0
+                if post.get("old") and post.get("state") == "unreadable":
+                    post.update(state="waiting", tries=0)
                 n += 1
         _save()
     _wake.set()
@@ -1204,7 +1242,7 @@ def v7(post: dict) -> Optional[int]:
     """The post's views at its 7-day reading, or None. 5.16.0: for an older post found in Studio, the views it had
     when it was read (past its first week, most of a short's views are in)."""
     for s in post.get("snaps", []):
-        if s.get("m") in ("7d", LIFE) and s.get("views") is not None:
+        if (s.get("m") == "7d" or (post.get("old") and s.get("m") == LIFE)) and s.get("views") is not None:
             return int(s["views"])
     return None
 
@@ -1219,14 +1257,15 @@ def at_milestone(post: dict, m: str) -> Optional[int]:
 
 
 def _group(post: dict) -> str:
-    return post.get("account") or f"?:{post.get('platform', '')}"
+    account = post.get("account") or f"?:{post.get('platform', '')}"
+    return account + "/vod" if (post.get("clip") or {}).get("kind") == "vod" else account
 
 
-EARLY = ("3d", "1d")       # 5.16.0: before a post's week is done it's compared at the latest of these it has
+EARLY = ("3d", "1d", "1h")  # compare against earlier posts measured at the same milestone
 EARLY_WARMUP = 3          # ... with at least this many earlier posts read at the same point (a rough read)
 
 
-AT_H = {"7d": 168, "3d": 72, "1d": 24}     # hours old a post is at each point it's compared at
+AT_H = {"7d": 168, "3d": 72, "1d": 24, "1h": 1}     # hours old a post is at each point it's compared at
 
 
 def _band(vals: list) -> dict:
@@ -1268,21 +1307,26 @@ def scored(d: Optional[dict] = None, span: int = 0, now: Optional[float] = None)
     few: set = set()
     for g, rows in groups.items():
         rows.sort(key=lambda r: (r[0], r[1]))
-        by_m = {m: [(t, k, at_milestone(p, m)) for t, k, p in rows if at_milestone(p, m) is not None] for m in ("7d",) + EARLY}
+        by_m = {m: [(t, k, v) for t, k, p in rows if (v := at_milestone(p, m)) is not None]
+                for m in ("7d",) + EARLY}
         for m, need in (("7d", WARMUP),) + tuple((e, EARLY_WARMUP) for e in EARLY):
             line = by_m[m]
+            base = []
+            first = 0
             for i, (t, k, v) in enumerate(line):
-                if k in pct or k in few:
-                    continue
-                base = [x[2] for x in line[:i] if not sp or x[0] >= t - sp]
-                if len(base) >= need:
-                    below = sum(1 for b in base if b < v)
-                    same = sum(1 for b in base if b == v)
-                    pct[k] = int(round(100 * (below + 0.5 * same) / len(base)))
-                    if m != "7d":
-                        early[k] = m
-                elif m == "7d" and sp and i >= need:
-                    few.add(k)          # enough posts before it, just not in the span
+                while sp and first < i and line[first][0] < t - sp:
+                    base.pop(bisect_left(base, line[first][2]))
+                    first += 1
+                if k not in pct:
+                    if len(base) >= need:
+                        below, at_most = bisect_left(base, v), bisect_right(base, v)
+                        few.discard(k)
+                        pct[k] = int(round(50 * (below + at_most) / len(base)))
+                        if m != "7d":
+                            early[k] = m
+                    elif m == "7d" and sp and i >= need:
+                        few.add(k)      # enough posts before it, just not in the span
+                insort(base, v)
 
         def recent(m: str) -> list:
             # the posts that reached this point (7 days old, or 3 or 1) in the last span days
@@ -1345,7 +1389,7 @@ def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Option
                 title_kind=TITLE_FROM.get(clip.get("title_from", ""), ""), score=clip.get("score"),
                 thumb=clip.get("thumb", ""), pct=pct.get(k), v7=v7(p), signals=signals(clip.get("feat") or {}),
                 snaps=[{x: s.get(x) for x in ("m", "age_h", "views", "likes", "comments", "t")} for s in p.get("snaps", [])],
-                item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")))
+                kind=clip.get("kind", ""), item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")))
 
 
 def needed(items: list) -> list:
@@ -1389,8 +1433,10 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
         prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
-    need = [n for n in needed(items) if not platform or n["platform"] == platform]
-    usual_rows = [dict(u, key=g, name=names.get(g, ""), platform=g.split(":", 1)[0]) for g, u in usual.items()]
+    need = [n for n in needed(items + external_items()) if not platform or n["platform"] == platform]
+    usual_rows = [dict(u, key=g, name=names.get(g.removesuffix("/vod"), ""),
+                       kind="vod" if g.endswith("/vod") else "", platform=g.removeprefix("?:").removesuffix("/vod").split(":", 1)[0])
+                  for g, u in usual.items()]
     try:
         import studio_links
         studio = studio_links.status()
@@ -1543,6 +1589,8 @@ def relink(key: str, url: str) -> str:
         nk = key_of(p["platform"], p["id"])
         if nk == key:
             return key
+        if p["platform"] == "youtube" and (old.get("clip") or {}).get("kind"):
+            p["url"] = f"https://www.youtube.com/watch?v={p['id']}"
         d["posts"].pop(key)
         d["posts"][nk] = dict(old, video_id=p["id"], url=p["url"], how="pasted", snaps=[], missed=[], state="waiting",
                               next=0.0, tries=0, confirm=0, fail="", last=None, account="")

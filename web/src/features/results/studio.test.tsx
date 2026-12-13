@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PerfPost } from '../../api/schemas'
 import { ToastProvider } from '../../components/Toasts'
+import { WhatWorked } from './Charts'
 import { ResultsView, oldWaiting } from './ResultsView'
 import { buildUp, dateTicks, leadText, niceTicks, periods, studioResult, viewsCap, whatWorked, whyExtra } from './results'
 
@@ -16,6 +17,14 @@ const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', p
 const snaps = (v: number) => [{ m: '1h', views: v }, { m: '1d', views: v * 4 }]
 
 describe('5.16.0: Results helpers', () => {
+  it('shows measured results for a fresh bulk upload without a comparison baseline', () => {
+    render(<WhatWorked items={Array.from({ length: 140 }, (_, i) =>
+      post({ key: String(i), snaps: [{ m: '1h', views: i * 10 }] }))} />)
+    const table = within(screen.getByTestId('results-milestone-summary'))
+    expect(table.getByText('1 hour')).toBeTruthy()
+    expect(table.getByText('140')).toBeTruthy()
+    expect(table.getByText('695')).toBeTruthy()
+  })
   it('builds the first-week curve from the middle of your posts, per platform, leaving older posts out', () => {
     const s = buildUp([post({ key: 'a', snaps: snaps(100) }), post({ key: 'b', snaps: snaps(300) }), post({ key: 'c', snaps: snaps(9e6), old: true }),
       post({ key: 'y', platform: 'youtube', snaps: snaps(5) })])

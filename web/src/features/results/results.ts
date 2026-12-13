@@ -259,8 +259,9 @@ export function etaText(r: PerfResults): string {
 }
 
 /** "Your usual" for a platform: the account with the most posts there (or the one picked). */
-export function usualFor(r: PerfResults, platform: string, account: string) {
-  const rows = r.usual.filter(u => u.platform === platform && (!account || u.key === account))
+export function usualFor(r: PerfResults, platform: string, account: string, vod = false) {
+  const key = vod ? `${account}/vod` : account
+  const rows = r.usual.filter(u => u.platform === platform && (u.kind === 'vod') === vod && (!account || u.key === key))
   return rows.sort((a, b) => b.n - a.n)[0]
 }
 
@@ -300,7 +301,7 @@ export function groupPosts(items: PerfPost[]): PostGroup[] {
 
 // ---------------------------------------------------------------- 5.16.0: early reads, Studio, and the charts
 
-const EARLY_AT: Record<string, string> = { '1d': '1 day', '3d': '3 days', '7d': '7 days' }
+const EARLY_AT: Record<string, string> = { '1h': '1 hour', '1d': '1 day', '3d': '3 days', '7d': '7 days' }
 /** "1 day" for a milestone name. */
 export const atWords = (m: string) => EARLY_AT[m] ?? m
 

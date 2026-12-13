@@ -384,7 +384,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if opts is not None and ((title and not typed) or (description.strip() and not wrote)):
             raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
-        rest = _finish(page, opts, step, check) if opts is not None else {"url": "", "language": _set_english(page, step, check)}
+        rest = _finish(page, opts, step, check) if opts is not None else {"language": _set_english(page, step, check), "url": video_link(page, check, seconds=0)}
         if not rest.get("pressed"):
             page.call("Page.bringToFront")
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)

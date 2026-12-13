@@ -84,7 +84,7 @@ export function ViewsByDay({ r, account, onPick }: { r: PerfResults; account: st
   const y = (v: number) => T + (1 - Math.min(v, top) / top) * (H - T - B)
   const show = (p: PerfPost, cx: number, cy: number) => setTip({
     x: (cx / W) * 100, y: (cy / H) * 100,
-    lines: [p.title || 'A post', `${SHORTS[p.platform]} · ${fmtCount(bestViews(p)!)} views${p.v7 != null ? (p.old ? ' (older post)' : ' after 7 days') : ' so far'}`,
+    lines: [p.title || 'A post', `${p.kind === 'vod' ? 'YouTube video' : SHORTS[p.platform]} · ${fmtCount(bestViews(p)!)} views${p.v7 != null ? (p.old ? ' (older post)' : ' after 7 days') : ' so far'}`,
       postedAt(p.posted_at), 'Click to see this post'],
   })
   // the usual lines' names, kept apart when the two are close
@@ -244,7 +244,36 @@ export function BuildUp({ items }: { items: PerfPost[] }) {
  *  ordinary post (50%): to the right did better than usual, to the left worse. */
 export function WhatWorked({ items }: { items: PerfPost[] }) {
   const rows = whatWorked(items)
-  if (!rows.length) return null
+  if (!rows.length) {
+    const summaries = MILESTONES.flatMap(([milestone, label]) => {
+      const byPlatform = new Map<string, number[]>()
+      for (const post of items) {
+        const views = post.snaps.find(s => s.m === milestone)?.views
+        if (views == null) continue
+        const name = post.kind === 'vod' ? 'YouTube videos' : (SHORTS[post.platform] ?? post.platform)
+        const group = byPlatform.get(name) ?? []
+        group.push(views)
+        byPlatform.set(name, group)
+      }
+      return [...byPlatform].map(([name, counts]) => {
+        counts.sort((a, b) => a - b)
+        const mid = Math.floor(counts.length / 2)
+        const median = counts.length % 2 ? counts[mid]! : Math.round((counts[mid - 1]! + counts[mid]!) / 2)
+        return { name, label, n: counts.length, median, top: counts.at(-1)! }
+      })
+    })
+    return (
+      <figure className="rs-fig" data-testid="results-milestone-summary">
+        <figcaption><h2>Views by time since posting</h2></figcaption>
+        {summaries.length ? <table className="ex-table">
+          <thead><tr><th>Platform</th><th>Post age</th><th>Posts measured</th><th>Median views</th><th>Highest views</th></tr></thead>
+          <tbody>{summaries.map(row => <tr key={`${row.name}-${row.label}`}>
+            <td>{row.name}</td><td>{row.label}</td><td>{row.n}</td><td>{fmtCount(row.median)}</td><td>{fmtCount(row.top)}</td>
+          </tr>)}</tbody>
+        </table> : <p className="fine">Results will show comparable view counts once the first readings arrive.</p>}
+      </figure>
+    )
+  }
   const early = rows.some(r => r.early)
   const sorted = [...rows].sort((a, b) => b.pct - a.pct)
   // the bars are scaled so the furthest from usual reaches the end (they were drawn out of ±50 points, so short)
@@ -269,7 +298,7 @@ export function WhatWorked({ items }: { items: PerfPost[] }) {
         })}
       </ul>
       <p className="fine">The middle post of each group: the % of your posts it beat. 50% is an ordinary post for you.
-        {early ? ' Some are early reads (at 1 or 3 days) that firm up once their week is done.' : ''}</p>
+        {early ? ' Some are early reads (at 1 hour, 1 day, or 3 days) that firm up once their week is done.' : ''}</p>
     </figure>
   )
 }
