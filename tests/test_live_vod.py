@@ -214,6 +214,27 @@ def test_resume_different_broadcast_saves_old_parts_only():
     assert abs(engine.probe(resumed.vod["path"])["duration"] - 2.0) < 0.5
 
 
+def test_silent_save_failure_retries():
+    from unittest.mock import patch
+
+    recording = session(True)
+    piece(recording)
+    real = engine.run
+    saves = []
+
+    def run(cmd, *args, **kwargs):
+        if "concat" in cmd:
+            saves.append(cmd[2])
+            if len(saves) == 1:
+                raise RuntimeError("ffmpeg failed:\n")
+        return real(cmd, *args, **kwargs)
+
+    with patch.object(engine, "run", side_effect=run):
+        recording._finish_recording()
+    assert saves == ["error", "warning"]
+    assert recording.vod["state"] == "saved"
+
+
 def test_manual_combine_stream_copy():
     first = session(True)
     parts = [piece(first), piece(first)]

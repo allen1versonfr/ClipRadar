@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Results compares early views from the first hour and shows a summary of measured views while comparisons are still sparse.
 
 ### Fixed
+- Keep Windows awake during live capture. Retry a silent FFmpeg save failure once and verify the MP4 before cleaning up recording parts.
 - Keep Home navigation and the status bar in view while content scrolls.
 - Older view checks get a turn even during a busy posting period. Missed view checks can recover a current total without treating it as a seven-day reading.
 
