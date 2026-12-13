@@ -30,6 +30,7 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | F14. Questions in plain English | Primary Phase 4 saved questions | After F13 or alone |
 | F15. Smaller ideas | Varies | Varies |
 | F16. Analytics exports and posting windows | Primary Phase 2 | Once Ledger can match imported rows to posts |
+| F17. Results data coverage | Primary Phase 2 | Once Ledger can report post and measurement states |
 
 ---
 
@@ -197,3 +198,32 @@ aggregates. Recording, clip detection, and rendering do no extra work.
 **Why:** a historical Clip Radar account export showed a high-view clip and a much more shared clip per view, as well
 as a broad follower activity window that shifted when one day was removed. Treat old exports as historical evidence and
 show how fresh the data is before making scheduling suggestions.
+
+
+## F17. Results data coverage
+
+**What:** show coverage for the selected batch or date range, account, and platform. Count uploads, confirmed posts,
+posts matched to platform IDs, and posts measured at one hour, one day, three days, and seven days. Use unique post
+IDs for measurement counts. Let users open the list behind each count.
+
+**Why stats are missing:** show a reason per post and metric, with the next action where available.
+
+| Reason | What Results shows |
+|---|---|
+| Publishing has yet to be confirmed | Upload state and a link to check in Studio |
+| Post link missing or unmatched | Find the post in Studio or paste its link |
+| Measurement window has yet to open | The next scheduled check |
+| Platform rate-limited the check | The next retry time, if known |
+| Post is private, removed, or unreadable | Last known state and a retry option where available |
+| Measurement window was missed | A current total if available, labeled by observation time |
+| Import omits the metric or excludes the post | The source, date range, and import coverage |
+
+**Chart sample sizes:** every post-based chart shows how many distinct posts contributed to its calculation and how many
+were eligible in the selected group. For example, show **18 of 140 posts measured at one day**. Show counts per series,
+group, or age bucket when they differ, and in tooltips for individual points. Report the baseline sample separately when
+comparing against earlier posts. Account-only charts show days covered and mark post counts as unavailable for that
+aggregate. Derive the counts from the data actually plotted after filters and exclusions. Missing values stay missing,
+and recovered lifetime totals stay separate from age-based measures.
+
+**Performance:** use existing Ledger and collector state. Aggregate on import or when measurements change, with no
+additional requests per chart and no work in recording, clip detection, or rendering.
