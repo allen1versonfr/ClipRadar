@@ -18,7 +18,7 @@ export const SECTIONS: Section[] = [
   { id: 'learn', title: 'Clip ranking', group: 'Finding clips', words: 'ranking learning picks keeps skips trims forget tuned' },
   { id: 'twitch', title: 'Twitch sign-in', group: 'Finding clips', words: 'twitch sign in login turbo ads token subscriber' },
   { id: 'live', title: 'Live clipping', group: 'Finding clips', words: 'live hotkey shortcut keyboard clip last 30 seconds' },
-  { id: 'perf', title: 'Performance', group: 'App', words: 'renders downloads at once speed gpu encoder nvenc priority responsive faster' },
+  { id: 'perf', title: 'Performance', group: 'App', words: 'renders downloads at once speed gpu encoder nvenc priority responsive faster gaming fps' },
   { id: 'tools', title: 'Downloads and tools', group: 'App', words: 'ffmpeg yt-dlp twitchdownloader whisper laughter download quality cookies browser' },
   { id: 'storage', title: 'Storage', group: 'App', words: 'folders disk space cleanup delete vods clips projects' },
   { id: 'backup', title: 'Backup', group: 'App', words: 'backup restore settings move new pc export import file' },

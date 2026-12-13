@@ -89,11 +89,18 @@ while time.time() < deadline and call("/api/job/" + job)["status"] == "running":
 pid = call("/api/job/" + job)["result"]["pid"]
 listening.start_listening = lambda pid, order, model, lang: server.new_job("listen")
 first = server.projects[pid]["clips"][0]
+prefs = call("/api/export", {"priority": "gaming"})["prefs"]
+check("Gaming mode saves in Performance", prefs["priority"] == "gaming")
 call("/api/queue/add", {"pid": pid, "clip": {"id": first["id"], "rank": first["id"], "start": first["start"], "end": first["end"],
                                              "title": "A11y", "post": "", "thumb": "", "gain": 0},
                         "opts": {"captions": False}, "sound": False})
 with server.queue_lock:
     qid = server.queue[-1]["id"]
+time.sleep(2.1)  # let the worker get both the queue wakeup and its regular polling tick
+held = call("/api/queue")
+check("Gaming mode keeps the clip queued and reports why",
+      held["items"][-1]["status"] == "queued" and held["eta"] is None and "Gaming mode" in held["held"][0])
+call("/api/export", {"priority": "responsive"})
 deadline = time.time() + 180
 while time.time() < deadline:
     with server.queue_lock:
@@ -101,7 +108,7 @@ while time.time() < deadline:
     if st in ("done", "error"):
         break
     time.sleep(0.5)
-check("a clip rendered for Exports to show", st == "done", st)
+check("the same queued clip renders after leaving Gaming mode", st == "done", st)
 
 # 5.10.0: Results, with a post that has its week of numbers and a posted clip whose link is needed (with candidates)
 import performance  # noqa: E402

@@ -46,8 +46,11 @@ check("MP4 keeps AAC", s["acodec"] == "aac", s)
 c = exports.clean({"preset": "bogus", "custom": {"fps": 7, "crf": 99, "vbitrate": -5, "scale": "0.5"}, "renders": 9,
                    "downloads": 9, "priority": "max", "subtitles": "x", "template": "no fields"})
 check("settings kept sensible", c["preset"] == "tiktok" and c["custom"] == {"crf": 34, "vbitrate": 0, "scale": 0.5}
-      and c["renders"] == 3 and c["downloads"] == 3 and c["priority"] == "responsive" and c["subtitles"] == "burn"
+      and c["renders"] == 5 and c["downloads"] == 5 and c["priority"] == "responsive" and c["subtitles"] == "burn"
       and c["template"] == exports.DEFAULT_TEMPLATE, c)
+exports.save({"renders": 5, "downloads": 5, "lives": 5})
+check("all three concurrency settings accept five and persist", all(exports.load()[key] == 5 for key in ("renders", "downloads", "lives")))
+check("the live limit caps at five", exports.clean({"lives": 100})["lives"] == 5)
 check("downloads at once: 0 is no limit", exports.clean({"downloads": 0})["downloads"] == 0
       and exports.clean({"downloads": -2})["downloads"] == 0 and exports.DEFAULTS["downloads"] == 0)
 exports.save({"preset": "shorts", "custom": {"fps": 60}})

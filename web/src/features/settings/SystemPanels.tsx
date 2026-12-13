@@ -11,9 +11,9 @@ import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 
 const errText = (e: unknown) => e instanceof Error ? e.message : String(e)
-const ONE_TO_THREE = ['1', '2', '3']
+const PARALLEL_OPTIONS = ['1', '2', '3', '4', '5'].map(n => [n, n])
 /** Downloads at once can also be 0: no limit (the default). */
-const DOWNLOADS = [['0', 'No limit'], ['1', '1'], ['2', '2'], ['3', '3']]
+const DOWNLOADS = [['0', 'No limit'], ...PARALLEL_OPTIONS]
 
 /** Settings › Performance: how much runs at once (part of the export settings on the server). */
 export function PerformancePanel() {
@@ -43,7 +43,7 @@ export function PerformancePanel() {
   const select = (label: string, key: 'renders' | 'downloads' | 'lives') => (
     <label>{label}<Help label={label} text={about[key]} />
       <select className="input" aria-label={label} value={String(pr?.[key] ?? 1)} disabled={!pr} onChange={e => void save({ [key]: Number(e.target.value) })}>
-        {(key === 'downloads' ? DOWNLOADS : ONE_TO_THREE.map(n => [n, n])).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        {(key === 'downloads' ? DOWNLOADS : PARALLEL_OPTIONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
     </label>
   )
@@ -55,12 +55,14 @@ export function PerformancePanel() {
         {select('Downloads at once', 'downloads')}
         {select('Live streams at once', 'lives')}
       </div>
-      <div className="fld">While rendering
-        <Seg label="While rendering" value={pr?.priority ?? 'responsive'} onChange={v => void save({ priority: v === 'fast' ? 'fast' : 'responsive' })}
+      <div className="fld render-priority">While rendering
+        <Seg label="While rendering" value={pr?.priority ?? 'responsive'} onChange={v => void save({ priority: v === 'gaming' ? 'gaming' : v === 'fast' ? 'fast' : 'responsive' })}
              options={[['responsive', 'Keep the PC responsive', "Clip Radar's work runs below normal priority, so a game or the browser goes first. It still uses every core when nothing else needs them."],
-                       ['fast', 'Finish faster', "Everything at normal priority: done sooner, but the PC can stutter while it works."]]} />
-        <small className="muted" data-testid="perf-exports">Export VOD and Segments use every core either way. Keeping the PC
-          responsive runs them below normal priority, so whatever you're doing still goes first.</small>
+                       ['fast', 'Finish faster', "Everything at normal priority: done sooner, but the PC can stutter while it works."],
+                       ['gaming', 'Gaming mode', 'Hold queued clip exports and their caption prefetch. Live recording and moment detection continue.']]} />
+        <small className="muted" data-testid="perf-exports">{pr?.priority === 'gaming'
+          ? 'Clips already rendering finish. Live titles, VOD exports, and Segments still run.'
+          : 'Export VOD and Segments use every core either way. Keeping the PC responsive runs them below normal priority.'}</small>
       </div>
       {p && (
         <p className="fine" data-testid="perf-info">

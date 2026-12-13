@@ -339,7 +339,7 @@ def _prehear_one() -> bool:
     with S.queue_lock:
         for k in [k for k in _prehear if not any(x["id"] == k for x in S.queue)]:
             _prehear.pop(k).set()                       # gone from the queue: nobody waits for it
-        if not any(x["status"] == "rendering" for x in S.queue):
+        if _gaming_mode[0] or not any(x["status"] == "rendering" for x in S.queue):
             return False
         it = next((x for x in S.queue if x["status"] == "queued" and x["id"] not in _prehear and not x.get("cancel")), None)
         if it is None:
@@ -818,13 +818,16 @@ def _after_render(it: dict):
 
 
 MAX_WORKERS = [1]
+_gaming_mode = [False]
 
 
 def apply_perf(prefs: Optional[dict] = None):
     """Settings › Performance: renders at once, and keeping the PC responsive versus finishing faster."""
     p = prefs or exports.load()
-    MAX_WORKERS[0] = p["renders"]
-    if p["priority"] == "responsive":
+    with S.queue_lock:
+        MAX_WORKERS[0] = p["renders"]
+        _gaming_mode[0] = p["priority"] == "gaming"
+    if p["priority"] in ("responsive", "gaming"):
         render.RENDER_PRIORITY[0] = 0x00004000 if sys.platform == "win32" else 0     # BELOW_NORMAL_PRIORITY_CLASS
         # leave one core for you; the lower priority (Windows) already lets what you're doing go first.
         # Half the cores cost a third of the speed (measured: 30 s clip, 4 cores, 23.8 s vs 18.2 s)
@@ -841,6 +844,7 @@ def apply_perf(prefs: Optional[dict] = None):
         _workers.append(threading.Thread(target=queue_worker, args=(i,), daemon=True))
         _workers[-1].start()
     S.queue_wake.set()
+    _prehear_wake.set()
 
 
 _workers: list = []
@@ -894,6 +898,10 @@ def queue_note() -> dict:
     """What the clips' time left rests on, and anything notable holding them back (5.7.4): {"note", "held"}."""
     with S.queue_lock:
         items = [x for x in S.queue if x["status"] in ("queued", "rendering")]
+        if _gaming_mode[0]:
+            held = ["Gaming mode is holding queued clips. Change the mode in Settings › Performance to resume."] if any(
+                x["status"] == "queued" for x in items) else []
+            return {"note": "", "held": held}
     if not items:
         return {"note": "", "held": []}
     known = all(exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, x.get("export") or {}))[0],
@@ -917,6 +925,8 @@ def queue_eta() -> Optional[float]:
     total, unknown = 0.0, False
     with S.queue_lock:
         items = [x for x in S.queue if x["status"] in ("queued", "rendering")]
+        if _gaming_mode[0] and any(x["status"] == "queued" for x in items):
+            return None
     for x in items:
         if x["status"] == "rendering":
             if x.get("eta") is None:
@@ -951,25 +961,24 @@ def queue_worker(idx: int = 0):
             continue                                  # fewer renders at once now: this worker rests
         while True:
             with S.queue_lock:
-                has_queued = any(x["status"] == "queued" for x in S.queue)
-                has_rendering = any(x["status"] == "rendering" for x in S.queue)
-            if not has_queued:
-                break
-            if idx > 0 and has_rendering and _mem_short():
-                # Wait only when there is actual competing work; don't pin an idle worker
-                # in a memory loop when the queue is empty.
-                time.sleep(3)
-                continue
-            with S.queue_lock:
+                if _gaming_mode[0] or idx >= MAX_WORKERS[0]:
+                    break
                 it = next((x for x in S.queue if x["status"] == "queued"), None)
-                if it and it.get("live"):
-                    # live moments waiting together: the strongest renders first
-                    it = max((x for x in S.queue if x["status"] == "queued" and x.get("live")),
-                             key=lambda x: x.get("prio", 0), default=it)
-                if it:
+                if not it:
+                    break
+                # Check memory and claim a slot under the same lock. Any worker may start the
+                # first clip, while additional workers wait if the machine is short of memory.
+                waiting = any(x["status"] == "rendering" for x in S.queue) and _mem_short()
+                if not waiting:
+                    if it.get("live"):
+                        it = max((x for x in S.queue if x["status"] == "queued" and x.get("live")),
+                                 key=lambda x: x.get("prio", 0), default=it)
                     it["status"] = "rendering"
                     it["progress"] = 0.0
                     _attempt_start(it)
+            if waiting:
+                time.sleep(3)
+                continue
             _prehear_wake.set()                       # the clips behind this one can be heard now
             if not it:
                 break
