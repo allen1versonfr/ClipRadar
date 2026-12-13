@@ -1,5 +1,7 @@
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: clip; }
+/* The document never scrolls. Route contents scroll inside the shell. */
+#root { position: fixed; inset: 0; overflow: clip; }
 body { background: var(--bg1); color: var(--tx0); line-height: 1.45; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -15,7 +17,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 /* shell */
 /* 5.35.0: no top bar (it held only the name and Quit): the name heads the menu and Quit sits at its foot, so every
    screen has its height back for the video */
-.app { display: grid; height: 100%; grid-template: "rail main" 1fr "bar bar" auto / 160px 1fr; }
+.app { display: grid; height: 100%; grid-template: "rail main" minmax(0, 1fr) "bar bar" auto / 160px minmax(0, 1fr); }
 .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; padding: 6px 10px 12px; white-space: nowrap; }
 .rail .rail-foot { margin-top: auto; padding-top: 8px; }
 .rail-foot .btn { width: 100%; justify-content: flex-start; }
@@ -23,12 +25,12 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .rail a { color: var(--tx1); text-decoration: none; padding: 7px 10px; border-radius: var(--r); white-space: nowrap; }
 .rail a:hover { background: var(--bg3); color: var(--tx0); }
 .rail a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.main { grid-area: main; overflow: auto; min-width: 0; }
+.main { grid-area: main; overflow: auto; min-width: 0; min-height: 0; }
 .status-bar { grid-area: bar; padding: 4px 14px; font-size: 12px; background: var(--bg0); border-top: 1px solid var(--line); }
 .err-tx { color: var(--danger); }
 
 @media (max-width: 720px) {
-  .app { grid-template: "rail" auto "main" 1fr "bar" auto / 1fr; }
+  .app { grid-template: "rail" auto "main" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
   .rail { flex-direction: row; align-items: center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { padding: 6px 10px; }
   .rail .rail-foot { margin: 0 0 0 auto; padding: 0; }
@@ -282,7 +284,12 @@ details.adv[open] summary { margin-bottom: 10px; }
 .recent .recent-src { width: 76px; }
 .recent .recent-len { width: 84px; }
 .recent .recent-at { width: 104px; }
-.recent .recent-x { width: 36px; }
+.recent .recent-x { width: 44px; }
+.recent :is(th, td):last-child { position: relative; padding-inline: 4px; }
+@media (max-width: 520px) {
+  .recent .recent-len, .recent .recent-at { width: 58px; }
+  .recent .recent-src { width: 55px; }
+}
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .table th { text-align: left; font-weight: 500; color: var(--tx2); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .table td { padding: 7px 8px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

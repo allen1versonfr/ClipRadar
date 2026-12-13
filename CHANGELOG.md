@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Results compares early views from the first hour and shows a summary of measured views while comparisons are still sparse.
 
 ### Fixed
+- Keep Home navigation and the status bar in view while content scrolls.
 - Older view checks get a turn even during a busy posting period. Missed view checks can recover a current total without treating it as a seven-day reading.
 
 ## [6.3.0] - 13/12/2026
