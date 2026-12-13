@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.5] - 13/12/2026
+
+### Fixed
+- Schedule all excludes clips already posted to TikTok or YouTube Shorts from its count and batch.
+
 ## [6.2.4] - 13/12/2026
 
 ### Fixed
