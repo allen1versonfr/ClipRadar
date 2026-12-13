@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import { Help } from './Tip'
 
 const MIN = 3
@@ -30,30 +30,85 @@ export function ClipLengthRange({ value, onChange, disabled, commitOnly }: {
 }) {
   const [draft, setDraft] = useState<Range>()
   const submitted = useRef<Range>(undefined)
+  const track = useRef<HTMLDivElement>(null)
+  const inputs = useRef<(HTMLInputElement | null)[]>([])
+  const drag = useRef<{ initial: Range; next: Range; handle: number | undefined }>(undefined)
   const [min, max] = draft ?? value
   const pos = (seconds: number) => ((seconds - MIN) / (MAX - MIN) * 100) + '%'
   function update(next: Range) {
     if (commitOnly) setDraft(next)
     else onChange(next)
   }
-  async function commit() {
-    if (!draft || submitted.current === draft) return
-    submitted.current = draft
+  async function save(next: Range) {
+    if (submitted.current === next) return
+    submitted.current = next
     try {
-      await onChange(draft)
+      await onChange(next)
     } finally {
-      setDraft(current => current === draft ? undefined : current)
+      setDraft(current => current === next ? undefined : current)
     }
+  }
+
+  function commit() {
+    if (draft && !drag.current) void save(draft)
+  }
+
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const state = drag.current
+    const rect = track.current?.getBoundingClientRect()
+    if (!state || !rect?.width || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const [low, high] = state.initial
+    const position = MIN + (e.clientX - rect.left) / rect.width * (MAX - MIN)
+    const seconds = Math.round(Math.max(MIN, Math.min(MAX, position)))
+    if (state.handle == null) {
+      if (low === high && seconds === low) return
+      state.handle = position < (low + high) / 2 ? 0 : 1
+      inputs.current[state.handle]?.focus({ preventScroll: true })
+    }
+    state.next = state.handle === 0 ? [Math.min(seconds, high), high] : [low, Math.max(seconds, low)]
+    setDraft(state.next)
+  }
+
+  function start(e: PointerEvent<HTMLDivElement>) {
+    if (disabled || !e.isPrimary || e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const initial: Range = [min, max]
+    drag.current = { initial, next: initial, handle: undefined }
+    move(e)
+  }
+
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    move(e)
+    const state = drag.current
+    drag.current = undefined
+    if (!state) return
+    if (state.next[0] === state.initial[0] && state.next[1] === state.initial[1]) setDraft(undefined)
+    else void save(state.next)
+  }
+
+  function cancelDrag() {
+    if (!drag.current) return
+    drag.current = undefined
+    setDraft(undefined)
   }
   return (
     <div className="fld clip-length" role="group" aria-label="Clip length" aria-disabled={disabled}>
       <span className="th-help">Clip length<Help label="Clip length" text="Set the shortest and longest clip to suggest. Clip Radar finds the best cut in that range. Bring both handles together for one length." /></span>
-      <div className="clip-length-slider" onPointerUp={commit} onKeyUp={commit} onBlur={commit}>
-        <div className="clip-length-track" aria-hidden="true"><span style={{ left: pos(min), right: 'calc(100% - ' + pos(max) + ')' }} /></div>
-        <input type="range" min={MIN} max={MAX} value={min} disabled={disabled} aria-label="Minimum clip length"
-               aria-valuetext={duration(min)} onChange={e => update([Math.min(e.target.valueAsNumber, max), max])} />
-        <input type="range" min={MIN} max={MAX} value={max} disabled={disabled} aria-label="Maximum clip length"
-               aria-valuetext={duration(max)} onChange={e => update([min, Math.max(e.target.valueAsNumber, min)])} />
+      <div className="clip-length-slider" data-equal={min === max} onPointerDown={start} onPointerMove={move}
+           onPointerUp={finish} onLostPointerCapture={cancelDrag} onKeyUp={commit} onBlur={commit}>
+        <input type="range" ref={el => { inputs.current[0] = el }} min={MIN} max={MAX} value={min} disabled={disabled}
+               aria-label="Minimum clip length" aria-valuetext={duration(min)}
+               onChange={e => update([Math.min(e.target.valueAsNumber, max), max])} />
+        <input type="range" ref={el => { inputs.current[1] = el }} min={MIN} max={MAX} value={max} disabled={disabled}
+               aria-label="Maximum clip length" aria-valuetext={duration(max)}
+               onChange={e => update([min, Math.max(e.target.valueAsNumber, min)])} />
+        <div ref={track} className="clip-length-track" aria-hidden="true">
+          <span className="clip-length-fill" style={{ left: pos(min), right: pos(MAX - max + MIN) }} />
+          <span className="clip-length-thumb clip-length-min" style={{ left: pos(min) }} />
+          <span className="clip-length-thumb clip-length-max" style={{ left: pos(max) }} />
+        </div>
       </div>
       <span className="clip-length-values muted"><span>Min {duration(min)}</span><span>Max {duration(max)}</span></span>
     </div>

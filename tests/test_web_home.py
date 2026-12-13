@@ -97,9 +97,9 @@ with sync_playwright() as pw:
     high = vodcard.get_by_role("slider", name="Maximum clip length")
     track = high.bounding_box()
     assert track is not None
-    page.mouse.move(track["x"] + 12 + (track["width"] - 24) * (117 / 297), track["y"] + 12)
+    page.mouse.move(track["x"] + 12 + (track["width"] - 24) * (117 / 297), track["y"] + track["height"] / 2)
     page.mouse.down()
-    page.mouse.move(track["x"] + track["width"] - 12, track["y"] + 12, steps=15)
+    page.mouse.move(track["x"] + track["width"] - 12, track["y"] + track["height"] / 2, steps=15)
     page.mouse.up()
     low.press("ArrowRight")
     check("both handles work and five minutes fits at 1080p with scaling",
@@ -108,6 +108,15 @@ with sync_playwright() as pw:
           (low.input_value(), high.input_value()))
     low.press("End")
     check("the two handles can meet at five minutes", low.input_value() == high.input_value() == "300")
+    knob_y = track["y"] + track["height"] / 2
+    knob_x = track["x"] + track["width"] - 12
+    page.mouse.move(knob_x, knob_y)
+    page.mouse.down()
+    page.mouse.move(knob_x - 40, knob_y, steps=8)
+    page.mouse.up()
+    check("dragging matched handles apart moves the correct bound",
+          int(low.input_value()) < 300 and high.input_value() == "300")
+    low.press("End")
 
     page.screenshot(path=os.environ.get("CLIPRADAR_SHOT") or os.path.join(tmp, "home.png"), full_page=True)
     page.fill("[data-testid=source-input]", vod)

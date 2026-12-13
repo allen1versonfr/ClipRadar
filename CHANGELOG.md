@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.5.1] - 13/12/2026
+
+### Changed
+- Match the Moments clip-length picker to the other sliders with one track for both handles.
+
 ## [6.5.0] - 13/12/2026
 
 ### Added
