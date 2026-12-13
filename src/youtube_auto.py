@@ -236,6 +236,20 @@ def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
                                       "Check YouTube Studio before trying again to avoid a duplicate.") from None
 
 
+def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
+    step("Setting the video language to English")
+    _click(page, YT_DIALOG["more"])
+    language = ("[...document.querySelectorAll('ytcp-dropdown-trigger, [role=combobox]')]"
+                ".find(e => e.getClientRects().length && "
+                "(e.closest('ytcp-video-language-select, #video-language, #video-language-dropdown') || "
+                "/^video language$/i.test(e.getAttribute('aria-label') || e.getAttribute('label') || '')))")
+    if studio_auto._click_ready(page, language, check, 2):
+        english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
+                   ".find(e => e.getClientRects().length && e.textContent.trim() === 'English')")
+        return "en" if studio_auto._click_ready(page, english, check, 2) else ""
+    return ""
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None]) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -256,6 +270,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         if page.eval(f"(() => {{ const e = {YT_DIALOG['tags']}; if (!e) return false; e.focus(); return true }})()", timeout=10):
             page.call("Input.insertText", text=", ".join(tags)[:500] + ",")
             out["tags"] = True
+    out["language"] = _set_english(page, step, check)
     # The optional link can appear during the wizard. Never hold up an upload waiting for it.
     out["url"] = video_link(page, check, seconds=0)
     step("Going to the visibility step")
@@ -369,7 +384,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if opts is not None and ((title and not typed) or (description.strip() and not wrote)):
             raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
-        rest = _finish(page, opts, step, check) if opts is not None else {"url": ""}
+        rest = _finish(page, opts, step, check) if opts is not None else {"url": "", "language": _set_english(page, step, check)}
         if not rest.get("pressed"):
             page.call("Page.bringToFront")
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)

@@ -35,6 +35,8 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
     <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_NOT_MFK onclick="window.__kids = 'no'; pick(this)">No, it's not made for kids</tp-yt-paper-radio-button></div>
   <button id=toggle-button onclick="document.getElementById('tags-container').hidden = false">Show more</button>
   <div id=tags-container hidden><input id=text-input aria-label=Tags></div>
+  <button role=combobox aria-label="Video language" onclick="document.getElementById('english').hidden = false">Select</button>
+  <button role=option id=english hidden onclick="window.__language = 'en'; this.hidden = true">English</button>
   <button id=publish onclick="window.__published = true">Publish</button>
 </div>
 <ytcp-uploads-dialog>
