@@ -1,3 +1,4 @@
+import { ClipLengthRange, lengthRange } from '../../components/ClipLengthRange'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { type Target, type TargetAlerts, Targets, type TargetSettings } from '../../api/schemas'
@@ -27,6 +28,7 @@ function liveParams() {
 function liveDefaults(): TargetSettings {
   return { frequency: getPref('liveFreq', 'normal'),
     preset: getPref('livePreset', 'any'), min_quality: snapScore(getPref('liveMinQ', '0')), length: Number(getPref('liveLength2', '0')),
+    ...getPref<{ min_len?: number; max_len?: number }>('liveLengthRange', {}),
     save_vod: getPref('liveSaveVod', true), prep_songs: getPref('livePrepSongs', true), alert: true,
     auto_export: { ...AUTO_DEFAULTS, ...getPref<Partial<Choices>>('liveAutoExport', {}) } }
 }
@@ -96,7 +98,7 @@ export function TargetsCard() {
                         data-testid="target-edit">Settings</button>
                 <button className="btn sm ghost" aria-label={`Remove ${t.name || t.channel}`} onClick={() => void remove(t)}>Remove</button>
               </div>
-              {open === t.id && <TargetSettingsForm s={t.settings} name={t.name || t.channel} onChange={p => void change(t, { settings: p })} />}
+              {open === t.id && <TargetSettingsForm s={t.settings} name={t.name || t.channel} onChange={p => change(t, { settings: p })} />}
             </li>
           ))}
         </ul>}
@@ -104,7 +106,7 @@ export function TargetsCard() {
   )
 }
 
-function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: string; onChange: (p: Partial<TargetSettings> | { auto_export: Partial<Choices> }) => void }) {
+function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: string; onChange: (p: Partial<TargetSettings> | { auto_export: Partial<Choices> }) => Promise<void> }) {
   return (
     <div className="target-set" data-testid="target-settings">
       <div className="form-grid two">
@@ -117,12 +119,8 @@ function TargetSettingsForm({ s, name, onChange }: { s: TargetSettings; name: st
         <label>Lowest score
           <MinScoreSelect label="Lowest score" value={s.min_quality} onChange={v => onChange({ min_quality: v })} />
         </label>
-        <label>Clip length
-          <select className="input" value={String(s.length)} onChange={e => onChange({ length: Number(e.target.value) })}>
-            <option value="0">Auto (15–120 s)</option><option value="20">20 s</option><option value="30">30 s</option>
-            <option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">2 min</option>
-          </select>
-        </label>
+        <ClipLengthRange value={lengthRange(s.length, s)} commitOnly
+                         onChange={([min_len, max_len]) => onChange({ length: 0, min_len, max_len })} />
       </div>
       <label className="chk"><input type="checkbox" checked={s.save_vod} onChange={e => onChange({ save_vod: e.target.checked })} data-testid="target-vod" />
         <span>Save the whole stream<small>Keeps the full recording and saves it as one video when the stream ends, ready in Export VOD. About 3 GB an hour at 1080p.</small></span></label>

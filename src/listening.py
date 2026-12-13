@@ -570,10 +570,15 @@ def start_listening(pid: str, order: list, model: str, lang: str):
                     and d.get("state") != "kept":
                 # never start or stop mid-sentence
                 fixed = (d.get("len_mode") or pr.get("length") or 0) > 0
+                limits = pr.get("detect") or {}
+                low = 3 if fixed else limits.get("min_len", analysis.MIN_LEN)
+                high = float("inf") if fixed else limits.get("max_len", analysis.MAX_LEN)
                 a2, b2 = analysis.refine_with_words(d["start"], d["end"], d.get("peak", d["start"]), words,
+                                                  max_len=analysis.MAX_LEN if fixed else high,
                                                   max_move=3.0 if fixed else 8.0)
-                a2, b2 = max(0.0, a2), min(S._media_end(pr) or pr["analysis"].duration, b2)
-                if b2 - a2 >= 3 and (abs(a2 - d["start"]) > 0.05 or abs(b2 - d["end"]) > 0.05):
+                a2 = round(max(0.0, a2), 2)
+                b2 = round(min(S._media_end(pr) or pr["analysis"].duration, b2), 2)
+                if low <= round(b2 - a2, 2) <= high and (abs(a2 - d["start"]) > 0.05 or abs(b2 - d["end"]) > 0.05):
                     d["start"], d["end"] = round(a2, 2), round(b2, 2)
                     d["orig"] = [d["start"], d["end"]]
                     if d.get("abs_start") is not None and d.get("at") is not None:

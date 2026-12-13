@@ -141,6 +141,17 @@ check("the clip starts before the trigger", st <= trig - 4, (st, trig))
 st2, en2, _ = engine.smart_bounds(an, peak, trigger=trig, max_len=25)
 check("even when the clip has to be short", st2 <= trig and en2 - st2 <= 26.5, (st2, en2, trig))
 
+# Both the suggestions and the live edge use the same duration constraints.
+bounds = detect.settings({"min_len": 300, "max_len": 999})
+check("detection accepts matching five-minute bounds", (bounds["min_len"], bounds["max_len"]) == (300, 300))
+clips = engine.pick_clips(an, count=1, min_len=300, max_len=300)
+check("automatic suggestions can be exactly five minutes", bool(clips) and clips[0].end - clips[0].start == 300)
+early = engine.smart_bounds(an, peak, avail=290, min_len=300, max_len=300)
+ready = engine.smart_bounds(an, peak, avail=480, min_len=300, max_len=300)
+ended = engine.smart_bounds(an, peak, avail=290, min_len=300, max_len=300, final=True)
+check("live detection waits for a full five minutes", not early[2] and ready[2] and ready[1] - ready[0] == 300, (early, ready))
+check("a shorter broadcast can finish with the available footage", ended[2] and ended[:2] == (0, 290), ended)
+
 # ---------------------------------------------------------------- picking: merging, score, breakdown
 an = make_an(chat_spikes=[(300, 8, 40), (318, 8, 35)], audio_spikes=[(300, 3, -5)])
 clips = engine.pick_clips(an, count=5, min_len=15, max_len=90)
@@ -181,7 +192,7 @@ check("shortest and longest clip respected", all(29 <= x <= 46 for x in lens), l
 s = detect.settings({"preset": "podcasts"})
 check("preset brings its own clip lengths", s["min_len"] == 30 and s["max_len"] == 150 and s["chat_delay"] == "auto")
 s = detect.settings({"preset": "nope", "min_len": 1, "max_len": 999, "sensitivity": "loud", "chat_delay": "abc"})
-check("settings are kept sensible", s == dict(s, preset="any", min_len=3.0, max_len=180.0, sensitivity="normal", chat_delay="auto"), s)
+check("settings are kept sensible", s == dict(s, preset="any", min_len=3.0, max_len=300.0, sensitivity="normal", chat_delay="auto"), s)
 check("settings described in words", "Gaming" in detect.describe(detect.settings({"preset": "gaming"}), 5.0)
       and "5 s (worked out)" in detect.describe(detect.settings({}), 5.0) and "no chat" in detect.describe({}, None, False))
 an.combine(60, detect.preset("reactions"))

@@ -60,8 +60,8 @@ tmp = tempfile.mkdtemp(prefix="vc_webhome_")
 vod = os.path.join(tmp, "home_test.mp4")
 # quiet noise with four loud bursts: moments to suggest (the same source tests/test_ui.py uses)
 loud = "+".join(f"between(t,{t},{t + 2})" for t in (20, 45, 70, 95))
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=120",
-                "-f", "lavfi", "-i", "anoisesrc=d=120:a=0.02", "-af", f"volume='if({loud},40,1)':eval=frame",
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=12:duration=330",
+                "-f", "lavfi", "-i", "anoisesrc=d=330:a=0.02", "-af", f"volume='if({loud},40,1)':eval=frame",
                 "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", vod], check=True)
 srv, url = server.start(7997)
 
@@ -92,6 +92,23 @@ with sync_playwright() as pw:
     vodcard = page.get_by_role("region", name="Past broadcast or video")
     vodcard.get_by_label("Clips to suggest").select_option("5")
     vodcard.get_by_label("Stream type").select_option("gaming")
+    page.set_viewport_size({"width": 1536, "height": 830})  # 1080p desktop at 125% scaling, minus window chrome
+    low = vodcard.get_by_role("slider", name="Minimum clip length")
+    high = vodcard.get_by_role("slider", name="Maximum clip length")
+    track = high.bounding_box()
+    assert track is not None
+    page.mouse.move(track["x"] + 7 + (track["width"] - 14) * (117 / 297), track["y"] + 7)
+    page.mouse.down()
+    page.mouse.move(track["x"] + track["width"] - 7, track["y"] + 7, steps=15)
+    page.mouse.up()
+    low.press("ArrowRight")
+    check("both handles work and five minutes fits at 1080p with scaling",
+          low.input_value() == "16" and high.input_value() == "300"
+          and vodcard.evaluate("el => el.scrollWidth <= el.clientWidth"),
+          (low.input_value(), high.input_value()))
+    low.press("End")
+    check("the two handles can meet at five minutes", low.input_value() == high.input_value() == "300")
+
     page.screenshot(path=os.environ.get("CLIPRADAR_SHOT") or os.path.join(tmp, "home.png"), full_page=True)
     page.fill("[data-testid=source-input]", vod)
     page.click("[data-testid=find-clips]")
@@ -106,6 +123,9 @@ with sync_playwright() as pw:
     page.wait_for_selector("[data-testid=batch-bar]", state="visible", timeout=60000)
     clips = page.evaluate("ClipRadarTest.clips()")
     check("the finished video opens in Review with its clips", 1 <= len(clips) <= 5, clips)
+    project = server.projects[page.evaluate("ClipRadarTest.open().id")]
+    check("a five-minute automatic clip reaches Moments",
+          any(round(c["end"] - c["start"], 2) == 300 for c in project["clips"]))
     check("and it's this UI's Review", "/next/" in page.url and page.evaluate("ClipRadarTest.open().kind") == "vod", page.url)
     stored = page.evaluate("({count: localStorage.getItem('vc_count2'), preset: localStorage.getItem('vc_preset'),"
                            " cw: localStorage.getItem('vc_cw'), src: localStorage.getItem('vc_src')})")
@@ -115,6 +135,9 @@ with sync_playwright() as pw:
     job = next((j for j in server.jobs.values() if j["kind"] == "analyze"), {})
     check("the server was asked with those options", (job.get("body") or {}).get("count") == 5
           and (job.get("body") or {}).get("detect", {}).get("preset") == "gaming", (job.get("body") or {}))
+    det = job["body"]["detect"]
+    check("Find clips sends the selected range in automatic mode",
+          job["body"]["length"] == 0 and (det["min_len"], det["max_len"]) == (300, 300), det)
 
     # back in the new UI: Recent has it, and a click opens it again (no second download)
     page.goto(url + "/next/#home")

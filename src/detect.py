@@ -72,7 +72,7 @@ SENSITIVITY = {
     "normal": {"label": "Normal", "floor": 1.5, "rel": 0.5},
     "more": {"label": "More", "floor": 1.0, "rel": 0.3},
 }
-MIN_LEN_LIMIT, MAX_LEN_LIMIT = 3.0, 180.0
+MIN_LEN_LIMIT, MAX_LEN_LIMIT = 3.0, 300.0
 
 
 GAME_DAMP = 0.5         # how much of the loudness game action (gunfire, explosions) takes away, when a preset doesn't say
@@ -211,8 +211,8 @@ def settings(d: Optional[dict]) -> dict:
         mx = float(d.get("max_len") or p["max"])
     except (TypeError, ValueError):
         mn, mx = p["min"], p["max"]
-    mn = min(max(mn, MIN_LEN_LIMIT), MAX_LEN_LIMIT - 1)
-    mx = min(max(mx, mn + 1), MAX_LEN_LIMIT)
+    mn = min(max(MIN_LEN_LIMIT, mn), MAX_LEN_LIMIT) if math.isfinite(mn) else p["min"]
+    mx = min(max(mn, mx), MAX_LEN_LIMIT) if math.isfinite(mx) else max(mn, p["max"])
     delay = d.get("chat_delay", "auto")
     if delay != "auto":
         try:

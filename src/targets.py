@@ -90,6 +90,9 @@ def clean_settings(s: Optional[dict]) -> dict:
             out[k] = int(min(max(float(s.get(k, out[k]) or 0), lo), hi))
         except (TypeError, ValueError):
             pass
+    import detect
+    bounds = detect.settings({"min_len": s.get("min_len"), "max_len": s.get("max_len")})
+    out.update(min_len=bounds["min_len"], max_len=bounds["max_len"])
     out["save_vod"] = s.get("save_vod", True) is not False
     out["prep_songs"] = s.get("prep_songs", True) is not False      # Recognise songs while recording (5.8)
     out["alert"] = s.get("alert", True) is not False                # Alert me when they go live (5.23.0)
@@ -275,6 +278,9 @@ def apply_live(sess, s: dict) -> str:
         sess.min_quality = engine.score_floor(s["min_quality"])
     sess.weights = detect.preset(s["preset"])
     sess.length = float(s["length"] or 0)
+    bounds = detect.settings({"min_len": s.get("min_len"), "max_len": s.get("max_len")})
+    sess.length_range = (bounds["min_len"], bounds["max_len"])
+    sess.extra.setdefault("params", {}).update(length=s["length"], min_len=bounds["min_len"], max_len=bounds["max_len"])
     if sess.save_vod:
         c = autoexport.clean(s["auto_export"])
         sess.extra["auto_export"] = c
@@ -364,6 +370,7 @@ def _start(S, t: dict, stream: str) -> str:
     s = t["settings"]
     body = dict(t.get("params") or {}, source=t["source"], frequency=s["frequency"],
                 preset=s["preset"], min_quality=s["min_quality"], length=s["length"], save_vod=s["save_vod"],
+                min_len=s["min_len"], max_len=s["max_len"],
                 prep_songs=s["prep_songs"], auto_export=s["auto_export"],
                 wait_for_live=True, keep_watching=False, target=t["id"])
     sess = live_glue.start_live_session(t["source"], body)

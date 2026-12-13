@@ -48,7 +48,8 @@ check("a single video or a VOD isn't", targets.parse("https://www.youtube.com/wa
 s = targets.clean_settings({"mode": "review", "frequency": "lots", "min_quality": 500, "length": "45", "save_vod": False, "x": 1})
 import autoexport  # noqa: E402
 check("settings are checked (6.0.0: no mode, hands-free was removed)", s == {"frequency": "lots", "preset": "any", "min_quality": 90, "length": 45,
-                                    "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS, "alert": True}, s)
+                                    "save_vod": False, "prep_songs": True, "auto_export": autoexport.DEFAULTS, "alert": True,
+                                    "min_len": 15.0, "max_len": 120.0}, s)
 check("Export when saved is off unless turned on (5.18.0)", targets.clean_settings({})["auto_export"]["on"] is False
       and targets.clean_settings({"auto_export": {"on": True, "music": "mute", "size": "9000"}})["auto_export"]
       == dict(autoexport.DEFAULTS, on=True, music="mute"))
@@ -132,11 +133,14 @@ v = {t["channel"]: t for t in targets.view(server)["targets"]}
 check("the screen shows it live, with its session", v["shroud"]["live"] is True and v["shroud"]["session"] == started[0].id, v["shroud"])
 
 # 5.41.0: settings changed while it's live reach the recording it started; saving waits for the next stream
-targets.update(a["id"], {"settings": {"min_quality": 50, "frequency": "lots", "preset": "gaming", "save_vod": True}})
+targets.update(a["id"], {"settings": {"min_quality": 50, "frequency": "lots", "preset": "gaming", "save_vod": True,
+                                      "min_len": 90, "max_len": 300}})
 sess = started[0]
 check("a changed lowest score, frequency and stream type reach the running recording",
       sess.min_quality == 50 and sess.frequency == "lots" and sess.weights.get("key") == "gaming",
       (sess.min_quality, sess.frequency, sess.weights.get("key")))
+check("changing the length range applies to active clipping and survives restart",
+      sess.length_range == (90, 300) and sess.extra["params"]["max_len"] == 300)
 check("Save the whole stream can't start part way: it isn't turned on", sess.save_vod is False)
 v = {t["channel"]: t for t in targets.view(server)["targets"]}
 check("and the screen says it starts with their next stream", "Save the whole stream starts with their next stream"

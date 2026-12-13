@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.5.0] - 13/12/2026
+
+### Added
+- Set a minimum and maximum clip length up to five minutes with a two-handle slider in Moments detection settings, including VODs, live streams and watched targets. Set both handles to the same value for a single length.
+
 ## [6.4.1] - 13/12/2026
 
 ### Fixed

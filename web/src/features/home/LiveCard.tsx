@@ -1,3 +1,4 @@
+import { ClipLengthRange, lengthRange } from '../../components/ClipLengthRange'
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { Ref, Twitch, type Status } from '../../api/schemas'
@@ -28,6 +29,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   const [preset, setPreset] = useState(() => pref('livePreset', 'any'))
   const [minQ, setMinQ] = useState(() => pref('liveMinQ', '0'))
   const [length, setLength] = useState(() => pref('liveLength2', '0'))
+  const [bounds, setBounds] = useState(() => getPref<{ min_len?: number; max_len?: number }>('liveLengthRange', {}))
   const [keep, setKeep] = useState(() => pref('liveKeep', false))
   const [saveVod, setSaveVod] = useState(() => pref('liveSaveVod', true))
   const [prepSongs, setPrepSongs] = useState(() => pref('livePrepSongs', true))
@@ -53,7 +55,7 @@ export function LiveCard({ status }: { status: Status | undefined }) {
     const delay = getPref('delay2', '')
     try {
       const v = await api(Ref, '/api/live/start', {
-        source, length: Number(length), frequency: freq, events: getPref('events', true),
+        source, length: Number(length), ...bounds, frequency: freq, events: getPref('events', true),
         // 5.18.0: no waiting for an offline channel any more (Targets does that); Keep watching still waits for the next stream
         wait_for_live: false, keep_watching: keep, save_vod: saveVod, prep_songs: saveVod && prepSongs,
         auto_export: { ...auto, on: auto.on && saveVod }, opts, model: opts.whisper_model, language: opts.language,
@@ -100,12 +102,12 @@ export function LiveCard({ status }: { status: Status | undefined }) {
         <label>Lowest score
           <MinScoreSelect label="Lowest score" value={minQ} onChange={v => save('liveMinQ', setMinQ)(String(v))} />
         </label>
-        <label>Clip length
-          <select className="input" value={length} onChange={e => save('liveLength2', setLength)(e.target.value)}>
-            <option value="0">Auto (15–120 s)</option><option value="20">20 s</option><option value="30">30 s</option>
-            <option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">2 min</option>
-          </select>
-        </label>
+        <ClipLengthRange value={lengthRange(Number(length), bounds)} onChange={([min_len, max_len]) => {
+          save('liveLength2', setLength)('0')
+          const next = { min_len, max_len }
+          setBounds(next)
+          setPref('liveLengthRange', next)
+        }} />
       </div>
       {!replay && <>
       <label className="chk"><input type="checkbox" checked={keep} onChange={e => save('liveKeep', setKeep)(e.target.checked)} />

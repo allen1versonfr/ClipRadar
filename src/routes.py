@@ -1421,7 +1421,8 @@ class Handler(BaseHTTPRequestHandler):
                 start = max(0.0, min(t - length * 0.5, an.duration - length))
                 end = min(an.duration, start + length)
             else:
-                start, end, _ = analysis.smart_bounds(an, t)
+                bounds = pr.get("detect") or detect.settings({})
+                start, end, _ = analysis.smart_bounds(an, t, min_len=bounds["min_len"], max_len=bounds["max_len"])
             sc = an.score[int(min(max(t, 0), len(an.score) - 1))]
             clip = analysis.Clip(0, round(start, 2), round(end, 2), t, round(float(sc), 2), "Added by you",
                                analysis.clip_features(an, start, end, t, pr["chat"], engine.chat_times(pr["chat"]),

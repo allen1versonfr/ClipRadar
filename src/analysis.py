@@ -941,7 +941,7 @@ def smart_bounds(an: Analysis, peak: float, avail: Optional[int] = None,
                  min_len: float = MIN_LEN, max_len: float = MAX_LEN, final: bool = False,
                  trigger: Optional[float] = None) -> tuple:
     """Where a clip around a peak should start and end: back far enough to show what led up to it,
-    on until the reaction has died down, 15 to 120 seconds. Returns (start, end, complete); complete is
+    on until the reaction has died down, within the requested range. Returns (start, end, complete); complete is
     False while live mode hasn't seen the reaction end yet."""
     s = an.score
     n = len(s) if avail is None else min(len(s), int(avail))
@@ -1011,11 +1011,10 @@ def smart_bounds(an: Analysis, peak: float, avail: Optional[int] = None,
         start = max(0.0, start - (end - dur))
         end = dur
     s2, e2 = _snap(an.fine, start, 1.5, 0.8), _snap(an.fine, end, 0.8, 1.5)
-    if min_len - 0.05 <= e2 - s2 <= max_len + 0.05 or not (min_len - 0.05 <= end - start <= max_len + 0.05):
+    if 0 <= s2 < e2 <= dur and min_len <= round(e2 - s2, 2) <= max_len:
         start, end = s2, e2                      # moving to a pause mustn't break the clip lengths you set
-    if avail is not None and not final and end > n - 0.5:
+    if avail is not None and not final and end > dur - 0.5:
         complete = False                         # live: the end hasn't been recorded yet
-    start, end = max(0.0, start), min(dur, end)
     return round(start, 2), round(end, 2), bool(complete)
 
 

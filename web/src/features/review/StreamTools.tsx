@@ -1,3 +1,4 @@
+import { ClipLengthRange, lengthRange, presetLengthRange } from '../../components/ClipLengthRange'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Clip, Project, DeepStatus } from '../../api/schemas'
 import { CANCELLING_TIP } from '../../components/CancelButton'
@@ -126,7 +127,6 @@ export function TitleChoices({ clip: c, name, kept, onPick, onName }: {
 
 const SENS = [['fewer', 'Fewer, stronger'], ['normal', 'Normal'], ['more', 'More']] as const
 const COUNTS = ['0', '5', '10', '15', '20', '25', '30', '40', '50', '60', '80', '100']
-const LENGTHS = [['0', 'Auto (15 to 120 s)'], ['15', '15 s'], ['20', '20 s'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min']] as const
 
 /** Detection settings: stream type, how many moments, clip lengths, chat or audio. Try compares with the list
  *  you have; Apply re-ranks it, and clips you kept, skipped, trimmed or added stay. */
@@ -181,20 +181,15 @@ export function DetectDialog({ meta, count, length, cw, onTry, onApply, onClose 
           <label className="fld">How many moments
             <select className="input" value={sens} onChange={e => changed(setSens)(e.target.value)}>{SENS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </label>
-          <label className="fld">Shortest clip, seconds
-            <input className="input" type="number" min={3} max={179} value={min} onChange={e => changed(setMin)(e.target.value)} />
-          </label>
-          <label className="fld">Longest clip, seconds
-            <input className="input" type="number" min={4} max={180} value={max} onChange={e => changed(setMax)(e.target.value)} />
-          </label>
           <label className="fld">Clips to suggest
             <select className="input" value={n} data-testid="rv-det-count" onChange={e => changed(setN)(e.target.value)}>
               {(COUNTS.includes(n) ? COUNTS : [...COUNTS, n].sort((a, b) => Number(a) - Number(b))).map(v => <option key={v} value={v}>{v === '0' ? 'Automatic' : v}</option>)}
             </select>
           </label>
-          <label className="fld">Clip length
-            <select className="input" value={len} onChange={e => changed(setLen)(e.target.value)}>{LENGTHS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          </label>
+          <div className="span2">
+            <ClipLengthRange value={lengthRange(Number(len), { min_len: Number(min), max_len: Number(max) }, presetLengthRange(preset))}
+                             onChange={([low, high]) => { setLen('0'); setMin(String(low)); setMax(String(high)); setCmp(null) }} />
+          </div>
           <label className="fld span2">Rank by: audio {100 - w}%, chat {w}%
             <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={w} aria-label="Chat versus audio" onChange={e => changed(setW)(Number(e.target.value))} /></Tip>
           </label>

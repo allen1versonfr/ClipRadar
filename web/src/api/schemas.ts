@@ -268,7 +268,8 @@ export type AutoExport = z.infer<typeof AutoExport>
 /** Home › Targets (5.5): streamers clipped on their own as soon as they go live */
 export const TargetSettings = z.object({
   frequency: z.string().default('normal'), preset: z.string().default('any'),
-  min_quality: z.number().default(0), length: z.number().default(0), save_vod: z.boolean().default(true),
+  min_quality: z.number().default(0), length: z.number().default(0),
+  min_len: z.number().optional(), max_len: z.number().optional(), save_vod: z.boolean().default(true),
   prep_songs: z.boolean().default(true),         // Recognise songs while recording (5.8)
   auto_export: AutoExport.default(AutoExport.parse({})),
   alert: z.boolean().default(true),               // Alert me when they go live (5.23.0)
