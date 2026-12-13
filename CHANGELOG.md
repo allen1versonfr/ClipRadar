@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.4] - 13/12/2026
+
+### Fixed
+- Upload to TikTok works again. Since 6.2.1, clearing the caption box crashed TikTok Studio's editor, the page fell back
+  to its error screen (Upload and Retry), and every upload stopped at "Typing the caption". The box is cleared with keys
+  again, and a caption box that goes missing now gives a clear message.
+- TikTok gets 12 seconds again (4 since 6.2.1) to take the video before Clip Radar puts it in a second time.
+
 ## [6.2.3] - 12/12/2026
 
 ### Added

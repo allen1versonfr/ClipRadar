@@ -112,6 +112,20 @@ if (MODE === 'lines' || MODE === 'nopaste') {   // a rich editor that drops line
     }
   });
 }
+// 6.2.4: like TikTok's Draft.js editor, a delete it didn't handle itself (a script's execCommand('delete'), not a
+// key) breaks it, and the page falls back to its error screen with only Upload and Retry left
+(() => {
+  const cap = document.getElementById('cap');
+  let keyDelete = false;
+  cap.addEventListener('keydown', e => { if (e.key === 'Backspace' || e.key === 'Delete') keyDelete = true; });
+  cap.addEventListener('keyup', () => setTimeout(() => { keyDelete = false; }, 0));
+  cap.addEventListener('input', e => {
+    if (!(e.inputType || '').startsWith('delete') || keyDelete) return;
+    document.getElementById('editor').remove();
+    document.getElementById('pick').remove();
+    document.body.insertAdjacentHTML('beforeend', '<p>Something went wrong</p><button id=retry>Retry</button>');
+  });
+})();
 document.getElementById('cap').addEventListener('paste', e => {   // as Draft.js does: the pasted text, line breaks kept
   if (MODE === 'nopaste') return;
   const t = e.clipboardData && e.clipboardData.getData('text/plain');
