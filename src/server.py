@@ -170,8 +170,12 @@ def shutdown_all(wait: float = 6.0):
     for j in list(jobs.values()):
         if j["status"] == "running":
             cancel_job(j)
-    for sess in list(live_sessions.values()):
+    recordings = [sess for sess in list(live_sessions.values()) if not sess._finished and not sess.stop_flag.is_set()]
+    for sess in recordings:
+        sess.pause_for_restart = not sess.replay and bool(sess.broadcast_id)
         threading.Thread(target=sess.stop, daemon=True).start()
+    for sess in recordings:
+        sess.restart_ready.wait(20)
     for it in list(queue):
         if it["status"] == "rendering":
             render_queue.cancel_item(it)
@@ -1725,8 +1729,17 @@ def _install_update():
         f = updater._file[0]
         path = f if f and os.path.isfile(f) and f.endswith(f"-{updater.state['latest']}.exe") \
             else updater.download(log=_say)
-        if busy():
+        if busy(include_live=False):
             raise RuntimeError("Something started while the update downloaded. Update again when it's finished.")
+        recordings = [sess for sess in list(live_sessions.values()) if not sess._finished]
+        if any(sess.replay or not sess.broadcast_id or sess.stop_flag.is_set() for sess in recordings):
+            raise RuntimeError("Wait for the live broadcast to connect, or finish the recording before updating.")
+        for sess in recordings:
+            sess.pause_for_restart = True
+            threading.Thread(target=sess.stop, daemon=True).start()
+        for sess in recordings:
+            if not sess.restart_ready.wait(90) or not sess.restart_saved:
+                raise RuntimeError("Clip Radar could not save the live recording for restart.")
         updater.launch_installer(path, log=_say)
     except Exception as e:
         with updater._lock:
@@ -1845,6 +1858,7 @@ def start(port: int = PORT):
         _forget_tiktok_api()
         _clean_leftovers()
         load_queue()
+        live_glue.restore_recordings()
         session.start(sys.modules[__name__])   # the videos open when Clip Radar closed come back (5.0.2)
         import remote
         remote.apply(make_server)              # server mode, when it's on (5.2): the network listener
@@ -1906,9 +1920,9 @@ def _clean_leftovers():
             shutil.rmtree(d, ignore_errors=True)
 
 
-def busy() -> bool:
+def busy(include_live=True) -> bool:
     """A download, tool setup or render is in progress (background listening doesn't count)."""
-    return (render_queue.queue_busy() or live_glue.live_active() is not None
+    return (render_queue.queue_busy() or (include_live and live_glue.live_active() is not None)
             or any(j["status"] == "running" and j["kind"] not in ("listen", "deepscan", "twitchlogin")
                    for j in list(jobs.values())))
 
@@ -1961,7 +1975,7 @@ import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
     REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
-    _known_title, _titles, sources_view, start_live_session,
+    _known_title, _titles, sources_view, start_live_session, restore_recordings,
 )
 
 

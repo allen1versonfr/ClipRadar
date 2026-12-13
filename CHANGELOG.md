@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.3.0] - 13/12/2026
+
+### Added
+- Resume active Twitch and YouTube recordings and live clipping after reopening Clip Radar when the broadcast ID still matches. Saved recording parts are joined as one video when the session ends.
+- Combine compatible files in Export VOD in the order selected, using stream copy.
+
 ## [6.2.5] - 13/12/2026
 
 ### Fixed

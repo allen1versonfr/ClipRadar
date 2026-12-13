@@ -44,6 +44,7 @@ export function VodExportView() {
   const vids = poll.data?.videos ?? []
   const [pick, setPick] = useState<string>(() => getPref('vodxVideo', ''))
   const [opening, setOpening] = useState('')
+  const [parts, setParts] = useState<string[] | null>(null)
   const sel = vids.find(v => v.pid === pick) ?? vids[0]
   const choose = (pid: string) => { setPick(pid); setPref('vodxVideo', pid) }
 
@@ -70,6 +71,33 @@ export function VodExportView() {
     } catch (e) { toast(err(e), 'err') }
     await poll.refresh()
   }
+  async function addPart() {
+    try {
+      const { path } = await api(Picked, '/api/pick_file', { kind: 'video' })
+      if (path) setParts(list => list?.includes(path) ? list : [...(list ?? []), path])
+    } catch (e) { toast(err(e), 'err') }
+  }
+
+  async function combine() {
+    if (!parts || parts.length < 2) return
+    setOpening('combine')
+    try {
+      const { job } = await api(JobStarted, '/api/vodexport/combine', { paths: parts })
+      let status = await api(Job, `/api/job/${job}`)
+      while (status.status === 'running') {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        status = await api(Job, `/api/job/${job}`)
+      }
+      const result = status.result as { pid?: string } | undefined
+      if (status.status !== 'done' || !result?.pid) throw new Error(status.error || 'The recording could not be combined.')
+      choose(result.pid)
+      setParts(null)
+      await poll.refresh()
+      toast('Combined recording is ready.')
+    } catch (e) { toast(err(e), 'err') }
+    finally { setOpening('') }
+  }
+
   async function browse() {
     const path = (await api(Picked, '/api/pick_file', { kind: 'video' }).catch(() => undefined))?.path
     if (path) await open({ path }, 'file')
@@ -106,6 +134,27 @@ export function VodExportView() {
               <button className="btn" data-testid="vodx-browse" disabled={!!opening} onClick={() => void browse()}>
                 {opening === 'file' ? 'Opening…' : 'Choose a video on this PC…'}
               </button>
+              {parts === null ? (
+                <Tip text="Join compatible recording files in playback order using stream copy.">
+                  <button className="btn" onClick={() => setParts([])}>Combine recordings…</button>
+                </Tip>
+              ) : (
+                <div className="fld">
+                  <span className="hint">Add recording parts in playback order.</span>
+                  <ol>
+                    {parts.map(path => <li key={path} title={path}>{path.split(/[\\/]/).pop()}{' '}
+                      <button className="btn sm ghost" disabled={!!opening} onClick={() => setParts(parts.filter(p => p !== path))}>Remove</button>
+                    </li>)}
+                  </ol>
+                  <div className="row wrap">
+                    <button className="btn sm" disabled={!!opening} onClick={() => void addPart()}>Add part…</button>
+                    <button className="btn sm primary" disabled={!!opening || parts.length < 2} onClick={() => void combine()}>
+                      {opening === 'combine' ? 'Combining…' : 'Combine'}
+                    </button>
+                    <button className="btn sm ghost" disabled={!!opening} onClick={() => setParts(null)}>Close</button>
+                  </div>
+                </div>
+              )}
               {poll.data.library.length > 0 && <>
                 <h2 className="vodx-sub">On this PC</h2>
                 <ul className="vodx-list" aria-label="Videos on this PC" data-testid="vodx-library">

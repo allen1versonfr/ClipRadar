@@ -106,6 +106,7 @@
 | POST | `/api/check` |
 | POST | `/api/clip_remove` |
 | POST | `/api/clip_restore` |
+| POST | `/api/vodexport/combine` |
 | POST | `/api/vodexport/open` |
 | POST | `/api/vodexport/clear` |
 | POST | `/api/seglearn/forget` |

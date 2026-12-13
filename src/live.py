@@ -210,8 +210,15 @@ class LiveSession:
                  warmup: float = 90, buffer_minutes: float = 15, wait_for_live: bool = False,
                  events: bool = True, on_moment: Callable = None, log: Callable = None, min_quality: int = 0,
                  on_end: Callable = None, save_vod: bool = False, save_vod_note: str = "", prep_songs: bool = False,
-                 replay: float = 0, replay_chat: Optional[list] = None):
+                 replay: float = 0, replay_chat: Optional[list] = None, resume: Optional[dict] = None):
         self.id = sid
+        self.broadcast_id = ""
+        self.resume_id = (resume or {}).get("broadcast_id", "")
+        self.pause_for_restart = False
+        self.restart_saved = False
+        self._resume_seq = (resume or {}).get("seq")
+        self._last_recorded_seq = self._resume_seq
+        self.restart_ready = threading.Event()
         self.source = source.strip()
         import sources
         self.origin = sources.classify(self.source)
@@ -233,11 +240,15 @@ class LiveSession:
         self.workroot = workroot
         self.dir = os.path.join(workroot, f"live_{label}_{stamp}")
         n = 2
-        while os.path.exists(self.dir):           # two sessions in the same minute get their own folders
+        while not resume and os.path.exists(self.dir):           # two sessions in the same minute get their own folders
             self.dir = os.path.join(workroot, f"live_{label}_{stamp} ({n})")
             n += 1
+        if resume:
+            self.dir = resume["dir"]
         # the rolling recording buffer is temporary (Settings › Storage › Temporary files); moments stay in the project
         self.seg_dir = os.path.join(temp_root, os.path.basename(self.dir), "segments") if temp_root else os.path.join(self.dir, "segments")
+        if resume:
+            self.seg_dir = resume["seg_dir"]
         self.temp_buffer = bool(temp_root)
         self.moment_dir = os.path.join(self.dir, "moments")
         os.makedirs(self.seg_dir, exist_ok=True)
@@ -318,8 +329,15 @@ class LiveSession:
         self.stop_flag = threading.Event()
         self._proc: Optional[subprocess.Popen] = None
         self._run = 0
-        self._seg_number = 0
+        self._seg_number = (resume or {}).get("seg_number", 0)
         self._moment_n = 0
+        if resume:
+            self.started = resume["started"]
+            self.segments = resume["segments"]
+            self.fine = resume["fine"]
+            self.loud = resume["loud"]
+            self._run = resume["run"]
+            self._moment_n = resume["moment_n"]
         self.log_lines: list = []
         self.irc_ok = False
         self.mode = ""                         # "hls" (Clip Radar reads the playlist) or "ffmpeg"
@@ -327,7 +345,7 @@ class LiveSession:
         self.ads_skipped = 0.0                 # seconds of ads left out of the recording
         self.ad_breaks = 0
         self.signed_in = False
-        self._media = 0.0                      # media seconds written (including the piece being written)
+        self._media = sum(g["dur"] for g in self.segments)                      # media seconds written (including the piece being written)
         self._anchor: Optional[tuple] = None   # (wall clock, media seconds) when media last arrived
         self._slack = 3.0
         self._scan_from = 0
@@ -617,6 +635,7 @@ class LiveSession:
             self.title = f"{info['uploader']} (live)"
             engine._save_meta(self.dir, title=self.title, source=self.source, live=True, streamer=str(info.get("uploader_id") or "").lower(),
                               platform="youtube", kind="live", label="YouTube livestream", uploader=info.get("uploader", ""))
+        self.broadcast_id = str(info.get("id") or "")
         url = info.get("url") or next((f.get("url") for f in reversed(info.get("requested_formats") or info.get("formats") or [])
                                        if f.get("url") and "m3u8" in str(f.get("protocol", ""))), "")
         if not url:
@@ -656,16 +675,19 @@ class LiveSession:
         with twitchauth.cookie_file() as cookie:
             self.signed_in = bool(cookie)
             if exe:
-                cmd = [exe, "-g", "-f", fmt, "--no-warnings", "--ignore-config", url]
+                cmd = [exe, "-J", "-f", fmt, "--no-warnings", "--ignore-config", url]
                 if cookie:
                     cmd[1:1] = ["--cookies", cookie]
                 elif self.cookies:
                     cmd[1:1] = ["--cookies-from-browser", self.cookies]
                 p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                                    encoding="utf-8", errors="replace", creationflags=engine.CREATE_NO_WINDOW)
-                out = [ln for ln in p.stdout.splitlines() if ln.startswith("http")]
-                if p.returncode == 0 and out:
-                    return out[0]
+                if p.returncode == 0:
+                    info = json.loads(p.stdout)
+                    if info.get("url"):
+                        stream_id = str(info.get("id") or "")
+                        self.broadcast_id = stream_id if stream_id.isdecimal() else ""
+                        return info["url"]
                 err = (p.stderr or p.stdout).strip()
             else:
                 try:
@@ -678,6 +700,8 @@ class LiveSession:
                     with yt_dlp.YoutubeDL(opts) as y:
                         info = y.extract_info(url, download=False)
                     if info.get("url"):
+                        stream_id = str(info.get("id") or "")
+                        self.broadcast_id = stream_id if stream_id.isdecimal() else ""
                         return info["url"]
                 except Exception as e:
                     err = str(e)
@@ -708,11 +732,12 @@ class LiveSession:
             self.error = f"Recording stopped unexpectedly: {str(e)[:200]}"
             self._set_status("error")
             self.log(self.error)
-            if self.vod["state"] in ("keeping", "stopped"):
+            if not self.pause_for_restart and self.vod["state"] in ("keeping", "stopped"):
                 self._finish_recording()          # what was recorded is still saved as a video
         finally:
             self._finished = True
             self._tell_end()
+            self.restart_ready.set()
 
     def _record_loop_inner(self):
         backoff = 3
@@ -760,6 +785,13 @@ class LiveSession:
                     errorlog.record("live:start", self.error, exc=e, channel=self.channel or self.source)
                     break
                 continue
+            if self.resume_id and self.broadcast_id != self.resume_id:
+                self.log("The broadcast changed while Clip Radar was closed. Saving the previous recording.")
+                self._set_status("ended")
+                break
+            if self.stop_flag.is_set():
+                break
+            self.resume_id = ""
             backoff = 3
             self._run += 1
             how = "fallback" if use_ffmpeg or not hls.startswith("http") else self._run_hls(hls)
@@ -784,8 +816,10 @@ class LiveSession:
         self.in_ad = False
         self._ingest_new(final=True)  # pick up the final segment (ffmpeg mode)
         self._safe_detect(final=True)
-        self._finish_recording()
-        self.release_memory()
+        if not (self.pause_for_restart and self.broadcast_id):
+            self._finish_recording()
+        if not self.pause_for_restart:
+            self.release_memory()
         self.log("Recording stopped.")
 
     def release_memory(self):
@@ -820,7 +854,7 @@ class LiveSession:
         self.mode = "hls"
         self._slack = 3.0
         piece = None                  # {"f", "path", "dur"}
-        last_seq = None
+        last_seq, self._resume_seq = self._resume_seq, None
         last_new = _now()
         errors = 0
         ad_run = 0.0
@@ -910,6 +944,7 @@ class LiveSession:
                         path = os.path.join(self.seg_dir, name)
                         piece = {"f": open(path, "wb"), "path": path, "dur": 0.0}
                     piece["f"].write(data)
+                    self._last_recorded_seq = s["seq"]
                     piece["dur"] += s["dur"]
                     self._note_media(s["dur"])
                     if s.get("clock") is not None:
@@ -1569,6 +1604,11 @@ class LiveSession:
                 saved = self._save_vod()
             except Exception:
                 saved = False
+        if saved or not self.save_vod:
+            try:
+                os.remove(os.path.join(self.dir, "resume-live.json"))
+            except FileNotFoundError:
+                pass
         if saved or (self.temp_buffer and self.vod["state"] != "failed"):
             self.delete_buffer()
 
