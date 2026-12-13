@@ -157,7 +157,7 @@ export function DetectDialog({ meta, count, length, cw, onTry, onApply, onClose 
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') { e.preventDefault(); onClose() }
     else if (e.key === 'Tab') {                         // keep the focus in the dialog
-      const f = [...(box.current?.querySelectorAll<HTMLElement>('button,select,input') ?? [])]
+      const f = [...(box.current?.querySelectorAll<HTMLElement>('button,select,input,[tabindex="0"]') ?? [])]
       const i = f.indexOf(document.activeElement as HTMLElement)
       e.preventDefault()
       f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length]?.focus()

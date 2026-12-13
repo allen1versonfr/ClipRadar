@@ -97,9 +97,9 @@ with sync_playwright() as pw:
     high = vodcard.get_by_role("slider", name="Maximum clip length")
     track = high.bounding_box()
     assert track is not None
-    page.mouse.move(track["x"] + 7 + (track["width"] - 14) * (117 / 297), track["y"] + 7)
+    page.mouse.move(track["x"] + 12 + (track["width"] - 24) * (117 / 297), track["y"] + 12)
     page.mouse.down()
-    page.mouse.move(track["x"] + track["width"] - 7, track["y"] + 7, steps=15)
+    page.mouse.move(track["x"] + track["width"] - 12, track["y"] + 12, steps=15)
     page.mouse.up()
     low.press("ArrowRight")
     check("both handles work and five minutes fits at 1080p with scaling",
