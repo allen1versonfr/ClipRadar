@@ -29,6 +29,7 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | F13. Knowledge graph and Obsidian export | Primary Phase 4 | Any time after |
 | F14. Questions in plain English | Primary Phase 4 saved questions | After F13 or alone |
 | F15. Smaller ideas | Varies | Varies |
+| F16. Analytics exports and posting windows | Primary Phase 2 | Once Ledger can match imported rows to posts |
 
 ---
 
@@ -113,6 +114,10 @@ knowing" on Home, only for real changes with their post counts ("Meily's clips d
 **Why:** for running several channels.
 **Limit:** real payouts can't be read; earnings are estimates or typed in.
 
+**Account analytics:** With imported exports (F16), show daily profile visits, net follower changes, and new versus
+returning viewers. Show profile visits per 1,000 views alongside raw views. Keep account-day activity separate from
+individual post results. A profile visit or follow cannot be attributed to a particular clip from these exports alone.
+
 ## F10. Compilations and "Make again"
 
 **What:** collections of moments in order (best of the month, two streamers' best interactions, a storyline, reactions
@@ -167,3 +172,28 @@ the PC and each question would cost money.
 - **CSV export of the ledger.**
 - **Cross-platform and editing-style comparison views** for one moment's versions, beyond the counts primary Phase 4
   shows.
+
+
+## F16. Analytics exports and posting windows
+
+**What:** import TikTok Studio's Content, Overview, Viewers, and Followers ZIPs or XLSX files manually. Match Content
+rows by platform and video ID to Ledger posts. Retain the metric, snapshot date, reporting window, and source. Use
+account and date for account totals, and date, hour, and time zone for follower activity. Deduplicate repeated imports
+and show coverage, including how many posts were matched and which dates or metrics are missing. Preserve missing values
+and keep lifetime snapshots separate from readings taken at a known post age.
+
+**Results:** show reach and shares per 1,000 views alongside raw views and shares. Compare posts on the same account
+and platform at comparable ages, such as one hour or one day. Show sample sizes, especially for bulk posts and posts with
+few views. Imported account totals feed F9. If watch time or retention becomes available later, treat it as a separate
+metric under F12.
+
+**Schedule:** show follower activity by hour, with the date range and source time zone visible. If the export does not
+identify its time zone, ask for it before mapping hours to local posting slots. Suggest a few windows to test and leave
+the existing schedule under the user's control. Use F11 for controlled experiments once enough matched posts exist.
+
+**Performance:** import and aggregate in the background when the user imports data. Results and Schedule read those
+aggregates. Recording, clip detection, and rendering do no extra work.
+
+**Why:** a historical Clip Radar account export showed a high-view clip and a much more shared clip per view, as well
+as a broad follower activity window that shifted when one day was removed. Treat old exports as historical evidence and
+show how fresh the data is before making scheduling suggestions.
