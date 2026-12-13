@@ -152,6 +152,15 @@ with sync_playwright() as p:
     check("the ticked flagged word is silent", rms(20.05, 0.3) < 0.005, rms(20.05, 0.3))
     page.get_by_test_id("vodx-youtube").wait_for()
     check("YouTube Studio is offered once it's exported", page.get_by_test_id("vodx-yt-open").is_visible())
+    for width, height in ((1920, 1009), (1536, 790), (1280, 650)):
+        page.set_viewport_size({"width": width, "height": height})
+        hint = page.get_by_text("Shift and drag marks", exact=True).bounding_box()
+        widths = page.evaluate("""() => {
+            const main = document.querySelector('.main')
+            return [document.documentElement.scrollWidth, main.scrollWidth - main.clientWidth]
+        }""")
+        check(f"VOD timeline hint and upload panel fit at {width}x{height}",
+              hint is not None and hint["height"] < 23 and widths == [width, 0], (hint, widths))
     page.set_viewport_size({"width": 390, "height": 844})
     page.wait_for_timeout(200)
     wide = page.evaluate("[document.documentElement.scrollWidth, document.querySelector('.main').scrollWidth]")

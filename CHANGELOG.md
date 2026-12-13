@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.4.1] - 13/12/2026
+
+### Fixed
+- Use month/day/four-digit year for generated export dates, preserving readable slashes in Windows filenames.
+- Reopen YouTube Studio when its connection drops before upload. Export VOD prevents repeated clicks while starting and reports when Studio fails to keep the title or description.
+- Select English as the video language from Export VOD and Segments, even when adding tags already opened Show more.
+
 ## [6.4.0] - 13/12/2026
 
 ### Added

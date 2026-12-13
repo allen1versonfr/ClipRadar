@@ -892,8 +892,13 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
   const [title, setTitle] = useState(v.yt_text?.title || v.title)
   const [desc, setDesc] = useState(v.yt_text?.description ?? '')
   const job = v.youtube_job
-  const busy = job?.status === 'running'
+  const [starting, setStarting] = useState<'upload' | 'studio' | null>(null)
+  const requestPending = useRef(false)
+  const busy = starting !== null || job?.status === 'running'
   async function go(auto: boolean) {
+    if (requestPending.current || busy) return
+    requestPending.current = true
+    setStarting(auto ? 'upload' : 'studio')
     try {
       // 5.41.0: Open YouTube Studio copies the title and description to paste there, as Segments and Exports do
       if (!auto) void copy(`${title.trim()}
@@ -901,8 +906,9 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
 ${desc.trim()}`.trim(), 'Title and description')
       const r = await api(VodYoutube, '/api/vodexport/youtube', { pid: v.pid, title, description: desc, auto })
       if (r.opened) toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.')
+      await refresh()
     } catch (e) { toast(err(e), 'err') }
-    await refresh()
+    finally { requestPending.current = false; setStarting(null) }
   }
   return (
     <section className="panel set" aria-labelledby="vodx-yt" data-testid="vodx-youtube">
@@ -913,14 +919,16 @@ ${desc.trim()}`.trim(), 'Title and description')
         <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
         <button className="btn" data-testid="vodx-yt-upload" disabled={busy || !view.browser} onClick={() => void go(true)}>
-          {busy ? 'Uploading…' : 'Upload to YouTube Studio'}</button>
-        <button className="btn" data-testid="vodx-yt-open" disabled={busy} onClick={() => void go(false)}>Open YouTube Studio</button>
+          {starting === 'upload' || job?.status === 'running' ? 'Uploading…' : 'Upload to YouTube Studio'}</button>
+        <button className="btn" data-testid="vodx-yt-open" disabled={busy} onClick={() => void go(false)}>
+          {starting === 'studio' ? 'Opening…' : 'Open YouTube Studio'}</button>
       </div>
-      {busy && <JobBar job={job} label="YouTube Studio" />}
+      {job?.status === 'running' && <JobBar job={job} label="YouTube Studio" />}
       <p className="hint">{view.browser
         ? "Upload puts the video in and types the title and description in Clip Radar's own browser window. You choose the audience and visibility and press Publish yourself."
         : 'Upload needs Microsoft Edge or Google Chrome. Open YouTube Studio shows the file to drag in.'}</p>
-      {v.youtube?.state === 'ready' && !busy && <p data-testid="vodx-yt-ready">The video is in YouTube Studio. Finish the details and publish it there.</p>}
+      {v.youtube?.state === 'ready' && !busy && <p data-testid="vodx-yt-ready">The video is in YouTube Studio. {v.youtube.language === 'en' ? 'Video language is set to English. ' :
+        v.youtube.language === '' ? 'Check the video language in Studio. ' : ''}Finish the details and publish it there.</p>}
       {job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>}
     </section>
   )

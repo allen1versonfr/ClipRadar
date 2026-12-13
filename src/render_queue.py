@@ -244,7 +244,7 @@ def _file_name(it: dict, outdir: str) -> str:
     if it.get("name_fields"):
         base = exports.file_name(ex.get("template", exports.DEFAULT_TEMPLATE), dict(it["name_fields"], title=it["title"] or "clip"))
     else:
-        base = S._safe_name(it["title"]) if it["title"].strip() else f"clip {engine.fmt_ts(it['start']).replace(':', '-')}"
+        base = exports.safe(it["title"], 60) if it["title"].strip() else f"clip {engine.fmt_ts(it['start']).replace(':', '-')}"
     if it.get("platform") == "youtube":
         base += " (YouTube)"            # its TikTok edit is in the same folder
     # Settings › Hashtags › In file names: the real tags, '#' and all, chosen with the name (so a retry keeps them)

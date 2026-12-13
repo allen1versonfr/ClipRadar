@@ -33,10 +33,12 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
   <div id=audience>Is this video made for kids? <input type=radio name=kids id=kids-yes> <input type=radio name=kids id=kids-no>
     <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_MFK onclick="window.__kids = 'yes'; pick(this)">Yes, it's made for kids</tp-yt-paper-radio-button>
     <tp-yt-paper-radio-button name=VIDEO_MADE_FOR_KIDS_NOT_MFK onclick="window.__kids = 'no'; pick(this)">No, it's not made for kids</tp-yt-paper-radio-button></div>
-  <button id=toggle-button onclick="document.getElementById('tags-container').hidden = false">Show more</button>
-  <div id=tags-container hidden><input id=text-input aria-label=Tags></div>
-  <button role=combobox aria-label="Video language" onclick="document.getElementById('english').hidden = false">Select</button>
-  <button role=option id=english hidden onclick="window.__language = 'en'; this.hidden = true">English</button>
+  <button id=toggle-button onclick="document.getElementById('tags-container').hidden = !document.getElementById('tags-container').hidden">Show more</button>
+  <div id=tags-container hidden>
+    <input id=text-input aria-label=Tags>
+    <button role=combobox aria-label="Video language" onclick="document.getElementById('english').hidden = false">Select</button>
+    <button role=option id=english hidden onclick="window.__language = 'en'; this.hidden = true">English</button>
+  </div>
   <button id=publish onclick="window.__published = true">Publish</button>
 </div>
 <ytcp-uploads-dialog>

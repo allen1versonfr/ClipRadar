@@ -330,10 +330,10 @@ def test_dates_are_american():
     # 5.30.0: the date keeps its slashes in file names, as the look-alike that Windows allows (a real "/" means a folder)
     assert engine.NAME_SLASH == "\u2215" and engine.NAME_SLASH != "/"
     assert os.path.basename(s._vod_target()[1]) == "vodtester stream 11\u221521\u22152026 8-05 PM.mp4", s._vod_target()[1]
-    assert engine.date_text(t) == "11\u221521\u221526", engine.date_text(t)
+    assert engine.date_text(t) == "11\u221521\u22152026", engine.date_text(t)
     assert engine.date_text() in os.path.basename(s.dir), s.dir
     assert exports.fields_for({}, {}, "tiktok")["date"] == engine.date_text()
-    assert exports.file_name("{title} {date}", {"title": "Clip", "date": engine.date_text(t)}) == "Clip 11\u221521\u221526"
+    assert exports.file_name("{title} {date}", {"title": "Clip", "date": engine.date_text(t)}) == "Clip 11\u221521\u22152026"
 
 
 def test_score_lists_match():

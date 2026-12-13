@@ -238,11 +238,13 @@ def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
 
 def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
     step("Setting the video language to English")
-    _click(page, YT_DIALOG["more"])
     language = ("[...document.querySelectorAll('ytcp-dropdown-trigger, [role=combobox]')]"
                 ".find(e => e.getClientRects().length && "
                 "(e.closest('ytcp-video-language-select, #video-language, #video-language-dropdown') || "
                 "/^video language$/i.test(e.getAttribute('aria-label') || e.getAttribute('label') || '')))")
+    # Adding tags may already have opened Show more. Clicking its toggle again hides the language picker.
+    if not page.eval(f"!!({language})", timeout=5):
+        _click(page, YT_DIALOG["more"])
     if studio_auto._click_ready(page, language, check, 2):
         english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
                    ".find(e => e.getClientRects().length && e.textContent.trim() === 'English')")
@@ -347,16 +349,34 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         while not studio_auto._one_at_a_time.acquire(timeout=1.0):
             check()
     page = None
+    file_requested = False
     try:
         step("Opening YouTube Studio")
-        port = studio_auto.open_browser(url)
-        page, fresh = _yt_tab(port, url)
+        # A stale Studio tab can drop its DevTools connection before the upload starts.
+        # Only reopen before sending the file, so a lost response cannot create a second draft.
+        for attempt in range(2):
+            try:
+                port = studio_auto.open_browser(url)
+                if attempt:
+                    tab = cdp.new_tab(port, url)
+                    page, fresh = cdp.Page(tab["webSocketDebuggerUrl"], tab.get("id", "")), True
+                else:
+                    page, fresh = _yt_tab(port, url)
 
-        def empty_picker():
-            return fresh or bool(page.eval(
-                f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5))
+                def empty_picker():
+                    return fresh or bool(page.eval(
+                        f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5))
 
-        page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
+                page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
+                break
+            except (cdp.CDPError, OSError) as e:
+                if attempt or str(e).startswith(studio_auto.PAGE_SCRIPT):
+                    raise
+                if page is not None:
+                    page.close()
+                    page = None
+                check()
+                step("Reopening YouTube Studio")
         first = studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, 45, check)
         if first == "login":
             step("Sign in to YouTube in the window that opened. Clip Radar carries on when you're in.")
@@ -367,6 +387,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
             raise studio_auto.StudioError("file box", "YouTube Studio's upload box didn't appear. If YouTube is asking something in "
                                           "the window (to create a channel, for example), answer it and try again.")
         step("Putting the video in")
+        file_requested = True
         if not studio_auto._attach_file(page, YT["file"], path, check):
             raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box.")
         if not studio_auto._wait(page, studio_auto._shown(TITLE_BOX), 120, check):
@@ -381,12 +402,12 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                 wrote = _yt_put(page, YT["description"], description.strip())
         if title:
             typed = _keep_title(page, title, check)
-        if opts is not None and ((title and not typed) or (description.strip() and not wrote)):
+        if (title and not typed) or (description.strip() and not wrote):
             raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
         rest = _finish(page, opts, step, check) if opts is not None else {"language": _set_english(page, step, check), "url": video_link(page, check, seconds=0)}
-        if not rest.get("pressed"):
-            page.call("Page.bringToFront")
+        # Studio was brought forward before selecting the file. A closed tab at this point
+        # does not invalidate a confirmed publish.
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
@@ -402,7 +423,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                                          "the page: finish it in the YouTube window.")
             studio_auto._record_failure("youtube", err, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
             raise err from None
-        err = studio_auto.StudioError("browser", f"Lost Clip Radar's browser window ({e}). Try again.")
+        if file_requested:
+            err = studio_auto.StudioError("details", "Lost contact with YouTube Studio after selecting the video. "
+                                          "Check Studio for the draft before uploading again.")
+        else:
+            err = studio_auto.StudioError("browser", f"Lost Clip Radar's browser window ({e}). Try again.")
         studio_auto._record_failure("youtube", err, None)
         raise err from None
     finally:

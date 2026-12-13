@@ -106,10 +106,12 @@ export function schedCells(q: QueueItem, now: Date): Array<{ text: string; tone:
     if (p.state === 'needs') out.push({ text: `${PLAT_SHORT[plat]} needs you`, tone: 'err', title: p.why })
     else if (PENDING.includes(p.state) || p.state === 'handed') {
       const n = daysFrom(p.local, now)
-      const when = n === 0 ? timeOf(p.local) : whenLabel(p.local, now).replace(/^tomorrow/, 'Tomorrow')
-      const d = dateOf(p.local)
+      const date = dateOf(p.local).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+      const when = n === 0 ? timeOf(p.local)
+        : n >= 7 || n < -1 ? `${date}, ${timeOf(p.local)}`
+        : whenLabel(p.local, now).replace(/^tomorrow/, 'Tomorrow')
       out.push({ text: `${PLAT_SHORT[plat]} ${when}`, tone: 'sched',
-        title: `${p.state === 'handed' ? `In ${plat === 'tiktok' ? 'TikTok' : 'YouTube'} Studio's schedule` : 'Scheduled'} for ${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeOf(p.local)}` })
+        title: `${p.state === 'handed' ? `In ${plat === 'tiktok' ? 'TikTok' : 'YouTube'} Studio's schedule` : 'Scheduled'} for ${date}, ${timeOf(p.local)}` })
     }
   }
   return out
