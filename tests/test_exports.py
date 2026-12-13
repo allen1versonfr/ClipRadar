@@ -64,7 +64,10 @@ f = {"title": "No way he did that?!", "streamer": "Sam", "number": "03", "date":
 check("template fills in", exports.file_name("{streamer} - {title}", f) == "Sam - No way he did that!", exports.file_name("{streamer} - {title}", f))
 check("empty fields drop out cleanly", exports.file_name("{hashtags} - {title} - {nothing}", f) == "No way he did that!",
       exports.file_name("{hashtags} - {title} - {nothing}", f))
-check("number and date", exports.file_name("{number}_{date}", f) == "03_2026-10-13")
+check("number and date", exports.file_name("{number}_{date}", f) == "03_10\u221513\u22152026")
+check("old queued dates use a four-digit year", exports.file_name("{date}", {"date": "12\u221505\u221526"}) == "12\u221505\u22152026")
+check("VOD and segment titles keep filename-safe date slashes",
+      exports.safe("Stream 12/05/2026") == "Stream 12\u221505\u22152026")
 check("names Windows reserves are made safe", exports.file_name("{title}", {"title": "CON"}) == "_CON"
       and exports.file_name("{title}", {"title": "com1"}) == "_com1")
 check("characters Windows refuses are removed", exports.file_name("{title}", {"title": 'a<b>c:"d/e\\f|g?h*'}) == "abcdefgh")

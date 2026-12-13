@@ -48,7 +48,7 @@ describe('scheduled posting words (5.11.0)', () => {
       tiktok: { id: 'p1', local: '2026-11-30T18:30', slot: 0, state: 'scheduled', why: '' },
       shorts: { id: 'p2', local: '2026-12-01T21:00', slot: 0, state: 'needs', why: 'signed out' } } } as unknown as QueueItem
     expect(schedCells(q, now).map(c => [c.text, c.tone])).toEqual([['TikTok 6:30 PM', 'sched'], ['Shorts needs you', 'err']])
-    expect(schedCells(q, now)[0]!.title).toBe('Scheduled for Monday 30 November, 6:30 PM')
+    expect(schedCells(q, now)[0]!.title).toBe('Scheduled for 11/30/2026, 6:30 PM')
   })
 
   it('counts the clips Schedule all would take', () => {

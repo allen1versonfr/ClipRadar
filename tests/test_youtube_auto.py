@@ -28,6 +28,7 @@ os.environ["CLIPRADAR_STUDIO_HEADLESS"] = "1"
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+import cdp  # noqa: E402
 import studio_auto  # noqa: E402
 import youtube_auto  # noqa: E402
 
@@ -67,13 +68,26 @@ steps: list = []
 
 try:
     srv = start()
-    r = youtube_auto.upload_youtube(video, "Friday <stream> highlights", "Full stream from Friday.\nTimestamps below.",
-                                   srv.url, steps.append)
-    page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
+    from unittest.mock import patch
+    real_new_tab = cdp.new_tab
+    opened = []
+
+    def remember_tab(port, url):
+        tab = real_new_tab(port, url)
+        opened.append(tab)
+        return tab
+
+    with patch.object(youtube_auto, "_yt_tab", side_effect=ConnectionAbortedError("stale Studio socket")), \
+            patch.object(cdp, "new_tab", side_effect=remember_tab):
+        r = youtube_auto.upload_youtube(video, "Friday <stream> highlights", "Full stream from Friday.\nTimestamps below.",
+                                       srv.url, steps.append)
+    check("a lost Studio connection before attachment opens one replacement tab", len(opened) == 1, len(opened))
+    page = cdp.Page(opened[0]["webSocketDebuggerUrl"], opened[0]["id"])
     try:
         title = page.eval("document.querySelector('#title-textarea #textbox').innerText")
         desc = page.eval("document.querySelector('#description-textarea #textbox').innerText")
         got_file = page.eval("document.getElementById('f').files[0]?.name || ''")
+        language = page.eval("window.__language")
         published = page.eval("window.__published")
         kids = page.eval("document.getElementById('kids-yes').checked || document.getElementById('kids-no').checked")
     finally:
@@ -81,9 +95,10 @@ try:
     check("the exported file goes in", got_file == os.path.basename(video), got_file)
     check("the title replaces the file's name, without angle brackets", title == "Friday stream highlights" and r["title"], title)
     check("the description is typed", "Full stream from Friday." in desc and r["description"], desc)
+    check("Export VOD selects English", language == "en" and r["language"] == "en", r)
     check("Publish is never pressed", published is False)
     check("the audience question is left for you", kids is False)
-    check("each step is said", steps[:3] == ["Opening YouTube Studio", "Putting the video in", "Typing the title"], steps)
+    check("each step is said", steps[:4] == ["Opening YouTube Studio", "Reopening YouTube Studio", "Putting the video in", "Typing the title"], steps)
     srv.shutdown()
 
     srv = start("login")
@@ -103,7 +118,6 @@ try:
         time.sleep(0.2)
     check("asks you to sign in when YouTube does", any("Sign in to YouTube" in s for s in steps), steps)
     # sign in on the tab that's waiting (it's on the sign-in page now, not the upload page)
-    import cdp
     tab = next(x for x in cdp.targets(studio_auto._state["port"]) if "/signin-page" in x.get("url", ""))
     page = cdp.Page(tab["webSocketDebuggerUrl"])
     page.eval("setTimeout(() => location.href = '/signin', 0), true")

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+from datetime import datetime
 from typing import Optional
 
 import paths
@@ -266,6 +267,9 @@ def describe(s: dict) -> str:
 # ---------------------------------------------------------------- file names
 
 def safe(text: str, limit: int = MAX_NAME) -> str:
+    # Recorded VOD titles contain normal slashes. Keep their date readable in exported file names.
+    text = re.sub(r"(?<![0-9])[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}(?![0-9])",
+                  lambda m: m[0].replace("/", "\u2215"), str(text or ""))
     text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(text or ""))
     text = re.sub(r"\s+", " ", text).strip().rstrip(". ")
     if text.upper() in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(?i)(com|lpt)\d", text):
@@ -276,7 +280,16 @@ def safe(text: str, limit: int = MAX_NAME) -> str:
 def file_name(template: str, fields: dict) -> str:
     """Fill a naming template like '{streamer} - {title}'. Unknown or empty fields drop out cleanly."""
     def sub(m):
-        v = fields.get(m.group(1), "")
+        field = m.group(1)
+        v = fields.get(field, "")
+        if field == "date" and v:
+            # Older queued exports can carry an ISO date or the old two-digit year.
+            raw = str(v).replace("\u2215", "/")
+            for pattern in ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y"):
+                try:
+                    return datetime.strptime(raw, pattern).strftime("%m\u2215%d\u2215%Y")
+                except ValueError:
+                    continue
         return str(v) if v not in (None, "") else ""
     name = re.sub(r"\{(\w+)\}", sub, template or DEFAULT_TEMPLATE)
     name = re.sub(r"(\s*[-_·|]\s*){2,}", " - ", name)        # separators left next to an empty field
@@ -296,7 +309,7 @@ def fields_for(clip: dict, project: dict, preset: str, number: Optional[int] = N
         "platform": platform,
         "source": project.get("title", ""),
         "number": f"{int(number):02d}" if number else "",
-        "date": engine.date_text(),               # 10∕11∕26: a slash that's allowed in a file name (engine.NAME_SLASH)
+        "date": engine.date_text(),               # 10∕11∕2026: a slash that's allowed in a file name (engine.NAME_SLASH)
         "hashtags": tags,
         "project": project.get("title", ""),
         "preset": PRESETS.get(preset, {}).get("label", ""),

@@ -956,7 +956,7 @@ export const VodExportVideo = z.looseObject({
   preview_job: VodJob,
   export_job: VodJob,
   exported: z.boolean().default(false),
-  youtube: z.looseObject({ state: z.string().default(''), error: z.string().default('') }).nullable().optional(),
+  youtube: z.looseObject({ state: z.string().default(''), error: z.string().default(''), language: z.string().optional() }).nullable().optional(),
   youtube_job: VodJob,
   /** 5.18.0: exported on its own once the live stream was saved (Export when saved) */
   auto: z.looseObject({ id: z.string(), state: z.string().default(''), step: z.string().default(''), note: z.string().default(''),

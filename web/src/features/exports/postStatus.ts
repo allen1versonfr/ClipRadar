@@ -10,6 +10,11 @@ export const TT_STEP: Record<string, string> = { browser: 'opening the browser',
 
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
+const dateTime = new Intl.DateTimeFormat('en-US', {
+  month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit',
+})
+const scheduledDate = (local: string) => local.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$2/$3/$1 ')
+
 /** The TikTok column in the list. */
 /** a Posted line's colour: ok and err as usual; todo (5.34.0) is waiting on you, such as pressing Post in Studio */
 export type CellTone = '' | 'ok' | 'err' | 'todo'
@@ -20,7 +25,7 @@ export function handoffCell(q: QueueItem): { text: string; tone: CellTone; title
     if (q.tiktok?.state === 'done') return { text: q.tiktok.mode === 'draft' ? 'Sent to drafts' : 'Posted', tone: 'ok', title: 'Posted with an older version of Clip Radar' }
     return { text: 'Not yet', tone: '', title: '' }
   }
-  const when = new Date(h.at * 1000).toLocaleString('en-US')
+  const when = dateTime.format(h.at * 1000)
   switch (h.auto) {
     case 'posted': return { text: 'Posted', tone: 'ok', title: `TikTok confirmed it ${when}` }
     case 'working': return { text: 'Uploading…', tone: '', title: '' }
@@ -28,7 +33,7 @@ export function handoffCell(q: QueueItem): { text: string; tone: CellTone; title
     case 'pressed': return { text: 'Post pressed', tone: '', title: `Clip Radar pressed Post ${when}; TikTok hadn't confirmed yet` }
     case 'failed': return { text: 'Upload stopped', tone: 'err', title: h.error ?? '' }
     // 5.13.0: handed to TikTok's own schedule (scheduled posting, Who posts it: TikTok)
-    case 'scheduled': return { text: 'In TikTok\u2019s schedule', tone: 'ok', title: `Scheduled in TikTok Studio${(h as { for?: string }).for ? ` for ${(h as { for?: string }).for!.replace('T', ' ')}` : ''}` }
+    case 'scheduled': return { text: 'In TikTok\u2019s schedule', tone: 'ok', title: `Scheduled in TikTok Studio${(h as { for?: string }).for ? ` for ${scheduledDate((h as { for?: string }).for!)}` : ''}` }
     default: return { text: 'Opened in Studio', tone: '', title: `Opened TikTok Studio ${when}` }
   }
 }
@@ -59,7 +64,7 @@ export function handoffStatus(q: QueueItem, step: string | undefined): { text: s
 export function ytCell(q: QueueItem): { text: string; tone: CellTone; title: string } | null {
   const y = q.yt
   if (!y) return null
-  const when = y.at ? new Date(y.at * 1000).toLocaleString('en-US') : ''
+  const when = y.at ? dateTime.format(y.at * 1000) : ''
   switch (y.auto) {
     case 'published': return { text: 'Posted', tone: 'ok', title: `Published on YouTube${q.platform === 'tiktok' ? ' as a Short' : ''}` }
     case 'scheduled': return { text: 'In YouTube’s schedule', tone: 'ok', title: 'Scheduled in YouTube Studio: YouTube publishes it at its time' }

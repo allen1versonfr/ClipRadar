@@ -1564,7 +1564,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)[:300] or type(e).__name__}
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
-        pr["vod_yt"] = {"at": time.time(), "state": "ready"}
+        pr["vod_yt"] = {"at": time.time(), "state": "ready", "language": r.get("language", "")}
         item["yt"] = {"at": time.time(), "auto": "ready"}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         return r
