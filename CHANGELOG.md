@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.1] - 12/12/2026
+
+### Fixed
+- Exports keeps Posted and Remove visible beside the preview on 1080p displays. Long warnings and titles stay in their columns, and the list scrolls separately from the selected clip.
+- YouTube waits for the active upload step and enabled buttons. It checks the title and description before publishing and looks for the video link while moving through the dialog.
+- TikTok handles an editor that ignores Backspace and a delayed Post now confirmation. Both platforms recover from stalled tabs before attaching a file and guard against duplicate upload requests.
+- Upload waits for the Press Post for me setting to finish saving.
+
 ## [6.2.0] - 12/12/2026
 
 ### Added

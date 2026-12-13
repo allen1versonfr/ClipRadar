@@ -292,6 +292,15 @@ try:
         time.sleep(0.3)
     time.sleep(2)
     studio_auto._state.update(proc=None, port=0)
+    # Edge can relaunch itself on Windows, leaving the launcher with exit code 0.
+    # Compare the live browser PIDs for this exact second test profile across the recovery.
+    from unittest.mock import patch
+
+    def other_browsers():
+        with patch.object(studio_auto, "_profile_dir", return_value=other_dir):
+            return {pid for pid, main in studio_auto._profile_processes() if main}
+
+    before = other_browsers()
     check("a browser holding the profile is found", len(studio_auto._profile_processes()) > 0)
     srv = fake_studio.start()
     try:
@@ -300,9 +309,13 @@ try:
               r["posted"] and len(srv.posted) == 1, r)
     except studio_auto.StudioError as e:
         check("a browser holding the profile with no port is closed, and the upload goes on", False, str(e))
-    check("the browser on another profile is left alone", other.poll() is None, other.poll())
+    after = other_browsers()
+    check("the browser on another profile is left alone", bool(before & after), (before, after))
+    with patch.object(studio_auto, "_profile_dir", return_value=other_dir):
+        studio_auto._close_profile_browser()
     for p in (other, holder):
-        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True) if os.name == "nt" else p.kill()
+        if p.poll() is None:
+            p.terminate()
     srv.shutdown()
 
     # 10. a clip left in TikTok's editor asks "Leave site?" when the next upload opens a fresh page
@@ -398,7 +411,8 @@ try:
     # 15. TikTok's editor keeps the caption from going in as written (the upload stopped at "The caption didn't go in
     # as written"): its hashtag list picks a suggestion for the last hashtag when the box is left, and a rich editor can
     # drop typed line breaks, gluing the hashtags to the words before them
-    for mode, what in (("laggy", "a select-all the editor notices late"), ("suggest", "the hashtag list open at the end"), ("lines", "line breaks dropped from typing"),
+    for mode, what in (("blockedkeys", "Backspace blocked and a delayed Post now"),
+                       ("laggy", "a select-all the editor notices late"), ("suggest", "the hashtag list open at the end"), ("lines", "line breaks dropped from typing"),
                        ("nopaste", "line breaks dropped and pasting ignored")):
         srv = fake_studio.start(mode=mode)
         try:

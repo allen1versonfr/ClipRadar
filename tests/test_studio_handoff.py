@@ -71,6 +71,24 @@ with sync_playwright() as pw:
                              "stage": "done", "progress": 1.0, "step": "Done", "error": "", "path": clip,
                              "name": os.path.basename(clip), "folder": tmp, "created": time.time(), "opts": {}})
     srv, url = server.start(7990)
+    # A repeated request after a refresh must rejoin the job without replacing its metadata.
+    from unittest.mock import patch
+    import posting
+    import ytclips
+    with patch.object(posting, "tiktok_job", return_value={"job": "duplicate"}), \
+            patch.object(ytclips, "start_upload", return_value={"job": "duplicate"}):
+        for route, key, kind in (("handoff", "handoff", "studio"), ("yt_handoff", "yt", "youtube")):
+            job = server.new_job(kind)
+            it = next(x for x in server.queue if x["id"] == "tt1")
+            it[key] = {"auto": "working", "job": job["id"]}
+            reply = browser.new_context()
+            try:
+                res = reply.request.post(url + "/api/" + route, data={"item": "tt1", "auto": True})
+                check(f"{route} rejoins the active upload", res.ok and res.json().get("job") == job["id"], res.text())
+            finally:
+                reply.close()
+                it.pop(key)
+                server.jobs.pop(job["id"], None)
     # where the journey's parts are in Exports
     UIS = [("Exports", "/#exports", {"row": "[data-testid=export-row]", "table": "[data-testid=exports-table]", "auto": "[data-testid=tt-auto]",
                                      "press": "[data-testid=tt-press]", "press_click": "[data-testid=tt-press]", "caption": "[data-testid=tt-caption]",

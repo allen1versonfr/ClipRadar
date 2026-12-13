@@ -200,7 +200,7 @@ describe('Exports', () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
       calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
       const body = path === '/api/queue' ? { items: two, eta: null, workers: 1, uploads: { tiktok: true, youtube: true, press_post: false, publish: false } }
-        : path === '/api/yt_handoff' ? { title: 'x', description: 'y', job: 'j9' } : path === '/api/job/j9' ? { id: 'j9', status: 'done', result: {} } : { ok: true }
+        : path === '/api/yt_handoff' ? { title: 'x', description: 'y', job: 'j9' } : path === '/api/job/j9' ? { id: 'j9', kind: 'youtube', status: 'done', result: {} } : { ok: true }
       return new Response(JSON.stringify(body), { status: 200 })
     }))
     render(<ToastProvider><ExportsView /></ToastProvider>)
@@ -231,7 +231,7 @@ describe('Exports', () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
       calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
       const body = path === '/api/queue' ? { items: one, eta: null, workers: 1, uploads: { tiktok: true, youtube: true, press_post: false, publish: false } }
-        : path === '/api/yt_handoff' ? { job: 'j7' } : path === '/api/job/j7' ? { id: 'j7', status: 'done', result: { published: false } } : { ok: true }
+        : path === '/api/yt_handoff' ? { job: 'j7' } : path === '/api/job/j7' ? { id: 'j7', kind: 'youtube', status: 'done', result: { published: false } } : { ok: true }
       return new Response(JSON.stringify(body), { status: 200 })
     }))
     render(<ToastProvider><ExportsView /></ToastProvider>)
@@ -247,6 +247,7 @@ describe('Exports', () => {
     const box = screen.getByTestId('yt-box')
     expect((within(box).getByTestId('ytb-desc') as HTMLTextAreaElement).value).toBe('From the stream')
     fireEvent.click(within(box).getByTestId('ytb-auto'))
+    await waitFor(() => expect((within(box).getByTestId('ytb-auto') as HTMLButtonElement).disabled).toBe(false))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/yt_handoff')?.[1]).toMatchObject({ item: 't1', title: 'Big moment', auto: true }))
   })
 
@@ -268,6 +269,8 @@ describe('Exports', () => {
     expect(press.checked).toBe(false)
     expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('you press Publish')
     fireEvent.click(press)
+    expect((within(box).getByTestId('ytb-auto') as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect((within(box).getByTestId('ytb-auto') as HTMLButtonElement).disabled).toBe(false))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/youtube')?.[1]).toEqual({ publish: true }))
     await waitFor(() => expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('chooses Public'))
     expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('not made for kids')

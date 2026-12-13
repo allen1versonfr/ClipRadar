@@ -37,11 +37,17 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
   const copy = useCopy()
   const [caption, setCaption] = useState(q.post || q.title)
   const [studio, setStudio] = useState<Studio>(() => uploads ? { available: uploads.tiktok, press_post: uploads.press_post } : lastStudio)
+  const [saving, setSaving] = useState(false)
   const [step, setStep] = useState(uploading[q.id])
   const [error, setError] = useState('')
   const shown = useRef(q.id)               // the clip on screen: an upload's steps only show on its own clip
   useEffect(() => { shown.current = q.id; setCaption(q.post || q.title); setError(''); setStep(uploading[q.id]) }, [q.id])
-  useEffect(() => { api(Studio, '/api/studio').then(s => { lastStudio = s; setStudio(s) }).catch(() => {}) }, [])
+  const edited = useRef(false)
+  useEffect(() => {
+    api(Studio, '/api/studio').then(s => {
+      if (!edited.current) { lastStudio = s; setStudio(s) }
+    }).catch(() => {})
+  }, [])
   const status = handoffStatus(q, step)
 
   async function openStudio() {
@@ -58,9 +64,10 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
     const id = q.id
     if (uploading[id]) return
     if (beforeUpload && !await beforeUpload()) return
+    if (uploading[id]) return  // another click could finish confirmation first
     setError('')
     const text = caption.trim()
-    if (text) void navigator.clipboard.writeText(text).catch(() => {})     // in case a step has to be finished by hand
+    if (text) void navigator.clipboard?.writeText(text).catch(() => {})     // in case a step has to be finished by hand
     // 4.40: the step shows (and the button is off) on the click, not once the server answers: a second click
     // in between started a second upload of the same clip
     const set = (s?: string) => {
@@ -97,15 +104,19 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
     else if (j?.error) toast(j.error, 'err')
   }
   async function press(on: boolean) {
+    edited.current = true
+    setSaving(true)
     setStudio(s => ({ ...s, press_post: on }))            // shown at once; the server's answer follows
-    try { const s = await api(Studio, '/api/studio', { press_post: on }); lastStudio = s; setStudio(s) } catch (e) { toast(err(e), 'err') }
+    try { const s = await api(Studio, '/api/studio', { press_post: on }); lastStudio = s; setStudio(s) }
+    catch (e) { setStudio(studio); toast(err(e), 'err') }
+    finally { setSaving(false) }
   }
   const actions = (
     <section className="post-panel tt-top" aria-labelledby={`tt-${q.id}`} data-testid="tt-panel">
       <h3 id={`tt-${q.id}`} className="sr-only">TikTok</h3>
       <div className="row wrap">
-        {studio.available && <button className="btn primary" disabled={!!step} onClick={() => void upload()} data-testid="tt-auto">Upload to TikTok</button>}
-        <button className={`btn${studio.available ? '' : ' primary'}`} onClick={() => void openStudio()} data-testid="tt-studio"
+        {studio.available && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="tt-auto">Upload to TikTok</button>}
+        <button className={`btn${studio.available ? '' : ' primary'}`} onClick={() => void openStudio()} disabled={!!step} data-testid="tt-studio"
                 title="Copies the caption, selects the video in File Explorer and opens TikTok Studio's upload page in your browser">Open TikTok Studio</button>
         <button className="btn ghost" onClick={() => void copy(caption)}>Copy caption</button>
       </div>
@@ -119,7 +130,7 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
         </div>
       )}
       {studio.available && <>
-        <label className="fld inline"><input type="checkbox" checked={studio.press_post} onChange={e => void press(e.target.checked)} data-testid="tt-press" />Press Post for me</label>
+        <label className="fld inline"><input type="checkbox" disabled={saving} checked={studio.press_post} onChange={e => void press(e.target.checked)} data-testid="tt-press" />Press Post for me</label>
         <span className="hint" data-testid="tt-press-hint">{studio.press_post
           ? "On: once the video is in, Clip Radar presses Post. It posts straight to your account, so check the caption first. TikTok's terms don't allow automated posting, so heavy use could get an account flagged."
           : 'Off: you check the post in TikTok Studio and press Post yourself.'}</span>
@@ -147,17 +158,21 @@ const ytUploading: Record<string, string> = {}
 /** 5.8.2: Press Post for me for YouTube, beside Upload to YouTube the way TikTok's is beside Upload to TikTok. Kept in
  *  Settings › YouTube (`publish`). On, Clip Radar chooses Public and not made for kids and presses Publish, and only
  *  once YouTube shows both chosen; off, it fills the dialog in and you press Publish. */
-function YtPressPost({ publish, id }: { publish: boolean; id: string }) {
+function YtPressPost({ publish, id, saving, setSaving }: {
+  publish: boolean; id: string; saving: boolean; setSaving: (v: boolean) => void
+}) {
   const toast = useToast()
   const [on, setOn] = useState(publish)
   useEffect(() => setOn(publish), [publish])
   async function change(v: boolean) {
+    setSaving(true)
     setOn(v)                                               // shown at once; the server's answer follows
     try { setOn((await api(YouTubeSettings, '/api/youtube', { publish: v })).publish) }
     catch (e) { setOn(!v); toast(err(e), 'err') }
+    finally { setSaving(false) }
   }
   return <>
-    <label className="fld inline"><input type="checkbox" checked={on} onChange={e => void change(e.target.checked)} data-testid={`${id}-press`} />Press Post for me</label>
+    <label className="fld inline"><input type="checkbox" disabled={saving} checked={on} onChange={e => void change(e.target.checked)} data-testid={`${id}-press`} />Press Post for me</label>
     <span className="hint" data-testid={`${id}-press-hint`}>{on
       ? 'On: Clip Radar chooses Public and “No, it’s not made for kids”, then presses Publish. If YouTube says it’s still checking the video, Clip Radar presses Publish anyway (YouTube can still limit it later if its check finds something). It goes straight to your channel, so check the title first. '
       : 'Off: Clip Radar fills it in and you press Publish in YouTube Studio. '}Tags and the choices used when this is off are in{' '}
@@ -176,6 +191,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const copy = useCopy()
   const [title, setTitle] = useState(q.yt_texts?.title ?? q.title)
   const [desc, setDesc] = useState(q.yt_texts?.description ?? '')
+  const [saving, setSaving] = useState(false)
   const [step, setStep] = useState(ytUploading[q.id])
   const [error, setError] = useState('')
   const shown = useRef(q.id)
@@ -230,8 +246,8 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const actions = (
     <section className="post-panel tt-top" aria-label="YouTube" data-testid="yt-panel">
       <div className="row wrap">
-        {can && <button className="btn primary" disabled={!!step} onClick={() => void upload()} data-testid="yt-auto">Upload to YouTube</button>}
-        <button className={`btn${can ? '' : ' primary'}`} onClick={() => void openStudio()} data-testid="yt-studio"
+        {can && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="yt-auto">Upload to YouTube</button>}
+        <button className={`btn${can ? '' : ' primary'}`} onClick={() => void openStudio()} disabled={!!step} data-testid="yt-studio"
                 title="Copies the title and description, selects the video in File Explorer and opens YouTube's upload page in your browser">Open YouTube Studio</button>
         <button className="btn ghost" onClick={() => void copy(title, 'Title')}>Copy title</button>
       </div>
@@ -243,7 +259,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
             : <span className={yt?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
-      {can && <YtPressPost publish={uploads?.publish ?? false} id="yt" />}
+      {can && <YtPressPost saving={saving} setSaving={setSaving} publish={uploads?.publish ?? false} id="yt" />}
     </section>
   )
   const fields = (
@@ -277,6 +293,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   const copy = useCopy()
   const [title, setTitle] = useState(title0)
   const [desc, setDesc] = useState(desc0)
+  const [saving, setSaving] = useState(false)
   const [step, setStep] = useState(ytUploading[id])
   const [error, setError] = useState('')
   const shown = useRef(id)
@@ -329,8 +346,8 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
       <label className="fld">Description<textarea className="input" rows={3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
         <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
-        {can && <button className="btn primary" disabled={!!step} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
-        <button className={`btn${can ? '' : ' primary'}`} onClick={() => void open()} data-testid="ytb-studio">Open YouTube Studio</button>
+        {can && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
+        <button className={`btn${can ? '' : ' primary'}`} onClick={() => void open()} disabled={!!step} data-testid="ytb-studio">Open YouTube Studio</button>
       </div>
       {error && <p className="err-tx" role="alert">{error}</p>}
       {(step || status) && (
@@ -340,7 +357,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
             : <span className={state?.auto === 'failed' ? 'err-tx' : ''}>{status}</span>}
         </div>
       )}
-      {can && <YtPressPost publish={publish} id="ytb" />}
+      {can && <YtPressPost saving={saving} setSaving={setSaving} publish={publish} id="ytb" />}
     </section>
   )
 }

@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -26,6 +27,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 import cdp  # noqa: E402
 import studio_auto  # noqa: E402
+import youtube_auto  # noqa: E402
 
 failures = []
 
@@ -105,6 +107,16 @@ def always_lost(n, step, at):
 
 r, tries, steps, e = run(always_lost)
 check("lost twice: a lost window, after one more try", len(tries) == 2 and e is not None and e.step == "browser", (len(tries), e))
+
+# YouTube must not suggest starting another upload after losing the publish confirmation.
+with patch.object(studio_auto, "_click_ready", return_value=True) as click, \
+        patch.object(youtube_auto, "_out_or_anyway", side_effect=cdp.CDPError("lost")):
+    try:
+        youtube_auto._submit(None, "button", lambda: None, {})
+        check("YouTube reports lost confirmation", False)
+    except studio_auto.StudioError as error:
+        check("YouTube flags an uncertain submission without another click",
+              error.step == "publish" and click.call_count == 1, str(error))
 
 # the lock is given back every time: a second upload isn't left waiting
 check("one upload at a time is released after each", studio_auto._one_at_a_time.acquire(blocking=False))

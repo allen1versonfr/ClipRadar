@@ -117,6 +117,24 @@ with sync_playwright() as pw:
     page.screenshot(path=os.environ.get("CLIPRADAR_SHOT") or os.path.join(TMP, "exports-done.png"))
     check("the finished clip plays in the preview", page.locator("[data-testid=export-detail] video").count() == 1)
 
+    # One long title or warning used to push Posted and Remove beyond the table viewport.
+    for width, height in ((1920, 1009), (1536, 790), (1280, 650)):
+        page.set_viewport_size({"width": width, "height": height})
+        fits = page.locator(".ex-split").evaluate("""grid => {
+          const list = grid.querySelector('.table-scroll'), detail = grid.querySelector('.ex-detail')
+          const row = list.querySelector('tbody tr').cloneNode(true)
+          row.querySelector('.t1').textContent = 'LongTitle'.repeat(50)
+          row.querySelector('.st-cell').innerHTML = '<span class="why">' + 'Warning '.repeat(40) + '</span>'
+          row.cells[5].innerHTML = '<span class="tt-cell pc">YouTube Posted today at 12:34 PM</span>'
+          list.querySelector('tbody').append(row)
+          const ok = list.scrollWidth <= list.clientWidth && detail.scrollWidth <= detail.clientWidth &&
+            row.cells[6].getBoundingClientRect().right <= detail.getBoundingClientRect().left + 1
+          row.remove()
+          return ok
+        }""")
+        check(f"Exports at {width}: Posted and Remove fit beside the selected clip", fits)
+    page.set_viewport_size({"width": 1280, "height": 800})
+
     # a real FFmpeg failure, explained, then retried
     real_bf = engine.build_filter
     render.build_filter = lambda info, o, path=None, face=None: ("[0:v]crop=4000:4000:0:0,scale=1080:1920,format=yuv420p[v]", 960.0)

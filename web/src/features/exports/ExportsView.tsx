@@ -385,7 +385,7 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
         </div>
       )}
       <WhatHappened entries={q.auto_log} />
-      <PostLinks q={q} onChanged={onChanged} />
+      {q.platform === 'youtube' && <PostLinks q={q} onChanged={onChanged} />}
     </>
   )
   // not rendered yet: the one column, as before
@@ -403,7 +403,8 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
             <YouTubePanel q={q} onChanged={onChanged} uploads={uploads} /></div>
         : <>
             <div className="ex-col" data-testid="ex-col-tiktok"><div className="ex-col-h">TikTok</div>
-              <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} /></div>
+              <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} />
+              <PostLinks q={q} onChanged={onChanged} /></div>
             {/* 5.1.3: a TikTok clip can go to YouTube too, as a Short */}
             <div className="ex-col" data-testid="ex-col-youtube">
               <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}

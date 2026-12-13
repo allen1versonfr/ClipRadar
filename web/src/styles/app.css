@@ -122,12 +122,18 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .ex-detail > * { flex-shrink: 0; }   /* with the height cap, the preview (overflow: hidden) would otherwise shrink to nothing */
 @media (max-width: 900px) { .ex-detail { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); } }
 .ex-detail > .btn { align-self: flex-start; }
-/* 5.33.0: a rendered clip's panel in columns: the one preview, then TikTok and YouTube side by side (they were stacked).
-   Beside the list when the window is wide enough for the list and all three; under the list (full width) when not;
-   the columns one under another in a narrow window */
-.ex-split:has(.ex-cols) { grid-template-columns: minmax(0, 1fr) auto; }
-.ex-cols { display: grid; grid-template-columns: 260px 300px 300px; gap: 16px; align-items: start; }
-.ex-cols.two { grid-template-columns: 300px 340px; }
+/* Keep queue columns independent of the longest warning, title and posting status. */
+.ex-split .ex-table { table-layout: fixed; overflow-wrap: anywhere; }
+.ex-split .ex-table th:nth-child(1) { width: 36px; }
+.ex-split .ex-table th:nth-child(2) { width: 54px; }
+.ex-split .ex-table th:nth-child(4) { width: 68px; }
+.ex-split .ex-table th:nth-child(5) { width: 20%; }
+.ex-split .ex-table th:nth-child(6) { width: 24%; }
+.ex-split .ex-table th:last-child { width: 46px; }
+.ex-split .st-cell > *, .ex-split .tt-cell { max-width: 100%; }
+.ex-split .tt-cell.pc { white-space: normal; flex-wrap: wrap; gap: 0 5px; }
+.ex-cols { display: grid; gap: 12px; align-items: start; grid-template-columns: 30% repeat(2, minmax(0, 1fr)); }
+.ex-cols.two { grid-template-columns: 44% minmax(0, 1fr); }
 .ex-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ex-col > * { flex-shrink: 0; }
 .ex-col + .ex-col { border-left: 1px solid var(--line); padding-left: 16px; }
@@ -135,11 +141,32 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .ex-col-h { font-size: 15px; font-weight: 650; }
 .ex-col .yt-box-h { font-size: 15px; }   /* the YouTube Shorts column's heading */
 .ex-col > .post-panel:first-child { border-top: 0; padding-top: 0; }   /* lined up with the TikTok column's heading */
-@media (max-width: 1500px) {
-  .ex-split:has(.ex-cols) { grid-template-columns: 1fr; }
-  .ex-split .ex-cols { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line);
-    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(0, 1fr); }
-  .ex-split .ex-cols.two { grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); }
+@media (min-width: 1001px) {
+  .exports:has(.ex-split) { height: 100%; display: flex; flex-direction: column; }
+  .exports > :not(.ex-split) { flex-shrink: 0; }
+  .ex-split { flex: 1; min-height: 320px; grid-template-rows: minmax(0, 1fr); }
+  .ex-split > .table-scroll, .ex-split > .ex-detail { max-height: 100%; overflow-y: auto; }
+  .ex-split .ex-table thead { position: sticky; top: 0; background: var(--bg1); z-index: 1; }
+  .ex-split:has(.ex-cols) { grid-template-columns: minmax(0, 1fr) min(54%, 936px); }
+  .ex-split:has(.ex-cols.two) { grid-template-columns: minmax(0, 1fr) min(48%, 690px); }
+  .ex-cols { padding: 12px; }
+  .ex-col + .ex-col { padding-left: 12px; }
+  .ex-col-preview .phone { max-width: clamp(150px, 100 * var(--vh) * .28, 260px); }
+}
+@media (min-width: 1001px) and (max-width: 1460px) {
+  .ex-split:has(.ex-cols) { grid-template-columns: minmax(0, 1fr) 49%; }
+  .ex-split .ex-cols { grid-template-columns: 45% minmax(0, 1fr); }
+  .ex-col-preview { grid-row: span 2; }
+  .ex-split .ex-table :is(td, th) { padding-inline: 4px; }
+  .ex-split .ex-table th:nth-child(2) { width: 42px; }
+  .ex-split .ex-table th:nth-child(4) { width: 56px; }
+  .ex-split .ex-table th:last-child { width: 36px; }
+}
+@media (max-width: 1000px) {
+  .ex-split { grid-template-columns: minmax(0, 1fr); }
+  .ex-split > .table-scroll { max-height: calc(38 * var(--vh)); }
+  .ex-split .ex-detail { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
+  .ex-split .ex-table { min-width: 560px; }
 }
 @media (max-width: 760px) {
   .ex-split .ex-cols, .ex-split .ex-cols.two { grid-template-columns: 1fr; }
