@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.2.2] - 12/12/2026
+
+### Added
+- Upload to YouTube selects English as the video language for clips and Shorts.
+
 ## [6.2.1] - 12/12/2026
 
 ### Fixed

@@ -124,11 +124,12 @@ try:
     check("5.14.0: the dialog is gone through without waiting out each step", took < 8, round(took, 1))
     page = youtube_auto._yt_tab(studio_auto._state["port"], srv.url)[0]
     try:
-        got = page.eval("JSON.stringify({steps: window.__step, kids: window.__kids, vis: window.__vis, pub: window.__published, "
+        got = page.eval("JSON.stringify({language: window.__language, steps: window.__step, kids: window.__kids, vis: window.__vis, pub: window.__published, "
                         "tags: document.getElementById('text-input').value})")
     finally:
         page.close()
     got = __import__("json").loads(got)
+    check("video language is English", got["language"] == "en" and r["language"] == "en", got)
     check("hidden visibility controls are ignored until three Next steps", got["steps"] == 3, got)
     check("a clip: not made for kids, as set", got["kids"] == "no" and r["audience"], (got, r))
     check("5.9.0: a clip's video link is read from the dialog, before Publish",
