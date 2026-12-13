@@ -257,7 +257,8 @@ class LiveSession:
         engine._save_meta(self.dir, title=self.title, source=self.source, live=True, streamer=self.channel or "",
                           live_id=sid)
 
-        self.length = float(length or 0)          # 0 = each moment gets its own length (15-120 s)
+        self.length = float(length or 0)          # 0 = choose each moment's length from the range
+        self.length_range = (analysis.MIN_LEN, analysis.MAX_LEN)
         self.set_frequency(sensitivity)
         self.wait_for_live = bool(wait_for_live)
         self.waited = 0.0
@@ -1309,7 +1310,8 @@ class LiveSession:
                 st, en = analysis.fixed_bounds(an, p, self.length, 0.6)
                 done = final or en <= n - 1
             else:
-                st, en, done = analysis.smart_bounds(an, p, avail=n, final=final)
+                low, high = self.length_range
+                st, en, done = analysis.smart_bounds(an, p, avail=n, min_len=low, max_len=high, final=final)
             if not done:
                 continue
             self.pending.remove(p)
@@ -1440,7 +1442,7 @@ class LiveSession:
         self.log(f"Moment {self._moment_n} at {engine.fmt_ts(peak)}" + (" (yours)" if manual else ""))
         try:
             self.on_moment(self, {"video": out, "chat": mchat, "analysis": sub, "clip": clip, "offset": offset,
-                                  "manual": manual, "number": self._moment_n,
+                                  "manual": manual, "number": self._moment_n, "length_range": self.length_range,
                                   "lat": {k: round(v, 2) for k, v in lat.items()}, "aired": aired})
         except Exception as e:
             import errorlog
@@ -1453,11 +1455,13 @@ class LiveSession:
         while the whole stream is being saved."""
         self._check_vod_room()
         n = self.recorded
-        keep_from = n - self.buffer_s
+        upper = self.length or self.length_range[1]
+        extra_history = upper + 30 if upper > analysis.MAX_LEN else 0
+        keep_from = n - max(self.buffer_s, extra_history)
         for a, b in self.manual:
             keep_from = min(keep_from, a - 15)
         for p in self.pending:
-            keep_from = min(keep_from, p - 75)
+            keep_from = min(keep_from, p - max(75, extra_history))
         for i, g in enumerate(self.segments):
             if self._kept(i):
                 continue

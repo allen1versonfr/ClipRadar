@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { JobStarted, Ok, Picked, Ref, type Status } from '../../api/schemas'
+import { ClipLengthRange, lengthRange, presetLengthRange } from '../../components/ClipLengthRange'
 import { CancelButton } from '../../components/CancelButton'
 import { Help, RANK_BY_TIP, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -11,7 +12,6 @@ import { fmtLeft } from '../exports/renderStatus'
 import { fill } from '../../format'
 
 const COUNTS = ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55', '60', '70', '80', '90', '100']
-const LENGTHS: Array<[string, string]> = [['0', 'Auto (15–120 s)'], ['15', '15 s'], ['20', '20 s'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s'], ['90', '90 s'], ['120', '2 min']]
 /** 5.45.0: changing it here didn't change a stream already open in Results, and nothing said so. */
 export const STREAM_TYPE_TIP = 'What kind of stream the next Find clips looks at: it sets what counts as a moment and how long clips are. '
   + 'A stream already open in Results keeps its own. Change that one in Results › Detection settings.'
@@ -128,11 +128,9 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
             {COUNTS.map(c => <option key={c} value={c}>{c === '0' ? 'Automatic' : c}</option>)}
           </select>
         </label>
-        <label>Clip length
-          <select className="input" value={length} disabled={whole === 'yes'} onChange={e => setLength(e.target.value)}>
-            {LENGTHS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
+        <ClipLengthRange disabled={whole === 'yes'}
+                         value={lengthRange(Number(length), { min_len: optNum(minLen), max_len: optNum(maxLen) }, presetLengthRange(preset))}
+                         onChange={([min, max]) => { setLength('0'); setMinLen(String(min)); setMaxLen(String(max)) }} />
         <label>Rank by
           <span className="range-row"><span className="tiny">Audio</span>
             <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={cw} aria-label="Chat versus audio" onChange={e => setCw(Number(e.target.value))} /></Tip>
@@ -164,8 +162,6 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
               <button className="btn" onClick={() => browse('chat')}>Browse…</button></span>
           </label>
           <label>Chat delay (sec)<input className="input" type="number" min={0} max={30} placeholder="Auto" value={delay} onChange={e => setDelay(e.target.value)} /></label>
-          <label>Shortest clip (sec)<input className="input" type="number" min={3} max={179} placeholder="Auto" value={minLen} onChange={e => setMinLen(e.target.value)} /></label>
-          <label>Longest clip (sec)<input className="input" type="number" min={4} max={180} placeholder="Auto" value={maxLen} onChange={e => setMaxLen(e.target.value)} /></label>
           <label>Deep scan accuracy
             <select className="input" value={deepModel} onChange={e => setDeepModel(e.target.value)}>
               <option value="auto">Automatic</option><option value="base">Fast</option><option value="small">Balanced</option>

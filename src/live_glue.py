@@ -182,6 +182,9 @@ def live_on_moment(sess, m: dict):
           "chat_delay": sess.chat_delay, "source": sess.source, "clips_ver": 0, "live": sess.id,
           "thumb_prefix": f"m{m['number']}_", "streamer": sess.channel or "", "length": sess.length,
           "tx_lock": threading.Lock()}
+    if "length_range" in m:
+        low, high = m["length_range"]
+        pr["detect"] = detect.settings({"min_len": low, "max_len": high})
     S.projects[mid] = pr
     clip = m["clip"]
     clip.id = m["number"]
@@ -212,7 +215,7 @@ def _session_ended(sess):
             pr = S.projects.get(pid)
             if pr:
                 keys = ("video", "chat", "title", "workdir", "info", "clips", "chat_delay", "source",
-                        "clips_ver", "live", "thumb_prefix", "streamer", "length")
+                        "clips_ver", "live", "thumb_prefix", "streamer", "length", "detect")
                 moments[pid] = {key: pr[key] for key in keys if key in pr}
         persist.write_json(os.path.join(sess.dir, "resume-live.json"),
                            dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.broadcast_id,
@@ -350,6 +353,8 @@ def start_live_session(src: str, body: dict, resume=None):
             engine._save_meta(sess.dir, title=sess.title, source=sess.source, live=True)
     sess.adjust = learning.adjuster(sess.channel or "")
     sess.weights = detect.preset(body.get("preset"))
+    bounds = detect.settings({"min_len": body.get("min_len"), "max_len": body.get("max_len")})
+    sess.length_range = (bounds["min_len"], bounds["max_len"])
     if sess.channel and body.get("emotes", True):
         def load_emotes(se=sess):
             # 7TV/BTTV/FFZ emotes make chat reactions count the same way they do for VODs

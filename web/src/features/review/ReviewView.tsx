@@ -542,7 +542,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   async function addHere() {
     const t = getVideo()?.currentTime ?? free ?? 0
     try {
-      const x = { ...prep(await api(Clip, '/api/add_clip', { pid, t, length: Number(getPref('length2', '0')) })), kind: 'hype', manual: true }
+      const x = { ...prep(await api(Clip, '/api/add_clip', { pid, t, length: meta?.settings?.length ?? Number(getPref('length2', '0')) })), kind: 'hype', manual: true }
       setClips(cs => [...cs, x])
       setFilter('todo')
       select(x)
