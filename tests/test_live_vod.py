@@ -171,6 +171,66 @@ def test_server_checks_for_room_first():
     assert s.public()["vod"] == dict(s.vod) and s.vod["state"] == "off" and s.vod["note"] == note
 
 
+def test_resume_same_broadcast():
+    first = session(True)
+    before = piece(first)
+    saved = dict(dir=first.dir, seg_dir=first.seg_dir, started=first.started, segments=first.segments,
+                 loud=first.loud, fine=first.fine, broadcast_id="1234", run=1,
+                 seg_number=first._seg_number, moment_n=3, seq=41)
+    resumed = live.LiveSession(first.id, first.source, WORK, events=False, save_vod=True, resume=saved)
+    assert resumed._media == 2 and resumed._moment_n == 3 and resumed._resume_seq == 41
+
+    def resolve():
+        resumed.broadcast_id = "1234"
+        return "https://example.test/playlist.m3u8"
+
+    def capture(_):
+        assert piece(resumed) != before
+        return "ended"
+
+    resumed._resolve = resolve
+    resumed._run_hls = capture
+    resumed._record_loop_inner()
+    assert resumed.vod["state"] == "saved"
+    assert abs(engine.probe(resumed.vod["path"])["duration"] - 4.0) < 0.5
+
+
+def test_resume_different_broadcast_saves_old_parts_only():
+    first = session(True)
+    piece(first)
+    saved = dict(dir=first.dir, seg_dir=first.seg_dir, started=first.started, segments=first.segments,
+                 loud=first.loud, fine=first.fine, broadcast_id="1234", run=1,
+                 seg_number=first._seg_number, moment_n=0)
+    resumed = live.LiveSession(first.id, first.source, WORK, events=False, save_vod=True, resume=saved)
+
+    def resolve():
+        resumed.broadcast_id = "5678"
+        return "https://example.test/playlist.m3u8"
+
+    resumed._resolve = resolve
+    resumed._run_hls = lambda _: (_ for _ in ()).throw(AssertionError("different broadcast was recorded"))
+    resumed._record_loop_inner()
+    assert resumed.vod["state"] == "saved"
+    assert abs(engine.probe(resumed.vod["path"])["duration"] - 2.0) < 0.5
+
+
+def test_manual_combine_stream_copy():
+    first = session(True)
+    parts = [piece(first), piece(first)]
+    state = fake_server({})
+    state.new_job = lambda kind: {"id": "combine-test"}
+    state.job_check = lambda job: lambda: None
+    state.job_step = lambda job: lambda message: None
+    state.job_progress = lambda job, lo, hi: lambda value: None
+    output = []
+    state.run_job = lambda job, work: output.append(work())
+    from unittest.mock import patch
+    with patch.object(vodexport, "open_video", side_effect=lambda server, path: path):
+        assert vodexport.combine_recordings(state, parts) == {"job": "combine-test"}
+    assert all(os.path.exists(path) for path in parts)
+    assert abs(engine.probe(output[0]["pid"])["duration"] - 4.0) < 0.5
+
+
 if __name__ == "__main__":
     failures = []
     for name, fn in list(globals().items()):

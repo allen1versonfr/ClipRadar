@@ -49,7 +49,7 @@ export function UpdatesPanel({ version }: { version: string | undefined }) {
     if (!u.can_install) return void openUrl(u.page, toast)
     const ok = await confirm({
       title: `${ver ? 'Install' : 'Update to'} Clip Radar ${ver ?? u.latest}?`, ok: ver ? 'Install' : 'Update now',
-      body: `Clip Radar will download ${ver ? 'this version' : 'the update'}, close, install it and open again. Your clips, projects and settings are kept.`,
+      body: `Clip Radar will download ${ver ? 'this version' : 'the update'}, close, install it and open again. Your clips, projects and settings are kept. Active Twitch and YouTube recordings resume when the same broadcast is still live.`,
     })
     if (ok) await act('/api/update/install', ver ? { version: ver } : {})
   }

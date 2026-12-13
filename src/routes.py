@@ -1018,8 +1018,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("You already have the latest version.", 400)
             if v["state"] in ("downloading", "installing"):
                 return self._json(v)
-            if S.busy():
-                return self._err("Finish or stop what's running (a download, render or live recording), then update.", 409)
+            if S.busy(include_live=False):
+                return self._err("Finish or stop the active download or render, then update.", 409)
             if not S._update_running.acquire(blocking=False):
                 return self._json(updater.view())
             with updater._lock:     # show progress right away
@@ -1522,6 +1522,11 @@ class Handler(BaseHTTPRequestHandler):
                 S.save_project_soon(pid, 0.2)
             return self._json({"ok": True, "clip": d if p == "/api/clip_restore" else None})
 
+        if p == "/api/vodexport/combine":
+            try:
+                return self._json(vodexport.combine_recordings(S, body.get("paths")))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/vodexport/open":
             # Export VOD: a VOD downloaded before (by its id) or a video file anywhere on this PC (by its path),
             # made ready to export without scoring it for clips

@@ -377,6 +377,65 @@ def library(S) -> list:
     return out[:LIBRARY_MAX]
 
 
+def combine_recordings(S, paths: list) -> dict:
+    """Combine recording parts in the order selected, with FFmpeg stream copy."""
+    if not isinstance(paths, list) or len(paths) < 2 or not all(isinstance(path, str) for path in paths):
+        raise ValueError("Choose at least two recording files in playback order.")
+    parts = [os.path.abspath(path) for path in paths]
+    if len(set(map(os.path.normcase, parts))) != len(parts):
+        raise ValueError("Each recording part can only be included once.")
+    if any(not os.path.isfile(p) or os.path.splitext(p)[1].lower() not in engine.VIDEO_EXTS for p in parts):
+        raise ValueError("One of the recording files is missing or is not a supported video.")
+    job = S.new_job("vod-combine")
+
+    def run():
+        check = S.job_check(job)
+        directory = locations.recorded_dir()
+        os.makedirs(directory, exist_ok=True)
+        name = f"Combined recording {job['id']}"
+        out = os.path.join(directory, f"{name}.mp4")
+        tmp, listing = out + ".part", out + ".txt"
+        try:
+            S.job_step(job)("Checking recording parts")
+            signature, duration, audio = None, 0.0, False
+            for part in parts:
+                check()
+                probe = engine.run([engine.ffprobe(), "-v", "error", "-show_streams", "-show_format",
+                                    "-of", "json", part], timeout=120)
+                info = json.loads(probe.stdout)
+                streams = [s for s in info["streams"] if s["codec_type"] in ("video", "audio")]
+                keys = ("codec_type", "codec_name", "width", "height", "pix_fmt", "sample_rate", "channels", "time_base")
+                current = [tuple(s.get(k) for k in keys) for s in streams]
+                if not any(s["codec_type"] == "video" for s in streams) or (signature is not None and current != signature):
+                    raise RuntimeError("These parts have different video or audio formats and cannot be joined by stream copy.")
+                signature = current
+                audio = any(s["codec_type"] == "audio" for s in streams)
+                duration += float(info["format"].get("duration") or 0)
+            with open(listing, "w", encoding="utf-8") as file:
+                for part in parts:
+                    escaped = part.replace(chr(92), "/").replace("'", "'\\''")
+                    file.write(f"file '{escaped}'\n")
+            S.job_step(job)("Combining recordings")
+            _run_ffmpeg([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats",
+                         "-f", "concat", "-safe", "0", "-i", listing, "-map", "0:v:0", "-map", "0:a:0?",
+                         "-c", "copy", "-f", "mp4", tmp], directory, duration or 1, S.job_progress(job, 0, 0.95), check)
+            bad = check_made(tmp, duration, audio)
+            if bad:
+                raise RuntimeError(f"The combined recording could not be verified: {bad}")
+            check()
+            os.replace(tmp, out)
+            return {"pid": open_video(S, path=out)}
+        finally:
+            for path in (tmp, listing):
+                try:
+                    os.remove(path)
+                except FileNotFoundError:
+                    pass
+
+    S.run_job(job, run)
+    return {"job": job["id"]}
+
+
 def open_video(S, pid: str = "", path: str = "") -> str:
     """Make a video ready to export without scoring it for clips: one from library() by its id, or a video file
     anywhere on this PC by its path. Returns its project id."""

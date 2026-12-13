@@ -205,7 +205,25 @@ def live_on_moment(sess, m: dict):
 def _session_ended(sess):
     """Over: its moments as they are now, kept for the saved stream, then automation hears of it."""
     S.save_live_moments(sess.id, sess.dir)
-    autopilot.session_ended(sess)
+    if sess.pause_for_restart and sess.broadcast_id:
+        import persist
+        moments = {}
+        for pid in sess.moments:
+            pr = S.projects.get(pid)
+            if pr:
+                keys = ("video", "chat", "title", "workdir", "info", "clips", "chat_delay", "source",
+                        "clips_ver", "live", "thumb_prefix", "streamer", "length")
+                moments[pid] = {key: pr[key] for key in keys if key in pr}
+        persist.write_json(os.path.join(sess.dir, "resume-live.json"),
+                           dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.broadcast_id,
+                                started=sess.started, segments=sess.segments, loud=sess.loud, fine=sess.fine,
+                                run=sess._run, moment_n=sess._moment_n, moments=moments,
+                                vod_upto=sess._vod_upto, vod_bytes=sess._vod_bytes,
+                                seg_number=sess._seg_number, seq=sess._last_recorded_seq,
+                                params=dict(sess.extra["params"], save_vod=sess.save_vod)))
+        sess.restart_saved = True
+    else:
+        autopilot.session_ended(sess)
 
 
 def _live_delay(v):
@@ -239,9 +257,9 @@ def live_vod_setting(body: dict) -> tuple:
 def _live_outcome(start):
     """An Outcome line for each live session start (outcome.py)."""
     @functools.wraps(start)
-    def wrapped(src: str, body: dict):
+    def wrapped(src: str, body: dict, **kwargs):
         try:
-            sess = start(src, body)
+            sess = start(src, body, **kwargs)
         except Exception:
             outcome.log("live", "failed", platform=S._platform(src), step="start")
             raise
@@ -292,9 +310,9 @@ def replay_source(src: str) -> tuple:
 
 
 @_live_outcome
-def start_live_session(src: str, body: dict):
+def start_live_session(src: str, body: dict, resume=None):
     """Create and start a live session. body holds every setting so 'keep watching' can start the next one."""
-    sid = uuid.uuid4().hex[:8]
+    sid = resume["id"] if resume else uuid.uuid4().hex[:8]
     replay = 0.0
     replay_chat: list = []
     replay_name = ""
@@ -308,7 +326,7 @@ def start_live_session(src: str, body: dict):
         # the video is already saved, and nothing comes after it: none of these apply
         body = dict(body, save_vod=False, prep_songs=False, keep_watching=False, wait_for_live=False,
                     auto_export={"on": False})
-    save_vod, vod_note = live_vod_setting(body)
+    save_vod, vod_note = (bool(body.get("save_vod")), "") if resume else live_vod_setting(body)
     sess = live.LiveSession(
         sid, src, S.WORKROOT, temp_root=locations.path("temp"), length=float(body.get("length", 0) or 0), events=bool(body.get("events", True)),
         sensitivity=body.get("frequency") or body.get("sensitivity", "normal"),
@@ -319,7 +337,7 @@ def start_live_session(src: str, body: dict):
         wait_for_live=bool(body.get("wait_for_live", False)), save_vod=save_vod, save_vod_note=vod_note,
         prep_songs=bool(body.get("prep_songs", True)),
         on_moment=live_on_moment, on_end=_session_ended,      # Keep watching: autopilot_steps.keep_watching
-        log=lambda m: print("  [live] " + m, flush=True), replay=replay, replay_chat=replay_chat)
+        log=lambda m: print("  [live] " + m, flush=True), replay=replay, replay_chat=replay_chat, resume=resume)
     if replay:
         sess.title = f"{replay_name} (replay {replay:g}×)"
         engine._save_meta(sess.dir, title=sess.title, source=sess.source, live=True, replay=replay)
@@ -346,9 +364,30 @@ def start_live_session(src: str, body: dict):
                   # 5.18.0: Export when saved (autoexport.py), only with the whole stream saved
                   "auto_export": autoexport.clean(body.get("auto_export")) if save_vod else autoexport.clean(None),
                   "params": dict(body, source=src), "user_stopped": False}
+    if resume:
+        sess._vod_upto = resume.get("vod_upto")
+        sess._vod_bytes = resume.get("vod_bytes", 0)
+        sess._scan_from = int(sess.recorded)
+        for pid, pr in resume.get("moments", {}).items():
+            if os.path.isfile(pr.get("video", "")):
+                S.projects[pid] = dict(pr, tx_lock=threading.Lock(), analysis=None)
+                sess.moments.append(pid)
     S.live_sessions[sid] = sess
     sess.start()
     return sess
+
+
+def restore_recordings():
+    import glob
+    import persist
+    for path in glob.glob(os.path.join(S.WORKROOT, "live_*", "resume-live.json")):
+        try:
+            saved = persist.read_json(path)
+            if saved and saved["broadcast_id"] and saved["id"] not in S.live_sessions:
+                start_live_session(saved["params"]["source"], saved["params"], resume=saved)
+        except Exception:
+            import errorlog
+            errorlog.exc("live:restore")
 
 
 def live_view(sess) -> dict:
