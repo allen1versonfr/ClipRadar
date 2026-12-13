@@ -438,11 +438,11 @@ def _set_file(page: cdp.Page, path: str, check: Callable) -> None:
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
         if not _attach_file(page, SELECTORS["file"], path, check):
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
-        if _wait(page, SHOWN_CAPTION, 4 if attempt == 0 else 120, check):
+        if _wait(page, SHOWN_CAPTION, 12 if attempt == 0 else 120, check):
             return
         # Only reselect a file when the picker explicitly reset. A slow upload may already be in progress.
         if not attempt and not page.eval(f"(e => !!e && e.files?.length === 0)({SELECTORS['file']})"):
-            if _wait(page, SHOWN_CAPTION, 116, check):
+            if _wait(page, SHOWN_CAPTION, 108, check):
                 return
             break
     raise StudioError("caption box", "The video went in, but the caption box didn't appear.")
@@ -468,29 +468,40 @@ def _box_empty(page: cdp.Page, seconds: float) -> bool:
         time.sleep(0.05)
 
 
+_NO_CAPTION_BOX = ("TikTok's caption box went away while Clip Radar was typing (TikTok's page may have shown an error). "
+                   "Check the TikTok window, then paste the caption yourself (it's copied).")
+
+
 def _clear_caption(page: cdp.Page) -> None:
     """Empty the caption box, and make sure it's empty before anything is typed (4.50.2). TikTok's editor can learn
     about a select-all a moment late, and Backspace then deletes one letter: the caption went in after what was
     there, once per try, and a clip was posted with its title three times. Ctrl+A with a longer pause each time,
     then the box's contents selected directly; if it still isn't empty, nothing is typed."""
-    focus = f"(() => {{ const e = {SELECTORS['caption']}; e.focus(); return true }})()"
-    # Rich editors can intercept Backspace. Delete a selection confined to the editor and verify it.
-    page.eval(f"(() => {{ const e = {SELECTORS['caption']}; if (!e) return false; e.focus(); "
-              "if (document.activeElement !== e) return false; getSelection().selectAllChildren(e); "
-              "return document.execCommand('delete') })()")
-    if _box_empty(page, 0.2):
-        return
+    # 6.2.4: never execCommand('delete') here (6.2.1 did): TikTok's editor (Draft.js) breaks on a delete it didn't
+    # handle itself, and the page falls back to its error screen (only Upload and Retry left). Keys only.
+    focus = f"(() => {{ const e = {SELECTORS['caption']}; if (!e) return false; e.focus(); return true }})()"
     for pause in (0.0, 0.15, 0.5):
-        page.eval(focus)
+        if not page.eval(focus):
+            raise StudioError("caption", _NO_CAPTION_BOX)
         _key(page, "a", "KeyA", 65, modifiers=2, commands=["selectAll"])
         if pause:
             time.sleep(pause)                       # let the editor take in the selection
         _key(page, "Backspace", "Backspace", 8)
         if _box_empty(page, 0.4):
             return
-    page.eval(f"(() => {{ const e = {SELECTORS['caption']}; e.focus(); getSelection().selectAllChildren(e); return true }})()")
+    if not page.eval(f"(() => {{ const e = {SELECTORS['caption']}; if (!e) return false; e.focus(); "
+                     "getSelection().selectAllChildren(e); return true })()"):
+        raise StudioError("caption", _NO_CAPTION_BOX)
     time.sleep(0.5)
     _key(page, "Backspace", "Backspace", 8)
+    if _box_empty(page, 0.5):
+        return
+    # 6.2.4: Backspace ignored (TikTok's editor does that at times): a space typed over the selection replaces it as
+    # ordinary typing, which the editor handles itself. A lone space counts as empty (words are compared).
+    page.eval(focus)
+    _key(page, "a", "KeyA", 65, modifiers=2, commands=["selectAll"])
+    time.sleep(0.15)
+    page.call("Input.insertText", text=" ")
     if not _box_empty(page, 0.5):
         raise StudioError("caption", "Couldn't empty TikTok's caption box, so the caption wasn't typed (it would have "
                                      "gone in after what's there). Clear the box and paste it yourself (it's copied).")
@@ -513,7 +524,7 @@ def _put_typed(page: cdp.Page, caption: str) -> None:
 def _put_pasted(page: cdp.Page, caption: str) -> None:
     """As a paste: TikTok's editor (Draft.js) puts pasted text in itself, line breaks kept, where typed line breaks
     can be dropped and glue the hashtags to the words before them."""
-    page.eval("(() => { const e = " + SELECTORS["caption"] + "; const d = new DataTransfer(); "
+    page.eval("(() => { const e = " + SELECTORS["caption"] + "; if (!e) return false; const d = new DataTransfer(); "
               f"d.setData('text/plain', {json.dumps(caption)}); "
               "e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); "
               "return true })()")
@@ -604,7 +615,7 @@ def _caption_words(text: str) -> list:
 
 
 def _read_caption(page: cdp.Page) -> str:
-    return page.eval(f"(({SELECTORS['caption']}).innerText || '').trim()") or ""
+    return page.eval(f"((({SELECTORS['caption']}) || {{}}).innerText || '').trim()") or ""
 
 
 def _caption_ok(page: cdp.Page, want: list) -> bool:
