@@ -524,7 +524,7 @@ export const PerfSnap = z.looseObject({
 export type PerfSnap = z.infer<typeof PerfSnap>
 export const PerfPost = z.looseObject({
   key: z.string(), platform: z.enum(['tiktok', 'youtube']), url: z.string().default(''), state: z.string().default(''),
-  how: z.string().default(''), account: z.string().default(''), account_name: z.string().default(''),
+  how: z.string().default(''), account: z.string().default(''), account_name: z.string().default(''), kind: z.string().default(''),
   title: z.string().default(''), streamer: z.string().default(''), source: z.string().default(''),
   length: z.number().nullish(), title_from: z.string().default(''), title_kind: z.string().default(''),
   score: z.number().nullish(), thumb: z.string().default(''),
@@ -569,7 +569,7 @@ export type StudioFind = z.infer<typeof StudioFind>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),
-  usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''),
+  usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''), kind: z.string().optional(),
     views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d'),
     /** 5.26.0: where the middle half of the posts lands, and how many posts a usual needs */
     low: z.number().nullish(), high: z.number().nullish(), need: z.number().default(5),

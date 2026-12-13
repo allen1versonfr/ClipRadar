@@ -135,7 +135,7 @@ def views_start(ctx: Ctx):
         pass
     server.save_queue_soon()
     # 5.10.0: the clips whose post's link is needed, to look for on the account's profile (performance.find_links)
-    performance.ITEMS = lambda: list(server.queue)
+    performance.ITEMS = lambda: list(server.queue) + performance.external_items()
     performance.ON_CHANGE = server.save_queue_soon
     performance.start()
 

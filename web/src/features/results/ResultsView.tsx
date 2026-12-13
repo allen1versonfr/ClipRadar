@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, PerfChecked, PerfLinked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
+import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useConfirm } from '../../components/Confirm'
@@ -251,7 +251,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           onDone={() => void poll.refresh()} onFind={() => void findInStudio(need.platform)}
                           finding={!!r.studio[need.platform]?.running} />
           : post
-            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account)} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
+            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account, post.kind === 'vod')} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
                           onChanged={async k => { await poll.refresh(); if (k) pick(k) }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
@@ -338,7 +338,7 @@ function NotEnough({ r }: { r: PerfResults }) {
         versions. The nudge grows until {r.progress.full} posts. {etaText(r)}</p>
       <p className="rs-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about
         1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
-      <p className="rs-box">You don't have to wait a week to see something: once 3 posts have been checked at 1 day (or 3 days), each newer
+      <p className="rs-box">You don't have to wait a week to see something: once 3 posts have been checked at the same milestone (1 hour, 1 day, or 3 days), each newer
         post is compared with them at that point. Those reads are marked <b>early</b>: they're rougher, and change when the week
         is done. Find links in Studio adds your older posts, which count right away.</p>
     </section>
@@ -395,6 +395,7 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
   const y = (v: number) => 110 - (v / top) * 100
   const grid = [0, top / 2, top]
   const last = pts.at(-1)
+  const current = p.snaps.find(s => s.m === 'life')
   return (
     <figure className="rs-fig">
       <svg className="rs-chart" viewBox="0 0 288 130" role="img" aria-label={chartLabel(p.snaps, usual)} data-testid="results-chart">
@@ -426,6 +427,10 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
                 <td className="r tnum">{s?.comments != null ? fmtCount(s.comments) : '—'}</td></tr>
             )
           })}
+          {current && <tr><td>Current total</td>
+            <td className="r tnum">{current.views != null ? fmtCount(current.views) : '—'}</td>
+            <td className="r tnum">{current.likes != null ? fmtCount(current.likes) : '—'}</td>
+            <td className="r tnum">{current.comments != null ? fmtCount(current.comments) : '—'}</td></tr>}
         </tbody>
       </table>
     </figure>
@@ -479,7 +484,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
             now{p.views != null ? ` (${fmtCount(p.views)})` : ''}, and counts toward your usual.</p>
         : <><h2>Views in its first week</h2>
           <PostChart p={p} usual={usual?.views} band={usual} /></>}
-      {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
+      {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {p.kind === 'vod' ? 'YouTube videos' : SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
       {facts.length > 0 && <>
         <h2>What the moment had</h2>
@@ -554,7 +559,7 @@ function NeededDetail({ n, accountName, onDone, onFind, finding }: {
   useEffect(() => { setUrl(''); setError('') }, [n.item, n.platform])
   async function send(body: Record<string, unknown>, path = '/api/performance/link') {
     try {
-      await api(PerfLinked, path, { item: n.item, platform: n.platform, ...body })
+      await api(Ok, path, { item: n.item, platform: n.platform, ...body })
       setError('')
       onDone()
     } catch (e) {

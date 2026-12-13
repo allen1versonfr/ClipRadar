@@ -120,6 +120,20 @@ with sync_playwright() as pw:
     page.goto(url + "/next/#home")
     page.wait_for_selector("[data-testid=recent-row]", timeout=15000)
     check("Recent lists the video", "home_test" in page.locator("[data-testid=recent-table]").inner_text())
+    for width, height in ((1920, 1009), (1280, 650), (650, 510), (2400, 1250)):
+        page.set_viewport_size({"width": width, "height": height})
+        layout = page.evaluate("""() => {
+          const main = document.querySelector('.main'), rail = document.querySelector('.rail');
+          const bar = document.querySelector('.status-bar');
+          main.scrollTop = main.scrollHeight;
+          const rect = bar.getBoundingClientRect();
+          return {x: document.documentElement.scrollWidth, y: document.documentElement.scrollHeight,
+                  rail: rail.getBoundingClientRect().top, bottom: rect.bottom};
+        }""")
+        check(f"Home shell stays in the viewport at {width}x{height}",
+              layout["x"] == width and layout["y"] == height and abs(layout["rail"]) < 2
+              and abs(layout["bottom"] - height) < 2, layout)
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.locator("[data-testid=recent-row]").first.click()
     page.wait_for_function("location.hash.startsWith('#review/')", timeout=60000)
     page.wait_for_selector("[data-testid=batch-bar]", state="visible", timeout=60000)

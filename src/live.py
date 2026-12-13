@@ -723,6 +723,17 @@ class LiveSession:
             errorlog.exc("live:detect", channel=self.channel or self.source)
             self.log(f"Moment detection hit a problem ({str(e)[:120]}); still recording")
 
+    @staticmethod
+    def _keep_pc_awake(on: bool):
+        """Keep Windows from idling to sleep on the recorder's thread."""
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (1 if on else 0))
+        except (AttributeError, OSError):
+            pass
+
     def _record_loop(self):
         try:
             self._record_loop_inner()
@@ -737,11 +748,13 @@ class LiveSession:
         finally:
             self._finished = True
             self._tell_end()
+            self._keep_pc_awake(False)
             self.restart_ready.set()
 
     def _record_loop_inner(self):
         backoff = 3
         use_ffmpeg = False
+        awake = False
         while not self.stop_flag.is_set():
             try:
                 hls = self._resolve()
@@ -792,6 +805,9 @@ class LiveSession:
             if self.stop_flag.is_set():
                 break
             self.resume_id = ""
+            if not awake and not self.replay:
+                self._keep_pc_awake(True)
+                awake = True
             backoff = 3
             self._run += 1
             how = "fallback" if use_ffmpeg or not hls.startswith("http") else self._run_hls(hls)
@@ -1557,13 +1573,21 @@ class LiveSession:
                 for g in segs:
                     f.write("file '" + g["path"].replace("\\", "/").replace("'", "'\\''") + "'\n")
             # no +faststart: it would write the whole file a second time, and local playback doesn't need it
-            engine.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst,
-                        "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "mp4", tmp], timeout=600 + dur / 4)
-            os.replace(tmp, out)
+            cmd = [engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst,
+                   "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "mp4", tmp]
             try:
-                dur = float(engine.probe(out).get("duration") or dur)
-            except Exception:
-                pass
+                engine.run(cmd, timeout=600 + dur / 4)
+            except RuntimeError as e:
+                if not str(e).strip().endswith("failed:"):
+                    raise
+                self.log("FFmpeg stopped without an error message. Retrying the save once.")
+                cmd[2] = "warning"
+                engine.run(cmd, timeout=600 + dur / 4)
+            measured = float(engine.probe(tmp).get("duration") or 0)
+            if measured <= 0 or abs(measured - dur) > max(3.0, dur * 0.01):
+                raise RuntimeError(f"The saved video is {engine.fmt_ts(measured)} instead of about {engine.fmt_ts(dur)}.")
+            os.replace(tmp, out)
+            dur = measured
             title = self._vod_title()
             os.makedirs(wd, exist_ok=True)
             engine._save_meta(wd, source=out, local=True, title=title, duration=round(dur, 1),

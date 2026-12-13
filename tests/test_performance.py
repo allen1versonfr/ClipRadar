@@ -185,11 +185,37 @@ check("3-day and 7-day readings, then done", [s["m"] for s in post["snaps"]] == 
 check("a done post isn't read again", P.tick(T0 + 230 * H) == [] and len(fake.asked) == 3)
 check("the age of each reading is kept", abs(post["snaps"][-1]["age_h"] - (200 * H - 120) / H) < 0.01, post["snaps"][-1])
 
-# a post whose 7-day window passed while closed: kept, not read
+# Catch up a missed week while keeping its current total out of seven-day comparisons.
 fresh()
 P._add(item(), P.parse_url(TT), "pasted", T0)
-check("posted 11 days ago, never read: nothing to read, done", P.tick(T0 + 11 * 24 * H) == []
-      and P._load()["posts"][k]["state"] == "done" and P._load()["posts"][k]["missed"] == ["1h", "1d", "3d", "7d"])
+fake.answers.append(({"view_count": 1200}, ""))
+P.tick(T0 + 11 * 24 * H)
+caught = P._load()["posts"][k]
+check("a missed week gets a current total without a seven-day score",
+      caught["state"] == "done" and caught["missed"] == ["1h", "1d", "3d", "7d"]
+      and caught["snaps"][-1]["m"] == "life" and P.v7(caught) is None, caught)
+
+fresh()
+with_bulk = P._load()
+for i in range(140):
+    with_bulk["posts"][f"tiktok:{i}"] = {"platform": "tiktok", "account": "tiktok:one", "state": "collecting",
+                                        "posted_at": T0 + i * 1200, "snaps": [{"m": "1h", "views": i}]}
+pct, usual, early, few = P.scored(with_bulk, now=T0 + 48 * H)
+check("140 uploads can compare at one hour", len(pct) == 137 and set(early.values()) == {"1h"})
+with_bulk["posts"]["old-stuck"] = {"platform": "tiktok", "old": True, "state": "unreadable", "snaps": []}
+check("an unreadable older post isn't counted as waiting", P.waiting_old(with_bulk) == {})
+
+fresh()
+upload = P.external_item("/tmp/a-vod.mp4", "vod", "Saved broadcast", 600)
+P.track(upload, "youtube", how="by_hand")
+P.reset_cache()
+restored = P.external_items()[0]
+check("a VOD needing its link is restored outside Exports", restored["id"] == upload["id"]
+      and P.results([])["needed"][0]["title"] == "Saved broadcast")
+P.track(restored, "youtube", "https://www.youtube.com/watch?v=AbcDef12345", "youtube_dialog")
+vod = P.results([])["items"][0]
+check("an uploaded VOD is labeled in Results and uses its watch page",
+      vod["kind"] == "vod" and "/watch?v=" in vod["url"])
 
 # ---------------------------------------------------------------- rate limits
 fresh()
