@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
@@ -41,7 +41,12 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
   const [step, setStep] = useState(uploading[q.id])
   const [error, setError] = useState('')
   const shown = useRef(q.id)               // the clip on screen: an upload's steps only show on its own clip
-  useEffect(() => { shown.current = q.id; setCaption(q.post || q.title); setError(''); setStep(uploading[q.id]) }, [q.id])
+  // The initial value already comes from useState. Reset only on a clip switch, before the first edit.
+  useLayoutEffect(() => {
+    if (shown.current === q.id) return
+    shown.current = q.id
+    setCaption(q.post || q.title); setError(''); setStep(uploading[q.id])
+  }, [q.id])
   const edited = useRef(false)
   useEffect(() => {
     api(Studio, '/api/studio').then(s => {
@@ -195,7 +200,11 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const [step, setStep] = useState(ytUploading[q.id])
   const [error, setError] = useState('')
   const shown = useRef(q.id)
-  useEffect(() => { shown.current = q.id; setTitle(q.yt_texts?.title ?? q.title); setDesc(q.yt_texts?.description ?? ''); setError(''); setStep(ytUploading[q.id]) }, [q.id])
+  useLayoutEffect(() => {
+    if (shown.current === q.id) return
+    shown.current = q.id
+    setTitle(q.yt_texts?.title ?? q.title); setDesc(q.yt_texts?.description ?? ''); setError(''); setStep(ytUploading[q.id])
+  }, [q.id])
   const can = uploads?.youtube ?? true
   const yt = q.yt
   const status = step ? '' : !yt ? '' : yt.auto === 'published' ? 'Published on YouTube.'
@@ -297,7 +306,11 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   const [step, setStep] = useState(ytUploading[id])
   const [error, setError] = useState('')
   const shown = useRef(id)
-  useEffect(() => { shown.current = id; setTitle(title0); setDesc(desc0); setError(''); setStep(ytUploading[id]) }, [id])
+  useLayoutEffect(() => {
+    if (shown.current === id) return
+    shown.current = id
+    setTitle(title0); setDesc(desc0); setError(''); setStep(ytUploading[id])
+  }, [id])
   const status = step ? '' : !state ? '' : state.auto === 'published' ? 'Published on YouTube.'
     : state.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : state.auto === 'ready' ? (state.left || 'The video is in YouTube Studio. Finish it there.')
