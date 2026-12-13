@@ -15,7 +15,7 @@ import { fmtTime } from './renderStatus'
 import { getPref, setPref } from '../../prefs'
 import { Tip } from '../../components/Tip'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
-import { PLAT_NAME, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
+import { PLAT_NAME, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
 import { EmptyState } from '../../components/EmptyState'
 import { fill } from '../../format'
 
@@ -105,7 +105,7 @@ export function ExportsView() {
   // 5.11.0: scheduled posting, for the Schedule box, Schedule all and the Posted column
   const sched = usePoll(useCallback(() => api(Schedule, '/api/schedule'), []), 5000, all.length > 0)
   const where = getPref<Where>('scheduleWhere', 'tiktok')
-  const toSchedule = items.filter(q => schedulable(q, where))
+  const toSchedule = items.filter(q => eligibleForScheduleAll(q, where))
   const refreshAll = useCallback(async () => { await Promise.all([queue.refresh(), sched.refresh()]) }, [queue, sched])
 
   /** Exports › Schedule all: the clips not yet scheduled into the next free times, oldest first (5.11.0). */
@@ -204,7 +204,7 @@ export function ExportsView() {
         <h1 id="ex-title">Exports</h1>
         <span className="muted" data-testid="exports-summary">{summary(items, queue.data?.eta ?? null)}</span>
         {toSchedule.length > 0 && sched.data && (
-          <Tip wide text={`Puts the ${toSchedule.length === 1 ? 'clip' : `${toSchedule.length} clips`} that ${toSchedule.length === 1 ? "isn't" : "aren't"} scheduled yet into the next free posting times (${where === 'both' ? 'TikTok and Shorts' : PLAT_NAME[where]}, as picked in a clip's Schedule box), oldest clip first. Change the times in Settings › Posting schedule.`}>
+          <Tip wide text={`Schedules eligible clips for ${where === 'both' ? 'TikTok and Shorts' : PLAT_NAME[where]}, oldest first. Clips with a confirmed post are skipped. Change posting times in Settings › Posting schedule.`}>
             <button className="btn" data-testid="schedule-all" onClick={() => void scheduleAll()}>Schedule all ({toSchedule.length})</button>
           </Tip>
         )}

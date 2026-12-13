@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { QueueItem, SchedPost } from '../../api/schemas'
-import { byDay, clock, dayHeading, inWords, schedCells, schedulable, stateText, whenLabel } from './schedule'
+import { byDay, clock, dayHeading, eligibleForScheduleAll, inWords, schedCells, schedulable, stateText, whenLabel } from './schedule'
 import { rulesLine } from './ScheduleView'
 
 const now = new Date('2026-11-30T12:00:00')       // a Monday
@@ -53,6 +53,13 @@ describe('scheduled posting words (5.11.0)', () => {
 
   it('counts the clips Schedule all would take', () => {
     const q = (o: object) => ({ id: 'a', status: 'done', platform: 'tiktok', ...o }) as unknown as QueueItem
+    expect(eligibleForScheduleAll(q({}), 'both')).toBe(true)
+    expect(eligibleForScheduleAll(q({ handoff: { auto: 'posted' } }), 'shorts')).toBe(false)
+    expect(eligibleForScheduleAll(q({ yt: { auto: 'published' } }), 'tiktok')).toBe(false)
+    expect(eligibleForScheduleAll(q({ tiktok: { state: 'done', mode: 'draft' } }), 'both')).toBe(true)
+    expect(eligibleForScheduleAll(q({ tiktok: { state: 'done' } }), 'both')).toBe(false)
+    expect(eligibleForScheduleAll(q({ sched: { tiktok: { state: 'posted' } } }), 'shorts')).toBe(false)
+    expect(eligibleForScheduleAll(q({ views: [{ link: 'found', url: 'https://youtu.be/example' }] }), 'tiktok')).toBe(false)
     expect(schedulable(q({}), 'tiktok')).toBe(true)
     expect(schedulable(q({ status: 'rendering' }), 'tiktok')).toBe(false)
     expect(schedulable(q({ platform: 'youtube' }), 'shorts')).toBe(false)           // the 16:9 edit isn't a Short

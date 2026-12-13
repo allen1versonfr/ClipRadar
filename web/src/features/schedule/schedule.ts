@@ -118,7 +118,16 @@ export function schedCells(q: QueueItem, now: Date): Array<{ text: string; tone:
 /** How many of a clip's posts are still to go out or need you. */
 export const pendingPosts = (q: QueueItem) => Object.values(q.sched ?? {}).filter(p => PENDING.includes(p.state) || p.state === 'needs' || p.state === 'handed').length
 
-/** A clip Schedule all would take: rendered, the TikTok version, not yet scheduled or posted on the platforms asked. */
+/** Schedule all skips clips that have already gone out anywhere. */
+export function eligibleForScheduleAll(q: QueueItem, where: 'tiktok' | 'shorts' | 'both'): boolean {
+  return schedulable(q, where) &&
+    q.handoff?.auto !== 'posted' && q.yt?.auto !== 'published' &&
+    !(q.tiktok?.state === 'done' && q.tiktok.mode !== 'draft') &&
+    !Object.values(q.sched ?? {}).some(p => p.state === 'posted') &&
+    !(q.views ?? []).some(post => post.link === 'found' && !!post.url)
+}
+
+/** A clip a platform can schedule: rendered, the TikTok version, not yet scheduled or posted on the platforms asked. */
 export function schedulable(q: QueueItem, where: 'tiktok' | 'shorts' | 'both'): boolean {
   if (q.status !== 'done' || q.platform !== 'tiktok') return false
   const plats = where === 'both' ? ['tiktok', 'shorts'] : [where]
