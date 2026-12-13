@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
+import { Job, JobStarted, Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
 import { postedCells } from './postStatus'
 import { SrcStrip } from '../../components/SrcStrip'
 import { PostLinks } from './Views'
@@ -67,6 +67,37 @@ export function ExportsView() {
   // 5.46.0: tick several clips to retry or remove them together
   const [ticked, setTicked] = useState<Set<string>>(() => new Set())
   const tickedItems = items.filter(q => ticked.has(q.id))
+  const [batchStep, setBatchStep] = useState('')
+  const batchBusy = useRef(false)
+  const candidates = (platform: 'tiktok' | 'shorts') => tickedItems.filter(q => {
+    const state = platform === 'tiktok' ? q.handoff?.auto : q.yt?.auto
+    return schedulable(q, platform) && !['working', 'pressed', 'ready'].includes(state ?? '') &&
+      !(platform === 'tiktok' && q.tiktok?.state === 'done')
+  })
+
+  async function postSelected(platform: 'tiktok' | 'shorts') {
+    const clips = candidates(platform)
+    if (!clips.length || batchBusy.current) return
+    batchBusy.current = true
+    const name = platform === 'tiktok' ? 'TikTok' : 'YouTube Shorts'
+    try {
+      if (!await confirm({ title: `Post ${clips.length} to ${name}?`, ok: 'Post selected',
+        body: 'Clip Radar will publish the eligible selected clips one at a time. If Studio needs your help, the batch will stop.' })) return
+      setBatchStep('Starting posts…')
+      const { job } = await api(JobStarted, '/api/queue/post-selected', { platform, items: clips.map(q => q.id) })
+      let status = await api(Job, `/api/job/${job}`)
+      while (status.status === 'running') {
+        setBatchStep(status.step || 'Posting…')
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        status = await api(Job, `/api/job/${job}`)
+      }
+      const result = status.result as { posted?: number; skipped?: number; error?: string } | undefined
+      const error = result?.error || status.error
+      toast(`Posted ${result?.posted ?? 0} to ${name}.${result?.skipped ? ` Skipped ${result.skipped}.` : ''}${error ? ` ${error}` : ''}`, error ? 'err' : '')
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
+    finally { batchBusy.current = false; setBatchStep(''); void queue.refresh() }
+  }
+
   const tick = (id: string, on: boolean) => setTicked(cur => { const n = new Set(cur); if (on) n.add(id); else n.delete(id); return n })
   const allTicked = rows.length > 0 && rows.every(q => ticked.has(q.id))
   const sel = rows.find(q => q.id === selId) ?? rows[0]
@@ -224,6 +255,13 @@ export function ExportsView() {
       {tickedItems.length > 0 && (
         <div className="row wrap bulk-bar" role="toolbar" aria-label="Ticked clips" data-testid="ex-bulk">
           <span>{tickedItems.length} ticked</span>
+          {(['tiktok', 'shorts'] as const).map(platform => (
+            <button key={platform} className="btn sm" disabled={!!batchStep || !candidates(platform).length}
+                    onClick={() => void postSelected(platform)}>
+              Post selected to {platform === 'tiktok' ? 'TikTok' : 'Shorts'}
+            </button>
+          ))}
+          {batchStep && <span role="status">{batchStep}</span>}
           {tickedItems.some(q => q.status === 'error') &&
             <button className="btn sm" onClick={() => void retryTicked()} data-testid="ex-bulk-retry">
               Render {tickedItems.filter(q => q.status === 'error').length} failed again</button>}

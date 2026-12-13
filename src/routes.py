@@ -1213,6 +1213,47 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e.args[0]) if e.args else "That target is gone.", 404)
             return self._json(targets.view(S))
 
+        if p == "/api/queue/post-selected":
+            platform, ids = body.get("platform"), body.get("items")
+            if platform not in ("tiktok", "shorts") or not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids):
+                return self._err("Choose a posting platform and at least one clip.")
+            with _handoff_start:
+                if any(j["kind"] == "post-selected" and j["status"] == "running" for j in list(S.jobs.values())):
+                    return self._err("A batch is already posting.")
+                batch = S.new_job("post-selected")
+
+            def post_selected():
+                posted, skipped = 0, 0
+                key = "handoff" if platform == "tiktok" else "yt"
+                for iid in dict.fromkeys(ids):
+                    S.job_check(batch)()
+                    with _handoff_start:
+                        with S.queue_lock:
+                            it = next((x for x in S.queue if x["id"] == iid), None)
+                        if (not it or it["status"] != "done" or it.get("platform", "tiktok") != "tiktok"
+                                or (it.get("sched") or {}).get(platform)
+                                or (it.get(key) or {}).get("auto") in ("posted", "published", "working", "pressed", "ready")
+                                or (platform == "tiktok" and (it.get("tiktok") or {}).get("state") == "done")):
+                            skipped += 1
+                            continue
+                        S.job_step(batch)(f"Posting {posted + 1}: {it.get('title') or 'Clip'}")
+                        try:
+                            child = (posting.tiktok_job(S, it, True) if platform == "tiktok" else posting.youtube_job(S, it, True))
+                        except RuntimeError as e:
+                            return {"posted": posted, "skipped": skipped, "error": str(e)}
+                    job = S.jobs[child["job"]]
+                    while job["status"] == "running":
+                        time.sleep(0.25)
+                    result = job.get("result") or {}
+                    if not result.get("posted" if platform == "tiktok" else "published"):
+                        return {"posted": posted, "skipped": skipped, "error": job.get("error") or result.get("left")
+                                or "Studio did not confirm the post. Check the Studio window before retrying."}
+                    posted += 1
+                return {"posted": posted, "skipped": skipped}
+
+            S.run_job(batch, post_selected)
+            return self._json({"job": batch["id"]})
+
         if p == "/api/yt_handoff":
             # a clip's YouTube version to YouTube: Open YouTube Studio (pass-through), or Upload to YouTube (auto)
             with S.queue_lock:

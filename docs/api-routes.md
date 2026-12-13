@@ -94,6 +94,7 @@
 | POST | `/api/autoexport/remove` |
 | POST | `/api/targets/alerts` |
 | POST | `/api/targets/{add|update|remove}` |
+| POST | `/api/queue/post-selected` |
 | POST | `/api/yt_handoff` |
 | POST | `/api/handoff` |
 | POST | `/api/preview` |
