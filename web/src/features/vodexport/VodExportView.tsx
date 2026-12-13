@@ -892,13 +892,13 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
   const [title, setTitle] = useState(v.yt_text?.title || v.title)
   const [desc, setDesc] = useState(v.yt_text?.description ?? '')
   const job = v.youtube_job
-  const [starting, setStarting] = useState(false)
+  const [starting, setStarting] = useState<'upload' | 'studio' | null>(null)
   const requestPending = useRef(false)
-  const busy = starting || job?.status === 'running'
+  const busy = starting !== null || job?.status === 'running'
   async function go(auto: boolean) {
     if (requestPending.current || busy) return
     requestPending.current = true
-    setStarting(true)
+    setStarting(auto ? 'upload' : 'studio')
     try {
       // 5.41.0: Open YouTube Studio copies the title and description to paste there, as Segments and Exports do
       if (!auto) void copy(`${title.trim()}
@@ -908,7 +908,7 @@ ${desc.trim()}`.trim(), 'Title and description')
       if (r.opened) toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.')
       await refresh()
     } catch (e) { toast(err(e), 'err') }
-    finally { requestPending.current = false; setStarting(false) }
+    finally { requestPending.current = false; setStarting(null) }
   }
   return (
     <section className="panel set" aria-labelledby="vodx-yt" data-testid="vodx-youtube">
@@ -919,8 +919,9 @@ ${desc.trim()}`.trim(), 'Title and description')
         <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
         <button className="btn" data-testid="vodx-yt-upload" disabled={busy || !view.browser} onClick={() => void go(true)}>
-          {busy ? 'Uploading…' : 'Upload to YouTube Studio'}</button>
-        <button className="btn" data-testid="vodx-yt-open" disabled={busy} onClick={() => void go(false)}>Open YouTube Studio</button>
+          {starting === 'upload' || job?.status === 'running' ? 'Uploading…' : 'Upload to YouTube Studio'}</button>
+        <button className="btn" data-testid="vodx-yt-open" disabled={busy} onClick={() => void go(false)}>
+          {starting === 'studio' ? 'Opening…' : 'Open YouTube Studio'}</button>
       </div>
       {job?.status === 'running' && <JobBar job={job} label="YouTube Studio" />}
       <p className="hint">{view.browser

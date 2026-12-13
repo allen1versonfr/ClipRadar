@@ -266,8 +266,31 @@ describe('Export VOD', () => {
     render(<ToastProvider><VodExportView /></ToastProvider>)
     fireEvent.click(await screen.findByTestId('vodx-yt-upload'))
     await waitFor(() => expect(sent(calls, '/api/vodexport/youtube')).toMatchObject({ pid: 'p1', title: 'Friday stream', auto: true }))
+    await waitFor(() => expect((screen.getByTestId('vodx-yt-open') as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByTestId('vodx-yt-open'))
     await waitFor(() => expect(calls.filter(([p]) => p === '/api/vodexport/youtube').at(-1)?.[1]).toMatchObject({ auto: false }))
+  })
+
+  it('keeps both Studio buttons disabled while an upload request is starting', async () => {
+    const calls: Array<[string, unknown]> = []
+    const responses = server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true }] })
+    let finish: () => void = () => {}
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (path === '/api/vodexport/youtube') await pending
+      return responses(path, init)
+    })
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    const upload = await screen.findByTestId('vodx-yt-upload') as HTMLButtonElement
+    const open = screen.getByTestId('vodx-yt-open') as HTMLButtonElement
+    fireEvent.click(upload)
+    expect(upload.textContent).toBe('Uploading…')
+    expect(upload.disabled && open.disabled).toBe(true)
+    fireEvent.click(upload)
+    fireEvent.click(open)
+    finish()
+    await waitFor(() => expect(open.disabled).toBe(false))
+    expect(calls.filter(([path]) => path === '/api/vodexport/youtube')).toHaveLength(1)
   })
 
   it('5.41.0: starts with Settings › YouTube\'s title and description, and Open YouTube Studio copies them', async () => {

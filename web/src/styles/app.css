@@ -736,6 +736,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 @media (max-width: 1150px) { .vodx-body.vodx-two { grid-template-columns: minmax(0, 1fr); } .vodx-stagecol { position: static; } }
 .vodx-timeline { width: 100%; height: 104px; display: block; border-radius: var(--r); border: 1px solid var(--line); touch-action: none; }
 .vodx-tl-bar { align-items: center; }
+.vodx-tl-bar > .grow { white-space: nowrap; }
 .vodx-zoom { gap: 4px; }
 .vodx-span.on { background: var(--accent-soft); border-radius: var(--r); }
 .vodx-span-acts { grid-column: 1 / -1; gap: 4px; }
