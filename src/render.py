@@ -986,7 +986,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 # ---- encoders --------------------------------------------------------------
 
 _encoder_cache: dict = {}
+_encoder_probe_lock = threading.Lock()
 
+RESPONSIVE_CPU_THREADS = [0]
+HW_SLOT_WAIT = 2.0
 RENDER_THREADS: list = []         # ["-threads", "N"] when Settings › Performance asks to keep the PC responsive
 ENDING_MAX = 45            # seconds FFmpeg may take to finish a file once it has made every frame (5.4.2)
 STALL_MAX = 45             # seconds a render's position may stand still before it counts as stuck (5.4.3)
@@ -1041,7 +1044,7 @@ def _rate_args(o: RenderOpts) -> list:
     return ["-b:v", f"{kb}k", "-maxrate", f"{int(kb * 1.5)}k", "-bufsize", f"{kb * 2}k"] if kb > 0 else []
 
 
-def video_encoder(o: RenderOpts) -> tuple:
+def video_encoder(o: RenderOpts, *, probe: bool = True) -> tuple:
     """(name, args). H.264 tries GPU encoders once (fast) and falls back to x264. H.265 and VP9
     (for .webm) use the CPU encoders. A bitrate from the preset replaces constant quality."""
     vc = getattr(o, "vcodec", "h264")
@@ -1053,7 +1056,7 @@ def video_encoder(o: RenderOpts) -> tuple:
         x_pre, dq, _nv = SPEEDS.get(getattr(o, "speed", "balanced"), SPEEDS["balanced"])
         q = _rate_args(o) or ["-crf", str(o.crf + 4 + dq)]
         x265 = ("libx265", ["-c:v", "libx265", "-preset", x_pre, *q, "-tag:v", "hvc1"])
-        hw = _probe_hw("hevc", _HW_HEVC) if o.hw_encode else None
+        hw = _encoder_choice("hevc", _HW_HEVC, probe) if o.hw_encode else None
         if not hw:
             return x265
         return _with_rate(hw, _rate_args(o), _nv)
@@ -1064,30 +1067,39 @@ def video_encoder(o: RenderOpts) -> tuple:
                         "-profile:v", "high"])
     if not o.hw_encode:
         return x264
-    hw = _probe_hw("hw", _HW)
+    hw = _encoder_choice("hw", _HW, probe)
     return _with_rate(hw, rate, _nv) if hw else x264
 
 
+def _encoder_choice(key: str, choices: list, probe: bool):
+    return _probe_hw(key, choices) if probe else _encoder_cache.get(key)
+
+
 def _probe_hw(key: str, choices: list):
-    """The first of choices this PC's FFmpeg and GPU can encode with (name, args), checked once a session."""
-    if key not in _encoder_cache:
-        _encoder_cache[key] = None
+    """Publish a capability result only after the first probe finishes."""
+    if key in _encoder_cache:
+        return _encoder_cache[key]
+    with _encoder_probe_lock:
+        if key in _encoder_cache:
+            return _encoder_cache[key]
         if "listing" not in _encoder_cache:
             try:
                 _encoder_cache["listing"] = run([ffmpeg(), "-hide_banner", "-encoders"], timeout=20).stdout
             except Exception:
                 _encoder_cache["listing"] = ""
+        result = None
         for name, args in choices:
             if name not in _encoder_cache["listing"]:
                 continue
             try:
                 run([ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "color=black:s=1080x1920:d=0.2",
                      "-pix_fmt", "yuv420p", *args, "-f", "null", "-"], timeout=30)
-                _encoder_cache[key] = (name, args)
+                result = (name, args)
                 break
             except Exception:
                 continue
-    return _encoder_cache[key]
+        _encoder_cache[key] = result
+        return result
 
 
 def _with_rate(hw: tuple, rate: list, nv_preset: str) -> tuple:
@@ -1521,9 +1533,19 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     tmp_name = f"vc_{tag}.part.{cont}"
     tmp_path = os.path.join(work, tmp_name)
 
+    responsive_budget = RESPONSIVE_CPU_THREADS[0] if threads is None else 0
+
     def encode(enc_args: list, hwdec: bool = False):
-        cmd = [ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats",
-               *(HW_DECODE if hwdec else []), "-ss", f"{clip_start:.3f}", "-t", f"{length:.3f}", "-i", video]
+        budget = 0
+        if responsive_budget and enc_args[1] in CPU_ENCODERS:
+            import gpu
+            if gpu.game_up():
+                budget = responsive_budget
+        filter_threads = ["-filter_complex_threads", str(budget)] if budget else []
+        output_threads = ["-threads", str(budget)] if budget else (RENDER_THREADS if threads is None else threads)
+        decode = HW_DECODE if hwdec else (["-threads", str(budget)] if budget else [])
+        cmd = [ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats", *filter_threads,
+               *decode, "-ss", f"{clip_start:.3f}", "-t", f"{length:.3f}", "-i", video]
         for m in wm_imgs:
             cmd += ["-i", m["image"]]
         if audio_src:
@@ -1542,7 +1564,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         # half as long with it. A render that runs on past the clip is stopped by watch_render instead.)
         if frames > 0:
             cmd += ["-frames:v", str(int(frames))]
-        cmd += [*(RENDER_THREADS if threads is None else threads), tmp_name]
+        cmd += [*output_threads, tmp_name]
         diag["cmd"] = subprocess.list2cmdline(cmd)
         p = subprocess.Popen(cmd, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
@@ -1629,10 +1651,16 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     slot = False
     if enc_name not in CPU_ENCODERS:
         slot = _hw_slots.acquire(blocking=False)
+        if not slot and responsive_budget:
+            until = time.monotonic() + HW_SLOT_WAIT
+            while not slot and time.monotonic() < until:
+                check()
+                slot = _hw_slots.acquire(timeout=max(0.0, min(0.2, until - time.monotonic())))
         if not slot:
-            # the GPU is already making HW_SLOTS clips: this one on the CPU, alongside, rather than failing
             diag["fallback"] = f"{HW_SLOTS} renders already on the GPU, used the CPU"
             enc_name, enc_args = cpu_name, cpu_args
+    elif o.hw_encode and o.vcodec in ("h264", "hevc") and o.container != "webm":
+        diag["fallback"] = "Hardware video encoding unavailable, used the CPU"
     # the GPU decodes the source too when it's allowed to encode (4.36): a 1080p60 or 4K recording's decoding
     # was all on the CPU before
     hwdec = bool(o.hw_encode) and _encoder_cache.get("hwdec", True)
@@ -1657,6 +1685,12 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 _encoder_cache["hwdec_fails"] = _encoder_cache.get("hwdec_fails", 0) + 1
                 if _encoder_cache["hwdec_fails"] >= 2:
                     _encoder_cache["hwdec"] = False       # twice: this PC's GPU decoding isn't worth trying
+        if code != 0 and enc_name not in CPU_ENCODERS and responsive_budget and _HW_BUSY.search(err) and not _graph_failed(err):
+            # A driver can report contention even when a local slot was available.
+            for _ in range(5):
+                check()
+                time.sleep(0.2)
+            code, err = encode(enc_args, hwdec)
         if code != 0 and enc_name not in CPU_ENCODERS and not _graph_failed(err):
             off = hw_failed(enc_name, err)
             log(f"GPU encoder ({enc_name}) failed, re-encoding on CPU" + (" (and for the rest of this session)." if off else "."))

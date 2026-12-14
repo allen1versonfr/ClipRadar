@@ -393,6 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 since = 0.0
             return self._json(poster.view(S, since))
+        if p == "/api/queue/summary":
+            return self._json(render_queue.queue_summary())
         if p == "/api/queue":
             with S.queue_lock:
                 items = [render_queue.queue_public(it) for it in S.queue]

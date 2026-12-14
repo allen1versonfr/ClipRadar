@@ -171,6 +171,13 @@ export const ErrorLog = z.looseObject({
 /** Exports › Clear queue (/api/queue/clear): how many came off the list, and how many are still rendering. */
 export const QueueCleared = z.looseObject({ removed: z.number().default(0), rendering: z.number().default(0), scheduled_kept: z.number().default(0) })
 
+export const QueueSummary = z.object({
+  active: z.number(),
+  held: z.number(),
+  links_needed: z.number(),
+})
+export type QueueSummary = z.infer<typeof QueueSummary>
+
 export const Queue = z.looseObject({
   items: z.array(QueueItem),
   eta: z.number().nullable(),

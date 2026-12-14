@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api/client'
-import { Ok, Queue, Status } from './api/schemas'
+import { Ok, QueueSummary, Status } from './api/schemas'
 import { useConfirm } from './components/Confirm'
 import { getPref, setPref } from './prefs'
 import { StatusBar } from './components/StatusBar'
@@ -42,7 +42,7 @@ function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean
 }
 
 const loadStatus = () => api(Status, '/api/status')
-const loadQueue = () => api(Queue, '/api/queue')
+const loadQueue = () => api(QueueSummary, '/api/queue/summary')
 
 /** 5.0.2: Clip Radar opens on the screen you were on when it closed (not a live session: those end with the app). */
 function restoreScreen(): void {
@@ -115,9 +115,8 @@ export function App() {
   const reviewing = view === 'review' && route.pid ? { pid: route.pid, live: route.live } : lastReview
   const reviewHref = lastReview ? `#review/${lastReview.live ? 'live/' : ''}${lastReview.pid}` : '#review'
   if (stopped) return <div className="stopped" role="status">Clip Radar has stopped. You can close this window.</div>
-  const rendering = (queue.data?.items ?? []).filter(q => q.status === 'queued' || q.status === 'rendering').length
-  // 5.10.0: posted clips whose post's link Clip Radar still needs
-  const linksNeeded = (queue.data?.items ?? []).reduce((n, q) => n + q.views.filter(v => v.link === 'needed').length, 0)
+  const rendering = queue.data?.active ?? 0
+  const linksNeeded = queue.data?.links_needed ?? 0
   const needsYou = status.data?.needs_you ?? 0                    // 5.11.0: scheduled posts that need you
   const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : id === 'schedule' ? needsYou : 0)
   return (

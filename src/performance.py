@@ -956,6 +956,15 @@ def _post_view(k: str, post: dict, now: float) -> dict:
             "takedown": dict(post["takedown"]) if isinstance(post.get("takedown"), dict) else None}
 
 
+def count_links_needed(keys: list) -> int:
+    """Count missing links without building the post and analytics rows."""
+    if not keys:
+        return 0
+    with _lock:
+        posts = _load()["posts"]
+        return sum(key not in posts for key in keys)
+
+
 def views_for(it: dict, now: Optional[float] = None) -> list:
     """Per platform the clip went to: {platform, link: found|needed|dismissed, how, url, …the post's numbers}."""
     out = []

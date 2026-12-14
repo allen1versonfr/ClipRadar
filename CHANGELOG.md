@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.1] - 13/12/2026
+
+### Changed
+- Keep the PC responsive waits briefly for an available hardware encoder and limits CPU clip-render threads when a fullscreen app is in front. Exports shows when a clip fell back to CPU encoding.
+- Use a compact queue summary for badges and the status bar.
+
+### Fixed
+- Wait for the first hardware capability check to finish before selecting an encoder for concurrent renders.
+
 ## [6.6.0] - 13/12/2026
 
 ### Added
