@@ -29,6 +29,7 @@
 | GET | `/api/cleanup` |
 | GET | `/api/learning/explain` |
 | GET | `/api/schedule` |
+| GET | `/api/queue/summary` |
 | GET | `/api/queue` |
 | GET | `/api/export` |
 | GET | `/api/youtube` |

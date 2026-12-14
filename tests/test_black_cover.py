@@ -120,7 +120,8 @@ try:
     check("the GPU encoder isn't used again this session", engine._encoder_cache.get("hw") is None
           and engine._encoder_cache.get("black_start") == FAKE, engine._encoder_cache)
     out2, diag2, _ = render("after.mp4", SRC, engine.RenderOpts(layout="split", captions=False, hw_encode=True))
-    check("the next clip goes straight to the CPU", diag2.get("encoder") == "libx264" and not diag2.get("fallback"), diag2)
+    check("the next clip goes straight to the CPU", diag2.get("encoder") == "libx264"
+          and "Hardware video encoding unavailable" in diag2.get("fallback", ""), diag2)
 
     # 2. a GPU encoder that does its job is left alone
     StandInGpu.black_first = False
