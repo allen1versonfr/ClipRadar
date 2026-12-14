@@ -1,11 +1,11 @@
 import { useCallback } from 'react'
 import { api } from '../api/client'
-import { Queue, type Status, Update } from '../api/schemas'
+import { type QueueSummary, type Status, Update } from '../api/schemas'
 import { usePoll } from '../hooks/usePoll'
 import { plural } from '../format'
 
 /** The bar at the bottom: what's running (a live recording, renders), and an update when there is one. */
-export function StatusBar({ status, error, queue }: { status: Status | undefined; error: string | undefined; queue: Queue | undefined }) {
+export function StatusBar({ status, error, queue }: { status: Status | undefined; error: string | undefined; queue: QueueSummary | undefined }) {
   const upd = usePoll(useCallback(() => api(Update, '/api/update'), []), 60_000).data
   if (error) return <footer className="status-bar"><span className="err-tx">{error}</span></footer>
   // each task links to where it's shown: a live session's Review, or Exports
@@ -17,8 +17,10 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
     else if (l.status === 'waiting') tasks.push({ text: `Waiting for ${l.title || 'the stream'} to go live`, href })
     else if (l.status === 'starting' || l.status === 'reconnecting') tasks.push({ text: l.status === 'starting' ? 'Connecting to stream' : 'Reconnecting', href })
   }
-  const active = (queue?.items ?? []).filter(q => q.status === 'queued' || q.status === 'rendering').length
+  const held = queue?.held ?? 0
+  const active = (queue?.active ?? 0) - held
   if (active) tasks.push({ text: `Rendering ${plural(active, 'clip')}`, href: '#exports' })
+  if (held) tasks.push({ text: `Gaming mode · ${plural(held, 'clip')} waiting`, href: '#exports' })
   // 5.11.0: scheduled posting
   if (status?.posting) tasks.push({ text: `Posting to ${status.posting.platform === 'tiktok' ? 'TikTok' : 'YouTube Shorts'}: ${status.posting.title || 'a clip'}`, href: '#schedule' })
   if (status?.needs_you) tasks.push({ text: `${plural(status.needs_you, 'post')} ${status.needs_you === 1 ? 'needs' : 'need'} you`, href: '#schedule', err: true })

@@ -67,8 +67,8 @@ MOVED = {
                "LINE_LEADS_SOFT", "_line_cost", "_balance", "_chunks", "WM_POSITIONS", "marks_of", "_mpos",
                "mark_anchor", "watermark_anchor", "mark_window", "watermark_window", "_mark_fs",
                "_mark_dialogue", "_wm_alpha", "_shifted", "_join_lines", "title_border", "TITLE_DEFAULT_Y",
-               "TITLE_TOP", "title_top", "build_ass", "_encoder_cache", "RENDER_THREADS", "RENDER_PRIORITY", "ENDING_MAX", "STALL_MAX",
-               "_HW", "_HW_HEVC", "CPU_ENCODERS", "HW_SLOTS", "_hw_slots", "_hw_fails", "_HW_BUSY", "HW_DECODE",
+               "TITLE_TOP", "title_top", "build_ass", "_encoder_cache", "_encoder_choice", "_encoder_probe_lock", "RENDER_THREADS", "RESPONSIVE_CPU_THREADS", "RENDER_PRIORITY", "ENDING_MAX", "STALL_MAX",
+               "_HW", "_HW_HEVC", "CPU_ENCODERS", "HW_SLOTS", "HW_SLOT_WAIT", "_hw_slots", "_hw_fails", "_HW_BUSY", "HW_DECODE",
                "hw_failed", "hw_worked", "_rate_args", "video_encoder", "_probe_hw", "_with_rate", "write_srt",
                "DARK_LUMA", "SEEN_LUMA", "SEEN_SHARE", "BLUR_SHARP", "picture_check", "audio_peak",
                "read_through", "_crop_failed", "_graph_failed", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
@@ -90,7 +90,7 @@ MOVED = {
 
 # the same for server.py (hardening phase 5): the moved modules read server's shared state as S.<name>, never a copy
 SERVER_MOVED = {
-    "render_queue": ["queue_public", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
+    "render_queue": ["queue_public", "queue_summary", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",

@@ -10,7 +10,7 @@ function serve(running: boolean, calls: string[]) {
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
     calls.push(path)
     const answer = path === '/api/status' ? { version: '9.9.9', api: 1, ui: 'web', running, lives: [{ id: 's1', title: 'chan', status: 'recording' }] }
-      : path === '/api/queue' ? { items: [{ id: 'q', status: 'rendering', stage: 'rendering', history: [] }], eta: null }
+      : path === '/api/queue/summary' ? { active: 1, held: 0, links_needed: 0 }
       : path === '/api/update' ? { available: true, latest: '10.0.0', state: 'idle' }
       : path === '/api/recent' || path === '/api/sources' ? [] : { ok: true }
     return new Response(JSON.stringify(path === '/api/sources' ? { items: [] } : answer), { status: 200 })
@@ -25,6 +25,8 @@ describe('the app frame', () => {
     app()
     await waitFor(() => expect(screen.getByTestId('status-bar').textContent).toContain('Rendering 1 clip'))
     expect(screen.getByTestId('status-bar').textContent).toContain('Recording chan')
+    expect(calls).toContain('/api/queue/summary')
+    expect(calls).not.toContain('/api/queue')
     expect(screen.getByTestId('sb-update').textContent).toBe('Update to 10.0.0')
     expect(within(screen.getByTestId('nav-exports')).getByText('1')).toBeTruthy()          // the badge
     const asked = (window as unknown as { askQuit: () => Promise<void> }).askQuit()
@@ -44,6 +46,7 @@ describe('the app frame', () => {
       if (init?.body) posts.push([path, JSON.parse(String(init.body))])
       const answer = path === '/api/status' ? { version: '9.9.9', api: 1, ui: 'web' }
         : path === '/api/project/p1' ? { pid: 'p1', title: 'My stream', duration: 600, vod: '/vod/p1', clips: CLIPS }
+        : path === '/api/queue/summary' ? { active: 0, held: 0, links_needed: 0 }
         : path === '/api/queue' ? { items: [], eta: null } : path === '/api/sources' ? { items: [] }
         : path === '/api/update' ? { available: false } : path === '/api/recent' ? [] : { ok: true }
       return new Response(JSON.stringify(answer), { status: 200 })

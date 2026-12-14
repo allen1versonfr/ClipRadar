@@ -58,6 +58,23 @@ import previews  # noqa: E402
 import listening  # noqa: E402
 
 
+def queue_summary() -> dict:
+    queued = rendering = 0
+    keys = []
+    with S.queue_lock:
+        for it in S.queue:
+            queued += it["status"] == "queued"
+            rendering += it["status"] == "rendering"
+            posts = it.get("posts")
+            if posts:
+                for platform in performance.PLATFORMS:
+                    link = posts.get(platform)
+                    if link and link.get("state", "needed") == "needed":
+                        keys.append(link.get("key") or "")
+        held = queued if _gaming_mode[0] else 0
+    return {"active": queued + rendering, "held": held, "links_needed": performance.count_links_needed(keys)}
+
+
 def queue_public(it: dict) -> dict:
     d = {k: v for k, v in it.items() if k not in ("opts", "cancel", "path", "words", "sig", "_diag", "feat", "learn_key")}
     d["duration"] = round(it["end"] - it["start"], 2)
@@ -831,10 +848,13 @@ def apply_perf(prefs: Optional[dict] = None):
         render.RENDER_PRIORITY[0] = 0x00004000 if sys.platform == "win32" else 0     # BELOW_NORMAL_PRIORITY_CLASS
         # leave one core for you; the lower priority (Windows) already lets what you're doing go first.
         # Half the cores cost a third of the speed (measured: 30 s clip, 4 cores, 23.8 s vs 18.2 s)
-        render.RENDER_THREADS[:] = ["-threads", str(max(2, (os.cpu_count() or 4) - 1))]
+        cpus = os.cpu_count() or 4
+        render.RENDER_THREADS[:] = ["-threads", str(max(2, cpus - 1))]
+        render.RESPONSIVE_CPU_THREADS[0] = max(1, cpus // max(2, p["renders"]))
     else:
         render.RENDER_PRIORITY[0] = 0
         render.RENDER_THREADS[:] = []
+        render.RESPONSIVE_CPU_THREADS[0] = 0
         if _lowered[0]:                     # "Finish faster": back to normal
             _set_priority(0x00000020)       # NORMAL_PRIORITY_CLASS
             _lowered[0] = False
@@ -904,7 +924,7 @@ def queue_note() -> dict:
             return {"note": "", "held": held}
     if not items:
         return {"note": "", "held": []}
-    known = all(exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, x.get("export") or {}))[0],
+    known = all(exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, x.get("export") or {}), probe=False)[0],
                                                 x.get("export") or {})) for x in items)
     note = ("Time left from how fast this PC rendered clips like these before." if known
             else "Time left shows once the first clip of this kind has started rendering (it's timed on this PC).")
@@ -935,7 +955,7 @@ def queue_eta() -> Optional[float]:
                 total += x["eta"]
         else:
             ex = x.get("export") or {}
-            sp = exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, ex))[0], ex))
+            sp = exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, ex), probe=False)[0], ex))
             if not sp:
                 unknown = True
             else:

@@ -62,6 +62,42 @@ check("X described at its size", "720×1280" in exports.describe(exports.setting
 cp = exports.clean({"cap_presets": [{"name": "Bold", "opts": {"caption_color": "#ff0", "evil": 1, "cap_outline": 150}}, {"name": ""}]})
 check("saved caption styles keep only style keys", cp["cap_presets"] == [{"name": "Bold", "opts": {"caption_color": "#ff0", "cap_outline": 150}}], cp["cap_presets"])
 
+# Two render workers arriving during the first hardware probe both get its result.
+import threading  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+from unittest.mock import patch  # noqa: E402
+
+import render  # noqa: E402
+
+gpu_started = threading.Event()
+finish_probe = threading.Event()
+probes = []
+selected = []
+
+
+def probe_run(cmd, **kwargs):
+    if "-encoders" in cmd:
+        return SimpleNamespace(stdout="h264_amf")
+    probes.append(cmd)
+    gpu_started.set()
+    if not finish_probe.wait(5):
+        raise RuntimeError("test did not release hardware probe")
+
+
+with patch.object(render, "run", probe_run), patch.object(render, "ffmpeg", lambda: "ffmpeg"), patch.dict(render._encoder_cache, clear=True):
+    opts = engine.RenderOpts(hw_encode=True)
+    first_worker = threading.Thread(target=lambda: selected.append(render.video_encoder(opts)[0]))
+    second_worker = threading.Thread(target=lambda: selected.append(render.video_encoder(opts)[0]))
+    first_worker.start()
+    assert gpu_started.wait(5)
+    check("encoder estimates never run or wait for the hardware probe", render.video_encoder(opts, probe=False)[0] == "libx264")
+    second_worker.start()
+    second_worker.join(0.1)
+    finish_probe.set()
+    first_worker.join(5)
+    second_worker.join(5)
+    check("concurrent renders share the successful hardware probe", selected == ["h264_amf", "h264_amf"] and len(probes) == 1, selected)
+
 # ---------------------------------------------------------------- file names
 f = {"title": "No way he did that?!", "streamer": "Sam", "number": "03", "date": "2026-10-13", "hashtags": ""}
 check("template fills in", exports.file_name("{streamer} - {title}", f) == "Sam - No way he did that!", exports.file_name("{streamer} - {title}", f))

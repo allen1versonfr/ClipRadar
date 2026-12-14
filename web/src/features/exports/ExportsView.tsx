@@ -312,6 +312,7 @@ interface RowProps {
 
 function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: RowProps) {
   const st = statusText(q, now)
+  const fallback = q.history.at(-1)?.fallback
   const removeLabel = q.status === 'done' ? 'Remove from list (the file stays)' : q.status === 'error' ? 'Remove' : 'Cancel'
   return (
     <tr className={selected ? 'sel' : ''} data-testid="export-row" data-id={q.id} data-status={q.status}
@@ -331,6 +332,7 @@ function Row({ q, now, selected, onSelect, onRemove, onRetry, ticked, onTick }: 
       <td>
         <div className="st-cell">
           <span className={`st ${q.status}`} data-testid="export-status">{st.label}</span>
+          {q.status === 'done' && fallback?.includes('used the CPU') && <span className="muted small" title={fallback}>CPU fallback</span>}
           {q.status === 'rendering' && (
             st.fraction === null
               ? <span className="meter busy" role="progressbar" aria-label={st.label}><i /></span>
