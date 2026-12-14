@@ -189,11 +189,11 @@ def clean(d: dict) -> dict:
             rep.append([str(pair[0]).strip()[:40], str(pair[1]).strip()[:40]])
     out["replace"] = rep
     out["vocab"] = [str(w).strip()[:40] for w in (d.get("vocab") or []) if str(w).strip()][:200]
-    out["renders"] = int(min(max(int(d.get("renders") or 1), 1), 3))
+    out["renders"] = int(min(max(int(d.get("renders") or 1), 1), 5))
     dl = d.get("downloads")
-    out["downloads"] = int(min(max(int(dl if dl is not None else 0), 0), 3))
-    out["lives"] = int(min(max(int(d.get("lives") or 2), 1), 3))
-    out["priority"] = d.get("priority") if d.get("priority") in ("responsive", "fast") else "responsive"
+    out["downloads"] = int(min(max(int(dl if dl is not None else 0), 0), 5))
+    out["lives"] = int(min(max(int(d.get("lives") or 2), 1), 5))
+    out["priority"] = d.get("priority") if d.get("priority") in ("responsive", "fast", "gaming") else "responsive"
     presets = []
     for cp in (d.get("cap_presets") or [])[:30]:
         if isinstance(cp, dict) and str(cp.get("name") or "").strip() and isinstance(cp.get("opts"), dict):

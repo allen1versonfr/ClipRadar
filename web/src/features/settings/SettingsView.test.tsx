@@ -67,11 +67,22 @@ describe('Settings', () => {
     const perf = panel('set-perf')
     const renders = await perf.findByLabelText('Clips rendering at once')
     await waitFor(() => expect((renders as HTMLSelectElement).disabled).toBe(false))
-    fireEvent.change(renders, { target: { value: '3' } })
+    for (const select of [renders, perf.getByLabelText('Downloads at once'), perf.getByLabelText('Live streams at once')]) {
+      expect(within(select).getByRole('option', { name: '5' })).toBeTruthy()
+    }
+    fireEvent.change(renders, { target: { value: '5' } })
     fireEvent.click(perf.getByRole('radio', { name: 'Finish faster' }))
-    await waitFor(() => expect(posted('/api/export')).toEqual([{ renders: 3 }, { priority: 'fast' }]))
+    await waitFor(() => expect(posted('/api/export')).toEqual([{ renders: 5 }, { priority: 'fast' }]))
     expect((await perf.findByTestId('perf-info')).textContent).toContain('8 processor threads · memory 4.0 GB free of 16.0 GB')
     expect(perf.getByTestId('perf-info').textContent).toContain('h264_nvenc 3.1× real time')
+  })
+
+  it('saves Gaming mode from Performance', async () => {
+    renderSettings()
+    const perf = panel('set-perf')
+    const gaming = await perf.findByRole('radio', { name: 'Gaming mode' })
+    fireEvent.click(gaming)
+    await waitFor(() => expect(posted('/api/export')).toEqual([{ priority: 'gaming' }]))
   })
 
   it('asks before updating, and does nothing on Cancel', async () => {

@@ -235,7 +235,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .form-grid .span2 { grid-column: span 2; }
 /* 5.36.0: a Seg in a narrow form column (Live stream's How many clips) ran into the field beside it: it fills its cell,
    its buttons share the width, and it wraps rather than spill over */
-.form-grid .seg { max-width: 100%; flex-wrap: wrap; }
+.form-grid .seg, .render-priority .seg { max-width: 100%; flex-wrap: wrap; }
 .form-grid .seg button { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
 @media (max-width: 720px) { .form-grid .span2 { grid-column: auto; } }
 .clip-length { min-width: 0; }

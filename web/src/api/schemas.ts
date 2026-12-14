@@ -444,7 +444,7 @@ export const ExportPerf = z.looseObject({
     renders: z.number().default(1),
     downloads: z.number().default(0),
     lives: z.number().default(2),
-    priority: z.enum(['responsive', 'fast']).catch('responsive'),
+    priority: z.enum(['responsive', 'fast', 'gaming']).catch('responsive'),
   }),
 })
 export type ExportPerf = z.infer<typeof ExportPerf>

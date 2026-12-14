@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.0] - 13/12/2026
+
+### Added
+- Gaming mode holds queued clip exports and caption prefetch while live recording and moment detection continue. Switch modes to resume the queue.
+- Performance settings allow up to five simultaneous clip renders, downloads, and live streams.
+
 ## [6.5.1] - 13/12/2026
 
 ### Changed
