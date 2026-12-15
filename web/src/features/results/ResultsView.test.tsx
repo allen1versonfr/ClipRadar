@@ -155,21 +155,19 @@ describe('Results (5.10.0)', () => {
     expect(within(screen.getByTestId('results-view-span')).getByRole('radio', { name: 'All time' }).getAttribute('aria-checked')).toBe('true')
   })
 
-  it('5.36.0: Views today: the views every post got since midnight, from its readings, with yesterday under it', async () => {
-    const now = Math.floor(Date.now() / 1000)
-    const mid = new Date(); mid.setHours(0, 0, 0, 0)
-    const m = Math.floor(mid.getTime() / 1000)
-    // read at midnight-ish and now: 500 then 1,500, so 1,000 of them today; an older post read before today adds none
-    const items = [{ ...posts[0]!, key: 'tiktok:a', views: 1500, posted_at: m - 2 * 86400,
-      snaps: [{ m: '1d', t: m, views: 500 }, { m: '3d', t: now, views: 1500 }] },
-    { ...posts[1]!, key: 'youtube:c', views: 2100, posted_at: m - 20 * 86400, snaps: [{ m: '7d', t: m - 13 * 86400, views: 2100 }] }]
-    vi.stubGlobal('fetch', server([], { ...base, items }))
+  it('shows the same sampled daily views in the tile and the combined chart', async () => {
+    const recorded = { day: '2026-12-12', posts: 4, views: 1000, sampled: 1,
+      tiktok: 1000, youtube: 0, tiktok_sampled: 1, youtube_sampled: 0 }
+    vi.stubGlobal('fetch', server([], { ...base, daily: [recorded] }))
     show()
     await screen.findAllByTestId('results-row')
-    const tile = within(screen.getByTestId('results-view-tiles')).getByText('Views today').closest('.rs-tile') as HTMLElement
+    const tile = within(screen.getByTestId('results-view-tiles')).getByText('Estimated views today').closest('.rs-tile') as HTMLElement
     expect(tile.querySelector('.v')!.textContent).toBe('1k')
-    expect(tile.textContent).toContain('from 1 post')
-    expect(within(tile).getByRole('tooltip').textContent).toMatch(/since midnight/)       // explained on hover
+    expect(tile.textContent).toContain('From 1 measured post')
+    expect(within(tile).getByRole('tooltip').textContent).toContain('since midnight')
+    const chart = screen.getByTestId('results-daily-activity')
+    expect(within(chart).getByRole('img').getAttribute('aria-label')).toContain('posts published as bars')
+    expect(chart.querySelector('tbody tr')!.textContent).toContain('12/1241,0001,000—1')
   })
 
   it('explains the settings and controls that need it, on hover', async () => {

@@ -574,9 +574,13 @@ export const StudioFind = z.looseObject({
     most: z.number().nullish(), minutes: z.number().nullish() }).nullish(),
 })
 export type StudioFind = z.infer<typeof StudioFind>
+const PerfDay = z.object({ day: z.string(), posts: z.number(), views: z.number().nullable(), sampled: z.number(),
+  tiktok: z.number(), youtube: z.number(), tiktok_sampled: z.number(), youtube_sampled: z.number() })
+export type PerfDay = z.infer<typeof PerfDay>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),
+  daily: z.array(PerfDay).default([]),
   usual: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default(''), kind: z.string().optional(),
     views: z.number().nullish(), n: z.number().default(0), at: z.string().default('7d'),
     /** 5.26.0: where the middle half of the posts lands, and how many posts a usual needs */

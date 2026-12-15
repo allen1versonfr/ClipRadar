@@ -129,13 +129,21 @@ try:
 
         page.set_viewport_size({"width": 1920, "height": 1080})
         search = page.get_by_role("searchbox", name="Search your posts")
+        daily = page.get_by_test_id("results-daily-activity")
         for zoom in (1, 1.25):
             page.locator("body").evaluate("(body, zoom) => { body.style.zoom = zoom }", zoom)
             search.scroll_into_view_if_needed()
             box = search.bounding_box()
             check(f"the search fits at 1080p with {zoom:.0%} scaling",
                   box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 1920)
+            chart = daily.get_by_role("img").bounding_box()
+            panel = daily.bounding_box()
+            check(f"daily activity fits at 1080p with {zoom:.0%} scaling",
+                  chart is not None and panel is not None and chart["width"] <= panel["width"] + 1)
         page.locator("body").evaluate("body => { body.style.zoom = '' }")
+        daily.get_by_text("Daily numbers and coverage").click()
+        check("daily view coverage lists every calendar date", daily.locator("tbody tr").count() == 30)
+        daily.get_by_text("Daily numbers and coverage").click()
         search.fill("zzzzz")
         page.get_by_text("No posts match your search.").wait_for()
         check("search hides the rows and keeps the report open",
