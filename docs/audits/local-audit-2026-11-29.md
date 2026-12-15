@@ -8,7 +8,7 @@ clear (5.8.4).
 - While this ran, Clip Radar was recording two live streams (one 4 h 38 min in), and titling each moment
   with Whisper `large-v3` on the graphics card.
 - The speed audit script loads the PC for an hour or more. It would have skewed its own numbers, competed with the
-  live titling, and (see the 11/08 audit) it writes to the real the project drive.
+  live titling, and it writes to the configured project drive (see the 11/08 audit).
 - So the numbers come from two places:
   - **Real use:** the app's own log (`clipradar.log`, 10/14 to 11/29) and its learned speeds (`export_speeds.json`,
     `song_eraser_device.json`). This covers 5 real Export VOD and Segments runs on 5.7.8.
@@ -61,7 +61,7 @@ the processor path is for (see finding 1), but an idle-PC number is still missin
 | 6a | Never sits at one percent; Stop works | 5.7.6's limits are in. No stuck export in the log since 5.7.8 |
 | 6b | A failing copy, eraser or check doesn't fail the export | **Yes**: no export failed after 5.7.8. 11/22 (5.7.7) showed the failure 5.7.8 fixed: "The song eraser failed ('erase'): 325 stretches muted instead" |
 | 6c | OBS `.ts`/`.flv` segments in sync | Not measured (no OBS recordings on this PC) |
-| 6d | Saved live streams land in Exported VODs | **Yes**: four, in the project drive |
+| 6d | Saved live streams land in Exported VODs | **Yes.** Four appeared in the configured Exported VODs folder. |
 | 7a | Hover explanations right and placed well | Export VOD's, Segments' and Settings › Performance's read right against the code. Placement at the window's edges: not checked in a window |
 | 7b | Settings that still need one | **Layout** (Blur fit and Square blur aren't obvious) and **How many clips** (live and Targets). Added in 5.8.4 |
 

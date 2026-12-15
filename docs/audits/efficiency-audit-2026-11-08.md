@@ -186,8 +186,8 @@ From `launches.csv`, run 1, render 2 (render 1 adds 4 for the session's encoder 
 
 **F7. Every local file named `vod.mp4` shares one project folder.** Not a speed finding, but this audit hit it.
 
-- **Evidence:** opening the project drive as a local file wrote its project into the project drive, an older,
-  unrelated project for another `vod.mp4`. Its `meta.json` was replaced.
+- **Evidence:** opening the downloaded `vod.mp4` as a local file reused an older, unrelated project folder.
+  Its `meta.json` was replaced.
 - **Code:** `engine.py:466-467`: the project folder is the slug of the file's name, and every Clip Radar download is
   called `vod.mp4`.
 - **Fix:** name a local file's project after its folder too (or a short hash of its full path) when the name is `vod`.
@@ -237,7 +237,7 @@ measured with `scripts/audit_speed.py` once its own problems below are fixed. Fi
    `sys.addaudithook` on `subprocess.Popen` gives the arguments; the timing can come from a thread that waits on the
    handle), and give each run a deadline.
 2. **It writes into the owner's projects and loads the owner's render queue.** `fresh_data` (`audit_speed.py:227-237`)
-   copies every `*.json`, including `locations.json` (so projects went to the real the project drive, see F7) and `queue.json`
+   copies every `*.json`, including `locations.json` (so projects went to the configured project drive, see F7) and `queue.json`
    (717 KB of real queue, restored on start; nothing rendered from it this time). Fix: copy only the settings files.
 3. **The card's Whisper is never available**, because only `models` and `tools` are linked, not `whisper-vulkan`
    (`audit_speed.py:236`). So titles always run on the CPU, unlike real use, and F1 can't show up. Fix: link it too.
