@@ -714,6 +714,17 @@ if shutil.which("ffmpeg"):
     check("after an export, the file is shown and YouTube's upload page opened", got.get("opened")
           and ("url", vodexport.YT_UPLOAD_URL) in vodexport.studio.opened
           and any(k == "reveal" for k, _ in vodexport.studio.opened), vodexport.studio.opened)
+    from unittest.mock import patch
+    import ytclips
+    with (patch.object(ytclips, "load", return_value=dict(ytclips.DEFAULTS, publish=True)),
+          patch.object(vodexport.studio_auto, "available", return_value=True),
+          patch.object(vodexport.youtube_auto, "upload_youtube",
+                       return_value={"language": "en", "published": True}) as upload):
+        job = wait(server.jobs[vodexport.to_youtube(server, PID, {"auto": True})["job"]])
+        check("VOD upload uses the publishing preference and requires English",
+              job["status"] == "done" and upload.call_args.kwargs["opts"]["publish"]
+              and upload.call_args.kwargs["opts"]["require_english"]
+              and server.projects[PID]["vod_yt"]["state"] == "published")
     check("a title YouTube takes", vodexport.studio_auto.youtube_title("  My <best>\n stream " + "x" * 200) ==
           ("My best stream " + "x" * 200)[:100].rstrip())
 else:

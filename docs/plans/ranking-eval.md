@@ -131,7 +131,7 @@ python scripts/eval_ranking.py score CORPUS --ablate                            
 - **Twitch's clip button bias.** The last 30 s before the press is the window, so "payoff = last 10 s" is a
   guess. Check it on 20 clips by hand in phase 3 and adjust.
 - **Small streams have few clips.** The ≥8 truth moments rule keeps them out, so small streams are
-  under-tested. Report that, and consider the owner's own kept/posted clips (`learning.json`) as a second
+  under-tested. Report that, and consider a consented sample of kept or posted clips (`learning.json`) as a second
   answer key for small streams later.
 - **Network access.** If GQL refuses or rate-limits, `build` must retry and resume, as title_corpus's `gql()`
   does.

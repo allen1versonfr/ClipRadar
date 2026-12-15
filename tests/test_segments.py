@@ -288,6 +288,13 @@ if shutil.which("ffmpeg"):
           ("url", ytclips.UPLOAD_URL) in studio.opened and ("reveal", early) in studio.opened, studio.opened)
     check("with the title and description given, made a title YouTube takes", r["title"] == "Early bit" and r["description"] == "From the stream", r)
     check("and the screen shows it was sent", segments.view(server)["youtube"].get(os.path.abspath(early), {}).get("url") == ytclips.UPLOAD_URL)
+    from unittest.mock import patch
+    import studio_auto
+    import youtube_auto
+    with (patch.object(studio_auto, "available", return_value=True),
+          patch.object(youtube_auto, "upload_youtube", return_value={"language": "en"}) as upload):
+        job = wait(server.jobs[segments.to_youtube(server, e["id"], {"file": early, "auto": True})["job"]])
+        check("Segments upload requires English", job["status"] == "done" and upload.call_args.kwargs["opts"]["require_english"])
     try:
         segments.to_youtube(server, e["id"], {"file": video})
         check("a file Segments didn't save is refused", False)

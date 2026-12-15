@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.2] - 15/12/2026
+
+### Added
+- Search Your posts in Results by clip title, streamer, or platform.
+
+### Fixed
+- Export VOD uses Settings › YouTube to fill in the upload and publish when Press Post for me is enabled.
+- Segments and Export VOD verify that YouTube Studio has selected English before continuing.
+
 ## [6.6.1] - 13/12/2026
 
 ### Changed
@@ -396,7 +405,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   analysis log, before its pictures.
 - When a red score sits below the visible list in Moments, `readme_shots.py` also takes `review-scores.png`: the
   first red clip picked and scrolled into view, so the yellow, grey and red ones above it show together.
-- TikTok Studio and YouTube Studio page fingerprints from the owner's PC, 2 Dec 2026 (taken with 5.14.0's selectors);
+- TikTok Studio and YouTube Studio page fingerprints from the test PC, 2 Dec 2026 (taken with 5.14.0's selectors);
   every part an upload relies on is still found.
 
 ### Fixed
@@ -918,7 +927,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Erasing songs went from about 5 minutes to over an hour, and stayed that way.** The song eraser runs about 14
   times quicker on the graphics card than on the processor. One failure on the card (a driver hiccup, or the card
   shared with Whisper at that moment) made Clip Radar keep it on the processor for every export after, for good,
-  with no second try: on the owner's PC, an export's songs took 1 h 9 min instead of 5 min. Now:
+  with no second try: on the test PC, an export's songs took 1 h 9 min instead of 5 min. Now:
   - a failure on the card is remembered with when it happened. The card is tried again on an export after Clip Radar
     restarts, or 24 hours later. After 3 failures in a row it's left for a week. An export that finishes on the card
     forgives earlier failures. A failure partway through an export still goes on on the processor, as before;
@@ -1536,13 +1545,13 @@ A clean-up pass over the whole project. Nothing you see in the app changes.
 
 ## [5.8.4] - 11/29/2026
 
-Checked on the owner's own PC (Ryzen 5 5600X, RX 7600 XT, issue 139): `docs/audits/local-audit-2026-11-29.md`.
+Checked on a Windows test PC (issue 139): `docs/audits/local-audit-2026-11-29.md`.
 
 ### Fixed
 - **The song eraser on the processor was twice as slow as it needed to be on a busy PC.** 5.7.5 had its threads spin
   while waiting for the model's next step, timed on an idle 4-core machine. With anything else running (here: two live
   streams recording), a thread below normal priority gets paused and the others spin waiting for it: 116 s for each 10 s
-  of song on the 5600X, against 55 s without spinning. The processor runs the song eraser just when the PC is busy
+  of song on the test CPU, against 55 s without spinning. The processor runs the song eraser just when the PC is busy
   (a game holding the graphics card, with Automatic), so it now waits without spinning, still on every core.
 
 ### Changed
@@ -1575,7 +1584,7 @@ Checked on the owner's own PC (Ryzen 5 5600X, RX 7600 XT, issue 139): `docs/audi
 - **The YouTube check's time estimate was hours too long.** Export VOD said 7 to 10 hours for checking YouTube won't
   still hear the songs. It used a speed timed before 5.7.8, when the check ran the song eraser model over every
   sample, and then added the model's time again on top. The check's whole time is now kept under a new name, with or
-  without the model, and the old speed isn't read. For 4 h 21 min of song on the RX 7600 XT, the estimate is now about 40 minutes (not yet timed on a real export).
+  without the model, and the old speed isn't read. For 4 h 21 min of song on the AMD GPU, the estimate is now about 40 minutes (not yet timed on a real export).
 
 ### Changed
 - **The YouTube check is quicker.** Each sample goes to Shazam as soon as the model has pulled the music out of it,
@@ -2401,7 +2410,7 @@ The clips viewers made of a Twitch VOD now count where they really happened, and
 - **The download code moved out of engine.py into its own file, with no changes** (`src/acquire.py`: `acquire`, `probe_url`, the yt-dlp and TwitchDownloader downloads, and reading chat replays). This is the second step of splitting `engine.py`, which is now 3,335 lines. Nothing works differently, and `engine.acquire` and the rest still work.
 - **The storage code moved out of engine.py into its own file, with no changes** (`src/storage.py`: `storage_summary`, `delete_vods`, `delete_clips`, `recent_projects` and their helpers). This is the first step of splitting the 4,800-line `engine.py` into smaller files. Nothing works differently. `engine.storage_summary` and the rest still work, and Settings › Storage and automatic cleanup now call `storage` directly.
 - **A failed TikTok or YouTube Studio upload records what the page looked like.** Before, the error log only had the message, so each fix to the upload was worked out afterwards from what you remembered seeing. Now the failure in `errors.jsonl` (Settings › About › Error log) comes with a fingerprint of the page: which of the parts Clip Radar looks for were there, visible and pressable, TikTok's own marks on the page, the words on up to 40 buttons, the page's address without its query, its language, the window size and Clip Radar's version (`studio_auto.fingerprint`). Nothing personal is in it: your caption, title, description, the file's name and your account's name are blanked, and so is anything that looks like an @handle, hashtag, number or e-mail. Taking it never holds up the hand-off by more than 2 seconds, and if the page won't give one the failure is recorded without it.
-- **A check of TikTok Studio's page that uploads nothing, for developers** (`scripts/studio_check.py`, `studio_auto.check_page`). It opens the upload page in Clip Radar's own browser window, waits for it, takes the same fingerprint and says PASS or FAIL for each part an upload looks for. Nothing is typed and nothing is pressed. `--file` (TikTok only, off by default) also puts a short video in to check the caption box and Post appear, then opens the upload page again so the video is left behind, never posted. YouTube is checked without a video, because YouTube makes a draft as soon as a file goes in. Each run is saved to `tests/assets/studio_fingerprints/<date>.json`, and comparing two of them shows what TikTok changed. The one there now is from the stand-in page, not TikTok: the first real one has to be taken on the owner's PC, signed in.
+- **A check of TikTok Studio's page that uploads nothing, for developers** (`scripts/studio_check.py`, `studio_auto.check_page`). It opens the upload page in Clip Radar's own browser window, waits for it, takes the same fingerprint and says PASS or FAIL for each part an upload looks for. Nothing is typed and nothing is pressed. `--file` (TikTok only, off by default) also puts a short video in to check the caption box and Post appear, then opens the upload page again so the video is left behind, never posted. YouTube is checked without a video, because YouTube makes a draft as soon as a file goes in. Each run is saved to `tests/assets/studio_fingerprints/<date>.json`, and comparing two of them shows what TikTok changed. The one there now is from the stand-in page, not TikTok: the first real one has to be taken on the test PC, signed in.
 - **clipradar.log says how each upload, download, live start, render and Discord send ended.** Until now only failures were written down, so there was no way to tell how often something fails. Each attempt now writes one `Outcome` line, shaped like the `Timing` lines, for example `Outcome upload site=tiktok step="caption box" result=failed` (`src/outcome.py`). It says ok, failed or cancelled, which site or platform, and where it failed. It never has a title, caption, file name or link in it. Nothing you see in the app changes.
 - **A reliability report for developers** (`scripts/reliability_report.py LOGDIR --days 14`). It reads the `Outcome` lines and `errors.jsonl` and writes a Markdown table for each feature: attempts, how many went through, the failure rate and the failures by step. Under the table it lists the 5 most common messages for each feature, and the newest page fingerprint for each upload step that failed. The owner runs it on their PC and commits the report under `docs/audits/`.
 
@@ -2478,7 +2487,7 @@ Export VOD takes the music out from under people talking instead of silencing th
 
 ### Changed
 - **With captions off, nothing is listened to.** Before, an export with captions off still heard the whole video when word muting was on. Muting now uses the flagged words queue, which you run when you want it.
-- **Much quicker without burned-in captions.** At the Original size with no burned-in captions, the picture is copied as it is and only the sound is made again. A 10-minute 1080p video took 18 s instead of 100 s on the owner's PC (5.4 times quicker); a long stream gains the same way. Size now starts at Original (the video's own size).
+- **Much quicker without burned-in captions.** At the Original size with no burned-in captions, the picture is copied as it is and only the sound is made again. A 10-minute 1080p video took 18 s instead of 100 s on the test PC (5.4 times quicker); a long stream gains the same way. Size now starts at Original (the video's own size).
 
 ### Tests
 - `tests/test_vodexport.py`: how much of a music stretch is speech, the suggestion is always one of the choices, the queue (masked context, a flagged word next to another masked in both lines), the caption style sent, the picture copied only when nothing is drawn on it; with FFmpeg: nothing listened to with captions off, every frame copied, a stretch through the music remover (a stand-in model) with the sound before and after it unchanged, the exact preview, a file opened from another folder and listed again once closed, and YouTube Studio opened with the file shown.
@@ -2564,7 +2573,7 @@ These need a quality check or a measurement on a real PC first:
 - **Opening a long video from a hard drive.** It's disk-bound: about 35 of 57 s was waiting for the drive. There's no code fix; an SSD would help.
 
 ### Speed audit script
-`scripts/audit_speed.py`'s own problems, found on the owner's PC (efficiency audit §6):
+`scripts/audit_speed.py`'s own problems, found on the test PC (efficiency audit §6):
 - **No more hangs.** It no longer replaces `subprocess.Popen`, which hung the app in 3 of 4 runs. An audit hook notes each launch, and a watcher outside the app times it. Each run also has a deadline.
 - **Only settings are copied.** Before, a run wrote its projects into the real projects folder and loaded the real render queue. Where things go, the queue, cleanup and the hotkey are never copied now.
 - **Whisper on the graphics card works in a run**, as it does in real use (`whisper-vulkan` and `cuda` are linked too).
@@ -2924,7 +2933,7 @@ Clip Radar now records how long each step takes.
 Live titles stay on the graphics card while a game is running.
 
 ### Fixed
-- **Live titles took up to 17 minutes while a game was running.** A game slowed Whisper on the card past the length of the sound, and after two such runs Clip Radar left the card until it restarted. The titles then went to a CPU the game had already filled. Measured with Cyberpunk 2077 and large-v3 on an RX 7600 XT: 59 s on the card for 45 s of sound, against 154 to 1042 s per title on the CPU. A slow run now counts against the card only when the CPU has room.
+- **Live titles took up to 17 minutes while a game was running.** A game slowed Whisper on the card past the length of the sound, and after two such runs Clip Radar left the card until it restarted. The titles then went to a CPU the game had already filled. Measured with Cyberpunk 2077 and large-v3 on an AMD GPU: 59 s on the card for 45 s of sound, against 154 to 1042 s per title on the CPU. A slow run now counts against the card only when the CPU has room.
 - **The card comes back.** When Whisper does leave the card, it gets another try after 10 minutes instead of waiting for a restart, so closing a game or a driver recovering no longer leaves the CPU doing the work all session.
 - **Saying why.** The log now records when Whisper leaves the card and the reason, and Settings says the card stopped instead of "no GPU support installed".
 
@@ -2960,7 +2969,7 @@ Upload to TikTok gets past the browser failing to open, and the app fits big mon
 Whisper now runs on AMD and Intel graphics cards, and Clip Radar picks the card or the CPU for each job.
 
 ### Added
-- **Whisper on AMD and Intel cards.** Settings › Performance › Graphics card offers a download of about 0.5 GB: whisper.cpp built with Vulkan, checked by SHA-256 and removable. Measured on an RX 7600 XT with large-v3: about 2x real time against 1.5x on the CPU, and about 94% less CPU time, which keeps a live session from falling behind on titles. Not yet tried on an Intel card.
+- **Whisper on AMD and Intel cards.** Settings › Performance › Graphics card offers a download of about 0.5 GB: whisper.cpp built with Vulkan, checked by SHA-256 and removable. Measured on an AMD GPU with large-v3: about 2x real time against 1.5x on the CPU, and about 94% less CPU time, which keeps a live session from falling behind on titles. Not yet tried on an Intel card.
 - **The card or the CPU, per job.** Clip Radar finds your card and reads how busy it and the CPU are. Titles and Deep scan run on the card. Final captions stay on faster-whisper on the CPU, because its words and timing are more exact. While a game or full render slots have the card and the CPU has room, titles move to the CPU. Settings shows where each job last ran and why, and **Whisper runs on** can fix it to Automatic, Graphics card or CPU. NVIDIA cards with GPU support work as before.
 
 ### Changed

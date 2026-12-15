@@ -9,7 +9,7 @@ round puts reliability first. It builds on the earlier audits in this folder
 Environment: Linux container, 4 cores, 15 GB RAM, Python 3.13, FFmpeg 6.1.1 (Ubuntu), no GPU.
 Windows was checked through the repo's own CI (windows-latest), which builds the exe and installer,
 installs them, updates over the previous release and runs `tests/e2e.py` against the packaged app.
-**Not tested here:** the user's Ryzen 5 5600X / RX 7600 XT PC, AMD's AMF encoder, and code signing.
+**Not tested here:** a Windows test PC, AMD's AMF encoder, and code signing.
 
 ## 1. What the app is (measured from the repository)
 
@@ -170,7 +170,7 @@ scripts\build_exe.bat                                # Windows: exe + installer 
 
 ## 8. Known limitations and next steps
 
-1. **Not measured on the target PC.** AMF (RX 7600 XT) against x264 is the most useful number still
+1. **Not measured on the target PC.** AMF (AMD GPU) against x264 is the most useful number still
    missing. The encoder probe picks AMF automatically when it works, and a failed GPU encode falls back
    to the CPU. Run `scripts/bench_pipeline.py --presets` on that PC to get the trade-off.
 2. ~~FFmpeg can outlive a crashed app on Windows.~~ **Fixed in 4.13.1** (`src/procjob.py`). FFmpeg,

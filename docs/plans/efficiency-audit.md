@@ -8,7 +8,7 @@ or per poll.
 Read [`README.md`](README.md) in this folder first. Issue #47 already has the timer (`src/timing.py`, #55)
 and the first numbers (comments of 2026-11-01). This plan builds on those. It doesn't redo them.
 
-**Target machine:** the owner's PC. Ryzen 5 5600X (6 cores, 12 threads), RX 7600 XT. AMD means no CUDA:
+**Target machine:** the test PC. Six-core CPU and AMD GPU. AMD means no CUDA:
 faster-whisper runs on the CPU, the card runs whisper.cpp over Vulkan (`whispercpp.py`), and encoding uses
 AMF. CI numbers on Linux runners count only where they're the only numbers available, and are always marked.
 
@@ -68,7 +68,7 @@ records the median. A first run that has to download models doesn't count.
 All of this goes in `scripts/audit_speed.py`, so the whole audit can be rerun after each fix and in the
 future, with the same inputs. Done: the script covers instruments 1 to 4.
 
-**Running it on the owner's PC** takes one step: double-click `scripts\speed_audit.bat`, or ask a Claude Code
+**Running it on the test PC** takes one step: double-click `scripts\speed_audit.bat`, or ask a Claude Code
 session in this repository to "run the speed audit" (the `speed-audit` skill, `.claude/skills/speed-audit/SKILL.md`).
 The `.bat` sets up Python and the packages, then `audit_speed.py --auto` does the rest:
 - FFmpeg and the laughter detector, copied from the installed app or downloaded;
@@ -216,4 +216,4 @@ costs more. The suspects:
   and the blind test have to cover noisy clips (input E).
 - **Two renders at once** on this PC may slow both, because the game, AMF and whisper.cpp share the card.
   Only ship it if the sampler shows a gain.
-- **Numbers from one PC.** Budgets are for the owner's PC, which is the only one that matters here.
+- **Numbers from one PC.** Budgets are for the test PC, which is the only one that matters here.

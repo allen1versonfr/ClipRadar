@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
@@ -39,6 +39,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (select) setSel(select) }, [select])
   const r = poll.data
+  const groups = useMemo(() => groupPosts(r?.items ?? []), [r?.items])
   // 5.16.0: while Find links in Studio is going, its step and result are shown as they come
   const finding = Object.values(r?.studio ?? {}).some(x => x.running)
   useEffect(() => {
@@ -149,7 +150,6 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const yt = usualFor(r, 'youtube', account)
   const nTT = r.items.filter(p => p.platform === 'tiktok').length
   // 5.14.0: a clip posted on TikTok and on YouTube is one row with both counts
-  const groups = groupPosts(r.items)
   const shownGroup = post ? groups.find(g => g.posts.some(x => x.key === post.key)) : undefined
   const notEnough = r.progress.week < r.progress.min
   // 5.31.0: how many posts went up each day (Posted today, and a heading over each day's posts)
@@ -209,42 +209,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             <BuildUp items={r.items} />
             <WhatWorked items={r.items} />
           </div>
-          <h2>Your posts</h2>
-          {ticked.size > 0 && (
-            <div className="row wrap bulk-bar" role="toolbar" aria-label="Ticked posts" data-testid="results-bulk">
-              <span>{ticked.size} ticked</span>
-              <button className="btn sm ghost" onClick={() => void stopTicked()} data-testid="results-bulk-stop">Stop tracking</button>
-              <button className="btn sm ghost" onClick={() => setTicked(new Set())}>Untick all</button>
-            </div>)}
-          <div className="table-scroll">
-            <table className="ex-table rs-table" data-testid="results-table">
-              <thead><tr>
-                <th className="tick" aria-label="Tick" /><th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
-                <th><span className="th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(r.span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span></th>
-              </tr></thead>
-              <tbody>
-                {r.needed.map(n => (
-                  <tr key={needKey(n)} className={needKey(n) === shownKey ? 'sel' : ''} onClick={() => pick(needKey(n))}
-                      data-testid="results-row" data-key={needKey(n)} aria-selected={needKey(n) === shownKey}>
-                    <td className="tick" /><td><Thumb src={n.thumb} /></td>
-                    <td><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div><div className="t2">{n.streamer}</div></td>
-                    <td className="t2 nowrap">{postedAt(n.at)}</td>
-                    <td className="r views">—</td>
-                    <td><span className="warn-tx small">Link needed</span></td>
-                  </tr>
-                ))}
-                {groups.map((g, i) => {
-                  const day = groupDay(g), first = !!day && (i === 0 || groupDay(groups[i - 1]!) !== day)
-                  return <Fragment key={g.key}>
-                    {first && <tr className="rs-day" data-testid="results-day"><td colSpan={6}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
-                    <PostRow g={g} span={r.span} selected={g.posts.some(p => p.key === shownKey)}
-                             ticked={g.posts.every(p => ticked.has(p.key))} onTick={on => tick(g.posts.map(p => p.key), on)}
-                             onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
-                  </Fragment>
-                })}
-              </tbody>
-            </table>
-          </div>
+          <PostTable groups={groups} needed={r.needed} span={r.span} perDay={perDay} groupDay={groupDay}
+                     shownKey={shownKey} ticked={ticked} pick={pick} tick={tick}
+                     onStop={() => void stopTicked()} onUntick={() => setTicked(new Set())} />
         </div>
         {need
           ? <NeededDetail n={need} accountName={r.accounts.find(a => a.platform === need.platform)?.name ?? ''}
@@ -257,6 +224,67 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             : null}
       </div>
     </section>
+  )
+}
+
+function PostTable({ groups, needed, span, perDay, groupDay, shownKey, ticked, pick, tick, onStop, onUntick }: {
+  groups: PostGroup[]; needed: PerfNeeded[]; span: number; perDay: ReturnType<typeof postsPerDay>
+  groupDay: (g: PostGroup) => ReturnType<typeof dayOf>; shownKey: string; ticked: Set<string>
+  pick: (key: string) => void; tick: (keys: string[], on: boolean) => void
+  onStop: () => void; onUntick: () => void
+}) {
+  const [postSearch, setPostSearch] = useState('')
+  const query = useDeferredValue(postSearch.trim().toLowerCase())
+  const matches = (p: PerfPost | PerfNeeded) =>
+    [p.title, p.streamer, SITE[p.platform]].some(value => value?.toLowerCase().includes(query))
+  const visibleGroups = query ? groups.filter(g => g.posts.some(matches)) : groups
+  const visibleNeeded = query ? needed.filter(matches) : needed
+  return (
+    <>
+      <div className="row wrap">
+        <h2>Your posts</h2>
+        <input type="search" className="input" aria-label="Search your posts" placeholder="Search your posts"
+               value={postSearch} onChange={event => setPostSearch(event.target.value)} />
+      </div>
+      {ticked.size > 0 && (
+        <div className="row wrap bulk-bar" role="toolbar" aria-label="Ticked posts" data-testid="results-bulk">
+          <span>{ticked.size} ticked</span>
+          <button className="btn sm ghost" onClick={onStop} data-testid="results-bulk-stop">Stop tracking</button>
+          <button className="btn sm ghost" onClick={onUntick}>Untick all</button>
+        </div>)}
+      <div className="table-scroll">
+        <table className="ex-table rs-table" data-testid="results-table">
+          <thead><tr>
+            <th className="tick" aria-label="Tick" /><th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
+            <th><span className="th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span></th>
+          </tr></thead>
+          <tbody>
+            {!visibleGroups.length && !visibleNeeded.length && (
+              <tr><td colSpan={6} className="muted" role="status">No posts match your search.</td></tr>
+            )}
+            {visibleNeeded.map(n => (
+              <tr key={needKey(n)} className={needKey(n) === shownKey ? 'sel' : ''} onClick={() => pick(needKey(n))}
+                  data-testid="results-row" data-key={needKey(n)} aria-selected={needKey(n) === shownKey}>
+                <td className="tick" /><td><Thumb src={n.thumb} /></td>
+                <td><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div><div className="t2">{n.streamer}</div></td>
+                <td className="t2 nowrap">{postedAt(n.at)}</td>
+                <td className="r views">—</td>
+                <td><span className="warn-tx small">Link needed</span></td>
+              </tr>
+            ))}
+            {visibleGroups.map((g, i) => {
+              const day = groupDay(g), first = !!day && (i === 0 || groupDay(visibleGroups[i - 1]!) !== day)
+              return <Fragment key={g.key}>
+                {first && <tr className="rs-day" data-testid="results-day"><td colSpan={6}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
+                <PostRow g={g} span={span} selected={g.posts.some(p => p.key === shownKey)}
+                         ticked={g.posts.every(p => ticked.has(p.key))} onTick={on => tick(g.posts.map(p => p.key), on)}
+                         onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
+              </Fragment>
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 

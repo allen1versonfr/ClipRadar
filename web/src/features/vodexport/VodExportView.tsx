@@ -884,8 +884,7 @@ function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; re
   )
 }
 
-/** The exported file to YouTube Studio: Clip Radar's own window puts it in and types the title and description, or
- *  the upload page opens in your browser with the file shown. Audience, visibility and Publish stay yours. */
+/** Upload the exported file using Settings › YouTube, or open Studio and show the file for a manual upload. */
 function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refresh: () => Promise<void> }) {
   const toast = useToast()
   const copy = useCopy()
@@ -925,10 +924,11 @@ ${desc.trim()}`.trim(), 'Title and description')
       </div>
       {job?.status === 'running' && <JobBar job={job} label="YouTube Studio" />}
       <p className="hint">{view.browser
-        ? "Upload puts the video in and types the title and description in Clip Radar's own browser window. You choose the audience and visibility and press Publish yourself."
+        ? 'Upload sets the video language to English and uses the audience, visibility and Press Post for me choices in Settings › YouTube.'
         : 'Upload needs Microsoft Edge or Google Chrome. Open YouTube Studio shows the file to drag in.'}</p>
-      {v.youtube?.state === 'ready' && !busy && <p data-testid="vodx-yt-ready">The video is in YouTube Studio. {v.youtube.language === 'en' ? 'Video language is set to English. ' :
-        v.youtube.language === '' ? 'Check the video language in Studio. ' : ''}Finish the details and publish it there.</p>}
+      {v.youtube?.state === 'ready' && !busy && <p data-testid="vodx-yt-ready">The video is in YouTube Studio. {v.youtube.language === 'en' && 'Video language is set to English. '}
+        {v.youtube.left || 'Finish the details and publish it there.'}</p>}
+      {v.youtube?.state === 'published' && !busy && <p role="status">Published on YouTube.</p>}
       {job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>}
     </section>
   )

@@ -127,6 +127,23 @@ try:
         first = page.locator("[data-testid=results-row][data-key='tiktok:7714000000000000000']")
         check("an account's first posts aren't compared yet", "Week done" in first.inner_text(), first.inner_text())
 
+        page.set_viewport_size({"width": 1920, "height": 1080})
+        search = page.get_by_role("searchbox", name="Search your posts")
+        for zoom in (1, 1.25):
+            page.locator("body").evaluate("(body, zoom) => { body.style.zoom = zoom }", zoom)
+            search.scroll_into_view_if_needed()
+            box = search.bounding_box()
+            check(f"the search fits at 1080p with {zoom:.0%} scaling",
+                  box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 1920)
+        page.locator("body").evaluate("body => { body.style.zoom = '' }")
+        search.fill("zzzzz")
+        page.get_by_text("No posts match your search.").wait_for()
+        check("search hides the rows and keeps the report open",
+              not page.get_by_test_id("results-row").count() and page.get_by_test_id("results-chart").is_visible())
+        search.fill("")
+        first.wait_for()
+        page.set_viewport_size({"width": 1366, "height": 860})
+
         page.get_by_role("button", name="Change link").click()
         page.get_by_label("The link to the post").fill("https://www.youtube.com/shorts/Qx81abcdefg")
         page.get_by_role("button", name="Save link").click()
