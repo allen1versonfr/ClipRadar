@@ -1,6 +1,6 @@
-# Efficiency audit on the owner's PC (2026-11-08, Clip Radar 4.48.1)
+# Efficiency audit on the test PC (2026-11-08, Clip Radar 4.48.1)
 
-Phase 1 of the [efficiency audit plan](../plans/efficiency-audit.md): real numbers from the owner's PC against the
+Phase 1 of the [efficiency audit plan](../plans/efficiency-audit.md): real numbers from the test PC against the
 plan's §1 budgets, and a ranked list of what to fix. It builds on the [cloud speed audit](speed-audit-2026-11-08.md),
 which counted launches without this PC. Nothing in the app was changed.
 
@@ -19,11 +19,6 @@ The ranking below goes by the real week, as the plan asks.
 
 | | |
 |---|---|
-| CPU | AMD Ryzen 5 5600X, 6 cores, 12 threads |
-| GPU | AMD Radeon RX 7600 XT, 16 GB, driver 32.0.32015.7029 |
-| RAM | 16 GB |
-| Windows | 11 Pro, build 26200 |
-| Disks | Projects (`D:\`): WD10EADS, a 1 TB SATA hard drive (871 GB free). System: Kingston NV2 1 TB NVMe (24 GB free) |
 | Python, FFmpeg | 3.12.10; the repo's `tools\ffmpeg.exe` |
 | Encoder | `h264_amf` (the app's own `perf.json` records AMF at 2.9 to 3.0× real time, x264 at 0.5 to 0.8×) |
 
@@ -31,10 +26,10 @@ The ranking below goes by the real week, as the plan asks.
 
 | Input | Length | Source | Chat | Size |
 |---|---|---|---|---|
-| B (stand-in): *CORE $1 VS $10,000 RESTAURANTS IN JAPAN* | 68.2 min | YouTube, `D:\yt_ANoZNWQXYZ4\vod.mp4` | no | 2.16 GB |
+| B (stand-in): *CORE $1 VS $10,000 RESTAURANTS IN JAPAN* | 68.2 min | YouTube, the project drive | no | 2.16 GB |
 
 - **Input A (a Twitch VOD of 3 h or more, with chat) couldn't be measured.** The 11 Twitch VOD projects on
-  `D:\` kept their chat (up to 47 MB) and transcripts, but not the video: Settings › Storage removes VODs after 3 days
+  the project drive kept their chat (up to 47 MB) and transcripts, but not the video: Settings › Storage removes VODs after 3 days
   (`cleanup.json`: `vods: true, vod_days: 3`). The other two projects with a video are 11 s and 103 s long.
 - **Input C (4 h or more)** doesn't exist on this PC either.
 - **For the next audit:** download one Twitch VOD of 3 h or more with chat, and one YouTube video of 4 h or more,
@@ -183,7 +178,7 @@ From `launches.csv`, run 1, render 2 (render 1 adds 4 for the session's encoder 
 **F6. Opening a video from disk is limited by the hard drive.**
 
 - **Evidence:** the sound pass took 51.3 s cold and 21 s from cache: about 35 s of the 57 s open is waiting for
-  `D:\`. CPU was 8.7% of the PC.
+  the project drive. CPU was 8.7% of the PC.
 - **Code:** `measure_audio`, `engine.py:1942`.
 - **Fix:** none needed for downloads, which already measure sound while downloading (real median 0.6 s). For local
   files, the budget can only be met on an SSD.
@@ -191,7 +186,7 @@ From `launches.csv`, run 1, render 2 (render 1 adds 4 for the session's encoder 
 
 **F7. Every local file named `vod.mp4` shares one project folder.** Not a speed finding, but this audit hit it.
 
-- **Evidence:** opening `D:\yt_ANoZNWQXYZ4\vod.mp4` as a local file wrote its project into `D:\vod`, an older,
+- **Evidence:** opening the project drive as a local file wrote its project into the project drive, an older,
   unrelated project for another `vod.mp4`. Its `meta.json` was replaced.
 - **Code:** `engine.py:466-467`: the project folder is the slug of the file's name, and every Clip Radar download is
   called `vod.mp4`.
@@ -242,7 +237,7 @@ measured with `scripts/audit_speed.py` once its own problems below are fixed. Fi
    `sys.addaudithook` on `subprocess.Popen` gives the arguments; the timing can come from a thread that waits on the
    handle), and give each run a deadline.
 2. **It writes into the owner's projects and loads the owner's render queue.** `fresh_data` (`audit_speed.py:227-237`)
-   copies every `*.json`, including `locations.json` (so projects went to the real `D:\`, see F7) and `queue.json`
+   copies every `*.json`, including `locations.json` (so projects went to the real the project drive, see F7) and `queue.json`
    (717 KB of real queue, restored on start; nothing rendered from it this time). Fix: copy only the settings files.
 3. **The card's Whisper is never available**, because only `models` and `tools` are linked, not `whisper-vulkan`
    (`audit_speed.py:236`). So titles always run on the CPU, unlike real use, and F1 can't show up. Fix: link it too.
@@ -260,12 +255,10 @@ measured with `scripts/audit_speed.py` once its own problems below are fixed. Fi
 
 ### A. Setup (from `setup.json` and the run log)
 
-- Machine: Windows-11-10.0.26200-SP0, Python 3.12.10, AMD Ryzen 5 5600X 6-Core Processor, AMD Radeon RX 7600 XT
-  (driver 32.0.32015.7029), 15.9 GB RAM, 6 cores, 12 threads.
 - FFmpeg: already in `tools`. Laughter model: already in `src/models`. Whisper: faster-whisper installed.
 - Projects found with a video: 3 (11 s, 103 s and 68 min). Input given by hand: the 68-minute one (§1).
 - Busy at the start: Firefox 6% CPU, 1.4 GB. The installed Clip Radar was open and idle throughout.
-- Settings used: the owner's settings files (`export.json`, `safety.json`, `titles.json` and the rest), without
+- Settings used: the app's settings files (`export.json`, `safety.json`, `titles.json` and the rest), without
   `locations.json` and `queue.json` (§6, problem 2). Models and tools linked.
 
 ### B. Runs 2 and 3 (driver without the `Popen` wrapper)

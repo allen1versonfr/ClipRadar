@@ -1,7 +1,7 @@
 # Speed audit (2026-11-08, Clip Radar 4.48.0)
 
 A measured look at what one opened video and one rendered clip cost, in FFmpeg launches and CPU time. It's
-the code-level half of the [efficiency audit plan](../plans/efficiency-audit.md). That plan needs the owner's PC
+the code-level half of the [efficiency audit plan](../plans/efficiency-audit.md). That plan needs the test PC
 and real VODs; this audit covers what can be measured without them. Nothing in the app was changed.
 
 ## How it was measured, and what the numbers can't say
@@ -146,10 +146,10 @@ CPU time of a 10 s stretch of the same render, median of three (FFmpeg 7, libx26
 
 - **Scaling isn't the cost.** Lanczos stays.
 - **The x264 preset is.** But `docs/clip-radar-5-report.md` already measured the export presets (Fast, Balanced,
-  High) with SSIM, and on the owner's PC renders go to AMF, not x264. This only matters for the CPU fallback.
+  High) with SSIM, and on the test PC renders go to AMF, not x264. This only matters for the CPU fallback.
   Leave it.
 - **These numbers are very high for a 10 s 1080×1920 encode**, which points at the container again, not at the app.
-  The AMF path can only be measured on the owner's PC (plan, §3.3).
+  The AMF path can only be measured on the test PC (plan, §3.3).
 
 ## 4. Ranked list
 
@@ -176,9 +176,9 @@ waits for, **from 9 to 4 or 5**. Fixes 1, 2, 4 and 6 don't change any output.
   0.72 s for the two old runs, and it refuses truncated `+faststart` files (new case in
   `tests/test_render_lifecycle.py`, which fails on 4.48.0). Launches after the encode: 9 to 5.
 - **4:** `make_thumb(exact=False)` for clip thumbnails. `/api/frame`, the frame picker, stays exact.
-- **5 and 6** are left: 5 needs measuring on the owner's PC, 6 costs once per project.
+- **5 and 6** are left: 5 needs measuring on the test PC, 6 costs once per project.
 
-## 5. Not covered here (needs the owner's PC)
+## 5. Not covered here (needs the test PC)
 
 - Whisper: titles and captions, `beam_size`, model size, the lock (plan, §3.2). faster-whisper isn't installed here.
 - The laughter detector's share of the sound pass. Its model isn't in this checkout.

@@ -394,9 +394,7 @@ standard 40%). Both stay under the 25% rejection limit, so the problem is title 
 
 **Setup**
 
-- PC: AMD Ryzen 5 5600X (6 cores, 12 threads), 15.9 GB RAM, AMD Radeon RX 7600 XT with 16 GB VRAM
-  (driver 32.0.32015.7029). This is the "6–8 GB GPU" target in section 8 (with more VRAM). The 8-core
-  CPU-only target wasn't measured.
+- Tested with the Vulkan build on an AMD GPU. The CPU-only target was not measured.
 - llama.cpp **b12194** (commit `e9a2a44fe`), `llama-b12194-bin-win-vulkan-x64.zip`, SHA-256
   `1ee4a0776d0edce325ea499e2fcaa3651d031f2970c772c42cbf8f0bfa9fca1a`. Run with `-c 4096 --jinja -ngl 99`.
   - GitHub's "latest" release is now `v0.9.0`, which has release notes but no binaries. The Windows zips

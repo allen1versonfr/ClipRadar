@@ -1515,9 +1515,7 @@ def run_preview(S, job: dict, pid: str, o: dict, at: float) -> dict:
 # ---------------------------------------------------------------- YouTube Studio
 
 def to_youtube(S, pid: str, body: dict) -> dict:
-    """The exported file handed to YouTube Studio. auto: Clip Radar's own browser window puts the video in and
-    types the title and description; the rest (audience, visibility, Publish) is always yours. Otherwise the file
-    is shown in File Explorer and YouTube's upload page opens in your browser."""
+    """Upload an exported VOD using Settings › YouTube, or show the file and open Studio for a manual upload."""
     pr = S.projects[pid]
     path = pr.get("vod_out") or ""
     if not path or not os.path.isfile(path):
@@ -1525,6 +1523,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     title = youtube_auto.youtube_title(str(body.get("title") or pr.get("title") or ""))
     desc = str(body.get("description") or "")[:5000]
     import performance
+    import ytclips
     item = performance.external_item(path, "vod", title, float((pr.get("info") or {}).get("duration") or 0))
     item["yt_text"] = {"title": title, "description": desc}
     if not body.get("auto"):
@@ -1543,10 +1542,11 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     job["pid"] = pid
     pr["vod_yt_job"] = job["id"]
     pr["vod_yt"] = {"at": time.time(), "state": "working"}
+    opts = dict(ytclips.upload_opts(ytclips.load()), require_english=True)
 
     def go():
         try:
-            r = youtube_auto.upload_youtube(path, title, desc, YT_UPLOAD_URL, S.job_step(job), S.job_check(job))
+            r = youtube_auto.upload_youtube(path, title, desc, YT_UPLOAD_URL, S.job_step(job), S.job_check(job), opts=opts)
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step)
             studio.reveal(path)                 # finish it by hand: the file, shown
@@ -1564,8 +1564,9 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)[:300] or type(e).__name__}
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
-        pr["vod_yt"] = {"at": time.time(), "state": "ready", "language": r.get("language", "")}
-        item["yt"] = {"at": time.time(), "auto": "ready"}
+        state = "published" if r.get("published") else "ready"
+        pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", "")}
+        item["yt"] = {"at": time.time(), "auto": state}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         return r
     S.run_job(job, go)

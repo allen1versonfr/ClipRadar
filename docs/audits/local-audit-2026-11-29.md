@@ -1,18 +1,18 @@
-# Local audit of 5.7.1 to 5.7.5 on the owner's PC (2026-11-29)
+# Local audit of 5.7.1 to 5.7.5 on the test PC (2026-11-29)
 
 Issue 139: everything 5.7.1 to 5.7.5 changed was built and timed on a 4-core cloud machine with no graphics card and
-test videos. This checks it on the PC Clip Radar actually runs on, with the owner's own streams, and fixes what's
+test videos. This checks it on the PC Clip Radar actually runs on, with saved test streams, and fixes what's
 clear (5.8.4).
 
 **How it was measured, and why not with `scripts\speed_audit.bat`.**
-- While this ran, the owner's Clip Radar was recording two live streams (one 4 h 38 min in), and titling each moment
+- While this ran, Clip Radar was recording two live streams (one 4 h 38 min in), and titling each moment
   with Whisper `large-v3` on the graphics card.
 - The speed audit script loads the PC for an hour or more. It would have skewed its own numbers, competed with the
-  live titling, and (see the 11/08 audit) it writes to the real `D:\`.
+  live titling, and (see the 11/08 audit) it writes to the real the project drive.
 - So the numbers come from two places:
   - **Real use:** the app's own log (`clipradar.log`, 10/14 to 11/29) and its learned speeds (`export_speeds.json`,
     `song_eraser_device.json`). This covers 5 real Export VOD and Segments runs on 5.7.8.
-  - **Short, targeted runs** (minutes each, below normal priority), on the owner's real stream audio and video:
+  - **Short, targeted runs** (minutes each, below normal priority), on saved stream audio and video:
     - the song eraser on the card and on the processor;
     - the processor's threads, spinning or not;
     - the 720p picture in 1 and in 3 pieces.
@@ -24,21 +24,16 @@ clear (5.8.4).
 
 | | |
 |---|---|
-| CPU | AMD Ryzen 5 5600X, 6 cores, 12 threads |
-| GPU | AMD Radeon RX 7600 XT, 16 GB, driver 32.0.32029.2010 |
-| RAM | 16 GB |
-| Windows | 11 Pro, build 26200 |
-| Disks | Projects, recordings and exports on `D:\`: WD10EADS, a 1 TB SATA **hard drive**. System and temp: Kingston NV2 1 TB NVMe |
 | App | Installed Clip Radar **5.7.8** (running since 11/22; it hasn't been restarted to take 5.8.0 to 5.8.3). Its build ships `onnxruntime_directml-1.24.4` with `DirectML.dll` |
 
 | Input | Length | Source | Chat | Used for |
 |---|---|---|---|---|
-| `meily stream 2026-11-23 22-57.mp4` | 6:05:53, 1080p60 H.264, 6.1 Mb/s | Saved live stream (Clip Radar) | no | Music scan: 191 stretches, 4:22:32. Eraser blocks, the 720p picture |
-| `meily stream 2026-11-25 22-31.mp4` | 4:01:33 | Saved live stream | no | Original-size Export VOD, real use |
-| `meily stream 2026-11-27 00-01.mp4` | 4:12:29 | Saved live stream | no | Original-size Export VOD, real use |
-| `meily stream 2026-11-23 01-17` | about 3 h | Saved live stream | no | Export VOD with songs, real use (11/23) |
+| Saved recording 1 | 6:05:53, 1080p60 H.264, 6.1 Mb/s | Saved live stream (Clip Radar) | no | Music scan: 191 stretches, 4:22:32. Eraser blocks, the 720p picture |
+| Saved recording 2 | 4:01:33 | Saved live stream | no | Original-size Export VOD, real use |
+| Saved recording 3 | 4:12:29 | Saved live stream | no | Original-size Export VOD, real use |
+| Saved recording 4 | about 3 h | Saved live stream | no | Export VOD with songs, real use (11/23) |
 
-**Busy while measuring:** the owner's Clip Radar, recording and titling two live streams. 2 to 11 of 12 threads
+**Busy while measuring:** Clip Radar, recording and titling two live streams. 2 to 11 of 12 threads
 were busy elsewhere before each run. So the processor numbers here are **a busy PC**, not an idle one. That's the case
 the processor path is for (see finding 1), but an idle-PC number is still missing.
 
@@ -46,10 +41,10 @@ the processor path is for (see finding 1), but an idle-PC number is still missin
 
 | # | Check | Result |
 |---|---|---|
-| 1a | DirectML used on the 7600 XT? | **Yes.** `song_eraser_device.json`: `gpu`, AMD Radeon RX 7600 XT, 5.01 s a block (CPU 17.1 s at trial time). A real export logged "The song eraser ran on the graphics card (about 5.0 s a block)" |
-| 1b | Seconds per 10 s block, card vs 5600X | **Card: 4.4 s** in a real export (866 blocks in 1:03:42), 5.4 s with live Whisper sharing the card. **5600X, busy PC: 55 s** (spinning off, the 5.8.4 setting), 80 to 116 s spinning (5.7.5). Idle: not measured (17.1 s at the card's trial) |
+| 1a | DirectML used on the 7600 XT? | **Yes.** `song_eraser_device.json`: `gpu`, AMD Radeon AMD GPU, 5.01 s a block (CPU 17.1 s at trial time). A real export logged "The song eraser ran on the graphics card (about 5.0 s a block)" |
+| 1b | Seconds per 10 s block, card vs test CPU | **Card: 4.4 s** in a real export (866 blocks in 1:03:42), 5.4 s with live Whisper sharing the card. **test CPU, busy PC: 55 s** (spinning off, the 5.8.4 setting), 80 to 116 s spinning (5.7.5). Idle: not measured (17.1 s at the card's trial) |
 | 1c | Same result on the card as on the CPU? | **Yes.** Four real blocks of song with talking: card vs CPU 129 to 150 dB apart, which is rounding. YouTube check card vs CPU: not compared (it runs the same model) |
-| 1d | CPU fallback with a game, driver reset, out of memory | **Not measured** (no game run; a driver reset wasn't forced on the owner's PC mid-recording). Covered by `tests/test_eraser_gpu.py` (5.7.5, 5.7.6) |
+| 1d | CPU fallback with a game, driver reset, out of memory | **Not measured** (no game run; a driver reset wasn't forced on the test PC mid-recording). Covered by `tests/test_eraser_gpu.py` (5.7.5, 5.7.6) |
 | 1e | Build ships `onnxruntime-directml`; music scan and face framing still work | **Yes.** In the installed build. Since then: music scans on 11/23 and 11/24, and "Framing: following the face (87% of frames)" |
 | 2a | Eraser on the CPU keeps all 12 threads busy? | **No, and it shouldn't.** Spinning: 6.5 to 7.9 of 12 threads busy, and twice as slow. Without spinning: 3.9 busy, 55 s. Finding 1 |
 | 2b | PC responsive during a CPU erase with Keep the PC responsive? | **Partly.** A normal-priority single-thread task ran at **57%** of its speed beside the spinning eraser (below normal priority), so priority alone doesn't protect it. Part of that is two threads sharing a core, which priority can't change |
@@ -61,12 +56,12 @@ the processor path is for (see finding 1), but an idle-PC number is still missin
 | 3e | Segments, many parts, two at a time | Copied: 3 videos (6:04:27) in 14:20, 2 videos (4:11:53) in 16:52. Memory and the bar: not measured |
 | 4a | Estimate before Export vs real | **5.7.8 was hours off, from the YouTube check alone**: 11/23 said 7 h 52 min (7 h 24 of it the check) and took about 1 h 25 min. The other steps were close: known songs planned about 10 min, took 9:19; eraser planned 70 min, took 64 min. 5.8.3 fixed the check's estimate, but the installed 5.7.8 doesn't have it yet |
 | 4b to 4d | Time left steady; held-back reasons; clip queue note | **Not measured**: they need someone watching an export. The held-back reasons logged were right (the check, the eraser on the card) |
-| 5a | Songs left, YouTube upload | **Not done**: uploading is publishing on the owner's channel, so it waits for the owner. From the log: before 5.7.8's fix, 11/22's exports still had a song recognisable after erasing in 17 and 118 places (muted, 3:01 and 23:08) |
+| 5a | Songs left, YouTube upload | **Not done**: uploading is publishing on a live YouTube channel, so it waits for the owner. From the log: before 5.7.8's fix, 11/22's exports still had a song recognisable after erasing in 17 and 118 places (muted, 3:01 and 23:08) |
 | 5b | Changed music list, then Look for songs everywhere | Not measured |
 | 6a | Never sits at one percent; Stop works | 5.7.6's limits are in. No stuck export in the log since 5.7.8 |
 | 6b | A failing copy, eraser or check doesn't fail the export | **Yes**: no export failed after 5.7.8. 11/22 (5.7.7) showed the failure 5.7.8 fixed: "The song eraser failed ('erase'): 325 stretches muted instead" |
 | 6c | OBS `.ts`/`.flv` segments in sync | Not measured (no OBS recordings on this PC) |
-| 6d | Saved live streams land in Exported VODs | **Yes**: four, in `D:\clipsnvods\Exported VODs\` |
+| 6d | Saved live streams land in Exported VODs | **Yes**: four, in the project drive |
 | 7a | Hover explanations right and placed well | Export VOD's, Segments' and Settings › Performance's read right against the code. Placement at the window's edges: not checked in a window |
 | 7b | Settings that still need one | **Layout** (Blur fit and Square blur aren't obvious) and **How many clips** (live and Targets). Added in 5.8.4 |
 
@@ -114,7 +109,7 @@ day since 5.8.0.
 
 **3. An Original-size export is held by the hard drive, not by Clip Radar** (sure of the cause; no code fix).
 - **Evidence:** 21 to 33× real time.
-  - Each export reads about 10.7 GB from `D:\` (WD10EADS) and writes about the same back to it: about 49 MB/s both ways.
+  - Each export reads about 10.7 GB from the project drive (a SATA hard drive) and writes about the same back to it: about 49 MB/s both ways.
   - Nothing else was recording when they ran, yet the second took 63% longer for 4% more video. A hard drive's speed
     changes with where on the disk a file sits; the processor doesn't explain it.
 - So "5 to 10 min" for 8 h was wrong: it's 15 to 23 min.
@@ -168,7 +163,7 @@ day since 5.8.0.
 5. **Whisper kept loaded between live moments** (finding 7): about 2 minutes a day of quicker titles. Medium risk.
 6. **Exports to the NVMe drive** (finding 3): the owner's choice in Settings › Storage.
 
-Still to measure, on an idle PC or with the owner: the eraser on an idle 5600X; the fallback with a game running; a
+Still to measure, on an idle PC or with the owner: the eraser on an idle test CPU; the fallback with a game running; a
 YouTube upload of a re-erased export (5a); OBS segments (6c); the time left and the bar during a real export (4b to 4d);
 and the hover explanations at the window's edges.
 

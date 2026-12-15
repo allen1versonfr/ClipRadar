@@ -147,6 +147,11 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
     if publish is not None:
         cfg = dict(cfg, publish=bool(publish))
     t = texts(it, cfg)
+    opts = upload_opts(cfg)
+    if it.get("result_kind") == "segment":
+        opts["require_english"] = True
+    if schedule_at:
+        opts["schedule_at"] = schedule_at
     job = S.new_job("youtube")
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
@@ -165,7 +170,7 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
             r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
                                             posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box", "Publishing": "publish",
                                                                                      "Pressing Schedule": "publish"}),
-                                            S.job_check(job), opts=dict(upload_opts(cfg), **({"schedule_at": schedule_at} if schedule_at else {})))
+                                            S.job_check(job), opts=opts)
         except studio_auto.ScheduleRefused as e:
             # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
             outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")

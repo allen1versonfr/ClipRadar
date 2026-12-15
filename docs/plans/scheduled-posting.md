@@ -861,7 +861,7 @@ Where it differs from the plan:
 
 - **The selectors are guesses.** They can't be checked against a signed-in TikTok Studio or YouTube Studio from the
   cloud. So Who posts it starts on Clip Radar, the hover text says the platform option is new, every refusal falls
-  back to phase A and is recorded with a fingerprint, and TikTok's boxes can be checked on the owner's PC with
+  back to phase A and is recorded with a fingerprint, and TikTok's boxes can be checked on the test PC with
   `studio_check.py --file … --schedule`. YouTube's can't be checked that way (a file put in makes a draft); a refused
   scheduled upload's fingerprint shows them instead.
 - **Who posts it applies to every post not handed over yet**, not only new ones; posts already handed stay with the

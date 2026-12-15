@@ -36,8 +36,8 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
   <button id=toggle-button onclick="document.getElementById('tags-container').hidden = !document.getElementById('tags-container').hidden">Show more</button>
   <div id=tags-container hidden>
     <input id=text-input aria-label=Tags>
-    <button role=combobox aria-label="Video language" onclick="document.getElementById('english').hidden = false">Select</button>
-    <button role=option id=english hidden onclick="window.__language = 'en'; this.hidden = true">English</button>
+    <button id=video-language role=combobox aria-label="Video language" onclick="setTimeout(() => document.getElementById('english').hidden = false, 150)">Select</button>
+    <button role=option id=english value=en hidden onclick="window.__language = 'en'; document.getElementById('video-language').textContent = this.textContent; this.hidden = true">English (United States)</button>
   </div>
   <button id=publish onclick="window.__published = true">Publish</button>
 </div>

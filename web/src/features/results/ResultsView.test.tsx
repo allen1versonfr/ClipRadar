@@ -41,6 +41,23 @@ function server(calls: Array<[string, unknown]>, body: Record<string, unknown> =
 const show = (select?: string) => render(<ConfirmProvider><ToastProvider><ResultsView select={select} /></ToastProvider></ConfirmProvider>)
 
 describe('Results (5.10.0)', () => {
+  it('searches posted clips and missing links without changing the report or asking the server', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...base, needed }))
+    show()
+    await screen.findByTestId('results-table')
+    const before = calls.length
+    const search = screen.getByRole('searchbox', { name: 'Search your posts' })
+    fireEvent.change(search, { target: { value: ' JESSJAMS ' } })
+    await waitFor(() => expect(screen.getAllByTestId('results-row').map(row => row.dataset.key)).toEqual(['youtube:2']))
+    fireEvent.change(search, { target: { value: 'when the lag' } })
+    await waitFor(() => expect(screen.getAllByTestId('results-row').map(row => row.dataset.key)).toEqual(['need:q1:tiktok']))
+    fireEvent.change(search, { target: { value: 'nothing matches' } })
+    expect(await screen.findByText('No posts match your search.')).toBeTruthy()
+    expect(screen.getByTestId('results-view-tiles')).toBeTruthy()
+    expect(calls).toHaveLength(before)
+  })
+
   it('5.46.0: ticked posts stop being tracked together, after asking', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))

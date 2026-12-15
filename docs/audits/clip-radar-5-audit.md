@@ -473,7 +473,7 @@ it doesn't).
 
 **Real-world test of `twitch.tv/videos/2881416511` (owner's permission): not run.** The development
 container's network policy refuses Twitch and YouTube (`gql.twitch.tv`, `usher.ttvnw.net`,
-`www.youtube.com`: proxy `connect_rejected`), and it has no connection to the owner's PC. So
+`www.youtube.com`: proxy `connect_rejected`), and it has no connection to the test PC. So
 `scripts/real_world_test.py` was added: on a PC, `python scripts/real_world_test.py <link>` opens the
 link in a throwaway copy of the app (or `--app` an installed ClipRadar.exe), finds and titles the
 clips, renders the best few with the default settings and writes `report.md`/`report.json`. Checked

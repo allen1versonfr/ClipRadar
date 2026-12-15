@@ -238,17 +238,25 @@ def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
 
 def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
     step("Setting the video language to English")
-    language = ("[...document.querySelectorAll('ytcp-dropdown-trigger, [role=combobox]')]"
+    language = ("[...document.querySelectorAll('ytcp-dropdown-trigger, [role=combobox], button[aria-haspopup=listbox]')]"
                 ".find(e => e.getClientRects().length && "
-                "(e.closest('ytcp-video-language-select, #video-language, #video-language-dropdown') || "
+                "(e.closest('ytcp-video-language-select, #video-language, #video-language-dropdown, #video-language-select') || "
                 "/^video language$/i.test(e.getAttribute('aria-label') || e.getAttribute('label') || '')))")
+    selected = (f"((e) => !!e && [e.textContent, e.getAttribute('aria-valuetext'), e.getAttribute('value')]"
+                f".some(v => /^(?:video language\\s*:?\\s*)?(?:english(?:\\s*\\([^)]*\\))?|en)$/i.test((v || '').trim())))({language})")
     # Adding tags may already have opened Show more. Clicking its toggle again hides the language picker.
     if not page.eval(f"!!({language})", timeout=5):
         _click(page, YT_DIALOG["more"])
-    if studio_auto._click_ready(page, language, check, 2):
-        english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
-                   ".find(e => e.getClientRects().length && e.textContent.trim() === 'English')")
-        return "en" if studio_auto._click_ready(page, english, check, 2) else ""
+    if studio_auto._wait(page, studio_auto._shown(language), 4, check):
+        if page.eval(selected, timeout=5):
+            return "en"
+        if studio_auto._click_ready(page, language, check, 2):
+            english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
+                       ".filter(e => e.getClientRects().length)"
+                       ".sort((a,b) => (b.textContent.trim() === 'English') - (a.textContent.trim() === 'English'))"
+                       ".find(e => e.getAttribute('value') === 'en' || /^English(?:\\s*\\([^)]*\\))?$/.test(e.textContent.trim()))")
+            if studio_auto._click_ready(page, english, check, 4) and studio_auto._wait(page, selected, 3, check):
+                return "en"
     return ""
 
 
@@ -273,6 +281,9 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
             page.call("Input.insertText", text=", ".join(tags)[:500] + ",")
             out["tags"] = True
     out["language"] = _set_english(page, step, check)
+    if opts.get("require_english") and not out["language"]:
+        out["left"] = "YouTube did not confirm English. Set Video language in the Details step before continuing."
+        return out
     # The optional link can appear during the wizard. Never hold up an upload waiting for it.
     out["url"] = video_link(page, check, seconds=0)
     step("Going to the visibility step")
@@ -335,7 +346,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
 def upload_youtube(path: str, title: str, description: str, url: str, step: Callable[[str], None],
                    check: Callable[[], None] = lambda: None, opts: dict | None = None) -> dict:
     """Drive YouTube Studio's upload dialog in Clip Radar's own browser window: the video put in, the title and
-    description typed. Without opts (Export VOD) it stops there: audience, visibility and Publish are left to you.
+    description typed and English selected. Without opts it stays on the Details step.
     With opts (a clip, 5.1: Settings › YouTube) it goes on: who it's for, the tags, the visibility, and Publish only
     when opts["publish"]. Returns {"ready": True, "title": typed?, "description": typed?} (and what _finish did);
     raises StudioError."""

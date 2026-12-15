@@ -154,7 +154,7 @@ unavailable". Since March 2025 a Short's "views" count every start and replay; S
 That's fine as long as Shorts are only compared with Shorts.
 
 **Without a JavaScript runtime** yt-dlp warns that YouTube extraction is deprecated and formats may be missing. We
-don't need formats, and the counts came back without one. Phase 1 must still check this on the owner's PC with the
+don't need formats, and the counts came back without one. Phase 1 must still check this on the test PC with the
 bundled exe, because YouTube changes this often.
 
 ### What this means for the design
@@ -410,7 +410,7 @@ the link came from.
 
 - Add `SELECTORS["post_link"]`: the first content row's `a[href*="/video/"]`, and `SELECTORS["post_row_caption"]` to
   read that row's caption. Like every selector, they go in `SELECTORS` and in the fingerprint
-  (`studio_auto._site_selectors`), and `scripts/studio_check.py` checks them on the owner's PC.
+  (`studio_auto._site_selectors`), and `scripts/studio_check.py` checks them on the test PC.
 - After `posted`, wait up to 20 s for a row whose caption starts like ours (TikTok may still be processing and show the
   previous post first). Take its link only if the caption matches (normalised, first 40 characters). `upload()`
   returns `{"posted", "pressed", "url"}`.
@@ -840,7 +840,7 @@ for its Twitch bias.
 
 ### 10.2 The offline check (developer tool, phase 3)
 
-`scripts/eval_views.py PERF_JSON [--learning LEARNING_JSON] --out views_eval`: run on the owner's PC with their
+`scripts/eval_views.py PERF_JSON [--learning LEARNING_JSON] --out views_eval`: run on the test PC with their
 data (it stays there, like the ranking corpus's media). Writes `report.md` and `report.json`.
 
 - **Rolling origin, no peeking.** Posts in `posted_at` order. To predict post *k*, train only on posts whose 7-day
@@ -886,7 +886,7 @@ One pull request each. Collecting ships first, because the data takes weeks to b
 - Queue items gain `posts`, `streamer`, `feat`, `title_from`, `score`.
 - UI: **Exports** Views column, How it's doing, Links to the posts (with paste); **Settings › Views** (on/off,
   accounts, Forget) without the ranking control yet; hover texts per §4.2 and §4.5.
-- Phase 1 starts with a short spike on the owner's PC: run the bundled `yt-dlp.exe` on 5 of their own TikTok posts and
+- Phase 1 starts with a short spike on the test PC: run the bundled `yt-dlp.exe` on 5 of their own TikTok posts and
   5 Shorts (one post page each, one profile listing) and record what came back in the PR, since the cloud check (§3)
   ran from a datacenter IP.
 - Tests: `tests/test_performance.py` (store round-trip and migration; milestone windows and catch-up after the app was
@@ -904,7 +904,7 @@ What building it changed or settled, for phase 2 to start from:
 - **Selectors.** `studio_auto.POST_LINK` and `youtube_auto.YT_LINK` are kept apart from `SELECTORS` / `YT`, like
   `YT_DIALOG`: `tests/test_studio_fingerprints.py` requires every `SELECTORS` key in the saved fingerprints of the real
   pages, which were taken before these existed. They are recorded in new fingerprints (`_site_selectors`), so the next
-  `scripts/studio_check.py` run on the owner's PC shows whether TikTok's and YouTube's pages have them.
+  `scripts/studio_check.py` run on the test PC shows whether TikTok's and YouTube's pages have them.
   `studio_auto.post_link()` reads the newest six post links on `/tiktokstudio/content` with the text around each and
   takes the one whose text has at least 75% of the caption's first 8 words; nothing matching in 20 s means "link
   needed". The stand-in pages (`tests/fake_studio.py`, `test_youtube_auto.py`) now show a posts list and a video link.
@@ -962,7 +962,7 @@ The real app in 5.9.0, with made-up posts:
 - **Finding links** (`performance.find_links`) runs in the collector only when that site has no reading due, so
   readings always go first. It reads the account's profile (TikTok) or Shorts tab (YouTube) once for all the clips
   waiting on that platform. The account is the one with the most tracked posts; with none known yet, nothing is sent and
-  the clip waits for a pasted link. **Pinned posts** come first on TikTok's lists (seen on the owner's PC, #155): posts
+  the clip waits for a pasted link. **Pinned posts** come first on TikTok's lists (seen on the test PC, #155): posts
   are judged by their own time, never their place in a list, and `studio_auto.post_link` now reads 9 posts, not 6.
   A clip whose TikTok post was confirmed but whose link wasn't read is marked `no_link_read` ("TikTok said it was
   posted, but…") and looked for the same way.
