@@ -9,8 +9,8 @@ foundation and the work still needed to build on it:
 4. **Discovery:** search every moment ever found, warn before posting a moment twice, list kept-but-unposted ones.
 5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
 
-**Status through v6.6.4:** Phase 0's removals and safeguards shipped in v6.0.0. The SQLite ledger and background
-import shipped in v6.1.0. The later Results improvements listed in §8 shipped independently during the 6.x series.
+**Status through v6.7.0:** Phase 0's removals and safeguards shipped in v6.0.0. The SQLite ledger and background
+import shipped in v6.1.0. Phase 2, matching posts made before the ledger, shipped in v6.7.0. The later Results improvements listed in §8 shipped independently during the 6.x series.
 
 Everything larger (storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain
 English) is in [clip-intelligence-future.md](clip-intelligence-future.md). Nothing here is built only to serve that plan.
@@ -186,6 +186,7 @@ can be built in either order after Phase 1. The remaining phases have no assigne
 | [v6.6.2](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.2) | Added search to Your posts in Results. |
 | [v6.6.3](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.3) | Added posts and estimated views by calendar day, with counts of how many posts contributed to each estimate. |
 | [v6.6.4](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.4) | Added local TikTok and YouTube Studio report import for account-day views. This is the shipped portion of F16. |
+| [v6.7.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.7.0) | Phase 2: the ledger's matcher links old posts to a streamer, moment and version; schema 2 records each post's and reading's kind. |
 
 ### Phase 0: foundation and removals (shipped in v6.0.0)
 
@@ -262,7 +263,7 @@ These shipped after the ledger and each phase below must respect them:
   version's `opts` now include the length range and Gaming mode; Phase 4's "per edit setting" split and Phase 5's
   insights treat both as edit settings.
 
-### Phase 2: posts made before the ledger (planned)
+### Phase 2: posts made before the ledger (shipped in v6.7.0)
 
 - §6's matcher, `ledger.match_posts()`, run after import and after each Studio read. Streamer links first (check A:
   they're most of what old posts can get), then moment links and suggestions;
@@ -275,6 +276,18 @@ These shipped after the ledger and each phase below must respect them:
   forget removes the account's posts and readings and leaves moments.
 - **Accept:** the coverage line for the owner's real data, recorded in the PR, close to check A's estimate (about 750
   streamer-only links, about 50 moment links among the old TikTok posts). Far off either way means a rule is wrong.
+- **Checked 16 Dec 2026** on a copy of the owner's data (1,600 posts): 650 linked to a moment, 745 to a streamer
+  only, 205 not yet. Among the 947 old TikTok posts with no clip key: **29 linked to a moment** (26 by length and
+  cover, 3 by caption), **740 to a streamer only**, 178 not yet. Streamer links match check A. Moment links are
+  fewer because check A's "about 50" counted overlap with titles of one or two words ("LOL") and with Clip Radar's
+  templated post texts ("Nobody saw this coming 😳 Did you expect that? (x on Twitch)"), which match dozens of clips
+  equally. Counted that way today it gives 428. What this changed in §6's rules:
+  - a title or post text that another moment in the ledger also has is a template and is never matched on, and a
+    title or post text needs at least 3 words;
+  - a caption-only suggestion needs the same 0.8 overlap as a link (at 0.3, 851 of 947 posts got a suggestion);
+  - the length and cover row works for old posts after all: 109 of them had both, and 26 matched one rendered file.
+  The first pass on that data took about 5 minutes, decoding 268 rendered files once (their frame hashes are kept in
+  the ledger); later passes take about 1 second.
 
 ### Phase 3: streamer pages (planned)
 

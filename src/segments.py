@@ -708,7 +708,9 @@ def to_youtube(S, eid: str, body: dict) -> dict:
         raise RuntimeError("That segment's file isn't there any more. Export it again first.")
     import performance
     title = str(body.get("title") or os.path.splitext(os.path.basename(path))[0])
-    it = _yt[path] = performance.external_item(path, "segment", title)
+    pr = (getattr(S, "projects", None) or {}).get(_find(eid).get("pid")) or {}
+    it = _yt[path] = performance.external_item(path, "segment", title, workdir=str(pr.get("workdir") or ""),
+                                               streamer=str(pr.get("streamer") or ""))
     it["yt_text"] = {"title": str(body.get("title") or it["title"])[:200], "description": str(body.get("description") or "")[:5000]}
     return ytclips.start_upload(S, it) if body.get("auto") else ytclips.pass_through(it)
 

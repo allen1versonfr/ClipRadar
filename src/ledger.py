@@ -12,12 +12,17 @@ what they lose: a VOD's review once Delete VODs removes its folder, a render onc
   flush(timeout)         wait until everything handed to the writer is written
   catch_up(pdir, wait)   read the files again (one project folder, or everything) and add what's missing
   status()               mode, the first import's progress, failures, counts: for History (Phase 4) to show
+  match_posts(wait)      link posts made before the ledger to a streamer, moment and version (§6, Phase 2, 6.7.0)
+  set_match(...)         you confirmed or rejected one of those links or suggestions (for History, Phase 4)
+  coverage(kind)         posts linked to a moment, to a streamer only, and not yet
 
   Hooks: each puts one job on the writer's queue and returns at once. They never raise.
     decision(pr, d, action)   keep / skip / post / undo (server.record_feedback)
     folder_saved(workdir)     a project.json, meta.json or moments.json was saved: read that folder again
     version_done(it)          a render finished (render_queue), or a finished clip leaves Exports (versions_seen)
     post_changed(key, post)   a post was added, read, or marked taken down (performance)
+    post_moved(old, new)      Results › Change link moved a post to another video (performance.relink)
+    posts_forgotten(keys)     Forget an account removed these posts (performance.forget)
 
 Ground rule: if the ledger is missing, broken or off (CLIPRADAR_LEDGER=0), finding, reviewing, rendering and posting
 work exactly as before. A failure is logged (`Outcome ledger result=failed step=…`), never raised into the caller.
@@ -44,7 +49,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-SCHEMA = 1
+SCHEMA = 2
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
@@ -202,9 +207,30 @@ def _m1(c: sqlite3.Connection):
     """, 1)
 
 
+def _m2(c: sqlite3.Connection):
+    """Version 2 (Phase 2): what a post is (posts.kind: short, or a long-form upload from Export VOD or Segments, which
+    is never a moment), the stream a long-form upload is of, the cover a post was read with, what each reading is
+    (readings.kind: a milestone, or a total read once past the first week, which never counts as one), a kept clip's
+    post text, and the matcher's links and suggestions (§6). Every file is read again once, to fill the new columns."""
+    _script(c, """
+    ALTER TABLE posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'short';
+    ALTER TABLE posts ADD COLUMN stream_id TEXT;
+    ALTER TABLE posts ADD COLUMN cover TEXT NOT NULL DEFAULT '';
+    ALTER TABLE readings ADD COLUMN kind TEXT NOT NULL DEFAULT 'milestone';
+    UPDATE readings SET kind = 'late_total' WHERE milestone NOT IN ('1h', '1d', '3d', '7d');
+    ALTER TABLE moments ADD COLUMN post TEXT NOT NULL DEFAULT '';
+    CREATE TABLE matches (
+        post_id TEXT NOT NULL, level TEXT NOT NULL, target TEXT NOT NULL, confidence TEXT NOT NULL,
+        evidence TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, by TEXT NOT NULL DEFAULT 'auto', at REAL NOT NULL,
+        PRIMARY KEY (post_id, level, target));
+    CREATE INDEX matches_state ON matches(state, level);
+    UPDATE imports SET sig = '';
+    """, 2)
+
+
 # MIGRATIONS[i] takes a ledger at version i to version i + 1. Forward only; one function each, each tested from every
 # earlier version (tests/test_ledger.py).
-MIGRATIONS = [_m1]
+MIGRATIONS = [_m1, _m2]
 
 
 def migrate(c: sqlite3.Connection) -> int:
@@ -483,7 +509,7 @@ def _answer_waiting():
             job = _q.get_nowait()
         except _queue.Empty:
             return
-        if job[0] in ("_flush", "dir_wait", "all_wait"):
+        if job[0] in ("_flush", "dir_wait", "all_wait", "match_wait"):
             job[-1].set()
 
 
@@ -505,7 +531,7 @@ def _run_batch(c: sqlite3.Connection, jobs: list):
         except Exception as e:      # noqa: BLE001
             _failed(f"hook {job[0]}", e)
         finally:
-            if job[0] in ("dir_wait", "all_wait"):
+            if job[0] in ("dir_wait", "all_wait", "match_wait"):
                 job[-1].set()
     try:
         _state["counts"] = _counts_quick(c)
@@ -528,6 +554,14 @@ def _apply(c: sqlite3.Connection, job: tuple):
         _do_version(c, job[1], "queue")
     elif kind == "post":
         _do_post(c, job[1], job[2])
+    elif kind in ("match", "match_wait"):
+        _match(c, force=kind == "match_wait")
+    elif kind == "set_match":
+        _set_match(c, *job[1:])
+    elif kind == "moved":
+        _move_post(c, *job[1:])
+    elif kind == "forget":
+        _forget_posts(c, job[1])
     elif kind == "_raise":          # tests: a job that fails in the writer
         raise RuntimeError("test")
 
@@ -543,7 +577,7 @@ def _guard(step: str, fn: Callable, default=None):
 
 
 _CLIP_FIELDS = ("id", "kind", "start", "end", "peak", "at", "abs_start", "abs_end", "moment", "title", "reason",
-                "score", "state", "created")
+                "score", "state", "created", "post")
 
 
 def _copy(d: dict, fields) -> dict:
@@ -591,7 +625,7 @@ def versions_seen(items: list):
 
 
 _POST_FIELDS = ("platform", "video_id", "url", "account", "how", "posted_at", "item", "clip", "snaps", "state",
-                "takedown", "handle", "duration")
+                "takedown", "handle", "duration", "old")
 
 
 def post_changed(key: str, post: dict):
@@ -814,15 +848,16 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
     now = time.time()
     title = str(d.get("title") or "")
     reason = str(d.get("reason") or "")
+    post = str(d.get("post") or "")[:600]
     game = _game_at(meta or {}, peak)
     feat = json.dumps(d.get("feat"), sort_keys=True) if d.get("feat") else ""
     score = d.get("score") if isinstance(d.get("score"), (int, float)) else None
     first = float(d.get("created") or now) if live else now
     if mid is None:
         cur = c.execute("""INSERT INTO moments(stream_id, kind, start, "end", peak, streamer, game, title, reason, words,
-                           score, feat, first_seen, origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           score, feat, first_seen, origin, post) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (sid, kind, start, end, peak, streamer, game, title, reason, words or "", score, feat, first,
-                         origin))
+                         origin, post))
         mid = cur.lastrowid
         _event(c, f"m:{mid}", "found", origin, first)
     else:
@@ -834,9 +869,10 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
                        words = CASE WHEN ?3 IS NOT NULL AND ?3 <> '' AND words <> ?3 THEN ?3 ELSE words END,
                        streamer = CASE WHEN streamer = '' AND ?4 <> '' THEN ?4 ELSE streamer END,
                        game = CASE WHEN game = '' AND ?5 <> '' THEN ?5 ELSE game END,
-                       score = COALESCE(?6, score), feat = CASE WHEN ?7 <> '' THEN ?7 ELSE feat END
+                       score = COALESCE(?6, score), feat = CASE WHEN ?7 <> '' THEN ?7 ELSE feat END,
+                       post = CASE WHEN ?9 <> '' AND post <> ?9 THEN ?9 ELSE post END
                      WHERE moment_id = ?8""",
-                  (title, reason, words, streamer, game, score, feat, mid))
+                  (title, reason, words, streamer, game, score, feat, mid, post))
     for alias in (("k:" + key) if key else "", num_alias):
         if alias:
             c.execute("INSERT INTO moment_aliases(alias, moment_id, origin, at) VALUES (?,?,?,?) "
@@ -1097,49 +1133,88 @@ def _post_origin(how: str) -> str:
     return {"studio_list": "studio", "profile": "profile", "all": "profile"}.get(how or "", "performance")
 
 
+LONG_FORM = ("vod", "segment")       # Export VOD and Segments uploads (6.4.0): posts, never moments
+MILESTONES = ("1h", "1d", "3d", "7d")
+
+
+def post_kind(post: dict) -> str:
+    """short, or vod / segment: a long-form upload from Export VOD or Segments (performance.external_items)."""
+    k = str((post.get("clip") or {}).get("kind") or "") if isinstance(post.get("clip"), dict) else ""
+    return k if k in LONG_FORM else "short"
+
+
+def reading_kind(post: dict, milestone: str) -> str:
+    """milestone: read inside its 1 h / 1 d / 3 d / 7 d window. old_total: the one reading of a post found past its
+    first week. late_total: a current total read after the 7-day window was missed (6.4.0). Only milestones are
+    learned from (learning-from-views.md §7); the two totals never count as one."""
+    if milestone in MILESTONES:
+        return "milestone"
+    return "old_total" if post.get("old") else "late_total"
+
+
+def _cover_of(clip: dict) -> str:
+    """The cover the site showed for the post (performance keeps it under /files/_views/), not a clip's own thumbnail."""
+    t = str(clip.get("thumb") or "")
+    return t if t.startswith("/files/_views/") else ""
+
+
 def _do_post(c: sqlite3.Connection, key: str, post: dict, origin: Optional[str] = None):
     if not isinstance(post, dict) or not post.get("platform"):
         return
     clip = post.get("clip") if isinstance(post.get("clip"), dict) else {}
-    lkey = str(clip.get("key") or "")
+    kind = post_kind(post)
+    lkey = str(clip.get("key") or "") if kind == "short" else ""
     mid = _moment_for_key(c, lkey)
     item = str(post.get("item") or "")
-    vid = item if item and c.execute("SELECT 1 FROM versions WHERE version_id=?", (item,)).fetchone() else None
+    vid = (item if kind == "short" and item and c.execute("SELECT 1 FROM versions WHERE version_id=?",
+                                                         (item,)).fetchone() else None)
     if mid is None and vid:
         r = c.execute("SELECT moment_id FROM versions WHERE version_id=?", (vid,)).fetchone()
         mid = r[0] if r else None
+    sid = None
+    if kind != "short" and clip.get("workdir"):
+        r = c.execute("SELECT stream_id FROM stream_aliases WHERE alias=?",
+                      ("dir:" + _norm_path(str(clip["workdir"])),)).fetchone()
+        sid = r[0] if r else None
     origin = origin or _post_origin(str(post.get("how") or ""))
     new = c.execute("SELECT 1 FROM posts WHERE post_id=?", (key,)).fetchone() is None
     length = clip.get("length") if isinstance(clip.get("length"), (int, float)) else post.get("duration")
     c.execute("""INSERT INTO posts(post_id, platform, video_id, url, account, how, posted_at, version_id, moment_id,
-                 learn_key, streamer, caption, length, state, first_seen, origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 learn_key, streamer, caption, length, state, first_seen, origin, kind, stream_id, cover)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(post_id) DO UPDATE SET
                    account = CASE WHEN excluded.account <> '' THEN excluded.account ELSE posts.account END,
                    url = CASE WHEN excluded.url <> '' THEN excluded.url ELSE posts.url END,
                    posted_at = COALESCE(excluded.posted_at, posts.posted_at),
                    version_id = COALESCE(posts.version_id, excluded.version_id),
-                   moment_id = COALESCE(posts.moment_id, excluded.moment_id),
+                   moment_id = CASE WHEN excluded.learn_key <> '' AND excluded.moment_id IS NOT NULL
+                                    THEN excluded.moment_id ELSE COALESCE(posts.moment_id, excluded.moment_id) END,
                    learn_key = CASE WHEN posts.learn_key = '' THEN excluded.learn_key ELSE posts.learn_key END,
                    streamer = CASE WHEN posts.streamer = '' THEN excluded.streamer ELSE posts.streamer END,
                    caption = CASE WHEN posts.caption = '' THEN excluded.caption ELSE posts.caption END,
-                   length = COALESCE(posts.length, excluded.length), state = excluded.state""",
+                   length = COALESCE(posts.length, excluded.length), state = excluded.state,
+                   kind = excluded.kind, stream_id = COALESCE(posts.stream_id, excluded.stream_id),
+                   cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE posts.cover END""",
               (key, post["platform"], str(post.get("video_id") or ""), str(post.get("url") or ""),
                str(post.get("account") or ""), str(post.get("how") or ""),
                float(post["posted_at"]) if isinstance(post.get("posted_at"), (int, float)) else None, vid, mid, lkey,
                str(clip.get("streamer") or "").lower(), str(clip.get("title") or ""),
                float(length) if isinstance(length, (int, float)) else None, str(post.get("state") or ""),
-               time.time(), origin))
+               time.time(), origin, kind, sid, _cover_of(clip)))
     if new:
         pa = post.get("posted_at")
         _event(c, f"p:{key}", "posted", origin, float(pa) if isinstance(pa, (int, float)) else time.time())
     for s in post.get("snaps") or []:
         if not isinstance(s, dict) or not s.get("m"):
             continue
-        c.execute("""INSERT INTO readings(post_id, milestone, t, age_h, views, likes, comments, shares, saves, via, origin)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(post_id, milestone) DO NOTHING""",
+        # a reading's numbers never change once kept; what kind of reading it is follows the files (schema 2)
+        c.execute("""INSERT INTO readings(post_id, milestone, t, age_h, views, likes, comments, shares, saves, via, origin,
+                     kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(post_id, milestone) DO UPDATE SET
+                     kind = excluded.kind""",
                   (key, str(s["m"]), float(s.get("t") or 0), s.get("age_h"), s.get("views"), s.get("likes"),
                    s.get("comments"), s.get("shares"), s.get("saves"), str(s.get("via") or ""),
-                   "profile" if s.get("via") in ("profile", "all") else "performance"))
+                   "profile" if s.get("via") in ("profile", "all") else "performance",
+                   reading_kind(post, str(s["m"]))))
     td = post.get("takedown") if isinstance(post.get("takedown"), dict) else None
     last = c.execute("SELECT detail FROM events WHERE subject=? AND kind='takedown' ORDER BY at DESC, id DESC LIMIT 1",
                      (f"p:{key}",)).fetchone()
@@ -1223,9 +1298,15 @@ def _catch_up_all(c: sqlite3.Connection, stop_ev: Optional[threading.Event], ins
             imp["done"] += 1
         if inside:
             _after_pass(c)
+            _match(c)
         else:
             with c:
                 _after_pass(c)
+            try:
+                with c:
+                    _match(c, between=True)     # Phase 2: posts made before the ledger, after every import
+            except Exception as e:      # noqa: BLE001  a matcher failure never stops the catch-up
+                _failed("match", e)
             if _state.get("network"):
                 _fill_started_at(c, stop_ev)
         imp.update(state="done", finished=time.time())
@@ -1303,6 +1384,547 @@ def _after_pass(c: sqlite3.Connection):
         if not wd or not os.path.isdir(wd):
             c.execute("UPDATE streams SET file_state='deleted' WHERE stream_id=?", (sid,))
     _link_live(c)
+
+
+# ------------------------------------------------------------------------------------------------- matching (§6, Phase 2)
+#
+# Posts made before the ledger (Studio's list, profile reads, pasted links) get a streamer, a moment and a version where
+# the evidence allows. Every link is a row in `matches` with its confidence and the evidence that made it, so a rule
+# that turns out wrong is undone in one query on its evidence. State: linked (by the matcher), suggested (for History to
+# offer), confirmed or rejected (by you: never changed by a later run), replaced (a surer link took its place).
+#
+#   evidence                                                   confidence  linked?
+#   the post's clip key (posts since 5.9.0)                    certain     yes
+#   same length within 0.3 s and the cover is a frame of a     very_high   yes, when one rendered file fits
+#     rendered file on disk
+#   caption matches a kept clip's title or post text, same     high        the single best by a clear margin; else
+#     streamer, posted within 14 days of the clip being kept               a suggestion
+#   caption alone                                              low         never: a suggestion
+#   the streamer's hashtag, @mention or channel name           high        the streamer only
+#
+# Two posts are never linked to each other because they share a caption: a post only ever links to a moment, a version
+# or a streamer. VOD and Segments uploads (posts.kind vod / segment) are never matched.
+
+LENGTH_S = 0.3              # a post's length and a rendered file's, at most this far apart
+COVER_BITS = 10             # a cover and a frame whose 64-bit difference hashes differ in at most this many bits
+KEPT_DAYS = 14              # a caption match counts only for a post made within this many days of the keep
+MIN_WORDS = 3               # a title or post text shorter than this matches too many captions to go on
+SUGGEST_MOST = 3
+_NAME_SUFFIXES = ("clips", "clip", "vods", "vod", "live", "irl", "news", "tv")
+_ON_SITE = re.compile(r"\b([\w.]+)\s+on\s+(?:twitch|youtube|kick)\b", re.I)
+_TAG = re.compile(r"#([^\W_]+)", re.UNICODE)          # "#name_#other" (TikTok joins tags so) is two tags
+_MENTION = re.compile(r"@([\w.]+)", re.UNICODE)
+FRAME_HASHES: Optional[Callable[[str, bool], list]] = None      # tests: (path, is_image) -> [64-bit hashes]
+
+
+def _thresholds() -> tuple:
+    """(SURE, MAYBE, CLEAR_LEAD) from performance.py: the thresholds Find links in Studio uses."""
+    try:
+        import performance
+        return performance.SURE, performance.MAYBE, performance.CLEAR_LEAD
+    except Exception:       # noqa: BLE001
+        return 0.8, 0.3, 0.25
+
+
+def _words(text: str) -> list:
+    """performance.words: lower-case words, hashtags included without the #."""
+    return [w.lower() for w in re.findall(r"[^\W_]+(?:'[^\W_]+)?", text or "", re.UNICODE)]
+
+
+def _similarity(ours: list, have: set) -> float:
+    """performance.similarity on words already split: the share of our first 12 words found in theirs."""
+    want = ours[:12]
+    return sum(1 for w in want if w in have) / len(want) if want else 0.0
+
+
+def _plain(text: str) -> str:
+    """A text without its hashtags, @mentions and "(x on Twitch)": the sentence a caption would repeat."""
+    text = _ON_SITE.sub(" ", text or "")
+    return _MENTION.sub(" ", _TAG.sub(" ", text))
+
+
+def _streamer_names(c: sqlite3.Connection) -> dict:
+    """{name as written in captions: the streamer it belongs to}. Every streamer on disk, without @. A channel named
+    after a streamer plus clips, vod, live, irl and so on (@jasontheweenclips) belongs to that streamer."""
+    raw = set()
+    for q in ("SELECT name FROM streamers", "SELECT DISTINCT streamer FROM streams",
+              "SELECT DISTINCT streamer FROM moments"):
+        raw.update(str(r[0] or "").lstrip("@").lower() for r in c.execute(q))
+    names = {n for n in raw if len(n) >= 3 and re.fullmatch(r"[\w.]+", n)}
+    out = {}
+    for n in sorted(names, key=len):
+        base = n
+        for suf in _NAME_SUFFIXES:
+            if n.endswith(suf) and n[:-len(suf)] in names:
+                base = out.get(n[:-len(suf)], n[:-len(suf)])
+                break
+        out[n] = base
+    return out
+
+
+def canon_streamer(name: str, names: dict) -> str:
+    n = str(name or "").lstrip("@").lower()
+    return names.get(n, n)
+
+
+def streamers_in(caption: str, names: dict) -> dict:
+    """{streamer: (strength, how)} for the streamers a caption names. 3: an @mention, a "#<name>clips"-style hashtag
+    or "<name> on Twitch"; 2: the streamer's own hashtag; 1: the caption starts with the channel name."""
+    found: dict = {}
+
+    def hit(who: str, strength: int, how: str):
+        if who and strength > found.get(who, (0, ""))[0]:
+            found[who] = (strength, how)
+
+    text = caption or ""
+    for m in _MENTION.finditer(text):
+        n = m.group(1).lower().rstrip(".")
+        if n in names:
+            hit(names[n], 3, "mention")
+    for m in _ON_SITE.finditer(text):
+        n = m.group(1).lower()
+        if n in names:
+            hit(names[n], 3, "on_site")
+    for m in _TAG.finditer(text):
+        n = m.group(1).lower()
+        if n in names:
+            hit(names[n], 3 if names[n] != n else 2, "own_tag" if names[n] != n else "hashtag")
+            continue
+        for suf in _NAME_SUFFIXES:
+            if n.endswith(suf) and n[:-len(suf)] in names:
+                hit(names[n[:-len(suf)]], 3, "own_tag")
+                break
+    first = _words(_plain(text))[:1]
+    if first and first[0] in names:
+        hit(names[first[0]], 1, "first_word")
+    return found
+
+
+def frame_hashes(path: str, image: bool) -> list:
+    """64-bit difference hashes of a centred square of an image, or of a video's frames twice a second, from FFmpeg's
+    9x8 grey pixels (no imaging library needed). [] when FFmpeg can't read it."""
+    if FRAME_HASHES is not None:
+        return FRAME_HASHES(path, image)
+    import subprocess
+    try:
+        import engine
+        exe = engine.which("ffmpeg")
+    except Exception:       # noqa: BLE001
+        exe = shutil.which("ffmpeg")
+    if not exe or not os.path.isfile(path):
+        return []
+    vf = ("" if image else "fps=2,") + "crop='min(iw,ih)':'min(iw,ih)',scale=9:8:flags=area,format=gray"
+    try:
+        out = subprocess.run([exe, "-v", "error", "-nostdin", "-i", path, "-vf", vf, "-f", "rawvideo", "-"],
+                             capture_output=True, timeout=180,
+                             creationflags=0x08000000 if os.name == "nt" else 0).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    hashes = []
+    for i in range(0, len(out) - 71, 72):
+        px = out[i:i + 72]
+        h = 0
+        for row in range(8):
+            for x in range(8):
+                h = (h << 1) | (px[row * 9 + x] > px[row * 9 + x + 1])
+        hashes.append(h)
+    return hashes
+
+
+def _cover_path(cover: str) -> str:
+    m = re.match(r"^/files/_views/([\w.-]+)$", cover or "")
+    return os.path.join(os.path.dirname(_state["path"]), "performance", "thumbs", m.group(1)) if m else ""
+
+
+def _decided(c: sqlite3.Connection, pid: str, level: str) -> tuple:
+    """(confirmed target or None, rejected targets) for one post and level."""
+    conf, rej = None, set()
+    for target, state in c.execute("SELECT target, state FROM matches WHERE post_id=? AND level=? AND state IN "
+                                   "('confirmed','rejected')", (pid, level)):
+        if state == "confirmed":
+            conf = target
+        else:
+            rej.add(target)
+    return conf, rej
+
+
+def _put_match(c: sqlite3.Connection, pid: str, level: str, target, confidence: str, evidence: dict,
+               state: str) -> bool:
+    """A link or a suggestion, unless you already decided about that target (never changed by a later run)."""
+    target = str(target)
+    row = c.execute("SELECT state FROM matches WHERE post_id=? AND level=? AND target=?", (pid, level, target)).fetchone()
+    if row and (row[0] in ("confirmed", "rejected") or (row[0] == "linked" and state == "suggested")):
+        return False
+    c.execute("""INSERT INTO matches(post_id, level, target, confidence, evidence, state, by, at) VALUES (?,?,?,?,?,?,?,?)
+                 ON CONFLICT(post_id, level, target) DO UPDATE SET confidence=excluded.confidence,
+                   evidence=excluded.evidence, state=excluded.state, at=excluded.at""",
+              (pid, level, target, confidence, json.dumps(evidence, sort_keys=True), state, "auto", time.time()))
+    if state == "linked" and confidence != "certain":       # a certain link is the post's own key: no news
+        _event(c, f"p:{pid}", f"matched_{level}", "match", time.time(), "",
+               dict(evidence, target=target, confidence=confidence))
+    return True
+
+
+def _clear_suggestions(c: sqlite3.Connection, pid: str, level: str):
+    c.execute("DELETE FROM matches WHERE post_id=? AND level=? AND state='suggested'", (pid, level))
+
+
+def _match_sig(c: sqlite3.Connection) -> str:
+    return ":".join(str(c.execute(q).fetchone()[0]) for q in (
+        "SELECT count(*) FROM posts", "SELECT coalesce(max(first_seen), 0) FROM posts",
+        "SELECT count(*) FROM posts WHERE cover<>''", "SELECT count(*) FROM posts WHERE streamer<>''",
+        "SELECT count(*) FROM posts WHERE moment_id IS NOT NULL", "SELECT count(*) FROM moments",
+        "SELECT count(*) FROM moments WHERE decision='kept'", "SELECT count(*) FROM versions",
+        "SELECT count(*) FROM versions WHERE file_state='present'", "SELECT count(*) FROM streamers",
+        "SELECT count(*) FROM matches WHERE by='you'"))
+
+
+_POST_COLS = ("SELECT post_id, platform, account, posted_at, version_id, moment_id, learn_key, streamer, caption, "
+              "length, cover FROM posts WHERE kind='short'")
+
+
+def _match(c: sqlite3.Connection, force: bool = False, between: bool = False) -> dict:
+    """match_posts' work, on the writer's connection. Only fills blanks. Returns what it did. between: a long pass (the
+    first, reading every rendered file once) commits as it goes and writes the hook jobs waiting meanwhile."""
+    sig = _match_sig(c)
+    if not force:
+        r = c.execute("SELECT sig FROM imports WHERE what='match'").fetchone()
+        if r and r[0] == sig:
+            return {"skipped": True}
+    done = {"certain": 0, "streamer": 0, "version": 0, "moment": 0, "suggested": 0}
+    names = _streamer_names(c)
+    # long-form uploads are posts, never moments: anything the matcher made for one is taken back
+    c.execute("DELETE FROM matches WHERE by='auto' AND post_id IN (SELECT post_id FROM posts WHERE kind<>'short')")
+    # a surer link took a matcher link's place (a post later claimed by its own clip): the old one says so
+    c.execute("""UPDATE matches SET state='replaced' WHERE state='linked' AND level='moment' AND by='auto' AND EXISTS
+                 (SELECT 1 FROM posts p WHERE p.post_id=matches.post_id AND p.moment_id IS NOT NULL
+                  AND CAST(p.moment_id AS TEXT)<>matches.target)""")
+    posts = c.execute(_POST_COLS).fetchall()
+
+    # 1. certain: the clip key the post was made with
+    for pid, _pl, _ac, _at, _vid, mid, lkey, *_ in posts:
+        if mid is not None and lkey and c.execute("SELECT 1 FROM matches WHERE post_id=? AND level='moment' AND "
+                                                  "target=?", (pid, str(mid))).fetchone() is None:
+            _put_match(c, pid, "moment", mid, "certain", {"rule": "key"}, "linked")
+            done["certain"] += 1
+
+    # 2. streamers first (check A: most of what old posts can get)
+    for pid, _pl, _ac, _at, _vid, _mid, _lk, streamer, caption, *_ in posts:
+        conf, rej = _decided(c, pid, "streamer")
+        if conf is not None or streamer:
+            continue
+        _clear_suggestions(c, pid, "streamer")
+        hits = {k: v for k, v in streamers_in(caption, names).items() if k not in rej}
+        if not hits:
+            continue
+        top = max(v[0] for v in hits.values())
+        best = sorted(k for k, v in hits.items() if v[0] == top)
+        if len(best) == 1:
+            ev = {"rule": "caption_names", "how": hits[best[0]][1], "strength": top}
+            if _put_match(c, pid, "streamer", best[0], "high", ev, "linked"):
+                c.execute("UPDATE posts SET streamer=? WHERE post_id=? AND streamer=''", (best[0], pid))
+                done["streamer"] += 1
+        else:
+            for k in best:
+                if _put_match(c, pid, "streamer", k, "low", {"rule": "caption_names", "how": hits[k][1],
+                                                              "strength": top, "tied": len(best)}, "suggested"):
+                    done["suggested"] += 1
+
+    # 3. moments: a rendered file's length and cover, then captions
+    _match_covers(c, c.execute(_POST_COLS + " AND moment_id IS NULL").fetchall(), names, done, between)
+    _match_captions(c, c.execute(_POST_COLS + " AND moment_id IS NULL").fetchall(), names, done)
+    c.execute("INSERT INTO imports(what, sig, at, kind) VALUES ('match', ?, ?, 'match') ON CONFLICT(what) DO UPDATE "
+              "SET sig=excluded.sig, at=excluded.at", (_match_sig(c), time.time()))
+    return done
+
+
+def _file_frames(c: sqlite3.Connection, path: str) -> list:
+    """A rendered file's frame hashes, kept in `imports` so each file is decoded once (until it changes)."""
+    what = "frames:" + _norm_path(path)
+    sig = _sig([path])
+    r = c.execute("SELECT sig FROM imports WHERE what=?", (what,)).fetchone()
+    if r and r[0].startswith(sig + "|"):
+        return [int(h, 16) for h in r[0].split("|", 1)[1].split(",") if h]
+    hashes = frame_hashes(path, False) if os.path.isfile(path) else []
+    c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,'frames') ON CONFLICT(what) DO UPDATE SET "
+              "sig=excluded.sig, at=excluded.at", (what, sig + "|" + ",".join(f"{h:x}" for h in hashes), time.time()))
+    return hashes
+
+
+def _match_covers(c: sqlite3.Connection, posts: list, names: dict, done: dict, between: bool = False):
+    """Very high: the post's length within LENGTH_S of a rendered file still on disk, and its cover one of that file's
+    frames. Linked when exactly one file fits; several give suggestions. A cover is compared with the same files
+    once, and a file is decoded once (_file_frames)."""
+    for pid, _pl, _ac, posted, _vid, _mid, _lk, _st, _cap, length, cover in posts:
+        if length is None or not cover:
+            continue
+        conf, rej = _decided(c, pid, "version")
+        if conf is not None:
+            continue
+        rows = [r for r in c.execute("""SELECT version_id, moment_id, path, rendered_at FROM versions
+                                         WHERE file_state='present' AND path<>'' AND moment_id IS NOT NULL
+                                         AND abs(("end" - start) - ?) <= ?""", (float(length), LENGTH_S)).fetchall()
+                if r[0] not in rej and (posted is None or r[3] is None or float(posted) >= float(r[3]) - 600)]
+        if not rows:
+            continue
+        what = "cover:" + pid
+        sig = ",".join(sorted(r[0] for r in rows))
+        r = c.execute("SELECT sig FROM imports WHERE what=?", (what,)).fetchone()
+        if r and r[0] == sig:
+            continue
+        cpath = _cover_path(cover)
+        want = frame_hashes(cpath, True) if cpath else []
+        hits = []
+        if want:
+            for version_id, mid, path, _ in rows:
+                frames = _file_frames(c, path)
+                bits = min((bin(want[0] ^ h).count("1") for h in frames), default=64)
+                if bits <= COVER_BITS:
+                    hits.append((bits, version_id, mid))
+        c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,'cover') ON CONFLICT(what) DO UPDATE SET "
+                  "sig=excluded.sig, at=excluded.at", (what, sig, time.time()))
+        if between:
+            c.commit()              # decoding files is slow: keep what's done, and let waiting hooks through
+            _hooks_between(c)
+        hits.sort()
+        if len(hits) == 1:
+            bits, version_id, mid = hits[0]
+            ev = {"rule": "length_cover", "bits": bits, "length": length}
+            _put_match(c, pid, "version", version_id, "very_high", ev, "linked")
+            _put_match(c, pid, "moment", mid, "very_high", dict(ev, version=version_id), "linked")
+            c.execute("UPDATE posts SET version_id=COALESCE(version_id, ?), moment_id=COALESCE(moment_id, ?) "
+                      "WHERE post_id=?", (version_id, mid, pid))
+            _streamer_from_moment(c, pid, mid, names)
+            done["version"] += 1
+        else:
+            for bits, version_id, _mid in hits[:SUGGEST_MOST]:
+                if _put_match(c, pid, "version", version_id, "very_high",
+                              {"rule": "length_cover", "bits": bits, "tied": len(hits)}, "suggested"):
+                    done["suggested"] += 1
+
+
+def _streamer_from_moment(c: sqlite3.Connection, pid: str, mid, names: dict):
+    r = c.execute("SELECT streamer FROM moments WHERE moment_id=?", (mid,)).fetchone()
+    if r and r[0]:
+        c.execute("UPDATE posts SET streamer=? WHERE post_id=? AND streamer=''", (canon_streamer(r[0], names), pid))
+
+
+def _kept_moments(c: sqlite3.Connection, names: dict) -> list:
+    """Kept or rendered moments with enough text to match on: (moment_id, streamer, [word lists], (from, until)), the
+    window a post of it can fall in. From: when the moment happened (stream start + peak), when you kept it, or its
+    first render, whichever is first. Until: KEPT_DAYS after the latest of those. With only the project file's save
+    time to go on, KEPT_DAYS either side of it.
+
+    A text another moment also has is a template, not this clip's own words, and isn't matched on: Clip Radar's post
+    texts are written from a few phrases ("Nobody saw this coming 😳 Did you expect that? (x on Twitch)"), so on the
+    owner's data they matched dozens of clips equally (Phase 2's real-data check)."""
+    seen: dict = {}
+    for title, post in c.execute("SELECT title, post FROM moments"):
+        for w in {tuple(_words(title)[:12]), tuple(_words(_plain(post))[:12])}:
+            if w:
+                seen[w] = seen.get(w, 0) + 1
+    out = []
+    rows = c.execute("""SELECT m.moment_id, m.streamer, m.title, m.post, m.peak, s.started_at,
+                          (SELECT min(at) FROM events e WHERE e.subject='m:' || m.moment_id
+                             AND e.kind IN ('kept','post_chosen') AND e.by='you'),
+                          (SELECT min(at) FROM events e WHERE e.subject='m:' || m.moment_id AND e.kind='kept'),
+                          (SELECT min(rendered_at) FROM versions v WHERE v.moment_id=m.moment_id),
+                          (SELECT max(rendered_at) FROM versions v WHERE v.moment_id=m.moment_id)
+                        FROM moments m LEFT JOIN streams s ON s.stream_id=m.stream_id
+                        WHERE m.decision='kept' OR m.moment_id IN (SELECT moment_id FROM versions)""").fetchall()
+    day = 86400.0
+    for mid, streamer, title, post, peak, started, by_you, kept_file, r0, r1 in rows:
+        texts = [w for w in (_words(title), _words(_plain(post)))
+                 if len(w) >= MIN_WORDS and seen.get(tuple(w[:12]), 0) <= 1]
+        if not texts:
+            continue
+        wall = float(started) + float(peak or 0) if started is not None else None
+        precise = [t for t in (wall, by_you, r0) if t is not None]
+        if precise:
+            lo = min(precise) - 3600
+            hi = max(t for t in (wall, by_you, r1) if t is not None) + KEPT_DAYS * day
+        elif kept_file is not None:
+            lo, hi = kept_file - KEPT_DAYS * day, kept_file + KEPT_DAYS * day
+        else:
+            lo = hi = None
+        out.append((mid, canon_streamer(streamer, names), texts, (lo, hi)))
+    return out
+
+
+def _match_captions(c: sqlite3.Connection, posts: list, names: dict, done: dict):
+    """High: the caption repeats a kept clip's title or post text, the post is of the same streamer and was made in the
+    moment's window. Linked only when it's the single best by a clear margin and no other post on the same account
+    has that moment as its own pick; otherwise, and for a caption match alone, suggestions. A caption matches at
+    performance.SURE, the strong-match threshold Find links in Studio uses, for a suggestion as for a link: across
+    every kept clip, a weaker overlap is chance (on the owner's data, MAYBE offered something for 851 of 947 posts)."""
+    sure, _maybe, lead = _thresholds()
+    moments = _kept_moments(c, names)
+    picks: dict = {}
+    for pid, platform, account, posted, _vid, _mid, _lk, streamer, caption, *_ in posts:
+        conf, rej = _decided(c, pid, "moment")
+        if conf is not None:
+            continue
+        _clear_suggestions(c, pid, "moment")
+        have = set(_words(caption))
+        if not have:
+            continue
+        cands = []
+        for mid, mstreamer, texts, (lo, hi) in moments:
+            if str(mid) in rej:
+                continue
+            sim = max(_similarity(t, have) for t in texts)
+            if sim < sure:
+                continue
+            same = bool(streamer) and streamer == mstreamer
+            when = posted is not None and lo is not None and lo <= float(posted) <= hi
+            cands.append({"mid": mid, "sim": round(sim, 2), "high": sim >= sure and same and when,
+                          "same_streamer": same, "in_window": when})
+        if not cands:
+            continue
+        cands.sort(key=lambda x: (-x["high"], -x["sim"], x["mid"]))
+        highs = [x for x in cands if x["high"]]
+        runner = max((x["sim"] for x in cands[1:]), default=0.0)
+        if len(highs) == 1 and highs[0]["sim"] - runner >= lead:
+            picks[pid] = (highs[0], (platform, account), cands)
+        else:
+            _suggest(c, pid, cands, done)
+    owners: dict = {}
+    for pid, (best, acct, _cands) in picks.items():
+        owners.setdefault((best["mid"], acct), []).append(pid)
+    for pid, (best, acct, cands) in picks.items():
+        if len(owners[(best["mid"], acct)]) > 1:
+            _suggest(c, pid, cands, done)           # one moment, two posts on one account: offered, not linked
+            continue
+        ev = {"rule": "caption", "sim": best["sim"], "same_streamer": True, "in_window": True}
+        if _put_match(c, pid, "moment", best["mid"], "high", ev, "linked"):
+            c.execute("UPDATE posts SET moment_id=COALESCE(moment_id, ?) WHERE post_id=?", (best["mid"], pid))
+            _streamer_from_moment(c, pid, best["mid"], names)
+            done["moment"] += 1
+
+
+def _suggest(c: sqlite3.Connection, pid: str, cands: list, done: dict):
+    for x in cands[:SUGGEST_MOST]:
+        ev = {"rule": "caption" if x["high"] else "caption_only", "sim": x["sim"],
+              "same_streamer": x["same_streamer"], "in_window": x["in_window"]}
+        if _put_match(c, pid, "moment", x["mid"], "high" if x["high"] else "low", ev, "suggested"):
+            done["suggested"] += 1
+
+
+_LEVEL_COL = {"streamer": "streamer", "moment": "moment_id", "version": "version_id"}
+
+
+def _set_match(c: sqlite3.Connection, pid: str, level: str, target: str, state: str, at: float):
+    """You confirmed or rejected a link or a suggestion (History, Phase 4). A confirmed target becomes the post's, and
+    the matcher's other links and suggestions at that level are replaced. A rejected one is taken off the post if it
+    was its, and never offered again."""
+    if c.execute("SELECT 1 FROM posts WHERE post_id=?", (pid,)).fetchone() is None:
+        return
+    row = c.execute("SELECT confidence, evidence FROM matches WHERE post_id=? AND level=? AND target=?",
+                    (pid, level, target)).fetchone()
+    c.execute("""INSERT INTO matches(post_id, level, target, confidence, evidence, state, by, at) VALUES (?,?,?,?,?,?,?,?)
+                 ON CONFLICT(post_id, level, target) DO UPDATE SET state=excluded.state, by='you', at=excluded.at""",
+              (pid, level, target, row[0] if row else "you", row[1] if row else "", state, "you", at))
+    _event(c, f"p:{pid}", f"match_{state}", "you", at, "you", {"level": level, "target": target})
+    col = _LEVEL_COL[level]
+    val = int(target) if level == "moment" else target
+    if state == "confirmed":
+        c.execute("UPDATE matches SET state='replaced' WHERE post_id=? AND level=? AND target<>? AND by='auto'",
+                  (pid, level, target))
+        c.execute(f"UPDATE posts SET {col}=? WHERE post_id=?", (val, pid))
+        if level == "version":
+            r = c.execute("SELECT moment_id FROM versions WHERE version_id=?", (target,)).fetchone()
+            if r and r[0] is not None:
+                c.execute("UPDATE posts SET moment_id=? WHERE post_id=?", (r[0], pid))
+    else:
+        empty = "''" if level == "streamer" else "NULL"
+        c.execute(f"UPDATE posts SET {col}={empty} WHERE post_id=? AND {col}=?", (pid, val))
+
+
+def _move_post(c: sqlite3.Connection, old: str, new: str, at: float):
+    """performance.relink: the post is another video. Its links and your decisions about them go with it; its readings
+    were of the other video and start over, as in performance.json."""
+    if old == new:
+        return
+    cur = c.execute("SELECT * FROM posts WHERE post_id=?", (old,))
+    row = cur.fetchone()
+    if row is None:
+        return
+    was = dict(zip([d[0] for d in cur.description], row))
+    if c.execute("SELECT 1 FROM posts WHERE post_id=?", (new,)).fetchone() is None:
+        c.execute("UPDATE posts SET post_id=?, video_id=?, url='', account='', how='pasted' WHERE post_id=?",
+                  (new, new.split(":", 1)[-1], old))
+    else:
+        c.execute("""UPDATE posts SET version_id=COALESCE(version_id, ?), moment_id=COALESCE(moment_id, ?),
+                       learn_key=CASE WHEN learn_key='' THEN ? ELSE learn_key END,
+                       streamer=CASE WHEN streamer='' THEN ? ELSE streamer END WHERE post_id=?""",
+                  (was["version_id"], was["moment_id"], was["learn_key"], was["streamer"], new))
+        c.execute("DELETE FROM posts WHERE post_id=?", (old,))
+    c.execute("DELETE FROM readings WHERE post_id=?", (old,))
+    c.execute("UPDATE OR IGNORE matches SET post_id=? WHERE post_id=?", (new, old))
+    c.execute("DELETE FROM matches WHERE post_id=?", (old,))
+    _event(c, f"p:{new}", "relinked", "you", at, "you", {"from": old})
+
+
+def _forget_posts(c: sqlite3.Connection, keys: list):
+    """performance.forget: these posts, their readings, links and events are deleted. Moments and versions stay."""
+    for k in keys:
+        for q in ("DELETE FROM readings WHERE post_id=?", "DELETE FROM matches WHERE post_id=?",
+                  "DELETE FROM posts WHERE post_id=?"):
+            c.execute(q, (k,))
+        c.execute("DELETE FROM events WHERE subject=?", (f"p:{k}",))
+
+
+def match_posts(wait: bool = False, timeout: float = 120.0) -> bool:
+    """Link posts made before the ledger to their streamer, moment and version where the evidence allows (§6). Runs on
+    the writer after every import and after each Studio read (performance.from_studio). Never raises."""
+    if not _writable():
+        return False
+    if not wait or threading.get_ident() == _state.get("writer_ident"):
+        return _put(("match",))
+    ev = threading.Event()
+    try:
+        _q.put(("match_wait", ev), timeout=timeout)
+    except _queue.Full:
+        return False
+    return ev.wait(timeout)
+
+
+def set_match(post_id: str, level: str, target, state: str):
+    """You confirmed (state "confirmed") or rejected ("rejected") a post's link to a streamer, moment or version."""
+    if post_id and level in _LEVEL_COL and state in ("confirmed", "rejected") and _writable():
+        _guard("hook match", lambda: _put(("set_match", str(post_id), level, str(target), state, time.time())))
+
+
+def post_moved(old: str, new: str):
+    """performance.relink moved a post to another video."""
+    if old and new and old != new and _writable():
+        _guard("hook relink", lambda: _put(("moved", str(old), str(new), time.time())))
+
+
+def posts_forgotten(keys: list):
+    """performance.forget removed these posts (an account's, or all)."""
+    keys = [str(k) for k in keys or [] if k]
+    if keys and _writable():
+        _guard("hook forget", lambda: _put(("forget", keys)))
+
+
+def coverage(kind: str = "short") -> dict:
+    """The coverage line History shows (§6): posts of a kind linked to a moment, to a streamer only, and not yet, and
+    how many have suggestions waiting. VOD and Segments uploads are counted apart (kind vod / segment)."""
+    c = _read_conn()
+    if c is None:
+        return {}
+    try:
+        n, moment, streamer = c.execute(
+            "SELECT count(*), sum(moment_id IS NOT NULL), sum(moment_id IS NULL AND streamer<>'') FROM posts "
+            "WHERE kind=?", (kind,)).fetchone()
+        sugg = c.execute("SELECT count(DISTINCT m.post_id) FROM matches m JOIN posts p ON p.post_id=m.post_id "
+                         "WHERE m.state='suggested' AND p.kind=?", (kind,)).fetchone()[0]
+        n, moment, streamer = n or 0, moment or 0, streamer or 0
+        return {"posts": n, "moment": moment, "streamer_only": streamer, "none": n - moment - streamer,
+                "with_suggestions": sugg or 0}
+    finally:
+        c.close()
 
 
 # ------------------------------------------------------------------------------------------------- reading it back

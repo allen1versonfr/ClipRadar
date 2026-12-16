@@ -1524,7 +1524,8 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     desc = str(body.get("description") or "")[:5000]
     import performance
     import ytclips
-    item = performance.external_item(path, "vod", title, float((pr.get("info") or {}).get("duration") or 0))
+    item = performance.external_item(path, "vod", title, float((pr.get("info") or {}).get("duration") or 0),
+                                     str(pr.get("workdir") or ""), str(pr.get("streamer") or ""))
     item["yt_text"] = {"title": title, "description": desc}
     if not body.get("auto"):
         item["yt"] = {"at": time.time()}
