@@ -236,14 +236,39 @@ can be built in either order after Phase 1. The remaining phases have no assigne
   the copy; a count report must match the files exactly: moments per stream, kept and skipped, versions, posts per
   account, readings per post. Any mismatch blocks the release.
 - **Verification target from the original plan:** validate counts against a data copy and review reliability logs.
-  The v6.1.0 release establishes shipment of the foundation, and this roadmap does not record completion of the proposed week-long check.
+  **Checked 16 Dec 2026 (5 days on the owner's PC, v6.1.0 to v6.6.4):** no `ledger` entries in `errors.jsonl` or
+  the logs; `integrity_check` ok; schema version 1; backups rotating (`.bak1` to `.bak3`). The live ledger holds 167
+  streams, 5,422 moments, 534 versions, 1,600 posts (621 linked to a moment) and 2,841 readings. Phase 2 can start.
+
+### What the 6.2 to 6.6 releases change for the remaining phases
+
+These shipped after the ledger and each phase below must respect them:
+
+- **VOD and Segments uploads are posts too (v6.4.0).** `performance.external_items()` tracks long-form uploads from
+  Export VOD and Segments (`result_kind` `vod` or `segment`), and their baseline is a separate account (`account/vod`,
+  `performance` key). They are not moments: Phase 2 never matches them to a moment or a clip, the ledger records
+  them with their stream and kind (a `posts.kind` column: `short`, `vod`, `segment`, by a migration to schema 2), and
+  Phase 4 and Phase 5 keep them out of Shorts `pct` baselines, splits and learning. History shows them on the
+  stream's row, not as moments.
+- **Current totals are not 7-day readings (v6.4.0).** A total fetched late, after the app was closed, is kept as a
+  profile reading (`performance_days`). Phase 5 samples use only true milestone readings, as learning-from-views.md
+  §7 already requires; the ledger stores the reading's kind so the two can't mix.
+- **Account-day Studio reports (v6.6.4, F16).** Imported daily totals belong to an account and a day, not a post.
+  They never enter per-post `pct` or Phase 5 samples. Matching report rows to posts is F16's next step, after Phase 2.
+- **Results already searches posts (v6.6.2) and shows posts by day (v6.6.3).** Phase 4's History search is over
+  moments; it reuses Results' search box and wording, and a History row links to the post in Results rather than
+  repeating its numbers screen.
+- **Moments up to five minutes with a length range (v6.5.0), and Gaming mode in the export queue (v6.6.0).** A
+  version's `opts` now include the length range and Gaming mode; Phase 4's "per edit setting" split and Phase 5's
+  insights treat both as edit settings.
 
 ### Phase 2: posts made before the ledger (planned)
 
 - §6's matcher, `ledger.match_posts()`, run after import and after each Studio read. Streamer links first (check A:
   they're most of what old posts can get), then moment links and suggestions;
   following `relink` and `forget` (audit 10).
-- Files: `ledger.py`, `performance.py` (`relink`, `forget` notify the ledger).
+- Skips VOD and Segments uploads (they have no moment), and records each post's kind (above).
+- Files: `ledger.py` (schema 2: `posts.kind`, reading kind), `performance.py` (`relink`, `forget` notify the ledger).
 - Tests (`tests/test_ledger_match.py`), built from anonymised copies of real `performance.json` and `project.json`:
   each evidence row in §6 links at its confidence; two near-equal candidates give a suggestion, not a link; a caption
   alone never links; a confirmed match survives a re-run; a rejected one stays rejected; relink moves the post;
