@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.3] - 15/12/2026
+
+### Added
+- Plot posts published and estimated views together by calendar day. Results shows how many posts contributed to each day's estimate.
+
+### Fixed
+- Use recorded view changes across post ages and reuse counts from existing TikTok profile checks.
+
 ## [6.6.2] - 15/12/2026
 
 ### Added

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { PerfPost, PerfResults } from '../../api/schemas'
+import type { PerfDay, PerfPost, PerfResults } from '../../api/schemas'
 import { fmtCount } from '../exports/postViews'
 import { MILESTONES, SHORTS, bestViews, buildUp, dateTicks, leadText, niceTicks, periods, postedAt, usualFor, viewsCap, whatWorked } from './results'
 
@@ -63,6 +63,68 @@ function barPath(x: number, y: number, w: number, h: number, r = 4) {
 }
 
 const DAY = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+
+const dayShort = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })
+
+export function DailyActivity({ days }: { days: PerfDay[] }) {
+  const [ref, W] = useWidth()
+  const [tip, setTip] = useState<Tip>(null)
+  if (!days.some(d => d.posts || d.views != null)) return null
+  const H = 204, L = 44, R = 43, T = 26, B = 23
+  const step = (W - L - R) / days.length
+  const tickStep = Math.max(1, Math.ceil(46 / step))
+  const viewTicks = niceTicks(Math.max(...days.map(d => d.views ?? 0)))
+  const postTop = Math.max(1, Math.ceil(Math.max(...days.map(d => d.posts)) / 4) * 4)
+  const y = (v: number, max: number) => H - B - (v / max) * (H - T - B)
+  const x = (i: number) => L + (i + 0.5) * step
+  const viewY = (v: number) => y(v, viewTicks.at(-1)!)
+  const points = days.flatMap((d, i) => d.views == null ? [] :
+    [`${days[i - 1]?.views != null ? 'L' : 'M'}${x(i)},${viewY(d.views)}`]).join(' ')
+  return (
+    <figure className="rs-fig rs-wide" data-testid="results-daily-activity">
+      <figcaption><h2>Posts and views by day</h2></figcaption>
+      <div className="rs-plot" ref={ref}>
+        <svg className="rs-chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img"
+             aria-label="Daily estimated views as a line on the left scale, and posts published as bars on the right scale."
+             onMouseLeave={() => setTip(null)}>
+          <text x={L} y={13}>Est. views</text>
+          <text x={W - R} y={13} textAnchor="end">Posts</text>
+          {viewTicks.map(v => <g key={v}>
+            <line className={v ? 'grid' : 'base'} x1={L} x2={W - R} y1={viewY(v)} y2={viewY(v)} />
+            <text x={L - 6} y={viewY(v) + 4} textAnchor="end">{fmtCount(v)}</text>
+          </g>)}
+          {(postTop === 1 ? [0, 1] : [0, postTop / 4, postTop / 2, postTop * 0.75, postTop]).map(v =>
+            <text key={v} x={W - R + 6} y={y(v, postTop) + 4}>{v}</text>)}
+          {days.map((d, i) => d.posts > 0 && <rect key={d.day} className="daily-post-bar"
+            x={x(i) - step * 0.34} width={step * 0.68} y={y(d.posts, postTop)} height={H - B - y(d.posts, postTop)} />)}
+          <path className="line" d={points} />
+          {days.map((d, i) => <g key={d.day}>
+            {d.views != null && <circle className="dot" cx={x(i)} cy={viewY(d.views)} r={2.8} />}
+            {i % tickStep === 0 && <text x={x(i)} y={H - 7} textAnchor="middle">{dayShort(d.day)}</text>}
+            <rect className="target" x={L + i * step} y={T} width={step} height={H - T - B}
+                  onMouseEnter={() => setTip({ x: 100 * x(i) / W, y: 12, lines: [
+                    dayShort(d.day), `${d.posts} published`, d.views == null ? 'No view readings cover this day'
+                      : `~${fmtCount(d.views)} views from ${d.sampled} measured posts`,
+                  ] })} />
+          </g>)}
+        </svg>
+        <Hover tip={tip} />
+      </div>
+      <p className="fine">Last 30 calendar days. View estimates use recorded view changes across all post ages. Gaps mean there were no readings for that day.</p>
+      <details>
+        <summary>Daily numbers and coverage</summary>
+        <div className="table-scroll"><table className="ex-table">
+          <thead><tr><th>Date</th><th>Posts published</th><th>Estimated views</th><th>TikTok</th><th>YouTube</th><th>Posts measured</th></tr></thead>
+          <tbody>{[...days].reverse().map(d => <tr key={d.day}>
+            <th scope="row">{dayShort(d.day)}</th><td>{d.posts}</td><td>{d.views?.toLocaleString() ?? '—'}</td>
+            <td>{d.tiktok_sampled ? d.tiktok.toLocaleString() : '—'}</td>
+            <td>{d.youtube_sampled ? d.youtube.toLocaleString() : '—'}</td><td>{d.sampled}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>
+    </figure>
+  )
+}
 
 /** Every post's views by the day it went up, on an ordinary scale. A post far above the rest (a viral one) sits on the
  *  top line with its count, so it doesn't flatten everything else. Your usual on each platform is dashed (5.26.0: in a shaded band, the middle half of your posts) and named at

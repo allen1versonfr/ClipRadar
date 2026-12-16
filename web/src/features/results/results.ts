@@ -87,51 +87,6 @@ export function viewTotals(items: PerfPost[], span: number, now = Date.now() / 1
   return { total, tiktok: sum('tiktok'), youtube: sum('youtube'), posts: ps.length, days, perDay: total / days }
 }
 
-// ---------------------------------------------------------------- 5.36.0: Views today
-
-/** Midnight on this PC's clock, at the start of the day `t` falls on. */
-export function startOfDay(t: number): number {
-  const d = new Date(t * 1000)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime() / 1000
-}
-
-/** A post's views at time `at`, from its readings: 0 when it went up, then a straight line from one reading to the
- *  next (views between two readings are spread evenly over the time between them). After its last reading it stays
- *  at that reading: views nobody has read yet aren't guessed. null: no reading with a time. */
-export function viewsAt(p: PerfPost, at: number): number | null {
-  const pts = p.snaps.filter(s => s.t && s.views != null).map(s => [s.t!, s.views!] as [number, number]).sort((a, b) => a[0] - b[0])
-  if (!pts.length) return null
-  if (p.posted_at && p.posted_at < pts[0]![0]) pts.unshift([p.posted_at, 0])
-  if (at <= pts[0]![0]) return p.posted_at && p.posted_at < pts[0]![0] ? 0 : pts[0]![1]
-  for (let i = 1; i < pts.length; i++) {
-    const [t0, v0] = pts[i - 1]!, [t1, v1] = pts[i]!
-    if (at <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (at - t0)) / (t1 - t0) : v1
-  }
-  return pts.at(-1)![1]
-}
-
-export interface DayViews { views: number; posts: number }
-
-/** The views your posts got between `from` and `to`, as far as their readings show (viewsAt): every post together,
- *  and how many posts added to it. A drop between readings (a site recounting) counts as none, never as minus. */
-export function viewsBetween(items: PerfPost[], from: number, to: number): DayViews {
-  let views = 0, posts = 0
-  for (const p of items) {
-    const a = viewsAt(p, from), b = viewsAt(p, to)
-    if (a == null || b == null || b <= a) continue
-    views += b - a
-    posts += 1
-  }
-  return { views: Math.round(views), posts }
-}
-
-/** Views today and yesterday: midnight to now, and the day before it, on this PC's clock. */
-export function viewsToday(items: PerfPost[], now = Date.now() / 1000): { today: DayViews; yesterday: DayViews } {
-  const mid = startOfDay(now), prev = startOfDay(mid - 43200)
-  return { today: viewsBetween(items, mid, now), yesterday: viewsBetween(items, prev, mid) }
-}
-
 /** "over 7 days", "over 3 days, since your first post" */
 export function daysLine(t: ViewTotals, span: number): string {
   if (!t.days) return 'no post dates yet'

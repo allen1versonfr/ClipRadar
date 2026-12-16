@@ -992,6 +992,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-chart .grid { stroke: var(--line); stroke-width: 1; }
 .rs-chart .base { stroke: var(--line2); stroke-width: 1; }
 .rs-chart .line { stroke: var(--tx0); stroke-width: 2; fill: none; }
+.rs-chart .daily-post-bar { fill: var(--viz-tt); opacity: .65; }
 .rs-chart .usual { stroke: var(--tx2); stroke-width: 1; stroke-dasharray: 3 3; }
 .rs-chart .dot { fill: var(--tx0); stroke: var(--bg1); stroke-width: 2; }
 .rs-kv { display: grid; gap: 4px; margin: 0; font-size: 13px; }

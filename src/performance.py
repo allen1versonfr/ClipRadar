@@ -42,6 +42,7 @@ from typing import Callable, Optional
 import ledger
 import outcome
 import paths
+import performance_days
 import persist
 import takedowns
 
@@ -776,6 +777,14 @@ def tick(now: Optional[float] = None) -> list:
             d = _load()
             if batch:
                 got = {str(e.get("id")): e for e in (info or {}).get("entries") or [] if isinstance(e, dict)}
+                if kind_of == "profile":
+                    owner = _owner(post)
+                    for video_id, entry in got.items():
+                        known = d["posts"].get(key_of(site, video_id))
+                        if known and known.get("state") != "stopped" and _owner(known) == owner:
+                            nums = numbers(entry)
+                            if nums is not None:
+                                performance_days.keep_profile_reading(known, now, nums["views"])
                 n = 0
                 for _, kk, mm in batch:
                     pp = d["posts"].get(kk)
@@ -1431,18 +1440,22 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         d = _load()
         pct, usual, early, few = scored(d, span, now)
         posts = []
+        daily_posts = []
         for k, p in d["posts"].items():
             if platform and p.get("platform") != platform:
                 continue
             if account and p.get("account") != account:
                 continue
+            if p.get("state") != "stopped":
+                daily_posts.append(p)
             if days and now - float(p.get("posted_at") or now) > days * 86400:
                 continue
             posts.append(dict(_results_post(k, p, pct, d, now, early), few=k in few))
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
         prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
-    need = [n for n in needed(items + external_items()) if not platform or n["platform"] == platform]
+        need = [n for n in needed(items + external_items()) if not platform or n["platform"] == platform]
+        daily = performance_days.daily_results(daily_posts, [] if account else need, now)
     usual_rows = [dict(u, key=g, name=names.get(g.removesuffix("/vod"), ""),
                        kind="vod" if g.endswith("/vod") else "", platform=g.removeprefix("?:").removesuffix("/vod").split(":", 1)[0])
                   for g, u in usual.items()]
@@ -1451,7 +1464,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         studio = studio_links.status()
     except Exception:
         studio = {}
-    return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio)
+    return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio, daily=daily)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list
