@@ -66,10 +66,13 @@ const DAY = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day:
 
 const dayShort = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })
 
-export function DailyActivity({ days }: { days: PerfDay[] }) {
+export function DailyActivity({ days, through, onThrough }: {
+  days: PerfDay[]; through: string; onThrough: (day: string) => void
+}) {
   const [ref, W] = useWidth()
   const [tip, setTip] = useState<Tip>(null)
-  if (!days.some(d => d.posts || d.views != null)) return null
+  if (!days.length) return null
+  const hasReports = days.some(d => d.reported.length)
   const H = 204, L = 44, R = 43, T = 26, B = 23
   const step = (W - L - R) / days.length
   const tickStep = Math.max(1, Math.ceil(46 / step))
@@ -82,12 +85,18 @@ export function DailyActivity({ days }: { days: PerfDay[] }) {
     [`${days[i - 1]?.views != null ? 'L' : 'M'}${x(i)},${viewY(d.views)}`]).join(' ')
   return (
     <figure className="rs-fig rs-wide" data-testid="results-daily-activity">
-      <figcaption><h2>Posts and views by day</h2></figcaption>
+      <figcaption>
+        <h2>Posts and views by day</h2>
+        <div className="row wrap">
+          <label>Show 30 days ending <input className="input" type="date" value={through} onChange={e => onThrough(e.target.value)} /></label>
+          {through && <button className="btn sm" onClick={() => onThrough('')}>Back to today</button>}
+        </div>
+      </figcaption>
       <div className="rs-plot" ref={ref}>
         <svg className="rs-chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img"
-             aria-label="Daily estimated views as a line on the left scale, and posts published as bars on the right scale."
+             aria-label="Daily views as a line on the left scale, and posts published as bars on the right scale."
              onMouseLeave={() => setTip(null)}>
-          <text x={L} y={13}>Est. views</text>
+          <text x={L} y={13}>{hasReports ? 'Views' : 'Est. views'}</text>
           <text x={W - R} y={13} textAnchor="end">Posts</text>
           {viewTicks.map(v => <g key={v}>
             <line className={v ? 'grid' : 'base'} x1={L} x2={W - R} y1={viewY(v)} y2={viewY(v)} />
@@ -104,26 +113,33 @@ export function DailyActivity({ days }: { days: PerfDay[] }) {
             <rect className="target" x={L + i * step} y={T} width={step} height={H - T - B}
                   onMouseEnter={() => setTip({ x: 100 * x(i) / W, y: 12, lines: [
                     dayShort(d.day), `${d.posts} published`, d.views == null ? 'No view readings cover this day'
-                      : `~${fmtCount(d.views)} views from ${d.sampled} measured posts`,
+                      : `${d.sampled ? '~' : ''}${fmtCount(d.views)} views${d.reported.length ? ' · includes Studio data' : ''}${d.sampled ? ` · ${d.sampled} measured posts` : ''}`,
                   ] })} />
           </g>)}
         </svg>
         <Hover tip={tip} />
       </div>
-      <p className="fine">Last 30 calendar days. View estimates use recorded view changes across all post ages. Gaps mean there were no readings for that day.</p>
+      <p className="fine">Studio totals replace estimates for the covered account and date. Other counts are estimated from public readings. Gaps mean there is no data for the day.</p>
       <details>
         <summary>Daily numbers and coverage</summary>
         <div className="table-scroll"><table className="ex-table">
-          <thead><tr><th>Date</th><th>Posts published</th><th>Estimated views</th><th>TikTok</th><th>YouTube</th><th>Posts measured</th></tr></thead>
+          <thead><tr><th>Date</th><th>Posts published</th><th>Views</th><th>TikTok</th><th>YouTube</th><th>Posts measured</th></tr></thead>
           <tbody>{[...days].reverse().map(d => <tr key={d.day}>
             <th scope="row">{dayShort(d.day)}</th><td>{d.posts}</td><td>{d.views?.toLocaleString() ?? '—'}</td>
-            <td>{d.tiktok_sampled ? d.tiktok.toLocaleString() : '—'}</td>
-            <td>{d.youtube_sampled ? d.youtube.toLocaleString() : '—'}</td><td>{d.sampled}</td>
+            <td>{dailyPlatform(d, 'tiktok')}</td>
+            <td>{dailyPlatform(d, 'youtube')}</td><td>{d.sampled}</td>
           </tr>)}</tbody>
         </table></div>
       </details>
     </figure>
   )
+}
+
+function dailyPlatform(day: PerfDay, platform: 'tiktok' | 'youtube') {
+  const estimated = day[`${platform}_sampled`] > 0
+  const studio = day.reported.includes(platform)
+  if (!studio && !estimated) return '—'
+  return `${day[platform].toLocaleString()}${studio ? (estimated ? ' (Studio + est.)' : ' (Studio)') : ''}`
 }
 
 /** Every post's views by the day it went up, on an ordinary scale. A post far above the rest (a viral one) sits on the

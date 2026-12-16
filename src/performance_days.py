@@ -22,17 +22,26 @@ def keep_profile_reading(post: dict, now: float, views: int):
         del days[min(days)]
 
 
-def daily_results(posts: list[dict], needed: list[dict], now: float) -> list[dict]:
+def daily_results(posts: list[dict], needed: list[dict], now: float, reports: dict | None = None,
+                  through: date | None = None) -> list[dict]:
     """Count posts on their publication day and apportion observed gains across calendar days."""
     today = date.fromtimestamp(now)
-    dates = [today - timedelta(days=i) for i in reversed(range(DAYS))]
+    through = min(through or today, today)
+    dates = [through - timedelta(days=i) for i in reversed(range(DAYS))]
     starts = [_midnight(day) for day in dates]
-    ends = starts[1:] + [now]
+    ends = starts[1:] + [now if through == today else _midnight(through + timedelta(days=1))]
     rows = [dict(day=day.isoformat(), posts=0, views=0, sampled=0, tiktok=0, youtube=0,
-                 tiktok_sampled=0, youtube_sampled=0) for day in dates]
+                 tiktok_sampled=0, youtube_sampled=0, reported=[]) for day in dates]
+    reports = reports or {}
+    for platform, totals in reports.values():
+        for row in rows:
+            if row["day"] in totals:
+                row[platform] += totals[row["day"]]
+                if platform not in row["reported"]:
+                    row["reported"].append(platform)
 
     def count_post(at):
-        if at and starts[0] <= at <= now:
+        if at and starts[0] <= at <= now and (through == today or at < ends[-1]):
             rows[bisect_right(starts, at) - 1]["posts"] += 1
 
     for item in needed:
@@ -40,6 +49,7 @@ def daily_results(posts: list[dict], needed: list[dict], now: float) -> list[dic
     for post in posts:
         posted = post.get("posted_at")
         count_post(posted)
+        covered = reports.get(post.get("account"), ("", {}))[1]
         snapshots = post.get("snaps", [])
         sources = [*snapshots, *(post.get("profile_days") or {}).values(), post.get("last") or {}]
         readings = sorted({s["t"]: s["views"] for s in sources
@@ -62,6 +72,8 @@ def daily_results(posts: list[dict], needed: list[dict], now: float) -> list[dic
             for i in range(max(0, bisect_right(starts, start) - 1), len(rows)):
                 if starts[i] >= end:
                     break
+                if rows[i]["day"] in covered:
+                    continue
                 seconds = min(ends[i], end) - max(starts[i], start)
                 if seconds <= 0:
                     continue
@@ -74,5 +86,5 @@ def daily_results(posts: list[dict], needed: list[dict], now: float) -> list[dic
     for row in rows:
         row["tiktok"] = round(row["tiktok"])
         row["youtube"] = round(row["youtube"])
-        row["views"] = row["tiktok"] + row["youtube"] if row["sampled"] else None
+        row["views"] = row["tiktok"] + row["youtube"] if row["sampled"] or row["reported"] else None
     return rows

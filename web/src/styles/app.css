@@ -227,7 +227,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .panel header p { margin: 4px 0 0; }
 .panel footer { display: flex; justify-content: flex-end; }
 .input { background: var(--bg1); border: 1px solid var(--line2); border-radius: var(--r); padding: 6px 9px; min-width: 0; }
-.input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }   /* a 2 px ring with the border */
+.input:focus, .input[type="date"]:focus-within { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }   /* a 2 px ring with the border */
 .grow { flex: 1; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; }
 .form-grid.two { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
