@@ -78,6 +78,28 @@ autostart.enabled = lambda: RUN_KEY["on"]
 autostart.set = lambda on: (RUN_KEY["sets"].append(bool(on)), RUN_KEY.update(on=bool(on)))[1] or RUN_KEY["on"]
 
 
+def posting_time(at: float) -> str:
+    """The posting time the test adds: at least about six hours from `at` either way, on a quarter hour. A fixed time
+    (it was 18:30) failed when the test ran within half an hour of it, because the first post was already in its
+    sign-in check window. Six hours ahead, or eighteen when that lands from 1:00 to 12:59, so the time is never one
+    whose 24-hour and 12-hour forms look alike ('09:30' is inside '09:30 AM') and the 12-hour check still means something."""
+    hm = schedule.epoch_to_local(at + 6 * 3600)[11:]
+    if 1 <= int(hm[:2]) <= 12:
+        hm = schedule.epoch_to_local(at + 18 * 3600)[11:]
+    q = int(hm[:2]) * 60 + int(hm[3:]) // 15 * 15
+    return f"{q // 60:02d}:{q % 60:02d}"
+
+
+def twelve_hour(hm: str) -> str:
+    """'18:30' as the UI shows it, '6:30 PM' (the UI pads the hour, '06:30 PM', so this is looked for inside it)."""
+    h, m = int(hm[:2]), hm[3:]
+    return f"{h % 12 or 12}:{m} {'AM' if h < 12 else 'PM'}"
+
+
+POST_AT = posting_time(poster.now())           # the scheduler's clock, which a test may have set
+POST_AT_12 = twelve_hour(POST_AT)
+
+
 def post(path, body):
     r = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode(), method="POST",
                                headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{PORT}"})
@@ -137,11 +159,11 @@ with sync_playwright() as pw:
         with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
             page.get_by_test_id("sched-on-tiktok").check()
         page.get_by_test_id("sched-add-time-tiktok").click()
-        page.get_by_test_id("sched-time-input-tiktok").fill("18:30")
+        page.get_by_test_id("sched-time-input-tiktok").fill(POST_AT)
         with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
             page.get_by_test_id("sched-time-ok-tiktok").click()
         page.wait_for_function("document.querySelectorAll('[data-testid=sched-time-tiktok]').length === 1")
-        check("settings: a time added", schedule.load()["platforms"]["tiktok"]["times"] == ["18:30"], schedule.load()["platforms"]["tiktok"])
+        check("settings: a time added", schedule.load()["platforms"]["tiktok"]["times"] == [POST_AT], schedule.load()["platforms"]["tiktok"])
         with page.expect_response(lambda r: r.url.endswith("/api/schedule/rules")):
             card.get_by_role("button", name="Sunday").click()
         check("settings: a day turned off", 6 not in schedule.load()["platforms"]["tiktok"]["days"])
@@ -175,9 +197,9 @@ with sync_playwright() as pw:
         check("exports: Not now leaves Windows' startup list alone", RUN_KEY["sets"] == [] and not RUN_KEY["on"], RUN_KEY)
         it = find("s0")
         p0 = it["sched"]["tiktok"]
-        check("exports: scheduled at the next free time", p0["local"].endswith("T18:30") and p0["state"] == "scheduled", p0)
-        check("exports: the Posted column says when", "18:30" not in page.get_by_test_id("export-sched").first.inner_text()
-              and "6:30 PM" in page.get_by_test_id("export-sched").first.inner_text(), page.get_by_test_id("export-sched").first.inner_text())
+        check("exports: scheduled at the next free time", p0["local"].endswith("T" + POST_AT) and p0["state"] == "scheduled", p0)
+        check("exports: the Posted column says when", POST_AT not in page.get_by_test_id("export-sched").first.inner_text()
+              and POST_AT_12 in page.get_by_test_id("export-sched").first.inner_text(), page.get_by_test_id("export-sched").first.inner_text())
 
         # ---- Schedule all
         sa = page.get_by_test_id("schedule-all")
@@ -187,7 +209,7 @@ with sync_playwright() as pw:
         page.get_by_test_id("confirm-yes").click()
         page.wait_for_function("document.querySelectorAll('[data-testid=export-sched]').length === 3", timeout=15000)
         days = sorted(find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2"))
-        check("Schedule all: one a day at 6:30 PM (the only time), never two at once", len({d[:10] for d in days}) == 3, days)
+        check("Schedule all: one a day at the only posting time, never two at once", len({d[:10] for d in days}) == 3, days)
 
         # ---- the Schedule screen
         page.get_by_test_id("nav-schedule").click()
@@ -287,7 +309,7 @@ with sync_playwright() as pw:
             who.get_by_role("radio", name="TikTok (new)").click()
         check("who posts it: TikTok, saved", schedule.load()["platforms"]["tiktok"]["who"] == "native")
         nat = rendered("nat1", "Native one", auto=False)
-        when = schedule.epoch_to_local(poster.now() + 2 * 86400)[:11] + "18:30"
+        when = schedule.epoch_to_local(poster.now() + 2 * 86400)[:11] + POST_AT
         post("/api/schedule/add", {"item": "nat1", "where": "tiktok", "at": when, "force": True})
         pn = find("nat1")["sched"]["tiktok"]
         n_posted = len(FAKE.posted)
@@ -301,7 +323,7 @@ with sync_playwright() as pw:
         # clip's is checked here)
         got = [x for x in FAKE.posted[n_posted:] if x["name"] == "nat1.mp4"]
         hm = when[11:16]
-        want_time = f"{int(hm[:2]) % 12 or 12}:{hm[3:]} {'AM' if int(hm[:2]) < 12 else 'PM'}"
+        want_time = twelve_hour(hm)
         check("TikTok has it for that day and time, and it wasn't posted now",
               len(got) == 1 and got[0].get("scheduled_for", "").endswith(want_time) and got[0]["scheduled_for"].startswith(f"{when[5:7]}/{when[8:10]}/"),
               got)

@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.7.1] - 16/12/2026
+
+### Fixed
+- The posting-schedule UI test (`tests/test_web_schedule.py`) no longer fails when it runs in the half hour before
+  18:30. It used 18:30 as the posting time, so close to it the first post was already in its sign-in check. It now
+  picks a time at least about six hours from the scheduler's clock. Only the test changed; Clip Radar behaves the same.
+
 ## [6.7.0] - 16/12/2026
 
 ### Added
