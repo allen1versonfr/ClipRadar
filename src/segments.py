@@ -769,13 +769,98 @@ def to_youtube(S, eid: str, body: dict) -> dict:
     root = os.path.abspath(locations.segments_dir())
     if not (os.path.normcase(path).startswith(os.path.normcase(root) + os.sep) and os.path.isfile(path)):
         raise RuntimeError("That segment's file isn't there any more. Export it again first.")
-    import performance
     title = str(body.get("title") or os.path.splitext(os.path.basename(path))[0])
-    pr = (getattr(S, "projects", None) or {}).get(_find(eid).get("pid")) or {}
-    it = _yt[path] = performance.external_item(path, "segment", title, workdir=str(pr.get("workdir") or ""),
-                                               streamer=str(pr.get("streamer") or ""))
-    it["yt_text"] = {"title": str(body.get("title") or it["title"])[:200], "description": str(body.get("description") or "")[:5000]}
+    it = _segment_item(S, _find(eid), path, title, str(body.get("description") or ""))
     return ytclips.start_upload(S, it) if body.get("auto") else ytclips.pass_through(it)
+
+
+def _segment_item(S, e: dict, path: str, title: str, description: str) -> dict:
+    """The Results item an exported segment's YouTube upload is tracked by, with the file's length (6.8.0: Find YT
+    video links matches the upload by its title and length)."""
+    import performance
+    pr = (getattr(S, "projects", None) or {}).get(e.get("pid")) or {}
+    length = next((float(f.get("length") or 0) for f in (e.get("last_export") or {}).get("files") or []
+                   if isinstance(f, dict) and f.get("path") and os.path.normcase(os.path.abspath(f["path"]))
+                   == os.path.normcase(path)), 0.0)
+    it = _yt[path] = performance.external_item(path, "segment", title, length, workdir=str(pr.get("workdir") or ""),
+                                               streamer=str(pr.get("streamer") or ""))
+    it["yt_text"] = {"title": title[:200], "description": description[:5000]}
+    return it
+
+
+UPLOADED = ("published", "ready", "scheduled")     # a segment in YouTube Studio already: Upload all leaves it
+_upload_all: dict = {}    # edit id -> {"files": [{path, name, state, error}], "at"}: what Upload all is doing (6.8.0)
+
+
+def _default_title(name: str) -> str:
+    """What a segment's YouTube box starts with: its file's name, without .mp4 and a " (2)" Clip Radar added."""
+    return re.sub(r" \(\d+\)$", "", os.path.splitext(name)[0])
+
+
+def upload_all(S, eid: str, body: dict) -> dict:
+    """Segments › Upload all to YouTube (6.8.0, Phase 3): every exported segment of the edit, one after another, each
+    in a YouTube Studio tab of its own, with Settings › YouTube's choices. A segment already in YouTube Studio is
+    skipped; one that fails doesn't stop the rest. body: {"items": [{file, title, description}]}, what each
+    segment's YouTube box says (else its file's name and no description)."""
+    import engine
+    import studio_auto
+    import ytclips
+    e = _find(eid)
+    old = _job(S, eid, "youtube_all")
+    if old and old["status"] == "running":
+        return {"job": old["id"]}
+    if not studio_auto.available():
+        raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
+    kept = _kept_export_job(e)
+    files = ((kept or {}).get("result") or {}).get("files") or []
+    if not files:
+        raise RuntimeError("Export the edit first: there are no exported segments to upload.")
+    asked = {os.path.normcase(os.path.abspath(str(x.get("file") or ""))): x for x in body.get("items") or []
+             if isinstance(x, dict)}
+    states = youtube_states()
+    rows = []
+    for f in files:
+        path = os.path.abspath(f["path"])
+        mine = asked.get(os.path.normcase(path)) or {}
+        done = (states.get(path) or {}).get("auto") in UPLOADED
+        rows.append({"path": path, "name": f.get("name") or os.path.basename(path),
+                     "title": str(mine.get("title") or "").strip() or _default_title(f.get("name") or os.path.basename(path)),
+                     "description": str(mine.get("description") or ""),
+                     "state": "skipped" if done else "waiting", "error": ""})
+    if not any(r["state"] == "waiting" for r in rows):
+        raise RuntimeError("Every exported segment of this edit is in YouTube Studio already.")
+    state = {"files": rows, "at": time.time()}
+
+    def go(job):
+        _upload_all[eid] = state
+        check = S.job_check(job)
+        todo = [r for r in rows if r["state"] == "waiting"]
+        for k, row in enumerate(todo):
+            try:
+                check()
+            except engine.Cancelled:
+                for r in todo[k:]:
+                    r.update(state="failed", error="Upload all was stopped before this one.")
+                raise
+            row["state"] = "uploading"
+            S.job_step(job)(f"Uploading {row['name']} ({k + 1} of {len(todo)})")
+            try:
+                it = _segment_item(S, e, row["path"], row["title"], row["description"])
+                r = ytclips.upload_now(S, job, it, ytclips.prepare_upload(S, it, job), quiet=True)
+                row["state"] = "published" if r.get("published") else "ready"
+                row["left"] = str(r.get("left") or "")
+            except engine.Cancelled:
+                row.update(state="failed", error="Stopped while uploading.")
+                for r in todo[k + 1:]:
+                    r.update(state="failed", error="Upload all was stopped before this one.")
+                raise
+            except Exception as ex:          # noqa: BLE001  one failure doesn't stop the rest
+                row.update(state="failed", error=str(ex)[:300] or type(ex).__name__)
+        n = {s_: sum(1 for r in rows if r["state"] == s_) for s_ in ("ready", "published", "failed", "skipped")}
+        return dict(n, files=len(rows))
+
+    _upload_all[eid] = state
+    return {"job": _start(S, eid, "youtube_all", "segupload", go)["id"]}
 
 
 def youtube_states() -> dict:
@@ -871,9 +956,12 @@ def view(S) -> dict:
         job = lambda key: vodexport._job_view(S, _job(S, e["id"], key))     # noqa: E731
         date = _date_of(e, pr if vodexport.usable(pr) else None)
         export_job = job("export") or _kept_export_job(e)
+        up = _upload_all.get(e["id"])
         out.append(dict({k: v for k, v in e.items() if k != "last_export"}, length=round(edit_len(e), 1),
                         date=date, add_date=bool(e.get("add_date")),
                         open=vodexport.usable(pr), exists=os.path.isfile(e.get("video") or ""),
-                        export_job=export_job, hear_job=job("hear")))
+                        export_job=export_job, hear_job=job("hear"), upload_job=job("youtube_all"),
+                        upload_all=[{k: r.get(k, "") for k in ("path", "name", "state", "error", "left")}
+                                    for r in up["files"]] if up else []))
     # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
     return {"edits": out, "youtube": youtube_states(), "watermark": bool(exports.long_watermark())}

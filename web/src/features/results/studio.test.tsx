@@ -4,7 +4,7 @@ import { PerfPost } from '../../api/schemas'
 import { ToastProvider } from '../../components/Toasts'
 import { WhatWorked } from './Charts'
 import { ResultsView, oldWaiting } from './ResultsView'
-import { buildUp, dateTicks, leadText, niceTicks, periods, studioResult, viewsCap, whatWorked, whyExtra } from './results'
+import { buildUp, dateTicks, leadText, niceTicks, periods, reportImported, studioResult, videosResult, viewsCap, whatWorked, whyExtra } from './results'
 
 afterEach(() => {
   cleanup()
@@ -77,7 +77,65 @@ describe('5.16.0: Results', () => {
     expect(await screen.findByTestId('results-studio-tiktok')).toBeTruthy()
     fireEvent.click(screen.getByTestId('results-studio-youtube'))
     await waitFor(() => expect(calls).toEqual([{ platform: 'youtube' }]))
-    expect(await screen.findByText('YouTube Studio: Read 30 posts: 1 link found, 4 older posts added.')).toBeTruthy()
+    expect(await screen.findByText('YouTube Studio Shorts: Read 30 posts: 1 link found, 4 older posts added.')).toBeTruthy()
+  })
+  it('6.8.0: a Shorts button and a long-video button for YouTube Studio, each explained on hover', async () => {
+    const calls: unknown[] = []
+    let body: Record<string, unknown> = base
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/performance/studio') {
+        calls.push(JSON.parse(String(init?.body)))
+        body = { ...base, studio: { youtube_videos: { running: false, result: { linked: 2, offered: 1, read: 63, waiting: 4 } } } }
+        return new Response('{"ok":true}', { status: 200 })
+      }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    render(<ToastProvider><ResultsView /></ToastProvider>)
+    expect((await screen.findByTestId('results-studio-youtube')).textContent).toBe('Find Shorts links in YouTube Studio')
+    const videos = screen.getByTestId('results-studio-youtube_videos')
+    expect(videos.textContent).toBe('Find YT video links in YouTube Studio')
+    expect(screen.getByTestId('results-studio-tiktok').textContent).toBe('Find links in TikTok Studio')
+    expect(document.getElementById(videos.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Export VOD and Segments uploaded.*title and its length/)
+    const shorts = screen.getByTestId('results-studio-youtube')
+    expect(document.getElementById(shorts.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Shorts list.*use Find YT video links for those/)
+    fireEvent.click(videos)
+    await waitFor(() => expect(calls).toEqual([{ platform: 'youtube', videos: true }]))
+    expect(await screen.findByText('YouTube Studio videos: Read 63 videos: 2 uploads linked, 1 upload to pick a video for, 1 not found.')).toBeTruthy()
+  })
+  it('6.8.0: what the long-video read found, in words', () => {
+    expect(videosResult({ linked: 0, offered: 0, read: 12, waiting: 0 })).toBe('Read 12 videos. No Export VOD or Segments upload was waiting for its link.')
+    expect(videosResult({ linked: 0, offered: 0, read: 0 })).toMatch(/signed in to the right channel/)
+  })
+})
+
+describe('6.8.0: TikTok Studio reports in Results', () => {
+  it('says what an import added, and that Content lists top posts only', () => {
+    expect(reportImported({ found: ['followers', 'gender', 'territories', 'activity'], skipped: [], days: 0, account_days: 365,
+      first: '2025-12-16', through: '2026-12-15', posts: 0, matched: 0, added: 0, other: 0, exported: '' }))
+      .toBe('Imported Followers, Follower gender, Top territories and Follower activity: 365 days of account figures, 16 Dec 2025 to 15 Dec 2026 and your audience.')
+    expect(reportImported({ found: ['content'], skipped: ['LIVE.csv'], days: 0, account_days: 0, first: '', through: '',
+      posts: 15, matched: 12, added: 2, other: 1, exported: '2026-12-16' }))
+      .toBe("Imported Content: totals for 15 posts as of 16 Dec 2026 (12 already in Results, 2 added, 1 on another account, left out). TikTok's Content report lists your top posts, not every post. Not read: LIVE.csv.")
+  })
+  it('shows the account figures, the audience and a post\'s report total with plain labels', async () => {
+    const body = { ...base,
+      items: [{ ...base.items[0], report: { day: '2026-12-16', views: 200787, likes: 10957, comments: 53, shares: 469 } }],
+      studio_figures: [{ account: 'tiktok:A', name: 'mira', platform: 'tiktok', through: '2026-12-15', since: '2026-11-16',
+        figures: { followers: 185, followers_gained: 41, viewers_a_day: 12300, new_share: 0.4, profile_views: 9000, likes: 800, comments: 20, shares: 31 },
+        audience: { gender: [['Male', 0.83], ['Female', 0.16]], territories: [['US', 0.551], ['GB', 0.039]], busiest_hour: 20,
+          activity_from: '2026-12-09', activity_to: '2026-12-15' },
+        content: { exported: '2026-12-16', posts: 15 } }] }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })))
+    render(<ToastProvider><ResultsView /></ToastProvider>)
+    const panel = within(await screen.findByTestId('results-studio-figures'))
+    expect(panel.getByText('Followers')).toBeTruthy()
+    expect(panel.getByText('185, +41 in 30 days')).toBeTruthy()
+    expect(panel.getByText('12.3k, 40% new')).toBeTruthy()
+    expect(panel.getByText('Male 83% · Female 16%')).toBeTruthy()
+    expect(panel.getByText(/around 8 PM/)).toBeTruthy()
+    expect(panel.getByText(/top posts there, not every post/)).toBeTruthy()
+    fireEvent.click((await screen.findAllByTestId('results-row'))[0]!)
+    expect((await screen.findByTestId('results-report')).textContent).toMatch(/^TikTok's Content report, 16 Dec 2026: 201k views · 11k likes · 53 comments · 469 shares/)
   })
 })
 

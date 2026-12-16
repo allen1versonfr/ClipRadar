@@ -627,7 +627,7 @@ def versions_seen(items: list):
 
 
 _POST_FIELDS = ("platform", "video_id", "url", "account", "how", "posted_at", "item", "clip", "snaps", "state",
-                "takedown", "handle", "duration", "old")
+                "takedown", "handle", "duration", "old", "reports")
 
 
 def post_changed(key: str, post: dict):
@@ -1137,6 +1137,7 @@ def _post_origin(how: str) -> str:
 
 LONG_FORM = ("vod", "segment")       # Export VOD and Segments uploads (6.4.0): posts, never moments
 MILESTONES = ("1h", "1d", "3d", "7d")
+REPORT = "report:"                   # 6.8.0: a Content report's total, "report:<export day>" (reading kind report_total)
 
 
 def post_kind(post: dict) -> str:
@@ -1148,9 +1149,12 @@ def post_kind(post: dict) -> str:
 def reading_kind(post: dict, milestone: str) -> str:
     """milestone: read inside its 1 h / 1 d / 3 d / 7 d window. old_total: the one reading of a post found past its
     first week. late_total: a current total read after the 7-day window was missed (6.4.0). Only milestones are
-    learned from (learning-from-views.md §7); the two totals never count as one."""
+    learned from (learning-from-views.md §7); the two totals never count as one. report_total (6.8.0): a post's total
+    from a TikTok Studio Content report, kept as milestone "report:<export day>", never a milestone either."""
     if milestone in MILESTONES:
         return "milestone"
+    if milestone.startswith(REPORT):
+        return "report_total"
     return "old_total" if post.get("old") else "late_total"
 
 
@@ -1217,6 +1221,13 @@ def _do_post(c: sqlite3.Connection, key: str, post: dict, origin: Optional[str] 
                    s.get("comments"), s.get("shares"), s.get("saves"), str(s.get("via") or ""),
                    "profile" if s.get("via") in ("profile", "all") else "performance",
                    reading_kind(post, str(s["m"]))))
+    for day, r in (post.get("reports") or {}).items() if isinstance(post.get("reports"), dict) else ():
+        if not isinstance(r, dict):
+            continue
+        c.execute("""INSERT INTO readings(post_id, milestone, t, age_h, views, likes, comments, shares, saves, via, origin,
+                     kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(post_id, milestone) DO NOTHING""",
+                  (key, REPORT + str(day), float(r.get("t") or 0), None, r.get("views"), r.get("likes"),
+                   r.get("comments"), r.get("shares"), None, "report", "studio", "report_total"))
     td = post.get("takedown") if isinstance(post.get("takedown"), dict) else None
     last = c.execute("SELECT detail FROM events WHERE subject=? AND kind='takedown' ORDER BY at DESC, id DESC LIMIT 1",
                      (f"p:{key}",)).fetchone()

@@ -495,6 +495,49 @@ function Trim({ label, at, set, now, seek }: { label: string; at: number; set: (
   )
 }
 
+const UPLOAD_WORD: Record<SegEdit['upload_all'][number]['state'], string> = {
+  waiting: 'Waiting', uploading: 'Uploading…', ready: 'In YouTube Studio', published: 'Published on YouTube',
+  failed: 'Failed', skipped: 'Already in YouTube Studio, left as it is',
+}
+
+/** 6.8.0: Upload all to YouTube: each exported segment of the edit, in order, each in its own YouTube Studio tab, and
+ *  where each one is. A failed one doesn't stop the rest; one already in YouTube Studio is skipped. */
+function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<void> }) {
+  const toast = useToast()
+  const [starting, setStarting] = useState(false)
+  const job = edit.upload_job
+  const running = starting || job?.status === 'running'
+  async function go() {
+    if (running) return
+    setStarting(true)
+    try { await api(JobStarted, '/api/segments/youtube_all', { id: edit.id }); await refresh() }
+    catch (e) { toast(err(e), 'err') }
+    finally { setStarting(false) }
+  }
+  const rows = edit.upload_all
+  return (
+    <div className="segv-upall" data-testid="segv-upload-all">
+      <div className="row wrap">
+        <Tip start text="Uploads every exported segment of this edit to YouTube, one after another, in Clip Radar's own browser window with the choices in Settings › YouTube. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
+          <button className="btn" disabled={running} onClick={() => void go()} data-testid="segv-upload-all-go">
+            {running ? 'Uploading all…' : 'Upload all to YouTube'}</button>
+        </Tip>
+        {job?.status === 'running' && <CancelButton job={job} label="Stop" onAsked={refresh} testId="segv-upload-all-stop" />}
+      </div>
+      {rows.length > 0 && (
+        <ul className="segv-files" aria-label="Upload all to YouTube">
+          {rows.map(r => (
+            <li key={r.path} data-testid="segv-upload-row" data-state={r.state}>{r.name}{' '}
+              <span className={r.state === 'failed' ? 'err-tx' : r.state === 'uploading' ? '' : 'muted'}>
+                {UPLOAD_WORD[r.state]}{r.state === 'failed' && r.error ? `: ${r.error}` : ''}{r.state === 'ready' && r.left ? `. ${r.left}` : ''}
+              </span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function ExportDone({ job, edit, yt, refresh }: {
   job: SegEdit['export_job']; edit: SegEdit; yt: Segments | undefined; refresh: () => Promise<void>
 }) {
@@ -517,6 +560,8 @@ function ExportDone({ job, edit, yt, refresh }: {
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
       <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments', name: files.length === 1 ? files[0]!.name : '' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
+      {/* 6.8.0: every exported segment to YouTube, one after another */}
+      {files.filter(f => f.path).length > 1 && (yt?.uploads?.youtube ?? true) && <UploadAll edit={edit} refresh={refresh} />}
       {/* 5.1.3: each exported segment to YouTube */}
       {files.filter(f => f.path).map(f => (
         <YouTubeBox key={f.path} id={f.path!} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}

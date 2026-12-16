@@ -136,77 +136,91 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
     """Upload to YouTube: Clip Radar's own browser window does it, as Settings › YouTube says. A step that fails leaves
     the rest to you, with the file shown in File Explorer. publish (5.11.0, a scheduled post): Publish pressed (True)
     for this upload only, whatever Settings › YouTube says (None: as it says). quiet: a failure opens nothing."""
+    import studio_auto
+    if not studio_auto.available():
+        raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
+    job = S.new_job("youtube")
+    cfg = prepare_upload(S, it, job, publish, how)
+    S.run_job(job, lambda: upload_now(S, job, it, cfg, quiet, schedule_at))
+    return {"job": job["id"], "publish": cfg["publish"]}
+
+
+def _save_item(S, it: dict):
+    import performance
+    if it.get("result_kind"):
+        performance._save()
+    else:
+        S.save_queue_soon()
+
+
+def prepare_upload(S, it: dict, job: dict, publish: Optional[bool] = None, how: str = "by_hand") -> dict:
+    """Before an upload starts: the clip says it's uploading, and Results waits for its link. Returns the choices
+    from Settings › YouTube it goes with."""
+    cfg = load()
+    if publish is not None:
+        cfg = dict(cfg, publish=bool(publish))
+    it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
+    import performance
+    performance.track(it, "youtube", how=how)
+    _save_item(S, it)
+    return cfg
+
+
+def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_at: str = "") -> dict:
+    """One upload in YouTube Studio, run in job (6.8.0: Segments' Upload all runs several in one job, one after
+    another, each in a Studio tab of its own). quiet: a failure opens nothing and raises RuntimeError with why."""
     import engine
     import outcome
     import studio
     import studio_auto
     import youtube_auto
-    if not studio_auto.available():
-        raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
-    cfg = load()
-    if publish is not None:
-        cfg = dict(cfg, publish=bool(publish))
+    import performance
     t = texts(it, cfg)
     opts = upload_opts(cfg)
     if it.get("result_kind") == "segment":
         opts["require_english"] = True
     if schedule_at:
         opts["schedule_at"] = schedule_at
-    job = S.new_job("youtube")
-    it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
-    import performance
-    def save_item():
-        if it.get("result_kind"):
-            performance._save()
-        else:
-            S.save_queue_soon()
-
-    performance.track(it, "youtube", how=how)
-    save_item()
-
-    def go():
-        try:
-            import posting
-            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
-                                            posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box", "Publishing": "publish",
-                                                                                     "Pressing Schedule": "publish"}),
-                                            S.job_check(job), opts=opts)
-        except studio_auto.ScheduleRefused as e:
-            # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
-            outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")
-            it["yt"].update(auto="failed", step="schedule box", error=e.why)
-            save_item()
-            raise
-        except studio_auto.StudioError as e:
-            outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
-            if quiet:
-                it["yt"].update(auto="failed", step=e.step, error=str(e))
-                save_item()
-                raise RuntimeError(str(e)) from None
-            studio.reveal(it.get("path", ""))
-            where = "the YouTube window"
-            if e.step == "browser":
-                studio.open_url(UPLOAD_URL)
-                where = "YouTube Studio, opening in your browser now"
+    try:
+        import posting
+        r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
+                                        posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box", "Publishing": "publish",
+                                                                                 "Pressing Schedule": "publish"}),
+                                        S.job_check(job), opts=opts)
+    except studio_auto.ScheduleRefused as e:
+        # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
+        outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")
+        it["yt"].update(auto="failed", step="schedule box", error=e.why)
+        _save_item(S, it)
+        raise
+    except studio_auto.StudioError as e:
+        outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
+        if quiet:
             it["yt"].update(auto="failed", step=e.step, error=str(e))
-            save_item()
-            raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
-        except engine.Cancelled:
-            outcome.log("upload", "cancelled", site="youtube")
-            it["yt"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
-            save_item()
-            raise
-        except Exception as e:
-            outcome.log("upload", "failed", site="youtube", step="error")
-            it["yt"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
-            save_item()
-            raise
-        outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
-        it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""),
-                        **({"for": r.get("at", "")} if r.get("scheduled") else {}))
-        if r.get("url"):
-            performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
-        save_item()
-        return r
-    S.run_job(job, go)
-    return {"job": job["id"], "publish": cfg["publish"]}
+            _save_item(S, it)
+            raise RuntimeError(str(e)) from None
+        studio.reveal(it.get("path", ""))
+        where = "the YouTube window"
+        if e.step == "browser":
+            studio.open_url(UPLOAD_URL)
+            where = "YouTube Studio, opening in your browser now"
+        it["yt"].update(auto="failed", step=e.step, error=str(e))
+        _save_item(S, it)
+        raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
+    except engine.Cancelled:
+        outcome.log("upload", "cancelled", site="youtube")
+        it["yt"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
+        _save_item(S, it)
+        raise
+    except Exception as e:
+        outcome.log("upload", "failed", site="youtube", step="error")
+        it["yt"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
+        _save_item(S, it)
+        raise
+    outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
+    it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""),
+                    **({"for": r.get("at", "")} if r.get("scheduled") else {}))
+    if r.get("url"):
+        performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
+    _save_item(S, it)
+    return r

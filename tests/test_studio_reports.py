@@ -2,17 +2,17 @@ import base64
 import io
 import sys
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from studio_reports import read_report  # noqa: E402
 
 
-def zip_bytes(files):
+def zip_bytes(files, when=(2026, 1, 5, 9, 0, 0)):
     out = io.BytesIO()
     with ZipFile(out, "w") as z:
         for name, body in files.items():
-            z.writestr(name, body)
+            z.writestr(ZipInfo(name, when), body)       # the day it was exported: dates without a year end there
     return out.getvalue()
 
 
@@ -33,8 +33,11 @@ xlsx = zip_bytes({
 })
 tiktok = encoded(zip_bytes({"Overview.xlsx": xlsx}))
 assert read_report("tiktok.zip", tiktok, "tiktok", "2026-01-01") == {"2025-12-31": 23000, "2026-01-01": 4}
+# 6.8.0: a zipped report without a year takes it from the day its file was written (the export day)
+assert read_report("tiktok.zip", tiktok, "tiktok") == {"2025-12-31": 23000, "2026-01-01": 4}
+loose = encoded(b"Date,Video Views\nDecember 31,23000\nJanuary 1,4\n")
 for name, blob, platform, message in (
-    ("tiktok.zip", tiktok, "tiktok", "omits the year"),
+    ("overview.csv", loose, "tiktok", "omits the year"),
     ("yt.csv", encoded(b"Date,Views\n2026-01-01,1\n2026-01-01,2"), "youtube", "one row per day"),
     ("yt.csv", encoded(b"Date,Content,Views\n2026-01-01,x,5"), "youtube", "account report"),
 ):

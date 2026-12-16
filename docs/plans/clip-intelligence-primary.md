@@ -307,7 +307,7 @@ These shipped after the ledger and each phase below must respect them:
   The first pass on that data took about 5 minutes, decoding 268 rendered files once (their frame hashes are kept in
   the ledger); later passes take about 1 second.
 
-### Phase 3: Studio data and YouTube uploads (planned)
+### Phase 3: Studio data and YouTube uploads (built in 6.8.0)
 
 What Clip Radar collects from Studio and how long videos go to YouTube. It comes before streamer pages because those
 pages show these numbers.
@@ -321,9 +321,17 @@ pages show these numbers.
   hover explanation of which videos it looks for (`DESIGN.md`).
 - **Every TikTok Studio download, not only Overview** (owner's request, 16 Dec 2026). 6.6.4 imports TikTok's
   Analytics Overview (daily account views). This phase extends Results' **Import a Studio report** to every other report
-  TikTok Studio lets you download. First step: list each download TikTok Studio offers and get a sample of each from
-  the owner (the plan doesn't guess file layouts); expected are the per-post Content list, Followers, Viewers and LIVE.
-  Each file is recognised by its columns, so you never pick the report type. Where the data goes:
+  TikTok Studio lets you download. The owner's samples (16 Dec 2026) are four zips, each a CSV or several, and these
+  are the layouts Clip Radar reads:
+  - **Overview**: `Date, Video Views, Profile Views, Likes, Comments, Shares`, one row a day for a year.
+  - **Viewers**: `Date, Total Viewers, New Viewers, Returning Viewers`, one row a day.
+  - **Followers** (one zip, four files): `Date, Followers, Difference in followers from previous day`;
+    `Gender, Distribution`; `Top territories, Distribution`; `Date, Hour, Active followers` (the last 7 days).
+  - **Content**: `Time, Video title, Video link, Post time, Total likes, Total comments, Total shares, Total views`.
+    It lists only 15 posts, the top ones by views, not every post.
+  Dates carry no year ("December 15"); the year comes from the day the zip was exported (its files' date), else from
+  the date you type. There's no LIVE download in the samples. Each file is recognised by its columns, so you never
+  pick the report type, and one zip can hold several. Where the data goes:
   - **Per-post figures** (Content) are matched to ledger posts by link or video id, else by caption and post date
     under Phase 2's rules. They are stored as readings of a new kind, `report_total`, with the export date: never a
     milestone reading, the way a late total isn't.
@@ -331,12 +339,13 @@ pages show these numbers.
     next to the daily views 6.6.4 keeps, and never enter a post's readings or Phase 6's samples.
   - **Audience breakdowns** (where viewers are, when they're online, gender, age) are kept per account with their
     date range and shown in Results; nothing learns from them yet.
-  - **LIVE reports** are stored with the account and date only if the samples show something Clip Radar can use;
-    otherwise they're refused with a message that names the report.
+  - **LIVE reports**: not offered in the samples. If one appears, it's refused with a message that names it.
   A file that matches no known layout is refused with a message naming the columns it expected.
-- **Content reports link more old posts.** TikTok's per-post Content report carries each post's video id, the
-  strongest evidence §6 has. Importing one re-runs `match_posts()`; links you confirmed or rejected stay as they are.
-  The PR records how many of Phase 2's 205 unlinked posts (16 Dec 2026) it linked.
+- **Content reports and old posts.** Importing a Content report re-runs `match_posts()`; links you confirmed or
+  rejected stay as they are. Its video id names a post (so its totals land on the right post), but it says nothing
+  about which moment or streamer the post came from, so it isn't new evidence for §6. On the owner's data
+  (16 Dec 2026) all 15 posts in the Content report were already in the ledger, and it linked 0 of Phase 2's 205
+  unlinked posts. A post the report lists that Clip Radar hasn't seen is added, the way a Studio read adds one.
 - **Upload all to YouTube** (Segments). One button queues every exported segment of an edit, uploads them in order
   (each in its own Studio tab, 6.6.5's rule), and shows where each one is: waiting, uploading, ready, failed with why.
   A failed one doesn't stop the rest. Already-uploaded segments are skipped.
@@ -360,6 +369,13 @@ pages show these numbers.
 - **Accept:** on the owner's real data, recorded in the PR: how many Export VOD and Segments uploads the long-form
   button linked out of how many were uploaded; how many of the 205 unlinked posts a Content report linked; one real
   edit uploaded with Upload all.
+- **Result (6.8.0, a copy of the owner's data, 16 Dec 2026).** Importing all four zips: 365 days of Overview, Viewers
+  and Followers, the audience, and 15 Content totals, all on posts already in the ledger; every one of 2,910 earlier
+  readings, 126 YouTube posts and every link unchanged; 0 of the 205 unlinked posts linked (see above). The long-form
+  button: the data holds 13 Export VOD and Segments uploads Clip Radar knows of (2 VODs, 11 segments). Studio itself
+  wasn't read from the build session (it would use the owner's signed-in channel), so the button was tested against
+  the fake Studio's Videos list of 63 videos instead. Upload all wasn't tried on the owner's channel for the same
+  reason; it's tested with a stand-in for the Studio upload.
 
 ### Phase 4: streamer pages (planned)
 

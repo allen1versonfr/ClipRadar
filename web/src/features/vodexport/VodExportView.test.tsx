@@ -304,6 +304,26 @@ describe('Export VOD', () => {
     await waitFor(() => expect(sent(calls, '/api/vodexport/youtube')).toMatchObject({ description: "From bob's stream: https://twitch.tv/videos/1", auto: false }))
   })
 
+  it('6.8.0: chapters from the Segments edit go into the description with a press, or it says why there are none', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true,
+      yt_text: { title: 'Friday stream', description: 'From bob' },
+      chapters: { edit: 'Highlights', text: '0:00 Intro\n42:10 Plays League\n1:06:40 Late night', why: '' } }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    const add = await screen.findByTestId('vodx-yt-chapters-add')
+    expect(screen.getByTestId('vodx-yt-chapters').textContent).toContain('3 chapters from “Highlights”')
+    fireEvent.click(add)
+    expect((screen.getByLabelText(/^Description/) as HTMLTextAreaElement).value).toBe('From bob\n\n0:00 Intro\n42:10 Plays League\n1:06:40 Late night')
+    expect((add as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('vodx-yt-open'))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/youtube')).toMatchObject({ description: 'From bob\n\n0:00 Intro\n42:10 Plays League\n1:06:40 Late night' }))
+    cleanup()
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true,
+      chapters: { edit: 'Highlights', text: '', why: 'YouTube needs at least 3 chapters, and this edit gives 2.' } }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    expect((await screen.findByTestId('vodx-yt-chapters-why')).textContent).toBe('No chapters from your Segments edit “Highlights”: YouTube needs at least 3 chapters, and this edit gives 2.')
+  })
+
   it('5.7.4: before it starts, how long the export would take and what\'s holding it back; while it runs, the time left and why', async () => {
     const calls: Array<[string, unknown]> = []
     const est = { seconds: 5400, note: 'About 1 h 30 min, from typical speeds.', held: ['The picture is made again at 720p (1 h 20 min).'] }

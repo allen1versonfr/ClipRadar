@@ -561,6 +561,9 @@ export const PerfPost = z.looseObject({
   /** 5.28.0: taken down (removed), held back (restricted) or deleted by you (mine); how: you said, or Studio's list did */
   takedown: z.looseObject({ verdict: z.enum(['removed', 'restricted', 'mine']).catch('removed'), why: z.string().default(''),
     how: z.string().default('you'), at: z.number().nullish() }).nullish(),
+  /** 6.8.0: the newest total TikTok Studio's Content report gave for it (never a milestone reading) */
+  report: z.looseObject({ day: z.string(), views: z.number().nullish(), likes: z.number().nullish(),
+    comments: z.number().nullish(), shares: z.number().nullish() }).nullish(),
 })
 export type PerfPost = z.infer<typeof PerfPost>
 export const PerfCandidate = z.looseObject({
@@ -581,13 +584,35 @@ export const StudioFind = z.looseObject({
     read: z.number().default(0),
     // 5.24.0: when the oldest post read went up; whether the whole list was read, and if not why (time, cap, stuck)
     oldest: z.number().nullish(), complete: z.boolean().default(true), stopped: z.string().default(''),
-    most: z.number().nullish(), minutes: z.number().nullish() }).nullish(),
+    most: z.number().nullish(), minutes: z.number().nullish(),
+    /** 6.8.0: Find YT video links: Export VOD and Segments uploads that were waiting for their link */
+    waiting: z.number().nullish() }).nullish(),
 })
 export type StudioFind = z.infer<typeof StudioFind>
 const PerfDay = z.object({ day: z.string(), posts: z.number(), views: z.number().nullable(), sampled: z.number(),
   tiktok: z.number(), youtube: z.number(), tiktok_sampled: z.number(), youtube_sampled: z.number(),
   reported: z.array(z.enum(['tiktok', 'youtube'])).default([]) })
-export const StudioReportImported = z.object({ days: z.number(), last: z.string() })
+export const StudioReportImported = z.looseObject({ days: z.number(), last: z.string(),
+  /** 6.8.0: what the download held (overview, viewers, followers, gender, territories, activity, content, youtube) */
+  found: z.array(z.string()).default([]), skipped: z.array(z.string()).default([]),
+  account_days: z.number().default(0), first: z.string().default(''), through: z.string().default(''),
+  /** Content report: posts in it, linked by video id (matched), added to Results, on another account */
+  posts: z.number().default(0), matched: z.number().default(0), added: z.number().default(0), other: z.number().default(0),
+  exported: z.string().default('') })
+export type StudioReportImported = z.infer<typeof StudioReportImported>
+/** 6.8.0: what imported TikTok Studio reports say about an account (Results) */
+export const StudioFigures = z.looseObject({
+  account: z.string(), name: z.string().default(''), platform: z.string().default(''),
+  through: z.string().default(''), since: z.string().default(''),
+  figures: z.looseObject({ profile_views: z.number().nullish(), likes: z.number().nullish(), comments: z.number().nullish(),
+    shares: z.number().nullish(), viewers_a_day: z.number().nullish(), new_share: z.number().nullish(),
+    followers: z.number().nullish(), followers_on: z.string().nullish(), followers_gained: z.number().nullish() }).default({}),
+  audience: z.looseObject({ gender: z.array(z.tuple([z.string(), z.number()])).default([]),
+    territories: z.array(z.tuple([z.string(), z.number()])).default([]), busiest_hour: z.number().nullish(),
+    activity_from: z.string().nullish(), activity_to: z.string().nullish() }).nullish(),
+  content: z.looseObject({ exported: z.string(), posts: z.number() }).nullish(),
+})
+export type StudioFigures = z.infer<typeof StudioFigures>
 export type PerfDay = z.infer<typeof PerfDay>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
@@ -607,6 +632,8 @@ export const PerfResults = Performance.extend({
     old_waiting: z.record(z.string(), z.number()).default({}) }),
   /** 5.16.0: Find links in TikTok Studio / YouTube Studio, per platform: going (its step), or how it ended */
   studio: z.record(z.string(), StudioFind).default({}),
+  /** 6.8.0: per account, from the TikTok Studio reports you imported */
+  studio_figures: z.array(StudioFigures).default([]),
 })
 export type PerfResults = z.infer<typeof PerfResults>
 export const PerfChecked = z.looseObject({ queued: z.number().default(0) })
@@ -948,6 +975,8 @@ export const VodExportVideo = z.looseObject({
   pid: z.string(),
   /** 5.41.0: the YouTube title and description it starts with, from Settings › YouTube */
   yt_text: z.object({ title: z.string(), description: z.string() }).nullish(),
+  /** 6.8.0: chapters for the YouTube description from this video's Segments edit, or why there are none */
+  chapters: z.looseObject({ edit: z.string().default(''), text: z.string().default(''), why: z.string().default('') }).nullish(),
   /** Suggest segments: the video split into its activities, each part as long as the activity goes on (5.22.0)
    *  edge: why a part starts there (screen, topic, pause, game, kind, mine); named: the name of yours it was given;
    *  kind (5.25.0): what the streamer does in it (talk, game, react, tiktok, quiet, ...) */
@@ -1043,6 +1072,11 @@ export const SegEdit = z.looseObject({
   /** 6.7.2: the day the stream started (12∕14∕2026), '' when it isn't known; whether the file names get it */
   date: z.string().default(''),
   add_date: z.boolean().default(false),
+  /** 6.8.0: Upload all to YouTube, its job and where each exported segment is */
+  upload_job: VodJob,
+  upload_all: z.array(z.looseObject({ path: z.string(), name: z.string().default(''),
+    state: z.enum(['waiting', 'uploading', 'ready', 'published', 'failed', 'skipped']).catch('waiting'),
+    error: z.string().default(''), left: z.string().default('') })).default([]),
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),

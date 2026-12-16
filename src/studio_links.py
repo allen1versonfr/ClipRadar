@@ -72,7 +72,10 @@ LIST_JS = {
     const cell = row && row.querySelector('.tablecell-date, [class*=date i]');
     const when = cell ? (cell.innerText || '').split('\n')[0].trim() : '';
     const ms = when ? Date.parse(when) : NaN;
-    out.push({id: m[1], href: a.href, text: title.slice(0, 600), at: isNaN(ms) ? null : ms / 1000, thumb: cover(row)}) }
+    // 6.8.0: the video's length, the "1:02:03" on its thumbnail (long-form videos are matched by title and length)
+    let len = ''; for (const e of (row ? row.querySelectorAll('*') : [])) { if (e.children.length) continue;
+      const t = (e.textContent || '').trim(); if (/^\d{1,2}(?::\d{2}){1,2}$/.test(t)) { len = t; break } }
+    out.push({id: m[1], href: a.href, text: title.slice(0, 600), at: isNaN(ms) ? null : ms / 1000, thumb: cover(row), len}) }
   """ + _WHERE,
 }
 # 5.24.0: scrolls the list's own box by part of a screen (STEP), so the rows in between are on screen at some read.
@@ -125,10 +128,21 @@ def rows_of(platform: str, raw) -> list:
         # 5.28.0: status_text: the row's whole text, for what Studio says about the post (takedowns.status_of)
         whole = re.sub(r"\s+", " ", str(r.get("all") or "")).strip() or text
         out.append({"id": vid, "url": url, "caption": text[:300], "status_text": whole[:800],
-                    "at": float(at) if at else None, "thumb": thumb if re.match(r"^https?://", thumb) else ""})
+                    "at": float(at) if at else None, "thumb": thumb if re.match(r"^https?://", thumb) else "",
+                    "length": clock(str(r.get("len") or ""))})
     if platform == "tiktok":
         out.sort(key=lambda x: -(x["at"] or 0))
     return out
+
+
+def clock(text: str) -> Optional[float]:
+    """Seconds in a length written as YouTube writes it ("1:02:03", "12:05"), or None."""
+    if not re.fullmatch(r"\d{1,2}(?::\d{2}){1,2}", text.strip()):
+        return None
+    secs = 0
+    for part in text.strip().split(":"):
+        secs = secs * 60 + int(part)
+    return float(secs)
 
 
 def _tab(port: int, url: str) -> cdp.Page:
@@ -303,13 +317,18 @@ def _youtube_pages(page: cdp.Page, step: Callable[[str], None], check: Callable[
             return "stuck"
 
 
+VIDEOS = "youtube_videos"     # 6.8.0: the job of Find YT video links: YouTube Studio's long-form Videos list
+
+
 def read_list(platform: str, step: Callable[[str], None] = lambda s: None, check: Callable[[], None] = lambda: None,
-              most: int = MOST, report: Optional[dict] = None) -> list:
+              most: int = MOST, report: Optional[dict] = None, videos: bool = False) -> list:
     """Your posts on platform from its Studio, newest first, read in Clip Radar's window: the whole list (5.20.0), up
     to most. TikTok's list is scrolled to its end, YouTube's read page by page (5.24.0: the posts are added up as they
     go past; before, only the most the page held at once was kept, about 34). report, if given, is filled in with
     {complete, stopped: '' | 'time' | 'cap' | 'stuck', oldest, widest: the most posts the page
-    had at once, covers: how many came with their cover image}. Raises studio_auto.StudioError
+    had at once, covers: how many came with their cover image}. videos (6.8.0, YouTube only): the long-form Videos
+    list instead of Shorts, read the same way (once per press, a page at a time); each row has its length and a
+    watch?v= link. Raises studio_auto.StudioError
     (NotSignedIn when Studio wants you to sign in first: the tab is left open on that page for you)."""
     report = report if report is not None else {}
     if not studio_auto._one_at_a_time.acquire(blocking=False):
@@ -334,7 +353,7 @@ def read_list(platform: str, step: Callable[[str], None] = lambda s: None, check
                 if not chan:
                     raise studio_auto.StudioError("list", "YouTube Studio didn't show your channel. Is this the right account?")
                 origin = page.eval("location.origin", timeout=10) or "https://studio.youtube.com"
-                studio_auto._navigate(page, f"{origin}/channel/{chan}/videos/short", check)
+                studio_auto._navigate(page, f"{origin}/channel/{chan}/videos/{'upload' if videos else 'short'}", check)
                 studio_auto._wait(page, "!!document.querySelector('a[href*=\"/video/\"]')", 30, check, every=0.5)
             elif found != "list":
                 studio_auto._wait(page, "!!document.querySelector('a[href*=\"/video/\"]')", 20, check, every=0.5)
@@ -346,6 +365,9 @@ def read_list(platform: str, step: Callable[[str], None] = lambda s: None, check
             else:
                 why = _youtube_pages(page, step, check, most, until, got)
             rows = got.rows()[:most]
+            if videos:
+                for r in rows:
+                    r["url"] = f"https://www.youtube.com/watch?v={r['id']}"
             report.update(complete=not why, stopped=why, oldest=oldest(rows), widest=got.widest,
                           covers=sum(1 for r in rows if r.get("thumb")))
             return rows
@@ -370,24 +392,27 @@ def status() -> dict:
         return {k: dict(v) for k, v in _jobs.items()}
 
 
-def start(platform: str, finish: Callable[[str, list], dict]) -> bool:
+def start(platform: str, finish: Callable[[str, list], dict], videos: bool = False) -> bool:
     """Read platform's Studio list in the background and hand the rows to finish(platform, rows) (its answer is the
-    result Results shows). False when one is already going for that platform."""
+    result Results shows). False when one is already going for that platform. videos (6.8.0): YouTube Studio's
+    long-form Videos list, its own job (status key VIDEOS). Only a press in Results starts one: nothing reads Studio in
+    the background (the plan's §5 request budget)."""
+    key = VIDEOS if videos else platform
     with _lock:
-        cur = _jobs.get(platform) or {}
+        cur = _jobs.get(key) or {}
         if cur.get("running"):
             return False
-        _jobs[platform] = {"running": True, "step": "Starting", "at": time.time()}
+        _jobs[key] = {"running": True, "step": "Starting", "at": time.time()}
 
     def step(s: str):
         with _lock:
-            _jobs[platform]["step"] = s
+            _jobs[key]["step"] = s
 
     def run():
         res: dict = {"running": False, "at": time.time()}
         try:
             rep: dict = {}
-            rows = read_list(platform, step, report=rep)
+            rows = read_list(platform, step, report=rep, videos=videos)
             step(f"Read {len(rows)} posts" + (f", back to {month(rep.get('oldest'))}" if rep.get("oldest") else "")
                  + ": adding them")
             # 5.24.0: how far back it got, and whether it stopped before the end of the list (and why)
@@ -404,6 +429,6 @@ def start(platform: str, finish: Callable[[str, list], dict]) -> bool:
             except Exception:
                 pass
         with _lock:
-            _jobs[platform] = res
-    threading.Thread(target=run, name=f"studio-links-{platform}", daemon=True).start()
+            _jobs[key] = res
+    threading.Thread(target=run, name=f"studio-links-{key}", daemon=True).start()
     return True

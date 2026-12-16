@@ -79,7 +79,9 @@ def expected(roots: list, data: str, dir_stream: dict) -> dict:
     perf = (_read(os.path.join(data, "performance.json")) or {}).get("posts") or {}
     acct = collections.Counter(f"{p.get('platform')}:{p.get('account') or ''}" for p in perf.values()
                                if isinstance(p, dict) and p.get("platform"))
+    # a post's Content report totals (6.8.0) are readings too, one per export day
     readings = {k: len({s.get("m") for s in p.get("snaps") or [] if isinstance(s, dict) and s.get("m")})
+                + len(p.get("reports") or {} if isinstance(p.get("reports"), dict) else {})
                 for k, p in perf.items() if isinstance(p, dict)}
     return {"streams": streams, "versions": versions, "posts_per_account": dict(acct),
             "readings_per_post": {k: v for k, v in readings.items() if v}, "folders": dict(folders)}

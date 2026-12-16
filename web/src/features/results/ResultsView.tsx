@@ -1,6 +1,6 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost } from '../../api/schemas'
+import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost, type StudioFigures } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useConfirm } from '../../components/Confirm'
@@ -11,7 +11,7 @@ import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { StudioReportImport } from './StudioReportImport'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -54,9 +54,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
     const t = setInterval(() => void poll.refresh(), 2000)
     return () => clearInterval(t)
   }, [finding])                                            // eslint-disable-line react-hooks/exhaustive-deps
-  async function findInStudio(platform: string) {
+  async function findInStudio(platform: string, videos = false) {
     try {
-      await api(Ok, '/api/performance/studio', { platform })
+      await api(Ok, '/api/performance/studio', videos ? { platform, videos } : { platform })
     } catch (e) {
       toast(err(e), 'err')
     }
@@ -140,7 +140,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             Studio), its views show up here.</p>
           <a className="btn" href="#exports">Go to Exports</a>
           <p className="hint">Posted before? Clip Radar can read your posts from TikTok Studio or YouTube Studio:</p>
-          <StudioFind r={r} onFind={p => void findInStudio(p)} />
+          <StudioFind r={r} onFind={(p, videos) => void findInStudio(p, videos)} />
           <StudioReportImport accounts={r.accounts} onImported={reportImported} />
         </div>
       </section>
@@ -183,7 +183,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             </div>
           )}
           {notEnough && <NotEnough r={r} />}
-          <StudioFind r={r} onFind={p => void findInStudio(p)} />
+          <StudioFind r={r} onFind={(p, videos) => void findInStudio(p, videos)} />
           <StudioReportImport accounts={r.accounts} onImported={reportImported} />
           {/* 5.35.0: Total views leads the page; your usual and the counts follow */}
           <div className="rs-span" data-testid="results-view-span">
@@ -217,6 +217,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           </div>
           <div className="rs-charts">
             <DailyActivity days={r.daily} through={through} onThrough={setThrough} />
+            {r.studio_figures.length > 0 && <StudioFiguresPanel figures={r.studio_figures} />}
             <ViewsByPeriod items={r.items} />
             <ViewsByDay r={r} account={account} onPick={pick} />
             <BuildUp items={r.items} />
@@ -301,32 +302,87 @@ function PostTable({ groups, needed, span, perDay, groupDay, shownKey, ticked, p
   )
 }
 
-/** 5.16.0: Find links in TikTok Studio / YouTube Studio, with what each run is doing or found. */
-function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string) => void }) {
+/** 5.16.0: Find links in TikTok Studio / YouTube Studio, with what each run is doing or found. 6.8.0: YouTube has two,
+ *  one for Shorts and one for the long videos Export VOD and Segments upload (its job is studio.youtube_videos). */
+const FINDS = [
+  { key: 'tiktok', platform: 'tiktok', videos: false, label: 'Find links in TikTok Studio', said: 'TikTok Studio',
+    tip: 'Opens TikTok Studio in Clip Radar\'s own window (where you\'re signed in to upload) and reads every post on your account there, scrolling to the oldest: the links for clips waiting for one, and all your other posts, including the ones from before Clip Radar (or Results) was around, so "your usual" and the charts cover your whole account, and each post\'s cover. It only reads; it never changes or posts anything. A few minutes for a big account (about 3 for 900 posts).' },
+  { key: 'youtube', platform: 'youtube', videos: false, label: 'Find Shorts links in YouTube Studio', said: 'YouTube Studio Shorts',
+    tip: 'Opens YouTube Studio\'s Shorts list in Clip Radar\'s own window and reads every Short on your channel: the links for clips waiting for one, and your other Shorts, so "your usual" covers your whole channel. Long videos from Export VOD and Segments aren\'t on this list: use Find YT video links for those. It only reads; it never changes or posts anything.' },
+  { key: 'youtube_videos', platform: 'youtube', videos: true, label: 'Find YT video links in YouTube Studio', said: 'YouTube Studio videos',
+    tip: 'Opens YouTube Studio\'s Videos list (long videos, not Shorts) in Clip Radar\'s own window and looks for the videos Export VOD and Segments uploaded that are still waiting for their link. Each is matched by its title and its length. Your other videos aren\'t added. It reads the list once per press, a page at a time, and never changes or posts anything.' },
+] as const
+
+function StudioFind({ r, onFind }: { r: PerfResults; onFind: (platform: string, videos: boolean) => void }) {
   return (
     <section className="rs-studio" aria-label="Find links in Studio" data-testid="results-studio">
-      <div className="row">
-        {(['tiktok', 'youtube'] as const).map(p => {
-          const st = r.studio[p]
+      <div className="row wrap">
+        {FINDS.map(f => {
+          const st = r.studio[f.key]
           return (
-            <Tip key={p} start text={`Opens ${STUDIO[p]} in Clip Radar's own window (where you're signed in to upload) and reads every post on your account there, scrolling to the oldest: the links for clips waiting for one, and all your other posts, including the ones from before Clip Radar (or Results) was around, so "your usual" and the charts cover your whole account, and each post's cover. It only reads; it never changes or posts anything. A few minutes for a big account (about 3 for 900 posts).`}>
-              <button className="btn sm" disabled={st?.running} onClick={() => onFind(p)} data-testid={`results-studio-${p}`}>
-                {st?.running ? `Reading ${STUDIO[p]}…` : `Find links in ${STUDIO[p]}`}
+            <Tip key={f.key} start text={f.tip}>
+              <button className="btn sm" disabled={st?.running} onClick={() => onFind(f.platform, f.videos)} data-testid={`results-studio-${f.key}`}>
+                {st?.running ? `Reading ${STUDIO[f.platform]}…` : f.label}
               </button>
             </Tip>
           )
         })}
       </div>
-      {(['tiktok', 'youtube'] as const).map(p => {
-        const st = r.studio[p]
+      {FINDS.map(f => {
+        const st = r.studio[f.key]
         if (!st) return null
-        const text = st.running ? st.step : st.error ? st.error : st.result ? studioResult(st.result, STUDIO[p]!) : ''
+        const text = st.running ? st.step : st.error ? st.error
+          : st.result ? (f.videos ? videosResult(st.result) : studioResult(st.result, STUDIO[f.platform]!)) : ''
         const short = !st.running && !st.error && st.result && !st.result.complete   // 5.24.0: stopped before the end
-        return text ? <span key={p} className={`st${st.error ? ' err' : short ? ' warn-tx' : ''}`} role="status" data-testid={`results-studio-said-${p}`}>{STUDIO[p]}: {text}</span> : null
+        return text ? <span key={f.key} className={`st${st.error ? ' err' : short ? ' warn-tx' : ''}`} role="status" data-testid={`results-studio-said-${f.key}`}>{f.said}: {text}</span> : null
       })}
       {(['tiktok', 'youtube'] as const).map(p => {
         const n = r.progress.old_waiting[p] ?? 0
         return n > 0 ? <span key={`o-${p}`} className="st" data-testid={`results-old-${p}`}>{oldWaiting(n, p)}</span> : null
+      })}
+    </section>
+  )
+}
+
+/** 6.8.0: a post's total from TikTok Studio's Content report: a plain line, apart from the first week's readings. */
+function ReportLine({ r }: { r: NonNullable<PerfPost['report']> }) {
+  const parts = [r.views != null ? `${fmtCount(r.views)} views` : '', r.likes != null ? `${fmtCount(r.likes)} likes` : '',
+    r.comments != null ? `${fmtCount(r.comments)} comments` : '', r.shares != null ? `${fmtCount(r.shares)} shares` : ''].filter(Boolean)
+  return (
+    <p className="fine" data-testid="results-report">TikTok's Content report, {shortDay(r.day)}: {parts.join(' · ')}
+      <Help label="TikTok's Content report" text="The totals TikTok Studio's Content report gave for this post on the day you downloaded it. They're kept apart from the readings Clip Radar takes at 1 hour, 1 day, 3 days and 7 days, so they don't change Better than N% or your usual." /></p>
+  )
+}
+
+const pctWord = (x: number) => `${Math.round(x * 100)}%`
+const hourWord = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString('en-US', { hour: 'numeric' })
+
+/** 6.8.0: what the TikTok Studio reports you imported say about each account: the last 30 days of account figures,
+ *  followers and the audience. Smaller than Total views, which leads the page. */
+function StudioFiguresPanel({ figures }: { figures: StudioFigures[] }) {
+  return (
+    <section className="panel rs-panel" aria-labelledby="rs-fig-h" data-testid="results-studio-figures">
+      <h2 id="rs-fig-h">From your TikTok Studio reports<Help label="From your TikTok Studio reports" text="Figures for the whole account from the reports you imported under Import a Studio report: Overview (profile views, likes, comments, shares), Viewers, Followers and the audience. They're about the account, not one post, so they never change a post's views, Better than N% or your usual." /></h2>
+      {figures.map(f => {
+        const x = f.figures, a = f.audience
+        const rows: Array<[string, string]> = []
+        if (x.followers != null) rows.push(['Followers', `${fmtCount(x.followers)}${x.followers_gained != null ? `, ${x.followers_gained >= 0 ? '+' : ''}${fmtCount(x.followers_gained)} in 30 days` : ''}`])
+        if (x.viewers_a_day != null) rows.push(['Viewers a day', `${fmtCount(x.viewers_a_day)}${x.new_share != null ? `, ${pctWord(x.new_share)} new` : ''}`])
+        if (x.profile_views != null) rows.push(['Profile views', fmtCount(x.profile_views)])
+        const engaged = [x.likes != null ? `${fmtCount(x.likes)} likes` : '', x.comments != null ? `${fmtCount(x.comments)} comments` : '',
+          x.shares != null ? `${fmtCount(x.shares)} shares` : ''].filter(Boolean)
+        if (engaged.length) rows.push(['Likes, comments, shares', engaged.join(' · ')])
+        if (a?.gender.length) rows.push(['Followers by gender', a.gender.map(([g, v]) => `${g} ${pctWord(v)}`).join(' · ')])
+        if (a?.territories.length) rows.push(['Where followers are', a.territories.slice(0, 5).map(([t, v]) => `${t} ${pctWord(v)}`).join(' · ')])
+        if (a?.busiest_hour != null) rows.push(['Most followers online', `around ${hourWord(a.busiest_hour)} (${a.activity_from ? shortDay(a.activity_from) : ''} to ${a.activity_to ? shortDay(a.activity_to) : ''})`])
+        return (
+          <div key={f.account} data-testid="results-studio-figure">
+            {figures.length > 1 && <h3>{f.name}</h3>}
+            {f.through && <p className="muted small">The last 30 days of the reports, {shortDay(f.since)} to {shortDay(f.through)}.</p>}
+            <dl className="rs-kv wide">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="tnum">{v}</dd></div>)}</dl>
+            {f.content && <p className="muted small">Content report of {shortDay(f.content.exported)}: totals for {f.content.posts} {f.content.posts === 1 ? 'post' : 'posts'}. TikTok lists your top posts there, not every post.</p>}
+          </div>
+        )
       })}
     </section>
   )
@@ -525,6 +581,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
             now{p.views != null ? ` (${fmtCount(p.views)})` : ''}, and counts toward your usual.</p>
         : <><h2>Views in its first week</h2>
           <PostChart p={p} usual={usual?.views} band={usual} /></>}
+      {p.report && <ReportLine r={p.report} />}
       {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {p.kind === 'vod' ? 'YouTube videos' : SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
       {facts.length > 0 && <>

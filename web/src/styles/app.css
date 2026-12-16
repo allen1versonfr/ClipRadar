@@ -999,6 +999,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-kv div { display: grid; grid-template-columns: 64px 1fr; gap: 12px; }
 .rs-kv dt { color: var(--tx2); }
 .rs-kv dd { margin: 0; }
+.rs-kv.wide div { grid-template-columns: minmax(120px, 36%) 1fr; }  /* 6.8.0: Studio figures have longer labels */
 .rs-cand { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rs-cand li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg1); }
 .rs-cand .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
