@@ -120,8 +120,10 @@ from them. That answers the crash case: if Windows dies after a render finishes 
 
 ## 5. Request budget
 
-No change to how TikTok and YouTube are read: the plan only uses what `performance.py` and `studio_links.py` already
-fetch, at their existing limits. New requests are to Twitch's public GQL only:
+Almost no change to how TikTok and YouTube are read: the plan uses what `performance.py` and `studio_links.py` already
+fetch, at their existing limits. The one new read is Phase 3's long-form button, which reads YouTube Studio's Videos
+list the way the Shorts button reads its list: once per press, a page at a time, never in the background. Other new
+requests are to Twitch's public GQL only:
 
 | Request | When | At most |
 |---|---|---|
@@ -175,13 +177,29 @@ compare within one streamer and one account, and say "for Jason's clips" rather 
 
 ## 8. Phases
 
-Phase numbers describe dependencies and scope. Assign release versions when work is ready to ship. Phases 2 and 3
-can be built in either order after Phase 1. The remaining phases have no assigned release version or date.
+Phase numbers describe dependencies and scope, in this order: Phase 3 (Studio data and YouTube uploads), Phase 4
+(streamer pages), Phase 5 (History), Phase 6 (learning from views). The remaining phases have no date.
+
+**Version numbers are assigned when a pull request merges, not when it starts.** A phase takes the next free minor
+version (6.8.0, 6.9.0, ...); a fix that lands while a phase is open takes the next patch, and the phase's PR moves its
+number and CHANGELOG entry above it when it merges `main` in. Merge `main` in; don't force-push.
+
+**Small additions, shipped as patches between phases** (owner's choice, 16 Dec 2026):
+- **The stream's date in segment names.** Segments gets `{date}` in segment and edit names, and a switch per edit,
+  "Add the stream's date", filled from the stream's start (`started_at`, else the VOD's date), written the way
+  export file names are (`12∕14∕2026`). Typed dates stay as typed. Tests: the date comes from the stream, not today;
+  a name without `{date}` is unchanged.
+- **"Already posted" in Exports and Schedule.** Using Phase 2's links: before a clip is posted or scheduled, if its
+  moment already has a post on that account, Exports and Schedule warn (not block) with the date and views of that
+  post: "Posted on this account on 3 Dec, 41k views". Another account or platform is a note, not a warning. Phase 5's
+  "Posted before" in Review uses the same check. Tests: same moment and account warns; another account notes; a
+  different moment of the same stream says nothing; a scheduled post that would go out unseen is held, as risky
+  clips are.
 
 | Shipped | Ledger or Results milestone |
 |---|---|
 | [v6.0.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.0.0) | Removed campaigns and hands-free clipping, added a keep-history uninstall prompt, and hardened history and measurement storage. |
-| [v6.1.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.1.0) | Shipped the local SQLite ledger, background catch-up, and ledger status API. The History tab remains Phase 4. |
+| [v6.1.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.1.0) | Shipped the local SQLite ledger, background catch-up, and ledger status API. The History tab remains Phase 5. |
 | [v6.4.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.4.0) | Results tracks VOD and Segments uploads, shows early comparisons, and can recover current totals without treating them as seven-day readings. |
 | [v6.6.2](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.2) | Added search to Your posts in Results. |
 | [v6.6.3](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.3) | Added posts and estimated views by calendar day, with counts of how many posts contributed to each estimate. |
@@ -225,7 +243,7 @@ can be built in either order after Phase 1. The remaining phases have no assigne
 - `src/ledger.py` (§3, §4), hooks, `catch_up`, backups, `started_at` in `meta.json` (audit 4), delete hooks (audit 5),
   local-file identity (audit 3), live-to-VOD links (audit 8).
 - First run imports every `project.json` and `meta.json` on disk, `queue.json` and `performance.json`, in the
-  background at low priority. Progress is in `ledger.status()` for Phase 4 to show.
+  background at low priority. Progress is in `ledger.status()` for Phase 5 to show.
 - Files: `src/ledger.py` (new), `server.py`, `render_queue.py`, `performance.py`, `storage.py`, `acquire.py`,
   `engine.py` (`_save_meta`), `app.py` (start the writer, flush on `SHUTTING_DOWN`), `docs/api-routes.md`.
 - Tests (`tests/test_ledger.py`): each hook writes the right event; hook and catch-up together give one row; import
@@ -249,18 +267,18 @@ These shipped after the ledger and each phase below must respect them:
   Export VOD and Segments (`result_kind` `vod` or `segment`), and their baseline is a separate account (`account/vod`,
   `performance` key). They are not moments: Phase 2 never matches them to a moment or a clip, the ledger records
   them with their stream and kind (a `posts.kind` column: `short`, `vod`, `segment`, by a migration to schema 2), and
-  Phase 4 and Phase 5 keep them out of Shorts `pct` baselines, splits and learning. History shows them on the
+  Phase 5 and Phase 6 keep them out of Shorts `pct` baselines, splits and learning. History shows them on the
   stream's row, not as moments.
 - **Current totals are not 7-day readings (v6.4.0).** A total fetched late, after the app was closed, is kept as a
-  profile reading (`performance_days`). Phase 5 samples use only true milestone readings, as learning-from-views.md
+  profile reading (`performance_days`). Phase 6 samples use only true milestone readings, as learning-from-views.md
   §7 already requires; the ledger stores the reading's kind so the two can't mix.
 - **Account-day Studio reports (v6.6.4, F16).** Imported daily totals belong to an account and a day, not a post.
-  They never enter per-post `pct` or Phase 5 samples. Matching report rows to posts is F16's next step, after Phase 2.
-- **Results already searches posts (v6.6.2) and shows posts by day (v6.6.3).** Phase 4's History search is over
+  They never enter per-post `pct` or Phase 6 samples. Matching report rows to posts is F16's next step, after Phase 2.
+- **Results already searches posts (v6.6.2) and shows posts by day (v6.6.3).** Phase 5's History search is over
   moments; it reuses Results' search box and wording, and a History row links to the post in Results rather than
   repeating its numbers screen.
 - **Moments up to five minutes with a length range (v6.5.0), and Gaming mode in the export queue (v6.6.0).** A
-  version's `opts` now include the length range and Gaming mode; Phase 4's "per edit setting" split and Phase 5's
+  version's `opts` now include the length range and Gaming mode; Phase 5's "per edit setting" split and Phase 6's
   insights treat both as edit settings.
 
 ### Phase 2: posts made before the ledger (shipped in v6.7.0)
@@ -289,9 +307,64 @@ These shipped after the ledger and each phase below must respect them:
   The first pass on that data took about 5 minutes, decoding 268 rendered files once (their frame hashes are kept in
   the ledger); later passes take about 1 second.
 
-### Phase 3: streamer pages (planned)
+### Phase 3: Studio data and YouTube uploads (planned)
 
-- A page per streamer, opened from Targets, Results and (after Phase 4) History.
+What Clip Radar collects from Studio and how long videos go to YouTube. It comes before streamer pages because those
+pages show these numbers.
+
+- **Two YouTube Studio buttons in Results** (owner's request, 16 Dec 2026). Today's "Find links in YouTube Studio"
+  becomes **Find Shorts links in YouTube Studio** and works as now. A new **Find YT video links in YouTube Studio**
+  reads Studio's long-form Videos list and links what it finds to the long-form videos Clip Radar made: Export VOD
+  and Segments uploads (`performance.external_items()`, `result_kind` `vod` or `segment`). Matching is by the
+  uploaded file's title and length, the way Shorts are matched today, and each link goes into the ledger as a post of
+  kind `vod` or `segment`, never linked to a moment (Phase 2's rule). TikTok's button is unchanged. Each button has a
+  hover explanation of which videos it looks for (`DESIGN.md`).
+- **Every TikTok Studio download, not only Overview** (owner's request, 16 Dec 2026). 6.6.4 imports TikTok's
+  Analytics Overview (daily account views). This phase extends Results' **Import a Studio report** to every other report
+  TikTok Studio lets you download. First step: list each download TikTok Studio offers and get a sample of each from
+  the owner (the plan doesn't guess file layouts); expected are the per-post Content list, Followers, Viewers and LIVE.
+  Each file is recognised by its columns, so you never pick the report type. Where the data goes:
+  - **Per-post figures** (Content) are matched to ledger posts by link or video id, else by caption and post date
+    under Phase 2's rules. They are stored as readings of a new kind, `report_total`, with the export date: never a
+    milestone reading, the way a late total isn't.
+  - **Account figures** (followers, profile views, likes, comments, shares per day) are stored per account and day
+    next to the daily views 6.6.4 keeps, and never enter a post's readings or Phase 6's samples.
+  - **Audience breakdowns** (where viewers are, when they're online, gender, age) are kept per account with their
+    date range and shown in Results; nothing learns from them yet.
+  - **LIVE reports** are stored with the account and date only if the samples show something Clip Radar can use;
+    otherwise they're refused with a message that names the report.
+  A file that matches no known layout is refused with a message naming the columns it expected.
+- **Content reports link more old posts.** TikTok's per-post Content report carries each post's video id, the
+  strongest evidence §6 has. Importing one re-runs `match_posts()`; links you confirmed or rejected stay as they are.
+  The PR records how many of Phase 2's 205 unlinked posts (16 Dec 2026) it linked.
+- **Upload all to YouTube** (Segments). One button queues every exported segment of an edit, uploads them in order
+  (each in its own Studio tab, 6.6.5's rule), and shows where each one is: waiting, uploading, ready, failed with why.
+  A failed one doesn't stop the rest. Already-uploaded segments are skipped.
+- **Chapters for the full-VOD upload.** When an edit's segments come from a VOD that's also exported, the VOD's YouTube
+  description gets chapters from the segments: their start in the VOD and their names (`0:00 Stream starts`,
+  `42:10 Plays League`). YouTube's rules apply: the first chapter at 0:00, at least three, each at least 10 seconds;
+  when the segments don't meet them, no chapters are added and the upload box says why. You can edit the text first.
+- **Request budget (§5):** the long-form button reads Studio's Videos list under the same limits as today's Shorts
+  read: once per press, pages fetched one at a time, no background reads.
+- Files: `studio_links.py` (the Videos list), `performance.from_studio`, `routes.py` (`/api/performance/studio`),
+  `web/src/features/results/ResultsView.tsx` (`StudioFind`); `studio_reports.py`, `performance.import_studio_report`,
+  `ledger.py` (reading kind `report_total`, re-match on import), `web/src/features/results/StudioReportImport.tsx`;
+  `segments.py`, `ytclips.py`, `vodexport.py` (chapters), `web/src/features/segments/SegmentsView.tsx`,
+  `web/src/features/vodexport/`.
+- Tests: the long-form button against a fake Studio Videos list (links a VOD and a Segments upload, leaves Shorts
+  alone, never makes a moment link) and the Shorts button unchanged; each TikTok report layout from anonymised sample
+  files (recognised without picking a type, per-post totals never counted as milestones, account and audience figures
+  never in a post's readings, an unknown layout refused by name, a Content report linking a post by video id); Upload
+  all against the fake Studio (three segments in order, one failing without stopping the rest, an uploaded one
+  skipped); chapters (written from segment starts, left out with a reason when YouTube's rules aren't met).
+- **Accept:** on the owner's real data, recorded in the PR: how many Export VOD and Segments uploads the long-form
+  button linked out of how many were uploaded; how many of the 205 unlinked posts a Content report linked; one real
+  edit uploaded with Upload all.
+
+### Phase 4: streamer pages (planned)
+
+- Built after Phase 3, so each page's numbers include long-form uploads and TikTok's per-post reports.
+- A page per streamer, opened from Targets, Results and (after Phase 5) History.
 - **Filled in by Clip Radar:** channels (Targets), games and how often (`meta.json` via the ledger), moments found,
   kept and posted, median `pct` and median views of your posts of them, takedowns, what `learning.py` learned for
   them (`learning.explain`), average VOD views (§5).
@@ -305,43 +378,16 @@ These shipped after the ledger and each phase below must respect them:
   way risky clips are held today.
 - **Credit text:** a current agreement's credit text is added to the post caption, once.
 - A list of every streamer, sortable by status and by median `pct`.
-- **Two YouTube Studio buttons in Results** (owner's request, 16 Dec 2026). Today's "Find links in YouTube Studio"
-  becomes **Find Shorts links in YouTube Studio** and works as now. A new **Find YT video links in YouTube Studio**
-  reads Studio's long-form Videos list and links what it finds to the long-form videos Clip Radar made: Export VOD
-  and Segments uploads (`performance.external_items()`, `result_kind` `vod` or `segment`). Matching is by the
-  uploaded file's title and length, the way Shorts are matched today, and each link goes into the ledger as a post of
-  kind `vod` or `segment`, never linked to a moment (Phase 2's rule). TikTok's button is unchanged. Each button has a
-  hover explanation of which videos it looks for (`DESIGN.md`).
-- **Every TikTok Studio download, not only Overview** (owner's request, 16 Dec 2026). 6.6.4 imports TikTok's
-  Analytics Overview (daily account views). Phase 3 extends Results' **Import a Studio report** to every other report
-  TikTok Studio lets you download. First step: list each download TikTok Studio offers and get a sample of each from
-  the owner (the plan doesn't guess file layouts); expected are the per-post Content list, Followers, Viewers and LIVE.
-  Each file is recognised by its columns, so you never pick the report type. Where the data goes:
-  - **Per-post figures** (Content) are matched to ledger posts by link or video id, else by caption and post date
-    under Phase 2's rules. They are stored as readings of a new kind, `report_total`, with the export date: never a
-    milestone reading, the way a late total isn't.
-  - **Account figures** (followers, profile views, likes, comments, shares per day) are stored per account and day
-    next to the daily views 6.6.4 keeps, and never enter a post's readings or Phase 5's samples.
-  - **Audience breakdowns** (where viewers are, when they're online, gender, age) are kept per account with their
-    date range and shown in Results; nothing learns from them yet.
-  - **LIVE reports** are stored with the account and date only if the samples show something Clip Radar can use;
-    otherwise they're refused with a message that names the report.
-  A file that matches no known layout is refused with a message naming the columns it expected.
 - Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),
-  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`;
-  for the Studio buttons, `studio_links.py` (the Videos list), `performance.from_studio`, `routes.py` (`/api/performance/studio`), and
-  `web/src/features/results/ResultsView.tsx` (`StudioFind`); for the TikTok reports, `studio_reports.py`,
-  `performance.import_studio_report`, `ledger.py` (reading kind `report_total`) and
-  `web/src/features/results/StudioReportImport.tsx`.
-- Tests: the long-form button against a fake Studio Videos list (links a VOD and a Segments upload, leaves Shorts
-  alone, never makes a moment link) and the Shorts button unchanged; each TikTok report layout from anonymised sample files (recognised
-  without picking a type, per-post totals never counted as milestones, account and audience figures never in a post's
-  readings, an unknown layout refused by name); the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
+  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`.
+- Tests: the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
   the hold on a scheduled post; credit text added once; vitest for the page's empty, loading,
   error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
+- **Accept:** on the owner's real data, every streamer in Targets with posts has a page whose median views and post
+  counts match a by-hand count from Results for two streamers, recorded in the PR.
 
-### Phase 4: History, its own tab (planned)
+### Phase 5: History, its own tab (planned)
 
 - New menu entry **History** (owner's choice, not part of Results).
 - **Search:** FTS5 over what was said, titles, reasons, streamer and game.
@@ -369,14 +415,14 @@ These shipped after the ledger and each phase below must respect them:
   splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
   contrast.
 
-### Phase 5: learning from views (planned)
+### Phase 6: learning from views (planned)
 
 Carried out as designed in [learning-from-views.md](learning-from-views.md) §8 to §11, phases 3 to 5, with two
 changes:
 
 - Samples come from the ledger, so each post carries its moment's `feat`, streamer, labels, game and version `opts`,
   including old posts linked in Phase 2. That gives the 20, 60 and 100-post marks much sooner.
-- `insights()` gains the splits from Phase 4's analytics panel, under the same certainty rules.
+- `insights()` gains the splits from Phase 5's analytics panel, under the same certainty rules.
 
 Phase 6 of that plan (Studio analytics: watch time) and controlled A/B posting stay out; both are in the future plan.
 

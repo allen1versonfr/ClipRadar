@@ -15,19 +15,19 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | Item | Needs | Can start after |
 |---|---|---|
 | F1. Deep scan cost check | Nothing | Mostly answered (see F1) |
-| F2. Collaborators, detected | Primary Phase 1, F1 helps | Primary Phase 3 |
-| F3. Context panel in Review | F2, primary Phase 4 | F2 |
-| F4. Continuity: callbacks to earlier streams | Primary Phase 4, F1 | A few months of history |
+| F2. Collaborators, detected | Primary Phase 1, F1 helps | Primary Phase 4 |
+| F3. Context panel in Review | F2, primary Phase 5 | F2 |
+| F4. Continuity: callbacks to earlier streams | Primary Phase 5, F1 | A few months of history |
 | F5. Storylines | F4 | F4 |
-| F6. The same event across streamers | Primary Phase 1 (`started_at`) | Primary Phase 4 |
+| F6. The same event across streamers | Primary Phase 1 (`started_at`) | Primary Phase 5 |
 | F7. Community knowledge | F2, F4 | F4 |
-| F8. Untapped potential and the opportunities board | Primary Phase 3 | Primary Phase 3 has data for several streamers |
+| F8. Untapped potential and the opportunities board | Primary Phase 4 | Primary Phase 4 has data for several streamers |
 | F9. Channel and business numbers | Primary Phase 2 | Primary Phase 2 |
-| F10. Compilations and "Make again" | Primary Phase 4, F5 or F6 helps | Primary Phase 4 |
-| F11. Controlled A/B posts | Primary Phase 5 | Primary Phase 5 |
-| F12. Watch time from Studio analytics | Primary Phase 5 | Views alone prove too noisy |
-| F13. Knowledge graph and Obsidian export | Primary Phase 4 | Any time after |
-| F14. Questions in plain English | Primary Phase 4 saved questions | After F13 or alone |
+| F10. Compilations and "Make again" | Primary Phase 5, F5 or F6 helps | Primary Phase 5 |
+| F11. Controlled A/B posts | Primary Phase 6 | Primary Phase 6 |
+| F12. Watch time from Studio analytics | Primary Phase 6 | Views alone prove too noisy |
+| F13. Knowledge graph and Obsidian export | Primary Phase 5 | Any time after |
+| F14. Questions in plain English | Primary Phase 5 saved questions | After F13 or alone |
 | F15. Smaller ideas | Varies | Varies |
 | F16. Analytics exports and posting windows | Account-day import shipped in v6.6.4 | Continue per-post matching after Primary Phase 2 |
 | F17. Results data coverage | Daily estimate counts shipped in v6.6.3 | Continue once Ledger can report post and measurement states |
@@ -133,7 +133,7 @@ one section.
 
 **What:** post two versions of one moment that differ in one thing (caption style, framing, length), recorded as an
 experiment, and compare them.
-**Why:** passive comparisons (primary Phase 5) show what goes with better views; only an experiment shows what causes it.
+**Why:** passive comparisons (primary Phase 6) show what goes with better views; only an experiment shows what causes it.
 **Rules:** same platform and same account, at comparable times (different accounts have different audiences, which
 spoils the comparison); TikTok's handling of near-duplicate uploads must be checked first; enough pairs before any
 conclusion, under the same certainty rules as learning-from-views §7.3.
@@ -171,7 +171,7 @@ the PC and each question would cost money.
 - **"Story so far" intro:** when F4 finds a callback, offer the earlier clip as a 2-second intro or a caption line
   ("3 weeks ago…").
 - **CSV export of the ledger.**
-- **Cross-platform and editing-style comparison views** for one moment's versions, beyond the counts primary Phase 4
+- **Cross-platform and editing-style comparison views** for one moment's versions, beyond the counts primary Phase 5
   shows.
 
 
