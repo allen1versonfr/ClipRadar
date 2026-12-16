@@ -116,6 +116,14 @@ YT_LINK = {
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 24               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
 NEXT_EVERY = 0.5             # after a Next, how long the visibility step gets to show before Next is pressed again
+# 6.6.5: a Studio tab that was given a video keeps sending it after the dialog is done (Publish doesn't wait for the
+# upload). Opening the upload page again in that tab cancelled it: the next upload uses another tab until this one has
+# had time to send the file, at a slow 1 MB/s plus 5 minutes.
+SENDING_BPS = 1_000_000
+SENDING_MARGIN = 300
+_sending: dict = {}          # a tab's target id -> time.time() until which it may still be sending a video
+OPEN_TRIES = 3               # tries to get a working Studio tab before the video is put in (never after)
+LANGUAGE_TRIES = 3           # times the Video language is chosen before English is left for you
 
 
 def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_WAIT) -> str:
@@ -134,12 +142,31 @@ def youtube_title(text: str) -> str:
     return t[:YT_TITLE_MAX].rstrip()
 
 
+def _still_sending(target_id: str) -> bool:
+    """6.6.5: whether that tab may still be sending a video it was given. Forgets tabs whose time is up."""
+    now = time.time()
+    for k in [k for k, until in _sending.items() if until <= now]:
+        _sending.pop(k, None)
+    return bool(target_id) and target_id in _sending
+
+
+def _mark_sending(page: cdp.Page, path: str) -> None:
+    """6.6.5: the tab was given this video: leave it alone until it has had time to send it."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0
+    if page is not None and page.id:
+        _sending[page.id] = time.time() + size / SENDING_BPS + SENDING_MARGIN
+
+
 def _yt_tab(port: int, url: str) -> tuple:
-    """(a tab for YouTube's upload page, whether it was just opened on it). The tab already on YouTube Studio
-    (or on `url`) is used again; the TikTok tab is left alone."""
+    """(a tab for YouTube's upload page, whether it was just opened on it). A tab already on YouTube Studio (or on
+    `url`) is used again unless it may still be sending an earlier video (6.6.5): opening the upload page there would
+    cancel that upload. The TikTok tab is left alone."""
     for t in cdp.targets(port):
         u = t.get("url", "")
-        if t.get("type") == "page" and t.get("webSocketDebuggerUrl") and (
+        if t.get("type") == "page" and t.get("webSocketDebuggerUrl") and not _still_sending(t.get("id", "")) and (
                 u.startswith("https://studio.youtube.com") or u.startswith(re.sub(r"[?#].*$", "", url))):
             return cdp.Page(t["webSocketDebuggerUrl"], t.get("id", "")), False
     t = cdp.new_tab(port, url)
@@ -237,6 +264,8 @@ def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
 
 
 def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
+    """Video language set to English: "en" once the picker shows it, else "". 6.6.5: tried LANGUAGE_TRIES times, and
+    "Show more" is pressed only while it's closed (pressing it again closed the picker, and the upload waited for you)."""
     step("Setting the video language to English")
     language = ("[...document.querySelectorAll('ytcp-dropdown-trigger, [role=combobox], button[aria-haspopup=listbox]')]"
                 ".find(e => e.getClientRects().length && "
@@ -244,19 +273,29 @@ def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
                 "/^video language$/i.test(e.getAttribute('aria-label') || e.getAttribute('label') || '')))")
     selected = (f"((e) => !!e && [e.textContent, e.getAttribute('aria-valuetext'), e.getAttribute('value')]"
                 f".some(v => /^(?:video language\\s*:?\\s*)?(?:english(?:\\s*\\([^)]*\\))?|en)$/i.test((v || '').trim())))({language})")
-    # Adding tags may already have opened Show more. Clicking its toggle again hides the language picker.
-    if not page.eval(f"!!({language})", timeout=5):
-        _click(page, YT_DIALOG["more"])
-    if studio_auto._wait(page, studio_auto._shown(language), 4, check):
+    english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
+               ".filter(e => e.getClientRects().length)"
+               ".sort((a,b) => (b.textContent.trim() === 'English') - (a.textContent.trim() === 'English'))"
+               ".find(e => e.getAttribute('value') === 'en' || /^English(?:\\s*\\([^)]*\\))?$/.test(e.textContent.trim()))")
+    # Show more is open when the tags box (in the same section) can be seen
+    more_open = studio_auto._shown(YT_DIALOG["tags"])
+    for _ in range(LANGUAGE_TRIES):
+        check()
+        if not page.eval(f"!!({language})", timeout=5) and not page.eval(more_open, timeout=5):
+            _click(page, YT_DIALOG["more"])
+        if not studio_auto._wait(page, studio_auto._shown(language), 4, check):
+            continue
         if page.eval(selected, timeout=5):
             return "en"
-        if studio_auto._click_ready(page, language, check, 2):
-            english = ("[...document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role=option]')]"
-                       ".filter(e => e.getClientRects().length)"
-                       ".sort((a,b) => (b.textContent.trim() === 'English') - (a.textContent.trim() === 'English'))"
-                       ".find(e => e.getAttribute('value') === 'en' || /^English(?:\\s*\\([^)]*\\))?$/.test(e.textContent.trim()))")
-            if studio_auto._click_ready(page, english, check, 4) and studio_auto._wait(page, selected, 3, check):
-                return "en"
+        if studio_auto._click_ready(page, language, check, 2) and studio_auto._click_ready(page, english, check, 4) \
+                and studio_auto._wait(page, selected, 3, check):
+            return "en"
+        try:
+            page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+            page.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+        except cdp.CDPError:
+            pass                                # a list left open closes when the next try clicks the picker
+        time.sleep(0.5)
     return ""
 
 
@@ -365,7 +404,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         step("Opening YouTube Studio")
         # A stale Studio tab can drop its DevTools connection before the upload starts.
         # Only reopen before sending the file, so a lost response cannot create a second draft.
-        for attempt in range(2):
+        for attempt in range(OPEN_TRIES):
             try:
                 port = studio_auto.open_browser(url)
                 if attempt:
@@ -381,13 +420,15 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                 page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
                 break
             except (cdp.CDPError, OSError) as e:
-                if attempt or str(e).startswith(studio_auto.PAGE_SCRIPT):
+                # 6.6.5: three tries (it was two), each in a new tab: nothing was sent yet, so none can make a second draft
+                if attempt == OPEN_TRIES - 1 or str(e).startswith(studio_auto.PAGE_SCRIPT):
                     raise
                 if page is not None:
                     page.close()
                     page = None
                 check()
                 step("Reopening YouTube Studio")
+                time.sleep(1.0 * (attempt + 1))
         first = studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, 45, check)
         if first == "login":
             step("Sign in to YouTube in the window that opened. Clip Radar carries on when you're in.")
@@ -401,6 +442,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         file_requested = True
         if not studio_auto._attach_file(page, YT["file"], path, check):
             raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box.")
+        _mark_sending(page, path)
         if not studio_auto._wait(page, studio_auto._shown(TITLE_BOX), 120, check):
             raise studio_auto.StudioError("details", "The video went in, but YouTube's title box didn't appear. Finish it in the "
                                          "YouTube window.")
