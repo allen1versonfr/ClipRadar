@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.6] - 16/12/2026
+
+### Fixed
+- Segments: exported videos no longer disappear from an edit when the screen has been open a while. The last export of
+  each edit is kept with it, so its files and their YouTube buttons stay until you export again or the files are deleted,
+  also after a restart. A finished export's result was let go of an hour after the export *started*, so a long export
+  vanished soon after it finished.
+- A date with a two-digit year in a segment's name (12/14/25) kept its slashes out of the file name and came out as
+  121425; it's now 12∕14∕25, as four-digit years already were.
+
 ## [6.6.5] - 16/12/2026
 
 ### Fixed

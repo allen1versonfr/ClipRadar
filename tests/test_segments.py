@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import numpy as np  # noqa: E402
 
 import engine  # noqa: E402
+import exports  # noqa: E402
 import locations  # noqa: E402
 import paths  # noqa: E402
 import segments  # noqa: E402
@@ -115,6 +116,23 @@ segments._edits = None
 check("edits come back after a restart", segments._find(e["id"])["name"] == "Best bits")
 v = segments.view(server)
 check("the screen lists it with its length, and no longest an edit can be (5.0)", v["edits"][0]["length"] == 15.0 and "max" not in v, v)
+
+# 6.6.6: an export's files stay on the screen after its job is let go of (an hour after it ends, or a restart)
+_kd = tempfile.mkdtemp()
+_kf = os.path.join(_kd, "The fight 12\u221514\u221525.mp4")
+open(_kf, "wb").close()
+segments._keep_export(e["id"], {"path": _kf, "name": os.path.basename(_kf), "folder": _kd, "length": 5.0, "mode": "each",
+                                 "files": [{"path": _kf, "name": os.path.basename(_kf), "length": 5.0}]})
+segments._edits = None
+v = segments.view(server)
+kj = v["edits"][0]["export_job"]
+check("the last export is still shown with no job left", kj and kj["status"] == "done" and kj["result"]["files"][0]["path"] == _kf, kj)
+check("and isn't sent as part of the edit itself", "last_export" not in v["edits"][0])
+os.remove(_kf)
+check("once its file is gone it isn't shown", segments.view(server)["edits"][0]["export_job"] is None)
+shutil.rmtree(_kd, ignore_errors=True)
+check("a two-digit year keeps its slashes in a file name (6.6.6)", exports.safe("emily plays league 12/14/25") ==
+      "emily plays league 12\u221514\u221525", exports.safe("emily plays league 12/14/25"))
 
 
 def wait(job, s=240):
