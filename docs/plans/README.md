@@ -14,6 +14,13 @@ tests, and the risks.
 | [Harden what's there before adding more](hardening.md) | — | Done (phases 1–6) |
 | [Learning from views: how posted clips do on TikTok and YouTube Shorts](learning-from-views.md) | — | Phases 1–2 done (5.9.0, 5.10.0) |
 | [Scheduled posting to TikTok and YouTube Shorts](scheduled-posting.md) | — | A0 + A1 built (5.11.0), A2 (5.12.0), B (5.13.0) |
+| [Clip Intelligence, part 1: memory, streamers, history, learning from views](clip-intelligence-primary.md) | — | Phases 0 and 1 shipped in v6.0.0 and v6.1.0. Phases 2–5 have no assigned version or date. |
+| [Clip Intelligence, part 2: later](clip-intelligence-future.md) | — | Roadmap with shipped daily Results coverage and Studio report import marked through v6.6.4 |
+
+**Clip Intelligence** is split in two on purpose. Part 1 tracks the shipped ledger foundation and the planned matching, streamer pages, History tab, and learning from views. Its phase 5 carries out phases 3–5 of
+[learning-from-views.md](learning-from-views.md), using that plan's thresholds. Part 2 keeps the larger ideas
+(storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain English) without
+committing to them. Part 1 never builds anything only to prepare for part 2.
 
 ## Order
 
