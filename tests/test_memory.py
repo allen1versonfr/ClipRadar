@@ -200,6 +200,7 @@ for k in range(5):
 server.jobs["busy"] = {"id": "busy", "status": "running", "started": now - 99999, "pid": "p4"}
 server.jobs["old"] = {"id": "old", "status": "done", "started": now - 2 * 3600}
 server.jobs["new"] = {"id": "new", "status": "done", "started": now - 60}
+server.jobs["long"] = {"id": "long", "status": "done", "started": now - 3 * 3600, "ended": now - 60}   # 6.6.6
 server._render_projects.update(r1={"video": "a"}, r2={"video": "b"})
 server.queue[:] = [{"pid": "r2", "status": "queued"}, {"pid": "r1", "status": "done"}]
 got = server.trim_memory(now)
@@ -207,7 +208,7 @@ loaded = {k for k, pr in server.projects.items() if pr["chat"].loaded}
 check("idle projects' chat goes to disk, but not the two used last or one being worked on", loaded == {"p0", "p1", "p4"}, loaded)
 check("a project used a moment ago keeps its chat", (server.projects["p2"]["chat"]._get(), server.trim_memory(now))[0]
       and server.projects["p2"]["chat"].loaded)
-check("finished jobs go after an hour, running ones stay", set(server.jobs) == {"busy", "new"}, set(server.jobs))
+check("finished jobs go an hour after they end, running ones stay", set(server.jobs) == {"busy", "new", "long"}, set(server.jobs))
 check("a project rebuilt only to render a clip goes once nothing queued needs it", set(server._render_projects) == {"r2"},
       set(server._render_projects))
 server.projects.clear()

@@ -268,7 +268,8 @@ def describe(s: dict) -> str:
 
 def safe(text: str, limit: int = MAX_NAME) -> str:
     # Recorded VOD titles contain normal slashes. Keep their date readable in exported file names.
-    text = re.sub(r"(?<![0-9])[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}(?![0-9])",
+    # 6.6.6: a two-digit year too ("12/14/25" was saved as "121425")
+    text = re.sub(r"(?<![0-9])[0-9]{1,2}/[0-9]{1,2}/(?:[0-9]{4}|[0-9]{2})(?![0-9])",
                   lambda m: m[0].replace("/", "\u2215"), str(text or ""))
     text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(text or ""))
     text = re.sub(r"\s+", " ", text).strip().rstrip(". ")
