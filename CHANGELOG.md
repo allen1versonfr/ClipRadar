@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   vanished soon after it finished.
 - A date with a two-digit year in a segment's name (12/14/25) kept its slashes out of the file name and came out as
   121425; it's now 12∕14∕25, as four-digit years already were.
+- Results: importing a Studio report no longer hides your other posts. It switched Results to the report's account,
+  platform and last day, so after a TikTok report every YouTube post (and anything newer) was out of sight and looked
+  deleted. Nothing was deleted; the filters now stay as you set them.
 
 ## [6.6.5] - 16/12/2026
 
