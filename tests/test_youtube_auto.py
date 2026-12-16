@@ -60,6 +60,10 @@ print("browser:", studio_auto.find_browser())
 
 # the sign-in check looks for Google's sign-in page; the stand-in signs in on its own address
 youtube_auto.YT["login"] = "location.pathname === '/signin-page'"
+# 6.6.5: an upload's tab is kept for the video it's sending. These checks read what the upload did from that same tab, so
+# it isn't kept aside here; the 6.6.5 checks below use the real one.
+mark_sending = youtube_auto._mark_sending
+youtube_auto._mark_sending = lambda page, path: None
 tmp = tempfile.mkdtemp(prefix="vc_yt_")
 video = os.path.join(tmp, "Friday stream (full VOD).mp4")
 with open(video, "wb") as f:
@@ -266,6 +270,41 @@ try:
     text = json.dumps(rec, ensure_ascii=False).lower()
     check("no title, description, file name or account in it",
           not [w for w in ("zanzibar", "quokka", "friday", "okonkwo", "mira") if w in text], text[:500])
+
+    # ---- 6.6.5: a Studio tab still sending an earlier video is never opened on the upload page again
+    srv.shutdown()
+    srv = start()
+    port = studio_auto.open_browser(srv.url)
+    first, _ = youtube_auto._yt_tab(port, srv.url)
+    try:
+        first.eval("window.__sending = 'earlier video', true")
+        mark_sending(first, video)
+        busy_id = first.id
+    finally:
+        first.close()
+    check("6.6.5: a tab given a video is kept for it", youtube_auto._still_sending(busy_id), youtube_auto._sending)
+    del steps[:]
+    youtube_auto._mark_sending = mark_sending
+    r = youtube_auto.upload_youtube(video, "Second", "", srv.url, steps.append)
+    tab = next(x for x in cdp.targets(port) if x.get("id") == busy_id)
+    page = cdp.Page(tab["webSocketDebuggerUrl"], busy_id)
+    try:
+        kept = page.eval("window.__sending || ''")
+    finally:
+        page.close()
+    check("6.6.5: the next upload uses another tab, so the earlier one isn't reloaded",
+          kept == "earlier video" and r.get("ready") is True, (kept, steps))
+    youtube_auto._sending[busy_id] = 0
+    check("6.6.5: once its time is up the tab can be used again", not youtube_auto._still_sending(busy_id))
+
+    # ---- 6.6.5: Show more already open (tags typed) and the language picker drawn a moment later: English still set
+    srv.shutdown()
+    srv = start("lazylanguage")
+    youtube_auto._sending.clear()
+    r = youtube_auto.upload_youtube(video, "Segment", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "tags": "stream", "visibility": "unlisted", "publish": False,
+                                          "require_english": True})
+    check("6.6.5: English is set when the picker shows up late", r.get("language") == "en" and "English" not in r.get("left", ""), r)
 
     try:
         youtube_auto.upload_youtube(os.path.join(tmp, "gone.mp4"), "T", "", srv.url, lambda s: None)

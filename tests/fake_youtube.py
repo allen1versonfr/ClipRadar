@@ -109,6 +109,15 @@ if (MODE === 'renamedboxes') {
   t.removeAttribute('id'); titleBox.removeAttribute('aria-label');
   const w = document.createElement('ytcp-video-description'); d.replaceWith(w); w.append(d); d.removeAttribute('id');
 }
+// 6.6.5 'lazylanguage': the Video language picker is drawn a second after Show more opens (YouTube builds that section
+// when it's opened): pressing Show more again then closes it before the picker is there
+if (MODE === 'lazylanguage') {
+  const box = document.getElementById('tags-container');
+  const lang = document.getElementById('video-language'), en = document.getElementById('english');
+  lang.remove(); en.remove();
+  new MutationObserver(() => { if (!box.hidden && !lang.isConnected) setTimeout(() => { if (!box.hidden) box.append(lang, en); }, 1000); })
+    .observe(box, {attributes: true, attributeFilter: ['hidden']});
+}
 if (MODE === 'slowcontrols') {
   document.querySelector('ytcp-video-info').remove();
   const next = document.getElementById('next-button'), doneButton = document.getElementById('done-button');
