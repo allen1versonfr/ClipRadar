@@ -130,6 +130,16 @@ check("the last export is still shown with no job left", kj and kj["status"] == 
 check("and isn't sent as part of the edit itself", "last_export" not in v["edits"][0])
 os.remove(_kf)
 check("once its file is gone it isn't shown", segments.view(server)["edits"][0]["export_job"] is None)
+_ed = segments._find(e["id"])
+_ed.pop("last_export", None)
+_od = os.path.join(locations.segments_dir(), segments.stream_folder(_ed), exports.safe(_ed["name"]))
+os.makedirs(_od, exist_ok=True)
+_seg = _ed["segments"][0]["name"]
+_ff = os.path.join(_od, exports.safe(_seg) + ".mp4")
+open(_ff, "wb").close()
+kj = segments.view(server)["edits"][0]["export_job"]
+check("an export from before 6.6.6 is found in its folder", kj and [f["path"] for f in kj["result"]["files"]] == [_ff], kj)
+os.remove(_ff)
 shutil.rmtree(_kd, ignore_errors=True)
 check("a two-digit year keeps its slashes in a file name (6.6.6)", exports.safe("emily plays league 12/14/25") ==
       "emily plays league 12\u221514\u221525", exports.safe("emily plays league 12/14/25"))

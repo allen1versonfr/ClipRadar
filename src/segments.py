@@ -739,10 +739,35 @@ def _keep_export(eid: str, result: dict) -> None:
     _save()
 
 
+def _found_export(e: dict) -> Optional[dict]:
+    """6.6.6: an edit exported before its last export was kept. Its segments are in the folder Export each puts them
+    in, named after each segment (before 6.6.6 a two-digit year's slashes were left out of the name)."""
+    try:
+        outdir = os.path.join(locations.segments_dir(), stream_folder(e), exports.safe(e.get("name") or "Segments"))
+        if not os.path.isdir(outdir):
+            return None
+        files = []
+        for k, s in enumerate(e.get("segments") or []):
+            name = s.get("name") or f"Segment {k + 1}"
+            for base in dict.fromkeys((exports.safe(name), exports.safe(name).replace("\u2215", ""))):
+                path = os.path.join(outdir, base + ".mp4")
+                if os.path.isfile(path):
+                    files.append({"path": path, "name": base + ".mp4", "length": round(seg_len(s), 1)})
+                    break
+    except (OSError, TypeError, ValueError):
+        return None
+    if not files:
+        return None
+    return {"path": files[0]["path"], "name": files[0]["name"], "folder": outdir, "files": files, "mode": "each",
+            "length": round(sum(f["length"] for f in files), 1), "found": True}
+
+
 def _kept_export_job(e: dict) -> Optional[dict]:
     """The kept last export (_keep_export), shaped as a finished job for the screen, with only the files still there.
     None when there's none or every file has gone."""
     r = e.get("last_export")
+    if not isinstance(r, dict):
+        r = _found_export(e)
     if not isinstance(r, dict):
         return None
     files = [f for f in (r.get("files") or [{"path": r.get("path"), "name": r.get("name"), "length": r.get("length")}])
