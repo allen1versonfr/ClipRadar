@@ -124,7 +124,9 @@ STUDIO_MOVED = {
                      "YT_SCHEDULE",                          # 5.13.0: the visibility step's Schedule
                      "NEXT_WAIT", "NEXT_EVERY",                # 5.14.0: Next pressed as soon as a step has gone by
                      "TITLE_BOX", "TITLE_SETTLE", "_keep_title",   # 5.19.0: the title typed in the title box and kept
-                     "YT_CHECKS", "CHECKS_WAIT", "_out_or_anyway", "_submit", "_set_english", "_CHECKS_WORDS"],    # 5.33.0: Publish anyway while YouTube still checks
+                     "YT_CHECKS", "CHECKS_WAIT", "_out_or_anyway", "_submit", "_set_english", "_CHECKS_WORDS",    # 5.33.0: Publish anyway while YouTube still checks
+                     "SENDING_BPS", "SENDING_MARGIN", "_sending", "OPEN_TRIES", "LANGUAGE_TRIES",
+                     "_still_sending", "_mark_sending"],    # 6.6.5: a tab still sending a video is left alone
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}
 

@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.5] - 16/12/2026
+
+### Fixed
+- **Uploading several videos to YouTube no longer cancels the one before.** Each upload used to open YouTube Studio's
+  upload page again in the same tab, which reloaded it while the last video was still being sent. A tab is now left
+  alone until its video has had time to finish, and the next upload uses another tab.
+- **Segments and Export VOD uploads stop less often at "YouTube did not confirm English".** When adding tags had
+  already opened Show more, pressing it again closed the Video language list before it appeared. Show more is now
+  pressed only while it's closed, and choosing English is tried three times.
+- **A dropped connection to YouTube Studio is retried three times, not twice,** each in a new tab, before the upload is
+  handed back to you. This only happens before the video is put in, so it can't make a second draft.
+
 ## [6.6.4] - 15/12/2026
 
 ### Added

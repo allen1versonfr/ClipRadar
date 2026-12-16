@@ -39,6 +39,9 @@ import fake_youtube  # noqa: E402
 import native_schedule as ns  # noqa: E402
 import studio_auto  # noqa: E402
 import youtube_auto  # noqa: E402
+# 6.6.5: an upload's tab is kept aside while it sends the video. These checks read what the upload set from that same
+# tab, so it isn't kept aside here (tests/test_youtube_auto.py checks the keeping aside itself).
+youtube_auto._mark_sending = lambda page, path: None
 
 failures = []
 
