@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.6.4] - 15/12/2026
+
+### Added
+- Import TikTok and YouTube Studio reports in Results. Reported daily views replace estimates for the matching account and date.
+
 ## [6.6.3] - 15/12/2026
 
 ### Added
