@@ -374,10 +374,17 @@ class Handler(BaseHTTPRequestHandler):
                 span = int((q.get("span") or [str(performance.USUAL_SPAN)])[0])
             except ValueError:
                 span = performance.USUAL_SPAN
+            from datetime import date
+            try:
+                through = date.fromisoformat((q.get("through") or [""])[0])
+                if through.year < 2005:
+                    through = None
+            except ValueError:
+                through = None
             with S.queue_lock:
                 items = list(S.queue)
             return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days,
-                                                  span=span))
+                                                  span=span, through=through))
         if p == "/api/titles":
             return self._json(dict(S.title_prefs(), learned=titlelearn.summary()))
         if p == "/api/hashtags":
@@ -939,6 +946,14 @@ class Handler(BaseHTTPRequestHandler):
             if "enabled" in body:
                 return self._json(performance.set_enabled(bool(body["enabled"])))
             return self._json(performance.view())
+        if p == "/api/performance/studio-report":
+            fields = [body.get(k, "") for k in ("account", "name", "content", "end_date")]
+            if not all(isinstance(v, str) for v in fields):
+                return self._err("Choose a Studio report file and an account.")
+            try:
+                return self._json(performance.import_studio_report(*fields))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/forget":
             return self._json(performance.forget(str(body.get("account") or "")))
         if p == "/api/performance/stop":

@@ -70,6 +70,7 @@
 | POST | `/api/performance/link` |
 | POST | `/api/performance/dismiss` |
 | POST | `/api/performance/settings` |
+| POST | `/api/performance/studio-report` |
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |

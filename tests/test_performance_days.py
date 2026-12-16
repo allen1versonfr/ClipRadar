@@ -21,7 +21,7 @@ posts = [
 ]
 day_before, today = daily_results(posts, [{"at": ts + 1800}], now)[-2:]
 assert today == {"day": "2026-12-12", "posts": 2, "views": 90, "sampled": 3, "tiktok": 50, "youtube": 40,
-                 "tiktok_sampled": 1, "youtube_sampled": 2}, today
+                 "tiktok_sampled": 1, "youtube_sampled": 2, "reported": []}, today
 assert day_before["views"] == 130 and day_before["posts"] == 1, day_before
 assert daily_results(posts[:1], [], now)[-1]["views"] is None
 assert daily_results([], [], now)[-1]["views"] is None
@@ -31,4 +31,10 @@ assert len(posts[0]["profile_days"]) == 1
 assert daily_results(posts, [], now)[-1]["tiktok"] == 550
 posts[-1]["snaps"].append({"m": "3d", "t": ts + 7200, "views": 80})
 assert daily_results(posts, [], now)[-1]["youtube"] == 40
+posts[1]["account"] = "tiktok:A"
+posts[0]["account"] = "tiktok:B"
+reported = daily_results(posts, [], now, {"tiktok:A": ("tiktok", {"2026-12-12": 0})})[-1]
+assert reported["tiktok"] == 500 and reported["views"] == 540 and reported["reported"] == ["tiktok"], reported
+assert daily_results([], [], now, {"youtube:A": ("youtube", {"2026-12-10": 23000})},
+                     through=midnight.date() - timedelta(days=2))[-1]["views"] == 23000
 print("Daily Results checks passed")

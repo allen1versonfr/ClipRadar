@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import time
+from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -180,6 +181,30 @@ try:
         page.wait_for_selector("[data-testid=results-detail]")
         check("Exports › See its views in Results opens the post", page.evaluate("location.hash") == "#results/tiktok:7714000000000000777",
               page.evaluate("location.hash"))
+        page.set_viewport_size({"width": 1920, "height": 1080})
+        page.locator("body").evaluate("body => { body.style.zoom = 1.25 }")
+        page.get_by_text("Import a Studio report", exact=True).click()
+        page.get_by_label("Report account").select_option("tiktok:A")
+        today = date.fromtimestamp(NOW).isoformat()
+        page.get_by_label("Report file").set_input_files({
+            "name": "Overview.csv", "mimeType": "text/csv",
+            "buffer": f"Date,Video Views\n{today},23000\n".encode(),
+        })
+        page.get_by_role("button", name="Import report").click()
+        daily.get_by_text("Daily numbers and coverage").click()
+        daily.get_by_text("23,000 (Studio)", exact=True).wait_for()
+        check("Studio report replaces the daily estimate in Results",
+              daily.locator("tbody tr").first.get_by_text("23,000", exact=True).count() == 1)
+        check("Studio import saves by account", performance._load()["studio_reports"]["tiktok:A"][today] == 23000)
+        importer = page.get_by_label("Report account")
+        importer.select_option("youtube:B")
+        page.get_by_label("Report file").set_input_files({
+            "name": "Totals.csv", "mimeType": "text/csv", "buffer": f"Date,Views\n{today},0\n".encode(),
+        })
+        page.get_by_role("button", name="Import report").click()
+        daily.get_by_text("0 (Studio)", exact=True).wait_for()
+        check("YouTube's reported zero stays distinct from missing data",
+              performance._load()["studio_reports"]["youtube:B"][today] == 0)
         browser.close()
 finally:
     performance.STOPPED.set()

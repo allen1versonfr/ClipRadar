@@ -23,6 +23,7 @@ public pages.
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right, insort
+from datetime import date
 import hashlib
 import json
 import os
@@ -96,11 +97,12 @@ def _path() -> str:
 def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
-    data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "external": {}, "imported": False}
+    data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "external": {},
+            "studio_reports": {}, "imported": False}
     got = persist.read_kept(_path(), "Views (performance.json)")
     if isinstance(got, dict):
         data.update({k: v for k, v in got.items() if k in data})
-    for k in ("accounts", "posts", "sites", "external"):
+    for k in ("accounts", "posts", "sites", "external", "studio_reports"):
         if not isinstance(data.get(k), dict):
             data[k] = {}
     _cache["data"] = data
@@ -1040,8 +1042,10 @@ def forget(account: str = "") -> dict:
         gone = [p for p in d["posts"].values() if not account or p.get("account") == account]
         if not account:
             d["accounts"], d["posts"] = {}, {}
+            d["studio_reports"] = {}
         else:
             d["accounts"].pop(account, None)
+            d["studio_reports"].pop(account, None)
             d["posts"] = {k: p for k, p in d["posts"].items() if p.get("account") != account}
         _save()
     for p in gone:
@@ -1430,8 +1434,35 @@ def _why(ln: dict) -> str:
     return "no_link_read" if w in ("studio", "youtube_dialog") else w
 
 
+def import_studio_report(account: str, name: str, encoded: str, end_date: str = "") -> dict:
+    import studio_reports
+
+    with _lock:
+        platform = (_load()["accounts"].get(account) or {}).get("platform")
+    if platform not in PLATFORMS:
+        raise ValueError("Choose the Results account that exported the report.")
+    totals = studio_reports.read_report(name, encoded, platform, end_date)
+    with _lock:
+        d = _load()
+        if (d["accounts"].get(account) or {}).get("platform") != platform:
+            raise ValueError("That account is no longer in Results.")
+        reports = dict(d["studio_reports"])
+        reports[account] = {**reports.get(account, {}), **totals}
+        updated = dict(d, studio_reports=reports)
+        try:
+            persist.write_json(_path(), updated)
+        except (OSError, RuntimeError) as e:
+            raise ValueError("Clip Radar couldn't save the report.") from e
+        d["studio_reports"] = reports
+        try:
+            persist.write_json(_path() + ".bak", updated)
+        except (OSError, RuntimeError):
+            pass
+    return {"days": len(totals), "last": max(totals)}
+
+
 def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None,
-            span: int = USUAL_SPAN) -> dict:
+            span: int = USUAL_SPAN, through: Optional[date] = None) -> dict:
     """Everything the Results screen shows (GET /api/performance/results). span: days of posts your usual is from."""
     now = now or time.time()
     if span not in USUAL_SPANS:
@@ -1439,6 +1470,10 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
     with _lock:
         d = _load()
         pct, usual, early, few = scored(d, span, now)
+        reports = {k: (site, totals) for k, totals in d["studio_reports"].items()
+                   if (not account or account == k)
+                   and (site := (d["accounts"].get(k) or {}).get("platform")) in PLATFORMS
+                   and (not platform or platform == site)}
         posts = []
         daily_posts = []
         for k, p in d["posts"].items():
@@ -1455,7 +1490,10 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
         need = [n for n in needed(items + external_items()) if not platform or n["platform"] == platform]
-        daily = performance_days.daily_results(daily_posts, [] if account else need, now)
+        daily = performance_days.daily_results(daily_posts, [] if account else need, now, reports)
+        current_days = daily[-2:]
+        if through and through < date.fromtimestamp(now):
+            daily = performance_days.daily_results(daily_posts, [] if account else need, now, reports, through)
     usual_rows = [dict(u, key=g, name=names.get(g.removesuffix("/vod"), ""),
                        kind="vod" if g.endswith("/vod") else "", platform=g.removeprefix("?:").removesuffix("/vod").split(":", 1)[0])
                   for g, u in usual.items()]
@@ -1464,7 +1502,8 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         studio = studio_links.status()
     except Exception:
         studio = {}
-    return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio, daily=daily)
+    return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio,
+                daily=daily, current_days=current_days)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list
