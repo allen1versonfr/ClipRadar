@@ -15,6 +15,7 @@ import { fmtTime } from './renderStatus'
 import { getPref, setPref } from '../../prefs'
 import { Tip } from '../../components/Tip'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
+import { AlreadyPosted, usePostedBefore } from './AlreadyPosted'
 import { PLAT_NAME, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
 import { EmptyState } from '../../components/EmptyState'
 import { fill } from '../../format'
@@ -383,6 +384,8 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
     return true
   }
   const [more, setMore] = useState(false)
+  // 6.7.2: this moment posted before, asked again once this clip is posted somewhere
+  const posted = usePostedBefore(q.id, `${q.handoff?.auto ?? ''}|${q.yt?.auto ?? ''}`)
   const copy = useCopy()
   const attempts = q.history.map(attemptLine).join('\n')
   const details = [q.detail && q.detail !== q.error ? q.detail : '', attempts].filter(Boolean).join('\n\n')
@@ -391,7 +394,7 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
   const firstFailure = ff ? `${ff.layout} failed, exit ${ff.exit}:\n${ff.reason}\n\nFilter graph:\n${ff.filter}` : ''
   const body = (
     <>
-      {q.platform === 'tiktok' && q.status === 'done' && <SchedBox q={q} sched={sched} onChanged={onSched ?? onChanged} />}
+      {q.platform === 'tiktok' && q.status === 'done' && <SchedBox q={q} sched={sched} onChanged={onSched ?? onChanged} posted={posted} />}
       <div className="phone">
         {q.status === 'done' && q.url
           ? <video key={q.url} src={q.url} controls preload="metadata" data-testid="ex-video" ref={atPreviewLevel}
@@ -440,13 +443,16 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
       {preview}
       {q.platform === 'youtube'
         ? <div className="ex-col" data-testid="ex-col-youtube"><div className="ex-col-h">YouTube</div>
+            <AlreadyPosted st={posted} platform="shorts" />
             <YouTubePanel q={q} onChanged={onChanged} uploads={uploads} /></div>
         : <>
             <div className="ex-col" data-testid="ex-col-tiktok"><div className="ex-col-h">TikTok</div>
+              <AlreadyPosted st={posted} platform="tiktok" />
               <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} />
               <PostLinks q={q} onChanged={onChanged} /></div>
             {/* 5.1.3: a TikTok clip can go to YouTube too, as a Short */}
             <div className="ex-col" data-testid="ex-col-youtube">
+              <AlreadyPosted st={posted} platform="shorts" />
               <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}
                           state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
                           send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>

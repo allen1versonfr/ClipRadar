@@ -2,7 +2,8 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import { api } from '../../api/client'
 import { Ok, Schedule, type SchedPost } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
-import { Tip } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
+import { POSTED_TIP } from '../exports/AlreadyPosted'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
@@ -296,6 +297,9 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
       {p.native_why && PENDING.includes(p.state) && (
         <p className="hint warn-tx" data-testid="sched-fallback">{site}'s own schedule didn't take it ({p.native_why}), so Clip Radar posts it itself at the time.</p>
       )}
+      {p.already?.warn && PENDING.includes(p.state) && (
+        <p className="hint warn-tx" data-testid="sched-posted">{p.already.warn}<Help label="Already posted" text={POSTED_TIP} /></p>)}
+      {p.already?.note && PENDING.includes(p.state) && <p className="hint" data-testid="sched-posted-note">{p.already.note}</p>}
       {handed && (
         <div className={p.unsure ? 'err-box' : 'post-status'} data-testid="sched-handed">
           <p>{p.unsure ? `Clip Radar closed (or lost its window) after pressing Schedule, so ${site} may have it.`

@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.7.2] - 16/12/2026
+
+### Added
+- Segments: each edit has an **Add the stream's date** switch. When it's on, each exported video's file name ends with
+  the day the stream started, written like `12∕14∕2026`, not today's date. The date comes from when the stream went
+  live, or else the VOD's own date. A name with a date you typed in keeps it as you typed it. You can also write
+  `{date}` anywhere in a segment or edit name and it's filled in on export. Videos exported before this update are
+  still found under their old names.
+- Exports and Schedule warn you when a clip's moment is already posted on the account it would go to, with that
+  post's date and views ("Posted on this account on 3 Dec, 41k views"). A post of the moment on another account or
+  platform is a quieter note. A clip already posted itself is said plainly, without the warning colour. Nothing is
+  blocked: Schedule's button reads "Schedule anyway". The check uses the history's links, including older posts
+  matched to a moment in 6.7.0.
+
+### Changed
+- A scheduled post is held under Needs you, the way a risky clip is held, when its moment was posted on the same account
+  after you scheduled it. It's only posted after you press Post now. A repeat you were already shown when you
+  scheduled it goes out as planned.
+
 ## [6.7.1] - 16/12/2026
 
 ### Fixed

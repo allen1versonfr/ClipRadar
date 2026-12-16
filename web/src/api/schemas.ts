@@ -123,8 +123,18 @@ export const SchedPost = z.looseObject({
   native_why: z.string().nullish(), unsure: z.boolean().nullish(),
   /** 5.35.0: where the clip starts in the video it came from, and that video's length (a finished video only) */
   src_at: z.number().nullish(), src_len: z.number().nullish(),
+  /** 6.7.2: its moment already posted, on this account (warn) or elsewhere (note); a post still to go out only */
+  already: z.looseObject({ warn: z.string().default(''), note: z.string().default('') }).nullish(),
 })
 export type SchedPost = z.infer<typeof SchedPost>
+/** 6.7.2: GET /api/posted-before?item= (poster.posted_view): an Exports clip's moment already posted, per platform */
+export const PostedOn = z.looseObject({ text: z.string().default(''), note_text: z.string().default(''),
+  warn: z.number().default(0), note: z.number().default(0),
+  /** every post warned about is this very clip's: it's posted already, not another take of its moment */
+  this_clip: z.boolean().default(false) })
+export type PostedOn = z.infer<typeof PostedOn>
+export const PostedBefore = z.looseObject({ tiktok: PostedOn.optional(), shorts: PostedOn.optional() })
+export type PostedBefore = z.infer<typeof PostedBefore>
 export const PlatRules = z.looseObject({ on: z.boolean().default(false), times: z.array(z.string()).default([]),
   days: z.array(z.number()).default([0, 1, 2, 3, 4, 5, 6]), per_day: z.number().default(3), gap_min: z.number().default(120),
   /** 5.13.0: who posts it: Clip Radar at the time, or the platform's own schedule */
@@ -1030,6 +1040,9 @@ export const SegEdit = z.looseObject({
   exists: z.boolean().default(true),
   export_job: VodJob,
   hear_job: VodJob,
+  /** 6.7.2: the day the stream started (12∕14∕2026), '' when it isn't known; whether the file names get it */
+  date: z.string().default(''),
+  add_date: z.boolean().default(false),
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),

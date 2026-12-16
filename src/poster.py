@@ -20,6 +20,10 @@ How a post goes (docs/plans/scheduled-posting.md, section 2):
   a failure before Post       tried once more 15 min later, then Needs you
   a failure after Post        Needs you at once, never tried again: it may have gone out (the 4.45 rule)
 
+6.7.2: before a post's sign-in check, its hand-off and its upload, its moment is looked up in the ledger
+(ledger.posted_before). A post of that moment on the same account that you weren't shown when you scheduled it (posted
+since, or found since) holds it under Needs you, as the gate holds a risky clip; Post now posts it anyway.
+
 Each post goes out at its time plus or minus up to 4 minutes (JITTER), so posts don't go out at the same minute every
 day; the Schedule screen shows the posting time itself. A post under Needs you never goes out on its own afterwards.
 Nothing here posts unless you scheduled it: tests drive tick() with a fake clock and fake_studio.py.
@@ -207,6 +211,8 @@ def schedule_post(S, it: dict, platform: str, at: Optional[float] = None, by: st
                 if bad:
                     raise ValueError(bad)
         p = _new_post(at, by, t)
+        if by == "you":
+            p["seen"] = _posted_ids(it, platform)    # shown when you scheduled it (Exports, Schedule): yours to decide
         it.setdefault("sched", {})[platform] = p
     _persist(S)
     wake()
@@ -289,6 +295,7 @@ def post_now(S, post_id: str) -> dict:
         raise ValueError("The clip isn't rendered yet.")
     with _lock:
         p.update(state="scheduled", why="", go=now(), checked=now(), now=True)
+        p["seen"] = sorted(set(p.get("seen") or []) | set(_posted_ids(it, plat)))
         _start_post(S, it, plat, p)
     return p
 
@@ -498,6 +505,66 @@ def regate(S, it: dict, plat: str, p: dict) -> bool:
     return True
 
 
+def already_posted(it: dict, plat: str) -> dict:
+    """The clip's moment already posted (ledger.posted_before): {} when the ledger can't say."""
+    try:
+        import ledger
+        return ledger.posted_before(plat, learn_key=str(it.get("learn_key") or ""), version_id=str(it.get("id") or ""))
+    except Exception:       # noqa: BLE001  a check that can't run never stops a post
+        return {}
+
+
+_said_cache: dict = {}            # (item, platform) -> (when, what already_posted said), for the Schedule screen's polls
+SAID_FOR = 30.0
+
+
+def _said(it: dict, plat: str) -> dict:
+    """What the Schedule screen shows of already_posted: the warning and the note, asked at most every SAID_FOR s."""
+    k, t = (it.get("id"), plat), time.time()
+    hit = _said_cache.get(k)
+    if hit is None or t - hit[0] > SAID_FOR:
+        ap = already_posted(it, plat)
+        hit = _said_cache[k] = (t, {"warn": ap.get("text", ""), "note": ap.get("note_text", "")})
+        if len(_said_cache) > 500:
+            _said_cache.clear()
+    return hit[1]
+
+
+def posted_view(S, item_id: str) -> dict:
+    """GET /api/posted-before (6.7.2): for an Exports item, what already_posted says on each platform it can go to:
+    {platform: {"text", "note_text", "warn": n, "note": n}}. Raises KeyError for an item that isn't in Exports."""
+    with S.queue_lock:
+        it = next((x for x in S.queue if str(x.get("id")) == str(item_id)), None)
+    if it is None:
+        raise KeyError("That clip isn't in Exports any more.")
+    out = {}
+    for plat in schedule.PLATFORMS:
+        ap = already_posted(it, plat)
+        out[plat] = {"text": ap.get("text", ""), "note_text": ap.get("note_text", ""), "warn": len(ap.get("warn") or []),
+                     "note": len(ap.get("note") or []), "known": bool(ap), "this_clip": bool(ap.get("this_clip"))}
+    return out
+
+
+def _posted_ids(it: dict, plat: str) -> list:
+    return [x["post_id"] for x in already_posted(it, plat).get("warn") or []]
+
+
+def posted_hold(S, it: dict, plat: str, p: dict) -> bool:
+    """6.7.2: the moment is on this account already, in a post you weren't shown when you scheduled this one (posted
+    or found since, or scheduled by Clip Radar on its own): held under Needs you, never posted unseen. True when held."""
+    ap = already_posted(it, plat)
+    new = [x for x in ap.get("warn") or [] if x["post_id"] not in set(p.get("seen") or [])]
+    if not new:
+        return False
+    _needs(S, it, plat, p, f"{ap['text']}. Clip Radar didn't post this one: look, then press Post now or unschedule it.")
+    try:
+        import autopilot
+        autopilot.record(it, "post_due", "scheduled_post", "held", ap["text"])
+    except Exception:
+        pass
+    return True
+
+
 def _start_check(S, it, plat, p):
     p.update(state="checking", step="Checking you're signed in")
     if INLINE[0]:
@@ -629,6 +696,8 @@ def tick(S, t: Optional[float] = None):
                     p.update(fallback=True, native_why="too close to its time to hand it over: Clip Radar posts it itself")
                 elif _on_its_own(p) and regate(S, it, plat, p):
                     continue
+                elif posted_hold(S, it, plat, p):
+                    continue
                 elif busy:
                     p["step"] = "Waiting for the upload before it"
                     continue
@@ -637,6 +706,8 @@ def tick(S, t: Optional[float] = None):
                     busy = True
                     continue
             if _on_its_own(p) and (st == "retry" or t >= p["go"] - CHECK_BEFORE) and regate(S, it, plat, p):
+                continue
+            if (st == "retry" or t >= p["go"] - CHECK_BEFORE) and posted_hold(S, it, plat, p):
                 continue
             if st == "scheduled" and not p.get("checked") and t >= p["go"] - CHECK_BEFORE:
                 if busy:
@@ -876,6 +947,8 @@ def _public(it: dict, plat: str, p: dict) -> dict:
                source_title=it.get("source_title", ""), item_status=it.get("status", ""),
                src_at=it.get("start") if it.get("src_len") else None, src_len=it.get("src_len"),
                checked=p.get("checked") or 0, recheck=p.get("recheck") or 0, retry_why=p.get("last_why", "") if p["state"] == "retry" else "")
+    if p["state"] in PENDING or p["state"] == "needs":
+        out["already"] = _said(it, plat)          # 6.7.2: its moment on this account already, or elsewhere
     return out
 
 

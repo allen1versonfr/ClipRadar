@@ -15,6 +15,8 @@ what they lose: a VOD's review once Delete VODs removes its folder, a render onc
   match_posts(wait)      link posts made before the ledger to a streamer, moment and version (§6, Phase 2, 6.7.0)
   set_match(...)         you confirmed or rejected one of those links or suggestions (for History, Phase 4)
   coverage(kind)         posts linked to a moment, to a streamer only, and not yet
+  posted_before(...)     a clip's moment already posted: on the account it would go to (warn), or elsewhere (a note);
+                         Exports, Schedule and the poster ask before a post (6.7.2), Review's "Posted before" (Phase 5)
 
   Hooks: each puts one job on the writer's queue and returns at once. They never raise.
     decision(pr, d, action)   keep / skip / post / undo (server.record_feedback)
@@ -1978,6 +1980,122 @@ def query_moments(text: str = "", streamer: str = "", stream_id: str = "", limit
              + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY m.moment_id DESC LIMIT ?")
         rows = c.execute(q, args + [int(limit)]).fetchall()
         return [dict(zip(("moment_id", "stream_id", "streamer", "title", "peak", "decision", "game"), r)) for r in rows]
+    finally:
+        c.close()
+
+
+# ------------------------------------------------------------------------------------------------- already posted (6.7.2)
+
+SITE = {"tiktok": "tiktok", "shorts": "youtube", "youtube": "youtube"}     # poster's platform names -> the ledger's
+SITE_NAME = {"tiktok": "TikTok", "youtube": "YouTube"}
+
+
+def _moments_of(c: sqlite3.Connection, learn_key: str = "", version_id: str = "", moment_id=None) -> list:
+    """The moment a clip is of (by its key, else by its render), and the moments linked to it (a live moment and the
+    same moment in the VOD: one moment, two streams)."""
+    mid = moment_id
+    if mid is None and learn_key:
+        r = c.execute("SELECT moment_id FROM moment_aliases WHERE alias=?", ("k:" + learn_key,)).fetchone()
+        mid = r[0] if r else None
+    if mid is None and version_id:
+        r = c.execute("SELECT moment_id FROM versions WHERE version_id=?", (version_id,)).fetchone()
+        mid = r[0] if r else None
+    if mid is None:
+        return []
+    out = [int(mid)]
+    for a, b in c.execute("SELECT a, b FROM moment_links WHERE a=? OR b=?", (mid, mid)):
+        out.append(b if a == mid else a)
+    return list(dict.fromkeys(out))
+
+
+def account_for(c: sqlite3.Connection, site: str) -> str:
+    """The account a post on this site would go to: Clip Radar uploads in your signed-in browser and only learns the
+    account from the post's first reading, so it's the account your newest post there went to."""
+    r = c.execute("SELECT account FROM posts WHERE platform=? AND account<>'' ORDER BY coalesce(posted_at, first_seen) "
+                  "DESC LIMIT 1", (site,)).fetchone()
+    return r[0] if r else ""
+
+
+def short_views(n) -> str:
+    """41k, 1.2M, 950: how views are said in a sentence."""
+    n = float(n or 0)
+    for div, unit in ((1e6, "M"), (1e3, "k")):
+        if n >= div:
+            v = n / div
+            return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 10 else f"{v:.0f}") + unit
+    return f"{n:.0f}"
+
+
+def day_text(t: Optional[float], now: Optional[float] = None) -> str:
+    """3 Dec, or 3 Dec 2025 for another year."""
+    if not t:
+        return ""
+    lt, ln = time.localtime(t), time.localtime(now if now is not None else time.time())
+    return f"{lt.tm_mday} {time.strftime('%b', lt)}" + (f" {lt.tm_year}" if lt.tm_year != ln.tm_year else "")
+
+
+def _said(p: dict, where: str, now: Optional[float]) -> str:
+    bits = [f"Posted {where}" + (f" on {day_text(p['posted_at'], now)}" if p.get("posted_at") else "")]
+    if p.get("gone"):
+        bits.append("since deleted")
+    elif p.get("views") is not None:
+        bits.append(f"{short_views(p['views'])} views")
+    return ", ".join(bits)
+
+
+def posted_before(platform: str, learn_key: str = "", version_id: str = "", moment_id=None, account: str = "",
+                  now: Optional[float] = None) -> dict:
+    """6.7.2 (plan §8): has this clip's moment been posted already? platform: where it's about to go (tiktok, shorts or
+    youtube). The moment comes from the clip's key, its render (version_id) or moment_id, with Phase 2's links (a post
+    made before the ledger counts once the matcher linked it). account: the account it would go to, else the one the
+    newest post on that site went to (account_for).
+
+    Returns {"moment", "account", "warn": [post], "note": [post], "text", "note_text", "this_clip"}: warn, posts of the moment on that
+    account (a post not read yet, with no account, counts as yours when the site has one account); note, posts of it
+    anywhere else, or deleted since. text: "Posted on this account on 3 Dec, 41k views" for the newest one to warn
+    about, "" when there's none. this_clip: every post warned about was made from this very render (version_id): the clip
+    is posted already, not another take of its moment. Each post: {post_id, platform, account, posted_at, views, url,
+    gone, this_clip}. {} when the
+    ledger isn't there or can't be read: never raises, never blocks."""
+    site = SITE.get(str(platform or "").lower(), str(platform or "").lower())
+    try:
+        c = _read_conn()
+    except sqlite3.Error:
+        return {}
+    if c is None:
+        return {}
+    try:
+        mids = _moments_of(c, str(learn_key or ""), str(version_id or ""), moment_id)
+        acct = account or account_for(c, site)
+        out = {"moment": mids[0] if mids else None, "account": acct, "warn": [], "note": [], "text": "", "note_text": ""}
+        if not mids:
+            return out
+        accounts = {r[0] for r in c.execute("SELECT DISTINCT account FROM posts WHERE platform=? AND account<>''", (site,))}
+        rows = c.execute(
+            f"SELECT p.post_id, p.platform, p.account, p.posted_at, p.url, p.state, p.version_id, (SELECT max(views) FROM readings r "
+            f"WHERE r.post_id=p.post_id) FROM posts p WHERE p.kind='short' AND p.moment_id IN "
+            f"({','.join('?' * len(mids))}) ORDER BY coalesce(p.posted_at, p.first_seen) DESC", mids).fetchall()
+        for pid, plat, ac, at, url, state, vid, views in rows:
+            post = {"post_id": pid, "platform": plat, "account": ac, "posted_at": at, "url": url,
+                    "views": views, "gone": state == "gone", "this_clip": bool(version_id) and vid == str(version_id)}
+            mine = plat == site and (ac == acct if ac else (not acct or accounts <= {acct}))
+            (out["warn"] if mine and not post["gone"] else out["note"]).append(post)
+        out["this_clip"] = bool(out["warn"]) and all(p["this_clip"] for p in out["warn"])
+        if out["warn"]:
+            more = len(out["warn"]) - 1
+            out["text"] = _said(out["warn"][0], "on this account", now) + (f" (and {more} more time{'s' if more > 1 else ''})"
+                                                                          if more else "")
+        if out["note"]:
+            p = out["note"][0]
+            where = (f"on {SITE_NAME.get(p['platform'], p['platform'])}" if p["platform"] != site else
+                     "on this account" if p.get("gone") and (p["account"] == acct or not p["account"]) else
+                     f"on another {SITE_NAME.get(site, site)} account")
+            more = len(out["note"]) - 1
+            out["note_text"] = _said(p, where, now) + (f" (and {more} more)" if more else "")
+        return out
+    except sqlite3.Error as e:
+        _failed("posted_before", e)
+        return {}
     finally:
         c.close()
 

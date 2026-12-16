@@ -18,8 +18,11 @@ import { addCut, editLen, gainToVolume, kept, mergeNext, move, pastCut, playlist
 
 const loadView = () => api(Segments, '/api/segments')
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
-interface Draft { name: string; segments: Segment[]; ver: number }
-const fromEdit = (e: SegEdit): Draft => ({ name: e.name, segments: e.segments as Segment[], ver: e.ver })
+interface Draft { name: string; segments: Segment[]; ver: number; add_date: boolean }
+const fromEdit = (e: SegEdit): Draft => ({ name: e.name, segments: e.segments as Segment[], ver: e.ver, add_date: e.add_date })
+/** 6.7.2: what Add the stream's date does, on hover */
+export const DATE_TIP = "Ends each exported video's file name with the day this stream started, written like 12∕14∕2026, not "
+  + "today's date. A name with a date you typed in keeps it as you typed it. To put the date somewhere else in a name, write {date} there."
 
 /** Segments: parts of a video sent from Export VOD, trimmed, put in order and exported as one video. */
 type SegCaptions = 'off' | 'srt' | 'burn'
@@ -104,7 +107,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     const mine = rev.current, d = latest.current.draft
     setSaving('saving')
     try {
-      const r = await api(SegSaved, '/api/segments/save', { id: latest.current.id, ver: d.ver, name: d.name, segments: d.segments })
+      const r = await api(SegSaved, '/api/segments/save', { id: latest.current.id, ver: d.ver, name: d.name, segments: d.segments, add_date: d.add_date })
       savedRev.current = mine
       setDraft(cur => ({ ...cur, ver: r.ver }))
       setSaving('saved')
@@ -127,7 +130,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   useEffect(() => () => {
     if (rev.current !== savedRev.current) {
       const { draft: d, id } = latest.current
-      void api(SegSaved, '/api/segments/save', { id, ver: d.ver, name: d.name, segments: d.segments }).catch(() => {})
+      void api(SegSaved, '/api/segments/save', { id, ver: d.ver, name: d.name, segments: d.segments, add_date: d.add_date }).catch(() => {})
     }
   }, [])
 
@@ -278,6 +281,15 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         </span>
         <button className="btn danger sm" onClick={() => void remove()}>Delete edit</button>
       </header>
+      <div className="row wrap vodx-wide segv-date">
+        <Tip text={DATE_TIP}>
+          <label className="chk"><input type="checkbox" checked={draft.add_date && !!edit.date} disabled={!edit.date} data-testid="segv-add-date"
+                                        onChange={e => change(x => ({ ...x, add_date: e.target.checked }))} />
+            <span>Add the stream's date<small data-testid="segv-date">{edit.date
+              ? <>Files end with <b className="tnum">{edit.date}</b>, the day this stream started.</>
+              : "Clip Radar doesn't know when this stream started, so there's no date to add. Type it into the names instead."}</small></span></label>
+        </Tip>
+      </div>
       {!edit.exists && <p className="banner err vodx-wide" role="alert">This edit's video was deleted, so it can't be played or exported.</p>}
 
       <div className="vodx-stagecol">

@@ -7,6 +7,7 @@ import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { MoveDialog } from './MoveDialog'
+import type { PostedState } from '../exports/AlreadyPosted'
 import { PENDING, PLAT_NAME, PLAT_SHORT, localOf, timeOf, whenLabel } from './schedule'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -40,7 +41,11 @@ export async function addPosts(body: Record<string, unknown>, confirm: (a: Ask) 
 
 /** Exports › a clip's panel › Schedule (5.11.0): TikTok, Shorts or Both, at the next free time or one you pick.
  *  docs/plans/scheduled-posting.md, section 3.3 */
-export function SchedBox({ q, sched, onChanged }: { q: QueueItem; sched: Schedule | undefined; onChanged: () => Promise<void> }) {
+export function SchedBox({ q, sched, onChanged, posted }: {
+  q: QueueItem; sched: Schedule | undefined; onChanged: () => Promise<void>
+  /** 6.7.2: this clip's moment already posted (Exports asks once for the whole panel) */
+  posted?: PostedState | undefined
+}) {
   const toast = useToast()
   const confirm = useConfirm()
   const [where, setWhere] = useState<Where>(() => getPref<Where>('scheduleWhere', 'tiktok'))
@@ -56,6 +61,8 @@ export function SchedBox({ q, sched, onChanged }: { q: QueueItem; sched: Schedul
   const offFor = plats.filter(pl => !rules[pl].on || !rules[pl].times.length)
   const freeFor = (pl: 'tiktok' | 'shorts') => sched.free[pl][0]
   const warn = q.warning && /allows|lasts|must/i.test(q.warning) ? q.warning : ''
+  // 6.7.2: the moment is on the account a chosen platform would post to: said, and the button says so (never blocked)
+  const again = posted?.state === 'done' ? plats.map(pl => posted.data[pl]?.text && !posted.data[pl]!.this_clip ? `${PLAT_SHORT[pl]}: ${posted.data[pl]!.text}` : '').filter(Boolean) : []
 
   async function add(at?: string, force = false) {
     const r = await addPosts({ item: q.id, where: plats.length === 2 ? 'both' : plats[0], ...(at ? { at, force } : {}) }, confirm,
@@ -99,9 +106,10 @@ export function SchedBox({ q, sched, onChanged }: { q: QueueItem; sched: Schedul
           : plats.length > 0 && <p className="when-line" data-testid="sched-next">{plats.map((pl, i) => (
               <span key={pl}>{i > 0 && ' · '}{PLAT_SHORT[pl]} {freeFor(pl) ? <b>{whenLabel(localOf(freeFor(pl)!), today)}</b> : 'no free time'}</span>))}</p>}
         {warn && <p className="hint warn-tx">{warn}</p>}
+        {again.map(t => <p key={t} className="hint warn-tx" data-testid="sched-posted">{t}</p>)}
         <div className="row wrap">
           <button className="btn" disabled={!plats.length || offFor.length > 0} onClick={() => void add().catch(e => toast(err(e), 'err'))} data-testid="sched-add">
-            {warn ? 'Schedule anyway' : 'Schedule'}</button>
+            {warn || again.length ? 'Schedule anyway' : 'Schedule'}</button>
           <button className="btn ghost" disabled={plats.length !== 1} title={plats.length !== 1 ? 'Pick TikTok or Shorts to choose a time' : undefined}
                   onClick={() => setPicking(true)} data-testid="sched-pick">Pick a time…</button>
         </div>

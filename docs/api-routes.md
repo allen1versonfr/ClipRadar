@@ -28,6 +28,7 @@
 | GET | `/api/hashtags` |
 | GET | `/api/cleanup` |
 | GET | `/api/learning/explain` |
+| GET | `/api/posted-before` |
 | GET | `/api/schedule` |
 | GET | `/api/queue/summary` |
 | GET | `/api/queue` |

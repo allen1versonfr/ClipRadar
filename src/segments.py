@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import threading
 import time
@@ -45,6 +46,59 @@ GAIN = (-12.0, 12.0)     # dB, as render.audio_filter allows
 _lock = threading.Lock()
 _edits: Optional[list] = None
 _jobs: dict = {}          # edit id -> {"export": job id, "hear": job id}
+
+
+DATE_FIELD = re.compile(r"\{date\}", re.I)
+# a date typed into a name (12/14/25, 12-16-24, 12∕14∕2026, 2026-12-14): left as it is, the switch adds no second one
+TYPED_DATE = re.compile(r"(?<![0-9])(?:[0-9]{1,2}[/\u2215.\-][0-9]{1,2}[/\u2215.\-](?:[0-9]{4}|[0-9]{2})|"
+                        r"[0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])")
+
+
+def stream_date(pr: Optional[dict], video: str = "") -> str:
+    """6.7.2: the day the stream started, written as export file names write dates (12∕14∕2026), or "" when it isn't
+    known. When the stream started (meta.json's started_at), else the VOD's own date (its upload date, a date in a
+    recording's file name, or, for a file on this PC, when the file was written). Never today's date for a download."""
+    pr = pr or {}
+    meta = engine._meta(pr["workdir"]) if pr.get("workdir") else {}
+    t = meta.get("started_at")
+    if isinstance(t, (int, float)) and t > 0:
+        return engine.date_text(float(t))
+    up = str(meta.get("uploaded") or "")
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", up)
+    if m:
+        return f"{m[2]}{engine.NAME_SLASH}{m[3]}{engine.NAME_SLASH}{m[1]}"
+    video = str(pr.get("video") or video or "")
+    m = re.search(r"(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?!\d)", os.path.basename(video))   # OBS: 2026-12-14 20-03-11.mkv
+    if m and 1 <= int(m[2]) <= 12 and 1 <= int(m[3]) <= 31:
+        return f"{m[2]}{engine.NAME_SLASH}{m[3]}{engine.NAME_SLASH}{m[1]}"
+    if meta.get("local") and not meta.get("live"):
+        try:
+            return engine.date_text(os.path.getmtime(video))
+        except OSError:
+            pass
+    return ""
+
+
+def dated(name: str, date: str, add: bool = False) -> str:
+    """A name with the stream's date (6.7.2): {date} filled in wherever it's written (dropped when the date isn't
+    known), else, with the edit's "Add the stream's date" on, the date added at the end. A name with a date typed in
+    keeps it as typed."""
+    name = str(name or "")
+    if DATE_FIELD.search(name):
+        return " ".join(DATE_FIELD.sub(lambda _m: date, name).split())
+    if add and date and not TYPED_DATE.search(name):
+        return f"{name} {date}".strip()
+    return name
+
+
+def _date_of(e: dict, pr: Optional[dict] = None) -> str:
+    """The edit's stream date: worked out from its video when that's open (and kept with the edit), else as kept."""
+    if pr:
+        d = stream_date(pr, e.get("video") or "")
+        if d:
+            e["date"] = d
+        return d
+    return str(e.get("date") or "")
 
 
 def _file() -> str:
@@ -221,6 +275,7 @@ def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = ""
             e = {"id": uuid.uuid4().hex[:8], "name": f"{title} edit" + (f" {n}" if n > 1 else ""), "pid": pid,
                  "video": pr["video"], "title": title, "duration": round(dur, 1), "segments": [], "ver": 0,
                  "created": time.time()}
+            _date_of(e, pr)
             _load().insert(0, e)
         if len(e["segments"]) >= MAX_SEGMENTS:
             raise ValueError(f"An edit holds at most {MAX_SEGMENTS} segments.")
@@ -264,6 +319,8 @@ def save(body: dict, S=None) -> dict:
         segs = [clean_segment(s, e.get("duration") or 0) for s in (body.get("segments") or [])[:MAX_SEGMENTS]]
         name = " ".join(str(body.get("name") or "").split())[:NAME_MAX]
         e["name"] = name or e["name"]
+        if "add_date" in body:
+            e["add_date"] = bool(body.get("add_date"))
         e["segments"] = [s for s in segs if s]
         e["ver"] += 1
         e["updated"] = time.time()
@@ -635,6 +692,11 @@ def stream_folder(e: dict) -> str:
     return exports.safe(title) or "Stream"
 
 
+def edit_folder(e: dict, date: str) -> str:
+    """The folder Export each puts an edit's segments in: named after the edit, {date} filled in (6.7.2)."""
+    return exports.safe(dated(e.get("name") or "", date) or "Segments") or "Segments"
+
+
 def run_export(S, job: dict, eid: str, body: dict) -> dict:
     """Export an edit (5.0.1): each segment as a video of its own (mode "each", the default), or only the one
     named in body["segment"], or the ticked segments joined into one video (mode "join", as before).
@@ -648,8 +710,9 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
     total = sum(b - a for _, g in groups for _, a, b in g)
     # Settings › Storage › Segment exports, apart from the clips (5.0); 5.31.0: a folder for each stream or VOD
     outdir = os.path.join(locations.segments_dir(), stream_folder(e))
+    date, add = _date_of(e, pr), bool(e.get("add_date"))
     if mode == "each" and not one:
-        outdir = os.path.join(outdir, exports.safe(e["name"] or "Segments"))   # an edit's segments kept together
+        outdir = os.path.join(outdir, edit_folder(e, date))   # an edit's segments kept together
     os.makedirs(outdir, exist_ok=True)
     render_queue._check_space(outdir, total * 0.6)
     # the parts are made next to where they end up (a hidden folder in it), not in the temp folder: putting the finished
@@ -668,7 +731,7 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
         t0, todo = time.time(), []
         if mode == "join":
             plan = [row for _, g in groups for row in g]
-            todo.append({"path": os.path.join(outdir, _out_name(e["name"], outdir)), "plan": plan, "copy": bool(copied),
+            todo.append({"path": os.path.join(outdir, _out_name(dated(e["name"], date, add), outdir)), "plan": plan, "copy": bool(copied),
                          "band": (0.0, 1.0), "label": lambda i, plan=plan: f"{plan[i][0]['name'] or 'Segment'} ({i + 1} of {len(plan)}): "})
         else:
             done = 0.0
@@ -676,7 +739,7 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
             for k, (s, g) in enumerate(groups):
                 length = sum(b - a for _, a, b in g)
                 name = s["name"] or f"Segment {e['segments'].index(s) + 1}"
-                path = os.path.join(outdir, _out_name(name, outdir, taken))
+                path = os.path.join(outdir, _out_name(dated(name, date, add), outdir, taken))
                 taken.add(os.path.normcase(path))
                 todo.append({"path": path, "plan": g, "copy": s["id"] in copied, "band": (done / total, (done + length) / total),
                              "label": lambda i, n=name, k=k: f"{n} ({k + 1} of {len(groups)}): "})
@@ -743,15 +806,22 @@ def _keep_export(eid: str, result: dict) -> None:
 
 def _found_export(e: dict) -> Optional[dict]:
     """6.6.6: an edit exported before its last export was kept. Its segments are in the folder Export each puts them
-    in, named after each segment (before 6.6.6 a two-digit year's slashes were left out of the name)."""
+    in, named after each segment (before 6.6.6 a two-digit year's slashes were left out of the name). 6.7.2: named with
+    the stream's date when the edit asks for it, or as written before ({date} not filled in yet, or the switch off)."""
+    date, add = _date_of(e), bool(e.get("add_date"))
     try:
-        outdir = os.path.join(locations.segments_dir(), stream_folder(e), exports.safe(e.get("name") or "Segments"))
-        if not os.path.isdir(outdir):
+        base_dir = os.path.join(locations.segments_dir(), stream_folder(e))
+        outdir = next((d for d in dict.fromkeys((os.path.join(base_dir, edit_folder(e, date)),
+                                                 os.path.join(base_dir, exports.safe(e.get("name") or "Segments"))))
+                       if os.path.isdir(d)), None)
+        if outdir is None:
             return None
         files = []
         for k, s in enumerate(e.get("segments") or []):
             name = s.get("name") or f"Segment {k + 1}"
-            for base in dict.fromkeys((exports.safe(name), exports.safe(name).replace("\u2215", ""))):
+            names = (exports.safe(dated(name, date, add)), exports.safe(dated(name, date)), exports.safe(name),
+                     exports.safe(name).replace("\u2215", ""))
+            for base in dict.fromkeys(names):
                 path = os.path.join(outdir, base + ".mp4")
                 if os.path.isfile(path):
                     files.append({"path": path, "name": base + ".mp4", "length": round(seg_len(s), 1)})
@@ -799,8 +869,10 @@ def view(S) -> dict:
     for e in sorted(_load(), key=lambda x: -float(x.get("updated") or x.get("created") or 0)):
         pr = S.projects.get(e["pid"])
         job = lambda key: vodexport._job_view(S, _job(S, e["id"], key))     # noqa: E731
+        date = _date_of(e, pr if vodexport.usable(pr) else None)
         export_job = job("export") or _kept_export_job(e)
         out.append(dict({k: v for k, v in e.items() if k != "last_export"}, length=round(edit_len(e), 1),
+                        date=date, add_date=bool(e.get("add_date")),
                         open=vodexport.usable(pr), exists=os.path.isfile(e.get("video") or ""),
                         export_job=export_job, hear_job=job("hear")))
     # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
