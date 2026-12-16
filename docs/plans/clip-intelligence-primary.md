@@ -292,9 +292,38 @@ These shipped after the ledger and each phase below must respect them:
   way risky clips are held today.
 - **Credit text:** a current agreement's credit text is added to the post caption, once.
 - A list of every streamer, sortable by status and by median `pct`.
+- **Two YouTube Studio buttons in Results** (owner's request, 16 Dec 2026). Today's "Find links in YouTube Studio"
+  becomes **Find Shorts links in YouTube Studio** and works as now. A new **Find YT video links in YouTube Studio**
+  reads Studio's long-form Videos list and links what it finds to the long-form videos Clip Radar made: Export VOD
+  and Segments uploads (`performance.external_items()`, `result_kind` `vod` or `segment`). Matching is by the
+  uploaded file's title and length, the way Shorts are matched today, and each link goes into the ledger as a post of
+  kind `vod` or `segment`, never linked to a moment (Phase 2's rule). TikTok's button is unchanged. Each button has a
+  hover explanation of which videos it looks for (`DESIGN.md`).
+- **Every TikTok Studio download, not only Overview** (owner's request, 16 Dec 2026). 6.6.4 imports TikTok's
+  Analytics Overview (daily account views). Phase 3 extends Results' **Import a Studio report** to every other report
+  TikTok Studio lets you download. First step: list each download TikTok Studio offers and get a sample of each from
+  the owner (the plan doesn't guess file layouts); expected are the per-post Content list, Followers, Viewers and LIVE.
+  Each file is recognised by its columns, so you never pick the report type. Where the data goes:
+  - **Per-post figures** (Content) are matched to ledger posts by link or video id, else by caption and post date
+    under Phase 2's rules. They are stored as readings of a new kind, `report_total`, with the export date: never a
+    milestone reading, the way a late total isn't.
+  - **Account figures** (followers, profile views, likes, comments, shares per day) are stored per account and day
+    next to the daily views 6.6.4 keeps, and never enter a post's readings or Phase 5's samples.
+  - **Audience breakdowns** (where viewers are, when they're online, gender, age) are kept per account with their
+    date range and shown in Results; nothing learns from them yet.
+  - **LIVE reports** are stored with the account and date only if the samples show something Clip Radar can use;
+    otherwise they're refused with a message that names the report.
+  A file that matches no known layout is refused with a message naming the columns it expected.
 - Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),
-  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`.
-- Tests: the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
+  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`;
+  for the Studio buttons, `studio_links.py` (the Videos list), `performance.from_studio`, `routes.py` (`/api/performance/studio`), and
+  `web/src/features/results/ResultsView.tsx` (`StudioFind`); for the TikTok reports, `studio_reports.py`,
+  `performance.import_studio_report`, `ledger.py` (reading kind `report_total`) and
+  `web/src/features/results/StudioReportImport.tsx`.
+- Tests: the long-form button against a fake Studio Videos list (links a VOD and a Segments upload, leaves Shorts
+  alone, never makes a moment link) and the Shorts button unchanged; each TikTok report layout from anonymised sample files (recognised
+  without picking a type, per-post totals never counted as milestones, account and audience figures never in a post's
+  readings, an unknown layout refused by name); the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
   the hold on a scheduled post; credit text added once; vitest for the page's empty, loading,
   error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
