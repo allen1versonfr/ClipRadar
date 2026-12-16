@@ -104,6 +104,7 @@ jobs:
           python tests/test_persist.py
           python tests/test_history_safety.py
           python tests/test_ledger.py
+          python tests/test_ledger_match.py
           python tests/test_kept_features.py
           python tests/test_studio_settings.py
           python tests/test_checkflow.py

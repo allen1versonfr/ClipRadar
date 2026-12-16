@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.7.0] - 16/12/2026
+
+### Added
+- Clip Radar's history now links posts made before it kept a ledger. A caption that names a streamer (their hashtag, "#<name>clips", an @mention, or "<name> on Twitch") links the post to that streamer. A caption that repeats a kept clip's title, from the same streamer within 14 days of keeping it, links the post to that moment. So does a post whose length and cover match a rendered clip still on disk. Weaker or tied matches are stored as suggestions for History to show later. Every link records how sure it is and why, and a link you confirm or reject is never changed by a later run.
+- The history records whether each post is a Short or an Export VOD or Segments upload, and whether each views reading was taken on time or as a late total. VOD and Segments uploads are recorded on their stream and are never matched to a clip.
+
+### Fixed
+- Changing a post's link in Results, or forgetting an account's posts, now updates the history as well.
+
 ## [6.6.6] - 16/12/2026
 
 ### Fixed

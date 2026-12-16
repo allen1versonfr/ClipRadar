@@ -214,7 +214,9 @@ def clip_info(it: dict) -> dict:
             "said": str(it.get("said") or "")[:SAID_MOST], "post": str(it.get("post") or "")[:600],
             "screen": _screen_text(it),
             "flags": sorted({(str(f.get("cat") or ""), str(f.get("term") or ""))
-                             for f in ((it.get("safety") or {}).get("flags") or []) if isinstance(f, dict) and f.get("cat")})}
+                             for f in ((it.get("safety") or {}).get("flags") or []) if isinstance(f, dict) and f.get("cat")}),
+            # 6.7.0: a VOD or Segments upload's project folder, so the ledger records the stream it is of
+            **({"workdir": str(it["workdir"])} if it.get("result_kind") and it.get("workdir") else {})}
 
 
 SAID_MOST = 1500          # a minute of talk; performance.json is written often, so not more
@@ -260,14 +262,19 @@ def external_items() -> list:
         return list(_load()["external"].values())
 
 
-def external_item(path: str, kind: str, title: str, duration: float = 0) -> dict:
-    """Keep the upload and its pending link independently of the export screen and queue."""
+def external_item(path: str, kind: str, title: str, duration: float = 0, workdir: str = "", streamer: str = "") -> dict:
+    """Keep the upload and its pending link independently of the export screen and queue. workdir and streamer: the
+    project it was exported from (6.7.0), so the ledger records the upload on that stream's row, never as a moment."""
     key = hashlib.sha256(os.path.normcase(os.path.abspath(path)).encode()).hexdigest()[:24]
     item_id = f"{kind}-{key}"
     with _lock:
         item = _load()["external"].setdefault(item_id, {"id": item_id, "posts": {}})
         item.update(path=path, title=title, source_title="Export VOD" if kind == "vod" else "Segments",
                     result_kind=kind, end=duration)
+        if workdir:
+            item["workdir"] = workdir
+        if streamer:
+            item["streamer"] = streamer
         return item
 
 
@@ -1040,6 +1047,7 @@ def forget(account: str = "") -> dict:
     with _lock:
         d = _load()
         gone = [p for p in d["posts"].values() if not account or p.get("account") == account]
+        gone_keys = [k for k, p in d["posts"].items() if not account or p.get("account") == account]
         if not account:
             d["accounts"], d["posts"] = {}, {}
             d["studio_reports"] = {}
@@ -1048,6 +1056,7 @@ def forget(account: str = "") -> dict:
             d["studio_reports"].pop(account, None)
             d["posts"] = {k: p for k, p in d["posts"].items() if p.get("account") != account}
         _save()
+    ledger.posts_forgotten(gone_keys)       # 6.7.0: their posts and readings leave the ledger; moments stay
     for p in gone:
         _drop_thumb(str((p.get("clip") or {}).get("thumb") or ""))
     return view()
@@ -1629,6 +1638,7 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
     ON_CHANGE()
     _wake.set()
     _thumb_wake.set()
+    ledger.match_posts()        # 6.7.0: posts made before the ledger get their streamer and moment (Phase 2)
     outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added, flagged=flagged,
                 retired=retired)
     return {"linked": linked_n, "offered": offered, "added": added, "flagged": flagged, "retired": retired}
@@ -1660,6 +1670,8 @@ def relink(key: str, url: str) -> str:
             if ln.get("key") == key:
                 _set_link(it, p["platform"], key=nk, url=p["url"], how="pasted", state="found")
         _save()
+        ledger.post_moved(key, nk)          # 6.7.0: the ledger follows (audit item 10)
+        ledger.post_changed(nk, d["posts"][nk])
     ON_CHANGE()
     _wake.set()
     return nk

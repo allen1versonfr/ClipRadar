@@ -1,0 +1,44 @@
+{
+  "_about": "Anonymised copies of real records (Clip Radar 6.6.4, Dec 2026): the field shapes of performance.json posts and a project.json kept clip as the owner's data has them, with handles, account ids, video ids, streamer names, titles and captions replaced. tests/test_ledger_match.py builds each case from these.",
+  "studio_list_post": {
+    "platform": "tiktok", "video_id": "7706500000000000001",
+    "url": "https://www.tiktok.com/@clipaccount/video/7706500000000000001",
+    "account": "tiktok:ACCOUNT1", "how": "studio_list", "posted_at": 1794328563.0, "posted_at_from": "site",
+    "item": "",
+    "snaps": [{"views": 71700, "likes": 4277, "comments": 10, "shares": 28, "saves": 551, "t": 1796271779,
+               "age_h": 539.78, "m": "life", "via": "all"}],
+    "state": "done", "next": 0.0, "tries": 0, "confirm": 0, "fails": [], "missed": [],
+    "clip": {"streamer": "", "source": "", "key": "", "title": "emma reacts to her friend's baking #streamerem #funnymoments #streameremclips #twitch",
+             "title_from": "", "length": null, "score": null, "feat": {}, "thumb": "", "thumb_fails": 4,
+             "thumb_none": true, "said": "", "screen": "", "post": ""},
+    "old": true, "handle": "clipaccount",
+    "last": {"views": 71700, "likes": 4277, "comments": 10, "shares": 28, "saves": 551, "t": 1796271779}, "fail": ""
+  },
+  "clipradar_post": {
+    "platform": "tiktok", "video_id": "7714100000000000002",
+    "url": "https://www.tiktok.com/@clipaccount/video/7714100000000000002",
+    "account": "tiktok:ACCOUNT1", "how": "studio", "posted_at": 1796095702.0, "posted_at_from": "site",
+    "item": "6ed90023",
+    "clip": {"streamer": "streamerjay", "source": "A long stream title", "key": "https://www.twitch.tv/videos/2900000001|310",
+             "title": "Earthquake", "title_from": "yours", "length": 81.64, "score": 87,
+             "feat": {"chat": 0.0, "audio": 1.498, "laugh": 0.26, "scream": 0.508, "cheer": 0.0, "speech": 0.0,
+                      "emotes": 0.0, "length": 1.817, "clipreq": 0.0, "pos": 0.015},
+             "thumb": "/files/49a58882/thumbs/t_316.jpg", "said": "", "screen": "", "post": ""},
+    "snaps": [{"views": 13, "likes": 0, "comments": 0, "shares": 0, "saves": 0, "t": 1796099322, "age_h": 1.01, "m": "1h", "via": "page"},
+              {"views": 698, "likes": 7, "comments": 0, "shares": 0, "saves": 1, "t": 1796182104, "age_h": 24.0, "m": "1d", "via": "page"},
+              {"views": 739, "likes": 7, "comments": 0, "shares": 0, "saves": 1, "t": 1796405100, "age_h": 85.94, "m": "3d", "via": "page"},
+              {"views": 744, "likes": 7, "comments": 0, "shares": 0, "saves": 1, "t": 1796766624, "age_h": 186.37, "m": "7d", "via": "page"}],
+    "state": "done", "next": 0.0, "tries": 0, "confirm": 0, "fails": [], "missed": [], "handle": "clipaccount",
+    "last": {"views": 744, "likes": 7, "comments": 0, "shares": 0, "saves": 1, "t": 1796766624}, "fail": "", "solo": true
+  },
+  "kept_clip": {
+    "id": 4, "start": 300.0, "end": 330.0, "peak": 310.0, "score": 87, "reason": "Chat went off",
+    "feat": {"chat": 1.2, "audio": 0.9}, "kind": "hype", "state": "kept",
+    "title": "The striped shirt is not fine",
+    "post": "\"It is literally falling off\" Thoughts? (streamerem on Twitch)\n\n#streamerem #streameremclips #twitch",
+    "hashtags": "#streamerem #streameremclips #twitch", "userTitle": true, "userPost": false,
+    "words": [{"start": 310.0, "end": 310.4, "word": "falling"}, {"start": 310.4, "end": 310.8, "word": "off"}]
+  },
+  "account": {"platform": "tiktok", "ids": ["ACCOUNT1"], "handles": ["clipaccount"], "name": "@clipaccount",
+              "first": 1790000000.0, "updated": 1796766624.0}
+}
