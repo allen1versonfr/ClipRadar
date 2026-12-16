@@ -41,11 +41,10 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (select) setSel(select) }, [select])
   const r = poll.data
-  function reportImported(key: string, site: string, last: string) {
-    if (key === account && site === platform && last === through) void poll.refresh()
-    setAccount(key)
-    setPlatform(site)
-    setThrough(last)
+  // 6.6.6: the filters stay as you set them. Switching to the report's account, platform and last day hid every other
+  // account's posts (all of YouTube after a TikTok report), which looked like the import had deleted them.
+  function reportImported() {
+    void poll.refresh()
   }
   const groups = useMemo(() => groupPosts(r?.items ?? []), [r?.items])
   // 5.16.0: while Find links in Studio is going, its step and result are shown as they come

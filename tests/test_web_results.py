@@ -190,7 +190,14 @@ try:
             "name": "Overview.csv", "mimeType": "text/csv",
             "buffer": f"Date,Video Views\n{today},23000\n".encode(),
         })
+        rows_before = page.locator("[data-testid=results-row]").count()
         page.get_by_role("button", name="Import report").click()
+        page.get_by_text("Imported 1 day of Studio views.").wait_for()
+        check("importing a report keeps every post in view, YouTube's too (6.6.6)",
+              page.locator("[data-testid=results-row]").count() == rows_before
+              and page.locator("[data-testid=results-row][data-key^='youtube:']").count() >= 1
+              and page.get_by_test_id("results-account").input_value() == "", rows_before)
+        page.get_by_test_id("results-account").select_option("tiktok:A")
         daily.get_by_text("Daily numbers and coverage").click()
         daily.get_by_text("23,000 (Studio)", exact=True).wait_for()
         check("Studio report replaces the daily estimate in Results",
@@ -202,6 +209,7 @@ try:
             "name": "Totals.csv", "mimeType": "text/csv", "buffer": f"Date,Views\n{today},0\n".encode(),
         })
         page.get_by_role("button", name="Import report").click()
+        page.get_by_test_id("results-account").select_option("youtube:B")
         daily.get_by_text("0 (Studio)", exact=True).wait_for()
         check("YouTube's reported zero stays distinct from missing data",
               performance._load()["studio_reports"]["youtube:B"][today] == 0)

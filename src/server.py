@@ -295,7 +295,8 @@ def trim_memory(now: Optional[float] = None) -> dict:
         if st.loaded and pid not in recent and pid not in busy and now - st.used > ChatStore.IDLE and st.unload():
             out["chat"] += 1
     for jid, j in list(jobs.items()):
-        if j.get("status") != "running" and now - j.get("started", now) > JOB_KEEP:
+        # 6.6.6: an hour after it ended (it was after it started, so a long export's result went soon after it finished)
+        if j.get("status") != "running" and now - float(j.get("ended") or j.get("started") or now) > JOB_KEEP:
             jobs.pop(jid, None)
             out["jobs"] += 1
     with queue_lock:

@@ -14,6 +14,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - Changing a post's link in Results, or forgetting an account's posts, now updates the history as well.
 
+## [6.6.6] - 16/12/2026
+
+### Fixed
+- Segments: exported videos no longer disappear from an edit when the screen has been open a while. The last export of
+  each edit is kept with it, so its files and their YouTube buttons stay until you export again or the files are deleted,
+  also after a restart. A finished export's result was let go of an hour after the export *started*, so a long export
+  vanished soon after it finished. Segments exported before this update are found again in their folder.
+- A date with a two-digit year in a segment's name (12/14/25) kept its slashes out of the file name and came out as
+  121425; it's now 12∕14∕25, as four-digit years already were.
+- Results: importing a Studio report no longer hides your other posts. It switched Results to the report's account,
+  platform and last day, so after a TikTok report every YouTube post (and anything newer) was out of sight and looked
+  deleted. Nothing was deleted; the filters now stay as you set them.
+
 ## [6.6.5] - 16/12/2026
 
 ### Fixed

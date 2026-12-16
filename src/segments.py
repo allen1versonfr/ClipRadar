@@ -716,13 +716,81 @@ def to_youtube(S, eid: str, body: dict) -> dict:
 
 
 def youtube_states() -> dict:
-    """What was done on YouTube with each exported segment file: {path: {"at", "url", "auto", "error", "left"}}."""
-    return {p: it["yt"] for p, it in _yt.items() if it.get("yt")}
+    """What was done on YouTube with each exported segment file: {path: {"at", "url", "auto", "error", "left"}}.
+    6.6.6: after a restart (_yt is only in memory) what Results keeps for each segment upload is shown again."""
+    out = {}
+    try:
+        import performance
+        for it in performance.external_items():
+            if it.get("result_kind") == "segment" and it.get("path") and it.get("yt"):
+                out[os.path.abspath(it["path"])] = it["yt"]
+    except Exception:       # noqa: BLE001  Results unreadable: what this run did is still shown
+        pass
+    out.update({p: it["yt"] for p, it in _yt.items() if it.get("yt")})
+    return out
+
+
+def _keep_export(eid: str, result: dict) -> None:
+    """6.6.6: an edit's last export, kept with the edit. The screen showed it from the export job alone, which is let go
+    of an hour after it ends (and at a restart), so exported segments disappeared from an open Segments screen."""
+    e = next((x for x in _load() if x["id"] == eid), None)
+    if e is None or not isinstance(result, dict):
+        return
+    keep = ("path", "name", "srt", "folder", "files", "mode", "copied", "length", "parts", "took")
+    e["last_export"] = dict({k: result.get(k) for k in keep if k in result}, at=time.time())
+    _save()
+
+
+def _found_export(e: dict) -> Optional[dict]:
+    """6.6.6: an edit exported before its last export was kept. Its segments are in the folder Export each puts them
+    in, named after each segment (before 6.6.6 a two-digit year's slashes were left out of the name)."""
+    try:
+        outdir = os.path.join(locations.segments_dir(), stream_folder(e), exports.safe(e.get("name") or "Segments"))
+        if not os.path.isdir(outdir):
+            return None
+        files = []
+        for k, s in enumerate(e.get("segments") or []):
+            name = s.get("name") or f"Segment {k + 1}"
+            for base in dict.fromkeys((exports.safe(name), exports.safe(name).replace("\u2215", ""))):
+                path = os.path.join(outdir, base + ".mp4")
+                if os.path.isfile(path):
+                    files.append({"path": path, "name": base + ".mp4", "length": round(seg_len(s), 1)})
+                    break
+    except (OSError, TypeError, ValueError):
+        return None
+    if not files:
+        return None
+    return {"path": files[0]["path"], "name": files[0]["name"], "folder": outdir, "files": files, "mode": "each",
+            "length": round(sum(f["length"] for f in files), 1), "found": True}
+
+
+def _kept_export_job(e: dict) -> Optional[dict]:
+    """The kept last export (_keep_export), shaped as a finished job for the screen, with only the files still there.
+    None when there's none or every file has gone."""
+    r = e.get("last_export")
+    if not isinstance(r, dict):
+        r = _found_export(e)
+    if not isinstance(r, dict):
+        return None
+    files = [f for f in (r.get("files") or [{"path": r.get("path"), "name": r.get("name"), "length": r.get("length")}])
+             if isinstance(f, dict) and f.get("path") and os.path.isfile(f["path"])]
+    if not files:
+        return None
+    result = dict(r, files=files, path=files[0]["path"], name=files[0].get("name", ""))
+    return {"id": "", "kind": "segexport", "status": "done", "step": "", "progress": 1, "log": [], "result": result,
+            "error": None, "started": r.get("at"), "warning": "", "stalled": False, "kept": True}
 
 
 def start_export(S, eid: str, body: dict) -> dict:
     _find(eid)
-    return _start(S, eid, "export", "segexport", lambda job: run_export(S, job, eid, body))
+    def go(job):
+        r = run_export(S, job, eid, body)
+        try:
+            _keep_export(eid, r)
+        except OSError:
+            pass                            # kept only in the job then, as before
+        return r
+    return _start(S, eid, "export", "segexport", go)
 
 
 def view(S) -> dict:
@@ -731,8 +799,9 @@ def view(S) -> dict:
     for e in sorted(_load(), key=lambda x: -float(x.get("updated") or x.get("created") or 0)):
         pr = S.projects.get(e["pid"])
         job = lambda key: vodexport._job_view(S, _job(S, e["id"], key))     # noqa: E731
-        out.append(dict(e, length=round(edit_len(e), 1), open=vodexport.usable(pr),
-                        exists=os.path.isfile(e.get("video") or ""),
-                        export_job=job("export"), hear_job=job("hear")))
+        export_job = job("export") or _kept_export_job(e)
+        out.append(dict({k: v for k, v in e.items() if k != "last_export"}, length=round(edit_len(e), 1),
+                        open=vodexport.usable(pr), exists=os.path.isfile(e.get("video") or ""),
+                        export_job=export_job, hear_job=job("hear")))
     # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
     return {"edits": out, "youtube": youtube_states(), "watermark": bool(exports.long_watermark())}
