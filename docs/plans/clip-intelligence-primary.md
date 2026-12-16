@@ -292,9 +292,19 @@ These shipped after the ledger and each phase below must respect them:
   way risky clips are held today.
 - **Credit text:** a current agreement's credit text is added to the post caption, once.
 - A list of every streamer, sortable by status and by median `pct`.
+- **Two YouTube Studio buttons in Results** (owner's request, 16 Dec 2026). Today's "Find links in YouTube Studio"
+  becomes **Find Shorts links in YouTube Studio** and works as now. A new **Find YT video links in YouTube Studio**
+  reads Studio's long-form Videos list and links what it finds to the long-form videos Clip Radar made: Export VOD
+  and Segments uploads (`performance.external_items()`, `result_kind` `vod` or `segment`). Matching is by the
+  uploaded file's title and length, the way Shorts are matched today, and each link goes into the ledger as a post of
+  kind `vod` or `segment`, never linked to a moment (Phase 2's rule). TikTok's button is unchanged. Each button has a
+  hover explanation of which videos it looks for (`DESIGN.md`).
 - Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),
-  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`.
-- Tests: the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
+  `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`;
+  for the Studio buttons, `studio_links.py` (the Videos list), `performance.from_studio`, `routes.py` (`/api/performance/studio`), and
+  `web/src/features/results/ResultsView.tsx` (`StudioFind`).
+- Tests: the long-form button against a fake Studio Videos list (links a VOD and a Segments upload, leaves Shorts
+  alone, never makes a moment link) and the Shorts button unchanged; the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
   the hold on a scheduled post; credit text added once; vitest for the page's empty, loading,
   error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
