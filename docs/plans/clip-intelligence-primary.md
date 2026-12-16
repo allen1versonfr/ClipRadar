@@ -1,7 +1,7 @@
 # Clip Intelligence, part 1: memory, streamers, history, and learning from views
 
-Clip Radar finds good moments in one stream, then forgets most of what happened to them. This plan gives it a
-lasting record of every stream, moment, rendered version and post (the **ledger**), and builds five things on it:
+Clip Radar keeps a local ledger of streams, moments, rendered versions, and posts. This plan records the shipped
+foundation and the work still needed to build on it:
 
 1. **Memory:** every moment, decision, export and post is kept, including after its VOD and clips are deleted.
 2. **Analytics:** how posts did, split by streamer, kind of moment, game and edit settings.
@@ -9,8 +9,8 @@ lasting record of every stream, moment, rendered version and post (the **ledger*
 4. **Discovery:** search every moment ever found, warn before posting a moment twice, list kept-but-unposted ones.
 5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
 
-**Also in this update (owner's decisions, 10 Dec 2026):** campaigns and hands-free clipping are removed from Clip Radar
-(Phase 0). Both were untouched in use. Using Clip Radar from a phone stays as today's server mode; no new work.
+**Status through v6.6.4:** Phase 0's removals and safeguards shipped in v6.0.0. The SQLite ledger and background
+import shipped in v6.1.0. The later Results improvements listed in §8 shipped independently during the 6.x series.
 
 Everything larger (storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain
 English) is in [clip-intelligence-future.md](clip-intelligence-future.md). Nothing here is built only to serve that plan.
@@ -20,11 +20,13 @@ file is its implementation counterpart. Read [`README.md`](README.md) in this fo
 Clip Radar 5.40.0; search for them rather than trusting line numbers.
 
 **Ground rule:** the intelligence layer never sits in front of finding, reviewing, rendering or posting a clip. If the
-ledger is missing, broken or switched off, those work exactly as in 5.40.0.
+ledger is missing, broken or switched off, core clipping and posting continue to work.
 
 ---
 
-## 1. What exists today (5.40.0)
+## 1. Historical baseline (5.40.0)
+
+This is the pre-ledger inventory used for the original audit. See §8 for the shipped changes.
 
 | What | Where | Kept until |
 |---|---|---|
@@ -43,9 +45,7 @@ ledger is missing, broken or switched off, those work exactly as in 5.40.0.
 doesn't change on trim. `performance.clip_info` and `titlelearn` already use it. It's built in two places
 (`server.record_feedback` and `render_queue.queue_add`), which is audit item 2 below.
 
-**Uninstall** (`installer/clipradar.iss`, `CurUninstallStepChanged`) already deletes the whole data folder without
-asking, so `performance.json` and `learning.json` go with it today. Owner's decision: Phase 0 makes it an option,
-asked at uninstall, with **keep** as the default (§9).
+**Uninstall** (`installer/clipradar.iss`, `CurUninstallStepChanged`) deleted the data folder without asking in the 5.40.0 baseline. Since v6.0.0, uninstall asks whether to keep it, with **keep** as the default (§9).
 
 ## 2. Audit of 5.40.0: fix or pin before building
 
@@ -115,7 +115,7 @@ from them. That answers the crash case: if Windows dies after a render finishes 
 - At start: `PRAGMA integrity_check`, then a backup through SQLite's backup API to `ledger.db.bak1`, rotating 3.
 - Damaged: rename it `ledger.db.broken-<date>`, restore the newest good backup, run `catch_up()` over everything still
   on disk, and show one line in History saying what was recovered and from when.
-- Speed budget: any History query under 100 ms at 50,000 moments on the owner's PC; checked by a test that builds
+- Speed budget: any History query under 100 ms at 50,000 moments on the Windows test PC; checked by a test that builds
   a 50,000-moment ledger.
 
 ## 5. Request budget
@@ -175,16 +175,19 @@ compare within one streamer and one account, and say "for Jason's clips" rather 
 
 ## 8. Phases
 
-Each phase is one pull request and, except Phase 0's checks, one release (version bump, README badge, CHANGELOG, per
-CLAUDE.md). Phases 2 and 3 can be built in either order after Phase 1.
+Phase numbers describe dependencies and scope. Assign release versions when work is ready to ship. Phases 2 and 3
+can be built in either order after Phase 1. The remaining phases have no assigned release version or date.
 
-**Versions (owner's decision):** this update is **Clip Radar 6.0.0**. Phase 0 ships as 6.0.0, because it removes
-campaigns and hands-free, which people could rely on. Each later phase is the next minor version (Phase 1 is 6.1.0,
-and so on; Phase 5's three releases follow in order). The 6.0.0 CHANGELOG entry starts with what was removed and
-what happens to it (`campaigns.json` left unread; hands-free targets open as review), and the GitHub release
-notes repeat it. Fixes between phases are patch versions (6.1.1).
+| Shipped | Ledger or Results milestone |
+|---|---|
+| [v6.0.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.0.0) | Removed campaigns and hands-free clipping, added a keep-history uninstall prompt, and hardened history and measurement storage. |
+| [v6.1.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.1.0) | Shipped the local SQLite ledger, background catch-up, and ledger status API. The History tab remains Phase 4. |
+| [v6.4.0](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.4.0) | Results tracks VOD and Segments uploads, shows early comparisons, and can recover current totals without treating them as seven-day readings. |
+| [v6.6.2](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.2) | Added search to Your posts in Results. |
+| [v6.6.3](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.3) | Added posts and estimated views by calendar day, with counts of how many posts contributed to each estimate. |
+| [v6.6.4](https://github.com/allen1versonfr/ClipRadar/releases/tag/v6.6.4) | Added local TikTok and YouTube Studio report import for account-day views. This is the shipped portion of F16. |
 
-### Phase 0: foundation and removals (release 6.0.0)
+### Phase 0: foundation and removals (shipped in v6.0.0)
 
 - Audit items 1, 2, 6, 7 and 9.
 - **Keep each post's video length and cover** from now on (`performance.numbers` stops dropping `duration`).
@@ -216,7 +219,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   route or setting mentions campaigns or hands-free (search the built `web/dist` and `src/`); a target saved as
   hands-free in 5.40.0 opens as review; uninstall with the default keeps the data folder.
 
-### Phase 1: the ledger (6.1.0; no new screen)
+### Phase 1: the ledger (shipped in v6.1.0)
 
 - `src/ledger.py` (§3, §4), hooks, `catch_up`, backups, `started_at` in `meta.json` (audit 4), delete hooks (audit 5),
   local-file identity (audit 3), live-to-VOD links (audit 8).
@@ -232,10 +235,10 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
 - **Real-data check:** import a copy of the owner's data folder (never the original) with `CLIPRADAR_DATA` pointed at
   the copy; a count report must match the files exactly: moments per stream, kept and skipped, versions, posts per
   account, readings per post. Any mismatch blocks the release.
-- **Ships when:** the count report matches, and a week of normal use shows no `ledger` failures in the reliability
-  report.
+- **Verification target from the original plan:** validate counts against a data copy and review reliability logs.
+  The v6.1.0 release establishes shipment of the foundation, and this roadmap does not record completion of the proposed week-long check.
 
-### Phase 2: posts made before the ledger (6.2.0)
+### Phase 2: posts made before the ledger (planned)
 
 - §6's matcher, `ledger.match_posts()`, run after import and after each Studio read. Streamer links first (check A:
   they're most of what old posts can get), then moment links and suggestions;
@@ -248,7 +251,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
 - **Accept:** the coverage line for the owner's real data, recorded in the PR, close to check A's estimate (about 750
   streamer-only links, about 50 moment links among the old TikTok posts). Far off either way means a rule is wrong.
 
-### Phase 3: streamer pages (6.3.0)
+### Phase 3: streamer pages (planned)
 
 - A page per streamer, opened from Targets, Results and (after Phase 4) History.
 - **Filled in by Clip Radar:** channels (Targets), games and how often (`meta.json` via the ledger), moments found,
@@ -271,7 +274,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
 
-### Phase 4: History, its own tab (6.4.0)
+### Phase 4: History, its own tab (planned)
 
 - New menu entry **History** (owner's choice, not part of Results).
 - **Search:** FTS5 over what was said, titles, reasons, streamer and game.
@@ -299,7 +302,7 @@ notes repeat it. Fixes between phases are patch versions (6.1.1).
   splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
   contrast.
 
-### Phase 5: learning from views (6.5.0 to 6.7.0, one per learning-from-views phase)
+### Phase 5: learning from views (planned)
 
 Carried out as designed in [learning-from-views.md](learning-from-views.md) §8 to §11, phases 3 to 5, with two
 changes:

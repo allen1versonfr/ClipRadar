@@ -29,20 +29,20 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | F13. Knowledge graph and Obsidian export | Primary Phase 4 | Any time after |
 | F14. Questions in plain English | Primary Phase 4 saved questions | After F13 or alone |
 | F15. Smaller ideas | Varies | Varies |
-| F16. Analytics exports and posting windows | Primary Phase 2 | Once Ledger can match imported rows to posts |
-| F17. Results data coverage | Primary Phase 2 | Once Ledger can report post and measurement states |
+| F16. Analytics exports and posting windows | Account-day import shipped in v6.6.4 | Continue per-post matching after Primary Phase 2 |
+| F17. Results data coverage | Daily estimate counts shipped in v6.6.3 | Continue once Ledger can report post and measurement states |
 
 ---
 
 ## F1. Deep scan cost check
 
-**What:** time Deep scan (whole-stream transcription) on the owner's PC for 1, 3 and 6-hour streams, and write
+**What:** time Deep scan (whole-stream transcription) on the Windows test PC for 1, 3 and 6-hour streams, and write
 `docs/audits/deep-scan-cost-<date>.md`.
 **Why:** F4, F5 and F7 find passing mentions ("remember the haircut?") that get no chat reaction and so never become
 clips. They only work on streams that were transcribed in full. The answer decides whether that's every stream, an
 opt-in per target, or on demand.
 **Default until measured:** whole-stream transcription stays opt-in, as Deep scan is today.
-**Measured so far (10 Dec 2026, [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md)):** the owner's
+**Measured so far (10 Dec 2026, [post-coverage-2026-12-10.md](../audits/post-coverage-2026-12-10.md)):** the test
 PC hears about 61 seconds of stream per second (small model, Vulkan), so a 6-hour stream takes about 6 minutes.
 Left to check: larger models, and slower PCs (`listening.GUESS`).
 
@@ -177,7 +177,11 @@ the PC and each question would cost money.
 
 ## F16. Analytics exports and posting windows
 
-**What:** import TikTok Studio's Content, Overview, Viewers, and Followers ZIPs or XLSX files manually. Match Content
+**Shipped in v6.6.4:** Results imports TikTok Analytics Overview and YouTube Studio daily account-view reports.
+Studio totals replace estimates for the covered account and date. Reports are imported locally on demand and stored
+with Results data in `performance.json`; account-day totals do not match individual posts.
+
+**Next:** expand the import to metrics beyond daily views and to TikTok Studio Content, Viewers, and Followers files. Match Content
 rows by platform and video ID to Ledger posts. Retain the metric, snapshot date, reporting window, and source. Use
 account and date for account totals, and date, hour, and time zone for follower activity. Deduplicate repeated imports
 and show coverage, including how many posts were matched and which dates or metrics are missing. Preserve missing values
@@ -202,7 +206,11 @@ show how fresh the data is before making scheduling suggestions.
 
 ## F17. Results data coverage
 
-**What:** show coverage for the selected batch or date range, account, and platform. Count uploads, confirmed posts,
+**Shipped:** v6.6.3 added daily estimate contributor counts. v6.6.4 identifies dates with Studio totals and keeps
+reported zero distinct from missing data. The daily view chart can contain both reported account totals and post-based
+estimates. Contributor counts apply to the estimate portion.
+
+**Next:** show coverage for the selected batch or date range, account, and platform. Count uploads, confirmed posts,
 posts matched to platform IDs, and posts measured at one hour, one day, three days, and seven days. Use unique post
 IDs for measurement counts. Let users open the list behind each count.
 

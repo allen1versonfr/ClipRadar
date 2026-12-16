@@ -1,7 +1,7 @@
 # Post coverage: what Clip Radar's post records hold (10 Dec 2026)
 
 Phase 0, check A of [clip-intelligence-primary.md](../plans/clip-intelligence-primary.md). Read-only: it read the
-owner's `performance.json` and the project folders on disk (`D:\clipsnvods`), changed nothing, and made no requests
+owner's `performance.json` and the project folders on disk, changed nothing, and made no requests
 to TikTok or YouTube. Counts only; no captions, links or handles are recorded here. Clip Radar 5.40.0.
 
 ## Summary
