@@ -119,4 +119,16 @@ describe('Schedule (5.11.0)', () => {
     show()
     expect((await screen.findByTestId('sched-empty')).textContent).toContain('Pick your posting times')
   })
+
+  it('6.7.2: a post whose moment is posted already says so, the warning apart from the note', async () => {
+    vi.stubGlobal('fetch', server([], { ...base, posts: [P({ already: { warn: 'Posted on this account on 3 Dec, 41k views', note: 'Posted on YouTube on 2 Dec, 2.1k views' } }),
+      ...base.posts.slice(1)] }))
+    show('p_a')
+    const warn = await screen.findByTestId('sched-posted')
+    expect(warn.textContent).toContain('Posted on this account on 3 Dec, 41k views')
+    expect(warn.className).toContain('warn-tx')
+    expect(screen.getByTestId('sched-posted-note').textContent).toBe('Posted on YouTube on 2 Dec, 2.1k views')
+    fireEvent.click(screen.getAllByTestId('sched-row')[1]!)
+    await waitFor(() => expect(screen.queryByTestId('sched-posted')).toBeNull())
+  })
 })

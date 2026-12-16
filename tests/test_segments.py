@@ -144,6 +144,73 @@ shutil.rmtree(_kd, ignore_errors=True)
 check("a two-digit year keeps its slashes in a file name (6.6.6)", exports.safe("emily plays league 12/14/25") ==
       "emily plays league 12\u221514\u221525", exports.safe("emily plays league 12/14/25"))
 
+# ---- 6.7.2: the stream's date in segment names
+SL = "\u2215"
+_dw = tempfile.mkdtemp(prefix="vc_sgd_")
+_started = time.mktime((2026, 12, 14, 21, 30, 0, 0, 0, -1))         # 14 Dec 2026, 9:30 pm here
+engine._save_meta(_dw, started_at=_started, uploaded="2026-12-15")
+check("the date is when the stream started, not today", segments.stream_date({"workdir": _dw}) == f"12{SL}14{SL}2026"
+      and segments.stream_date({"workdir": _dw}) != engine.date_text(), segments.stream_date({"workdir": _dw}))
+engine._save_meta(_dw, started_at=None)
+check("no start time: the VOD's own date", segments.stream_date({"workdir": _dw}) == f"12{SL}15{SL}2026",
+      segments.stream_date({"workdir": _dw}))
+_dw2 = tempfile.mkdtemp(prefix="vc_sgd_")
+engine._save_meta(_dw2, source="x", local=False)
+check("a download with no date at all: none, never today's",
+      segments.stream_date({"workdir": _dw2, "video": os.path.join(_dw2, "vod.mp4")}) == "")
+check("a recording's own file name gives its date",
+      segments.stream_date({"workdir": _dw2, "video": "D:/rec/2026-11-30 20-03-11.mkv"}) == f"11{SL}30{SL}2026")
+D = f"12{SL}14{SL}2026"
+check("a name without {date} is unchanged", segments.dated("The fight", D) == "The fight")
+check("{date} is filled in where it's written", segments.dated("{date} The fight", D) == f"{D} The fight"
+      and segments.dated("The fight {DATE}", D) == f"The fight {D}")
+check("{date} with no date known drops out cleanly", segments.dated("The fight {date}", "") == "The fight")
+check("the switch adds the date at the end", segments.dated("The fight", D, True) == f"The fight {D}")
+check("a date typed in stays as typed (no second one)", segments.dated("The fight 12/14/25", D, True) == "The fight 12/14/25"
+      and segments.dated("The fight 12-16-24", D, True) == "The fight 12-16-24")
+check("the switch with no date known changes nothing", segments.dated("The fight", "", True) == "The fight")
+check("the file name keeps the date readable", exports.safe(segments.dated("The fight", D, True)) == f"The fight {D}")
+
+# the switch is kept with the edit and sent to the screen with the date
+_ed = segments._find(e["id"])
+_wd0 = server.projects[PID]["workdir"]
+engine._save_meta(_wd0, started_at=_started)
+r = segments.save({"id": _ed["id"], "ver": _ed["ver"], "name": "Best bits", "segments": _ed["segments"], "add_date": True})
+check("Add the stream's date is kept with the edit", r.get("add_date") is True)
+r = segments.save({"id": _ed["id"], "ver": r["ver"], "name": "Best bits", "segments": r["segments"]})
+check("a save from an older page leaves it as it was", r.get("add_date") is True)
+_v = segments.view(server)["edits"][0]
+check("the screen gets the switch and the stream's date", _v["add_date"] is True and _v["date"] == D, (_v.get("add_date"), _v.get("date")))
+
+# exports from before 6.7.2 (named as typed) and with the date added are both found
+_ed = segments._find(e["id"])
+_ed.pop("last_export", None)
+_od = os.path.join(locations.segments_dir(), segments.stream_folder(_ed), exports.safe(_ed["name"]))
+os.makedirs(_od, exist_ok=True)
+_seg = _ed["segments"][0]["name"]
+_ff = os.path.join(_od, exports.safe(_seg) + ".mp4")
+open(_ff, "wb").close()
+kj = segments.view(server)["edits"][0]["export_job"]
+check("with the switch on, an export from before it is still found", kj and [f["path"] for f in kj["result"]["files"]] == [_ff], kj)
+os.remove(_ff)
+_ff = os.path.join(_od, exports.safe(f"{_seg} {D}") + ".mp4")
+open(_ff, "wb").close()
+kj = segments.view(server)["edits"][0]["export_job"]
+check("and one named with the stream's date is found", kj and [f["path"] for f in kj["result"]["files"]] == [_ff], kj)
+os.remove(_ff)
+_ed["name"] = "Best bits {date}"
+_od2 = os.path.join(locations.segments_dir(), segments.stream_folder(_ed), exports.safe(f"Best bits {D}"))
+os.makedirs(_od2, exist_ok=True)
+_ff = os.path.join(_od2, exports.safe(f"{_seg} {D}") + ".mp4")
+open(_ff, "wb").close()
+kj = segments.view(server)["edits"][0]["export_job"]
+check("an edit named with {date}: its folder has the date filled in", kj and [f["path"] for f in kj["result"]["files"]] == [_ff], kj)
+check("the edit folder fills {date} in", segments.edit_folder(_ed, D) == exports.safe(f"Best bits {D}"))
+os.remove(_ff)
+_ed["name"] = "Best bits"
+r = segments.save({"id": _ed["id"], "ver": _ed["ver"], "name": "Best bits", "segments": _ed["segments"], "add_date": False})
+engine._save_meta(_wd0, started_at=None)
+
 
 def wait(job, s=240):
     end = time.time() + s
@@ -256,6 +323,17 @@ if shutil.which("ffmpeg"):
         srt_ = os.path.splitext(early)[0] + ".srt"
         check("5.45.0: a subtitle file when asked for, with a segment's lines as edited",
               os.path.isfile(srt_) and "edited by hand" in open(srt_, encoding="utf-8").read())
+    # ---- 6.7.2: Add the stream's date names the files with the day the stream started
+    engine._save_meta(server.projects[PID]["workdir"], started_at=_started)
+    cur = segments._find(e["id"])
+    segments.save({"id": cur["id"], "ver": cur["ver"], "name": "Best bits", "segments": cur["segments"], "add_date": True})
+    job = wait(segments.start_export(server, e["id"], dict(opts, segment="y", captions="off")))
+    res = job.get("result") or {}
+    check("with the switch on, the file is named with the stream's date", job["status"] == "done"
+          and res.get("name") == f"Early {D}.mp4", (job.get("error"), res.get("name")))
+    cur = segments._find(e["id"])
+    segments.save({"id": cur["id"], "ver": cur["ver"], "name": "Best bits", "segments": cur["segments"], "add_date": False})
+    engine._save_meta(server.projects[PID]["workdir"], started_at=None)
     # ---- 5.14.0: music and flagged words dealt with each on its own
     real_sug, real_songs = vodexport.suggested, vodexport.suggested_songs
     vodexport.suggested = lambda pr: ([(1.0, 2.0, "mute")], [(3.0, 3.5)])

@@ -156,4 +156,37 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     expect((screen.getByTestId('segv-clean-music') as HTMLInputElement).checked).toBe(false)
     expect((screen.getByTestId('segv-clean-words') as HTMLInputElement).checked).toBe(false)
   })
+
+  it("6.7.2: Add the stream's date: kept with the edit, the stream's date shown, why on hover", async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+      const body = path === '/api/segments' ? { edits: [{ ...EDIT, date: '12\u221514\u22152026', add_date: false }] }
+        : path.startsWith('/api/vodexport/words') ? { words: [], covered: [] }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ver: 2, ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    const box = await screen.findByTestId('segv-add-date') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.disabled).toBe(false)
+    expect(screen.getByTestId('segv-date').textContent).toBe('Files end with 12\u221514\u22152026, the day this stream started.')
+    expect(document.getElementById(box.closest('label')!.getAttribute('aria-describedby')!)!.textContent)
+      .toMatch(/day this stream started.*not today's date.*keeps it as you typed it.*\{date\}/)
+    fireEvent.click(box)
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/save')?.[1]).toMatchObject({ id: 'e1', add_date: true }), { timeout: 2000 })
+  })
+  it("6.7.2: a stream with no known start: the switch is off and says why", async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const body = path === '/api/segments' ? { edits: [{ ...EDIT, date: '', add_date: true }] }
+        : path.startsWith('/api/vodexport/words') ? { words: [], covered: [] }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    const box = await screen.findByTestId('segv-add-date') as HTMLInputElement
+    expect(box.disabled).toBe(true)
+    expect(box.checked).toBe(false)
+    expect(screen.getByTestId('segv-date').textContent).toMatch(/doesn't know when this stream started.*Type it into the names/)
+  })
 })

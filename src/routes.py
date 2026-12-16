@@ -393,6 +393,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"config": cleanup.load(), "last": cleanup.last})
         if p == "/api/learning/explain":
             return self._json(learning.explain((q.get("streamer") or [""])[0]))
+        if p == "/api/posted-before":
+            # 6.7.2: an Exports clip's moment already posted, on the account it would go to or elsewhere (ledger.posted_before)
+            try:
+                return self._json(poster.posted_view(S, (q.get("item") or [""])[0]))
+            except KeyError as e:
+                return self._err(str(e.args[0] if e.args else e), 404)
         if p == "/api/schedule":
             # 5.11.0: the Schedule screen (poster.view): every post, the free times, what needs you
             try:
