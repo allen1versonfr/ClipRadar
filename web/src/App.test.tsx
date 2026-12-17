@@ -84,4 +84,15 @@ describe('the app frame', () => {
     app()
     await waitFor(() => expect(screen.getByTestId('nav-home').getAttribute('aria-current')).toBe('page'))
   })
+  it('6.9.0: Streamers is in the menu, and #streamers/<name> opens that streamer\'s page', async () => {
+    const calls: string[] = []
+    serve(false, calls)
+    location.hash = '#streamers/jason'
+    app()
+    await waitFor(() => expect(screen.getByTestId('nav-streamers').getAttribute('aria-current')).toBe('page'))
+    await waitFor(() => expect(calls).toContain('/api/streamers/page?name=jason'))
+    location.hash = '#streamers'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await waitFor(() => expect(calls).toContain('/api/streamers'))
+  })
 })

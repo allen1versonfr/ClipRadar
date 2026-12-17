@@ -86,7 +86,8 @@ export function TargetsCard() {
             <li key={t.id} className={`target${!t.on ? ' off' : !t.live && !t.session ? ' idle' : ''}`} data-testid="target">
               <div className="target-row">
                 <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
-                <b className="ellipsis" title={t.source}>{t.name || t.channel}</b>
+                <a className="ellipsis target-name" href={`#streamers/${encodeURIComponent((t.name || t.channel).replace(/^@/, '').toLowerCase())}`}
+                   title={`${t.source}: open ${t.name || t.channel}'s page`} data-testid="target-page"><b>{t.name || t.channel}</b></a>
                 <span className="muted small">{t.platform === 'youtube' ? 'YouTube' : 'Twitch'}</span>
                 <span className="grow small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}{t.next ? ` ${t.next}` : ''}</span>
                 {t.session && <RecBadge vod={t.vod} active={t.recording} compact />}

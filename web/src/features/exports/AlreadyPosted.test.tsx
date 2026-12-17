@@ -104,3 +104,41 @@ describe('Exports: already posted (6.7.2)', () => {
     expect(screen.getByTestId('tt-auto')).toBeTruthy()
   })
 })
+
+describe("The streamer's permission (6.9.0)", () => {
+  const perm = (level: string, text: string, more: object = {}) => done({ permission: { level, text, credit: '', streamer: 'jason', ...more } })
+  it('declined or no agreement covering it: a warning, in the warning colour, linking to their page, with why on hover', () => {
+    render(<AlreadyPosted st={perm('warn', 'You marked jason as declined.')} platform="tiktok" />)
+    const w = screen.getByTestId('perm-tiktok-warn')
+    expect(w.textContent).toContain('You marked jason as declined.')
+    expect(w.className).toContain('warn-tx')
+    expect(within(w).getByRole('link', { name: 'Streamer page' }).getAttribute('href')).toBe('#streamers/jason')
+    const help = within(w).getByLabelText('What this does')
+    expect(document.getElementById(help.getAttribute('aria-describedby')!)!.textContent).toMatch(/holds it under Needs you/)
+  })
+  it('no agreement on file: a quiet note', () => {
+    render(<AlreadyPosted st={done({}, { permission: { level: 'note', text: 'No agreement with jason on file.', credit: '', streamer: 'jason' } })} platform="shorts" />)
+    expect(screen.getByTestId('perm-shorts-note').className).not.toContain('warn-tx')
+    expect(screen.queryByTestId('perm-shorts-warn')).toBeNull()
+  })
+  it('an agreement in force: the credit text the caption gets, and nothing when there is none', () => {
+    render(<AlreadyPosted st={perm('ok', '', { credit: 'Clip of @jason' })} platform="tiktok" />)
+    expect(screen.getByTestId('perm-tiktok-credit').textContent).toBe("Added to the caption when it's posted: Clip of @jason")
+    cleanup()
+    const { container } = render(<AlreadyPosted st={perm('ok', '')} platform="tiktok" />)
+    expect(container.textContent).toBe('')
+  })
+  it('shown with the already-posted warning too', () => {
+    render(<AlreadyPosted st={done({ text: WARN, warn: 1, permission: { level: 'warn', text: 'You marked jason as declined.', credit: '', streamer: 'jason' } })} platform="tiktok" />)
+    expect(screen.getByTestId('posted-tiktok-warn')).toBeTruthy()
+    expect(screen.getByTestId('perm-tiktok-warn')).toBeTruthy()
+  })
+  it('in the Exports schedule box: the warning above the button, which says Schedule anyway', async () => {
+    vi.stubGlobal('fetch', server(() => new Response(JSON.stringify({ tiktok: { text: '', note_text: '',
+      permission: { level: 'warn', text: 'You marked jason as declined.', credit: '', streamer: 'jason' } }, shorts: { text: '', note_text: '' } }), { status: 200 })))
+    show()
+    fireEvent.click(await screen.findByTestId('export-row'))
+    await waitFor(() => expect(screen.getByTestId('sched-perm').textContent).toBe('TikTok: You marked jason as declined.'))
+    expect(screen.getByTestId('sched-add').textContent).toBe('Schedule anyway')
+  })
+})

@@ -377,7 +377,7 @@ pages show these numbers.
   the fake Studio's Videos list of 63 videos instead. Upload all wasn't tried on the owner's channel for the same
   reason; it's tested with a stand-in for the Studio upload.
 
-### Phase 4: streamer pages (planned)
+### Phase 4: streamer pages (built in 6.9.0)
 
 - Built after Phase 3, so each page's numbers include long-form uploads and TikTok's per-post reports.
 - **Import every TikTok report at once** (owner's request, 17 Dec 2026). Results' **Import a Studio report** takes
@@ -400,6 +400,12 @@ pages show these numbers.
 - **Permission check:** Exports and Schedule warn (not block) when the streamer has no current agreement covering
   that platform and account, or has declined. A scheduled post that would go out without you looking is held, the
   way risky clips are held today.
+- **Built (6.9.0), one change from the above:** a streamer with *no agreement on file at all* gets a quiet note
+  ("No agreement with X on file."), not a warning, and so no hold. Read literally, the rule above would warn on
+  every clip and hold every scheduled post, Autopilot's included, until the owner had an agreement with every
+  streamer: none are on file yet. A warning, and the hold, is for a streamer you marked declined, or one whose
+  agreements on file (ended, revoked, another platform or account) don't cover the post. A warning you saw when you
+  scheduled the post doesn't hold it.
 - **Credit text:** a current agreement's credit text is added to the post caption, once.
 - A list of every streamer, sortable by status and by median `pct`.
 - Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),

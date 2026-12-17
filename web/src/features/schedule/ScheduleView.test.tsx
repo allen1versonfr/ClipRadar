@@ -131,4 +131,12 @@ describe('Schedule (5.11.0)', () => {
     fireEvent.click(screen.getAllByTestId('sched-row')[1]!)
     await waitFor(() => expect(screen.queryByTestId('sched-posted')).toBeNull())
   })
+  it("6.9.0: a post of a streamer who declined, or with no agreement covering it, warns in its row, with why on hover", async () => {
+    vi.stubGlobal('fetch', server([], { ...base, posts: [P({ already: { warn: '', note: '', perm_warn: 'You marked jason as declined.' } }), ...base.posts.slice(1)] }))
+    show('p_a')
+    const w = await screen.findByTestId('sched-perm')
+    expect(w.textContent).toContain('You marked jason as declined.')
+    expect(w.className).toContain('warn-tx')
+    expect(within(w).getByLabelText('What this does')).toBeTruthy()
+  })
 })

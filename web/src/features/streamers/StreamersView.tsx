@@ -1,0 +1,100 @@
+import { useMemo, useState } from 'react'
+import { api } from '../../api/client'
+import { StreamerList } from '../../api/schemas'
+import { EmptyState } from '../../components/EmptyState'
+import { Seg } from '../../components/Seg'
+import { Help } from '../../components/Tip'
+import { usePoll } from '../../hooks/usePoll'
+import { getPref, setPref } from '../../prefs'
+import { fmtCount } from '../exports/postViews'
+import { StreamerPage } from './StreamerPage'
+import { type SortBy, pctWords, sortRows } from './streamers'
+
+const load = () => api(StreamerList, '/api/streamers')
+
+const SORTS: Array<[SortBy, string, string]> = [
+  ['posts', 'Most posts', 'Streamers you posted most of first.'],
+  ['status', 'Status', 'Approved first, then replied, contacted and declined; streamers you haven’t contacted last.'],
+  ['pct', 'Against your usual', 'The middle "better than N%" of your posts of them, highest first. Streamers with no post compared yet go last.'],
+  ['name', 'Name', 'A to Z.'],
+]
+
+const AGREEMENT_WORD: Record<string, string> = { current: 'In force', ended: 'Ended', none: 'None' }
+
+/** 6.9.0 (Phase 4): Streamers. #streamers is the list of every streamer; #streamers/<name> is one streamer's page. */
+export function StreamersView({ name }: { name?: string | undefined }) {
+  if (name) return <StreamerPage name={name} />
+  return <StreamerListView />
+}
+
+function StreamerListView() {
+  const poll = usePoll(load, 60_000)
+  const [by, setBy] = useState<SortBy>(() => getPref<SortBy>('streamersSort', 'posts'))
+  const [q, setQ] = useState('')
+  const r = poll.data
+  const rows = useMemo(() => {
+    const query = q.trim().toLowerCase()
+    const all = r?.rows ?? []
+    return sortRows(query ? all.filter(x => x.name.includes(query) || x.display.toLowerCase().includes(query)) : all, by)
+  }, [r, q, by])
+
+  const head = (
+    <header className="view-head">
+      <h1 id="st-title">Streamers</h1>
+      {!!r?.rows.length && <>
+        <label className="ex-source">Find
+          <input className="input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="A streamer's name"
+                 aria-label="Find a streamer" data-testid="streamers-find" spellCheck={false} />
+        </label>
+        <span className="th-help">Sort by</span>
+        <Seg label="Sort by" value={by} options={SORTS} onChange={v => { setBy(v as SortBy); setPref('streamersSort', v) }} />
+      </>}
+    </header>
+  )
+  if (poll.error && !r) {
+    return <section className="streamers" aria-labelledby="st-title">{head}<p className="banner err" role="alert" data-testid="streamers-error">{poll.error}</p></section>
+  }
+  if (!r) {
+    return <section className="streamers" aria-labelledby="st-title" aria-busy="true">{head}<p className="muted pad" data-testid="streamers-loading">Loading…</p></section>
+  }
+  if (!r.rows.length) {
+    return (
+      <section className="streamers" aria-labelledby="st-title">{head}
+        {r.ledger === 'off' || r.ledger === 'broken'
+          ? <EmptyState title="Clip Radar's history is off" testId="streamers-off">Streamer pages are built from the history Clip Radar keeps of every moment and post. It's switched off or couldn't be opened, so there's nothing to show.</EmptyState>
+          : <EmptyState title="No streamers yet" testId="streamers-empty" action={{ href: '#home', label: 'Find moments in a stream' }}>
+              Each streamer you clip gets a page here: your posts of them, how they did against your usual, and your notes and agreements with them.
+            </EmptyState>}
+      </section>
+    )
+  }
+  return (
+    <section className="streamers" aria-labelledby="st-title">{head}
+      <div className="table-scroll pad">
+        <table className="ex-table st-table" data-testid="streamers-table">
+          <thead><tr>
+            <th>Streamer</th><th>Status</th><th className="r">Posts</th><th className="r st-wide">Median views</th>
+            <th><span className="th-help">Against your usual<Help label="Against your usual" text='The middle "better than N%" of your posts of this streamer: each post against your posts on the same account before it, as Results shows it. 50% is an ordinary post for you.' /></span></th>
+            <th className="st-wide">Agreement</th>
+          </tr></thead>
+          <tbody>
+            {!rows.length && <tr><td colSpan={6} className="muted" role="status" data-testid="streamers-nomatch">No streamer matches “{q}”.</td></tr>}
+            {rows.map(x => (
+              <tr key={x.name} data-testid="streamers-row" data-name={x.name}
+                  onClick={e => { if (!(e.target as HTMLElement).closest('a')) location.hash = `#streamers/${encodeURIComponent(x.name)}` }}>
+                <td><a className="t1" href={`#streamers/${encodeURIComponent(x.name)}`}>{x.display || x.name}</a>
+                  <div className="t2">{[x.target ? 'Target' : '', x.streams ? `${x.streams} stream${x.streams === 1 ? '' : 's'}` : '',
+                    x.moments ? `${x.moments} moment${x.moments === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</div></td>
+                <td className={x.status ? '' : 't2'}>{x.status_word}</td>
+                <td className="r tnum">{x.posts || <span className="t2">0</span>}</td>
+                <td className="r tnum st-wide">{x.median_views != null ? fmtCount(x.median_views) : ''}</td>
+                <td className="tnum">{x.median_pct != null ? pctWords(x.median_pct) : <span className="t2">{x.posts ? 'Not enough posts yet' : ''}</span>}</td>
+                <td className={`st-wide ${x.agreement === 'ended' ? 'warn-tx' : x.agreement === 'current' ? '' : 't2'}`}>{AGREEMENT_WORD[x.agreement] ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}

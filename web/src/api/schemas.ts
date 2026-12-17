@@ -124,14 +124,19 @@ export const SchedPost = z.looseObject({
   /** 5.35.0: where the clip starts in the video it came from, and that video's length (a finished video only) */
   src_at: z.number().nullish(), src_len: z.number().nullish(),
   /** 6.7.2: its moment already posted, on this account (warn) or elsewhere (note); a post still to go out only */
-  already: z.looseObject({ warn: z.string().default(''), note: z.string().default('') }).nullish(),
+  already: z.looseObject({ warn: z.string().default(''), note: z.string().default(''),
+    /** 6.9.0: the streamer's permission: a warning (declined, no agreement in force covering it) or a quiet note */
+    perm_warn: z.string().default(''), perm_note: z.string().default('') }).nullish(),
 })
 export type SchedPost = z.infer<typeof SchedPost>
 /** 6.7.2: GET /api/posted-before?item= (poster.posted_view): an Exports clip's moment already posted, per platform */
 export const PostedOn = z.looseObject({ text: z.string().default(''), note_text: z.string().default(''),
   warn: z.number().default(0), note: z.number().default(0),
   /** every post warned about is this very clip's: it's posted already, not another take of its moment */
-  this_clip: z.boolean().default(false) })
+  this_clip: z.boolean().default(false),
+  /** 6.9.0: the streamer's permission (streamers.permission): ok, warn or note, and the credit text added to the caption */
+  permission: z.looseObject({ level: z.string().default(''), text: z.string().default(''), credit: z.string().default(''),
+    streamer: z.string().default('') }).nullish() })
 export type PostedOn = z.infer<typeof PostedOn>
 export const PostedBefore = z.looseObject({ tiktok: PostedOn.optional(), shorts: PostedOn.optional() })
 export type PostedBefore = z.infer<typeof PostedBefore>
@@ -600,6 +605,15 @@ export const StudioReportImported = z.looseObject({ days: z.number(), last: z.st
   posts: z.number().default(0), matched: z.number().default(0), added: z.number().default(0), other: z.number().default(0),
   exported: z.string().default('') })
 export type StudioReportImported = z.infer<typeof StudioReportImported>
+/** 6.9.0: several reports in one import: what was saved, and each file with what it held or why it was refused */
+export const StudioReportFile = z.looseObject({ name: z.string(), found: z.array(z.string()).default([]),
+  days: z.number().default(0), account_days: z.number().default(0), posts: z.number().default(0),
+  audience: z.array(z.string()).default([]), skipped: z.array(z.string()).default([]), error: z.string().default(''),
+  /** the same file as one before it in the import (read once) */
+  same_as: z.string().default('') })
+export type StudioReportFile = z.infer<typeof StudioReportFile>
+export const StudioReportsImported = StudioReportImported.extend({ files: z.array(StudioReportFile).default([]) })
+export type StudioReportsImported = z.infer<typeof StudioReportsImported>
 /** 6.8.0: what imported TikTok Studio reports say about an account (Results) */
 export const StudioFigures = z.looseObject({
   account: z.string(), name: z.string().default(''), platform: z.string().default(''),
@@ -1092,3 +1106,54 @@ export const SegSaved = z.looseObject({ ver: z.number() })
 /** Export VOD › Clear list and Segments › Clear list (5.8.7): how many went, and how many stayed (something running). */
 export const VodCleared = z.looseObject({ closed: z.number().default(0), busy: z.number().default(0) })
 export const SegCleared = z.looseObject({ removed: z.number().default(0), busy: z.number().default(0) })
+
+/** 6.9.0 (Phase 4): GET /api/streamers, every streamer Clip Radar knows of */
+export const StreamerRow = z.looseObject({
+  name: z.string(), display: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+  moments: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0), posts: z.number().default(0),
+  long_posts: z.number().default(0), median_pct: z.number().nullish(), pct_n: z.number().default(0),
+  median_views: z.number().nullish(), agreement: z.string().default('none'), target: z.boolean().default(false),
+})
+export type StreamerRow = z.infer<typeof StreamerRow>
+export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), ledger: z.string().default('') })
+export type StreamerList = z.infer<typeof StreamerList>
+
+export const Agreement = z.looseObject({
+  id: z.number().optional(), platforms: z.array(z.string()).default([]), accounts: z.array(z.string()).default([]),
+  monetisation: z.boolean().default(false), compilations: z.boolean().default(false), credit: z.string().default(''),
+  start: z.string().default(''), end: z.string().default(''), revoked: z.string().default(''), note: z.string().default(''),
+  in_force: z.boolean().default(false), state: z.string().default(''),
+})
+export type Agreement = z.infer<typeof Agreement>
+export const VodViews = z.looseObject({ avg: z.number().nullish(), n: z.number().nullish(), at: z.number().nullish(),
+  asked: z.number().nullish(), error: z.string().default(''), twitch: z.string().default(''),
+  asking: z.boolean().optional() })
+export type VodViews = z.infer<typeof VodViews>
+
+/** GET /api/streamers/page?name= (streamers.page) */
+export const StreamerPage = z.looseObject({
+  name: z.string(), display: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+  notes: z.string().default(''), collaborators: z.string().default(''), others: z.string().default(''),
+  channels: z.array(z.looseObject({ platform: z.string(), channel: z.string().default(''), source: z.string().default(''),
+    target: z.boolean().default(false), on: z.boolean().default(false) })).default([]),
+  games: z.array(z.looseObject({ game: z.string(), moments: z.number(), streams: z.number() })).default([]),
+  moments: z.looseObject({ found: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0),
+    posted: z.number().default(0) }),
+  first: z.number().nullish(), last: z.number().nullish(),
+  stats: z.looseObject({
+    posts: z.number().default(0), made_here: z.number().default(0), matched: z.number().default(0),
+    median_pct: z.number().nullish(), pct_n: z.number().default(0), median_views: z.number().nullish(),
+    views_n: z.number().default(0),
+    long: z.looseObject({ posts: z.number().default(0), median_views: z.number().nullish() }).default({ posts: 0 }),
+    takedowns: z.looseObject({ removed: z.number().default(0), restricted: z.number().default(0) }).default({ removed: 0, restricted: 0 }),
+  }),
+  learned: Explain.nullish(),
+  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number() })).default([]),
+  agreements: z.array(Agreement).default([]), agreement: z.string().default('none'), twitch: z.string().default(''),
+  vod_views: VodViews.nullish(),
+  accounts: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default('') })).default([]),
+  statuses: z.array(z.looseObject({ value: z.string(), label: z.string() })).default([]),
+})
+export type StreamerPage = z.infer<typeof StreamerPage>
+export const Forgot = z.looseObject({ agreements: z.number().default(0), log: z.number().default(0), moments: z.number().default(0),
+  posts: z.number().default(0), streams: z.number().default(0), versions: z.number().default(0), readings: z.number().default(0) })
