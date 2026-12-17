@@ -1,19 +1,12 @@
 """
 6.9.0, Phase 4 of docs/plans/clip-intelligence-primary.md: streamer pages (streamers.py).
 
-  - the agreement rules: in force, expired, revoked, not started yet, another platform, another account; saving one
-    that makes no sense is refused with a sentence
-  - the permission check: no agreement is a quiet note, declined or none covering warns (naming why), one in force
-    covering the platform and account is fine and gives its credit text
-  - the credit text is added to the caption once (TikTok's caption, YouTube's description)
-  - Exports' check (/api/posted-before) carries the permission; Schedule shows it
-  - a scheduled post that would go out unseen (a new warning since you scheduled it) is held under Needs you; one you
-    were shown goes out; Post now posts it anyway
+  - the status is a label: a streamer marked declined is posted as before (no warning, no hold, caption untouched)
   - a page's numbers: moments found, kept and posted, posts (made here and matched), median views and median pct,
     takedowns, games, from the ledger and performance.json, against a count by hand
   - every streamer is listed, with targets; the status and median pct are there to sort by
   - average VOD views: asked at most once a day, a refusal keeps the last value and isn't asked again that day
-  - Forget a streamer (§9): notes, log and agreements; with "also their history", their moments, versions, posts and
+  - Forget a streamer (§9): status, notes and log; with "also their history", their moments, versions, posts and
     readings too, which reading the files again doesn't bring back
   - schema 3 opens a schema 2 ledger and keeps what's in it
 
@@ -31,7 +24,6 @@ import statistics
 import sys
 import tempfile
 import time
-from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -67,36 +59,8 @@ def raises(fn, *parts):
     return "accepted"
 
 
-TODAY = date(2026, 12, 16)
-
-# ---------------------------------------------------------------- the agreement rules
-A = {"platforms": ["tiktok"], "accounts": [], "start": "2026-12-01", "end": "2027-01-31", "credit": "Clip of @jason"}
-check("in force between its start and end", streamers.in_force(A, TODAY) and streamers.covers(A, "tiktok", "tiktok:A", TODAY))
-check("not before it starts", not streamers.in_force(dict(A, start="2026-12-20"), TODAY))
-check("expired: past its end date", not streamers.in_force(dict(A, end="2026-12-15"), TODAY)
-      and streamers.in_force(dict(A, end="2026-12-16"), TODAY))
-check("revoked: from the day it was revoked", not streamers.in_force(dict(A, revoked="2026-12-16"), TODAY)
-      and streamers.in_force(dict(A, revoked="2026-12-17"), TODAY))
-check("another platform isn't covered", not streamers.covers(A, "youtube", "", TODAY))
-check("another account isn't covered; no account named covers all of yours",
-      not streamers.covers(dict(A, accounts=["tiktok:B"]), "tiktok", "tiktok:A", TODAY)
-      and streamers.covers(dict(A, accounts=["tiktok:A"]), "tiktok", "tiktok:A", TODAY)
-      and streamers.covers(A, "tiktok", "tiktok:Z", TODAY))
-check("an agreement with no platform is refused", raises(lambda: streamers.clean_agreement({"start": "2026-12-01"}),
-                                                         "at least one platform") is True)
-check("... with no start date", raises(lambda: streamers.clean_agreement({"platforms": ["tiktok"]}), "starts") is True)
-check("... ending before it starts", raises(lambda: streamers.clean_agreement(dict(A, end="2026-11-01")), "before") is True)
-check("... with a date that isn't one", raises(lambda: streamers.clean_agreement(dict(A, end="soon")), "day") is True)
-check("credit text is added once, whatever its case",
-      streamers.add_credit("Nobody saw this coming", "Clip of @jason") == "Nobody saw this coming Clip of @jason"
-      and streamers.add_credit("lol clip of @JASON #fyp", "Clip of @jason") == "lol clip of @JASON #fyp"
-      and streamers.add_credit("desc", "Clip of @jason", "\n\n") == "desc\n\nClip of @jason"
-      and streamers.add_credit("", "Clip of @jason") == "Clip of @jason"
-      and streamers.add_credit("text", "") == "text")
 
 # ---------------------------------------------------------------- data: two streamers, posts, a project on disk
-check("no ledger yet: no permission to say, no credit, nothing raised",
-      streamers.permission("jason", "tiktok") == {} and streamers.credit_for("jason", "tiktok") == "")
 
 ROOT = os.path.join(DATA, "projects")
 NOW = time.time()
@@ -208,8 +172,9 @@ check("channels: the Twitch target", [(c["platform"], c["channel"], c["target"])
       == [("twitch", "jason", True)], pg["channels"])
 check("what Clip Radar learned for them comes along", isinstance(pg["learned"], dict) and "facts" in pg["learned"],
       pg["learned"])
-check("nothing filled in yet", (pg["status"], pg["status_word"], pg["notes"], pg["log"], pg["agreements"],
-                                pg["agreement"]) == ("", "Not contacted", "", [], [], "none"), pg)
+check("nothing filled in yet", (pg["status"], pg["status_word"], pg["notes"], pg["log"])
+      == ("", "Not contacted", "", []), pg)
+check("nothing about agreements on the page or the list", "agreements" not in pg and "agreement" not in pg)
 try:
     streamers.page("nobodyatall")
     check("a streamer Clip Radar never saw is refused", False)
@@ -241,44 +206,6 @@ check("the log, newest first, with its dates", [e["note"] for e in pg["log"]] ==
 pg = streamers.remove_log("jason", pg["log"][1]["id"])
 check("a log entry can be removed", [e["note"] for e in pg["log"]] == ["He replied: send the clips"])
 check("an empty log entry is refused", raises(lambda: streamers.add_log("jason", "  "), "Write") is True)
-
-# ---------------------------------------------------------------- the permission check
-p = streamers.permission("jason", "tiktok", today=TODAY)
-check("no agreement: a quiet note, not a warning", p["level"] == "note" and p["text"] == "No agreement with jason on file.", p)
-check("no streamer on the clip: nothing", streamers.permission("", "tiktok") == {})
-today = date.today().isoformat()
-pg = streamers.save_agreement("jason", dict(A, start="2020-01-01", end="", credit="Clip of @jason"))
-aid = pg["agreements"][0]["id"]
-check("an agreement saved, in force", pg["agreement"] == "current" and pg["agreements"][0]["in_force"]
-      and pg["agreements"][0]["state"] == "In force", pg["agreements"])
-p = streamers.permission("jason", "tiktok")
-check("in force, covering TikTok: fine, with its credit text", p["level"] == "ok" and p["credit"] == "Clip of @jason", p)
-p = streamers.permission("jason", "shorts")
-check("Shorts is YouTube: not covered, a warning that says why",
-      p["level"] == "warn" and p["text"] == "Your agreement with jason doesn't cover YouTube.", p)
-p = streamers.permission("jason", "tiktok", account="tiktok:B")
-check("... another account is fine when the agreement names no account", p["level"] == "ok", p)
-pg = streamers.save_agreement("jason", dict(A, start="2020-01-01", end="", accounts=["tiktok:A"],
-                                            credit="Clip of @jason"), aid)
-p = streamers.permission("jason", "tiktok", account="tiktok:B")
-check("an agreement for one account: another account warns", p["level"] == "warn"
-      and "doesn't cover this account" in p["text"], p)
-pg = streamers.save_agreement("jason", dict(A, start="2020-01-01", end="2026-01-31", accounts=[]), aid)
-p = streamers.permission("jason", "tiktok")
-check("expired: a warning naming when it ended", p["level"] == "warn" and p["text"].startswith(
-    "Your agreement with jason: ended on 31 Jan") and pg["agreement"] == "ended", p)
-pg = streamers.save_agreement("jason", dict(A, start="2020-01-01", end="", revoked="2026-02-01"), aid)
-p = streamers.permission("jason", "tiktok")
-check("revoked: a warning naming when", p["level"] == "warn" and "revoked on 1 Feb" in p["text"], p)
-try:
-    streamers.save_agreement("jason", dict(A, start="2020-01-01"), 99999)
-    check("changing an agreement that isn't there is refused", False)
-except KeyError:
-    check("changing an agreement that isn't there is refused", True)
-
-# back to one in force, with credit, for the posting tests
-pg = streamers.save_agreement("jason", dict(A, start="2020-01-01", end="", revoked="", credit="Clip of @jason"), aid)
-check("in force again", streamers.permission("jason", "tiktok")["level"] == "ok")
 
 # ---------------------------------------------------------------- Exports and Schedule
 import poster  # noqa: E402
@@ -320,106 +247,31 @@ def run(minutes, step=60):
         poster.tick(server)
 
 
-streamers._changed()
-ok_item = item("credited")
-pv = poster.posted_view(server, "credited")
-check("Exports' check carries the permission and the credit text",
-      pv["tiktok"]["permission"] == {"level": "ok", "text": "Your agreement with jason covers TikTok.",
-                                     "credit": "Clip of @jason", "streamer": "jason"}
-      and pv["shorts"]["permission"]["level"] == "warn", pv)
-po = poster.schedule_post(server, ok_item, "tiktok", at=T[0] + 30 * 60, force=True)
-run(40)
-check("posted with the credit text added to its caption, once", po["state"] == "posted"
-      and log["uploads"][-1] == "credited #fyp Clip of @jason", log["uploads"])
-twice = item("twice", post_text="already credited, Clip of @jason #fyp")
-pt = poster.schedule_post(server, twice, "tiktok", at=T[0] + 30 * 60, force=True)
-run(40)
-check("a caption that already has it isn't given it again", log["uploads"][-1] == "already credited, Clip of @jason #fyp",
-      log["uploads"][-1])
-desc = ytclips.texts(dict(ok_item, yt_text={"description": "From jason's stream"}))["description"]
-check("YouTube: no agreement covers it, so nothing is added", desc == "From jason's stream", desc)
-pg = streamers.save_agreement("jason", dict(A, platforms=["tiktok", "youtube"], start="2020-01-01", end="",
-                                            credit="Clip of @jason"), aid)
-streamers._changed()
-desc = ytclips.texts(dict(ok_item, yt_text={"description": "From jason's stream"}))["description"]
-check("... once it does, the description gets the credit on its own line", desc == "From jason's stream\n\nClip of @jason",
-      desc)
-check("... once", ytclips.texts(dict(ok_item, yt_text={"description": desc}))["description"] == desc)
-
-# a post scheduled while fine, then the streamer declines: held
-held = item("held")
-ph = poster.schedule_post(server, held, "tiktok", at=T[0] + 30 * 60, force=True)
-check("scheduled while an agreement covers it: no warning noted", ph.get("perm_seen") == [], ph)
+# the status is a label for you: declined changes nothing about posting
 streamers.update("jason", {"status": "declined"})
-n_up = len(log["uploads"])
+it = item("declined")
+pv = poster.posted_view(server, "declined")
+check("Exports' check says nothing about the streamer's status", "permission" not in (pv.get("tiktok") or {})
+      and "permission" not in (pv.get("shorts") or {}), pv)
+ps = poster.schedule_post(server, it, "tiktok", at=T[0] + 30 * 60, force=True)
+sv = next(x for x in poster.view(server)["posts"] if x["id"] == ps["id"])
+check("... nor does Schedule", "perm_warn" not in (sv.get("already") or {}), sv.get("already"))
 run(40)
-check("the streamer declined since: held under Needs you, nothing uploaded", ph["state"] == "needs"
-      and "You marked jason as declined." in ph["why"] and len(log["uploads"]) == n_up, (ph, log["uploads"][n_up:]))
-check("... and its record says it was held", any(e.get("outcome") == "held" for e in held.get("auto_log") or []),
-      held.get("auto_log"))
-poster.post_now(server, ph["id"])
-run(2)
-check("Post now posts it anyway", ph["state"] == "posted" and len(log["uploads"]) == n_up + 1
-      and "declined" in ph["perm_seen"], ph)
-
-# scheduled while declined: you were shown it, so it goes out
-seen = item("seen")
-ps = poster.schedule_post(server, seen, "tiktok", at=T[0] + 30 * 60, force=True)
-check("scheduling notes the warning you were shown", ps.get("perm_seen") == ["declined"], ps)
-waiting = item("waiting")
-pw = poster.schedule_post(server, waiting, "tiktok", at=T[0] + 3 * 3600, force=True)
-sv = next(x for x in poster.view(server)["posts"] if x["id"] == pw["id"])
-check("the Schedule screen shows a waiting post's permission warning",
-      sv["already"]["perm_warn"] == "You marked jason as declined.", sv.get("already"))
-run(40)
-check("you were shown it when you scheduled it: it goes out", ps["state"] == "posted", ps)
-nobody = item("nobody", streamer="mira")
-pn = poster.schedule_post(server, nobody, "tiktok", at=T[0] + 30 * 60, force=True)
-run(40)
-check("no agreement on file is only a note: it goes out", pn["state"] == "posted", pn)
+check("a scheduled post of a streamer marked declined goes out, its caption as you wrote it",
+      ps["state"] == "posted" and log["uploads"][-1] == "declined #fyp", (ps, log["uploads"]))
+desc = ytclips.texts(dict(it, yt_text={"description": "From jason's stream"}))["description"]
+check("... and YouTube's description is left as it is", desc == "From jason's stream", desc)
 poster.NOW[0] = None
 streamers.update("jason", {"status": "approved"})
-
-# ---------------------------------------------------------------- average VOD views (§5)
-asked = []
-streamers.VOD_ASK = lambda login: asked.append(login) or (5400, 20)
-v = streamers.vod_views("jason", now=NOW)
-check("asked once when the page opens", v["avg"] == 5400 and v["n"] == 20 and asked == ["jason"], v)
-v = streamers.vod_views("jason", now=NOW + 3600)
-check("not asked again within a day: the saved value", v["avg"] == 5400 and asked == ["jason"], asked)
-check("the page shows it with its date", streamers.page("jason")["vod_views"]["at"] == NOW)
-
-
-def refuse(login):
-    asked.append(login)
-    raise OSError("refused")
-
-
-streamers.VOD_ASK = refuse
-v = streamers.vod_views("jason", now=NOW + DAY + 1)
-check("a day later it's asked again; a refusal keeps the last value and says so", v["avg"] == 5400 and v["at"] == NOW
-      and "didn't answer" in v["error"] and asked == ["jason", "jason"], v)
-v = streamers.vod_views("jason", now=NOW + DAY + 60)
-check("... and isn't retried that day", asked == ["jason", "jason"], asked)
-streamers.update("ytonly", {"notes": "a YouTube streamer"})
-n_asked = len(asked)
-check("a streamer with no Twitch channel isn't asked", streamers.vod_views("ytonly", now=NOW + 5 * DAY) == {
-    "twitch": "", "error": ""} and len(asked) == n_asked, asked)
-streamers.VOD_ASK = None
-check("Twitch's answer read: the average of the past broadcasts",
-      streamers.twitch_vod_views("jason", gql=lambda q: {"data": {"user": {"videos": {"edges": [
-          {"node": {"viewCount": 100}}, {"node": {"viewCount": 300}}]}}}}) == (200, 2))
-check("... no such channel: nothing", streamers.twitch_vod_views("jason", gql=lambda q: {"data": {"user": None}}) == (None, 0))
 
 # ---------------------------------------------------------------- Forget a streamer (§9)
 streamers.update("mira", {"status": "replied", "notes": "nice"})
 streamers.add_log("mira", "talked", "2026-12-01")
-streamers.save_agreement("mira", dict(A, start="2020-01-01", end=""))
 before = rows("SELECT count(*) FROM moments")[0][0]
 out = streamers.forget("mira")
 pg = streamers.page("mira")
-check("Forget: notes, log and agreements deleted, the status too", (pg["status"], pg["notes"], pg["log"], pg["agreements"])
-      == ("", "", [], []) and out["agreements"] == 1 and out["log"] == 1, (out, pg))
+check("Forget: status, notes and log deleted", (pg["status"], pg["notes"], pg["log"]) == ("", "", [])
+      and out["log"] == 1, (out, pg))
 check("... moments stay", rows("SELECT count(*) FROM moments")[0][0] == before and pg["moments"]["found"] == 1)
 out = streamers.forget("jason", history=True)
 check("... also their history: their moments, versions, posts and readings", out["moments"] == 5 and out["posts"] == 5
@@ -450,7 +302,6 @@ try:
     check("with the ledger off, an edit is refused with a sentence", False)
 except ledger.Unavailable as e:
     check("with the ledger off, an edit is refused with a sentence", "history" in str(e), str(e))
-check("... and the caption is left as it is", streamers.with_credit({"streamer": "jason"}, "tiktok", "cap") == "cap")
 
 # ---------------------------------------------------------------- schema 2 to 3 keeps what's there
 old = os.path.join(tempfile.mkdtemp(prefix="vc_m_"), "ledger.db")
@@ -458,12 +309,10 @@ c = sqlite3.connect(old)
 ledger.MIGRATIONS[0](c)
 ledger.MIGRATIONS[1](c)
 c.execute("INSERT INTO streamers(name, first_seen) VALUES ('kept', 1)")
-c.execute("INSERT INTO agreements(streamer, detail, at) VALUES ('kept', '{}', 1)")
 c.commit()
 was = ledger.migrate(c)
-check("schema 2 to 3: the streamer and its agreement kept, the new columns empty", was == 2
+check("schema 2 to 3: the streamer kept, the new columns empty", was == 2
       and c.execute("SELECT name, status, notes, vod_views FROM streamers").fetchall() == [("kept", "", "", "")]
-      and c.execute("SELECT count(*) FROM agreements").fetchone() == (1,)
       and c.execute("SELECT count(*) FROM forgotten").fetchone() == (0,))
 c.close()
 

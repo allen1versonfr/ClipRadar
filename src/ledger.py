@@ -242,7 +242,6 @@ def _m3(c: sqlite3.Connection):
     ALTER TABLE streamers ADD COLUMN others TEXT NOT NULL DEFAULT '';
     ALTER TABLE streamers ADD COLUMN vod_views TEXT NOT NULL DEFAULT '';
     ALTER TABLE streamers ADD COLUMN changed REAL;
-    CREATE INDEX agreements_streamer ON agreements(streamer);
     CREATE INDEX streamer_log_streamer ON streamer_log(streamer, at);
     CREATE TABLE forgotten (what TEXT PRIMARY KEY, at REAL NOT NULL);
     """, 3)

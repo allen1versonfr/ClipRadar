@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Forgot, StreamerPage as Page, VodViews, type Agreement } from '../../api/schemas'
+import { Forgot, StreamerPage as Page, VodViews } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Help } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { fmtCount } from '../exports/postViews'
-import { AgreementForm, type AgreementDraft } from './AgreementForm'
-import { agreementCovers, dayWords, pctWords, today } from './streamers'
+import { dayWords, pctWords, today } from './streamers'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Load = { state: 'loading' } | { state: 'error'; error: string; missing: boolean } | { state: 'done'; page: Page }
 type Vod = { state: 'idle' | 'asking' } | { state: 'done'; v: VodViews } | { state: 'error'; error: string }
 
 /** One streamer's page (6.9.0, Phase 4): what Clip Radar knows of them (one focal number: your posts of them against
- *  your usual), and what you fill in: status, notes, a dated log, agreements. Forget a streamer at its foot. */
+ *  your usual), and what you fill in: status, notes, a dated log. Forget a streamer at its foot. */
 export function StreamerPage({ name }: { name: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [vod, setVod] = useState<Vod>({ state: 'idle' })
@@ -75,7 +74,7 @@ export function StreamerPage({ name }: { name: string }) {
       <header className="view-head">
         {back}
         <h1 id="streamer-title" data-testid="streamer-title">{p.display || p.name}</h1>
-        <label className="ex-source"><span className="th-help">Status<Help label="Status" text="Where you are with them. Declined makes Exports and Schedule warn before a clip of theirs is posted, and holds a scheduled one that would go out without you seeing it." /></span>
+        <label className="ex-source"><span className="th-help">Status<Help label="Status" text="Where you are with them, for your own records. It sorts the Streamers list and changes nothing about posting." /></span>
           <select className="input" value={p.status} disabled={!!busy} data-testid="streamer-status"
                   onChange={e => void send('/api/streamers/update', { status: e.target.value }, `Status: ${p.statuses.find(s => s.value === e.target.value)?.label ?? e.target.value}.`)}>
             {p.statuses.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -86,7 +85,6 @@ export function StreamerPage({ name }: { name: string }) {
         <div className="st-main">
           <Numbers p={p} vod={vod} />
           <Knows p={p} />
-          <Agreements p={p} busy={busy} send={send} confirm={confirm} />
         </div>
         <div className="st-side">
           <Notes p={p} busy={busy} send={send} />
@@ -170,48 +168,6 @@ function Knows({ p }: { p: Page }) {
   )
 }
 
-function Agreements({ p, busy, send, confirm }: { p: Page; busy: string; send: Send; confirm: Ask }) {
-  const [editing, setEditing] = useState<number | 'new' | null>(null)
-  async function save(a: AgreementDraft, id?: number) {
-    if (await send('/api/streamers/agreement', { agreement: a, ...(id != null ? { id } : {}) }, id != null ? 'Agreement saved.' : 'Agreement added.')) setEditing(null)
-  }
-  async function revoke(a: Agreement) {
-    if (!await confirm({ title: 'Revoke it today?', ok: 'Revoke', body: `From today the agreement counts as none: Exports and Schedule warn before a clip of ${p.display || p.name} is posted, and the credit text is no longer added.` })) return
-    await send('/api/streamers/agreement', { id: a.id, agreement: { ...a, revoked: today() } }, 'Agreement revoked.')
-  }
-  async function remove(a: Agreement) {
-    if (!await confirm({ title: 'Remove this agreement?', ok: 'Remove', danger: true, body: 'It is deleted, not revoked: nothing records that it ever existed.' })) return
-    await send('/api/streamers/agreement/remove', { id: a.id }, 'Agreement removed.')
-  }
-  return (
-    <div className="panel st-panel" data-testid="streamer-agreements">
-      <header className="row"><h2 className="grow">Agreements</h2>
-        {editing === null && <button className="btn sm" onClick={() => setEditing('new')} data-testid="agreement-add">Add an agreement</button>}</header>
-      {!p.agreements.length && editing === null && <p className="muted">None on file. Exports and Schedule say so quietly; add one when a streamer agrees to your clips.</p>}
-      <ul className="st-agreements">
-        {p.agreements.map(a => editing === a.id
-          ? <li key={a.id}><AgreementForm initial={a} accounts={p.accounts} busy={!!busy} onSave={d => void save(d, a.id)} onCancel={() => setEditing(null)} /></li>
-          : (
-            <li key={a.id} data-testid="agreement">
-              <div className="row wrap"><b>{agreementCovers(a, p.accounts)}</b>
-                <span className={a.in_force ? '' : 'warn-tx'} data-testid="agreement-state">{a.state}</span></div>
-              <div className="t2">{[`from ${dayWords(a.start)}`, a.end ? `to ${dayWords(a.end)}` : '', a.monetisation ? 'monetisation allowed' : 'no monetisation',
-                a.compilations ? 'compilations allowed' : 'no compilations'].filter(Boolean).join(' · ')}</div>
-              {a.credit && <div className="small">Credit: {a.credit}</div>}
-              {a.note && <div className="small t2">{a.note}</div>}
-              <div className="row">
-                <button className="btn ghost sm" onClick={() => setEditing(a.id ?? null)} disabled={editing !== null}>Change</button>
-                {a.in_force && <button className="btn ghost sm" onClick={() => void revoke(a)} disabled={!!busy}>Revoke</button>}
-                <button className="btn ghost sm" onClick={() => void remove(a)} disabled={!!busy}>Remove</button>
-              </div>
-            </li>
-          ))}
-      </ul>
-      {editing === 'new' && <AgreementForm accounts={p.accounts} busy={!!busy} onSave={d => void save(d)} onCancel={() => setEditing(null)} />}
-    </div>
-  )
-}
-
 function Notes({ p, busy, send }: { p: Page; busy: string; send: Send }) {
   const [f, setF] = useState({ notes: p.notes, collaborators: p.collaborators, others: p.others })
   useEffect(() => { setF({ notes: p.notes, collaborators: p.collaborators, others: p.others }) }, [p.notes, p.collaborators, p.others])
@@ -269,8 +225,8 @@ function ForgetBox({ p, busy, setBusy, confirm, toast, reload }: {
   const who = p.display || p.name
   async function forget() {
     const body = history
-      ? `Deleted: your notes, log and agreements, and their history: ${p.moments.found} moment${p.moments.found === 1 ? '' : 's'} and ${p.stats.posts + p.stats.long.posts} post${p.stats.posts + p.stats.long.posts === 1 ? '' : 's'} with their views, from Clip Radar's history. Results keeps listing the posts until you forget the account in Settings › Views. This can't be undone.`
-      : `Deleted: your status, notes, log and agreements with ${who}. Their moments and posts stay. This can't be undone.`
+      ? `Deleted: your status, notes and log, and their history: ${p.moments.found} moment${p.moments.found === 1 ? '' : 's'} and ${p.stats.posts + p.stats.long.posts} post${p.stats.posts + p.stats.long.posts === 1 ? '' : 's'} with their views, from Clip Radar's history. Results keeps listing the posts until you forget the account in Settings › Views. This can't be undone.`
+      : `Deleted: your status, notes and log for ${who}. Their moments and posts stay. This can't be undone.`
     if (!await confirm({ title: `Forget ${who}?`, ok: 'Forget', danger: true, body })) return
     setBusy('forget')
     try {

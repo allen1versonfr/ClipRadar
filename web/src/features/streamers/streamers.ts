@@ -1,6 +1,4 @@
-import type { Agreement, StreamerRow } from '../../api/schemas'
-
-export const SITE_NAME: Record<string, string> = { tiktok: 'TikTok', youtube: 'YouTube' }
+import type { StreamerRow } from '../../api/schemas'
 
 /** The statuses, in the order Status sorts them: furthest along first, declined before nobody asked yet. */
 export const STATUS_ORDER = ['approved', 'replied', 'contacted', 'declined', '']
@@ -21,13 +19,6 @@ export function sortRows(rows: StreamerRow[], by: SortBy): StreamerRow[] {
 }
 
 export const pctWords = (n: number | null | undefined) => (n == null ? '' : `Better than ${n}%`)
-
-/** "TikTok, YouTube · @me only", for an agreement's line. */
-export function agreementCovers(a: Agreement, accounts: Array<{ key: string; name: string }>): string {
-  const where = a.platforms.map(p => SITE_NAME[p] ?? p).join(', ') || 'No platform'
-  const who = a.accounts.length ? a.accounts.map(k => accounts.find(x => x.key === k)?.name || k).join(', ') : 'all your accounts'
-  return `${where} · ${who}`
-}
 
 /** "2 Dec 2026" for a Unix time, or for '2026-12-02'. */
 export function dayWords(t: number | string): string {

@@ -8,10 +8,10 @@ import { sortRows } from './streamers'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); location.hash = '' })
 
 const row = (name: string, more: object = {}) => ({ name, display: '', status: '', status_word: 'Not contacted', moments: 4, kept: 2,
-  streams: 1, posts: 0, long_posts: 0, median_pct: null, pct_n: 0, median_views: null, agreement: 'none', target: false, ...more })
+  streams: 1, posts: 0, long_posts: 0, median_pct: null, pct_n: 0, median_views: null, target: false, ...more })
 const ROWS = [
-  row('jason', { posts: 12, median_pct: 61, pct_n: 9, median_views: 6000, status: 'approved', status_word: 'Approved', agreement: 'current', target: true, streams: 7 }),
-  row('mira', { posts: 3, median_pct: 80, pct_n: 3, median_views: 1500, status: 'declined', status_word: 'Declined', agreement: 'ended' }),
+  row('jason', { posts: 12, median_pct: 61, pct_n: 9, median_views: 6000, status: 'approved', status_word: 'Approved', target: true, streams: 7 }),
+  row('mira', { posts: 3, median_pct: 80, pct_n: 3, median_views: 1500, status: 'declined', status_word: 'Declined' }),
   row('kai', { posts: 5, median_pct: null, status: 'contacted', status_word: 'Contacted' }),
   row('oneoff'),
 ]
@@ -26,10 +26,7 @@ const PAGE = {
   learned: { status: 'on', status_text: 'Learning from 40 picks', facts: { decisions: 40, kept: 20, skipped: 20, posted: 5, added: 0, reasons: [], trim: null },
     compare: [], learned: [{ label: 'Chat reaction', direction: 'up', strength: 'clearly' }], rules: [], method: '' },
   log: [{ id: 2, note: 'He replied', at: 1_796_000_000 }, { id: 1, note: 'Sent a DM', at: 1_795_500_000 }],
-  agreements: [{ id: 7, platforms: ['tiktok'], accounts: [], monetisation: true, compilations: false, credit: 'Clip of @jason',
-    start: '2026-12-01', end: '', revoked: '', note: '', in_force: true, state: 'In force' }],
-  agreement: 'current', twitch: 'jason', vod_views: null,
-  accounts: [{ key: 'tiktok:A', name: '@me', platform: 'tiktok' }, { key: 'youtube:B', name: 'Me', platform: 'youtube' }],
+  twitch: 'jason', vod_views: null,
   statuses: [['', 'Not contacted'], ['contacted', 'Contacted'], ['replied', 'Replied'], ['approved', 'Approved'], ['declined', 'Declined']]
     .map(([value, label]) => ({ value, label })),
 }
@@ -71,7 +68,7 @@ describe('Streamers list (6.9.0)', () => {
     show()
     expect((await screen.findByTestId('streamers-off')).textContent).toMatch(/switched off/)
   })
-  it('every streamer, most posts first, with status, median views, against your usual and agreement', async () => {
+  it('every streamer, most posts first, with status, median views and against your usual', async () => {
     serve(() => ({ body: { rows: ROWS, ledger: 'ok' } }))
     show()
     const rows = await screen.findAllByTestId('streamers-row')
@@ -81,9 +78,8 @@ describe('Streamers list (6.9.0)', () => {
     expect(j.textContent).toContain('Approved')
     expect(j.textContent).toContain('6k')
     expect(j.textContent).toContain('Better than 61%')
-    expect(j.textContent).toContain('In force')
     expect(within(rows[1]!).getByText('Not enough posts yet')).toBeTruthy()
-    expect(within(rows[2]!).getByText('Ended').className).toBe('st-wide warn-tx')
+    expect(j.querySelectorAll('td').length).toBe(5)               // no agreement column
   })
   it('sorts by status and by median pct, and remembers the choice', async () => {
     serve(() => ({ body: { rows: ROWS, ledger: 'ok' } }))
@@ -184,21 +180,19 @@ describe('A streamer page (6.9.0)', () => {
   it('empty: a streamer with nothing posted says so, not 0%', async () => {
     pageServer(() => ({ body: { ...PAGE, twitch: '', stats: { ...PAGE.stats, posts: 0, made_here: 0, matched: 0, median_pct: null, pct_n: 0,
       median_views: null, views_n: 0, long: { posts: 0, median_views: null }, takedowns: { removed: 0, restricted: 0 } },
-      agreements: [], log: [], learned: null, games: [], channels: [] } }))
+      log: [], learned: null, games: [], channels: [] } }))
     show('jason')
     expect((await screen.findByTestId('streamer-pct')).textContent).toContain('No posts yet')
     expect(screen.queryByTestId('streamer-takedowns')).toBeNull()
     expect(screen.queryByTestId('streamer-vod')).toBeNull()
-    expect(screen.getByTestId('streamer-agreements').textContent).toContain('None on file')
+    expect(screen.queryByTestId('streamer-agreements')).toBeNull()
     expect(screen.getByTestId('streamer-log').textContent).toContain('Nothing logged yet')
   })
-  it('long: a long log and many agreements all show', async () => {
+  it('long: a long log all shows', async () => {
     const log = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, note: `Note ${i}`, at: 1_790_000_000 + i * 86400 }))
-    const agreements = Array.from({ length: 30 }, (_, i) => ({ ...PAGE.agreements[0]!, id: i + 1 }))
-    pageServer(() => ({ body: { ...PAGE, log, agreements } }))
+    pageServer(() => ({ body: { ...PAGE, log } }))
     show('jason')
     expect(within(await screen.findByTestId('streamer-log-list')).getAllByRole('listitem').length).toBe(200)
-    expect(screen.getAllByTestId('agreement').length).toBe(30)
   })
   it('the status is saved as soon as it is picked', async () => {
     const calls = pageServer((path, body) => ({ body: path === '/api/streamers/update' ? { ...PAGE, status: String(body?.status) } : PAGE }))
@@ -218,32 +212,6 @@ describe('A streamer page (6.9.0)', () => {
     fireEvent.change(screen.getByTestId('streamer-log-text'), { target: { value: 'Called' } })
     fireEvent.click(screen.getByTestId('streamer-log-add'))
     await waitFor(() => expect(calls.some(([p, b]) => p === '/api/streamers/log' && b?.note === 'Called' && /^\d{4}-\d\d-\d\d$/.test(String(b?.day)))).toBe(true))
-  })
-  it('adds an agreement: platforms, the accounts of those platforms, credit text and dates, each explained on hover', async () => {
-    const calls = pageServer()
-    show('jason')
-    fireEvent.click(await screen.findByTestId('agreement-add'))
-    const form = screen.getByTestId('agreement-form')
-    expect(within(form).getByText('@me')).toBeTruthy()
-    fireEvent.click(within(form).getByTestId('agreement-youtube'))      // YouTube off: its account goes from the list
-    expect(within(form).queryByText('Me')).toBeNull()
-    fireEvent.change(within(form).getByTestId('agreement-credit'), { target: { value: 'via @jason' } })
-    for (const label of ['Platforms it allows', 'Accounts it covers', 'They allow', 'Credit text', 'Ends']) {
-      expect(form.querySelector(`[data-help="${label}"]`)).toBeTruthy()
-    }
-    fireEvent.click(within(form).getByTestId('agreement-save'))
-    await waitFor(() => {
-      const sent = calls.find(([p]) => p === '/api/streamers/agreement')?.[1]
-      expect(sent?.agreement).toMatchObject({ platforms: ['tiktok'], accounts: [], credit: 'via @jason' })
-    })
-  })
-  it('an agreement says its state; one no longer in force is coloured, as it makes Exports warn', async () => {
-    pageServer(() => ({ body: { ...PAGE, agreement: 'ended', agreements: [{ ...PAGE.agreements[0]!, in_force: false, state: 'Ended on 31 Jan' }] } }))
-    show('jason')
-    const st = await screen.findByTestId('agreement-state')
-    expect(st.textContent).toBe('Ended on 31 Jan')
-    expect(st.className).toBe('warn-tx')
-    expect(screen.getByTestId('agreement').textContent).toContain('TikTok · all your accounts')
   })
   it('Forget asks first, naming what goes; with their history, back to the list', async () => {
     const calls = pageServer((path) => ({ body: path === '/api/streamers/forget' ? { moments: 52, posts: 13 } : PAGE }))

@@ -3,34 +3,19 @@ Streamer pages (Clip Intelligence, Phase 4: docs/plans/clip-intelligence-primary
 
 One page per streamer, opened from Streamers, Targets and Results. What Clip Radar knows comes from the ledger (moments,
 posts and the matcher's links) and performance.json (each post's views and its "better than N%"); what you fill in
-(status, notes, a dated log, collaborators, who else clips them, agreements) is kept in the ledger only.
+(status, notes, a dated log, collaborators, who else clips them) is kept in the ledger only. The status is a label for
+you: it changes nothing about posting.
 
-  streamer_list()              every streamer: status, moments, posts, median pct and views, agreement state
+  streamer_list()              every streamer: status, moments, posts, median pct and views
   page(name)                   everything a streamer's page shows
   update(name, patch)          status, notes, collaborators, who else clips them
   add_log / remove_log         the dated log
-  save_agreement / remove_agreement
-  permission(streamer, platform, account)
-                               the check Exports and Schedule make before a post (warn, never block)
-  credit_for / add_credit      a current agreement's credit text, added to a caption once
   vod_views(name)              the average views of their recent Twitch broadcasts, asked for at most once a day (§5)
   forget(name, history)        Forget a streamer (§9)
 
-Ground rule: a page that can't be read says so; the permission check and the credit text say nothing when the
-ledger can't be read, and never stop a post.
+Ground rule: a page that can't be read says so.
 
-Agreements: one or more per streamer. Platforms allowed, the accounts it covers (none ticked: all of yours),
-monetisation and compilations allowed, credit text, a start date, an optional end date and a revoked date. An
-agreement past its end date, revoked, or not started yet counts as none.
-
-The permission check (permission()):
-  declined (the status you set)                                   warn: "You marked Jason as declined."
-  a current agreement covers the platform and account             fine; its credit text is added to the caption
-  agreements on file, none covering (ended, revoked, other        warn, naming why
-    platform or account)
-  no agreement on file at all                                     a quiet note
-A warning has a key; a scheduled post remembers the keys it was scheduled with (poster.py), and a new warning it
-wasn't scheduled with holds it under Needs you.
+(Agreements, the permission check and credit text were dropped from Phase 4 by the owner on 17 Dec 2026.)
 """
 
 from __future__ import annotations
@@ -48,13 +33,9 @@ import ledger
 STATUSES = ("", "contacted", "replied", "approved", "declined")
 STATUS_WORDS = {"": "Not contacted", "contacted": "Contacted", "replied": "Replied", "approved": "Approved",
                 "declined": "Declined"}
-SITES = ("tiktok", "youtube")
-SITE_NAME = {"tiktok": "TikTok", "youtube": "YouTube"}
 VOD_VIEWS_EVERY = 86400         # §5: one request per streamer per day
 VOD_VIEWS_LAST = 20             # the most recent past broadcasts averaged
 MAX_TEXT = 4000
-MAX_LINE = 300
-MAX_LIST = 20
 GAMES = 8
 NAME = re.compile(r"^[\w.-]{1,60}$")
 
@@ -85,13 +66,6 @@ def _day(v) -> Optional[date]:
         return date.fromisoformat(str(v)[:10])
     except ValueError:
         return None
-
-
-def _day_text(d: Optional[date], today: Optional[date] = None) -> str:
-    if not d:
-        return ""
-    today = today or _today()
-    return f"{d.day} {d.strftime('%b')}" + (f" {d.year}" if d.year != today.year else "")
 
 
 def _median(vals: list):
@@ -160,18 +134,6 @@ def _stats(posts: list, nums: dict) -> dict:
             "takedowns": {"removed": tds.count("removed"), "restricted": tds.count("restricted")}}
 
 
-def _agreements(c, name: str) -> list:
-    out = []
-    for aid, detail, at in c.execute("SELECT id, detail, at FROM agreements WHERE streamer=? ORDER BY id", (name,)):
-        try:
-            a = json.loads(detail) if detail else {}
-        except ValueError:
-            a = {}
-        if isinstance(a, dict):
-            out.append(dict(clean_agreement(a, strict=False), id=aid, saved=at))
-    return out
-
-
 def _row(c, name: str) -> dict:
     r = c.execute("SELECT name, display, status, notes, collaborators, others, vod_views, changed, first_seen FROM "
                   "streamers WHERE name=?", (name,)).fetchone()
@@ -199,18 +161,10 @@ def _target_names() -> dict:
     return out
 
 
-def agreement_state(ags: list, today: Optional[date] = None) -> str:
-    """current: one is in force today (for some platform); ended: there are agreements, none in force; none."""
-    today = today or _today()
-    if not ags:
-        return "none"
-    return "current" if any(in_force(a, today) for a in ags) else "ended"
-
-
 def streamer_list(now: Optional[float] = None) -> dict:
     """Every streamer Clip Radar knows of: anyone with moments, posts, a target, or something you filled in.
     {"rows": [...], "ledger": mode}. Each row: name, display, status, status_word, moments, kept, streams, posts,
-    median_pct, pct_n, median_views, agreement (current / ended / none), target."""
+    median_pct, pct_n, median_views, target."""
     c = _conn()
     if c is None:
         return {"rows": [], "ledger": ledger.status().get("mode", "off")}
@@ -219,7 +173,7 @@ def streamer_list(now: Optional[float] = None) -> dict:
 
         def row(n):
             return rows.setdefault(n, {"name": n, "display": "", "status": "", "moments": 0, "kept": 0, "streams": 0,
-                                       "posts": [], "ags": []})
+                                       "posts": []})
         for n, disp, st in c.execute("SELECT name, display, status FROM streamers"):
             n = norm(n)
             if n:
@@ -236,13 +190,6 @@ def streamer_list(now: Optional[float] = None) -> dict:
             p = dict(zip(cols, rec))
             if p["who"]:
                 row(p["who"])["posts"].append(p)
-        for n, detail in c.execute("SELECT streamer, detail FROM agreements"):
-            try:
-                a = json.loads(detail)
-            except ValueError:
-                continue
-            if isinstance(a, dict) and norm(n) in rows:
-                rows[norm(n)]["ags"].append(clean_agreement(a, strict=False))
         tnames = _target_names()
         for n in tnames:
             row(n)
@@ -256,8 +203,7 @@ def streamer_list(now: Optional[float] = None) -> dict:
         out.append({"name": n, "display": disp, "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], ""),
                     "moments": r["moments"], "kept": r["kept"], "streams": r["streams"], "posts": st["posts"],
                     "long_posts": st["long"]["posts"], "median_pct": st["median_pct"], "pct_n": st["pct_n"],
-                    "median_views": st["median_views"], "agreement": agreement_state(r["ags"]),
-                    "target": n in tnames})
+                    "median_views": st["median_views"], "target": n in tnames})
     out.sort(key=lambda x: (-x["posts"], -x["moments"], x["name"]))
     return {"rows": out, "ledger": ledger.status().get("mode", "off")}
 
@@ -270,21 +216,9 @@ def _twitch_login(c, name: str, tnames: dict) -> str:
     return name if r else ""
 
 
-def _accounts() -> list:
-    try:
-        import performance
-        with performance._lock:
-            acc = performance._load()["accounts"]
-        return [{"key": k, "name": a.get("name") or k, "platform": a.get("platform", "")} for k, a in acc.items()
-                if a.get("platform") in SITES]
-    except Exception:       # noqa: BLE001
-        return []
-
-
-def page(name: str, today: Optional[date] = None) -> dict:
+def page(name: str) -> dict:
     """Everything a streamer's page shows. Raises KeyError for a name Clip Radar has never seen."""
     name = _check_name(name)
-    today = today or _today()
     c = _conn()
     if c is None:
         raise ledger.Unavailable("Clip Radar's history isn't there yet, so there's nothing to show.")
@@ -307,7 +241,6 @@ def page(name: str, today: Optional[date] = None) -> dict:
                          "streams WHERE streamer=?", (name,)).fetchone()
         log = [{"id": i, "note": n, "at": a} for i, n, a in c.execute(
             "SELECT id, note, at FROM streamer_log WHERE streamer=? ORDER BY at DESC, id DESC", (name,))]
-        ags = _agreements(c, name)
         login = _twitch_login(c, name, tnames)
     finally:
         c.close()
@@ -327,9 +260,6 @@ def page(name: str, today: Optional[date] = None) -> dict:
         vv = json.loads(r.get("vod_views") or "{}") if r else {}
     except ValueError:
         vv = {}
-    for a in ags:
-        a["in_force"] = in_force(a, today)
-        a["state"] = _agreement_word(a, today)
     st = _stats(posts, nums)
     return {"name": name, "display": (r.get("display") if r else "") or (tnames.get(name) or [{}])[0].get("name") or name,
             "status": (r or {}).get("status", ""), "status_word": STATUS_WORDS.get((r or {}).get("status", ""), ""),
@@ -338,141 +268,9 @@ def page(name: str, today: Optional[date] = None) -> dict:
             "moments": {"found": (who[0] or 0) if who else 0, "kept": (who[1] or 0) if who else 0,
                         "streams": (who[2] or 0) if who else 0, "posted": st["posted_moments"]},
             "first": span[0] if span else None, "last": span[1] if span else None,
-            "stats": st, "learned": learned, "log": log, "agreements": ags,
-            "agreement": agreement_state(ags, today), "twitch": login,
-            "vod_views": vv if vv else None, "accounts": _accounts(), "statuses": [
+            "stats": st, "learned": learned, "log": log, "twitch": login,
+            "vod_views": vv if vv else None, "statuses": [
                 {"value": s, "label": STATUS_WORDS[s]} for s in STATUSES]}
-
-
-# ------------------------------------------------------------------------------------------------- agreements
-
-def clean_agreement(a: dict, strict: bool = True) -> dict:
-    """An agreement as stored. strict: raises ValueError with a sentence for what's wrong (saving one)."""
-    platforms = [p for p in SITES if p in (a.get("platforms") or [])]
-    accounts = [str(x)[:120] for x in (a.get("accounts") or []) if str(x).strip()][:MAX_LIST]
-    start, end, revoked = _day(a.get("start")), _day(a.get("end")), _day(a.get("revoked"))
-    if strict:
-        if not platforms:
-            raise ValueError("Tick at least one platform the agreement allows.")
-        if not start:
-            raise ValueError("Enter the day the agreement starts.")
-        if a.get("end") and not end or a.get("revoked") and not revoked:
-            raise ValueError("Enter dates as a day, month and year.")
-        if end and end < start:
-            raise ValueError("The end date is before the start date.")
-    return {"platforms": platforms, "accounts": accounts, "monetisation": bool(a.get("monetisation")),
-            "compilations": bool(a.get("compilations")), "credit": str(a.get("credit") or "").strip()[:MAX_LINE],
-            "start": start.isoformat() if start else "", "end": end.isoformat() if end else "",
-            "revoked": revoked.isoformat() if revoked else "", "note": str(a.get("note") or "").strip()[:MAX_LINE]}
-
-
-def in_force(a: dict, today: Optional[date] = None) -> bool:
-    """Started, not past its end date, not revoked (a revoked date counts from that day)."""
-    today = today or _today()
-    start, end, revoked = _day(a.get("start")), _day(a.get("end")), _day(a.get("revoked"))
-    return bool(start and start <= today and (not end or today <= end) and (not revoked or today < revoked))
-
-
-def covers(a: dict, site: str, account: str = "", today: Optional[date] = None) -> bool:
-    """In force today, for that platform, and for that account (an agreement naming no account covers all of yours;
-    an account Clip Radar doesn't know yet is covered by any agreement for the platform)."""
-    accts = a.get("accounts") or []
-    return in_force(a, today) and site in (a.get("platforms") or []) and (not accts or not account or account in accts)
-
-
-def _agreement_word(a: dict, today: date) -> str:
-    start, end, revoked = _day(a.get("start")), _day(a.get("end")), _day(a.get("revoked"))
-    if revoked and revoked <= today:
-        return f"Revoked on {_day_text(revoked, today)}"
-    if end and end < today:
-        return f"Ended on {_day_text(end, today)}"
-    if start and start > today:
-        return f"Starts on {_day_text(start, today)}"
-    return f"In force until {_day_text(end, today)}" if end else "In force"
-
-
-def permission(streamer: str, platform: str, account: Optional[str] = None, today: Optional[date] = None) -> dict:
-    """Before a clip of this streamer is posted on platform (tiktok, shorts or youtube), to account (default: the one
-    your newest post on that site went to). {} when there's no streamer or the ledger can't be read. Else {"level":
-    "ok" | "warn" | "note", "text", "key", "credit", "streamer"}: warn and note never block anything."""
-    name = norm(streamer)
-    site = ledger.SITE.get(str(platform or "").lower(), str(platform or "").lower())
-    if not name or site not in SITES:
-        return {}
-    today = today or _today()
-    try:
-        c = _conn()
-    except Exception:       # noqa: BLE001
-        return {}
-    if c is None:
-        return {}
-    try:
-        r = _row(c, name)
-        ags = _agreements(c, name)
-        acct = ledger.account_for(c, site) if account is None else account
-    except Exception:       # noqa: BLE001  a check that can't run never stops a post
-        return {}
-    finally:
-        c.close()
-    disp = (r.get("display") if r else "") or name
-    out = {"streamer": name, "level": "", "text": "", "key": "", "credit": ""}
-    ok = [a for a in ags if covers(a, site, acct, today)]
-    if r.get("status") == "declined":
-        return dict(out, level="warn", key="declined", text=f"You marked {disp} as declined.")
-    if ok:
-        credit = next((a["credit"] for a in ok if a["credit"]), "")
-        return dict(out, level="ok", credit=credit, text=f"Your agreement with {disp} covers {SITE_NAME[site]}.")
-    if not ags:
-        return dict(out, level="note", key="none", text=f"No agreement with {disp} on file.")
-    a = ags[-1]
-    why = _agreement_word(a, today)
-    if in_force(a, today):
-        why = f"doesn't cover {SITE_NAME[site]}" if site not in a["platforms"] else "doesn't cover this account"
-        text = f"Your agreement with {disp} {why}."
-    else:
-        text = f"Your agreement with {disp}: {why[0].lower()}{why[1:]}."
-    return dict(out, level="warn", key=f"agreement:{a['id']}:{why}", text=text)
-
-
-def add_credit(text: str, credit: str, sep: str = " ") -> str:
-    """The credit text added to a caption once: nothing when it's there already (any case)."""
-    credit = (credit or "").strip()
-    text = text or ""
-    if not credit or credit.lower() in text.lower():
-        return text
-    return f"{text.rstrip()}{sep}{credit}" if text.strip() else credit
-
-
-_credit_cache: dict = {}        # (streamer, site) -> (when, credit): Exports' list asks for every clip on each poll
-CREDIT_FOR = 20.0
-
-
-def credit_for(streamer: str, platform: str, now: Optional[float] = None) -> str:
-    """The credit text of a current agreement covering this post, or "" (asked at most every CREDIT_FOR seconds)."""
-    name = norm(streamer)
-    if not name:
-        return ""
-    k, t = (name, ledger.SITE.get(platform, platform)), now if now is not None else time.time()
-    hit = _credit_cache.get(k)
-    if hit is None or t - hit[0] > CREDIT_FOR:
-        p = permission(name, platform)
-        hit = _credit_cache[k] = (t, p.get("credit", "") if p.get("level") == "ok" else "")
-        if len(_credit_cache) > 500:
-            _credit_cache.clear()
-    return hit[1]
-
-
-def _changed():
-    """Something you filled in changed: the cached credit texts are asked for again."""
-    _credit_cache.clear()
-
-
-def with_credit(it: dict, platform: str, text: str, sep: str = " ") -> str:
-    """A queue item's caption (or YouTube description) with its streamer's credit text, once. Never raises."""
-    try:
-        return add_credit(text, credit_for(str(it.get("streamer") or ""), platform), sep)
-    except Exception:       # noqa: BLE001
-        return text
 
 
 # ------------------------------------------------------------------------------------------------- what you fill in
@@ -503,7 +301,6 @@ def update(name: str, patch: dict) -> dict:
         if "status" in sets:
             ledger._event(c, f"s:{name}", "status", "you", time.time(), "you", {"status": sets["status"]})
     ledger.write(go)
-    _changed()
     return page(name)
 
 
@@ -521,40 +318,12 @@ def add_log(name: str, note: str, day: str = "") -> dict:
         _ensure(c, name)
         c.execute("INSERT INTO streamer_log(streamer, note, at, origin) VALUES (?,?,?,?)", (name, note, at, "you"))
     ledger.write(go)
-    _changed()
     return page(name)
 
 
 def remove_log(name: str, entry: int) -> dict:
     name = _check_name(name)
     ledger.write(lambda c: c.execute("DELETE FROM streamer_log WHERE id=? AND streamer=?", (int(entry), name)))
-    return page(name)
-
-
-def save_agreement(name: str, agreement: dict, entry: Optional[int] = None) -> dict:
-    """Add an agreement, or change one (entry: its id). Returns the page."""
-    name = _check_name(name)
-    a = clean_agreement(agreement if isinstance(agreement, dict) else {})
-
-    def go(c):
-        _ensure(c, name)
-        detail = json.dumps(a, sort_keys=True)
-        if entry is None:
-            c.execute("INSERT INTO agreements(streamer, detail, at, origin) VALUES (?,?,?,?)",
-                      (name, detail, time.time(), "you"))
-        elif c.execute("UPDATE agreements SET detail=?, at=? WHERE id=? AND streamer=?",
-                       (detail, time.time(), int(entry), name)).rowcount == 0:
-            raise KeyError("That agreement isn't there any more.")
-        ledger._event(c, f"s:{name}", "agreement", "you", time.time(), "you", a)
-    ledger.write(go)
-    _changed()
-    return page(name)
-
-
-def remove_agreement(name: str, entry: int) -> dict:
-    name = _check_name(name)
-    ledger.write(lambda c: c.execute("DELETE FROM agreements WHERE id=? AND streamer=?", (int(entry), name)))
-    _changed()
     return page(name)
 
 
@@ -634,8 +403,7 @@ def vod_views(name: str, now: Optional[float] = None) -> dict:
 # ------------------------------------------------------------------------------------------------- forget (§9)
 
 def _forget(c, name: str, history: bool) -> dict:
-    out = {"agreements": c.execute("DELETE FROM agreements WHERE streamer=?", (name,)).rowcount,
-           "log": c.execute("DELETE FROM streamer_log WHERE streamer=?", (name,)).rowcount,
+    out = {"log": c.execute("DELETE FROM streamer_log WHERE streamer=?", (name,)).rowcount,
            "streams": 0, "moments": 0, "versions": 0, "posts": 0, "readings": 0}
     c.execute("UPDATE streamers SET status='', notes='', collaborators='', others='', vod_views='', changed=NULL "
               "WHERE name=?", (name,))
@@ -684,11 +452,10 @@ def _forget(c, name: str, history: bool) -> dict:
 
 
 def forget(name: str, history: bool = False) -> dict:
-    """§9: notes, log and agreements deleted (and the status and the rest you filled in). history: also their streams,
+    """§9: the status, notes, log and the rest you filled in deleted. history: also their streams,
     moments, versions, posts and readings, which reading the files again never brings back. Returns the counts."""
     name = _check_name(name)
     out = ledger.write(lambda c: _forget(c, name, bool(history)))
-    _changed()
     try:
         import outcome
         outcome.log("streamers", "forgot", history=bool(history), moments=out["moments"], posts=out["posts"])

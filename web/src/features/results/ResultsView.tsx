@@ -562,7 +562,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
       <Thumb src={p.thumb} big />
       <div><div className="t1">{p.title || 'Clip'}<span className={`plat ${p.platform}`}>{SITE[p.platform]}</span></div>
         <div className="t2">{p.streamer && <><a href={`#streamers/${encodeURIComponent(p.streamer.toLowerCase())}`} className="name-link" data-testid="results-streamer"
-            title={`${p.streamer}'s page: your posts of them, your notes and agreements`}>{p.streamer}</a>{' · '}</>}
+            title={`${p.streamer}'s page: your posts of them and your notes`}>{p.streamer}</a>{' · '}</>}
           {[p.posted_at ? `posted ${postedAt(p.posted_at)}` : '', p.account_name].filter(Boolean).join(' · ')}</div></div>
       {others.length > 1 && (
         <Seg label="Which post" value={p.key} onChange={onPick}

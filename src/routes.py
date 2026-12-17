@@ -998,12 +998,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(streamers.add_log(name, str(body.get("note") or ""), str(body.get("day") or "")))
                 if p == "/api/streamers/log/remove":
                     return self._json(streamers.remove_log(name, int(body.get("id"))))
-                if p == "/api/streamers/agreement":
-                    entry = body.get("id")
-                    return self._json(streamers.save_agreement(name, body.get("agreement") or {},
-                                                               int(entry) if entry is not None else None))
-                if p == "/api/streamers/agreement/remove":
-                    return self._json(streamers.remove_agreement(name, int(body.get("id"))))
                 if p == "/api/streamers/forget":
                     return self._json(streamers.forget(name, bool(body.get("history"))))
             except KeyError as e:
@@ -1387,7 +1381,6 @@ class Handler(BaseHTTPRequestHandler):
                                    reveal_file=body.get("reveal", True) is not False)
             except RuntimeError as e:
                 return self._err(str(e))
-            r["caption"] = streamers.with_credit(it, "tiktok", r["caption"])      # 6.9.0: an agreement's credit, once
             it["handoff"] = {"at": r["opened_at"], "url": r["url"]}
             performance.track(it, "tiktok", how="by_hand")           # 5.9.0: you post it there; paste its link
             S.save_queue_soon()

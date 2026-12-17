@@ -1193,12 +1193,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .st-panel header.row { align-items: center; }
 .st-panel textarea { resize: vertical; font: inherit; }
 .st-games { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
-.st-agreements { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.st-agreements > li { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.st-agreements > li:last-child { border-bottom: 0; padding-bottom: 0; }
-.st-agreement-form { display: flex; flex-direction: column; gap: 10px; }
-.st-checks { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
-.st-checks legend { padding: 0; margin-bottom: 4px; color: var(--tx1); font-size: 12px; }
 .st-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .st-log li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .st-log li:last-child { border-bottom: 0; }

@@ -103,8 +103,6 @@ def texts(it: dict, cfg: Optional[dict] = None) -> dict:
     yt = it.get("yt_text") or {}
     title = yt.get("title") if yt.get("title") else _fill(cfg["title"], it)
     desc = yt.get("description") if yt.get("description") is not None else _fill(cfg["description"], it)
-    import streamers
-    desc = streamers.with_credit(it, "youtube", desc, "\n\n")      # 6.9.0: a current agreement's credit text, once
     return {"title": youtube_auto.youtube_title(title or it.get("title") or "Clip"), "description": desc[:5000]}
 
 

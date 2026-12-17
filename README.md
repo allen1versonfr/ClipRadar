@@ -77,7 +77,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 Since 6.1.0 Clip Radar keeps a history file, `ledger.db`, in its data folder (`%LOCALAPPDATA%\ClipRadar`). It holds
 every moment Clip Radar found and what you decided about it, what was said in it, its title, the clips you rendered from
 it, your posts' links and captions, and their views. Since 6.9.0 it also holds what you write on a streamer's page:
-their status, notes, log and agreements. Those exist only there, so a backup of your data folder should include it.
+their status, notes and log. Those exist only there, so a backup of your data folder should include it.
 Forget on a streamer's page deletes them. It's built from the files Clip Radar already writes, so it stays
 when Delete VODs or Delete all clips removes a video's folder. Nothing in it leaves your PC. Uninstalling asks whether to
 keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same without it.

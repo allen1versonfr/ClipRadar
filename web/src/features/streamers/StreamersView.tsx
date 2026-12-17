@@ -19,8 +19,6 @@ const SORTS: Array<[SortBy, string, string]> = [
   ['name', 'Name', 'A to Z.'],
 ]
 
-const AGREEMENT_WORD: Record<string, string> = { current: 'In force', ended: 'Ended', none: 'None' }
-
 /** 6.9.0 (Phase 4): Streamers. #streamers is the list of every streamer; #streamers/<name> is one streamer's page. */
 export function StreamersView({ name }: { name?: string | undefined }) {
   if (name) return <StreamerPage name={name} />
@@ -63,7 +61,7 @@ function StreamerListView() {
         {r.ledger === 'off' || r.ledger === 'broken'
           ? <EmptyState title="Clip Radar's history is off" testId="streamers-off">Streamer pages are built from the history Clip Radar keeps of every moment and post. It's switched off or couldn't be opened, so there's nothing to show.</EmptyState>
           : <EmptyState title="No streamers yet" testId="streamers-empty" action={{ href: '#home', label: 'Find moments in a stream' }}>
-              Each streamer you clip gets a page here: your posts of them, how they did against your usual, and your notes and agreements with them.
+              Each streamer you clip gets a page here: your posts of them, how they did against your usual, and your notes about them.
             </EmptyState>}
       </section>
     )
@@ -75,10 +73,9 @@ function StreamerListView() {
           <thead><tr>
             <th>Streamer</th><th>Status</th><th className="r">Posts</th><th className="r st-wide">Median views</th>
             <th><span className="th-help">Against your usual<Help label="Against your usual" text='The middle "better than N%" of your posts of this streamer: each post against your posts on the same account before it, as Results shows it. 50% is an ordinary post for you.' /></span></th>
-            <th className="st-wide">Agreement</th>
           </tr></thead>
           <tbody>
-            {!rows.length && <tr><td colSpan={6} className="muted" role="status" data-testid="streamers-nomatch">No streamer matches “{q}”.</td></tr>}
+            {!rows.length && <tr><td colSpan={5} className="muted" role="status" data-testid="streamers-nomatch">No streamer matches “{q}”.</td></tr>}
             {rows.map(x => (
               <tr key={x.name} data-testid="streamers-row" data-name={x.name}
                   onClick={e => { if (!(e.target as HTMLElement).closest('a')) location.hash = `#streamers/${encodeURIComponent(x.name)}` }}>
@@ -89,7 +86,6 @@ function StreamerListView() {
                 <td className="r tnum">{x.posts || <span className="t2">0</span>}</td>
                 <td className="r tnum st-wide">{x.median_views != null ? fmtCount(x.median_views) : ''}</td>
                 <td className="tnum">{x.median_pct != null ? pctWords(x.median_pct) : <span className="t2">{x.posts ? 'Not enough posts yet' : ''}</span>}</td>
-                <td className={`st-wide ${x.agreement === 'ended' ? 'warn-tx' : x.agreement === 'current' ? '' : 't2'}`}>{AGREEMENT_WORD[x.agreement] ?? ''}</td>
               </tr>
             ))}
           </tbody>

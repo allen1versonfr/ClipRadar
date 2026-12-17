@@ -78,8 +78,6 @@
 | POST | `/api/streamers/update` |
 | POST | `/api/streamers/log` |
 | POST | `/api/streamers/log/remove` |
-| POST | `/api/streamers/agreement` |
-| POST | `/api/streamers/agreement/remove` |
 | POST | `/api/streamers/forget` |
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |

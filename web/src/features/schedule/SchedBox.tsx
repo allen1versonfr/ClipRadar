@@ -63,9 +63,6 @@ export function SchedBox({ q, sched, onChanged, posted }: {
   const warn = q.warning && /allows|lasts|must/i.test(q.warning) ? q.warning : ''
   // 6.7.2: the moment is on the account a chosen platform would post to: said, and the button says so (never blocked)
   const again = posted?.state === 'done' ? plats.map(pl => posted.data[pl]?.text && !posted.data[pl]!.this_clip ? `${PLAT_SHORT[pl]}: ${posted.data[pl]!.text}` : '').filter(Boolean) : []
-  // 6.9.0: the streamer's permission (declined, or no agreement in force covers it): said here too, as scheduling past it is
-  // what lets the post go out unseen later (poster.permission_hold holds only a warning that's new since)
-  const perm = posted?.state === 'done' ? plats.map(pl => posted.data[pl]?.permission?.level === 'warn' ? `${PLAT_SHORT[pl]}: ${posted.data[pl]!.permission!.text}` : '').filter(Boolean) : []
 
   async function add(at?: string, force = false) {
     const r = await addPosts({ item: q.id, where: plats.length === 2 ? 'both' : plats[0], ...(at ? { at, force } : {}) }, confirm,
@@ -110,10 +107,9 @@ export function SchedBox({ q, sched, onChanged, posted }: {
               <span key={pl}>{i > 0 && ' · '}{PLAT_SHORT[pl]} {freeFor(pl) ? <b>{whenLabel(localOf(freeFor(pl)!), today)}</b> : 'no free time'}</span>))}</p>}
         {warn && <p className="hint warn-tx">{warn}</p>}
         {again.map(t => <p key={t} className="hint warn-tx" data-testid="sched-posted">{t}</p>)}
-        {perm.map(t => <p key={t} className="hint warn-tx" data-testid="sched-perm">{t}</p>)}
         <div className="row wrap">
           <button className="btn" disabled={!plats.length || offFor.length > 0} onClick={() => void add().catch(e => toast(err(e), 'err'))} data-testid="sched-add">
-            {warn || again.length || perm.length ? 'Schedule anyway' : 'Schedule'}</button>
+            {warn || again.length ? 'Schedule anyway' : 'Schedule'}</button>
           <button className="btn ghost" disabled={plats.length !== 1} title={plats.length !== 1 ? 'Pick TikTok or Shorts to choose a time' : undefined}
                   onClick={() => setPicking(true)} data-testid="sched-pick">Pick a time…</button>
         </div>

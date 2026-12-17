@@ -124,19 +124,14 @@ export const SchedPost = z.looseObject({
   /** 5.35.0: where the clip starts in the video it came from, and that video's length (a finished video only) */
   src_at: z.number().nullish(), src_len: z.number().nullish(),
   /** 6.7.2: its moment already posted, on this account (warn) or elsewhere (note); a post still to go out only */
-  already: z.looseObject({ warn: z.string().default(''), note: z.string().default(''),
-    /** 6.9.0: the streamer's permission: a warning (declined, no agreement in force covering it) or a quiet note */
-    perm_warn: z.string().default(''), perm_note: z.string().default('') }).nullish(),
+  already: z.looseObject({ warn: z.string().default(''), note: z.string().default('') }).nullish(),
 })
 export type SchedPost = z.infer<typeof SchedPost>
 /** 6.7.2: GET /api/posted-before?item= (poster.posted_view): an Exports clip's moment already posted, per platform */
 export const PostedOn = z.looseObject({ text: z.string().default(''), note_text: z.string().default(''),
   warn: z.number().default(0), note: z.number().default(0),
   /** every post warned about is this very clip's: it's posted already, not another take of its moment */
-  this_clip: z.boolean().default(false),
-  /** 6.9.0: the streamer's permission (streamers.permission): ok, warn or note, and the credit text added to the caption */
-  permission: z.looseObject({ level: z.string().default(''), text: z.string().default(''), credit: z.string().default(''),
-    streamer: z.string().default('') }).nullish() })
+  this_clip: z.boolean().default(false) })
 export type PostedOn = z.infer<typeof PostedOn>
 export const PostedBefore = z.looseObject({ tiktok: PostedOn.optional(), shorts: PostedOn.optional() })
 export type PostedBefore = z.infer<typeof PostedBefore>
@@ -1112,19 +1107,12 @@ export const StreamerRow = z.looseObject({
   name: z.string(), display: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
   moments: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0), posts: z.number().default(0),
   long_posts: z.number().default(0), median_pct: z.number().nullish(), pct_n: z.number().default(0),
-  median_views: z.number().nullish(), agreement: z.string().default('none'), target: z.boolean().default(false),
+  median_views: z.number().nullish(), target: z.boolean().default(false),
 })
 export type StreamerRow = z.infer<typeof StreamerRow>
 export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), ledger: z.string().default('') })
 export type StreamerList = z.infer<typeof StreamerList>
 
-export const Agreement = z.looseObject({
-  id: z.number().optional(), platforms: z.array(z.string()).default([]), accounts: z.array(z.string()).default([]),
-  monetisation: z.boolean().default(false), compilations: z.boolean().default(false), credit: z.string().default(''),
-  start: z.string().default(''), end: z.string().default(''), revoked: z.string().default(''), note: z.string().default(''),
-  in_force: z.boolean().default(false), state: z.string().default(''),
-})
-export type Agreement = z.infer<typeof Agreement>
 export const VodViews = z.looseObject({ avg: z.number().nullish(), n: z.number().nullish(), at: z.number().nullish(),
   asked: z.number().nullish(), error: z.string().default(''), twitch: z.string().default(''),
   asking: z.boolean().optional() })
@@ -1149,11 +1137,9 @@ export const StreamerPage = z.looseObject({
   }),
   learned: Explain.nullish(),
   log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number() })).default([]),
-  agreements: z.array(Agreement).default([]), agreement: z.string().default('none'), twitch: z.string().default(''),
-  vod_views: VodViews.nullish(),
-  accounts: z.array(z.looseObject({ key: z.string(), name: z.string().default(''), platform: z.string().default('') })).default([]),
+  twitch: z.string().default(''), vod_views: VodViews.nullish(),
   statuses: z.array(z.looseObject({ value: z.string(), label: z.string() })).default([]),
 })
 export type StreamerPage = z.infer<typeof StreamerPage>
-export const Forgot = z.looseObject({ agreements: z.number().default(0), log: z.number().default(0), moments: z.number().default(0),
+export const Forgot = z.looseObject({ log: z.number().default(0), moments: z.number().default(0),
   posts: z.number().default(0), streams: z.number().default(0), versions: z.number().default(0), readings: z.number().default(0) })
