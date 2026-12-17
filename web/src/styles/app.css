@@ -1147,6 +1147,27 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-studio .st { font-size: 12px; color: var(--tx1); }
 .rs-studio .st.err { color: var(--danger); }
 .rs-early { color: var(--tx2); font-size: 11px; }
+/* 6.12.0: What's working and When your posts did best (learning-from-views.md §4.1). The certainty is a word, never
+   colour alone; a clear pattern is drawn a step brighter than an early sign. */
+.rs-insights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rs-insights li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; }
+.rs-insights .tx { color: var(--tx0); font-size: 14px; }
+.rs-insights .fine { grid-column: 2; }
+.rs-sure { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--tx2); cursor: help; }
+.rs-sure.clear { color: var(--tx1); }
+.rs-lead .rs-sure { margin-right: 8px; }
+.rs-hours-block { display: flex; flex-direction: column; gap: 6px; }
+.rs-hours-block + .rs-hours-block { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rs-sub { margin: 0; font-size: 13px; font-weight: 600; color: var(--tx1); }
+.rs-hours { position: relative; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 96px; align-items: end; border-bottom: 1px solid var(--line2); }
+.rs-hours .col { height: 100%; display: flex; align-items: flex-end; }
+.rs-hours .col b { display: block; width: 100%; background: var(--tx2); border-radius: 3px 3px 0 0; }   /* not --bg4 (the plan): 1.3:1 is too faint to read a bar */
+.rs-hours .col b.best { background: var(--tx0); }
+.rs-hours .col b.none { height: 3px; background: none; border-top: 1px solid var(--tx2); width: 50%; margin: 0 auto; border-radius: 0; }
+.rs-hours .mid { position: absolute; left: 0; right: 0; bottom: 50%; border-top: 1px dashed var(--tx1); pointer-events: none; z-index: 1; }
+.rs-hours-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--tx2); }
+.rs-hours-axis span { width: calc(100% / 8); }
+@media (max-width: 600px) { .rs-hours { gap: 1px; } .rs-hours-axis span:nth-child(even) { visibility: hidden; } }
 .rs-wide .rs-chart text { font-size: 12px; }
 /* 5.25.0: Suggest segments' parts numbered like their boxes on the timeline, each with Merge with next */
 .vodx-part-num { margin-top: 8px; }

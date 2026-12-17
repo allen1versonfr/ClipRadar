@@ -11,6 +11,7 @@ import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { StudioReportImport } from './StudioReportImport'
+import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
 import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
@@ -168,6 +169,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const dailyYesterday = (r.current_days ?? r.daily).at(-2)
   const hasReport = !!dailyToday?.reported.length
   const paused = pausedLine(r.paused)
+  const rank = rankingTile(r.ranking)
   const groupDay = (g: PostGroup) => dayOf(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))
 
   return (
@@ -214,7 +216,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             {r.needed.length > 0
               ? <Tile k="Links needed" v={String(r.needed.length)} s="posts Clip Radar couldn't find" />
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
+            <Tile k="Ranking uses views" v={rank.v} s={rank.s} tip={rankingTip(r.ranking)} />
           </div>
+          {!notEnough && <WhatsWorking ins={r.insights} />}
           <div className="rs-charts">
             <DailyActivity days={r.daily} through={through} onThrough={setThrough} />
             {r.studio_figures.length > 0 && <StudioFiguresPanel figures={r.studio_figures} />}
@@ -222,6 +226,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             <ViewsByDay r={r} account={account} onPick={pick} />
             <BuildUp items={r.items} />
             <WhatWorked items={r.items} />
+            {!notEnough && <BestTimesPanel times={r.best_times} />}
           </div>
           <PostTable groups={groups} needed={r.needed} span={r.span} perDay={perDay} groupDay={groupDay}
                      shownKey={shownKey} ticked={ticked} pick={pick} tick={tick}
@@ -431,8 +436,8 @@ function NotEnough({ r }: { r: PerfResults }) {
         <span className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={min} aria-valuenow={week}
               aria-label={`${week} of ${min} posts with a week of views`}><i style={fill(week / min)} /></span>
       </div>
-      <p className="muted">At {min}, Clip Radar can start saying what's working and nudging the ranking a little, in later
-        versions. The nudge grows until {r.progress.full} posts. {etaText(r)}</p>
+      <p className="muted">At {min}, Clip Radar starts saying what's working and when your posts did best, and ranking can
+        start using views if you turn that on in Settings › Views. How much it uses them grows until {r.progress.full} posts. {etaText(r)}</p>
       <p className="rs-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about
         1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
       <p className="rs-box">You don't have to wait a week to see something: once 3 posts have been checked at the same milestone (1 hour, 1 day, or 3 days), each newer

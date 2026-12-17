@@ -16,6 +16,8 @@ const EXPLAIN = {
   compare: [{ label: 'Loudness', kept: 0.54, skipped: 0.41, says: 'higher in clips you kept' }, { label: 'Cheering', kept: 0.5, skipped: 0.5, says: 'about the same' }],
   learned: [{ label: 'Talking', direction: 'up', strength: 'strongly' }],
   rules: ['The stream getting louder than the last few minutes'], method: 'A small statistical model.',
+  views: { status: 'on', posts: 52, text: 'At 52% of its full effect; full at 100 posts.',
+    learned: [{ label: 'Chat reaction', direction: 'up', strength: 'clearly' }] },
 }
 type Call = [string, Record<string, unknown> | undefined]
 let calls: Call[]
@@ -68,6 +70,11 @@ describe('Clip ranking', () => {
     expect(ex.textContent).toContain('Loudness: higher in clips you kept (0.54 kept vs 0.41 skipped)')
     expect(ex.textContent).not.toContain('Cheering')                    // "about the same" isn't a difference
     expect(ex.textContent).toContain('Talking moves clips up strongly')
+    // 6.12.0: views are a second teacher, on their own line so it's clear which did what
+    const v = within(ex).getByTestId('lr-views')
+    expect(v.textContent).toContain('What views taught it (learned from 52 posts with a week of views)')
+    expect(v.textContent).toContain('Chat reaction moves clips up clearly')
+    expect(v.textContent).toContain('At 52% of its full effect; full at 100 posts.')
     fireEvent.click(btn)
     expect(screen.queryByTestId('lr-explain')).toBeNull()
   })
@@ -78,7 +85,9 @@ describe('Clip ranking', () => {
     await waitFor(() => expect(posted('/api/learning/forget')).toEqual([{ streamer: 'smallchannel' }]))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Forget what it learned for smallchannel' })).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Forget everything' }))
-    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Forget everything learned?' })).getByRole('button', { name: 'Cancel' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Forget everything learned?' })
+    expect(dialog.textContent).toContain('Views from your posts are kept: forget those in Settings › Views.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(posted('/api/learning/forget')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Forget everything' }))
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Forget' }))

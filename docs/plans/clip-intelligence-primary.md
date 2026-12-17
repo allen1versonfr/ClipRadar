@@ -9,8 +9,11 @@ foundation and the work still needed to build on it:
 4. **Discovery:** search every moment ever found, warn before posting a moment twice, list kept-but-unposted ones.
 5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
 
-**Status through v6.7.0:** Phase 0's removals and safeguards shipped in v6.0.0. The SQLite ledger and background
-import shipped in v6.1.0. Phase 2, matching posts made before the ledger, shipped in v6.7.0. The later Results improvements listed in §8 shipped independently during the 6.x series.
+**Status: finished with v6.12.0.** Phase 0's removals and safeguards shipped in v6.0.0. The SQLite ledger and
+background import shipped in v6.1.0. Phase 2, matching posts made before the ledger, shipped in v6.7.0. Phase 3
+(Studio data and YouTube uploads) in v6.8.0, Phase 4 (streamer pages) in v6.9.0, Phase 5 (History) in v6.11.0 and
+Phase 6 (learning from views) in v6.12.0. The later Results improvements listed in §8 shipped independently during
+the 6.x series. What's left is in [clip-intelligence-future.md](clip-intelligence-future.md).
 
 Everything larger (storylines, cross-stream events, opportunity rankings, compilations, Obsidian, questions in plain
 English) is in [clip-intelligence-future.md](clip-intelligence-future.md). Nothing here is built only to serve that plan.
@@ -465,7 +468,7 @@ pages show these numbers.
   post). Merging the jasontheween four gives 799 posts and 2,222 moments, the sum of the four, in 1.1 s; History's
   streamer filter then finds 2,222 in 17 ms; Split gives back all four pages exactly.
 
-### Phase 6: learning from views (planned)
+### Phase 6: learning from views (built for 6.12.0)
 
 Carried out as designed in [learning-from-views.md](learning-from-views.md) §8 to §11, phases 3 to 5, with two
 changes:
@@ -475,6 +478,37 @@ changes:
 - `insights()` gains the splits from Phase 5's analytics panel, under the same certainty rules.
 
 Phase 6 of that plan (Studio analytics: watch time) and controlled A/B posting stay out; both are in the future plan.
+
+- **As built (17 Dec 2026):** `viewslearn.py` (new) builds the samples, the insights and the best times;
+  `learning.py` holds the views model next to the keep/skip one. A sample is a Short (TikTok or YouTube Shorts, not a
+  VOD or Segments upload) with a true `7d` milestone reading; `old_total`, `late_total` and `report_total` readings
+  never count, and neither do posts gone, private or stopped. Each sample's `pct` is worked out again from those
+  readings alone (Results' own `pct` also places old posts by their life totals). The moment's `feat` comes from the
+  ledger, else from the post's clip; the streamer through `ledger.merged()`; labels, game and the version's `opts`
+  from the ledger. Samples are kept until the ledger or `performance.json` changes.
+- **Edit settings, not Gaming mode or the length range.** §8 above says a version's `opts` include both; they don't
+  (the length range is a finding setting and Gaming mode a render priority, neither is stored per version), so the
+  edit-setting splits are the ones History's analytics panel uses (`history.EDIT_SETTINGS`), per streamer and
+  account with at least 16 posts, and length is compared as the cut's length (under 30 s against the rest; on TikTok,
+  under 20 s against 20 to 30 s).
+- **Keeping a clip never waits on views.** A keep refreshes live sessions' adjusters; the adjuster reads only what's
+  already worked out and starts a refresh in the background (below normal priority) when the samples changed. The app
+  works it out once, 45 s after starting.
+- **The early bar is Holm-corrected too** (learning-from-views.md §7.3 said uncorrected p < 0.1): with about 15
+  splits, an uncorrected 0.1 shows a false pattern on far more than the 10% of accounts §10.4 allows. With it,
+  500 synthetic accounts with no real difference showed a clear pattern on 3.6% and any pattern on 8.2%.
+- **Default Off** for Use views when ranking clips, from `docs/audits/views-baseline-2026-12-17.md`.
+- **Real-data check (copy of the owner's data, 17 Dec 2026):** 402 samples (354 TikTok, 48 YouTube Shorts), 279 of
+  them with a moment's signals, so the 20, 60 and 100-post marks are all passed. What the learner concludes: views
+  don't yet predict which posts do better (its self-check put the better-viewed post first in 52% of 2,392 pairs on
+  the newest 70 posts, a coin toss being 50%), so it moves nothing even with the setting on. What's working shows one
+  clear pattern: one streamer's clips did worse than the rest (42% against 65%, 188 and 193 posts). When posts did
+  best: on TikTok 22:00 to 01:00 (70%, 111 posts, clear), on YouTube Shorts 21:00 to 00:00 (91%, 15 posts, clear).
+  Ranking of the newest stream's 34 moments: unchanged under Off, A little and More (the check fails). Forcing the
+  check to pass, as a what-if: A little moves 24 of 34 moments (at most 9 places, 0.87 points), More moves 32 (at most
+  12 places, 1.44 points); the top 10 stays the same 10 either way. Keeping a clip: 38 ms to record and 9 ms for the
+  adjuster, the same as 6.11.0 measured the same way on the same copy; rendering code is unchanged. Results works
+  its new panels out in about 0.6 s the first time and 45 ms after.
 
 ## 9. Deleting, forgetting, and what's kept
 

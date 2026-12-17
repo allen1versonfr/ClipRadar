@@ -30,6 +30,14 @@ MIN_DECISIONS = 8          # before this many keeps + skips, ranking isn't chang
 FULL_TRUST = 40            # decisions needed for the full effect
 MAX_SHIFT = 2.5            # most a clip can move, in score points (strong moments score 3 to 8)
 ALL = "_all"               # every streamer together, used until one streamer has enough
+# learning from views (learning-from-views.md §8.1; clip-intelligence-primary.md Phase 6): a second model, fitted on how
+# your posts did against your own usual (viewslearn.samples), blended with the first and capped with it
+VIEWS_MIN = 20             # samples with a moment's signals before views move anything
+VIEWS_FULL = 100           # ... and for the full effect
+VIEWS_LAM = 3.0            # stronger smoothing than keeps and skips: "beat your usual" is a noisier label
+VIEWS_GATE = 0.55          # the self-check: concordance on the newest posts needed to be used at all
+VIEWS_NEWEST = 8           # ... checked on the newest quarter of the posts, at least this many
+VMAX = {"off": 0.0, "little": 1.5, "more": 2.5}     # Settings › Views › Use views when ranking clips
 
 _lock = threading.RLock()     # re-entrant: summary() asks trim_offsets() while holding it
 _cache: dict = {}
@@ -90,7 +98,8 @@ def record(streamer: str, key: str, feat: Optional[dict], action: str):
         _save(d)
 
 
-def _fit(samples: list) -> Optional[dict]:
+def _fit(samples: list, lam: float = 1.0) -> Optional[dict]:
+    """A small L2 logistic regression. lam: smoothing; 1.0 keeps a handful of decisions from swinging things wildly."""
     ys = np.array([s["y"] for s in samples], dtype=np.float64)
     if len(samples) < MIN_DECISIONS or ys.sum() < 2 or (1 - ys).sum() < 2:
         return None
@@ -101,7 +110,6 @@ def _fit(samples: list) -> Optional[dict]:
     Z = (X - mu) / sd
     w = np.zeros(Z.shape[1])
     b = 0.0
-    lam = 1.0                                   # keeps a handful of decisions from swinging things wildly
     lr = 0.5
     for _ in range(300):
         p = 1 / (1 + np.exp(-(Z @ w + b)))
@@ -128,25 +136,199 @@ def _model(streamer: str) -> tuple:
     return None, ""
 
 
+def _prob(m: dict, X: np.ndarray) -> np.ndarray:
+    z = ((X - np.array(m["mu"])) / np.array(m["sd"])) @ np.array(m["w"]) + m["b"]
+    return 1 / (1 + np.exp(-z))
+
+
 def adjuster(streamer: str):
-    """A function features -> score shifts for pick_clips, or None while there's nothing learned."""
+    """A function features -> score shifts for pick_clips, or None while there's nothing learned.
+    Phase 6: keep_shift (unchanged) + views_shift, clamped to ±MAX_SHIFT together, so a moment never moves further
+    than keeps and skips alone could move it. Views off or not trusted: exactly the keep/skip shifts."""
     with _lock:
-        if not _load().get("enabled", True):
-            return None
-        m, prof = _model(streamer)
-    if not m:
+        m, prof = _model(streamer) if _load().get("enabled", True) else (None, "")
+    v = _views_use(fresh=False)        # a keep refreshes live sessions' adjusters: this never waits on views
+    if not m and not v:
         return None
-    trust = min(1.0, m["n"] / FULL_TRUST) * (1.0 if prof != ALL else 0.6)
-    w, b, mu, sd = np.array(m["w"]), m["b"], np.array(m["mu"]), np.array(m["sd"])
+    trust = min(1.0, m["n"] / FULL_TRUST) * (1.0 if prof != ALL else 0.6) if m else 0.0
 
     def adjust(feats: list) -> list:
         X = np.array([[f.get(k, 0.0) for k in FEATURES] for f in feats], dtype=np.float64)
-        z = ((X - mu) / sd) @ w + b
-        p = 1 / (1 + np.exp(-z))
-        # centre on this streamer's usual keep rate, so learning reorders rather than inflates
-        base = min(0.9, max(0.1, m["keep_rate"]))
-        return [round(float(trust * MAX_SHIFT * math.tanh(2.2 * (pi - base))), 3) for pi in p]
+        keep = np.zeros(len(feats))
+        if m:
+            # centre on this streamer's usual keep rate, so learning reorders rather than inflates
+            base = min(0.9, max(0.1, m["keep_rate"]))
+            keep = [trust * MAX_SHIFT * math.tanh(2.2 * (pi - base)) for pi in _prob(m, X)]
+        if not v:
+            return [round(float(k), 3) for k in keep]
+        # centred on 0.5: "beat your usual" is true for half the posts by construction
+        views = [v["trust"] * v["vmax"] * math.tanh(2.2 * (pi - 0.5)) for pi in _prob(v["model"], X)]
+        return [round(float(max(-MAX_SHIFT, min(MAX_SHIFT, k + w))), 3) for k, w in zip(keep, views)]
     return adjust
+
+
+# ------------------------------------------------------------------------------------------------- the views model
+
+_vlock = threading.Lock()
+_vcache: dict = {"samples": None, "state": None, "use": None, "busy": False}
+
+
+def views_setting() -> str:
+    """Settings › Views › Use views when ranking clips: off | little | more (kept in performance.json)."""
+    try:
+        import performance
+        return performance.use_setting()
+    except Exception:       # noqa: BLE001
+        return "off"
+
+
+def _views_fit(samples: list) -> dict:
+    """The views model and its self-check (§8.1), from samples with a moment's signals. The check: fitted on the older
+    posts, it ranks the newest quarter (at least VIEWS_NEWEST); concordance is the share of pairs of those where the
+    one it put higher did better against your usual. Below VIEWS_GATE it isn't used: that stops a model that learned
+    noise from moving anything."""
+    import viewslearn
+    data = sorted((s for s in samples if s.get("f")), key=lambda s: (s["t"], s["k"]))
+    n = len(data)
+    st = {"posts": n, "needed": max(0, VIEWS_MIN - n), "model": None, "check": None, "passed": False}
+    if n < VIEWS_MIN:
+        return st
+    k = max(VIEWS_NEWEST, math.ceil(n / 4))
+    train, test = data[:-k], data[-k:]
+    older = _fit(train, VIEWS_LAM)
+    if older:
+        X = np.array([[s["f"].get(f, 0.0) for f in FEATURES] for s in test], dtype=np.float64)
+        conc, pairs = viewslearn.concordance([float(p) for p in _prob(older, X)], [s["pct"] for s in test])
+        st["check"] = {"pairs": pairs, "concordance": round(conc, 3), "newest": k}
+        st["passed"] = conc >= VIEWS_GATE
+    else:
+        st["check"] = {"pairs": 0, "concordance": None, "newest": k}
+    st["model"] = _fit(data, VIEWS_LAM)
+    st["passed"] = bool(st["passed"] and st["model"])
+    return st
+
+
+def views_state(compute: bool = True) -> Optional[dict]:
+    """The views model's state (_views_fit), worked out again only when the samples change. compute=False: what's
+    known already, or None (for keeping a clip and the review screen, which mustn't wait on it)."""
+    if not compute:
+        with _vlock:
+            return _vcache["state"]
+    import viewslearn
+    use = views_setting()
+    ss = viewslearn.samples()
+    with _vlock:
+        _vcache["use"] = use
+        if _vcache["samples"] is ss and _vcache["state"] is not None:
+            return _vcache["state"]
+    st = _views_fit(ss)
+    with _vlock:
+        _vcache.update(samples=ss, state=st)
+    return st
+
+
+def note_use(use: str):
+    """Use views when ranking clips was changed (performance.set_use): the next adjuster follows it at once."""
+    with _vlock:
+        _vcache["use"] = use
+
+
+def _refresh_views():
+    """Work the views model out again in the background (below normal priority), once at a time. It's quick when
+    nothing changed: the samples are kept until the ledger or performance.json is written."""
+    with _vlock:
+        if _vcache["busy"]:
+            return
+        _vcache["busy"] = True
+
+    def run():
+        try:
+            import ledger
+            ledger._below_normal()
+            views_state()
+        except Exception:       # noqa: BLE001
+            pass
+        finally:
+            with _vlock:
+                _vcache["busy"] = False
+    threading.Thread(target=run, name="views-learn", daemon=True).start()
+
+
+def _views_use(fresh: bool = True) -> Optional[dict]:
+    """{"model", "trust", "vmax"} when views move rankings, else None. Never raises. fresh=False: from what's known
+    already (nothing is read or fitted; a refresh is started in the background), so ranking never waits on it."""
+    try:
+        if fresh:
+            use = views_setting()
+            st = views_state() if VMAX.get(use, 0.0) > 0 else None
+        else:
+            with _vlock:
+                use, st = _vcache["use"], _vcache["state"]
+            _refresh_views()
+    except Exception:       # noqa: BLE001  views can't be read: ranking is the keeps and skips alone
+        return None
+    if VMAX.get(use or "off", 0.0) <= 0 or not st or not st["passed"] or st["posts"] < VIEWS_MIN:
+        return None
+    return {"model": st["model"], "trust": min(1.0, st["posts"] / VIEWS_FULL), "vmax": VMAX[use]}
+
+
+def views_summary(compute: bool = True) -> Optional[dict]:
+    """{"status": off | not_enough | failed_check | on, "use", "posts", "needed", "trust", "check", "min", "full"}:
+    the Ranking uses views tile, and the views line in What it learned. None when compute=False and nothing's known
+    (then nothing is read: the review screen asks this way)."""
+    if compute:
+        use = views_setting()
+    else:
+        with _vlock:
+            use = _vcache["use"] or "off"
+    try:
+        st = views_state(compute)
+    except Exception:       # noqa: BLE001
+        st = {"posts": 0, "needed": VIEWS_MIN, "model": None, "check": None, "passed": False}
+    if st is None:
+        return None
+    trust = min(1.0, st["posts"] / VIEWS_FULL) if st["passed"] and st["posts"] >= VIEWS_MIN else 0.0
+    status = ("off" if VMAX.get(use, 0.0) <= 0 else "not_enough" if st["posts"] < VIEWS_MIN
+              else "failed_check" if not st["passed"] else "on")
+    return {"status": status, "use": use, "posts": st["posts"], "needed": st["needed"],
+            "trust": round(trust if status == "on" else 0.0, 2), "check": st["check"], "min": VIEWS_MIN,
+            "full": VIEWS_FULL}
+
+
+def _views_explain() -> dict:
+    """§8.1's views block for What it learned."""
+    v = views_summary() or {}
+    st = views_state(False) or {}
+    learned = []
+    m = st.get("model")
+    if m and v.get("status") == "on":       # what it learned is only said while it moves anything
+        top = max((abs(w) for w in m["w"]), default=0.0) or 1.0
+        for k, w in sorted(zip(FEATURES, m["w"]), key=lambda kw: -abs(kw[1])):
+            rel = abs(w) / top
+            if rel < 0.15:
+                continue
+            learned.append({"key": k, "label": LABELS[k], "direction": "up" if w > 0 else "down",
+                            "strength": "strongly" if rel > 0.66 else "clearly" if rel > 0.33 else "slightly"})
+    chk = v.get("check") or {}
+    conc = chk.get("concordance")
+    pct = f"{round(conc * 100)}%" if conc is not None else "half"
+    status = v.get("status", "not_enough")
+    if status == "off":
+        text = ("Use views when ranking clips is Off (Settings › Views), so ranking ignores them. They're still "
+                "collected and shown in Results.")
+    elif status == "not_enough":
+        text = (f"Views start counting once {VIEWS_MIN} posts have a week of views and the moment's signals "
+                f"({v.get('posts', 0)} so far).")
+    elif status == "failed_check":
+        text = (f"Views didn't help predict which of your newest posts did better ({pct} of pairs, a coin toss is "
+                "50%), so ranking doesn't use them yet. It checks again as more posts reach a week.")
+    else:
+        text = (f"At {round(v['trust'] * 100)}% of its full effect; full at {VIEWS_FULL} posts. Checked on your "
+                f"{chk.get('newest')} newest posts: it put the better-viewed one first in {pct} of pairs (a coin "
+                "toss is 50%).")
+    return {"status": status, "use": v.get("use", "off"), "posts": v.get("posts", 0), "needed": v.get("needed", 0),
+            "trust": v.get("trust", 0.0), "check": chk or None, "learned": learned if status != "not_enough" else [],
+            "text": text}
 
 
 REASONS = {"boring": "Not interesting", "cut": "Bad start or end", "duplicate": "Same as another clip",
@@ -220,7 +402,7 @@ def describe(streamer: str) -> dict:
         m, prof = _model(streamer) if on else (None, "")
     return {"enabled": on, "streamer": _name(streamer) if streamer else "", "decisions": n,
             "active": bool(m), "using": "this streamer" if prof and prof != ALL else ("all your picks" if prof else ""),
-            "needed": max(0, MIN_DECISIONS - n), "trim": trim_offsets(streamer)}
+            "needed": max(0, MIN_DECISIONS - n), "trim": trim_offsets(streamer), "views": views_summary(False)}
 
 
 def summary() -> dict:
@@ -331,9 +513,13 @@ def explain(streamer: str) -> dict:
                                       + (", ".join(bits) or "a mix of keeps and skips") + ".")
     return {"streamer": name if streamer else "", "status": status, "status_text": text, "facts": facts,
             "compare": compare, "learned": learned, "trust": round(trust, 2), "rules": RULES,
+            "views": _views_explain(),
             "method": ("A small statistical model (logistic regression) worked out on this PC from your keeps "
                        "and skips. It isn't an AI and nothing is sent anywhere. It can only move a clip up or down "
-                       f"by up to {MAX_SHIFT:g} points; it never adds or removes moments.")}
+                       f"by up to {MAX_SHIFT:g} points; it never adds or removes moments. Views: a second model of "
+                       "the same kind, fitted on how your posts did against your own usual. It only counts once it "
+                       "beats a coin toss on your newest posts, and together with the first it can't move a clip more "
+                       f"than {MAX_SHIFT:g} points.")}
 
 
 def forget(streamer: str = ""):
