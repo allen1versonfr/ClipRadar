@@ -404,7 +404,7 @@ pages show these numbers.
 - **Accept:** on the owner's real data, every streamer in Targets with posts has a page whose median views and post
   counts match a by-hand count from Results for two streamers, recorded in the PR.
 
-### Phase 5: History, its own tab (planned)
+### Phase 5: History, its own tab (built for 6.11.0)
 
 - New menu entry **History** (owner's choice, not part of Results).
 - **Search:** FTS5 over what was said, titles, reasons, streamer and game.
@@ -431,6 +431,19 @@ pages show these numbers.
   a same-moment and on a re-upload, and not on a different moment of the same stream; the analytics panel hides
   splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
   contrast.
+- **As built (17 Dec 2026):** the queries are in `history.py` (new), not `ledger.py`, which keeps its writer and
+  schema. Schema 4 adds `moments.quality` (the score out of 100 that "Best" falls back to) and two indexes;
+  `updater.LEDGER_SCHEMAS` maps 6.11.0 to it. Labels come from each moment's reason, `feat` and chat tokens, set on
+  the writer when a moment is written, and once over the whole ledger when the rules change (`LABEL_RULES`). "Tracked"
+  means a post of the moment has its first week measured; "Posted" means posted, not measured yet. To stay under
+  100 ms at 50,000 moments, a moment's stage is worked out only for the posted and rendered ones (every other
+  moment's is its decision), the filters run once per request, and what changes only when the ledger is written is
+  kept until it is (`PRAGMA data_version`). The analytics panel's "above / below your usual" uses an exact sign test
+  with Holm's correction across the groups compared at once; edit settings are compared only within one streamer.
+- **Real-data check (copy of the owner's data, 17 Dec 2026):** 5,763 moments, 180 streams, 1,642 posts. Every query
+  15 ms or less (25 ms the first time after a write). 54 posts with 113 match suggestions to confirm; 159 posts for
+  "Which streamer?" (51 in hashtag groups). Kept, never posted: 101. Did well, never posted elsewhere: 77. Keeping a
+  clip costs the same 5 µs as in 6.10.0 (0.4 to 0.7 ms on the background writer either way); a render, the same.
 
 ### Phase 6: learning from views (planned)
 

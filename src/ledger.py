@@ -52,7 +52,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-SCHEMA = 3
+SCHEMA = 4
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
@@ -248,9 +248,23 @@ def _m3(c: sqlite3.Connection):
     """, 3)
 
 
+def _m4(c: sqlite3.Connection):
+    """Version 4 (Phase 5, History): a moment's score out of 100 as Review shows it (`quality`: graded against the
+    stream's other moments; `score` is the detector's raw number), which History sorts by when a moment wasn't posted,
+    and indexes for its list (a moment's row holds its words, so a list read from the table itself reads them all,
+    too slow at 50,000 moments) and its label filter. Every folder is read again once, to fill the score; moments are labelled once
+    (_label_all)."""
+    _script(c, """
+    ALTER TABLE moments ADD COLUMN quality REAL;
+    CREATE INDEX moments_list ON moments(stream_id, decision, quality, first_seen, peak, game, streamer);
+    CREATE INDEX labels_label ON labels(label, removed);
+    UPDATE imports SET sig = '' WHERE kind <> 'labels';
+    """, 4)
+
+
 # MIGRATIONS[i] takes a ledger at version i to version i + 1. Forward only; one function each, each tested from every
 # earlier version (tests/test_ledger.py).
-MIGRATIONS = [_m1, _m2, _m3]
+MIGRATIONS = [_m1, _m2, _m3, _m4]
 
 
 def migrate(c: sqlite3.Connection) -> int:
@@ -621,7 +635,7 @@ def _guard(step: str, fn: Callable, default=None):
 
 
 _CLIP_FIELDS = ("id", "kind", "start", "end", "peak", "at", "abs_start", "abs_end", "moment", "title", "reason",
-                "score", "state", "created", "post")
+                "score", "state", "created", "post", "quality")
 
 
 def _copy(d: dict, fields) -> dict:
@@ -934,12 +948,13 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
     game = _game_at(meta or {}, peak)
     feat = json.dumps(d.get("feat"), sort_keys=True) if d.get("feat") else ""
     score = d.get("score") if isinstance(d.get("score"), (int, float)) else None
+    quality = d.get("quality") if isinstance(d.get("quality"), (int, float)) and d.get("quality") > 0 else None
     first = float(d.get("created") or now) if live else now
     if mid is None:
         cur = c.execute("""INSERT INTO moments(stream_id, kind, start, "end", peak, streamer, game, title, reason, words,
-                           score, feat, first_seen, origin, post) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           score, feat, first_seen, origin, post, quality) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (sid, kind, start, end, peak, streamer, game, title, reason, words or "", score, feat, first,
-                         origin, post))
+                         origin, post, quality))
         mid = cur.lastrowid
         _event(c, f"m:{mid}", "found", origin, first)
     else:
@@ -952,14 +967,103 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
                        streamer = CASE WHEN streamer = '' AND ?4 <> '' THEN ?4 ELSE streamer END,
                        game = CASE WHEN game = '' AND ?5 <> '' THEN ?5 ELSE game END,
                        score = COALESCE(?6, score), feat = CASE WHEN ?7 <> '' THEN ?7 ELSE feat END,
-                       post = CASE WHEN ?9 <> '' AND post <> ?9 THEN ?9 ELSE post END
+                       post = CASE WHEN ?9 <> '' AND post <> ?9 THEN ?9 ELSE post END,
+                       quality = COALESCE(?10, quality)
                      WHERE moment_id = ?8""",
-                  (title, reason, words, streamer, game, score, feat, mid, post))
+                  (title, reason, words, streamer, game, score, feat, mid, post, quality))
     for alias in (("k:" + key) if key else "", num_alias):
         if alias:
             c.execute("INSERT INTO moment_aliases(alias, moment_id, origin, at) VALUES (?,?,?,?) "
                       "ON CONFLICT(alias) DO NOTHING", (alias, mid, origin, now))
+    _label(c, mid)
     return mid
+
+
+# ------------------------------------------------------------------------------------------------- labels (Phase 5)
+#
+# History's labels, more than one per moment. Automatic ones come from what detection left on the moment: the reason
+# line (analysis._reason: "Laughter; chat explodes; LMFAO ×11"), the sound detector's levels in `feat` (laugh, scream,
+# cheer: audio_events) and the game being played. Each label row records by='auto' or 'you'; one you remove is kept
+# with removed=1, so a later pass never adds it back.
+
+AUTO_LABELS = ("Funny", "Rage", "Unexpected", "Awkward", "Chat interaction", "Gameplay")
+LABEL_RULES = 1             # bump when the rules below change: every moment is labelled again once
+_CHAT_TOKENS = re.compile(r"([^\s,;]+) ×(\d+)")
+LAUGH_CHATTERS = 5          # chat laughing counts as Funny when laughing is what most of chat did, by this many people
+# analysis.KINDS for the emotes and words chat reacted with, as analysis._KIND_OF and emotes.POPULAR list them
+_LAUGH_TOK = {"kekw", "lul", "lulw", "lol", "lmao", "lmfao", "omegalul", "icant", "kek", "kekl", "pepelaugh", "rofl",
+              "xd", "dead", "😂", "🤣", "💀", "😭", "😹", "omfg", "lolw", "kekwait"}
+_SHOCK_TOK = {"monkas", "wtf", "omg", "😱", "noway", "wideeyes", "holy", "🤯", "😳", "wow", "nooo", "d:", "caught",
+              "jumpscare", "pausechamp", "wutface"}
+_FAIL_TOK = {"threw", "throwing", "thrower", "choked", "griefed", "unlucky", "rip", "sold", "washed", "nt", "l", "ll",
+             "omegaroll"}
+_AWKWARD_TOK = {"???", "huh", "wdym", "confused", "🤔", "❓", "monkahmm", "hmm", "yikes", "cringe", "awkward", "erm",
+                "uhh", "umm", "ick", "oof", "ayo", "weirdchamp", "😬", "😐", "😑", "🫠", "🦗", "diesofcringe", "weirdge"}
+_GAME_TOK = {"clutch", "clutched", "ace", "headshot", "one tap", "1 tap", "no scope", "gg", "diff", "skill issue"}
+NOT_GAMES = {"just chatting", "irl", "music", "talk shows & podcasts", "asmr", "art", "special events", "travel & outdoors",
+             "food & drink", "pools, hot tubs, and beaches", "science & technology", "makers & crafting",
+             "sports", "fitness & health", "beauty & body art", "politics", "animals, aquariums, and zoos", ""}
+_TO_CHAT = re.compile(r"\b(?:chat|you guys|y'all|yall)\b", re.I)
+
+
+def auto_labels(reason: str, feat, game: str, words: str = "") -> list:
+    """The automatic labels for a moment (AUTO_LABELS, in that order). feat: the moment's detection features, a dict or
+    the JSON the ledger keeps. Laughter (heard, or laughing as chat's top reaction, by LAUGH_CHATTERS people or more)
+    is Funny; screaming is Rage; chat shocked, or a fail,
+    is Unexpected; chat confused or an awkward moment is Awkward; the streamer talking to chat while chat spikes is Chat
+    interaction; a game other than Just Chatting and the like, or chat reacting to a play, is Gameplay."""
+    if isinstance(feat, str):
+        try:
+            feat = json.loads(feat) if feat else {}
+        except ValueError:
+            feat = {}
+    feat = feat if isinstance(feat, dict) else {}
+    r = (reason or "").lower()
+    said = [(t.lower(), int(n)) for t, n in _CHAT_TOKENS.findall(reason or "")]
+    toks = {t for t, _n in said}
+    lvl = lambda k: float(feat.get(k) or 0) if isinstance(feat.get(k), (int, float)) else 0.0      # noqa: E731
+    out = []
+    if "laughter" in r or lvl("laugh") >= 0.5 or (said and said[0][0] in _LAUGH_TOK and said[0][1] >= LAUGH_CHATTERS):
+        out.append("Funny")
+    if "screaming" in r or lvl("scream") >= 0.5:
+        out.append("Rage")
+    if toks & _SHOCK_TOK or toks & _FAIL_TOK:
+        out.append("Unexpected")
+    if "chat confused" in r or "awkward" in r or toks & _AWKWARD_TOK:
+        out.append("Awkward")
+    if ("chat spike" in r or "chat explodes" in r) and _TO_CHAT.search(words or ""):
+        out.append("Chat interaction")
+    if (game or "").strip().lower() not in NOT_GAMES or toks & _GAME_TOK:
+        out.append("Gameplay")
+    return out
+
+
+def _label(c: sqlite3.Connection, mid: int):
+    """Bring a moment's automatic labels up to date: new ones added, ones that no longer apply taken off. A label you
+    added or removed is yours and isn't touched."""
+    row = c.execute("SELECT reason, feat, game, words FROM moments WHERE moment_id=?", (mid,)).fetchone()
+    if not row:
+        return
+    want = auto_labels(*row)
+    now = time.time()
+    c.executemany("INSERT INTO labels(moment_id, label, by, removed, at) VALUES (?,?,'auto',0,?) "
+                  "ON CONFLICT(moment_id, label) DO NOTHING", [(mid, lb, now) for lb in want])
+    keep = ",".join("?" * len(want)) or "''"
+    c.execute(f"DELETE FROM labels WHERE moment_id=? AND by='auto' AND removed=0 AND label NOT IN ({keep})",
+              (mid, *want))
+
+
+def _label_all(c: sqlite3.Connection):
+    """Every moment labelled once per version of the rules (LABEL_RULES): moments from before labels existed, and
+    again when the rules change. New and changed moments are labelled as they're written (_moment)."""
+    what = "labels"
+    r = c.execute("SELECT sig FROM imports WHERE what=?", (what,)).fetchone()
+    if r and r[0] == str(LABEL_RULES):
+        return
+    for (mid,) in c.execute("SELECT moment_id FROM moments").fetchall():
+        _label(c, mid)
+    c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,?) ON CONFLICT(what) DO UPDATE SET "
+              "sig=excluded.sig, at=excluded.at", (what, str(LABEL_RULES), time.time(), "labels"))
 
 
 def _event(c: sqlite3.Connection, subject: str, kind: str, origin: str, at: float, by: str = "", detail=None) -> bool:
@@ -1479,6 +1583,7 @@ def _after_pass(c: sqlite3.Connection):
         if not wd or not os.path.isdir(wd):
             c.execute("UPDATE streams SET file_state='deleted' WHERE stream_id=?", (sid,))
     _link_live(c)
+    _label_all(c)
 
 
 # ------------------------------------------------------------------------------------------------- matching (§6, Phase 2)

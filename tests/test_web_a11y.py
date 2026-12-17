@@ -1,7 +1,7 @@
 """
 Accessibility of the new UI, screen by screen, against the real server with a real video open:
 axe-core (WCAG 2.2 A and AA rules) on Home, Review (each tab, the Flagged tab, the detection settings
-dialog, a confirm dialog), Exports with a rendered clip, and Settings; every control reachable with Tab
+dialog, a confirm dialog), Exports with a rendered clip, Results, Streamers, History and Settings; every control reachable with Tab
 shows where the focus is; and on a touch screen every control is at least 44 px tall and wide.
 
 Needs FFmpeg, the React build (cd web && npm run build), axe-core (cd web && npm ci) and Playwright;
@@ -248,6 +248,16 @@ with sync_playwright() as pw:
     ST_PAGE = "[data-testid=streamer-pct], [data-testid=streamer-missing], [data-testid=streamer-error]"
     screen("#streamers", "Streamers", ST_LIST)
     screen("#streamers/nova", "A streamer's page", ST_PAGE)
+    # 6.11.0: History, its list (or why it's empty) and its To confirm tab
+    HS = "[data-testid=history-rows], [data-testid=history-empty], [data-testid=history-off], [data-testid=history-error]"
+    screen("#history", "History", HS)
+    if page.get_by_test_id("history-tab-confirm").count():
+        page.get_by_test_id("history-tab-confirm").click()
+        page.wait_for_selector("[data-testid=confirm-suggestion], [data-testid=which-group], [data-testid=which-post], "
+                               "[data-testid=confirm-empty], [data-testid=confirm-error]", timeout=30000)
+        page.wait_for_timeout(400)
+        axe(page, "History: To confirm")
+        focus_shows(page, "History: To confirm")
     screen("#settings", "Settings", "h1")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     axe(page, "Settings, every section open")
@@ -261,7 +271,8 @@ with sync_playwright() as pw:
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
                                 ("#schedule", "Schedule", "[data-testid=sched-needs]"),
                                 ("#results", "Results", "[data-testid=results-needed]"), ("#streamers", "Streamers", ST_LIST),
-                                ("#streamers/nova", "A streamer's page", ST_PAGE), ("#settings", "Settings", "h1")):
+                                ("#streamers/nova", "A streamer's page", ST_PAGE), ("#history", "History", HS),
+                                ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)
         tp.wait_for_timeout(500)

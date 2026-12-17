@@ -31,6 +31,11 @@
 | GET | `/api/streamers` |
 | GET | `/api/streamers/page` |
 | GET | `/api/streamers/vod-views` |
+| GET | `/api/history` |
+| GET | `/api/history/facets` |
+| GET | `/api/history/analytics` |
+| GET | `/api/history/confirm` |
+| GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |
 | GET | `/api/schedule` |
 | GET | `/api/queue/summary` |
@@ -79,6 +84,11 @@
 | POST | `/api/streamers/log` |
 | POST | `/api/streamers/log/remove` |
 | POST | `/api/streamers/forget` |
+| POST | `/api/history/match` |
+| POST | `/api/history/assign` |
+| POST | `/api/history/label` |
+| POST | `/api/history/question` |
+| POST | `/api/history/question/remove` |
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |

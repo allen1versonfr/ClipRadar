@@ -38,6 +38,7 @@ import whisper
 import exports
 import framing
 import hashtags
+import history
 import hotkey
 import learning
 import ledger
@@ -408,6 +409,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("Clip Radar doesn't know a streamer by that name.", 404)
             except ledger.Unavailable as e:
                 return self._err(str(e), 409)
+            except ValueError as e:
+                return self._err(str(e))
+        if p.startswith("/api/history"):
+            # 6.11.0 (Phase 5): History
+            one = lambda k: (q.get(k) or [""])[0]       # noqa: E731
+            num = lambda k, d: int(one(k)) if one(k).isdigit() else d       # noqa: E731
+            filters = {k: one(k) for k in ("q", "stages", "streamer", "game", "account", "label", "since", "until",
+                                           "sort", "special")}
+            try:
+                if p == "/api/history":
+                    return self._json(history.query(filters, num("offset", 0), num("limit", history.PAGE)))
+                if p == "/api/history/facets":
+                    return self._json(history.facets())
+                if p == "/api/history/analytics":
+                    return self._json(history.analytics(filters))
+                if p == "/api/history/confirm":
+                    return self._json(history.to_confirm())
+                if p == "/api/history/posted-in":
+                    # Review's "Posted before": the open video's moments already posted
+                    pr = S.projects.get(one("pid"))
+                    if pr is None:
+                        return self._err("That video isn't open.", 404)
+                    return self._json(history.posted_in(pr))
             except ValueError as e:
                 return self._err(str(e))
         if p == "/api/posted-before":
@@ -1006,6 +1030,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e), 409)
             except ValueError as e:
                 return self._err(str(e))
+        if p.startswith("/api/history/"):
+            # 6.11.0 (Phase 5): History: confirming matches, Which streamer?, labels, saved questions
+            try:
+                if p == "/api/history/match":
+                    return self._json(history.confirm(str(body.get("post_id") or ""), str(body.get("level") or ""),
+                                                      str(body.get("target") or ""), str(body.get("state") or "")))
+                if p == "/api/history/assign":
+                    ids = body.get("post_ids") if isinstance(body.get("post_ids"), list) else []
+                    return self._json(history.assign(ids, str(body.get("streamer") or "")))
+                if p == "/api/history/label":
+                    fn = history.add_label if body.get("on", True) else history.remove_label
+                    return self._json(fn(int(body.get("moment_id")), str(body.get("label") or "")))
+                if p == "/api/history/question":
+                    return self._json({"questions": history.save_question(
+                        str(body.get("name") or ""), body.get("filters") if isinstance(body.get("filters"), dict) else {},
+                        body.get("pinned", True) is not False, str(body.get("id") or ""))})
+                if p == "/api/history/question/remove":
+                    return self._json({"questions": history.remove_question(str(body.get("id") or ""))})
+            except KeyError:
+                return self._err("That isn't there any more.", 404)
+            except ledger.Unavailable as e:
+                return self._err(str(e), 409)
+            except (TypeError, ValueError) as e:
+                return self._err(str(e) if isinstance(e, ValueError) and str(e) and not str(e).startswith("invalid literal")
+                                 else "That request isn't complete.")
         if p == "/api/performance/forget":
             return self._json(performance.forget(str(body.get("account") or "")))
         if p == "/api/performance/stop":
