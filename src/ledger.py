@@ -51,7 +51,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-SCHEMA = 2
+SCHEMA = 3
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
@@ -230,9 +230,27 @@ def _m2(c: sqlite3.Connection):
     """, 2)
 
 
+def _m3(c: sqlite3.Connection):
+    """Version 3 (Phase 4, streamer pages): what you fill in about a streamer (status, notes, collaborators, who else
+    clips them), the last average of their Twitch VODs' views with when it was asked for (§5: once a day), and the
+    things Forget a streamer removed with "also their history" (`forgotten`: s:<stream>, a:<stream alias>, v:<version>,
+    p:<post>), so reading the files again never brings them back."""
+    _script(c, """
+    ALTER TABLE streamers ADD COLUMN status TEXT NOT NULL DEFAULT '';
+    ALTER TABLE streamers ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE streamers ADD COLUMN collaborators TEXT NOT NULL DEFAULT '';
+    ALTER TABLE streamers ADD COLUMN others TEXT NOT NULL DEFAULT '';
+    ALTER TABLE streamers ADD COLUMN vod_views TEXT NOT NULL DEFAULT '';
+    ALTER TABLE streamers ADD COLUMN changed REAL;
+    CREATE INDEX agreements_streamer ON agreements(streamer);
+    CREATE INDEX streamer_log_streamer ON streamer_log(streamer, at);
+    CREATE TABLE forgotten (what TEXT PRIMARY KEY, at REAL NOT NULL);
+    """, 3)
+
+
 # MIGRATIONS[i] takes a ledger at version i to version i + 1. Forward only; one function each, each tested from every
 # earlier version (tests/test_ledger.py).
-MIGRATIONS = [_m1, _m2]
+MIGRATIONS = [_m1, _m2, _m3]
 
 
 def migrate(c: sqlite3.Connection) -> int:
@@ -511,7 +529,7 @@ def _answer_waiting():
             job = _q.get_nowait()
         except _queue.Empty:
             return
-        if job[0] in ("_flush", "dir_wait", "all_wait", "match_wait"):
+        if job[0] in ("_flush", "dir_wait", "all_wait", "match_wait", "call"):
             job[-1].set()
 
 
@@ -531,9 +549,12 @@ def _run_batch(c: sqlite3.Connection, jobs: list):
             with c:
                 _apply(c, job)
         except Exception as e:      # noqa: BLE001
-            _failed(f"hook {job[0]}", e)
+            if job[0] == "call":
+                job[2]["error"] = e     # handed back to the caller of write(), which raises it
+            else:
+                _failed(f"hook {job[0]}", e)
         finally:
-            if job[0] in ("dir_wait", "all_wait", "match_wait"):
+            if job[0] in ("dir_wait", "all_wait", "match_wait", "call"):
                 job[-1].set()
     try:
         _state["counts"] = _counts_quick(c)
@@ -564,6 +585,8 @@ def _apply(c: sqlite3.Connection, job: tuple):
         _move_post(c, *job[1:])
     elif kind == "forget":
         _forget_posts(c, job[1])
+    elif kind == "call":
+        job[2]["out"] = job[1](c)
     elif kind == "_raise":          # tests: a job that fails in the writer
         raise RuntimeError("test")
 
@@ -656,6 +679,36 @@ def catch_up(pdir: Optional[str] = None, wait: bool = False, timeout: float = 60
     return ev.wait(timeout)
 
 
+class Unavailable(RuntimeError):
+    """The ledger can't be written: switched off, made by a newer Clip Radar, or broken."""
+
+
+def write(fn: Callable[[sqlite3.Connection], object], timeout: float = 15.0):
+    """Phase 4: run fn(connection) on the writer thread, in one transaction, and return what it returns (a streamer
+    page's edits: you're waiting for the answer). Raises Unavailable when the ledger can't be written or didn't answer
+    in time, and whatever fn raised."""
+    if not _writable():
+        raise Unavailable(_state.get("readonly_why") or "Clip Radar's history isn't available right now.")
+    box: dict = {}
+    ev = threading.Event()
+    if threading.get_ident() == _state.get("writer_ident"):
+        raise Unavailable("write() was called from the writer itself")
+    try:
+        _q.put(("call", fn, box, ev), timeout=timeout)
+    except _queue.Full:
+        raise Unavailable("Clip Radar's history is busy. Try again in a moment.") from None
+    if not ev.wait(timeout):
+        raise Unavailable("Clip Radar's history is busy. Try again in a moment.")
+    if "error" in box:
+        raise box["error"]
+    return box.get("out")
+
+
+def gone(c: sqlite3.Connection, what: str) -> bool:
+    """Forgotten with a streamer's history (Phase 4): s:<stream id>, a:<stream alias>, v:<version id>, p:<post id>."""
+    return c.execute("SELECT 1 FROM forgotten WHERE what=?", (what,)).fetchone() is not None
+
+
 # ------------------------------------------------------------------------------------------------- identity
 
 def _norm_path(p: str) -> str:
@@ -739,6 +792,8 @@ def _stream(c: sqlite3.Connection, workdir: str, meta: Optional[dict] = None, li
             if r:
                 sid = r[0]
                 break
+    if gone(c, "s:" + sid):
+        return None         # Forget a streamer, with their history: never read in again
     now = time.time()
     c.execute("""INSERT INTO streams(stream_id, platform, kind, streamer, title, source, started_at, started_from,
                  duration, workdir, live_id, first_seen, last_seen, origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -767,6 +822,12 @@ def _stream(c: sqlite3.Connection, workdir: str, meta: Optional[dict] = None, li
         c.execute("INSERT INTO streamers(name, first_seen, origin) VALUES (?,?,?) ON CONFLICT(name) DO NOTHING",
                   (facts["streamer"], now, origin))
     return sid
+
+
+def _key_prefix_gone(c: sqlite3.Connection, prefix: str) -> bool:
+    """A clip key's stream (its live session or source) was forgotten with its streamer's history."""
+    return any(gone(c, "a:" + a) for a in ("live:" + prefix, "src:" + prefix,
+                                             "src:" + _norm_path(prefix) if _is_path(prefix) else "") if a != "a:")
 
 
 def _stream_by_key_prefix(c: sqlite3.Connection, prefix: str) -> Optional[str]:
@@ -927,7 +988,7 @@ def _do_decision(c: sqlite3.Connection, snap: dict, action: str, at: float):
     live = bool(snap.get("live"))
     meta = _read(os.path.join(wd, "meta.json")) if wd else None
     sid = _stream(c, wd, meta, snap.get("live") or "", "project") if wd else None
-    if sid is None:
+    if sid is None and not _key_prefix_gone(c, snap["key"].rsplit("|", 1)[0]):
         sid = _stream_by_key_prefix(c, snap["key"].rsplit("|", 1)[0])
     if sid is None:
         return              # nothing to hang it on; catch_up reads the folder once it's saved
@@ -972,7 +1033,7 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
         live_id = str(meta.get("live_id") or next((d.get("live") for d in ds if d.get("live")), "") or "")
         sid = _stream(c, workdir, meta, live_id, origin)
         mtime = _mtime(os.path.join(workdir, "moments.json"))
-        for d in ds:
+        for d in ds if sid else ():
             key = moment_key({"live": d.get("live") or live_id}, d)
             mid = _moment(c, sid, workdir, d, key, True, str(meta.get("streamer") or "").lower(), meta, origin,
                           _words_text(d.get("words")))
@@ -980,7 +1041,7 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
     else:
         sid = _stream(c, workdir, meta, "", origin)
         proj = _read(os.path.join(workdir, "project.json"))
-        if isinstance(proj, dict) and isinstance(proj.get("clips"), list):
+        if sid and isinstance(proj, dict) and isinstance(proj.get("clips"), list):
             mtime = _mtime(os.path.join(workdir, "project.json"))
             pr = {"source": proj.get("source") or meta.get("source") or ""}
             streamer = str(proj.get("streamer") or meta.get("streamer") or "").lower()
@@ -1091,7 +1152,7 @@ def _moment_for_key(c: sqlite3.Connection, key: str, workdir: str = "") -> Optio
 
 def _do_version(c: sqlite3.Connection, it: dict, origin: str):
     vid = str(it.get("id") or "")
-    if not vid or it.get("status") != "done":
+    if not vid or it.get("status") != "done" or gone(c, "v:" + vid):
         return
     key = str(it.get("learn_key") or "")
     wd = str(it.get("workdir") or "")
@@ -1099,6 +1160,8 @@ def _do_version(c: sqlite3.Connection, it: dict, origin: str):
     if mid is None and key:
         # the folder and its review are gone: the moment is made from what the render kept
         prefix, _, sec = key.rpartition("|")
+        if _key_prefix_gone(c, prefix):
+            return
         sid = _stream(c, wd, None) if wd else None
         sid = sid or _stream_by_key_prefix(c, prefix)
         if sid is None:
@@ -1165,7 +1228,7 @@ def _cover_of(clip: dict) -> str:
 
 
 def _do_post(c: sqlite3.Connection, key: str, post: dict, origin: Optional[str] = None):
-    if not isinstance(post, dict) or not post.get("platform"):
+    if not isinstance(post, dict) or not post.get("platform") or gone(c, "p:" + key):
         return
     clip = post.get("clip") if isinstance(post.get("clip"), dict) else {}
     kind = post_kind(post)

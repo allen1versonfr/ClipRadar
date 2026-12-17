@@ -49,6 +49,7 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     import engine
     import outcome
     import performance
+    import streamers
     import studio
     import studio_auto
     if not studio_auto.available():
@@ -60,7 +61,9 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
 
     def go():
         try:
-            r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
+            # 6.9.0: a current agreement's credit text, added once
+            caption = streamers.with_credit(it, "tiktok", studio.caption(it.get("title", ""), it.get("post", "")))
+            r = studio_auto.upload(it.get("path", ""), caption,
                                    press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job),
                                    **({"schedule_at": schedule_at} if schedule_at else {}))
         except studio_auto.ScheduleRefused as e:

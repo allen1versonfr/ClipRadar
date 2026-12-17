@@ -431,7 +431,8 @@ def t_migration():
     v = c.execute("PRAGMA user_version").fetchone()[0]
     cols = {r[1] for r in c.execute("PRAGMA table_info(posts)")}
     kinds = dict(c.execute("SELECT milestone, kind FROM readings"))
-    check("schema 1 migrates to 2", was == 1 and v == 2 and {"kind", "stream_id", "cover"} <= cols, (was, v, cols))
+    check("schema 1 migrates to 2 (and on to the current one)", was == 1 and v == ledger.SCHEMA
+          and {"kind", "stream_id", "cover"} <= cols, (was, v, cols))
     check("... existing posts are shorts", c.execute("SELECT kind FROM posts").fetchone()[0] == "short")
     check("... a total read past the first week is never a milestone",
           kinds == {"1h": "milestone", "7d": "milestone", "life": "late_total"}, kinds)
@@ -448,8 +449,9 @@ def t_migration_real_shapes():
     k = build(b)
     real_migrations, real_schema = ledger.MIGRATIONS, ledger.SCHEMA
     ledger.MIGRATIONS, ledger.SCHEMA = real_migrations[:1], 1
-    real_do_post, real_match = ledger._do_post, ledger._match
+    real_do_post, real_match, real_gone = ledger._do_post, ledger._match, ledger.gone
     try:
+        ledger.gone = lambda c, what: False         # 6.6.4 had no Forget a streamer (schema 3's forgotten table)
         # a 6.6.4 ledger: no kind, no cover, no matcher
         def old_do_post(c, key, post, origin=None):
             p = dict(post, clip=dict(post.get("clip") or {}, kind="", thumb=""))
@@ -464,11 +466,11 @@ def t_migration_real_shapes():
         b.stop()
     finally:
         ledger.MIGRATIONS, ledger.SCHEMA = real_migrations, real_schema
-        ledger._do_post, ledger._match = real_do_post, real_match
+        ledger._do_post, ledger._match, ledger.gone = real_do_post, real_match, real_gone
     check("a 6.6.4 ledger is at schema 1", b.one("PRAGMA user_version") == 1)
     b.start()
     try:
-        check("opened by this version: schema 2", b.one("PRAGMA user_version") == 2)
+        check("opened by this version: the current schema", b.one("PRAGMA user_version") == ledger.SCHEMA)
         check("... the VOD upload is a vod post, unmatched",
               b.rows("SELECT kind, moment_id FROM posts WHERE post_id=?", k["vod"]) == [("vod", None)])
         check("... the old post's total is an old_total, the late one a late_total",

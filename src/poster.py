@@ -24,6 +24,9 @@ How a post goes (docs/plans/scheduled-posting.md, section 2):
 (ledger.posted_before). A post of that moment on the same account that you weren't shown when you scheduled it (posted
 since, or found since) holds it under Needs you, as the gate holds a risky clip; Post now posts it anyway.
 
+6.9.0 (Phase 4): the same for the streamer's permission (streamers.permission): a warning (declined, or no agreement
+in force covering the platform and account) that wasn't there when you scheduled the post holds it under Needs you.
+
 Each post goes out at its time plus or minus up to 4 minutes (JITTER), so posts don't go out at the same minute every
 day; the Schedule screen shows the posting time itself. A post under Needs you never goes out on its own afterwards.
 Nothing here posts unless you scheduled it: tests drive tick() with a fake clock and fake_studio.py.
@@ -213,6 +216,7 @@ def schedule_post(S, it: dict, platform: str, at: Optional[float] = None, by: st
         p = _new_post(at, by, t)
         if by == "you":
             p["seen"] = _posted_ids(it, platform)    # shown when you scheduled it (Exports, Schedule): yours to decide
+            p["perm_seen"] = _perm_keys(it, platform)
         it.setdefault("sched", {})[platform] = p
     _persist(S)
     wake()
@@ -296,6 +300,7 @@ def post_now(S, post_id: str) -> dict:
     with _lock:
         p.update(state="scheduled", why="", go=now(), checked=now(), now=True)
         p["seen"] = sorted(set(p.get("seen") or []) | set(_posted_ids(it, plat)))
+        p["perm_seen"] = sorted(set(p.get("perm_seen") or []) | set(_perm_keys(it, plat)))
         _start_post(S, it, plat, p)
     return p
 
@@ -524,7 +529,10 @@ def _said(it: dict, plat: str) -> dict:
     hit = _said_cache.get(k)
     if hit is None or t - hit[0] > SAID_FOR:
         ap = already_posted(it, plat)
-        hit = _said_cache[k] = (t, {"warn": ap.get("text", ""), "note": ap.get("note_text", "")})
+        pm = permission(it, plat)
+        hit = _said_cache[k] = (t, {"warn": ap.get("text", ""), "note": ap.get("note_text", ""),
+                                    "perm_warn": pm.get("text", "") if pm.get("level") == "warn" else "",
+                                    "perm_note": pm.get("text", "") if pm.get("level") == "note" else ""})
         if len(_said_cache) > 500:
             _said_cache.clear()
     return hit[1]
@@ -540,9 +548,41 @@ def posted_view(S, item_id: str) -> dict:
     out = {}
     for plat in schedule.PLATFORMS:
         ap = already_posted(it, plat)
+        pm = permission(it, plat)
         out[plat] = {"text": ap.get("text", ""), "note_text": ap.get("note_text", ""), "warn": len(ap.get("warn") or []),
-                     "note": len(ap.get("note") or []), "known": bool(ap), "this_clip": bool(ap.get("this_clip"))}
+                     "note": len(ap.get("note") or []), "known": bool(ap), "this_clip": bool(ap.get("this_clip")),
+                     # 6.9.0: the streamer's permission (warn, note or ok) and the credit text the caption gets
+                     "permission": {k: pm.get(k, "") for k in ("level", "text", "credit", "streamer")} if pm else None}
     return out
+
+
+def permission(it: dict, plat: str) -> dict:
+    """6.9.0: streamers.permission for a queue item's streamer: {} when the ledger can't say."""
+    try:
+        import streamers
+        return streamers.permission(str(it.get("streamer") or ""), plat)
+    except Exception:       # noqa: BLE001  a check that can't run never stops a post
+        return {}
+
+
+def _perm_keys(it: dict, plat: str) -> list:
+    pm = permission(it, plat)
+    return [pm["key"]] if pm.get("level") == "warn" and pm.get("key") else []
+
+
+def permission_hold(S, it: dict, plat: str, p: dict) -> bool:
+    """6.9.0: the streamer's permission warns (declined, or no agreement in force covers this platform and account)
+    for a reason you weren't shown when you scheduled the post: held under Needs you, never posted unseen."""
+    pm = permission(it, plat)
+    if pm.get("level") != "warn" or pm.get("key") in set(p.get("perm_seen") or []):
+        return False
+    _needs(S, it, plat, p, f"{pm['text']} Clip Radar didn't post this one: look, then press Post now or unschedule it.")
+    try:
+        import autopilot
+        autopilot.record(it, "post_due", "scheduled_post", "held", pm["text"])
+    except Exception:
+        pass
+    return True
 
 
 def _posted_ids(it: dict, plat: str) -> list:
@@ -696,7 +736,7 @@ def tick(S, t: Optional[float] = None):
                     p.update(fallback=True, native_why="too close to its time to hand it over: Clip Radar posts it itself")
                 elif _on_its_own(p) and regate(S, it, plat, p):
                     continue
-                elif posted_hold(S, it, plat, p):
+                elif posted_hold(S, it, plat, p) or permission_hold(S, it, plat, p):
                     continue
                 elif busy:
                     p["step"] = "Waiting for the upload before it"
@@ -707,7 +747,8 @@ def tick(S, t: Optional[float] = None):
                     continue
             if _on_its_own(p) and (st == "retry" or t >= p["go"] - CHECK_BEFORE) and regate(S, it, plat, p):
                 continue
-            if (st == "retry" or t >= p["go"] - CHECK_BEFORE) and posted_hold(S, it, plat, p):
+            if (st == "retry" or t >= p["go"] - CHECK_BEFORE) and (posted_hold(S, it, plat, p)
+                                                                   or permission_hold(S, it, plat, p)):
                 continue
             if st == "scheduled" and not p.get("checked") and t >= p["go"] - CHECK_BEFORE:
                 if busy:

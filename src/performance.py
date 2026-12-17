@@ -1563,11 +1563,79 @@ def import_studio_report(account: str, name: str, encoded: str, end_date: str = 
     ledger's matcher, as a Studio read does."""
     import studio_reports
 
+    platform = _report_platform(account)
+    got = studio_reports.read_reports(name, encoded, platform, end_date)
+    return _save_reports(account, platform, got)
+
+
+def import_studio_reports(account: str, files: list, end_date: str = "") -> dict:
+    """6.9.0 (Phase 4): several Studio downloads in one import (TikTok's Overview, Content, Viewers and Followers zips
+    together). Each file is read and recognised as one at a time would be; a file that can't be read is listed with
+    why and doesn't stop the others; the same file given twice is read once. What was read is saved together and the
+    ledger's matcher runs once. Returns {"files": [{name, found, days, account_days, posts, audience, skipped, error,
+    same_as}], **what was saved (as import_studio_report)}. Raises ValueError when no file could be read."""
+    import hashlib
+    import studio_reports
+
+    platform = _report_platform(account)
+    if not files:
+        raise ValueError("Choose one or more Studio reports.")
+    merged: dict = {"daily": {}, "days": {}, "posts": [], "audience": {}, "found": [], "skipped": []}
+    rows, seen = [], {}
+    for f in files[:MAX_REPORT_FILES]:
+        name = str((f or {}).get("name") or "report")[:200]
+        encoded = (f or {}).get("content")
+        row = {"name": name, "found": [], "days": 0, "account_days": 0, "posts": 0, "audience": [], "skipped": [],
+               "error": "", "same_as": ""}
+        rows.append(row)
+        if not isinstance(encoded, str) or not encoded:
+            row["error"] = "Clip Radar couldn't read this file."
+            continue
+        digest = hashlib.sha256(encoded.encode("ascii", "replace")).hexdigest()
+        if digest in seen:
+            row["same_as"] = seen[digest]
+            continue
+        seen[digest] = name
+        try:
+            got = studio_reports.read_reports(name, encoded, platform, end_date)
+        except ValueError as e:
+            row["error"] = str(e)
+            continue
+        row.update(found=got["found"], days=len(got["daily"]), account_days=len(got["days"]), posts=len(got["posts"]),
+                   audience=sorted(got["audience"]), skipped=got["skipped"])
+        merged["daily"].update(got["daily"])
+        for day, figures in got["days"].items():
+            merged["days"].setdefault(day, {}).update(figures)
+        for kind, value in got["audience"].items():
+            if kind == "activity":
+                value = {**(merged["audience"].get("activity") or {}), **value}
+            merged["audience"][kind] = value
+        merged["posts"] += got["posts"]
+        merged["found"] += [k for k in got["found"] if k not in merged["found"]]
+        merged["skipped"] += got["skipped"]
+    if len(files) > MAX_REPORT_FILES:
+        rows += [{"name": str((f or {}).get("name") or "report")[:200], "found": [], "days": 0, "account_days": 0,
+                  "posts": 0, "audience": [], "skipped": [], "same_as": "",
+                  "error": f"Clip Radar reads up to {MAX_REPORT_FILES} files at once."} for f in files[MAX_REPORT_FILES:]]
+    if not merged["found"]:
+        errors = [f"{r['name']}: {r['error']}" for r in rows if r["error"]]
+        raise ValueError(" ".join(errors) if errors else "Clip Radar couldn't read these files.")
+    return dict(_save_reports(account, platform, merged), files=rows)
+
+
+MAX_REPORT_FILES = 10
+
+
+def _report_platform(account: str) -> str:
     with _lock:
         platform = (_load()["accounts"].get(account) or {}).get("platform")
     if platform not in PLATFORMS:
         raise ValueError("Choose the Results account that exported the report.")
-    got = studio_reports.read_reports(name, encoded, platform, end_date)
+    return platform
+
+
+def _save_reports(account: str, platform: str, got: dict) -> dict:
+    """What one or more Studio downloads held (studio_reports.read_reports' shape), saved in one write."""
     now = time.time()
     counts = {"matched": 0, "added": 0, "other": 0}
     changed: dict = {}
@@ -1595,11 +1663,15 @@ def import_studio_report(account: str, name: str, encoded: str, end_date: str = 
             mine["at"] = round(now)
             audience[account] = mine
         posts = dict(d["posts"])
+        hows: dict = {}
         for row in got["posts"]:
-            k, post, how = _report_post(d, account, row, now)
-            counts[how] += 1
+            # posts as saved so far: a second Content report listing a post the first one added finds it
+            k, post, how = _report_post(dict(d, posts=posts), account, row, now)
+            hows[k] = "added" if hows.get(k) == "added" else how        # each post counted once
             if post is not None:
                 posts[k] = changed[k] = post
+        for how in hows.values():
+            counts[how] += 1
         updated = dict(d, studio_reports=reports, studio_days=days, studio_audience=audience, posts=posts)
         try:
             persist.write_json(_path(), updated)
@@ -1616,7 +1688,7 @@ def import_studio_report(account: str, name: str, encoded: str, end_date: str = 
         ON_CHANGE()
         if counts["added"]:
             _wake.set()
-        ledger.match_posts()        # Phase 3: a Content report re-runs the matcher; your confirmed links stay
+        ledger.match_posts()        # Phase 3: a Content report re-runs the matcher (once per import); your links stay
     exported = sorted({r["exported"] for r in got["posts"]})
     outcome.log("views", "ok", site=platform, via="report", found=",".join(got["found"]), days=len(got["daily"]),
                 posts=len(got["posts"]), **counts)
@@ -1624,7 +1696,7 @@ def import_studio_report(account: str, name: str, encoded: str, end_date: str = 
     return {"days": len(got["daily"]), "last": max(got["daily"]) if got["daily"] else "",
             "account_days": len(got["days"]), "first": every[0] if every else "", "through": every[-1] if every else "",
             "found": got["found"], "skipped": got["skipped"], "audience": sorted(got["audience"]),
-            "posts": len(got["posts"]), "exported": exported[-1] if exported else "", **counts}
+            "posts": len(hows), "exported": exported[-1] if exported else "", **counts}
 
 
 def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None,
