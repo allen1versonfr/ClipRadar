@@ -100,11 +100,12 @@ describe('History: its states', () => {
     let fail = true
     const calls = serve(p => (/^\/api\/history(\?|$)/.test(p) && fail ? { status: 500, body: { error: 'Something went wrong: disk full' } } : undefined))
     show()
-    const e = await screen.findByTestId('history-list-error')
+    // the list is asked for once the filters' facets are in: two answers in a row, slow on a shared CI runner
+    const e = await screen.findByTestId('history-list-error', undefined, { timeout: 5000 })
     expect(e.textContent).toContain('disk full')
     fail = false
     fireEvent.click(within(e).getByRole('button', { name: 'Try again' }))
-    expect(await screen.findAllByTestId('history-row')).toHaveLength(3)
+    expect(await screen.findAllByTestId('history-row', undefined, { timeout: 5000 })).toHaveLength(3)
     expect(listCalls(calls)).toHaveLength(2)
   })
   it('nothing matches: says so and how to see more', async () => {

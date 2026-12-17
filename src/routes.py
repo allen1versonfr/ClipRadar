@@ -1024,6 +1024,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(streamers.remove_log(name, int(body.get("id"))))
                 if p == "/api/streamers/forget":
                     return self._json(streamers.forget(name, bool(body.get("history"))))
+                # 6.11.0 (Phase 5): merging duplicates (a VOD or clips channel, a YouTube handle)
+                if p == "/api/streamers/merge":
+                    return self._json(streamers.merge(list(body.get("names") or []), str(body.get("keep") or "")))
+                if p == "/api/streamers/split":
+                    return self._json(streamers.split(name))
+                if p == "/api/streamers/not-same":
+                    return self._json(streamers.not_same(list(body.get("names") or [])))
             except KeyError as e:
                 return self._err(str(e.args[0]) if e.args else "That isn't there any more.", 404)
             except ledger.Unavailable as e:

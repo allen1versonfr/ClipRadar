@@ -24,10 +24,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   or "below your usual" is said only when it's at least 10 points from the middle and more than chance.
 - **To confirm:** posts made before Clip Radar kept a history that it wasn't sure of. Say yes or no to each suggested
   moment, and give posts with no streamer one, a whole hashtag group at once. Answers are kept.
+- **Merge streamers** in Streamers: a streamer's VOD, clips or YouTube channel counted as the streamer. Tick two or
+  more and press Merge, or use Merge with… on a page, and pick the name to keep (its status stays). Moments, posts,
+  views, channels and the log are then counted together, in History too, and new posts from a merged channel go to
+  the kept streamer. Split on the page puts a name back exactly as it was.
+- **Possibly the same streamer** at the top of Streamers: names that look like one streamer's channels
+  (jasontheween and @jasontheweenvod), with Merge and Not the same. Nothing merges unless you say so.
 - **Posted before** in Review: a suggestion that's the same moment as one you already posted, or the same words
   from another upload of the stream, says when it was posted and how many views it has.
 
 ### Fixed
+- A streamer known only by a YouTube handle (@name) had a page that wouldn't open, and History's streamer filter
+  found none of their moments.
 - The keyboard focus ring on switches like Sort by and Platform showed only one edge. It now goes all the way round,
   just inside the button.
 

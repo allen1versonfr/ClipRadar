@@ -252,12 +252,17 @@ def _m4(c: sqlite3.Connection):
     """Version 4 (Phase 5, History): a moment's score out of 100 as Review shows it (`quality`: graded against the
     stream's other moments; `score` is the detector's raw number), which History sorts by when a moment wasn't posted,
     and indexes for its list (a moment's row holds its words, so a list read from the table itself reads them all,
-    too slow at 50,000 moments) and its label filter. Every folder is read again once, to fill the score; moments are labelled once
-    (_label_all)."""
+    too slow at 50,000 moments), its label filter, and a moment's decision by its id alone (History's counts look up
+    a few thousand moments; their full rows took 20 ms). Every folder is read again once, to fill the score; moments are labelled once
+    (_label_all). Streamers you merged (`streamer_merges`: a name and the streamer it was merged into; nothing else is
+    rewritten, so Split puts it back as it was) and pairs you said aren't the same streamer (`streamer_not_same`)."""
     _script(c, """
     ALTER TABLE moments ADD COLUMN quality REAL;
     CREATE INDEX moments_list ON moments(stream_id, decision, quality, first_seen, peak, game, streamer);
     CREATE INDEX labels_label ON labels(label, removed);
+    CREATE INDEX moments_decision ON moments(moment_id, decision);
+    CREATE TABLE streamer_merges (name TEXT PRIMARY KEY, kept TEXT NOT NULL, at REAL NOT NULL);
+    CREATE TABLE streamer_not_same (a TEXT NOT NULL, b TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (a, b));
     UPDATE imports SET sig = '' WHERE kind <> 'labels';
     """, 4)
 
@@ -1643,6 +1648,29 @@ def _plain(text: str) -> str:
     return _MENTION.sub(" ", _TAG.sub(" ", text))
 
 
+def streamer_key(name) -> str:
+    """A streamer's name as the ledger compares it: no @ (a YouTube handle), lower case."""
+    return str(name or "").strip().lstrip("@\uff20").lower()
+
+
+def merged(c: sqlite3.Connection) -> dict:
+    """{a streamer you merged: the streamer it now counts as}, followed to the end (a streamer merged into one that
+    was itself merged later counts as the last). Keys and values are streamer_key()s. {} on a ledger made before
+    merging (6.10.0 and older, opened read-only)."""
+    try:
+        direct = {streamer_key(a): streamer_key(b) for a, b in c.execute("SELECT name, kept FROM streamer_merges")}
+    except sqlite3.OperationalError:
+        return {}
+    out = {}
+    for a, b in direct.items():
+        seen = {a}
+        while b in direct and b not in seen:
+            seen.add(b)
+            b = direct[b]
+        out[a] = b
+    return out
+
+
 def _streamer_names(c: sqlite3.Connection) -> dict:
     """{name as written in captions: the streamer it belongs to}. Every streamer on disk, without @. A channel named
     after a streamer plus clips, vod, live, irl and so on (@jasontheweenclips) belongs to that streamer."""
@@ -1660,6 +1688,11 @@ def _streamer_names(c: sqlite3.Connection) -> dict:
                 break
         out[n] = base
     return out
+
+
+def _one_streamer(a: str, b: str, mg: dict) -> bool:
+    a, b = streamer_key(a), streamer_key(b)
+    return a == b or mg.get(a, a) == mg.get(b, b)
 
 
 def canon_streamer(name: str, names: dict) -> str:
@@ -1776,7 +1809,8 @@ def _match_sig(c: sqlite3.Connection) -> str:
         "SELECT count(*) FROM posts WHERE moment_id IS NOT NULL", "SELECT count(*) FROM moments",
         "SELECT count(*) FROM moments WHERE decision='kept'", "SELECT count(*) FROM versions",
         "SELECT count(*) FROM versions WHERE file_state='present'", "SELECT count(*) FROM streamers",
-        "SELECT count(*) FROM matches WHERE by='you'"))
+        "SELECT count(*) FROM matches WHERE by='you'",
+        "SELECT count(*) || '/' || coalesce(max(at), 0) FROM streamer_merges"))     # merging or splitting runs it again
 
 
 _POST_COLS = ("SELECT post_id, platform, account, posted_at, version_id, moment_id, learn_key, streamer, caption, "
@@ -1793,6 +1827,8 @@ def _match(c: sqlite3.Connection, force: bool = False, between: bool = False) ->
             return {"skipped": True}
     done = {"certain": 0, "streamer": 0, "version": 0, "moment": 0, "suggested": 0}
     names = _streamer_names(c)
+    # streamers you merged: compared as one, but each post keeps its own name, so Split hands it back
+    mg = merged(c)
     # long-form uploads are posts, never moments: anything the matcher made for one is taken back
     c.execute("DELETE FROM matches WHERE by='auto' AND post_id IN (SELECT post_id FROM posts WHERE kind<>'short')")
     # a surer link took a matcher link's place (a post later claimed by its own clip): the old one says so
@@ -1819,6 +1855,8 @@ def _match(c: sqlite3.Connection, force: bool = False, between: bool = False) ->
             continue
         top = max(v[0] for v in hits.values())
         best = sorted(k for k, v in hits.items() if v[0] == top)
+        if len({mg.get(k, k) for k in best}) == 1:     # one streamer, or names you merged into one
+            best = best[:1]
         if len(best) == 1:
             ev = {"rule": "caption_names", "how": hits[best[0]][1], "strength": top}
             if _put_match(c, pid, "streamer", best[0], "high", ev, "linked"):
@@ -1959,6 +1997,7 @@ def _match_captions(c: sqlite3.Connection, posts: list, names: dict, done: dict)
     every kept clip, a weaker overlap is chance (on the owner's data, MAYBE offered something for 851 of 947 posts)."""
     sure, _maybe, lead = _thresholds()
     moments = _kept_moments(c, names)
+    mg = merged(c)
     picks: dict = {}
     for pid, platform, account, posted, _vid, _mid, _lk, streamer, caption, *_ in posts:
         conf, rej = _decided(c, pid, "moment")
@@ -1975,7 +2014,7 @@ def _match_captions(c: sqlite3.Connection, posts: list, names: dict, done: dict)
             sim = max(_similarity(t, have) for t in texts)
             if sim < sure:
                 continue
-            same = bool(streamer) and streamer == mstreamer
+            same = bool(streamer) and _one_streamer(streamer, mstreamer, mg)
             when = posted is not None and lo is not None and lo <= float(posted) <= hi
             cands.append({"mid": mid, "sim": round(sim, 2), "high": sim >= sure and same and when,
                           "same_streamer": same, "in_window": when})

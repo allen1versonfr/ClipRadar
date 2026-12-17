@@ -1125,9 +1125,16 @@ export const StreamerRow = z.looseObject({
   moments: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0), posts: z.number().default(0),
   long_posts: z.number().default(0), median_pct: z.number().nullish(), pct_n: z.number().default(0),
   median_views: z.number().nullish(), target: z.boolean().default(false),
+  /** 6.11.0: the names merged into this streamer, as written (a YouTube handle keeps its @) */
+  merged: z.array(z.string()).default([]),
 })
 export type StreamerRow = z.infer<typeof StreamerRow>
-export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), ledger: z.string().default('') })
+/** 6.11.0: "Possibly the same streamer": names (the one to keep first) and their display names, in the same order */
+export const SameStreamer = z.looseObject({ names: z.array(z.string()), keep: z.string().default(''),
+  why: z.string().default('name'), display: z.array(z.string()).default([]) })
+export type SameStreamer = z.infer<typeof SameStreamer>
+export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), same: z.array(SameStreamer).default([]),
+  ledger: z.string().default('') })
 export type StreamerList = z.infer<typeof StreamerList>
 
 export const VodViews = z.looseObject({ avg: z.number().nullish(), n: z.number().nullish(), at: z.number().nullish(),
@@ -1153,8 +1160,13 @@ export const StreamerPage = z.looseObject({
     takedowns: z.looseObject({ removed: z.number().default(0), restricted: z.number().default(0) }).default({ removed: 0, restricted: 0 }),
   }),
   learned: Explain.nullish(),
-  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number() })).default([]),
+  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number(), from: z.string().default('') })).default([]),
   twitch: z.string().default(''), vod_views: VodViews.nullish(),
+  /** 6.11.0: the names merged into this streamer, each with what you'd filled in for it (it comes back with Split).
+   *  into: the streamer it was merged into (this one, or a name merged into it) */
+  merged: z.array(z.looseObject({ name: z.string(), display: z.string().default(''), at: z.number().nullish(),
+    into: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+    notes: z.string().default(''), collaborators: z.string().default(''), others: z.string().default('') })).default([]),
   statuses: z.array(z.looseObject({ value: z.string(), label: z.string() })).default([]),
 })
 export type StreamerPage = z.infer<typeof StreamerPage>

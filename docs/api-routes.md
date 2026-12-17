@@ -84,6 +84,9 @@
 | POST | `/api/streamers/log` |
 | POST | `/api/streamers/log/remove` |
 | POST | `/api/streamers/forget` |
+| POST | `/api/streamers/merge` |
+| POST | `/api/streamers/split` |
+| POST | `/api/streamers/not-same` |
 | POST | `/api/history/match` |
 | POST | `/api/history/assign` |
 | POST | `/api/history/label` |

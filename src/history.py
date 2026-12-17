@@ -158,6 +158,21 @@ def norm_filters(raw: Optional[dict]) -> dict:
 _WHO = "lower(coalesce(nullif(m.streamer, ''), s.streamer, ''))"
 
 
+def _group(name: str, mg: dict) -> list:
+    """Every spelling of a streamer and of the names merged into them (as is and as a YouTube @handle): the
+    streamer filter matches any of them."""
+    k = ledger.streamer_key(name)
+    k = mg.get(k, k)
+    names = [k] + [a for a, b in mg.items() if b == k]
+    return sorted(set(names) | {"@" + n for n in names})
+
+
+def _shown(who: str, mg: dict) -> str:
+    """A moment's streamer as History shows it: the streamer it was merged into, else as written."""
+    k = ledger.streamer_key(who)
+    return mg[k] if k in mg else who
+
+
 def _fts(text: str) -> str:
     """Words for FTS5, each quoted, the last one a prefix ("clu" finds "clutch" as you type)."""
     words = re.findall(r"\w+", text)
@@ -250,6 +265,7 @@ def _family_sets(c, nums: dict) -> tuple:
         stage.update((m, "tracked") for m in fam["tracked"])
         fam["stage"] = stage
         fam["fam_json"] = json.dumps(sorted(stage))
+        fam["merged"] = ledger.merged(c)        # streamers you merged (Streamers): counted as the one you kept
         return fam, fam["best"]
     # the version is read before the sets: a write in between only means they're worked out again next time
     return _kept("families", _ledger_version(), nums, make)
@@ -267,11 +283,18 @@ def _where(f: dict, fam: dict, best: dict) -> Optional[tuple]:
         terms = _fts(f["q"])
         if not terms:
             return None
-        where.append("m.moment_id IN (SELECT rowid FROM moments_fts WHERE moments_fts MATCH :q)")
+        fts = "m.moment_id IN (SELECT rowid FROM moments_fts WHERE moments_fts MATCH :q)"
+        mg = fam.get("merged") or {}
+        k = ledger.streamer_key(f["q"])
+        if mg and re.fullmatch(r"[\w.]+", k) and (k in mg or k in mg.values()):
+            # a merged streamer's name finds the moments of every name merged with it
+            fts = f"({fts} OR {_WHO} IN (SELECT value FROM json_each(:qwho)))"
+            args["qwho"] = json.dumps(_group(k, mg))
+        where.append(fts)
         args["q"] = terms
     if f["streamer"]:
-        where.append(f"{_WHO} = :streamer")
-        args["streamer"] = f["streamer"]
+        where.append(f"{_WHO} IN (SELECT value FROM json_each(:streamer))")
+        args["streamer"] = json.dumps(_group(f["streamer"], fam.get("merged") or {}))
     if f["game"]:
         where.append("m.game = :game")
         args["game"] = f["game"]
@@ -336,14 +359,23 @@ def _rank_best(top: list, best: dict) -> list:
     return sorted(top, key=lambda m: (-best[m][0], -(best[m][1] or 0), -m))
 
 
+_FAM_DECISIONS = ("SELECT decision, count(*) FROM moments INDEXED BY moments_decision WHERE moment_id IN (SELECT value "
+                  "FROM json_each(?)) GROUP BY decision")
+
+
 def _list_all(c, f: dict, fam: dict, best: dict, offset: int, limit: int) -> tuple:
     """(counts, page ids) with no filter but the stage: counts from an index alone, and the page sorted on ids only
     (carrying another column through the sort made SQLite read every moment's row for it)."""
-    # the family by its own stage; everyone else by decision (one probe each: looking up the family's decisions
-    # instead cost 20 ms)
-    counts = _tally({s: 0 for s in STAGES}, c.execute(
-        "SELECT decision, count(*) FROM moments WHERE moment_id NOT IN (SELECT value FROM json_each(?)) GROUP BY "
-        "decision", (fam["fam_json"],)), [], fam)
+    # every moment by its decision, then the family moved to its own stage: their decisions come from a narrow index
+    # (moments_decision), each looked up by id (leaving them out of a count checked all 50,000 against the list)
+    counts = _tally({s: 0 for s in STAGES}, c.execute("SELECT decision, count(*) FROM moments GROUP BY decision"), [],
+                    fam)
+    try:
+        fam_dec = c.execute(_FAM_DECISIONS, (fam["fam_json"],)).fetchall()
+    except sqlite3.OperationalError:        # a ledger without the index (one that couldn't be brought up to date)
+        fam_dec = c.execute(_FAM_DECISIONS.replace(" INDEXED BY moments_decision", ""), (fam["fam_json"],)).fetchall()
+    for dec, n in fam_dec:
+        counts[dec if dec in ("kept", "skipped") else "found"] -= n
     for st in fam["stage"].values():
         counts[st] += 1
     cond, args = _stage_sql(f, fam, "m.moment_id", "m.decision")
@@ -354,15 +386,29 @@ def _list_all(c, f: dict, fam: dict, best: dict, offset: int, limit: int) -> tup
         return counts, [m for (m,) in c.execute(
             f"SELECT m.moment_id{_FROM}{where} ORDER BY coalesce(s.started_at, m.first_seen) DESC, m.peak, "
             "m.moment_id LIMIT :lim OFFSET :off", args)]
-    args["ranked"] = json.dumps([m for m, b in best.items() if b[0] is not None])
-    top = _rank_best([m for (m,) in c.execute(
-        "SELECT m.moment_id FROM moments m WHERE m.moment_id IN (SELECT value FROM json_each(:ranked))"
-        + (" AND " + cond if cond else ""), args)], best)
+    ranked = [m for m, b in best.items() if b[0] is not None]
+    if cond:
+        args["ranked"] = json.dumps(ranked)
+        top = _rank_best([m for (m,) in c.execute(
+            "SELECT m.moment_id FROM moments m WHERE m.moment_id IN (SELECT value FROM json_each(:ranked)) AND "
+            + cond, args)], best)
+    else:
+        top = _rank_best(ranked, best)      # every compared moment is in the ledger (a forgotten one loses its posts)
     rest_off = max(0, offset - len(top))
-    rest = [m for (m,) in c.execute(
-        "SELECT m.moment_id FROM moments m WHERE m.moment_id NOT IN (SELECT value FROM json_each(:ranked))"
-        + (" AND " + cond if cond else "") + " ORDER BY m.quality IS NULL, m.quality DESC, m.moment_id DESC "
-        "LIMIT :lim OFFSET :roff", dict(args, roff=rest_off))]
+    # the rest by score: read from the list's index, skipping the compared ones here (asking SQLite to leave them
+    # out checked all 50,000 moments against the list, the slowest part of a first read after a write)
+    skip = set(ranked)
+    rest = []
+    seen = 0
+    for (m,) in c.execute("SELECT m.moment_id FROM moments m" + where + " ORDER BY m.quality IS NULL, m.quality DESC, "
+                          "m.moment_id DESC LIMIT :n", dict(args, n=rest_off + limit + len(skip))):
+        if m in skip:
+            continue
+        if seen >= rest_off:
+            rest.append(m)
+            if len(rest) >= limit:
+                break
+        seen += 1
     return counts, (top[offset:] + rest)[:limit]
 
 
@@ -518,7 +564,8 @@ def _rows(c, page: list, best: dict, fam: dict, nums: dict) -> list:
             bst = {"by": "score", "score": round(quality) if quality is not None else None}
         at = s0 if s0 is not None else peak
         out.append({"moment_id": mid, "stream_id": sid, "title": title, "reason": reason, "start": s0, "end": e0,
-                    "peak": peak, "stage": stage[mid], "decision": decision, "game": game, "streamer": who,
+                    "peak": peak, "stage": stage[mid], "decision": decision, "game": game,
+                    "streamer": _shown(who or "", fam.get("merged") or {}),
                     "labels": labels.get(mid, []), "best": bst, "versions": versions.get(mid, []),
                     "posts": posts.get(mid, []),
                     "stream": {"title": stitle or "", "platform": plat or "", "source": src or "", "duration": dur,
@@ -558,9 +605,13 @@ def _facet_counts(c) -> dict:
     out: dict = {}
     try:
         out["moments"] = c.execute("SELECT count(*) FROM moments").fetchone()[0]
-        out["streamers"] = [{"name": n, "moments": k} for n, k in c.execute(
-            f"SELECT {_WHO} AS who, count(*) FROM moments m LEFT JOIN streams s ON s.stream_id=m.stream_id "
-            "GROUP BY who HAVING who<>'' ORDER BY count(*) DESC, who")]
+        mg = ledger.merged(c)
+        by: dict = {}
+        for n, k in c.execute(f"SELECT {_WHO} AS who, count(*) FROM moments m LEFT JOIN streams s ON "
+                              "s.stream_id=m.stream_id GROUP BY who HAVING who<>''"):
+            shown = _shown(n, mg)       # names you merged are one streamer
+            by[shown] = by.get(shown, 0) + k
+        out["streamers"] = [{"name": n, "moments": k} for n, k in sorted(by.items(), key=lambda x: (-x[1], x[0]))]
         out["games"] = [{"game": g, "moments": k} for g, k in c.execute(
             "SELECT game, count(*) FROM moments WHERE game<>'' GROUP BY game ORDER BY count(*) DESC, game")]
         out["accounts"] = [{"key": a, "platform": p, "account": a, "posts": k} for p, a, k in c.execute(
@@ -680,7 +731,7 @@ def analytics(raw: Optional[dict] = None) -> dict:
             pl = list(pm)
             for mid, who, game in c.execute(f"SELECT m.moment_id, {_WHO}, m.game FROM moments m LEFT JOIN streams s ON "
                                             f"s.stream_id=m.stream_id WHERE m.moment_id IN ({_in(pl)})", pl):
-                info[mid] = (who, game)
+                info[mid] = (_shown(who or "", fam.get("merged") or {}), game)
             labels: dict = {}
             for mid, lb in c.execute(f"SELECT moment_id, label FROM labels WHERE removed=0 AND moment_id IN ({_in(pl)})",
                                      pl):
@@ -759,7 +810,8 @@ def to_confirm() -> dict:
     nums = _numbers()
     try:
         names = ledger._streamer_names(c)
-        out["streamers"] = sorted({v for v in names.values() if v})
+        mg = ledger.merged(c)       # a merged name is offered as the streamer you kept
+        out["streamers"] = sorted({mg.get(v, v) for v in names.values() if v})
         sugg: dict = {}
         for pid, level, target, conf, ev, plat, acct, at, cap, url in c.execute(
                 """SELECT m.post_id, m.level, m.target, m.confidence, m.evidence, p.platform, p.account, p.posted_at,
