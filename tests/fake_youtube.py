@@ -14,6 +14,8 @@ channel's dashboard (/channel/<CHANNEL>/), and /channel/<CHANNEL>/videos/short i
 (10, 30 or 50, chosen in the footer's "Rows per page", #page-size) with a Next page button (#navigate-after, aria-disabled
 on the last page). Each row is a ytcp-video-row with its link, title, date and cover image (/cover/<id>.jpg; srv.covers
 counts the requests). srv.sizes records the page sizes chosen.
+6.8.0: start(videos=[{"id", "title", "at", "length"}, …]) adds the long-form list, /channel/<CHANNEL>/videos/upload,
+the same table with each video's length ("1:02:03") on its thumbnail, as YouTube Studio's Videos tab shows it.
 """
 
 from __future__ import annotations
@@ -144,7 +146,7 @@ f.addEventListener('change', () => {
 CHANNEL = "UCfakechannel0000000000a"
 HOME = "<!doctype html><meta charset=utf-8><title>Channel dashboard - YouTube Studio</title><body><h1>Channel dashboard</h1>"
 SHORTS = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube Studio</title>
-<body><h1>Channel content</h1><div id=tabs><a href="#">Videos</a> <b>Shorts</b></div>
+<body><h1>Channel content</h1><div id=tabs>%(tabs)s</div>
 <div id=rows></div>
 <ytcp-table-footer>Rows per page:
   <ytcp-select id=page-size><div id=trigger role=button tabindex=0></div></ytcp-select>
@@ -162,7 +164,8 @@ function show() {        // YouTube redraws the table a moment after a change, a
     const rows = document.getElementById('rows');
     for (const v of ALL.slice(page * size, (page + 1) * size)) {
       const r = document.createElement('ytcp-video-row');
-      r.innerHTML = `<a href="/video/${v.id}/edit"><img src="/cover/${v.id}.jpg" alt=""></a>` +
+      r.innerHTML = `<a href="/video/${v.id}/edit"><img src="/cover/${v.id}.jpg" alt="">` +
+        (v.len ? `<div class=thumb-overlay><span id=overlay-time-status> ${v.len} </span></div>` : '') + `</a>` +
         `<div id=video-title></div><div class="tablecell-date">${fmt(v.at)}<br>Published</div>`;
       r.querySelector('#video-title').innerText = v.title;
       rows.append(r);
@@ -209,7 +212,12 @@ class _H(BaseHTTPRequestHandler):
             return self._send(HOME)
         if u.path == f"/channel/{CHANNEL}/videos/short":
             import json
-            return self._send(SHORTS % {"all": json.dumps(self.server.shorts)})
+            return self._send(SHORTS % {"all": json.dumps(self.server.shorts), "tabs": '<a href="#">Videos</a> <b>Shorts</b>'})
+        if u.path == f"/channel/{CHANNEL}/videos/upload":
+            import json
+            self.server.lists.append("upload")
+            rows = [dict(v, len=_clock(v.get("length"))) for v in self.server.videos]
+            return self._send(SHORTS % {"all": json.dumps(rows), "tabs": '<b>Videos</b> <a href="#">Shorts</a>'})
         if u.path == "/signin":
             self.server.signed = True
             return self._send("<!doctype html><title>Signed in</title><script>location.href='/upload'</script>")
@@ -242,6 +250,14 @@ class _H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
 
+def _clock(secs) -> str:
+    if not secs:
+        return ""
+    secs = int(secs)
+    h, m, x = secs // 3600, secs // 60 % 60, secs % 60
+    return f"{h}:{m:02d}:{x:02d}" if h else f"{m}:{x:02d}"
+
+
 def many(n: int, every: float = 2 * 86400, now: float = 0.0) -> list:
     """n Shorts, newest first, one every `every` seconds going back from now: [{id, title, at}] (11-character ids)."""
     import time
@@ -249,11 +265,12 @@ def many(n: int, every: float = 2 * 86400, now: float = 0.0) -> list:
     return [{"id": f"s{i:010d}", "title": f"Short number {n - i}", "at": now - int(i * every)} for i in range(n)]
 
 
-def start(mode="", shorts=None):
+def start(mode="", shorts=None, videos=None):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.mode, srv.signed = mode, False
     srv.shorts, srv.covers, srv.sizes = list(shorts or []), 0, []
+    srv.videos, srv.lists = list(videos or []), []
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
     srv.home_url = f"http://127.0.0.1:{srv.server_address[1]}/channel/{CHANNEL}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()

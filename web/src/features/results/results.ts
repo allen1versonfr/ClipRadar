@@ -428,3 +428,50 @@ export function pausedLine(paused: Record<string, number> | undefined, now: numb
     .map(([s, t]) => `${SITE[s] ?? s} turned away too many view checks, so its numbers are paused until ${at(t)}. Clip Radar picks them up again on its own.`)
     .join(' ')
 }
+
+/** 6.8.0: Find YT video links in YouTube Studio: what it read, and what it did with the long-form uploads. */
+export function videosResult(r: { linked: number; offered: number; read: number; waiting?: number | null | undefined;
+  complete?: boolean | undefined }): string {
+  if (!r.read) return "No videos showed in YouTube Studio's Videos list. Are you signed in to the right channel?"
+  const read = `Read ${plural(r.read, 'video')}`
+  if (!r.waiting) return `${read}. No Export VOD or Segments upload was waiting for its link.`
+  const parts = [r.linked ? `${plural(r.linked, 'upload')} linked` : '',
+    r.offered ? `${plural(r.offered, 'upload')} to pick a video for` : ''].filter(Boolean)
+  const left = r.waiting - r.linked - r.offered
+  return `${read}: ${parts.join(', ') || 'no match for your uploads'}${left > 0 && parts.length ? `, ${left} not found` : ''}.`
+    + (r.complete === false ? ' It stopped before the end of the list.' : '')
+}
+
+/** What each TikTok or YouTube Studio report is called, as Studio names it. */
+export const REPORT_NAMES: Record<string, string> = {
+  overview: 'Overview', viewers: 'Viewers', followers: 'Followers', gender: 'Follower gender',
+  territories: 'Top territories', activity: 'Follower activity', content: 'Content', youtube: 'daily totals',
+}
+
+/** '16 Dec 2026' for '2026-12-16'. */
+export function shortDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  if (!y || !m || !d) return day
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const listWords = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+
+/** 6.8.0: what an imported Studio download added, in one or two sentences. */
+export function reportImported(r: { found: string[]; skipped: string[]; days: number; account_days: number; first: string;
+  through: string; posts: number; matched: number; added: number; other: number; exported: string }): string {
+  const names = listWords(r.found.map(k => REPORT_NAMES[k] ?? k))
+  const out: string[] = []
+  const days = Math.max(r.days, r.account_days)
+  if (days) out.push(`${plural(days, 'day')} of account figures, ${shortDay(r.first)} to ${shortDay(r.through)}`)
+  if (r.found.some(k => ['gender', 'territories', 'activity'].includes(k))) out.push('your audience')
+  if (r.posts) {
+    const how = [r.matched ? `${r.matched} already in Results` : '', r.added ? `${r.added} added` : '',
+      r.other ? `${r.other} on another account, left out` : ''].filter(Boolean).join(', ')
+    out.push(`totals for ${plural(r.posts, 'post')} as of ${shortDay(r.exported)} (${how})`)
+  }
+  let said = `Imported ${names}: ${listWords(out)}.`
+  if (r.posts) said += " TikTok's Content report lists your top posts, not every post."
+  if (r.skipped.length) said += ` Not read: ${r.skipped.join(', ')}.`
+  return said
+}

@@ -2181,6 +2181,8 @@ def view(S) -> dict:
             "preview_job": job("vod_preview_job"), "export_job": job("vodexport_job"),
             "exported": bool(out and os.path.isfile(out)), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
             "yt_text": yt_text(pr),
+            # 6.8.0: chapters for the YouTube description, from this video's Segments edit
+            "chapters": _guard_chapters(pr, pid),
             # 5.18.0: a saved live stream exported on its own (Export when saved)
             "auto": autoexport.view_of(autoexport.for_video(pr.get("workdir") or "")),
         })
@@ -2192,6 +2194,70 @@ def view(S) -> dict:
             "seglearn": seglearn.summary(),                   # 5.22.0: what Suggest segments learned from your segments
             "censor": cfg.get("censor", "off"), "censor_categories": [safety.CATEGORIES[c]["label"] for c in
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
+
+
+CHAPTER_MIN = 10.0        # seconds: YouTube's shortest chapter
+CHAPTERS_LEAST = 3        # YouTube shows chapters only when there are at least this many
+
+
+def stamp(t: float) -> str:
+    """A chapter's time as YouTube reads it: 0:00, 42:10, 1:02:03."""
+    t = int(t)
+    h, m, sec = t // 3600, t // 60 % 60, t % 60
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def _guard_chapters(pr: dict, pid: str) -> Optional[dict]:
+    try:
+        return chapters(pr, pid)
+    except Exception:       # noqa: BLE001  the screen opens without chapters rather than not at all
+        return None
+
+
+def chapters(pr: dict, pid: str = "") -> Optional[dict]:
+    """6.8.0 (Phase 3): chapters for the full VOD's YouTube description, from the newest Segments edit of this video:
+    each segment's start in the VOD and its name ("0:00 Stream starts", "42:10 Plays League"). The export is the whole
+    video, so a segment's start in the video is its time in the export. YouTube's rules: the first chapter at 0:00
+    (a segment starting in the first 10 seconds moves there, otherwise "Stream starts" opens the list), at least three,
+    each at least 10 seconds long. When the segments don't meet them, there's no text and why says which rule.
+    {"edit", "text", "why"}, or None when no edit of this video has segments."""
+    import segments
+    video = os.path.normcase(os.path.abspath(str(pr.get("video") or "")))
+    edits = [e for e in segments._load() if any(s.get("on", True) for s in e.get("segments") or [])
+             and ((pid and e.get("pid") == pid)
+                  or (e.get("video") and os.path.normcase(os.path.abspath(str(e["video"]))) == video))]
+    if not edits:
+        return None
+    e = max(edits, key=lambda x: float(x.get("updated") or x.get("created") or 0))
+    dur = _duration(pr)
+    rows = []
+    for k, sg in enumerate(e["segments"]):
+        if not sg.get("on", True):
+            continue
+        name = " ".join(segments.dated(str(sg.get("name") or ""), "").split()) or f"Segment {k + 1}"
+        start = float(sg.get("start") or 0)
+        if not dur or start < dur:
+            rows.append([start, name[:100]])
+    rows.sort(key=lambda r: r[0])
+    out = {"edit": str(e.get("name") or "Segments"), "text": "", "why": ""}
+    if rows and rows[0][0] < CHAPTER_MIN:
+        rows[0][0] = 0.0
+    elif rows:
+        rows.insert(0, [0.0, "Stream starts"])
+    if len(rows) < CHAPTERS_LEAST:
+        out["why"] = f"YouTube needs at least {CHAPTERS_LEAST} chapters, and this edit gives {len(rows)}."
+        return out
+    for a, b in zip(rows, rows[1:]):
+        if b[0] - a[0] < CHAPTER_MIN:
+            out["why"] = (f"“{a[1]}” and “{b[1]}” start less than {int(CHAPTER_MIN)} seconds apart, and YouTube needs "
+                          f"each chapter to be at least {int(CHAPTER_MIN)} seconds long.")
+            return out
+    if dur and dur - rows[-1][0] < CHAPTER_MIN:
+        out["why"] = (f"“{rows[-1][1]}” starts less than {int(CHAPTER_MIN)} seconds before the end, and YouTube needs "
+                      f"each chapter to be at least {int(CHAPTER_MIN)} seconds long.")
+        return out
+    out["text"] = "\n".join(f"{stamp(t)} {name}" for t, name in rows)
+    return out
 
 
 def yt_text(pr: dict) -> dict:

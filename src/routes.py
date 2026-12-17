@@ -985,12 +985,16 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
         if p == "/api/performance/studio":
-            # 5.16.0: Results › Find links in TikTok Studio / YouTube Studio (studio_links.py), in the background
+            # 5.16.0: Results › Find links in TikTok Studio / Find Shorts links in YouTube Studio, in the background
             import studio_links
             platform = str(body.get("platform") or "")
             if platform not in performance.PLATFORMS:
                 return self._err("Pick TikTok or YouTube.")
-            if not studio_links.start(platform, lambda pl, rows: performance.from_studio(pl, rows)):
+            # 6.8.0: videos: Find YT video links (YouTube Studio's long-form Videos list, for Export VOD and Segments)
+            videos = platform == "youtube" and body.get("videos") is True
+            finish = ((lambda pl, rows: performance.from_studio_videos(rows)) if videos
+                      else (lambda pl, rows: performance.from_studio(pl, rows)))
+            if not studio_links.start(platform, finish, videos=videos):
                 return self._json({"ok": True, "already": True})
             return self._json({"ok": True})
         if p == "/api/spelling/check":
@@ -1588,6 +1592,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "youtube":
                     # an exported segment to YouTube: Upload to YouTube or Open YouTube Studio (5.1.3)
                     return self._json(segments.to_youtube(S, eid, body))
+                if act == "youtube_all":
+                    # Upload all to YouTube: every exported segment of the edit, one after another (6.8.0)
+                    return self._json(segments.upload_all(S, eid, body))
                 if act == "save":
                     return self._json({"ver": segments.save(body, S)["ver"]})
                 if act == "delete":

@@ -192,7 +192,7 @@ try:
         })
         rows_before = page.locator("[data-testid=results-row]").count()
         page.get_by_role("button", name="Import report").click()
-        page.get_by_text("Imported 1 day of Studio views.").wait_for()
+        page.get_by_text("Imported Overview: 1 day of account figures").wait_for()   # 6.8.0: names the report
         check("importing a report keeps every post in view, YouTube's too (6.6.6)",
               page.locator("[data-testid=results-row]").count() == rows_before
               and page.locator("[data-testid=results-row][data-key^='youtube:']").count() >= 1

@@ -7,6 +7,9 @@
   once, about 30, were kept), with its cover image, newest first; it stops at the end of the list, not at a pause.
 - A read that stops early (the time limit, the most it reads) says so instead of looking complete.
 - YouTube Studio's Shorts list comes in pages: rows per page is set to 50 and every page is read.
+- 6.8.0: Find YT video links reads the long-form Videos list the same way (once, page by page), with each video's
+  length and a watch?v= link, and links Export VOD and Segments uploads by title and length; the Shorts read leaves
+  them alone and never reads that list.
 - The background job's result says how many were read, how far back, and whether that was the whole list.
 
   python tests/test_studio_list.py
@@ -156,6 +159,45 @@ try:
           and rows[0]["url"] == f"https://www.youtube.com/shorts/{shorts[0]['id']}"
           and all(r["thumb"].endswith(f"/cover/{r['id']}.jpg") for r in rows), rows[:1])
     check("... complete, back to the oldest", rep.get("complete") is True and abs(rep["oldest"] - shorts[-1]["at"]) < 86400 * 1.5, rep)
+    check("... the Shorts read never opens the long-form Videos list", ysrv.lists == [], ysrv.lists)
+    ysrv.shutdown()
+
+    # ------------------------------------------------------------ YouTube: Find YT video links (6.8.0)
+    import performance
+    now = time.time()
+    long_videos = [{"id": "vodAAAAAAAA", "title": "Mira's full stream: the pizza night", "at": now - 3 * 3600, "length": 17408},
+                   {"id": "segBBBBBBBB", "title": "Plays League 12∕14∕2026", "at": now - 2 * 3600, "length": 2531},
+                   {"id": "segCCCCCCCC", "title": "Plays League 12∕14∕2026", "at": now - 1 * 3600, "length": 905}]
+    long_videos += [{"id": f"x{i:010d}", "title": f"Another upload {i}", "at": now - (5 + i) * 86400, "length": 600 + i}
+                    for i in range(60)]          # more than a page of 50
+    ysrv = fake_youtube.start(shorts=[{"id": "shortDDDDDD", "title": "Plays League 12∕14∕2026", "at": now - 3600}],
+                              videos=long_videos)
+    studio_links.YT_HOME = ysrv.home_url
+    rep = {}
+    rows = studio_links.read_list("youtube", steps.append, report=rep, videos=True)
+    check("Find YT video links reads the long-form Videos list, every page of it", ysrv.lists == ["upload"]
+          and sorted(r["id"] for r in rows) == sorted(v["id"] for v in long_videos), f"{len(rows)} {ysrv.lists}")
+    by = {r["id"]: r for r in rows}
+    check("... each with its length and a watch?v= link", by["vodAAAAAAAA"]["length"] == 17408
+          and by["segCCCCCCCC"]["length"] == 905 and by["vodAAAAAAAA"]["url"] == "https://www.youtube.com/watch?v=vodAAAAAAAA",
+          by.get("vodAAAAAAAA"))
+    vod = {"id": "vod-1", "result_kind": "vod", "title": "Mira's full stream: the pizza night", "end": 17408.4,
+           "yt": {"at": now - 4 * 3600}, "posts": {"youtube": {"state": "needed", "at": now - 4 * 3600}}}
+    seg = {"id": "segment-1", "result_kind": "segment", "title": "Plays League 12∕14∕2026", "end": 904.6,
+           "yt_text": {"title": "Plays League 12∕14∕2026"}, "yt": {"at": now - 2 * 3600},
+           "posts": {"youtube": {"state": "needed", "at": now - 2 * 3600}}}
+    short = {"id": "clip-1", "title": "Plays League 12∕14∕2026", "platform": "youtube", "start": 0, "end": 30,
+             "posts": {"youtube": {"state": "needed", "at": now - 2 * 3600}}}
+    got = performance.from_studio_videos(rows, items=[vod, seg, short], now=now)
+    check("... links the Export VOD upload and the Segments upload by title and length", got["linked"] == 2
+          and vod["posts"]["youtube"].get("key") == "youtube:vodAAAAAAAA"
+          and seg["posts"]["youtube"].get("key") == "youtube:segCCCCCCCC", (got, vod["posts"], seg["posts"]))
+    check("... the same title at another length is another video", seg["posts"]["youtube"]["key"] != "youtube:segBBBBBBBB")
+    check("... and leaves a Short's clip alone", short["posts"]["youtube"] == {"state": "needed", "at": now - 2 * 3600},
+          short["posts"])
+    post = performance._load()["posts"].get("youtube:vodAAAAAAAA") or {}
+    check("... tracked as a long-form post (its watch link, kind vod)", post.get("url") == "https://www.youtube.com/watch?v=vodAAAAAAAA"
+          and (post.get("clip") or {}).get("kind") == "vod", post)
     ysrv.shutdown()
 finally:
     p = studio_auto._state.get("proc")

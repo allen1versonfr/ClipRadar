@@ -23,7 +23,7 @@ public pages.
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right, insort
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 import json
 import os
@@ -98,11 +98,11 @@ def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
     data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "external": {},
-            "studio_reports": {}, "imported": False}
+            "studio_reports": {}, "studio_days": {}, "studio_audience": {}, "imported": False}
     got = persist.read_kept(_path(), "Views (performance.json)")
     if isinstance(got, dict):
         data.update({k: v for k, v in got.items() if k in data})
-    for k in ("accounts", "posts", "sites", "external", "studio_reports"):
+    for k in ("accounts", "posts", "sites", "external", "studio_reports", "studio_days", "studio_audience"):
         if not isinstance(data.get(k), dict):
             data[k] = {}
     _cache["data"] = data
@@ -1050,10 +1050,11 @@ def forget(account: str = "") -> dict:
         gone_keys = [k for k, p in d["posts"].items() if not account or p.get("account") == account]
         if not account:
             d["accounts"], d["posts"] = {}, {}
-            d["studio_reports"] = {}
+            d["studio_reports"], d["studio_days"], d["studio_audience"] = {}, {}, {}
         else:
             d["accounts"].pop(account, None)
-            d["studio_reports"].pop(account, None)
+            for k in ("studio_reports", "studio_days", "studio_audience"):
+                d[k].pop(account, None)
             d["posts"] = {k: p for k, p in d["posts"].items() if p.get("account") != account}
         _save()
     ledger.posts_forgotten(gone_keys)       # 6.7.0: their posts and readings leave the ledger; moments stay
@@ -1420,7 +1421,80 @@ def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Option
                 title_kind=TITLE_FROM.get(clip.get("title_from", ""), ""), score=clip.get("score"),
                 thumb=clip.get("thumb", ""), pct=pct.get(k), v7=v7(p), signals=signals(clip.get("feat") or {}),
                 snaps=[{x: s.get(x) for x in ("m", "age_h", "views", "likes", "comments", "t")} for s in p.get("snaps", [])],
-                kind=clip.get("kind", ""), item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")))
+                kind=clip.get("kind", ""), item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")),
+                report=_latest_report(p))
+
+
+def _latest_report(p: dict) -> Optional[dict]:
+    """The newest Content report total of a post (6.8.0): {day, views, likes, comments, shares}, or None."""
+    reports = p.get("reports") if isinstance(p.get("reports"), dict) else {}
+    if not reports:
+        return None
+    day = max(reports)
+    return dict({k: v for k, v in reports[day].items() if k != "t"}, day=day)
+
+
+FIGURE_DAYS = 30           # Results shows the last this many days of an account's report figures
+
+
+def studio_figures(d: dict, account: str = "", platform: str = "") -> list:
+    """6.8.0: what the imported TikTok Studio reports say about each account, for Results: the last 30 days of the
+    reports' account figures, followers, the audience, and how many posts the newest Content report covered."""
+    out = []
+    keys = set(d["studio_days"]) | set(d["studio_audience"]) | {
+        p.get("account") for p in d["posts"].values() if p.get("reports") and p.get("account")}
+    for k in sorted(x for x in keys if x):
+        acct = d["accounts"].get(k) or {}
+        site = acct.get("platform") or k.split(":", 1)[0]
+        if (account and k != account) or (platform and site != platform):
+            continue
+        days = d["studio_days"].get(k) or {}
+        row: dict = {"account": k, "name": acct.get("name", k), "platform": site}
+        if days:
+            through = max(days)
+            since = (date.fromisoformat(through) - timedelta(days=FIGURE_DAYS - 1)).isoformat()
+            recent = [days[x] for x in sorted(days) if x >= since]
+            totals = {f: sum(r[f] for r in recent if r.get(f) is not None)
+                      for f in ("profile_views", "likes", "comments", "shares")
+                      if any(r.get(f) is not None for r in recent)}
+            seen = [r for r in recent if r.get("viewers") is not None]
+            if seen:
+                totals["viewers_a_day"] = round(sum(r["viewers"] for r in seen) / len(seen))
+                new = sum(r.get("new_viewers") or 0 for r in seen)
+                back = sum(r.get("returning_viewers") or 0 for r in seen)
+                if new + back:
+                    totals["new_share"] = round(new / (new + back), 3)
+            counted = [x for x in sorted(days) if days[x].get("followers") is not None]
+            if counted:
+                totals["followers"] = days[counted[-1]]["followers"]
+                totals["followers_on"] = counted[-1]
+                changes = [r["follower_change"] for r in recent if r.get("follower_change") is not None]
+                if changes:
+                    totals["followers_gained"] = sum(changes)
+            row.update(through=through, since=max(since, min(days)), figures=totals)
+        aud = d["studio_audience"].get(k) or {}
+        if aud:
+            a: dict = {}
+            if aud.get("gender"):
+                a["gender"] = aud["gender"]
+            if aud.get("territories"):
+                a["territories"] = aud["territories"]
+            act = aud.get("activity") or {}
+            if act:
+                by_hour = [[v[h] for v in act.values() if isinstance(v, list) and len(v) == 24 and v[h] is not None]
+                           for h in range(24)]
+                means = [sum(x) / len(x) if x else -1 for x in by_hour]
+                a["busiest_hour"] = max(range(24), key=lambda h: means[h]) if max(means) > 0 else None
+                a["activity_from"], a["activity_to"] = min(act), max(act)
+            row["audience"] = a
+        reported = [p for p in d["posts"].values() if p.get("account") in (k, "") and p.get("reports")
+                    and p.get("platform") == site]
+        if reported:
+            newest = max(max(p["reports"]) for p in reported)
+            row["content"] = {"exported": newest, "posts": sum(1 for p in reported if newest in p["reports"])}
+        if len(row) > 3:
+            out.append(row)
+    return out
 
 
 def needed(items: list) -> list:
@@ -1443,31 +1517,114 @@ def _why(ln: dict) -> str:
     return "no_link_read" if w in ("studio", "youtube_dialog") else w
 
 
+REPORTS_KEPT = 12          # a post's Content report totals kept, newest first (one per export day)
+ACTIVITY_DAYS = 28         # days of TikTok's Follower activity kept per account
+
+
+def _report_post(d: dict, account: str, row: dict, now: float) -> tuple:
+    """A Content report row's post (6.8.0): (key, the post with this report's totals added, "matched" | "added" |
+    "other"). A post the report names that Results doesn't have yet is added the way Find links in Studio adds one."""
+    k = key_of("tiktok", row["video_id"])
+    old = d["posts"].get(k)
+    if old is not None and old.get("account") and old["account"] != account:
+        return k, None, "other"
+    t = time.mktime(date.fromisoformat(row["exported"]).timetuple()) + 12 * 3600
+    figures = {f: row[f] for f in ("views", "likes", "comments", "shares") if row.get(f) is not None}
+    if old is None:
+        posted = (time.mktime(date.fromisoformat(row["posted"]).timetuple()) + 12 * 3600 if row.get("posted")
+                  else float(id_time(row["video_id"]) or t))
+        post = {"platform": "tiktok", "video_id": row["video_id"], "url": row["url"], "account": "",
+                "how": "studio_report", "posted_at": float(id_time(row["video_id"]) or posted),
+                "posted_at_from": "studio", "item": "", "snaps": [], "state": "waiting", "next": 0.0, "tries": 0,
+                "confirm": 0, "fails": [], "missed": [],
+                "clip": {"streamer": "", "source": "", "key": "", "title": row.get("caption", "")[:120], "title_from": "",
+                         "length": None, "score": None, "feat": {}, "thumb": ""}}
+        if row.get("handle"):
+            post["handle"] = row["handle"]
+        if now - post["posted_at"] > OLD_AFTER:
+            post["old"] = True
+        how = "added"
+    else:
+        post = dict(old, clip=dict(old.get("clip") or {}))
+        if not post["clip"].get("title") and row.get("caption"):
+            post["clip"]["title"] = row["caption"][:120]
+        how = "matched"
+    reports = dict(post.get("reports") or {})
+    reports[row["exported"]] = dict(figures, t=round(t))
+    post["reports"] = {day: reports[day] for day in sorted(reports, reverse=True)[:REPORTS_KEPT]}
+    return k, post, how
+
+
 def import_studio_report(account: str, name: str, encoded: str, end_date: str = "") -> dict:
+    """Results › Import a Studio report. 6.6.4: daily account views. 6.8.0 (Phase 3): every TikTok Studio report.
+    Account figures per day (profile views, likes, comments, shares, viewers, followers) and the audience (gender,
+    where your followers are, when they're online) are kept per account and never enter a post's readings. A
+    Content report's totals are kept on each post as report totals, never as a milestone reading; it re-runs the
+    ledger's matcher, as a Studio read does."""
     import studio_reports
 
     with _lock:
         platform = (_load()["accounts"].get(account) or {}).get("platform")
     if platform not in PLATFORMS:
         raise ValueError("Choose the Results account that exported the report.")
-    totals = studio_reports.read_report(name, encoded, platform, end_date)
+    got = studio_reports.read_reports(name, encoded, platform, end_date)
+    now = time.time()
+    counts = {"matched": 0, "added": 0, "other": 0}
+    changed: dict = {}
     with _lock:
         d = _load()
         if (d["accounts"].get(account) or {}).get("platform") != platform:
             raise ValueError("That account is no longer in Results.")
         reports = dict(d["studio_reports"])
-        reports[account] = {**reports.get(account, {}), **totals}
-        updated = dict(d, studio_reports=reports)
+        if got["daily"]:
+            reports[account] = {**reports.get(account, {}), **got["daily"]}
+        days = dict(d["studio_days"])
+        if got["days"]:
+            mine = {day: dict(v) for day, v in (days.get(account) or {}).items()}
+            for day, figures in got["days"].items():
+                mine.setdefault(day, {}).update(figures)
+            days[account] = mine
+        audience = dict(d["studio_audience"])
+        if got["audience"]:
+            mine = dict(audience.get(account) or {})
+            for kind, value in got["audience"].items():
+                if kind == "activity":
+                    value = {**(mine.get("activity") or {}), **value}
+                    value = {day: value[day] for day in sorted(value)[-ACTIVITY_DAYS:]}
+                mine[kind] = value
+            mine["at"] = round(now)
+            audience[account] = mine
+        posts = dict(d["posts"])
+        for row in got["posts"]:
+            k, post, how = _report_post(d, account, row, now)
+            counts[how] += 1
+            if post is not None:
+                posts[k] = changed[k] = post
+        updated = dict(d, studio_reports=reports, studio_days=days, studio_audience=audience, posts=posts)
         try:
             persist.write_json(_path(), updated)
         except (OSError, RuntimeError) as e:
             raise ValueError("Clip Radar couldn't save the report.") from e
-        d["studio_reports"] = reports
+        d.update(studio_reports=reports, studio_days=days, studio_audience=audience, posts=posts)
         try:
             persist.write_json(_path() + ".bak", updated)
         except (OSError, RuntimeError):
             pass
-    return {"days": len(totals), "last": max(totals)}
+    for k, post in changed.items():
+        ledger.post_changed(k, post)
+    if changed:
+        ON_CHANGE()
+        if counts["added"]:
+            _wake.set()
+        ledger.match_posts()        # Phase 3: a Content report re-runs the matcher; your confirmed links stay
+    exported = sorted({r["exported"] for r in got["posts"]})
+    outcome.log("views", "ok", site=platform, via="report", found=",".join(got["found"]), days=len(got["daily"]),
+                posts=len(got["posts"]), **counts)
+    every = sorted(set(got["daily"]) | set(got["days"]))
+    return {"days": len(got["daily"]), "last": max(got["daily"]) if got["daily"] else "",
+            "account_days": len(got["days"]), "first": every[0] if every else "", "through": every[-1] if every else "",
+            "found": got["found"], "skipped": got["skipped"], "audience": sorted(got["audience"]),
+            "posts": len(got["posts"]), "exported": exported[-1] if exported else "", **counts}
 
 
 def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None,
@@ -1511,8 +1668,10 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         studio = studio_links.status()
     except Exception:
         studio = {}
+    with _lock:
+        figures = studio_figures(_load(), account, platform)
     return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio,
-                daily=daily, current_days=current_days)
+                daily=daily, current_days=current_days, studio_figures=figures)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list
@@ -1541,6 +1700,9 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
         raise ValueError("Pick TikTok or YouTube.")
     now = now or time.time()
     items = ITEMS() if items is None else items
+    # 6.8.0: Export VOD and Segments uploads are long-form videos, never on the Shorts list: Find YT video links
+    # (from_studio_videos) looks for them. Before, a VOD uploaded by hand was retired here as "not posted" after 3 days
+    items = [it for it in items if not it.get("result_kind")]
     entries = [{"id": r["id"], "description": r.get("caption") or "", "timestamp": r.get("at"), "studio": True}
                for r in rows if isinstance(r, dict) and r.get("id")]
     by_id = {r["id"]: r for r in rows if isinstance(r, dict) and r.get("id")}
@@ -1642,6 +1804,113 @@ def from_studio(platform: str, rows: list, items: Optional[list] = None, now: Op
     outcome.log("views", "ok", site=platform, via="studio", linked=linked_n, offered=offered, added=added, flagged=flagged,
                 retired=retired)
     return {"linked": linked_n, "offered": offered, "added": added, "flagged": flagged, "retired": retired}
+
+
+LONG_SLACK = 2.0           # seconds a long-form video's length on YouTube may differ from the uploaded file's ...
+LONG_SLACK_SHARE = 0.005   # ... or this share of it, whichever is more (YouTube rounds to the second)
+LENGTH_OF: Optional[Callable[[str], Optional[float]]] = None     # tests: a file's length without FFmpeg
+
+
+def _file_length(path: str) -> Optional[float]:
+    if LENGTH_OF is not None:
+        return LENGTH_OF(path)
+    try:
+        import engine
+        n = float(engine.probe(path).get("duration") or 0)
+    except Exception:       # noqa: BLE001  no FFmpeg, or the file can't be read: matched by title alone
+        return None
+    return n if n > 0 else None
+
+
+def long_length(it: dict) -> Optional[float]:
+    """The length of a long-form upload's file: as kept with it, else read from the file once and kept."""
+    n = float(it.get("end") or 0) - float(it.get("start") or 0)
+    if n > 0:
+        return n
+    path = str(it.get("path") or "")
+    n = _file_length(path) if path and os.path.isfile(path) else None
+    if n:
+        it["end"] = round(n, 2)
+    return n
+
+
+def long_candidates(it: dict, entries: list, taken: set) -> list:
+    """The videos on YouTube Studio's Videos list that could be this Export VOD or Segments upload, best first (at
+    most 3): its title, and its length when both are known (a different length is a different video). sure: most of
+    the title's words, and the same length or none to compare."""
+    length = long_length(it)
+    handed = _handed(it, "youtube") or float(((it.get("posts") or {}).get("youtube") or {}).get("at") or 0)
+    ours, title = _our_text(it, "youtube"), str(it.get("title") or "")
+    out = []
+    for e in entries:
+        vid = str(e.get("id") or "")
+        if not vid or key_of("youtube", vid) in taken:
+            continue
+        at = _num(e.get("at"))
+        if at is not None and handed and at < handed - 86400:      # up before Clip Radar made it: not this one
+            continue
+        text = str(e.get("caption") or "")
+        sim = max(similarity(ours, text), similarity(title, text) if title and title != ours else 0.0)
+        if sim < MAYBE:
+            continue
+        dur = e.get("length") if isinstance(e.get("length"), (int, float)) else None
+        if dur is not None and length and abs(dur - length) > max(LONG_SLACK, length * LONG_SLACK_SHARE):
+            continue
+        out.append({"video_id": vid, "caption": text[:200], "at": at, "length": dur, "sim": round(sim, 2),
+                    "sure": sim >= SURE})
+    out.sort(key=lambda c: (-c["sure"], -c["sim"], c["length"] is None))
+    return out[:3]
+
+
+def from_studio_videos(rows: list, items: Optional[list] = None, now: Optional[float] = None) -> dict:
+    """What Find YT video links in YouTube Studio read (studio_links.read_list videos=True: the long-form Videos list,
+    [{id, url, caption, at, length}]), put to use (6.8.0, Phase 3): each Export VOD and Segments upload waiting for
+    its YouTube link gets it when one video matches its title and length; otherwise the closest are offered under
+    "Which post is it?". Nothing else on the list is added: only the long-form videos Clip Radar made are tracked,
+    as posts of kind vod or segment, never linked to a moment. Returns {"linked", "offered", "waiting"}."""
+    now = now or time.time()
+    items = ITEMS() if items is None else items
+    entries = [r for r in rows if isinstance(r, dict) and r.get("id")]
+    by_id = {r["id"]: r for r in entries}
+    with _lock:
+        for it in items:
+            if it.get("result_kind") and (it.get("posts") or {}).get("youtube") is None and _handed(it, "youtube"):
+                _set_link(it, "youtube", state="needed", how="", why="before_links", at=_handed(it, "youtube"))
+        taken = _claimed(_load())
+        waiting = [it for it in items if it.get("result_kind") in ("vod", "segment")
+                   and ((it.get("posts") or {}).get("youtube") or {}).get("state") == "needed"]
+    found = {id(it): long_candidates(it, entries, taken) for it in waiting}
+    picked = choose(found)
+    linked_n = offered = 0
+    for it in waiting:
+        c = picked.get(id(it))
+        if c is not None and key_of("youtube", c["video_id"]) not in taken:
+            row = by_id[c["video_id"]]
+            _add(it, parse_url(f"https://www.youtube.com/watch?v={c['video_id']}"), "studio_list", c["at"])
+            taken.add(key_of("youtube", c["video_id"]))
+            with _lock:
+                it["posts"]["youtube"].pop("candidates", None)
+                if row.get("thumb"):
+                    post = _load()["posts"].get(key_of("youtube", c["video_id"]))
+                    if post is not None:
+                        _cover_from(post, str(row["thumb"]))
+            linked_n += 1
+        else:
+            with _lock:
+                ln = it["posts"]["youtube"]
+                if found[id(it)]:
+                    ln["candidates"] = found[id(it)]
+                    offered += 1
+                else:
+                    ln.pop("candidates", None)
+    with _lock:
+        _save()
+    ON_CHANGE()
+    _wake.set()
+    _thumb_wake.set()
+    outcome.log("views", "ok", site="youtube", via="studio_videos", linked=linked_n, offered=offered,
+                waiting=len(waiting), read=len(entries))
+    return {"linked": linked_n, "offered": offered, "waiting": len(waiting), "added": 0, "flagged": 0, "retired": 0}
 
 
 def relink(key: str, url: str) -> str:

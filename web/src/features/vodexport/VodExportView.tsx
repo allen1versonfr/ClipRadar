@@ -884,6 +884,24 @@ function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; re
   )
 }
 
+/** 6.8.0: chapters for the description, from this video's Segments edit: added to the description with a press (you
+ *  can change them there before uploading), or why YouTube wouldn't show them. */
+function Chapters({ v, desc, setDesc }: { v: VodExportVideo; desc: string; setDesc: (d: string) => void }) {
+  const ch = v.chapters
+  if (!ch) return null
+  if (!ch.text) return <p className="hint" data-testid="vodx-yt-chapters-why">No chapters from your Segments edit “{ch.edit}”: {ch.why}</p>
+  const added = desc.includes(ch.text)
+  return (
+    <div className="row wrap" data-testid="vodx-yt-chapters">
+      <Tip start text={`Adds a chapter for each segment of your Segments edit “${ch.edit}” to the end of the description: its start in this video and its name. YouTube shows them as chapters on the video's timeline. You can change the text in the description before uploading.`}>
+        <button className="btn sm" disabled={added} onClick={() => setDesc(`${desc.trimEnd()}${desc.trim() ? '\n\n' : ''}${ch.text}`)}
+                data-testid="vodx-yt-chapters-add">{added ? 'Chapters added' : 'Add chapters from Segments'}</button>
+      </Tip>
+      <span className="muted small">{ch.text.split('\n').length} chapters from “{ch.edit}”</span>
+    </div>
+  )
+}
+
 /** Upload the exported file using Settings › YouTube, or open Studio and show the file for a manual upload. */
 function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refresh: () => Promise<void> }) {
   const toast = useToast()
@@ -916,6 +934,7 @@ ${desc.trim()}`.trim(), 'Title and description')
         <SpellHint text={title} onFix={setTitle} /></label>
       <label className="fld">Description <textarea className="input" rows={3} value={desc} maxLength={5000} spellCheck onChange={e => setDesc(e.target.value)} />
         <SpellHint text={desc} onFix={setDesc} /></label>
+      <Chapters v={v} desc={desc} setDesc={setDesc} />
       <div className="row wrap">
         <button className="btn" data-testid="vodx-yt-upload" disabled={busy || !view.browser} onClick={() => void go(true)}>
           {starting === 'upload' || job?.status === 'running' ? 'Uploading…' : 'Upload to YouTube Studio'}</button>

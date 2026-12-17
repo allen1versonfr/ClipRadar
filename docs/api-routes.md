@@ -116,6 +116,7 @@
 | POST | `/api/segments/add` |
 | POST | `/api/segments/add_many` |
 | POST | `/api/segments/youtube` |
+| POST | `/api/segments/youtube_all` |
 | POST | `/api/segments/save` |
 | POST | `/api/segments/delete` |
 | POST | `/api/segments/clear` |

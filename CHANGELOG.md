@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.8.0] - 16/12/2026
+
+### Added
+- Results has a second YouTube button, **Find YT video links in YouTube Studio**. It reads Studio's long-form Videos
+  list once, a page at a time, and links the videos you uploaded from Export VOD and Segments by title and length.
+  Their views then show in Results. They're never linked to a moment. Hover each button to see which videos it
+  looks for.
+- **Import a Studio report** reads every TikTok Studio download, not only Overview: Viewers, Followers (followers a
+  day, gender, where they are, when they're online) and Content. A zip can hold several files; each is recognised by
+  its columns. The year comes from the day the zip was exported. Results shows the last 30 days: profile views,
+  likes, comments, shares, viewers a day, the share of new viewers, followers gained, and your audience.
+- A Content report's totals show on each post it lists, with the day you downloaded it. They never count
+  as a milestone reading. TikTok's Content download lists only your top 15 posts, and Results says so. A LIVE report
+  is refused by name.
+- Segments: **Upload all to YouTube** uploads every exported segment of an edit in order, each in its own Studio
+  tab, and shows where each one is: waiting, uploading, in YouTube Studio, or failed and why. A failed one doesn't
+  stop the rest, and segments already in YouTube Studio are skipped.
+- Export VOD: **Add chapters from Segments** puts your Segments edit's names and start times into the full VOD's
+  YouTube description. You can edit them before you upload. YouTube's rules apply: the first chapter at 0:00, at least
+  3, each at least 10 seconds long. When the edit doesn't meet them, the upload box says why and adds none.
+
+### Changed
+- Results' "Find links in YouTube Studio" is now **Find Shorts links in YouTube Studio**. It works as before.
+
+### Fixed
+- Reading Studio's Shorts list no longer marks a long video uploaded from Export VOD or Segments as gone from Studio.
+
 ## [6.7.2] - 16/12/2026
 
 ### Added

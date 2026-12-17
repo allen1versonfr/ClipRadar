@@ -135,6 +135,32 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     fireEvent.click(within(boxes[1]!).getByTestId('ytb-studio'))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube')?.[1]).toMatchObject({ id: 'e1', file: '/v/Segments/Best bits/The fight.mp4', auto: false }))
   })
+  it('6.8.0: Upload all to YouTube sends the edit, and shows where each segment is', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    const done = { ...EDIT, export_job: { id: 'x', kind: 'segexport', status: 'done', step: '', progress: 1, log: [], warning: '',
+      result: { folder: '/v/Segments/Best bits', length: 50, parts: 2, took: 3, files: [
+        { name: 'Opening.mp4', length: 30, path: '/v/Segments/Best bits/Opening.mp4' },
+        { name: 'The fight.mp4', length: 20, path: '/v/Segments/Best bits/The fight.mp4' },
+        { name: 'Late.mp4', length: 20, path: '/v/Segments/Best bits/Late.mp4' }] } },
+      upload_all: [{ path: '/v/Segments/Best bits/Opening.mp4', name: 'Opening.mp4', state: 'ready', error: '', left: '' },
+        { path: '/v/Segments/Best bits/The fight.mp4', name: 'The fight.mp4', state: 'failed', error: "YouTube Studio didn't take the title.", left: '' },
+        { path: '/v/Segments/Best bits/Late.mp4', name: 'Late.mp4', state: 'skipped', error: '', left: '' }] }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+      const body = path === '/api/segments' ? { edits: [done], youtube: {}, uploads: { youtube: true, publish: false } }
+        : path === '/api/segments/youtube_all' ? { job: 'j1' }
+        : path.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    const box = within(await screen.findByTestId('segv-upload-all'))
+    const go = box.getByTestId('segv-upload-all-go')
+    expect(document.getElementById(go.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/one after another.*skipped.*the rest still go up/)
+    expect(box.getAllByTestId('segv-upload-row').map(r => r.textContent)).toEqual(['Opening.mp4 In YouTube Studio',
+      "The fight.mp4 Failed: YouTube Studio didn't take the title.", 'Late.mp4 Already in YouTube Studio, left as it is'])
+    fireEvent.click(go)
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1' }))
+  })
   it('5.14.0: music and flagged words are two choices, sent apart', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))
