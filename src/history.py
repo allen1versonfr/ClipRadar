@@ -187,10 +187,10 @@ _WEEK_READ = "(r.milestone = '7d' OR r.kind IN ('old_total', 'late_total', 'repo
 
 def _families(c, nums: dict) -> dict:
     """The sets a moment's stage comes from: posted (a Short of it, or of a moment linked to it: live and VOD),
-    tracked (one of those has its week of views measured, so it counts against your usual), rendered; each
-    moment's post accounts and sites; and "best": {moment: (pct, views, post key)}, its best Short against your
-    usual (its own posts only). One pass over the posts for all of it."""
-    posted, tracked, sites, accounts, best = set(), set(), {}, {}, {}
+    tracked (one of those has its week of views measured, so it counts against your usual), rendered; and "best":
+    {moment: (pct, views, post key)}, its best Short against your usual (its own posts only). Each moment's post
+    accounts and sites are worked out when a filter first needs them (_per_moment), not here: this runs on the first
+    read after every write."""
     rows = c.execute("SELECT p.post_id, p.moment_id, p.platform, p.account, EXISTS(SELECT 1 FROM readings r WHERE "
                      f"r.post_id=p.post_id AND r.views IS NOT NULL AND {_WEEK_READ}) FROM posts p WHERE "
                      "p.kind='short' AND p.moment_id IS NOT NULL").fetchall()
@@ -198,21 +198,36 @@ def _families(c, nums: dict) -> dict:
     for a, b in c.execute("SELECT a, b FROM moment_links"):
         links.setdefault(a, set()).add(b)
         links.setdefault(b, set()).add(a)
-    for pid, mid, plat, acct, read in rows:
-        n = nums.get(pid) or {}
-        pct, views = n.get("pct"), n.get("views") or 0
+    posted = {r[1] for r in rows}
+    tracked = {r[1] for r in rows if r[4]}
+    if links:       # a post of a moment counts for the moments linked to it
+        for st in (posted, tracked):
+            st.update(x for m in list(st) if m in links for x in links[m])
+    best: dict = {}
+    for pid, mid, _plat, _acct, _read in rows:
+        n = nums.get(pid)
+        pct, views = (n.get("pct"), n.get("views")) if n else (None, None)
         cur = best.get(mid)
-        if cur is None or (-1 if pct is None else pct, views) > (-1 if cur[0] is None else cur[0], cur[1] or 0):
-            best[mid] = (pct, n.get("views"), pid)
-        for m in (mid, *links[mid]) if mid in links else (mid,):
-            posted.add(m)
-            if read:
-                tracked.add(m)
-            sites.setdefault(m, set()).add(plat)
-            accounts.setdefault(m, set()).add(acct)
+        if cur is None or (-1 if pct is None else pct, views or 0) > (-1 if cur[0] is None else cur[0], cur[1] or 0):
+            best[mid] = (pct, views, pid)
     rendered = {m for (m,) in c.execute("SELECT DISTINCT moment_id FROM versions WHERE moment_id IS NOT NULL")}
-    return {"posted": posted, "tracked": tracked, "rendered": rendered, "sites": sites, "accounts": accounts,
-            "links": links, "best": best}
+    return {"posted": posted, "tracked": tracked, "rendered": rendered, "links": links, "best": best, "rows": rows}
+
+
+def _per_moment(fam: dict, what: str) -> dict:
+    """fam["sites"] or fam["accounts"]: {moment: {platform or account}} of its posts (and of the moments linked to
+    it), worked out once per family the first time a filter asks."""
+    got = fam.get(what)
+    if got is None:
+        col = 2 if what == "sites" else 3
+        got = {}
+        links = fam["links"]
+        for row in fam["rows"]:
+            mid = row[1]
+            for m in (mid, *links[mid]) if mid in links else (mid,):
+                got.setdefault(m, set()).add(row[col])
+        fam[what] = got
+    return got
 
 
 _watch_lock = threading.Lock()
@@ -310,11 +325,11 @@ def _where(f: dict, fam: dict, best: dict) -> Optional[tuple]:
         args["until"] = _day_start(f["until"]) + 86400
     if f["account"]:
         where.append("m.moment_id IN (SELECT value FROM json_each(:acct))")
-        args["acct"] = json.dumps(sorted(m for m, accts in fam["accounts"].items() if f["account"] in accts))
+        args["acct"] = json.dumps(sorted(m for m, accts in _per_moment(fam, "accounts").items() if f["account"] in accts))
     if f["special"] == "did_well":
         # above your usual (Results' "Above usual"), and on one of TikTok and YouTube only
         well = [m for m, b in best.items() if b[0] is not None and b[0] > ABOVE_USUAL
-                and len(fam["sites"].get(m, set()) & set(SITES)) == 1]
+                and len(_per_moment(fam, "sites").get(m, set()) & set(SITES)) == 1]
         where.append("m.moment_id IN (SELECT value FROM json_each(:well))")
         args["well"] = json.dumps(sorted(well))
     return (" WHERE " + " AND ".join(where) if where else ""), args
@@ -395,13 +410,14 @@ def _list_all(c, f: dict, fam: dict, best: dict, offset: int, limit: int) -> tup
     else:
         top = _rank_best(ranked, best)      # every compared moment is in the ledger (a forgotten one loses its posts)
     rest_off = max(0, offset - len(top))
-    # the rest by score: read from the list's index, skipping the compared ones here (asking SQLite to leave them
-    # out checked all 50,000 moments against the list, the slowest part of a first read after a write)
+    # the rest by score, read in that order from moments_quality (a moment with no score sorts last: in SQLite a
+    # NULL is the smallest value), skipping the compared ones here; asking SQLite to leave them out checked all
+    # 50,000 moments against the list, and sorting on "quality IS NULL" sorted every moment on each read
     skip = set(ranked)
     rest = []
     seen = 0
-    for (m,) in c.execute("SELECT m.moment_id FROM moments m" + where + " ORDER BY m.quality IS NULL, m.quality DESC, "
-                          "m.moment_id DESC LIMIT :n", dict(args, n=rest_off + limit + len(skip))):
+    for (m,) in c.execute("SELECT m.moment_id FROM moments m" + where + " ORDER BY m.quality DESC, m.moment_id DESC "
+                          "LIMIT :n", dict(args, n=rest_off + limit + len(skip))):
         if m in skip:
             continue
         if seen >= rest_off:
@@ -729,8 +745,13 @@ def analytics(raw: Optional[dict] = None) -> dict:
         info = {}
         if pm:
             pl = list(pm)
-            for mid, who, game in c.execute(f"SELECT m.moment_id, {_WHO}, m.game FROM moments m LEFT JOIN streams s ON "
-                                            f"s.stream_id=m.stream_id WHERE m.moment_id IN ({_in(pl)})", pl):
+            q = (f"SELECT m.moment_id, {_WHO}, m.game FROM moments m INDEXED BY moments_decision LEFT JOIN streams s "
+                 f"ON s.stream_id=m.stream_id WHERE m.moment_id IN ({_in(pl)})")
+            try:        # moments_decision holds the streamer and game: reading the moments' full rows took 50 ms
+                found = c.execute(q, pl).fetchall()
+            except sqlite3.OperationalError:        # a ledger without the index
+                found = c.execute(q.replace(" INDEXED BY moments_decision", ""), pl).fetchall()
+            for mid, who, game in found:
                 info[mid] = (_shown(who or "", fam.get("merged") or {}), game)
             labels: dict = {}
             for mid, lb in c.execute(f"SELECT moment_id, label FROM labels WHERE removed=0 AND moment_id IN ({_in(pl)})",

@@ -253,14 +253,16 @@ def _m4(c: sqlite3.Connection):
     stream's other moments; `score` is the detector's raw number), which History sorts by when a moment wasn't posted,
     and indexes for its list (a moment's row holds its words, so a list read from the table itself reads them all,
     too slow at 50,000 moments), its label filter, and a moment's decision by its id alone (History's counts look up
-    a few thousand moments; their full rows took 20 ms). Every folder is read again once, to fill the score; moments are labelled once
+    a few thousand moments, and the analytics panel their streamer and game; their full rows took 20 to 50 ms), and by score (History's "Best" reads a page in that order
+    instead of sorting every moment). Every folder is read again once, to fill the score; moments are labelled once
     (_label_all). Streamers you merged (`streamer_merges`: a name and the streamer it was merged into; nothing else is
     rewritten, so Split puts it back as it was) and pairs you said aren't the same streamer (`streamer_not_same`)."""
     _script(c, """
     ALTER TABLE moments ADD COLUMN quality REAL;
     CREATE INDEX moments_list ON moments(stream_id, decision, quality, first_seen, peak, game, streamer);
     CREATE INDEX labels_label ON labels(label, removed);
-    CREATE INDEX moments_decision ON moments(moment_id, decision);
+    CREATE INDEX moments_decision ON moments(moment_id, decision, stream_id, game, streamer);
+    CREATE INDEX moments_quality ON moments(quality);
     CREATE TABLE streamer_merges (name TEXT PRIMARY KEY, kept TEXT NOT NULL, at REAL NOT NULL);
     CREATE TABLE streamer_not_same (a TEXT NOT NULL, b TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (a, b));
     UPDATE imports SET sig = '' WHERE kind <> 'labels';
