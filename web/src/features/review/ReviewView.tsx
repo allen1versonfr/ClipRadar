@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -54,6 +54,9 @@ const save = (c: Clip) => { api(Ok, '/api/clip_state', snapshot(c)).catch(() => 
 const feedback = (c: Clip, action: string, extra: object = {}) => { api(Ok, '/api/feedback', { pid: c.pid, clip: c.id, action, ...extra }).catch(() => {}) }
 
 /** Review: #review lists the videos open now; #review/<project> reviews one, #review/live/<session> a live session. */
+const POSTED_BEFORE_TIP = 'Clip Radar found this moment among your posts: a post made from it, an older post matched to it since, '
+  + 'or a post of the same moment from another upload of this stream (the same words said). It never stops you keeping or posting it.'
+
 export function ReviewView({ pid, live = false, active = true, whisper = true }: { pid: string | undefined; live?: boolean; active?: boolean; whisper?: boolean }) {
   return pid ? <Workspace key={`${live}:${pid}`} pid={pid} live={live} active={active} whisper={whisper} /> : <Picker />
 }
@@ -188,6 +191,20 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const saveT = useRef(new Map<string, ReturnType<typeof setTimeout>>())      // typing: saved after a pause, per clip
 
   const safety = usePoll(useCallback(() => api(Safety, '/api/safety'), []), 60_000).data
+  // 6.11.0 (Phase 5): this video's moments that were posted already (History's "Posted before"): asked when the video
+  // opens and every two minutes after. Review works the same without it
+  const [postedIn, setPostedIn] = useState<PostedIn>({})
+  useEffect(() => {
+    setPostedIn({})
+    if (!pid || live) return
+    let on = true
+    const ask = () => api(PostedIn, `/api/history/posted-in?pid=${encodeURIComponent(pid)}`)
+      .then(v => { if (on) setPostedIn(v) }).catch(() => {})
+    void ask()
+    const t = setInterval(() => { if (!document.hidden) void ask() }, 120_000)
+    return () => { on = false; clearInterval(t) }
+  }, [pid, live])
+  const postedOf = (x: Clip) => postedIn[`${isGem(x) ? 'gem' : 'hype'}:${x.id}`]
   const titlesPoll = usePoll(useCallback(() => api(TitlePrefs, '/api/titles'), []), 60_000)
   const titles = titlesPoll.data
   const hashtagsOn = titles?.hashtags !== false
@@ -970,6 +987,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                           <span>#{x.id}</span><span>{fmt(x.start)}</span><span>{Math.round(x.end - x.start)}s</span>
                           {x.live_moment != null && <span data-testid="rv-live" title={liveTip(x.live_moment)}>Live</span>}
                           {state && <span className={xq?.status === 'error' ? 'err-tx' : ''}>{state}</span>}
+                          {postedOf(x) && <span title={postedOf(x)!.text} data-testid="rv-posted">Posted before</span>}
                         </span>
                       </span>
                     </button>
@@ -1094,6 +1112,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   <span className="muted">{fmtA(c.start)} to {fmtA(c.end)} ({(c.end - c.start).toFixed(1)}s)</span>
                   {c.quality > 0 && <span className={`qpill ${qClass(c.quality)}`}>Score {c.quality}</span>}
                   {c.live_moment != null && <span className="muted" title={liveTip(c.live_moment)}>Found live</span>}
+                  {postedOf(c) && <span className="muted" data-testid="rv-posted-text">{postedOf(c)!.text}
+                    <Help label="Posted before" text={POSTED_BEFORE_TIP} /></span>}
                   {st && st !== 'clean' && st !== 'off' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
                 </div>
               <div className="rv-acts">

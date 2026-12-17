@@ -1125,9 +1125,16 @@ export const StreamerRow = z.looseObject({
   moments: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0), posts: z.number().default(0),
   long_posts: z.number().default(0), median_pct: z.number().nullish(), pct_n: z.number().default(0),
   median_views: z.number().nullish(), target: z.boolean().default(false),
+  /** 6.11.0: the names merged into this streamer, as written (a YouTube handle keeps its @) */
+  merged: z.array(z.string()).default([]),
 })
 export type StreamerRow = z.infer<typeof StreamerRow>
-export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), ledger: z.string().default('') })
+/** 6.11.0: "Possibly the same streamer": names (the one to keep first) and their display names, in the same order */
+export const SameStreamer = z.looseObject({ names: z.array(z.string()), keep: z.string().default(''),
+  why: z.string().default('name'), display: z.array(z.string()).default([]) })
+export type SameStreamer = z.infer<typeof SameStreamer>
+export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), same: z.array(SameStreamer).default([]),
+  ledger: z.string().default('') })
 export type StreamerList = z.infer<typeof StreamerList>
 
 export const VodViews = z.looseObject({ avg: z.number().nullish(), n: z.number().nullish(), at: z.number().nullish(),
@@ -1153,10 +1160,116 @@ export const StreamerPage = z.looseObject({
     takedowns: z.looseObject({ removed: z.number().default(0), restricted: z.number().default(0) }).default({ removed: 0, restricted: 0 }),
   }),
   learned: Explain.nullish(),
-  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number() })).default([]),
+  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number(), from: z.string().default('') })).default([]),
   twitch: z.string().default(''), vod_views: VodViews.nullish(),
+  /** 6.11.0: the names merged into this streamer, each with what you'd filled in for it (it comes back with Split).
+   *  into: the streamer it was merged into (this one, or a name merged into it) */
+  merged: z.array(z.looseObject({ name: z.string(), display: z.string().default(''), at: z.number().nullish(),
+    into: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+    notes: z.string().default(''), collaborators: z.string().default(''), others: z.string().default('') })).default([]),
   statuses: z.array(z.looseObject({ value: z.string(), label: z.string() })).default([]),
 })
 export type StreamerPage = z.infer<typeof StreamerPage>
 export const Forgot = z.looseObject({ log: z.number().default(0), moments: z.number().default(0),
   posts: z.number().default(0), streams: z.number().default(0), versions: z.number().default(0), readings: z.number().default(0) })
+
+// ---------------------------------------------------------------- 6.11.0 (Phase 5): History
+
+export const HistoryFilters = z.looseObject({
+  q: z.string().default(''), stages: z.array(z.string()).default([]), streamer: z.string().default(''),
+  game: z.string().default(''), account: z.string().default(''), label: z.string().default(''),
+  since: z.string().default(''), until: z.string().default(''), sort: z.string().default('new'),
+  special: z.string().default(''),
+})
+export type HistoryFilters = z.infer<typeof HistoryFilters>
+
+export const HistoryQuestion = z.looseObject({
+  id: z.string(), name: z.string(), filters: HistoryFilters, built_in: z.boolean().default(false),
+  pinned: z.boolean().default(true), tip: z.string().default(''),
+})
+export type HistoryQuestion = z.infer<typeof HistoryQuestion>
+export const HistoryQuestions = z.looseObject({ questions: z.array(HistoryQuestion).default([]) })
+
+/** GET /api/history/facets (history.facets) */
+export const HistoryFacets = z.looseObject({
+  ledger: z.string().default(''), moments: z.number().default(0), status: z.string().default(''), to_confirm: z.number().default(0),
+  streamers: z.array(z.looseObject({ name: z.string(), moments: z.number() })).default([]),
+  games: z.array(z.looseObject({ game: z.string(), moments: z.number() })).default([]),
+  accounts: z.array(z.looseObject({ key: z.string(), platform: z.string(), account: z.string(), name: z.string().default(''),
+    posts: z.number() })).default([]),
+  labels: z.array(z.looseObject({ label: z.string(), moments: z.number(), auto: z.boolean().default(false) })).default([]),
+  auto_labels: z.array(z.string()).default([]),
+  coverage: z.looseObject({ posts: z.number().default(0), moment: z.number().default(0), streamer_only: z.number().default(0),
+    none: z.number().default(0), with_suggestions: z.number().default(0) })
+    .default({ posts: 0, moment: 0, streamer_only: 0, none: 0, with_suggestions: 0 }),
+  questions: z.array(HistoryQuestion).default([]),
+})
+export type HistoryFacets = z.infer<typeof HistoryFacets>
+
+export const HistoryLabel = z.looseObject({ label: z.string(), by: z.string().default('auto') })
+export type HistoryLabel = z.infer<typeof HistoryLabel>
+export const HistoryLabels = z.looseObject({ labels: z.array(HistoryLabel).default([]) })
+
+export const HistoryPost = z.looseObject({
+  post_id: z.string(), platform: z.string().default(''), account: z.string().default(''), posted_at: z.number().nullish(),
+  url: z.string().default(''), gone: z.boolean().default(false), views: z.number().nullish(), pct: z.number().nullish(),
+})
+export type HistoryPost = z.infer<typeof HistoryPost>
+
+export const HistoryRow = z.looseObject({
+  moment_id: z.number(), title: z.string().default(''), reason: z.string().default(''),
+  start: z.number().nullish(), end: z.number().nullish(), peak: z.number().nullish(),
+  stage: z.string().default('found'), game: z.string().default(''), streamer: z.string().default(''),
+  labels: z.array(HistoryLabel).default([]),
+  best: z.looseObject({ by: z.string().default('score'), pct: z.number().nullish(), views: z.number().nullish(),
+    score: z.number().nullish(), post_id: z.string().optional() }),
+  versions: z.array(z.looseObject({ version_id: z.string(), platform: z.string().default(''), rendered_at: z.number().nullish(),
+    file: z.string().default(''), title: z.string().default(''), length: z.number().nullish() })).default([]),
+  posts: z.array(HistoryPost).default([]),
+  stream: z.looseObject({ title: z.string().default(''), platform: z.string().default(''), source: z.string().default(''),
+    duration: z.number().nullish(), started_at: z.number().nullish(), file: z.string().default(''), kind: z.string().default('') }),
+  when: z.number().nullish(), link: z.string().default(''),
+})
+export type HistoryRow = z.infer<typeof HistoryRow>
+
+/** GET /api/history (history.query) */
+export const HistoryPage = z.looseObject({
+  ledger: z.string().default(''), total: z.number().default(0), offset: z.number().default(0),
+  stages: z.record(z.string(), z.number()).default({}), rows: z.array(HistoryRow).default([]),
+})
+export type HistoryPage = z.infer<typeof HistoryPage>
+
+export const HistorySplit = z.looseObject({
+  kind: z.string(), title: z.string(),
+  groups: z.array(z.looseObject({ name: z.string(), posts: z.number(), median: z.number(), differs: z.string().default('') })).default([]),
+  few: z.array(z.looseObject({ name: z.string(), posts: z.number() })).default([]),
+})
+export type HistorySplit = z.infer<typeof HistorySplit>
+/** GET /api/history/analytics (history.analytics) */
+export const HistoryAnalytics = z.looseObject({
+  posts: z.number().default(0), median: z.number().nullish(), splits: z.array(HistorySplit).default([]),
+  settings_need_streamer: z.boolean().default(false), min: z.number().default(8), gap: z.number().default(10),
+})
+export type HistoryAnalytics = z.infer<typeof HistoryAnalytics>
+
+const ConfirmPost = z.looseObject({ post_id: z.string(), platform: z.string().default(''), account: z.string().default(''),
+  posted_at: z.number().nullish(), caption: z.string().default(''), url: z.string().default(''), views: z.number().nullish() })
+export type ConfirmPost = z.infer<typeof ConfirmPost>
+/** GET /api/history/confirm (history.to_confirm) */
+export const HistoryConfirm = z.looseObject({
+  ledger: z.string().default(''),
+  suggestions: z.array(ConfirmPost.extend({ options: z.array(z.looseObject({
+    level: z.string(), target: z.string(), confidence: z.string().default(''), evidence: z.string().default(''),
+    title: z.string().default(''), streamer: z.string().default(''), at: z.number().nullish(), stream: z.string().nullish(),
+    when: z.number().nullish() })).default([]) })).default([]),
+  which: z.looseObject({ posts: z.number().default(0),
+    groups: z.array(z.looseObject({ tag: z.string(), n: z.number(), posts: z.array(ConfirmPost).default([]) })).default([]),
+    untagged: z.array(ConfirmPost).default([]) }).default({ posts: 0, groups: [], untagged: [] }),
+  streamers: z.array(z.string()).default([]),
+})
+export type HistoryConfirm = z.infer<typeof HistoryConfirm>
+
+/** GET /api/history/posted-in?pid= (history.posted_in): Review's "Posted before", by "<kind>:<clip id>" */
+export const PostedIn = z.record(z.string(), z.looseObject({ text: z.string().default(''), how: z.string().default('same'),
+  posted_at: z.number().nullish(), views: z.number().nullish(), post_id: z.string().default(''), platform: z.string().default('') }))
+export type PostedIn = z.infer<typeof PostedIn>

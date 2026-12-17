@@ -404,7 +404,7 @@ pages show these numbers.
 - **Accept:** on the owner's real data, every streamer in Targets with posts has a page whose median views and post
   counts match a by-hand count from Results for two streamers, recorded in the PR.
 
-### Phase 5: History, its own tab (planned)
+### Phase 5: History, its own tab (built for 6.11.0)
 
 - New menu entry **History** (owner's choice, not part of Results).
 - **Search:** FTS5 over what was said, titles, reasons, streamer and game.
@@ -425,12 +425,45 @@ pages show these numbers.
   - *Which streamer?* (§6) and match suggestions to confirm.
 - **Analytics panel** on History's filtered set: median `pct` per label, per streamer, per game, per edit setting,
   each with its post count and the §7 rules ("not enough posts yet" below them).
+- **Merging duplicate streamers** (added by the owner on 17 Dec 2026): a streamer's main channel and their VOD, clips
+  or YouTube channel (`@jasontheweenvod`) were separate streamers. In Streamers, tick two or more and **Merge**,
+  picking the name to keep; a streamer page has **Merge with…**. Everything is counted together on the kept
+  streamer's page (channels, moments, posts, links and match evidence, notes, the log, collaborators, who else clips
+  them); its status stays, and the dialog says so. Merges are stored as names pointing at the kept streamer, never
+  by rewriting rows, so new moments, posts and matcher runs from a merged channel land on the kept streamer, a
+  confirmed or rejected match stays as you left it, and **Split** on the page restores both. *Possibly the same
+  streamer* suggests names that match without "vod", "clips", "live", "tv", "@" and so on, or that the ledger ties
+  together by their posts, with Merge and Not the same (remembered); nothing merges on its own. History's streamer
+  filter, search and analytics, and Phase 6's samples, use the merged streamer (`ledger.merged()`).
 - Files: `ledger.py` (queries), `routes.py`, `web/src/features/history/` (new), `web/src/features/review/` (posted
   before), `App.tsx`, `docs/api-routes.md`.
 - Tests: search finds words, not only titles; each filter; labels add, remove and stay removed; posted-before fires on
   a same-moment and on a re-upload, and not on a different moment of the same stream; the analytics panel hides
   splits below 8 posts; the 100 ms budget; vitest for empty, loading, error and 5,000-row states, keyboard use and
   contrast.
+- **As built (17 Dec 2026):** the queries are in `history.py` (new), not `ledger.py`, which keeps its writer and
+  schema. Schema 4 adds `moments.quality` (the score out of 100 that "Best" falls back to) and two indexes;
+  `updater.LEDGER_SCHEMAS` maps 6.11.0 to it. Labels come from each moment's reason, `feat` and chat tokens, set on
+  the writer when a moment is written, and once over the whole ledger when the rules change (`LABEL_RULES`). "Tracked"
+  means a post of the moment has its first week measured; "Posted" means posted, not measured yet. To stay under
+  100 ms at 50,000 moments, a moment's stage is worked out only for the posted and rendered ones (every other
+  moment's is its decision), the filters run once per request, and what changes only when the ledger is written is
+  kept until it is (`PRAGMA data_version`). The analytics panel's "above / below your usual" uses an exact sign test
+  with Holm's correction across the groups compared at once; edit settings are compared only within one streamer.
+  Merges live in schema 4 too (`streamer_merges`, `streamer_not_same`, one bump for the release), followed to the
+  end by `ledger.merged()`; the matcher compares names through it but writes each post's own, so Split hands a post
+  back. `streamers.py` resolves every count through it, and so does `history.py` (kept with its other per-write
+  values). A streamer's name is compared without its `@`, so a YouTube handle's page now opens (it didn't in 6.10.0).
+  A narrow index (`moments_decision`) keeps History's first read after a write under budget on CI.
+- **Real-data check (copy of the owner's data, 17 Dec 2026):** 5,763 moments, 180 streams, 1,642 posts. Every query
+  15 ms or less (25 ms the first time after a write). 54 posts with 113 match suggestions to confirm; 159 posts for
+  "Which streamer?" (51 in hashtag groups). Kept, never posted: 101. Did well, never posted elsewhere: 77. Keeping a
+  clip costs the same 5 µs as in 6.10.0 (0.4 to 0.7 ms on the background writer either way); a render, the same.
+  Duplicates (a fresh copy, migrated from layout 3): 7 *Possibly the same streamer* suggestions among 43 streamers:
+  jasontheween with @jasontheweenirl, @jasontheweennews and @jasontheweenvod; astabush and @astabushvod; yugi2x and
+  @yugi2xlive; santipulgaz, stableronaldo and yusuf7n with their "live" channels; cinna and @cinnaliive (tied by a
+  post). Merging the jasontheween four gives 799 posts and 2,222 moments, the sum of the four, in 1.1 s; History's
+  streamer filter then finds 2,222 in 17 ms; Split gives back all four pages exactly.
 
 ### Phase 6: learning from views (planned)
 

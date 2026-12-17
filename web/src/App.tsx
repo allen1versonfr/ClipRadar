@@ -7,6 +7,7 @@ import { StatusBar } from './components/StatusBar'
 import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
 import { ExportsView } from './features/exports/ExportsView'
+import { HistoryView } from './features/history/HistoryView'
 import { HomeView } from './features/home/HomeView'
 import { ResultsView } from './features/results/ResultsView'
 import { ScheduleView } from './features/schedule/ScheduleView'
@@ -27,6 +28,7 @@ const VIEWS = [
   { id: 'schedule', label: 'Schedule' }, // 5.11.0: scheduled posts (docs/plans/scheduled-posting.md)
   { id: 'results', label: 'Results' },   // 5.10.0: how posted clips did (docs/plans/learning-from-views.md)
   { id: 'streamers', label: 'Streamers' }, // 6.9.0: a page per streamer (docs/plans/clip-intelligence-primary.md, Phase 4)
+  { id: 'history', label: 'History' },     // 6.11.0: every moment ever found, its versions and posts (same plan, Phase 5)
   { id: 'vod', label: 'Export VOD' },
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
@@ -151,6 +153,7 @@ export function App() {
           : current.id === 'schedule' ? <ScheduleView select={route.pid} />
           : current.id === 'results' ? <ResultsView select={route.pid} />
           : current.id === 'streamers' ? <StreamersView name={route.pid} />
+          : current.id === 'history' ? <HistoryView />
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />
           : current.id === 'settings' ? <SettingsView status={status.data} refreshStatus={status.refresh} section={route.pid} /> : null}

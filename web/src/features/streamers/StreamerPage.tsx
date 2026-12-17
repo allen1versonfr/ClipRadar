@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Forgot, StreamerPage as Page, VodViews } from '../../api/schemas'
+import { Forgot, StreamerList, StreamerPage as Page, type StreamerRow, VodViews } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Help } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { fmtCount } from '../exports/postViews'
+import { MergeDialog } from './MergeDialog'
 import { dayWords, pctWords, today } from './streamers'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -17,6 +18,7 @@ export function StreamerPage({ name }: { name: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [vod, setVod] = useState<Vod>({ state: 'idle' })
   const [busy, setBusy] = useState('')
+  const [mergeList, setMergeList] = useState<StreamerRow[] | null>(null)
   const toast = useToast()
   const confirm = useConfirm()
   const q = encodeURIComponent(name)
@@ -29,7 +31,19 @@ export function StreamerPage({ name }: { name: string }) {
     }
   }, [q])
   useEffect(() => { setLoad({ state: 'loading' }); setVod({ state: 'idle' }); void fetchPage() }, [fetchPage])
+  // 6.11.0: a name merged into another streamer opens that streamer's page, under its own address
+  const pageName = load.state === 'done' ? load.page.name : ''
+  useEffect(() => {
+    if (pageName && pageName !== name.trim().replace(/^@/, '').toLowerCase()) location.replace(`#streamers/${encodeURIComponent(pageName)}`)
+  }, [pageName, name])
 
+  async function openMerge() {
+    try {
+      setMergeList((await api(StreamerList, '/api/streamers')).rows)
+    } catch (e) {
+      toast(err(e), 'err')
+    }
+  }
   // §5: Twitch is asked at most once a day (the server keeps the last answer); the page shows it quietly meanwhile
   const twitch = load.state === 'done' ? load.page.twitch : ''
   useEffect(() => {
@@ -80,11 +94,20 @@ export function StreamerPage({ name }: { name: string }) {
             {p.statuses.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
         </label>
+        <span className="th-help">
+          <button className="btn" onClick={() => void openMerge()} disabled={!!busy} data-testid="streamer-merge">Merge with…</button>
+          <Help label="Merge with" text="The same streamer under another name: their VOD or clips channel, or their YouTube handle. Merged, their moments, posts and views count here together. Split below puts the name back." />
+        </span>
       </header>
+      {mergeList && <MergeDialog picked={[p.name]} keep={p.name} rows={mergeList}
+        others={mergeList.filter(r => r.name !== p.name)}
+        onDone={np => { setLoad({ state: 'done', page: np }); toast(`Merged into ${np.display || np.name}.`) }}
+        onClose={() => setMergeList(null)} />}
       <div className="st-body">
         <div className="st-main">
           <Numbers p={p} vod={vod} />
           <Knows p={p} />
+          {p.merged.length > 0 && <Merged p={p} busy={busy} send={send} />}
         </div>
         <div className="st-side">
           <Notes p={p} busy={busy} send={send} />
@@ -162,8 +185,33 @@ function Knows({ p }: { p: Page }) {
       {l && <div data-testid="streamer-learned"><span className="t2">What it learned from your picks </span>
         {l.status_text || `${l.facts.kept} kept, ${l.facts.skipped} skipped`}
         {l.learned.length > 0 && <ul className="st-games">{l.learned.slice(0, 4).map(x => <li key={x.label}>{x.label} moves clips {x.direction === 'up' ? 'up' : 'down'} {x.strength}</li>)}</ul>}
-        <a href="#settings/learn" className="small">All of it in Settings › Clip ranking</a></div>}
+        {' '}<a href="#settings/learn" className="small">All of it in Settings › Clip ranking</a></div>}
       {!p.channels.length && !p.games.length && !l && <p className="muted">Nothing yet beyond their name.</p>}
+    </div>
+  )
+}
+
+/** 6.11.0: the names merged into this streamer, each with what you'd filled in for it, and Split. */
+function Merged({ p, busy, send }: { p: Page; busy: string; send: Send }) {
+  const kept = p.display || p.name
+  return (
+    <div className="panel st-panel" data-testid="streamer-merged">
+      <h2 className="th-help">Merged in<Help label="Merged in" text="Other names this streamer goes by, merged here: their moments, posts and views count on this page and in History. Split one to count it apart again, with everything it had." /></h2>
+      <ul className="st-merged">
+        {p.merged.map(m => {
+          const was = [m.status_word ? `Status: ${m.status_word}` : '', m.notes ? `Notes: ${m.notes}` : '',
+            m.collaborators ? `Collaborators: ${m.collaborators}` : '', m.others ? `Who else clips them: ${m.others}` : ''].filter(Boolean)
+          return (
+            <li key={m.name} data-testid="streamer-merged-row">
+              <span className="grow">{m.display || m.name}<span className="t2">{m.into && m.into !== p.name ? ` · through ${m.into}` : ''}{m.at ? ` · merged ${dayWords(m.at)}` : ''}</span></span>
+              <button className="btn ghost sm" disabled={!!busy} aria-label={`Split ${m.display || m.name} from ${kept}`}
+                      onClick={() => void send('/api/streamers/split', { name: m.name }, `${m.display || m.name} is counted on its own again.`)}
+                      data-testid="streamer-split">Split</button>
+              {was.length > 0 && <p className="st-was">{was.join('\n')}</p>}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -209,7 +257,7 @@ function Log({ p, busy, send, confirm }: { p: Page; busy: string; send: Send; co
       {p.log.length > 0 ? (
         <ol className="st-log" data-testid="streamer-log-list">
           {p.log.map(e => (
-            <li key={e.id}><span className="t2 nowrap">{dayWords(e.at)}</span> <span className="grow">{e.note}</span>
+            <li key={e.id}><span className="t2 nowrap">{dayWords(e.at)}</span> <span className="grow">{e.note}{e.from && <span className="t2"> · from {e.from}</span>}</span>
               <button className="btn ghost sm" aria-label={`Remove the entry of ${dayWords(e.at)}`} onClick={() => void remove(e.id)} disabled={!!busy}>Remove</button></li>
           ))}
         </ol>

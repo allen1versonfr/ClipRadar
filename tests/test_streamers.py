@@ -150,7 +150,7 @@ def rows(q, *args):
         c.close()
 
 
-check("schema 3", rows("PRAGMA user_version") == [(3,)])
+check("schema 3 or later (6.11.0 is 4)", rows("PRAGMA user_version")[0][0] >= 3, rows("PRAGMA user_version"))
 
 # ---------------------------------------------------------------- a page's numbers, against a count by hand
 pg = streamers.page("jason")

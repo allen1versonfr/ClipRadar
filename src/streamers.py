@@ -12,6 +12,13 @@ you: it changes nothing about posting.
   add_log / remove_log         the dated log
   vod_views(name)              the average views of their recent Twitch broadcasts, asked for at most once a day (§5)
   forget(name, history)        Forget a streamer (§9)
+  merge(names, keep)           several streamers (a VOD or clips channel, a YouTube handle) counted as one
+  split(name)                  a merged streamer back on its own
+  not_same(names)              "Possibly the same streamer" suggestions you turned down, remembered
+
+Merges are kept as names pointing at the streamer you kept (ledger.merged), never by rewriting rows: every count
+here, in History and in the matcher reads through them, so posts and moments from a merged channel land on the kept
+streamer, and Split puts both back as they were.
 
 Ground rule: a page that can't be read says so.
 
@@ -45,7 +52,7 @@ VOD_ASK: Optional[Callable[[str], tuple]] = None        # tests: login -> (avera
 
 
 def norm(name) -> str:
-    return str(name or "").strip().lstrip("@").lower()
+    return ledger.streamer_key(name)
 
 
 def _check_name(name) -> str:
@@ -161,96 +168,273 @@ def _target_names() -> dict:
     return out
 
 
+# ------------------------------------------------------------------------------------------------- merged streamers
+
+def _members(mg: dict, name: str) -> list:
+    """The names counted as this streamer: its own, then every one merged into it."""
+    return [name] + sorted(a for a, b in mg.items() if b == name)
+
+
+def _spellings(names: list) -> list:
+    """Each name as moments and streams may have it written: as is, and as a YouTube handle (@name)."""
+    return sorted({n for n in names} | {"@" + n for n in names})
+
+
+def _in(xs: list) -> str:
+    return ",".join("?" * len(xs))
+
+
+def _kept_name(c, name: str) -> str:
+    """The streamer a name counts as: the one it was merged into, else itself."""
+    return ledger.merged(c).get(name, name)
+
+
+# A name's stem, for "Possibly the same streamer": no @, dots or underscores, and none of the words clip, VOD and
+# news channels add (jasontheweenvod, yugi2xlive, ttvnova)
+_AFFIXES = ("clips", "clip", "vods", "vod", "live", "irl", "news", "tv", "ttv", "archive", "archives", "highlights",
+            "yt", "official")
+TIE_POSTS = 2       # posts tying two names together (a post of one that's of the other's moment) to suggest them
+
+
+def stem(name) -> str:
+    s = re.sub(r"[^a-z0-9]", "", norm(name))
+    while True:
+        for a in _AFFIXES:
+            if s.endswith(a) and len(s) - len(a) >= 3:
+                s = s[:-len(a)]
+                break
+            if a in ("ttv", "tv") and s.startswith(a) and len(s) - len(a) >= 3:
+                s = s[len(a):]
+                break
+        else:
+            return s
+
+
+def _ties(c, mg: dict) -> dict:
+    """{(a, b): how many things tie them}: posts named for one streamer that are of the other's moment, and moments
+    the matcher linked (the live moment and its VOD's), between streamers counted apart."""
+    out: dict = {}
+
+    def add(a, b, n):
+        a, b = norm(a), norm(b)
+        a, b = mg.get(a, a), mg.get(b, b)
+        if a and b and a != b:
+            k = (min(a, b), max(a, b))
+            out[k] = out.get(k, 0) + n
+    for a, b, n in c.execute(f"""SELECT p.streamer, {_MOMENT_WHO}, count(*) FROM posts p JOIN moments m ON
+            m.moment_id = p.moment_id LEFT JOIN streams s ON s.stream_id = m.stream_id WHERE p.streamer <> ''
+            GROUP BY 1, 2"""):
+        add(a, b, n)
+    for a, b in c.execute(f"""SELECT {_MOMENT_WHO.replace('m.', 'm1.').replace('s.', 's1.')},
+            {_MOMENT_WHO.replace('m.', 'm2.').replace('s.', 's2.')} FROM moment_links l
+            JOIN moments m1 ON m1.moment_id = l.a LEFT JOIN streams s1 ON s1.stream_id = m1.stream_id
+            JOIN moments m2 ON m2.moment_id = l.b LEFT JOIN streams s2 ON s2.stream_id = m2.stream_id"""):
+        add(a, b, TIE_POSTS)        # a linked pair of moments is the same stream: that alone is enough
+    return out
+
+
+def _not_same(c) -> set:
+    try:
+        return {(a, b) for a, b in c.execute("SELECT a, b FROM streamer_not_same")}
+    except Exception:       # noqa: BLE001  a ledger made before merging
+        return set()
+
+
+def suggestions(c, names: list, mg: dict) -> list:
+    """"Possibly the same streamer": groups of streamers (each already merged-resolved) with the same stem, or tied
+    by TIE_POSTS posts (one when a name starts with the other's: cinna, cinnaliive), minus pairs you said aren't the
+    same. Nothing is merged. [{"names": [...], "keep": the suggested name to keep, "why": "name" | "posts"}]."""
+    no = _not_same(c)
+    edges: dict = {}
+
+    def edge(a, b, why):
+        k = (min(a, b), max(a, b))
+        if a != b and k not in no:
+            edges.setdefault(k, why)
+    by_stem: dict = {}
+    for n in names:
+        st = stem(n)
+        if len(st) >= 3:
+            by_stem.setdefault(st, []).append(n)
+    for group in by_stem.values():
+        for i, a in enumerate(group):
+            for b in group[i + 1:]:
+                edge(a, b, "name")
+    known = set(names)
+    for (a, b), n in _ties(c, mg).items():
+        if a in known and b in known and (n >= TIE_POSTS or a.startswith(b) or b.startswith(a)):
+            edge(a, b, "posts")
+    # connected groups
+    parent = {n: n for k in edges for n in k}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for a, b in edges:
+        parent[find(a)] = find(b)
+    groups: dict = {}
+    for n in parent:
+        groups.setdefault(find(n), []).append(n)
+    out = []
+    for g in groups.values():
+        # the plain name first (the one that is its own stem, else the shortest): the one to keep; then A to Z
+        g.sort(key=lambda n: (len(stem(n)) != len(n.replace("_", "").replace(".", "")), len(n), n))
+        g[1:] = sorted(g[1:])
+        whys = {w for k, w in edges.items() if k[0] in g}
+        out.append({"names": g, "keep": g[0], "why": "name" if whys == {"name"} else "posts"})
+    out.sort(key=lambda x: x["names"][0])
+    return out
+
+
+# ------------------------------------------------------------------------------------------------- the list and a page
+
 def streamer_list(now: Optional[float] = None) -> dict:
-    """Every streamer Clip Radar knows of: anyone with moments, posts, a target, or something you filled in.
-    {"rows": [...], "ledger": mode}. Each row: name, display, status, status_word, moments, kept, streams, posts,
-    median_pct, pct_n, median_views, target."""
+    """Every streamer Clip Radar knows of: anyone with moments, posts, a target, or something you filled in; names you
+    merged counted as the streamer you kept. {"rows": [...], "same": suggestions, "ledger": mode}. Each row: name,
+    display, status, status_word, moments, kept, streams, posts, median_pct, pct_n, median_views, target, merged."""
     c = _conn()
     if c is None:
-        return {"rows": [], "ledger": ledger.status().get("mode", "off")}
+        return {"rows": [], "same": [], "ledger": ledger.status().get("mode", "off")}
     try:
+        mg = ledger.merged(c)
         rows: dict = {}
+        spelt: dict = {}        # {name: "@name"} for a name only seen as a YouTube handle
 
-        def row(n):
-            return rows.setdefault(n, {"name": n, "display": "", "status": "", "moments": 0, "kept": 0, "streams": 0,
-                                       "posts": []})
+        def row(who):
+            n = norm(who)
+            if not n:
+                return None
+            if str(who).strip().startswith("@"):
+                spelt.setdefault(n, "@" + n)
+            else:
+                spelt[n] = n
+            k = mg.get(n, n)
+            return rows.setdefault(k, {"name": k, "display": "", "status": "", "moments": 0, "kept": 0, "streams": 0,
+                                       "posts": [], "merged": set()})
         for n, disp, st in c.execute("SELECT name, display, status FROM streamers"):
-            n = norm(n)
-            if n:
-                r = row(n)
+            r = row(n)
+            if r is not None and norm(n) == r["name"]:      # a merged name's status and display aren't shown
                 r["display"], r["status"] = disp or "", st or ""
         for who, n, kept, streams in c.execute(
                 f"SELECT {_MOMENT_WHO} AS who, count(*), sum(m.decision='kept'), count(DISTINCT m.stream_id) FROM "
                 "moments m LEFT JOIN streams s ON s.stream_id = m.stream_id GROUP BY who"):
-            if who:
-                r = row(who)
-                r.update(moments=n, kept=kept or 0, streams=streams)
+            r = row(who)
+            if r is not None:
+                r["moments"] += n
+                r["kept"] += kept or 0
+                r["streams"] += streams
         cols = ("post_id", "kind", "platform", "account", "moment_id", "posted_at", "state", "made_here", "who")
         for rec in c.execute(_POSTS):
             p = dict(zip(cols, rec))
-            if p["who"]:
-                row(p["who"])["posts"].append(p)
+            r = row(p["who"])
+            if r is not None:
+                r["posts"].append(p)
         tnames = _target_names()
         for n in tnames:
             row(n)
+        for a, b in mg.items():
+            if b in rows:
+                rows[b]["merged"].add(a)
+        same = suggestions(c, sorted(rows), mg)
     finally:
         c.close()
     nums = _numbers([p["post_id"] for r in rows.values() for p in r["posts"]])
     out = []
     for n, r in rows.items():
         st = _stats(r["posts"], nums)
-        disp = r["display"] or (tnames.get(n) or [{}])[0].get("name") or n
+        disp = r["display"] or (tnames.get(n) or [{}])[0].get("name") or spelt.get(n) or n
         out.append({"name": n, "display": disp, "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], ""),
                     "moments": r["moments"], "kept": r["kept"], "streams": r["streams"], "posts": st["posts"],
                     "long_posts": st["long"]["posts"], "median_pct": st["median_pct"], "pct_n": st["pct_n"],
-                    "median_views": st["median_views"], "target": n in tnames})
+                    "median_views": st["median_views"], "target": any(m in tnames for m in [n, *r["merged"]]),
+                    "merged": [spelt.get(m, m) for m in sorted(r["merged"])]})
     out.sort(key=lambda x: (-x["posts"], -x["moments"], x["name"]))
-    return {"rows": out, "ledger": ledger.status().get("mode", "off")}
+    shown = {x["name"]: x["display"] for x in out}
+    for g in same:
+        g["display"] = [shown.get(n, spelt.get(n, n)) for n in g["names"]]
+    return {"rows": out, "same": same, "ledger": ledger.status().get("mode", "off")}
 
 
-def _twitch_login(c, name: str, tnames: dict) -> str:
-    for t in tnames.get(name) or []:
-        if t.get("platform") == "twitch":
-            return norm(t.get("channel"))
-    r = c.execute("SELECT 1 FROM streams WHERE streamer=? AND platform='twitch' LIMIT 1", (name,)).fetchone()
-    return name if r else ""
+def _twitch_login(c, names: list, tnames: dict) -> str:
+    for name in names:
+        for t in tnames.get(name) or []:
+            if t.get("platform") == "twitch":
+                return norm(t.get("channel"))
+    for name in names:
+        r = c.execute("SELECT 1 FROM streams WHERE lower(streamer)=? AND platform='twitch' LIMIT 1", (name,)).fetchone()
+        if r:
+            return name
+    return ""
 
 
 def page(name: str) -> dict:
-    """Everything a streamer's page shows. Raises KeyError for a name Clip Radar has never seen."""
+    """Everything a streamer's page shows, counted over the streamer and every name merged into it. A merged name
+    gives the page of the streamer it was merged into ("name" says which). Raises KeyError for a name Clip Radar has
+    never seen."""
     name = _check_name(name)
     c = _conn()
     if c is None:
         raise ledger.Unavailable("Clip Radar's history isn't there yet, so there's nothing to show.")
     tnames = _target_names()
     try:
+        mg = ledger.merged(c)
+        name = mg.get(name, name)
+        names = _members(mg, name)
+        sp = _spellings(names)
         r = _row(c, name)
         who = c.execute(f"SELECT count(*), sum(m.decision='kept'), count(DISTINCT m.stream_id) FROM moments m LEFT JOIN "
-                        f"streams s ON s.stream_id = m.stream_id WHERE {_MOMENT_WHO} = ?", (name,)).fetchone()
+                        f"streams s ON s.stream_id = m.stream_id WHERE {_MOMENT_WHO} IN ({_in(sp)})", sp).fetchone()
         cols = ("post_id", "kind", "platform", "account", "moment_id", "posted_at", "state", "made_here", "who")
-        posts = [dict(zip(cols, x)) for x in c.execute(f"SELECT * FROM ({_POSTS}) WHERE who = ?", (name,))]
-        if not r and not (who and who[0]) and not posts and name not in tnames:
+        posts = [dict(zip(cols, x)) for x in c.execute(f"SELECT * FROM ({_POSTS}) WHERE who IN ({_in(sp)})", sp)]
+        if (not r and not (who and who[0]) and not posts and not any(n in tnames for n in names)
+                and len(names) == 1):
             raise KeyError(name)
         games = [{"game": g, "moments": n, "streams": s} for g, n, s in c.execute(
             f"SELECT m.game, count(*), count(DISTINCT m.stream_id) FROM moments m LEFT JOIN streams s ON "
-            f"s.stream_id = m.stream_id WHERE {_MOMENT_WHO} = ? AND m.game <> '' GROUP BY m.game "
-            f"ORDER BY count(DISTINCT m.stream_id) DESC, count(*) DESC LIMIT ?", (name, GAMES))]
-        platforms = [p for (p,) in c.execute("SELECT DISTINCT platform FROM streams WHERE streamer=? AND platform<>''",
-                                            (name,))]
+            f"s.stream_id = m.stream_id WHERE {_MOMENT_WHO} IN ({_in(sp)}) AND m.game <> '' GROUP BY m.game "
+            f"ORDER BY count(DISTINCT m.stream_id) DESC, count(*) DESC LIMIT ?", (*sp, GAMES))]
+        platforms = [(norm(w), w, p) for w, p in c.execute(
+            f"SELECT DISTINCT lower(streamer), platform FROM streams WHERE lower(streamer) IN ({_in(sp)}) AND "
+            "platform<>''", sp)]
         span = c.execute("SELECT min(coalesce(started_at, first_seen)), max(coalesce(started_at, first_seen)) FROM "
-                         "streams WHERE streamer=?", (name,)).fetchone()
-        log = [{"id": i, "note": n, "at": a} for i, n, a in c.execute(
-            "SELECT id, note, at FROM streamer_log WHERE streamer=? ORDER BY at DESC, id DESC", (name,))]
-        login = _twitch_login(c, name, tnames)
+                         f"streams WHERE lower(streamer) IN ({_in(sp)})", sp).fetchone()
+        log = [{"id": i, "note": n, "at": a, "from": "" if norm(w) == name else w} for i, n, a, w in c.execute(
+            f"SELECT id, note, at, streamer FROM streamer_log WHERE streamer IN ({_in(names)}) ORDER BY at DESC, id DESC",
+            names)]
+        login = _twitch_login(c, names, tnames)
+        merged_rows = []
+        try:
+            direct = dict(c.execute(f"SELECT name, kept FROM streamer_merges WHERE name IN ({_in(names)})", names))
+            at = dict(c.execute(f"SELECT name, at FROM streamer_merges WHERE name IN ({_in(names)})", names))
+        except Exception:       # noqa: BLE001  a ledger made before merging
+            direct, at = {}, {}
+        handle = {n for n, w, _p in platforms if w.startswith("@")} | {
+            norm(w) for (w,) in c.execute(f"SELECT DISTINCT lower(streamer) FROM moments WHERE lower(streamer) IN "
+                                          f"({_in(sp)}) AND streamer LIKE '@%'", sp)}
+        for n in names[1:]:
+            mr = _row(c, n)
+            merged_rows.append({"name": n, "display": (mr.get("display") if mr else "") or ("@" + n if n in handle else n),
+                                "at": at.get(n),
+                                "into": norm(direct.get(n, name)), "status": (mr or {}).get("status", ""),
+                                "status_word": STATUS_WORDS.get((mr or {}).get("status", ""), "") if mr and mr.get(
+                                    "status") else "",
+                                "notes": (mr or {}).get("notes", ""), "collaborators": (mr or {}).get("collaborators", ""),
+                                "others": (mr or {}).get("others", "")})
     finally:
         c.close()
     nums = _numbers([p["post_id"] for p in posts])
     channels = [{"platform": t.get("platform", ""), "channel": t.get("channel", ""), "source": t.get("source", ""),
-                 "target": True, "on": bool(t.get("on", True))} for t in tnames.get(name) or []]
-    for p in platforms:
-        if p in ("twitch",) and not any(ch["platform"] == p for ch in channels):
-            channels.append({"platform": p, "channel": name, "source": f"https://www.twitch.tv/{name}", "target": False,
+                 "target": True, "on": bool(t.get("on", True))} for n in names for t in tnames.get(n) or []]
+    for n, spelt, p in platforms:
+        if p == "twitch" and not any(ch["platform"] == p and norm(ch["channel"]).split("/")[-1] == n for ch in channels):
+            channels.append({"platform": p, "channel": n, "source": f"https://www.twitch.tv/{n}", "target": False,
                              "on": False})
+        elif p == "youtube" and spelt.startswith("@") and not any(
+                ch["platform"] == p and norm(ch["channel"]).split("/")[-1] == n for ch in channels):
+            channels.append({"platform": p, "channel": spelt, "source": f"https://www.youtube.com/{spelt}",
+                             "target": False, "on": False})
     try:
         import learning
         learned = learning.explain(name)
@@ -268,12 +452,24 @@ def page(name: str) -> dict:
             "moments": {"found": (who[0] or 0) if who else 0, "kept": (who[1] or 0) if who else 0,
                         "streams": (who[2] or 0) if who else 0, "posted": st["posted_moments"]},
             "first": span[0] if span else None, "last": span[1] if span else None,
-            "stats": st, "learned": learned, "log": log, "twitch": login,
+            "stats": st, "learned": learned, "log": log, "twitch": login, "merged": merged_rows,
             "vod_views": vv if vv else None, "statuses": [
                 {"value": s, "label": STATUS_WORDS[s]} for s in STATUSES]}
 
 
 # ------------------------------------------------------------------------------------------------- what you fill in
+
+def _resolve(name) -> str:
+    """A name as you typed it, as the streamer it counts as (the one it was merged into)."""
+    name = _check_name(name)
+    c = _conn()
+    if c is None:
+        return name
+    try:
+        return _kept_name(c, name)
+    finally:
+        c.close()
+
 
 def _ensure(c, name: str):
     c.execute("INSERT INTO streamers(name, first_seen, origin) VALUES (?,?,?) ON CONFLICT(name) DO NOTHING",
@@ -282,7 +478,7 @@ def _ensure(c, name: str):
 
 def update(name: str, patch: dict) -> dict:
     """status, notes, collaborators, others (who else clips them). Returns the page."""
-    name = _check_name(name)
+    name = _resolve(name)
     sets = {}
     if "status" in patch:
         if patch["status"] not in STATUSES:
@@ -305,7 +501,7 @@ def update(name: str, patch: dict) -> dict:
 
 
 def add_log(name: str, note: str, day: str = "") -> dict:
-    name = _check_name(name)
+    name = _resolve(name)
     note = str(note or "").strip()[:MAX_TEXT]
     if not note:
         raise ValueError("Write what happened.")
@@ -322,8 +518,13 @@ def add_log(name: str, note: str, day: str = "") -> dict:
 
 
 def remove_log(name: str, entry: int) -> dict:
-    name = _check_name(name)
-    ledger.write(lambda c: c.execute("DELETE FROM streamer_log WHERE id=? AND streamer=?", (int(entry), name)))
+    """An entry of the streamer's log, or of a name merged into them (the page shows them together)."""
+    name = _resolve(name)
+
+    def go(c):
+        names = _members(ledger.merged(c), name)
+        c.execute(f"DELETE FROM streamer_log WHERE id=? AND streamer IN ({_in(names)})", (int(entry), *names))
+    ledger.write(go)
     return page(name)
 
 
@@ -358,7 +559,9 @@ def vod_views(name: str, now: Optional[float] = None) -> dict:
     if c is None:
         return {"twitch": "", "error": "Clip Radar's history isn't available, so Twitch wasn't asked."}
     try:
-        login = _twitch_login(c, name, _target_names())
+        mg = ledger.merged(c)
+        name = mg.get(name, name)
+        login = _twitch_login(c, _members(mg, name), _target_names())
         r = _row(c, name)
     finally:
         c.close()
@@ -454,11 +657,87 @@ def _forget(c, name: str, history: bool) -> dict:
 def forget(name: str, history: bool = False) -> dict:
     """§9: the status, notes, log and the rest you filled in deleted. history: also their streams,
     moments, versions, posts and readings, which reading the files again never brings back. Returns the counts."""
-    name = _check_name(name)
-    out = ledger.write(lambda c: _forget(c, name, bool(history)))
+    name = _resolve(name)
+
+    def go(c):
+        # everything the page shows: the streamer and every name merged into them
+        names = _members(ledger.merged(c), name)
+        out: dict = {}
+        for n in names:
+            for k, v in _forget(c, n, bool(history)).items():
+                out[k] = out.get(k, 0) + v
+        c.execute(f"DELETE FROM streamer_merges WHERE name IN ({_in(names)}) OR kept IN ({_in(names)})", (*names, *names))
+        return out
+    out = ledger.write(go)
     try:
         import outcome
         outcome.log("streamers", "forgot", history=bool(history), moments=out["moments"], posts=out["posts"])
     except Exception:       # noqa: BLE001
         pass
     return out
+
+
+# ------------------------------------------------------------------------------------------------- merging
+
+def merge(names: list, keep: str) -> dict:
+    """Count several streamers as one (a streamer's VOD or clips channel, their YouTube handle): every name is merged
+    into keep, which keeps its status, notes and log; the others' stay with them and come back with Split. Merging
+    into a name that was itself merged merges into the streamer it counts as. Returns keep's page."""
+    keep = _check_name(keep)
+    picked = [_check_name(n) for n in (names or [])]
+    now = time.time()
+
+    def go(c):
+        mg = ledger.merged(c)
+        k = mg.get(keep, keep)
+        others = sorted({mg.get(n, n) for n in picked} - {k})
+        if not others:
+            raise ValueError("Pick at least two different streamers to merge.")
+        for o in others:
+            c.execute("INSERT INTO streamer_merges(name, kept, at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+                      "kept=excluded.kept, at=excluded.at", (o, k, now))
+            ledger._event(c, f"s:{o}", "merged", "you", now, "you", {"into": k})
+        return k
+    k = ledger.write(go)
+    _log("merged", n=len(set(picked) | {keep}))
+    ledger.match_posts()
+    return page(k)
+
+
+def split(name: str) -> dict:
+    """A merged streamer on its own again, with everything it had (names merged into it come along). Returns the
+    page of the streamer it was merged into."""
+    name = _check_name(name)
+
+    def go(c):
+        r = c.execute("SELECT kept FROM streamer_merges WHERE name=?", (name,)).fetchone()
+        if not r:
+            raise KeyError(f"{name} isn't merged into another streamer.")
+        c.execute("DELETE FROM streamer_merges WHERE name=?", (name,))
+        ledger._event(c, f"s:{name}", "split", "you", time.time(), "you", {"from": r[0]})
+        return ledger.merged(c).get(r[0], r[0])
+    kept = ledger.write(go)
+    _log("split")
+    ledger.match_posts()
+    return page(kept)
+
+
+def not_same(names: list) -> dict:
+    """"Not the same": a "Possibly the same streamer" suggestion turned down, remembered for every pair in it."""
+    picked = sorted({_check_name(n) for n in (names or [])})
+    if len(picked) < 2:
+        raise ValueError("Pick at least two streamers.")
+    now = time.time()
+    pairs = [(a, b) for i, a in enumerate(picked) for b in picked[i + 1:]]
+    ledger.write(lambda c: c.executemany(
+        "INSERT INTO streamer_not_same(a, b, at) VALUES (?,?,?) ON CONFLICT(a, b) DO NOTHING",
+        [(a, b, now) for a, b in pairs]))
+    return streamer_list()
+
+
+def _log(what: str, **kw):
+    try:
+        import outcome
+        outcome.log("streamers", what, **kw)
+    except Exception:       # noqa: BLE001
+        pass

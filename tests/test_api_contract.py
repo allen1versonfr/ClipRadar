@@ -202,6 +202,11 @@ try:
         check("status says the UI is served", st.get("ui") == "web" and st.get("next") is True, st.get("ui"))
         code, h, _ = req("GET", "/api/nosuchroute")
         check("API 404s stay JSON", code == 404 and h.get("content-type") == "application/json", code)
+        # 6.11.0: Review asks Posted before for any video it shows, a live recording's too: one that isn't among the
+        # open projects has nothing to show, not an error the page logs
+        code, _, body = req("GET", "/api/history/posted-in?pid=notopen")
+        check("Posted before for a video that isn't open: an empty answer", code == 200 and json.loads(body) == {},
+              (code, body[:80]))
         code, _, data = req("GET", "/legacy/")
         check("an old /legacy/ link opens the app", code == 200 and b'id="root"' in data, code)
     finally:

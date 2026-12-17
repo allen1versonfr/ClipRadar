@@ -47,6 +47,33 @@ describe('Review', () => {
     expect(tags[0]!.getAttribute('title')).toMatch(/^Live moment 4: found while the stream was live/)
   })
 
+  it('6.11.0: a clip already posted says "Posted before", with when and how it did, from History', async () => {
+    const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/history/posted-in?pid=p1') {
+        calls.push([path, undefined])
+        return new Response(JSON.stringify({ 'hype:1': { text: 'Posted on 4 Dec, 41.2k views (TikTok)', how: 'same', post_id: 'tiktok:P1' } }))
+      }
+      return base(path, init)
+    }))
+    renderReview()
+    const rows = await screen.findAllByTestId('rv-row')
+    const tag = await within(rows[0]!).findByTestId('rv-posted')
+    expect(tag.textContent).toBe('Posted before')
+    expect(tag.getAttribute('title')).toBe('Posted on 4 Dec, 41.2k views (TikTok)')
+    expect(within(rows[1]!).queryByTestId('rv-posted')).toBeNull()
+    const said = await screen.findByTestId('rv-posted-text')
+    expect(said.textContent).toContain('Posted on 4 Dec, 41.2k views (TikTok)')
+    expect(said.querySelector('[data-help="Posted before"]')).toBeTruthy()
+  })
+
+  it('6.11.0: History not answering leaves Review as it was', async () => {
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    await waitFor(() => expect(calls.some(([p]) => p.startsWith('/api/history/posted-in'))).toBe(true))
+    expect(screen.queryByTestId('rv-posted')).toBeNull()
+  })
+
   it('keeps a clip with its title and moves on; X skips the next and asks why', async () => {
     renderReview()
     const rows = await screen.findAllByTestId('rv-row')

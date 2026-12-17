@@ -8,7 +8,7 @@ import { sortRows } from './streamers'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); location.hash = '' })
 
 const row = (name: string, more: object = {}) => ({ name, display: '', status: '', status_word: 'Not contacted', moments: 4, kept: 2,
-  streams: 1, posts: 0, long_posts: 0, median_pct: null, pct_n: 0, median_views: null, target: false, ...more })
+  streams: 1, posts: 0, long_posts: 0, median_pct: null, pct_n: 0, median_views: null, target: false, merged: [] as string[], ...more })
 const ROWS = [
   row('jason', { posts: 12, median_pct: 61, pct_n: 9, median_views: 6000, status: 'approved', status_word: 'Approved', target: true, streams: 7 }),
   row('mira', { posts: 3, median_pct: 80, pct_n: 3, median_views: 1500, status: 'declined', status_word: 'Declined' }),
@@ -79,7 +79,7 @@ describe('Streamers list (6.9.0)', () => {
     expect(j.textContent).toContain('6k')
     expect(j.textContent).toContain('Better than 61%')
     expect(within(rows[1]!).getByText('Not enough posts yet')).toBeTruthy()
-    expect(j.querySelectorAll('td').length).toBe(5)               // no agreement column
+    expect(j.querySelectorAll('td').length).toBe(6)               // a tick to merge; no agreement column
   })
   it('sorts by status and by median pct, and remembers the choice', async () => {
     serve(() => ({ body: { rows: ROWS, ledger: 'ok' } }))
@@ -235,5 +235,131 @@ describe('A streamer page (6.9.0)', () => {
     expect(screen.getByLabelText('What happened').tagName).toBe('INPUT')
     expect(screen.getByRole('button', { name: 'Remove the entry of ' + new Date(1_796_000_000 * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) })).toBeTruthy()
     expect(screen.getByTestId('streamer-back').getAttribute('href')).toBe('#streamers')
+  })
+})
+
+describe('Merging duplicate streamers (6.11.0)', () => {
+  const SAME = [{ names: ['jason', 'jasonvod'], keep: 'jason', why: 'name', display: ['jason', '@jasonvod'] }]
+  const LIST = [...ROWS, row('jasonvod', { display: '@jasonvod', posts: 2, status: 'declined', status_word: 'Declined' })]
+  const merged = { ...PAGE, merged: [{ name: 'jasonvod', display: '@jasonvod', at: 1_796_000_000, into: 'jason', status: 'declined',
+    status_word: 'Declined', notes: 'the vod channel', collaborators: '', others: '' }],
+    log: [{ id: 3, note: 'their vod channel replied', at: 1_796_100_000, from: 'jasonvod' }, ...PAGE.log] }
+
+  it('Possibly the same streamer: listed with Merge and Not the same; Not the same is sent and the list asked again', async () => {
+    let same = SAME
+    const calls = serve(p => (p === '/api/streamers/not-same' ? (same = [], { body: { rows: LIST, same: [], ledger: 'ok' } })
+      : { body: { rows: LIST, same, ledger: 'ok' } }))
+    show()
+    const panel = await screen.findByTestId('streamers-same')
+    expect(within(panel).getByRole('heading').textContent).toContain('Possibly the same streamer')
+    const g = within(panel).getByTestId('streamers-same-group')
+    expect(g.textContent).toContain('jason, @jasonvod')
+    expect(g.textContent).toContain('same name')
+    fireEvent.click(within(g).getByRole('button', { name: 'jason, @jasonvod are not the same' }))
+    await waitFor(() => expect(screen.queryByTestId('streamers-same')).toBeNull())
+    expect(calls.find(c => c[0] === '/api/streamers/not-same')?.[1]).toEqual({ names: ['jason', 'jasonvod'] })
+    expect(await screen.findByText(/won't be suggested again/)).toBeTruthy()
+  })
+
+  it('a suggestion opens the dialog with its names, the suggested one to keep, and what stays', async () => {
+    const calls = serve(p => (p === '/api/streamers/merge' ? { body: merged } : { body: { rows: LIST, same: SAME, ledger: 'ok' } }))
+    show()
+    fireEvent.click(await screen.findByTestId('streamers-same-merge'))
+    const d = screen.getByRole('dialog', { name: 'Merge streamers' })
+    const keep = within(d).getByRole('group', { name: 'Name to keep' })
+    expect(within(keep).getAllByRole('radio').map(r => (r as HTMLInputElement).value)).toEqual(['jason', 'jasonvod'])
+    expect((within(keep).getByRole('radio', { name: /^jason/ }) as HTMLInputElement).checked).toBe(true)
+    expect(d.textContent).toContain("jason's status (Approved) stays")
+    expect(d.textContent).toContain("@jasonvod's status and notes are kept with it")
+    expect(d.textContent).toContain('Nothing is deleted')
+    fireEvent.click(within(d).getByTestId('merge-ok'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.find(c => c[0] === '/api/streamers/merge')?.[1]).toEqual({ names: ['jason', 'jasonvod'], keep: 'jason' })
+    expect(await screen.findByText('Merged into Jason.')).toBeTruthy()
+  })
+
+  it('tick two or more to merge; the name to keep can be changed; a refusal shows in the dialog', async () => {
+    const calls = serve(p => (p === '/api/streamers/merge' ? { status: 400, body: { error: 'Pick at least two different streamers to merge.' } }
+      : { body: { rows: LIST, same: [], ledger: 'ok' } }))
+    show()
+    await screen.findAllByTestId('streamers-row')
+    const merge = screen.getByTestId('streamers-merge') as HTMLButtonElement
+    expect(merge.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tick mira to merge' }))
+    expect(merge.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tick kai to merge' }))
+    expect(merge.disabled).toBe(false)
+    expect(merge.textContent).toBe('Merge 2')
+    expect(location.hash).toBe('')                    // ticking a row doesn't open its page
+    fireEvent.click(merge)
+    const d = screen.getByRole('dialog')
+    fireEvent.click(within(d).getByRole('radio', { name: /^kai/ }))
+    expect(within(d).getByTestId('merge-ok').textContent).toBe('Merge into kai')
+    fireEvent.click(within(d).getByTestId('merge-ok'))
+    expect((await within(d).findByTestId('merge-why')).textContent).toContain('two different')
+    expect(calls.find(c => c[0] === '/api/streamers/merge')?.[1]).toEqual({ names: ['mira', 'kai'], keep: 'kai' })
+  })
+
+  it('keyboard: the dialog takes the focus, keeps it, and Escape closes it, back where it was', async () => {
+    serve(() => ({ body: { rows: LIST, same: SAME, ledger: 'ok' } }))
+    show()
+    const open = await screen.findByTestId('streamers-same-merge')
+    open.focus()
+    fireEvent.click(open)
+    const d = screen.getByRole('dialog')
+    expect(d.contains(document.activeElement)).toBe(true)
+    expect((document.activeElement as HTMLInputElement).value).toBe('jason')
+    for (let i = 0; i < 5; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+      expect(d.contains(document.activeElement)).toBe(true)
+    }
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('a row says what was merged into it', async () => {
+    serve(() => ({ body: { rows: [row('jason', { merged: ['@jasonvod', 'jasonclips'] })], same: [], ledger: 'ok' } }))
+    show()
+    expect((await screen.findByTestId('streamers-row')).textContent).toContain('also @jasonvod, jasonclips')
+  })
+
+  it('a page: Merged in, with what was filled in for it, and Split; the log says where an entry came from', async () => {
+    const calls = serve(p => (p === '/api/streamers/split' ? { body: PAGE } : p.startsWith('/api/streamers/page') ? { body: merged }
+      : { body: { avg: null, n: 0, at: null, error: '', twitch: 'jason' } }))
+    show('jason')
+    const m = await screen.findByTestId('streamer-merged')
+    expect(m.textContent).toContain('@jasonvod')
+    expect(m.textContent).toContain('Status: Declined')
+    expect(m.textContent).toContain('Notes: the vod channel')
+    expect(screen.getByTestId('streamer-log-list').textContent).toContain('their vod channel replied · from jasonvod')
+    fireEvent.click(within(m).getByRole('button', { name: 'Split @jasonvod from Jason' }))
+    await waitFor(() => expect(screen.queryByTestId('streamer-merged')).toBeNull())
+    expect(calls.find(c => c[0] === '/api/streamers/split')?.[1]).toEqual({ name: 'jasonvod' })
+    expect(await screen.findByText('@jasonvod is counted on its own again.')).toBeTruthy()
+  })
+
+  it('a page: Merge with… picks the other streamer from the list, then merges', async () => {
+    const calls = serve(p => (p === '/api/streamers' ? { body: { rows: LIST, same: [], ledger: 'ok' } }
+      : p === '/api/streamers/merge' ? { body: merged } : p.startsWith('/api/streamers/page') ? { body: PAGE }
+        : { body: { avg: null, n: 0, at: null, error: '', twitch: 'jason' } }))
+    show('jason')
+    fireEvent.click(await screen.findByTestId('streamer-merge'))
+    const d = await screen.findByRole('dialog', { name: 'Merge jason with another streamer' })
+    expect((within(d).getByTestId('merge-ok') as HTMLButtonElement).disabled).toBe(true)
+    const pick = within(d).getByRole('combobox', { name: 'Merge with' })
+    expect(within(pick).queryByRole('option', { name: /^jason \(/ })).toBeNull()      // not itself
+    fireEvent.change(pick, { target: { value: 'jasonvod' } })
+    fireEvent.click(within(d).getByTestId('merge-ok'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.find(c => c[0] === '/api/streamers/merge')?.[1]).toEqual({ names: ['jason', 'jasonvod'], keep: 'jason' })
+    expect(await screen.findByTestId('streamer-merged')).toBeTruthy()
+  })
+
+  it("a merged name's address becomes the kept streamer's", async () => {
+    serve(p => (p.startsWith('/api/streamers/page') ? { body: merged } : { body: { avg: null, n: 0, at: null, error: '', twitch: 'jason' } }))
+    show('jasonvod')
+    await screen.findByTestId('streamer-merged')
+    await waitFor(() => expect(location.hash).toBe('#streamers/jason'))
   })
 })

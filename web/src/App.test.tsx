@@ -95,4 +95,15 @@ describe('the app frame', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     await waitFor(() => expect(calls).toContain('/api/streamers'))
   })
+  it('6.11.0: History is in the menu, after Streamers, and #history opens it', async () => {
+    const calls: string[] = []
+    serve(false, calls)
+    location.hash = '#history'
+    app()
+    await waitFor(() => expect(screen.getByTestId('nav-history').getAttribute('aria-current')).toBe('page'))
+    expect(screen.getByTestId('nav-history').textContent).toBe('History')
+    const nav = [...document.querySelectorAll('[data-testid^=nav-]')].map(e => e.getAttribute('data-testid'))
+    expect(nav.indexOf('nav-history')).toBe(nav.indexOf('nav-streamers') + 1)
+    await waitFor(() => expect(calls).toContain('/api/history/facets'))
+  })
 })

@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
-import { StreamerList } from '../../api/schemas'
+import { type SameStreamer, StreamerList } from '../../api/schemas'
 import { EmptyState } from '../../components/EmptyState'
 import { Seg } from '../../components/Seg'
 import { Help } from '../../components/Tip'
+import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
+import { MergeDialog } from './MergeDialog'
 import { StreamerPage } from './StreamerPage'
 import { type SortBy, pctWords, sortRows } from './streamers'
 
@@ -29,6 +31,9 @@ function StreamerListView() {
   const poll = usePoll(load, 60_000)
   const [by, setBy] = useState<SortBy>(() => getPref<SortBy>('streamersSort', 'posts'))
   const [q, setQ] = useState('')
+  const [ticked, setTicked] = useState<string[]>([])
+  const [merging, setMerging] = useState<{ names: string[]; keep?: string } | null>(null)
+  const toast = useToast()
   const r = poll.data
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase()
@@ -46,6 +51,11 @@ function StreamerListView() {
         </label>
         <span className="th-help">Sort by</span>
         <Seg label="Sort by" value={by} options={SORTS} onChange={v => { setBy(v as SortBy); setPref('streamersSort', v) }} />
+        <span className="th-help">
+          <button className="btn" disabled={ticked.length < 2} onClick={() => setMerging({ names: ticked })} data-testid="streamers-merge">
+            {ticked.length > 1 ? `Merge ${ticked.length}` : 'Merge'}</button>
+          <Help label="Merge" text="Tick two or more streamers that are the same person (their main channel, their VOD or clips channel, their YouTube handle) and merge them: their moments, posts and views are counted together under the name you keep. Split on the page puts a name back." />
+        </span>
       </>}
     </header>
   )
@@ -66,22 +76,59 @@ function StreamerListView() {
       </section>
     )
   }
+  const all = r.rows
+  async function notSame(g: SameStreamer) {
+    try {
+      await api(StreamerList, '/api/streamers/not-same', { names: g.names })
+      toast(`Kept apart: ${g.display.join(', ')}. They won't be suggested again.`)
+      await poll.refresh()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err')
+    }
+  }
+  const tick = (name: string, on: boolean) => setTicked(t => (on ? [...t, name] : t.filter(x => x !== name)))
   return (
     <section className="streamers" aria-labelledby="st-title">{head}
+      {r.same.length > 0 && (
+        <div className="panel st-panel st-same pad-x" role="region" aria-labelledby="st-same-h" data-testid="streamers-same">
+          <h2 id="st-same-h" className="th-help">Possibly the same streamer<Help label="Possibly the same streamer" text="Names that look like one streamer's channels: the same name with clips, VOD, live, TV or news added, or posts of one that are of the other's streams. Nothing is merged until you say so; Not the same keeps them apart for good." /></h2>
+          <ul className="st-same-list">
+            {r.same.map(g => (
+              <li key={g.names.join('|')} data-testid="streamers-same-group">
+                <span className="grow">{g.display.join(', ')}
+                  <span className="t2"> · {g.why === 'name' ? 'same name' : 'tied by their posts'}</span></span>
+                <span className="st-same-acts">
+                  <button className="btn sm" onClick={() => setMerging({ names: g.names, keep: g.keep })}
+                          aria-label={`Merge ${g.display.join(', ')}`} data-testid="streamers-same-merge">Merge…</button>
+                  <button className="btn ghost sm" onClick={() => void notSame(g)}
+                          aria-label={`${g.display.join(', ')} are not the same`} data-testid="streamers-same-no">Not the same</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {merging && <MergeDialog picked={merging.names} keep={merging.keep} rows={all}
+        onDone={p => { toast(`Merged into ${p.display || p.name}.`); setTicked([]); void poll.refresh() }}
+        onClose={() => setMerging(null)} />}
       <div className="table-scroll pad">
         <table className="ex-table st-table" data-testid="streamers-table">
           <thead><tr>
+            <th className="tick"><span className="sr-only">Tick to merge</span></th>
             <th>Streamer</th><th>Status</th><th className="r">Posts</th><th className="r st-wide">Median views</th>
             <th><span className="th-help">Against your usual<Help label="Against your usual" text='The middle "better than N%" of your posts of this streamer: each post against your posts on the same account before it, as Results shows it. 50% is an ordinary post for you.' /></span></th>
           </tr></thead>
           <tbody>
-            {!rows.length && <tr><td colSpan={5} className="muted" role="status" data-testid="streamers-nomatch">No streamer matches “{q}”.</td></tr>}
+            {!rows.length && <tr><td colSpan={6} className="muted" role="status" data-testid="streamers-nomatch">No streamer matches “{q}”.</td></tr>}
             {rows.map(x => (
               <tr key={x.name} data-testid="streamers-row" data-name={x.name}
-                  onClick={e => { if (!(e.target as HTMLElement).closest('a')) location.hash = `#streamers/${encodeURIComponent(x.name)}` }}>
+                  onClick={e => { if (!(e.target as HTMLElement).closest('a, label, input')) location.hash = `#streamers/${encodeURIComponent(x.name)}` }}>
+                <td className="tick"><label className="cell-chk"><input type="checkbox" aria-label={`Tick ${x.display || x.name} to merge`}
+                  checked={ticked.includes(x.name)} onChange={e => tick(x.name, e.target.checked)} data-testid="streamers-tick" /></label></td>
                 <td><a className="t1 name-link" href={`#streamers/${encodeURIComponent(x.name)}`}>{x.display || x.name}</a>
                   <div className="t2">{[x.target ? 'Target' : '', x.streams ? `${x.streams} stream${x.streams === 1 ? '' : 's'}` : '',
-                    x.moments ? `${x.moments} moment${x.moments === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</div></td>
+                    x.moments ? `${x.moments} moment${x.moments === 1 ? '' : 's'}` : '',
+                    x.merged.length ? `also ${x.merged.join(', ')}` : ''].filter(Boolean).join(' · ')}</div></td>
                 <td className={x.status ? '' : 't2'}>{x.status_word}</td>
                 <td className="r tnum">{x.posts || <span className="t2">0</span>}</td>
                 <td className="r tnum st-wide">{x.median_views != null ? fmtCount(x.median_views) : ''}</td>
