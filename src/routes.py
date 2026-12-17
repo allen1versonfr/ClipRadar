@@ -44,6 +44,7 @@ import ledger
 import performance
 import locations
 import storage
+import streamers
 import posting
 import poster
 import schedule
@@ -393,6 +394,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"config": cleanup.load(), "last": cleanup.last})
         if p == "/api/learning/explain":
             return self._json(learning.explain((q.get("streamer") or [""])[0]))
+        if p.startswith("/api/streamers"):
+            # 6.9.0 (Phase 4): streamer pages
+            name = (q.get("name") or [""])[0]
+            try:
+                if p == "/api/streamers":
+                    return self._json(streamers.streamer_list())
+                if p == "/api/streamers/page":
+                    return self._json(streamers.page(name))
+                if p == "/api/streamers/vod-views":
+                    return self._json(streamers.vod_views(name))
+            except KeyError:
+                return self._err("Clip Radar doesn't know a streamer by that name.", 404)
+            except ledger.Unavailable as e:
+                return self._err(str(e), 409)
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/posted-before":
             # 6.7.2: an Exports clip's moment already posted, on the account it would go to or elsewhere (ledger.posted_before)
             try:
@@ -952,12 +969,41 @@ class Handler(BaseHTTPRequestHandler):
             if "enabled" in body:
                 return self._json(performance.set_enabled(bool(body["enabled"])))
             return self._json(performance.view())
+        if p == "/api/performance/studio-report" and isinstance(body.get("files"), list):
+            # 6.9.0: several reports in one import (TikTok's four zips together)
+            account, end = body.get("account", ""), body.get("end_date", "")
+            if not isinstance(account, str) or not isinstance(end, str) or not all(
+                    isinstance(f, dict) for f in body["files"]):
+                return self._err("Choose Studio report files and an account.")
+            try:
+                return self._json(performance.import_studio_reports(account, body["files"], end))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/studio-report":
             fields = [body.get(k, "") for k in ("account", "name", "content", "end_date")]
             if not all(isinstance(v, str) for v in fields):
                 return self._err("Choose a Studio report file and an account.")
             try:
                 return self._json(performance.import_studio_report(*fields))
+            except ValueError as e:
+                return self._err(str(e))
+        if p.startswith("/api/streamers/"):
+            # 6.9.0 (Phase 4): what you fill in on a streamer's page
+            name = str(body.get("name") or "")
+            try:
+                if p == "/api/streamers/update":
+                    return self._json(streamers.update(name, {k: body[k] for k in ("status", "notes", "collaborators",
+                                                                                   "others") if k in body}))
+                if p == "/api/streamers/log":
+                    return self._json(streamers.add_log(name, str(body.get("note") or ""), str(body.get("day") or "")))
+                if p == "/api/streamers/log/remove":
+                    return self._json(streamers.remove_log(name, int(body.get("id"))))
+                if p == "/api/streamers/forget":
+                    return self._json(streamers.forget(name, bool(body.get("history"))))
+            except KeyError as e:
+                return self._err(str(e.args[0]) if e.args else "That isn't there any more.", 404)
+            except ledger.Unavailable as e:
+                return self._err(str(e), 409)
             except ValueError as e:
                 return self._err(str(e))
         if p == "/api/performance/forget":

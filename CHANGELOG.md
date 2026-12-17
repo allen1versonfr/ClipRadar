@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.9.0] - 16/12/2026
+
+### Added
+- **Streamers**, a new screen: every streamer Clip Radar has found moments of or posted, with their status, posts,
+  median views, and how your posts of them do against your usual. Sort it by posts, status, against your usual or
+  name, and find one by name.
+- A page for each streamer, opened from Streamers, from a target's name in Home and from a post's streamer in
+  Results. It shows what Clip Radar knows: their channels, games, moments found, kept and posted, your posts of them
+  (made here or matched by caption), median views, takedowns, what Clip Radar learned from your picks, and the
+  average views of their last 20 Twitch VODs (asked at most once a day). You fill in their status (not contacted,
+  contacted, replied, approved, declined), notes, collaborators, who else clips them, and a dated log. The status is
+  for your own records: it changes nothing about posting.
+- **Forget** a streamer: deletes what you filled in. Tick "Also their history" to delete their moments, posts and
+  views from Clip Radar's history too; reading your files again doesn't bring them back.
+- Results › **Import a Studio report** takes several files at once: pick or drop TikTok's Overview, Content, Viewers
+  and Followers zips together. Each file is read on its own, so a refused file doesn't stop the others, and the
+  result lists what each one added. The same file twice is read once.
+
 ## [6.8.0] - 16/12/2026
 
 ### Added

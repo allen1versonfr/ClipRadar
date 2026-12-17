@@ -5,7 +5,7 @@ foundation and the work still needed to build on it:
 
 1. **Memory:** every moment, decision, export and post is kept, including after its VOD and clips are deleted.
 2. **Analytics:** how posts did, split by streamer, kind of moment, game and edit settings.
-3. **Streamer intelligence:** a page per streamer with their numbers, your relationship and agreements with them.
+3. **Streamer intelligence:** a page per streamer with their numbers and your relationship with them.
 4. **Discovery:** search every moment ever found, warn before posting a moment twice, list kept-but-unposted ones.
 5. **Learning:** finish [learning-from-views.md](learning-from-views.md) phases 3 to 5 on the ledger's data.
 
@@ -377,7 +377,7 @@ pages show these numbers.
   the fake Studio's Videos list of 63 videos instead. Upload all wasn't tried on the owner's channel for the same
   reason; it's tested with a stand-in for the Studio upload.
 
-### Phase 4: streamer pages (planned)
+### Phase 4: streamer pages (built in 6.9.0)
 
 - Built after Phase 3, so each page's numbers include long-form uploads and TikTok's per-post reports.
 - **Import every TikTok report at once** (owner's request, 17 Dec 2026). Results' **Import a Studio report** takes
@@ -394,19 +394,12 @@ pages show these numbers.
   them (`learning.explain`), average VOD views (§5).
 - **Filled in by you:** status (not contacted, contacted, replied, approved, declined); notes; a dated log; known
   collaborators (typed; detection is in the future plan); who else clips them.
-- **Agreements**, one or more per streamer: platforms allowed, accounts or channels it covers, monetisation allowed,
-  compilations allowed, credit text required, start date, end date (optional), revoked (date). An agreement past its
-  end date or revoked counts as none.
-- **Permission check:** Exports and Schedule warn (not block) when the streamer has no current agreement covering
-  that platform and account, or has declined. A scheduled post that would go out without you looking is held, the
-  way risky clips are held today.
-- **Credit text:** a current agreement's credit text is added to the post caption, once.
+- Agreements, the permission check and credit text were dropped (owner's decision, 17 Dec 2026).
 - A list of every streamer, sortable by status and by median `pct`.
-- Files: `ledger.py`, `routes.py` (routes for pages, notes, agreements), `posting.py` and `poster.py` (the check),
+- Files: `ledger.py`, `routes.py` (routes for pages, notes and the log),
   `web/src/features/streamers/` (new), `web/src/api/`, menu entry in `web/src/App.tsx`, `docs/api-routes.md`.
-- Tests: the agreement rules (expired, revoked, other platform, other account); the warning in Exports and Schedule;
-  the hold on a scheduled post; credit text added once; vitest for the page's empty, loading,
-  error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
+- Tests: the page's numbers against a count by hand; the status is a label only (posting unchanged); Forget with
+  and without history; vitest for the page's empty, loading, error and long states; `DESIGN.md` rules (one focal point: median `pct`; waiting is quiet; plain words for
   statuses).
 - **Accept:** on the owner's real data, every streamer in Targets with posts has a page whose median views and post
   counts match a by-hand count from Results for two streamers, recorded in the PR.
@@ -458,7 +451,7 @@ Phase 6 of that plan (Studio analytics: watch time) and controlled A/B posting s
 | Stop tracking a post (`performance.stop`) | Post kept, marked stopped; no more readings. |
 | "I didn't post it" (`performance.dismiss`) | No post is created; nothing else changes. |
 | Forget an account (Settings › Views) | That account's posts and readings are deleted. Moments and versions stay. |
-| Forget a streamer (new, on the streamer page) | Notes, log and agreements deleted. Moments stay unless "also their history" is ticked, which deletes their moments, versions, posts and readings. |
+| Forget a streamer (new, on the streamer page) | Status, notes and log deleted. Moments stay unless "also their history" is ticked, which deletes their moments, versions, posts and readings. |
 | Delete all history (new, Settings › Storage) | `ledger.db` and its backups deleted after a confirmation that names the counts. |
 | Uninstall | Asks (Phase 0): keep your history (default) or delete it. Keep leaves the data folder, ledger included. |
 
@@ -479,6 +472,6 @@ and your notes. Nothing leaves the PC.
 
 ## 11. Open questions for the owner
 
-Answered on 10 Dec 2026: uninstall asks, default keep (Phase 0); campaigns are removed, so only an agreement's credit
-text is added; hands-free is removed, so the permission question applies to Exports and Schedule only. Phone use
-stays as today's server mode. Nothing is open.
+Answered on 10 Dec 2026: uninstall asks, default keep (Phase 0); campaigns and hands-free are removed. Phone use stays
+as today's server mode. On 17 Dec 2026 the owner dropped agreements, the permission check and credit text from
+Phase 4. Nothing is open.

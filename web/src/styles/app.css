@@ -427,6 +427,7 @@ p.notice { margin: 0; }
   /* 44 px each way: a finger needs the width too, and a link in a sentence becomes a target of its own */
   .btn, .btn.sm, .ibtn, .seg button { min-width: 44px; justify-content: center; }
   .link { display: inline-flex; align-items: center; min-width: 44px; }
+  .name-link { min-width: 44px; }      /* a short streamer name ("nova") is still a finger-sized link */
   .cell-chk { min-width: 44px; min-height: 44px; }
   label.fld.inline:has(> input[type=checkbox]) { min-height: 44px; }
   .main a[href]:not(.btn), .status-bar a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -1173,4 +1174,38 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
   .rv-stage { padding: 4px; }
   .rv-stagecol, .rv-insp, .rv-acts, .rv-trim { gap: 4px; }
   .rv-stagecol .btn.sm { padding-inline: 6px; }
+}
+
+/* 6.9.0 (Phase 4): Streamers. The list is Results' table; a page is Results' numbers (one big tile: your posts of
+   them against your usual, the focal point) with what you fill in beside it, in one column on a narrow window. */
+.st-table td a.t1 { color: var(--tx0); text-decoration: none; }
+.st-table td a.t1:hover, .st-table td a.t1:focus-visible { text-decoration: underline; }
+.st-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px; align-items: start; }
+@media (max-width: 1000px) { .st-body { grid-template-columns: 1fr; } }
+.st-main, .st-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.st-main { container-type: inline-size; }
+/* the tiles follow the column's width, not the window's: beside the notes they have less room than Results gives them */
+@container (max-width: 720px) { .st-main .rs-tiles.lead { grid-template-columns: 1fr 1fr; } .st-main .rs-tiles.lead .big { grid-column: 1 / -1; } }
+@container (max-width: 420px) { .st-main .rs-tiles.lead { grid-template-columns: 1fr; } }
+.panel.st-panel { display: flex; flex-direction: column; gap: 10px; }
+.st-panel h2 { font-size: 15px; font-weight: 650; margin: 0; }
+.st-panel p { margin: 0; }
+.st-panel header.row { align-items: center; }
+.st-panel textarea { resize: vertical; font: inherit; }
+.st-games { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.st-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.st-log li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.st-log li:last-child { border-bottom: 0; }
+.st-forget summary { cursor: pointer; color: var(--tx1); }
+.st-forget[open] summary { color: var(--tx0); }
+.target-name { color: inherit; text-decoration: none; min-width: 0; }
+.target-name:hover, .target-name:focus-visible { text-decoration: underline; }
+.rs-drop { display: flex; flex-direction: column; gap: 8px; border: 1px dashed transparent; border-radius: var(--r); }
+.rs-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.rs-files { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+@media (max-width: 520px) {
+  .st-table .st-wide { display: none; }      /* a phone keeps the focal column: against your usual (the page has the rest) */
+  .st-table td:first-child { width: 34%; word-break: break-word; }
+  .st-body { padding: 10px; gap: 10px; }
+  .st-log li { flex-wrap: wrap; }
 }
