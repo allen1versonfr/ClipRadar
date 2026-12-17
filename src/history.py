@@ -250,8 +250,6 @@ def _family_sets(c, nums: dict) -> tuple:
         stage.update((m, "tracked") for m in fam["tracked"])
         fam["stage"] = stage
         fam["fam_json"] = json.dumps(sorted(stage))
-        fam["decision"] = dict(c.execute("SELECT m.moment_id, m.decision FROM json_each(?) j JOIN moments m ON "
-                                         "m.moment_id = j.value", (fam["fam_json"],)))
         return fam, fam["best"]
     # the version is read before the sets: a write in between only means they're worked out again next time
     return _kept("families", _ledger_version(), nums, make)
@@ -322,12 +320,12 @@ def _stage_sql(f: dict, fam: dict, mid: str, dec: str) -> tuple:
     return ("(" + " OR ".join(either) + ")" if either else "0"), args
 
 
-def _tally(counts: dict, decisions, fam_ids, fam: dict) -> dict:
-    """Stage counts from counts by decision, with the family's moments (fam_ids) moved to their own stage."""
+def _tally(counts: dict, decisions, fam_rows, fam: dict) -> dict:
+    """Stage counts from counts by decision, with the family's moments ([(moment, decision)]) moved to their own
+    stage."""
     for dec, n in decisions:
         counts[dec if dec in ("kept", "skipped") else "found"] += n
-    for mid in fam_ids:
-        dec = fam["decision"].get(mid)
+    for mid, dec in fam_rows:
         counts[dec if dec in ("kept", "skipped") else "found"] -= 1
         counts[fam["stage"][mid]] += 1
     return counts
@@ -341,8 +339,13 @@ def _rank_best(top: list, best: dict) -> list:
 def _list_all(c, f: dict, fam: dict, best: dict, offset: int, limit: int) -> tuple:
     """(counts, page ids) with no filter but the stage: counts from an index alone, and the page sorted on ids only
     (carrying another column through the sort made SQLite read every moment's row for it)."""
-    counts = _tally({s: 0 for s in STAGES}, c.execute("SELECT decision, count(*) FROM moments GROUP BY decision"),
-                    fam["decision"], fam)
+    # the family by its own stage; everyone else by decision (one probe each: looking up the family's decisions
+    # instead cost 20 ms)
+    counts = _tally({s: 0 for s in STAGES}, c.execute(
+        "SELECT decision, count(*) FROM moments WHERE moment_id NOT IN (SELECT value FROM json_each(?)) GROUP BY "
+        "decision", (fam["fam_json"],)), [], fam)
+    for st in fam["stage"].values():
+        counts[st] += 1
     cond, args = _stage_sql(f, fam, "m.moment_id", "m.decision")
     where = " WHERE " + cond if cond else ""
     args.update(lim=limit, off=offset)
@@ -373,7 +376,7 @@ def _list_filtered(c, f: dict, w: tuple, fam: dict, best: dict, offset: int, lim
     hit = (f"WITH hit AS MATERIALIZED (SELECT m.moment_id AS id, m.decision AS dec, coalesce(s.started_at, "
            f"m.first_seen) AS t, m.peak AS pk, m.quality AS ql{_FROM}{w[0]}) ")
     parts = ["SELECT 'c', dec, count(*) FROM hit GROUP BY dec",
-             "SELECT 'f', id, NULL FROM hit WHERE id IN (SELECT value FROM json_each(:fam))"]
+             "SELECT 'f', id, dec FROM hit WHERE id IN (SELECT value FROM json_each(:fam))"]
     if f["sort"] != "best":
         parts.append(f"SELECT * FROM (SELECT 'p', id, NULL FROM hit{keep} ORDER BY t DESC, pk, id "
                      "LIMIT :lim OFFSET :off)")
@@ -390,7 +393,7 @@ def _list_filtered(c, f: dict, w: tuple, fam: dict, best: dict, offset: int, lim
         if kind == "c":
             decisions.append((a1, n))
         elif kind == "f":
-            fam_ids.append(a1)
+            fam_ids.append((a1, n))     # (moment, its decision)
         elif kind == "r":
             top.append(a1)
         else:
@@ -595,6 +598,9 @@ def _status_line() -> str:
         return st["recovered"]
     imp = st.get("import") or {}
     if imp.get("state") == "running" and imp.get("total"):
+        if imp.get("done", 0) >= imp["total"]:
+            # every folder is read; linking old posts and asking Twitch for stream dates can take a while yet
+            return "Finishing reading your project folders: linking older posts. More may show up."
         return f"Reading your project folders: {imp.get('done', 0)} of {imp['total']}. More moments will show up."
     return ""
 

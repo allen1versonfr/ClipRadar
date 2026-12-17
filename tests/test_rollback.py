@@ -1,5 +1,5 @@
 """
-Going back to an older version (6.10.0), against a fake GitHub releases API: the list (which versions can be gone back
+Going back to an older version (6.10.0; this copy as 6.11.0), against a fake GitHub releases API: the list (which versions can be gone back
 to, what each does to History), the download and its checks (size, sha256, a real installer or zip), a release missing
 its file, no network, the data-folder backup (the ledger copied whole while open), the hold on automatic update checks
 and resuming them, the ledger's guard against a newer layout, a portable copy unpacked beside this one, and the order
@@ -63,8 +63,9 @@ def releases(host):
                 "published_at": "2026-11-01T00:00:00Z", "body": f"Notes for {tag}.\n\n---\n**Download:** x", "assets": assets}
     return [
         rel("v7.0.0", [_asset(host, "ClipRadar-Setup.exe", "setup")]),                    # newer than this copy
-        rel("v6.10.0", []),                                                                  # this copy
-        rel("v6.9.0", [_asset(host, "ClipRadar-Setup.exe", "setup")]),                     # same History layout (3)
+        rel("v6.11.0", []),                                                                  # this copy (History layout 4)
+        rel("v6.10.0", [_asset(host, "ClipRadar-Setup.exe", "setup")]),                    # History layout 3
+        rel("v6.9.0", [_asset(host, "ClipRadar-Setup.exe", "setup")]),                     # History layout 3
         rel("v6.8.0", [_asset(host, "ClipRadar-Setup.exe", "setup"), _asset(host, "ClipRadar-portable.zip", "portable")]),
         rel("v6.7.1", [_asset(host, "ClipRadar-Setup.exe", "bad")]),                        # checksum won't match
         rel("v6.7.0", [_asset(host, "ClipRadar-Setup.exe", "setup", size=len(SETUP) + 5)]),  # shorter than GitHub says
@@ -129,41 +130,47 @@ def raises(fn, *words):
 
 
 quiet = dict(log=lambda m: None)
-updater.VERSION = "6.10.0"
+updater.VERSION = "6.11.0"
 updater.installed = lambda: True
 updater.portable = lambda: False
 
 # ------------------------------------------------------------------------------------------------- the list
 v = updater.versions(refresh=True, **quiet)
 by = {x["version"]: x for x in v["versions"]}
-check("the list has every version, newest first", [x["version"] for x in v["versions"]][:4] == ["7.0.0", "6.10.0", "6.9.0", "6.8.0"])
+check("the list has every version, newest first", [x["version"] for x in v["versions"]][:5] == ["7.0.0", "6.11.0", "6.10.0", "6.9.0", "6.8.0"])
 check("an older version with an installer can be gone back to", by["6.8.0"]["can_go_back"] and not by["6.8.0"]["installable"])
-check("newer and this version aren't 'go back'", not by["7.0.0"]["can_go_back"] and not by["6.10.0"]["can_go_back"])
+check("newer and this version aren't 'go back'", not by["7.0.0"]["can_go_back"] and not by["6.11.0"]["can_go_back"])
 check("a release with no installer can't be gone back to", not by["6.4.0"]["can_go_back"] and by["6.4.0"]["archive"])
 check("VodClipper's installer isn't used to go back (it installs elsewhere)", not by["3.11.0"]["can_go_back"])
 check("the list says the copy can go back", v["can_go_back"] and not v["portable"])
-check("same History layout (6.9.0, layout 3): no note", by["6.9.0"]["can_go_back"] and by["6.9.0"]["history"] == "")
+check("6.9.0 and 6.10.0 (layout 3) can't add to a layout 4 History", by["6.10.0"]["can_go_back"]
+      and all("won't add to it" in by[x]["history"] for x in ("6.9.0", "6.10.0")), by["6.10.0"]["history"])
+real_table = updater.LEDGER_SCHEMAS
+updater.LEDGER_SCHEMAS = (((6, 10, 0), 4),) + real_table[1:]        # as if 6.10.0 had written this layout
+check("same History layout: no note", updater.history_note("6.10.0") == "")
+updater.LEDGER_SCHEMAS = real_table
 check("6.8.x (layout 2): History is shown, not added to", "won't add to it" in by["6.8.0"]["history"], by["6.8.0"]["history"])
 check("an older layout: History is shown, not added to", "won't add to it" in by["6.5.0"]["history"], by["6.5.0"]["history"])
 check("before the ledger: History doesn't change", "doesn't keep a History" in by["6.0.0"]["history"], by["6.0.0"]["history"])
 check("the layout each version writes", (updater.ledger_schema("6.0.0"), updater.ledger_schema("6.1.0"), updater.ledger_schema("6.6.9"),
                                           updater.ledger_schema("6.7.0"), updater.ledger_schema("6.8.5"),
-                                          updater.ledger_schema("6.9.0"), updater.ledger_schema("6.10.0")) == (0, 1, 1, 2, 2, 3, 3))
+                                          updater.ledger_schema("6.9.0"), updater.ledger_schema("6.10.0"),
+                                          updater.ledger_schema("6.11.0")) == (0, 1, 1, 2, 2, 3, 3, 4))
 check("the table matches the ledger this copy writes", updater.ledger_schema(updater.VERSION) == ledger.SCHEMA)
 lists = HITS["list"]
 updater.versions(**quiet)
 check("the list is cached (no extra trips to GitHub)", HITS["list"] == lists)
 
 # ------------------------------------------------------------------------------------------------- choose and download
-check("this version can't be chosen", raises(lambda: updater.choose("6.10.0"), "the version you have") is True)
+check("this version can't be chosen", raises(lambda: updater.choose("6.11.0"), "the version you have") is True)
 check("a release missing its installer says so", raises(lambda: updater.choose("6.4.0"), "no installer") is True)
 check("an unknown version says so", raises(lambda: updater.choose("6.3.3"), "Couldn't find") is True)
 updater.choose("6.8.0")
 st = updater.view()
 check("choosing an older version sets up going back", st["rollback"] and st["available"] and st["latest"] == "6.8.0", st)
-check("the view says what it does to History (6.8.0 can't add to a layout 3 ledger)", "won't add to it" in st["history"])
-updater.choose("6.9.0")
-check("going back to 6.9.0 (same layout) says nothing about History", updater.view()["history"] == "")
+check("the view says what it does to History (6.8.0 can't add to a layout 4 ledger)", "won't add to it" in st["history"])
+updater.choose("6.10.0")
+check("going back to 6.10.0 says History is shown, not added to", "won't add to it" in updater.view()["history"])
 updater.choose("6.8.0")
 path = updater.download(**quiet)
 check("downloads that version's installer", Path(path).name == "ClipRadar-Setup-6.8.0.exe" and Path(path).read_bytes() == SETUP)
@@ -228,7 +235,7 @@ bc = sqlite3.connect(str(folder / "ledger.db"))
 check("the ledger is copied whole, while it's open", bc.execute("SELECT count(*) FROM t").fetchone()[0] == 500
       and bc.execute("PRAGMA user_version").fetchone()[0] == 2)
 bc.close()
-check("the backup is named for the versions", folder.name.endswith("6.10.0 to 6.8.0") and folder.parent == updater.BACKUPS, folder.name)
+check("the backup is named for the versions", folder.name.endswith("6.11.0 to 6.8.0") and folder.parent == updater.BACKUPS, folder.name)
 for _ in range(4):
     updater.backup_data("6.8.0", **quiet)     # several in the same second get their own folders
 check("only the last few backups are kept", len([d for d in updater.BACKUPS.iterdir() if d.is_dir()]) == updater.KEEP_BACKUPS)
@@ -238,13 +245,13 @@ c.close()
 # ------------------------------------------------------------------------------------------------- hold and resume
 p = updater.prefs()
 check("going back turns automatic checks off", p["auto"] is False and p["held"]["version"] == "6.8.0"
-      and p["held"]["from"] == "6.10.0" and p["held"]["backup"] == str(folder), p)
+      and p["held"]["from"] == "6.11.0" and p["held"]["backup"] == str(folder), p)
 raw = json.loads((data / "update.json").read_text("utf-8"))
 check("older versions read the same 'auto' switch", raw["auto"] is False)
 check("this version doesn't show the hold (it's for 6.8.0)", updater.view()["held"] is None)
 updater.VERSION = "6.8.0"
 h = updater.view()["held"]
-check("the version gone back to shows it, with the backup", h and h["from"] == "6.10.0" and h["backup"] == str(folder), h)
+check("the version gone back to shows it, with the backup", h and h["from"] == "6.11.0" and h["backup"] == str(folder), h)
 check("the start-up check leaves a hold alone on that version", updater.release_hold(**quiet) is False and not updater.prefs()["auto"])
 updater.set_prefs(False)
 check("turning checks off again keeps the hold", updater.prefs()["held"] is not None)
@@ -254,7 +261,7 @@ updater.hold("6.8.0", str(folder))
 (data / "update.json").write_text(json.dumps({"auto": True}), "utf-8")    # what an older version writes when its box is ticked
 check("an older version that turns checks back on ends the hold", updater.prefs()["held"] is None)
 updater.hold("6.8.0", str(folder))
-updater.VERSION = "6.10.0"
+updater.VERSION = "6.11.0"
 check("updating again ends the hold at start-up", updater.release_hold(**quiet) is True and updater.prefs()["auto"] is True
       and updater.prefs()["held"] is None)
 (data / "update.json").write_text("{not json", "utf-8")
@@ -294,6 +301,15 @@ g.close()
 before = hashlib.sha256(guard.read_bytes()).hexdigest()
 ledger._reset_state()
 check("a 6.7 to 6.8 layout app opens a 6.9 ledger read-only, unchanged", ledger._open(str(guard)) is None
+      and ledger._state["mode"] == "readonly" and hashlib.sha256(guard.read_bytes()).hexdigest() == before)
+ledger.SCHEMA = 3           # as 6.9.0 and 6.10.0 are, opening a 6.11.0+ ledger (layout 4)
+g = sqlite3.connect(str(guard))
+g.execute("PRAGMA user_version = 4")
+g.commit()
+g.close()
+before = hashlib.sha256(guard.read_bytes()).hexdigest()
+ledger._reset_state()
+check("a 6.9 to 6.10 layout app opens a 6.11 ledger read-only, unchanged", ledger._open(str(guard)) is None
       and ledger._state["mode"] == "readonly" and hashlib.sha256(guard.read_bytes()).hexdigest() == before)
 ledger.SCHEMA = real_schema
 ledger._reset_state()

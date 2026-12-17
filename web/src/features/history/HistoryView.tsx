@@ -34,6 +34,14 @@ export function HistoryView() {
     return () => clearTimeout(t)
   }, [typed, f.q])
   useEffect(() => { setPref('historyFilters', f) }, [f])
+  // while Clip Radar is still reading folders (the status line says more will show up), ask again now and then
+  const busy = facets.data?.status ?? ''
+  const reloadFacets = facets.reload
+  useEffect(() => {
+    if (!busy) return
+    const t = setInterval(reloadFacets, 4000)
+    return () => clearInterval(t)
+  }, [busy, reloadFacets])
   const set = (patch: Partial<HistoryFilters>) => setF(x => ({ ...x, ...patch }))
 
   const fd = facets.data
@@ -83,24 +91,26 @@ export function HistoryView() {
         {tab === 'confirm'
           ? <>{coverageLine(fd.coverage) && <p className="t2 hs-cover" data-testid="history-coverage">{coverageLine(fd.coverage)}</p>}
               <ToConfirm onChanged={facets.reload} /></>
-          : <Moments f={f} set={set} setF={next => { setF(next); setTyped(next.q) }} facets={fd} reloadFacets={facets.reload}
+          : <Moments f={f} count={fd.moments} set={set} setF={next => { setF(next); setTyped(next.q) }} facets={fd} reloadFacets={facets.reload}
                      showAnalytics={showAnalytics} setShowAnalytics={v => { setShowAnalytics(v); setPref('historyAnalytics', v) }} />}
       </div>
     </section>
   )
 }
 
-function Moments({ f, set, setF, facets, reloadFacets, showAnalytics, setShowAnalytics }: {
-  f: HistoryFilters; set: (p: Partial<HistoryFilters>) => void; setF: (f: HistoryFilters) => void; facets: HistoryFacets
+function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, setShowAnalytics }: {
+  f: HistoryFilters; count: number; set: (p: Partial<HistoryFilters>) => void; setF: (f: HistoryFilters) => void; facets: HistoryFacets
   reloadFacets: () => void; showAnalytics: boolean; setShowAnalytics: (v: boolean) => void
 }) {
   const qs = queryString(f)
   const [extra, setExtra] = useState<HistoryRow[]>([])
   const [more, setMore] = useState<'idle' | 'loading' | string>('idle')
-  const page = useLoad(() => api(HistoryPage, withFilters('/api/history', f)), qs)
+  // the list is asked again when the filters change, and when moments were added (an import running)
+  const key = `${qs}|${count}`
+  const page = useLoad(() => api(HistoryPage, withFilters('/api/history', f)), key)
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [patched, setPatched] = useState<Record<number, HistoryLabel[]>>({})
-  useEffect(() => { setExtra([]); setMore('idle'); setOpen(new Set()); setPatched({}) }, [qs])
+  useEffect(() => { setExtra([]); setMore('idle'); setOpen(new Set()); setPatched({}) }, [key])
   const accounts = useMemo(() => Object.fromEntries(facets.accounts.map(a => [a.account, a.name || a.account])), [facets.accounts])
   const labelNames = useMemo(() => [...new Set([...facets.auto_labels, ...facets.labels.map(l => l.label)])], [facets])
 

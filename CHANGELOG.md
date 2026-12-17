@@ -27,6 +27,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Posted before** in Review: a suggestion that's the same moment as one you already posted, or the same words
   from another upload of the stream, says when it was posted and how many views it has.
 
+### Fixed
+- The keyboard focus ring on switches like Sort by and Platform showed only one edge. It now goes all the way round,
+  just inside the button.
+
 ### Changed
 - History's file moves to layout 4 when 6.11.0 first opens it. Going back to an older version keeps it readable, but
   6.10.0 and older only show it without adding to it.

@@ -116,6 +116,31 @@ describe('History: its states', () => {
   })
 })
 
+describe('History: while Clip Radar is still reading folders', () => {
+  it('says so, and the moments it adds show up without leaving the screen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let moments = 3
+      const calls = serve(p => (p.startsWith('/api/history/facets')
+        ? { body: { ...FACETS, moments, status: moments < 4 ? 'Reading your project folders: 3 of 9. More moments will show up.' : '' } }
+        : undefined))
+      show()
+      expect((await screen.findByTestId('history-status')).textContent).toContain('More moments will show up')
+      await screen.findAllByTestId('history-row')
+      const lists = listCalls(calls).length
+      moments = 4
+      await act(async () => { await vi.advanceTimersByTimeAsync(4100) })
+      await waitFor(() => expect(screen.queryByTestId('history-status')).toBeNull())
+      expect(listCalls(calls).length).toBe(lists + 1)
+      const asked = calls.filter(c => c[0] === '/api/history/facets').length
+      await act(async () => { await vi.advanceTimersByTimeAsync(9000) })
+      expect(calls.filter(c => c[0] === '/api/history/facets').length).toBe(asked)      // done: no more asking
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('History: moments', () => {
   it('each row: title, streamer link, where, labels, stage and its best number', async () => {
     serve()

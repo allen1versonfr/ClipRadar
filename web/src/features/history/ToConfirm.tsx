@@ -112,7 +112,7 @@ function Assign({ label, sub, streamers, guess, busy, onAssign }: {
   const listId = useId()
   return (
     <form className="row wrap hs-assign" onSubmit={e => { e.preventDefault(); if (name.trim()) onAssign(name.trim()) }}>
-      {label && <span><b>{label}</b> <span className="t2">{sub}</span></span>}
+      {label && <span className="hs-assign-tag"><b>{label}</b> <span className="t2">{sub}</span></span>}
       <input className="input" list={listId} value={name} onChange={e => setName(e.target.value)} placeholder="Streamer's channel name"
              aria-label={label ? `Streamer for ${label}` : 'Streamer for this post'} spellCheck={false} data-testid="which-name" />
       <datalist id={listId}>{streamers.map(s => <option key={s} value={s} />)}</datalist>

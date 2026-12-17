@@ -417,6 +417,19 @@ def t_migrate_from_3():
     check("the rollback table knows schema 4", updater.ledger_schema(updater.VERSION) == ledger.SCHEMA)
 
 
+def t_status_line():
+    real = ledger.status
+    try:
+        for imp, want in (({"state": "running", "done": 3, "total": 9}, "Reading your project folders: 3 of 9."),
+                          ({"state": "running", "done": 9, "total": 9}, "Finishing reading your project folders"),
+                          ({"state": "done", "done": 9, "total": 9}, "")):
+            ledger.status = lambda imp=imp: {"mode": "ok", "import": imp}
+            got = history._status_line()
+            check(f"status line while {imp['state']} {imp['done']}/{imp['total']}", got.startswith(want) and bool(got) == bool(want), got)
+    finally:
+        ledger.status = real
+
+
 def t_off():
     ledger.stop(10)
     old = ledger._state.get("path")
@@ -519,6 +532,7 @@ def main():
     build(DATA)
     try:
         t_search_and_filters()
+        t_status_line()
         t_labels()
         t_posted_in()
         t_analytics()

@@ -68,8 +68,9 @@ function Family({ r, id, accounts, labels, onLabels }: {
           {r.posts.length ? <ul className="hs-list">
             {r.posts.map(p => <li key={p.post_id}>
               <a href={`#results/${p.post_id}`} className="name-link">{SITE_WORD[p.platform] ?? p.platform}{accounts[p.account] ? ` ${accounts[p.account]}` : ''}</a>
-              <span className="t2">{p.posted_at ? ` · ${dayOf(p.posted_at)}` : ''}{p.gone ? ' · deleted' : p.views != null ? ` · ${fmtCount(p.views)} views` : ''}
-                {p.pct != null ? ` · better than ${p.pct}%` : ''}</span>
+              {/* no leading "·": on a phone these numbers wrap under the link as one piece */}
+              <span className="t2">{[p.posted_at ? dayOf(p.posted_at) : '', p.gone ? 'deleted' : p.views != null ? `${fmtCount(p.views)} views` : '',
+                p.pct != null ? `better than ${p.pct}%` : ''].filter(Boolean).join(' · ')}</span>
             </li>)}
           </ul> : <p className="t2">Not posted.</p>}
         </section>
@@ -108,7 +109,7 @@ function LabelEditor({ r, labels, onLabels }: { r: HistoryRow; labels: string[];
       <div className="row wrap">
         {r.labels.map(l => (
           <span key={l.label} className="hs-label edit">
-            {l.label}{l.by === 'auto' && <span className="t2"> · found</span>}
+            {l.label}{l.by === 'auto' && <span className="t2">· found</span>}
             <button className="ibtn" aria-label={`Take off ${l.label}`} title="Take this label off. It stays off." disabled={busy}
                     onClick={() => void send(l.label, false)} data-testid="history-label-remove">×</button>
           </span>
