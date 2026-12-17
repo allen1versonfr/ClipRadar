@@ -82,7 +82,7 @@ function StreamerListView() {
             {rows.map(x => (
               <tr key={x.name} data-testid="streamers-row" data-name={x.name}
                   onClick={e => { if (!(e.target as HTMLElement).closest('a')) location.hash = `#streamers/${encodeURIComponent(x.name)}` }}>
-                <td><a className="t1" href={`#streamers/${encodeURIComponent(x.name)}`}>{x.display || x.name}</a>
+                <td><a className="t1 name-link" href={`#streamers/${encodeURIComponent(x.name)}`}>{x.display || x.name}</a>
                   <div className="t2">{[x.target ? 'Target' : '', x.streams ? `${x.streams} stream${x.streams === 1 ? '' : 's'}` : '',
                     x.moments ? `${x.moments} moment${x.moments === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</div></td>
                 <td className={x.status ? '' : 't2'}>{x.status_word}</td>

@@ -427,6 +427,7 @@ p.notice { margin: 0; }
   /* 44 px each way: a finger needs the width too, and a link in a sentence becomes a target of its own */
   .btn, .btn.sm, .ibtn, .seg button { min-width: 44px; justify-content: center; }
   .link { display: inline-flex; align-items: center; min-width: 44px; }
+  .name-link { min-width: 44px; }      /* a short streamer name ("nova") is still a finger-sized link */
   .cell-chk { min-width: 44px; min-height: 44px; }
   label.fld.inline:has(> input[type=checkbox]) { min-height: 44px; }
   .main a[href]:not(.btn), .status-bar a { display: inline-flex; align-items: center; min-height: 44px; }
