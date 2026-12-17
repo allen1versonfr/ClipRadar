@@ -428,10 +428,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(history.to_confirm())
                 if p == "/api/history/posted-in":
                     # Review's "Posted before": the open video's moments already posted
+                    # a video that isn't among the open projects (a live recording's, one being closed) has
+                    # nothing to show: Review works without it, so it's an empty answer, not an error
                     pr = S.projects.get(one("pid"))
-                    if pr is None:
-                        return self._err("That video isn't open.", 404)
-                    return self._json(history.posted_in(pr))
+                    return self._json(history.posted_in(pr) if pr is not None else {})
             except ValueError as e:
                 return self._err(str(e))
         if p == "/api/posted-before":
