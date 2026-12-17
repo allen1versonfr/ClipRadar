@@ -1081,23 +1081,25 @@ class Handler(BaseHTTPRequestHandler):
             updater.set_prefs(bool(body.get("auto", True)))
             return self._json(updater.view())
         if p == "/api/update/install":
-            if body.get("version") and not updater.newer(str(body["version"]), VERSION):
-                return self._err("You can only install a version newer than the one you have.", 400)
-            if not updater.installed():
+            back = bool(body.get("version")) and updater.newer(VERSION, str(body["version"]))
+            if body.get("version") and not back and not updater.newer(str(body["version"]), VERSION):
+                return self._err("That's the version you have.", 400)
+            if not (updater.installed() or (back and updater.portable())):
                 return self._err("This copy of Clip Radar wasn't installed with Setup, so it can't update itself. "
                                  "Download the new version from GitHub instead.", 400)
-            if body.get("version") and updater.view()["state"] not in ("downloading", "installing"):
+            if body.get("version") and updater.view()["state"] not in ("downloading", "preparing", "installing"):
                 try:
-                    updater.choose(str(body["version"]))      # a particular newer version, from All versions
+                    updater.choose(str(body["version"]))      # a particular version, newer or older, from All versions
                 except ValueError as e:
                     return self._err(str(e), 400)
             v = updater.view()
             if not v["available"]:
                 return self._err("You already have the latest version.", 400)
-            if v["state"] in ("downloading", "installing"):
+            if v["state"] in ("downloading", "preparing", "installing"):
                 return self._json(v)
             if S.busy(include_live=False):
-                return self._err("Finish or stop the active download or render, then update.", 409)
+                return self._err("Finish or stop the active download or render, then "
+                                 + ("go back." if updater.state.get("rollback") else "update."), 409)
             if not S._update_running.acquire(blocking=False):
                 return self._json(updater.view())
             with updater._lock:     # show progress right away

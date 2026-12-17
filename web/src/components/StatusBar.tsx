@@ -31,10 +31,11 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
     <footer className="status-bar" data-testid="status-bar">
       <span className="sb-tasks" aria-live="polite">{tasks.length ? tasks.map(t => <a key={t.text} className={`task${t.rec ? ' rec' : ''}${t.err ? ' err' : ''}`} href={t.href} data-testid={t.rec ? 'sb-rec' : undefined}><i />{t.text}</a>)
         : <span className="muted">{status ? `Clip Radar ${status.version}` : ''}</span>}</span>
-      {upd?.available && (
+      {upd?.available && (!upd.rollback || ['downloading', 'preparing', 'installing'].includes(upd.state)) && (
         <a className="sb-update" href="#settings/updates" data-testid="sb-update">
-          {upd.state === 'downloading' ? `Downloading update ${Math.round(upd.progress * 100)}%`
-            : upd.state === 'installing' ? 'Installing update…' : `Update to ${upd.latest}`}
+          {upd.rollback ? `Going back to ${upd.latest}…`
+            : upd.state === 'downloading' ? `Downloading update ${Math.round(upd.progress * 100)}%`
+            : upd.state === 'preparing' || upd.state === 'installing' ? 'Installing update…' : `Update to ${upd.latest}`}
         </a>
       )}
     </footer>

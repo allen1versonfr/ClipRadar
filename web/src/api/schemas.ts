@@ -377,7 +377,7 @@ export type Hotkey = z.infer<typeof Hotkey>
 /** Updates (/api/update and its actions): the updater's public state. */
 export const Update = z.looseObject({
   current: z.string().default(''),
-  state: z.enum(['idle', 'checking', 'downloading', 'ready', 'installing', 'error']).catch('idle'),
+  state: z.enum(['idle', 'checking', 'downloading', 'ready', 'preparing', 'installing', 'error']).catch('idle'),
   available: z.boolean().default(false),
   latest: z.string().default(''),
   notes: z.string().default(''),
@@ -390,6 +390,17 @@ export const Update = z.looseObject({
   token: z.boolean().default(false),
   token_hint: z.string().default(''),
   auto: z.boolean().default(true),
+  /** 6.10.0: the chosen version is older than this one (going back after an update broke something) */
+  rollback: z.boolean().default(false),
+  /** what going back does to History, in a sentence ('' when nothing changes) */
+  history: z.string().default(''),
+  /** went back to this version: automatic checks are off until Resume updates */
+  held: z.looseObject({ version: z.string().default(''), from: z.string().default(''), backup: z.string().default('') }).nullable().catch(null).default(null),
+  /** a portable copy: going back unpacks the older one beside it (in beside), this one stays in app_dir */
+  portable: z.boolean().default(false),
+  backups: z.string().default(''),
+  beside: z.string().default(''),
+  app_dir: z.string().default(''),
 })
 export type Update = z.infer<typeof Update>
 
@@ -402,11 +413,17 @@ export const Version = z.looseObject({
   newer: z.boolean().default(false),
   archive: z.boolean().default(false),
   installable: z.boolean().default(false),
+  /** 6.10.0: an older version this copy can go back to (its release has the installer, or the portable zip) */
+  can_go_back: z.boolean().default(false),
+  /** what going back to it does to History */
+  history: z.string().default(''),
 })
 export const Versions = z.looseObject({
   versions: z.array(Version).default([]),
   error: z.string().default(''),
   can_install: z.boolean().default(false),
+  can_go_back: z.boolean().default(false),
+  portable: z.boolean().default(false),
 })
 
 /** This PC, for Settings › Performance (/api/perf). */

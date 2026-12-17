@@ -982,7 +982,10 @@ def main():
             and any(x["archive"] for x in vv["versions"]) and not any(x["version"] == "models-v1" for x in vv["versions"])
             and not any(x["installable"] for x in vv["versions"] if not x["newer"]), [(x["version"], x["newer"], x["archive"]) for x in vv.get("versions", [])])
         old = post("/api/update/install", {"version": "1.0.0"})
-        rec("an older version can't be installed", old.get("_status") == 400 and "newer" in old.get("error", ""), old.get("error"))
+        # the built app here has no uninstaller, so it's a portable copy: it would go back with the release's portable
+        # zip, and the mock's 1.0.0 has none (run from source it can't go back at all)
+        rec("going back to a release with nothing to install is refused", old.get("_status") == 400
+            and ("portable copy" in old.get("error", "") or "Setup" in old.get("error", "")), old.get("error"))
         i = post("/api/update/install")
         rec("a copy without Setup won't try to install", i.get("_status") == 400 and "installed" in i.get("error", ""), i.get("error"))
         a1 = post("/api/update/settings", {"auto": False})

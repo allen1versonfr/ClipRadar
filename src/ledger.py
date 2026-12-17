@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import queue as _queue
 import re
 import shutil
@@ -302,6 +303,18 @@ def _healthy(path: str) -> bool:
         return False
 
 
+def _layout(path: str) -> int:
+    """The ledger's PRAGMA user_version, read without changing anything; 0 when it can't be read."""
+    try:
+        c = sqlite3.connect(f"file:{pathlib.Path(path).as_posix()}?mode=ro", uri=True, timeout=BUSY_MS / 1000)
+        try:
+            return int(c.execute("PRAGMA user_version").fetchone()[0])
+        finally:
+            c.close()
+    except (sqlite3.Error, ValueError, TypeError):
+        return 0
+
+
 def _baks(path: str) -> list:
     return [f"{path}.bak{i}" for i in range(1, BACKUPS + 1)]
 
@@ -349,6 +362,13 @@ def _open(path: str) -> Optional[sqlite3.Connection]:
     """The writer's connection, after the health check (§4.3). None when the ledger can only be read."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     existed = os.path.exists(path) and os.path.getsize(path) > 0
+    if existed and _layout(path) > SCHEMA:
+        # 6.10.0: a newer Clip Radar's ledger (after going back to an older version) is looked at before anything is
+        # set on it: no journal mode, no repair, no backup. It's only read.
+        _state["mode"] = "readonly"
+        _state["readonly_why"] = (f"This history was made by a newer Clip Radar (version {_layout(path)} of its layout). "
+                                  "It's shown, not changed. Update Clip Radar to keep adding to it.")
+        return None
     if existed and not _healthy(path):
         _state["recovered"] = _restore(path)
         _failed("integrity")
