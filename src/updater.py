@@ -7,7 +7,7 @@ ClipRadar-Setup.exe and run it silently; the installer closes Clip Radar,
 upgrades it in place and opens it again. Portable and source copies just point
 to the release page.
 
-6.9.0, going back: Settings › Updates › All versions can also install an OLDER
+6.10.0, going back: Settings › Updates › All versions can also install an OLDER
 release, for when an update broke something. The installer (or, for a portable
 copy, the portable zip, unpacked next to this one) is checked against GitHub's
 size and sha256, the data folder is copied to rollback-backups/ first, and
@@ -49,7 +49,7 @@ DOWNLOADS = paths.DATA_DIR / "updates"
 BACKUPS = paths.DATA_DIR / "rollback-backups"
 KEEP_BACKUPS = 3
 # what each version does with ledger.db: the newest SCHEMA it knows (versions before 6.1.0 don't open it)
-LEDGER_SCHEMAS = (((6, 7, 0), 2), ((6, 1, 0), 1))
+LEDGER_SCHEMAS = (((6, 9, 0), 3), ((6, 7, 0), 2), ((6, 1, 0), 1))
 
 _lock = threading.Lock()
 state = {

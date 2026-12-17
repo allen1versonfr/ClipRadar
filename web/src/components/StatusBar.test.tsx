@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('StatusBar update link (6.9.0, going back)', () => {
+describe('StatusBar update link (6.10.0, going back)', () => {
   it('offers a newer version', async () => {
     serve(BASE)
     await waitFor(() => expect(screen.getByTestId('sb-update').textContent).toBe('Update to 4.17.0'))

@@ -1,6 +1,6 @@
 """
 Unit tests for 4.1 All versions: the list of every release (newest first, archives marked, the
-model download left out), installing a particular newer version. Going back (6.9.0) is in test_rollback.py.
+model download left out), installing a particular newer version. Going back (6.10.0) is in test_rollback.py.
 
   python tests/test_versions.py
 """

@@ -28,7 +28,7 @@ export function updateLine(u: Update, now?: number): { text: string; cls: '' | '
   return { text: 'Not checked yet.', cls: '' }
 }
 
-/** The "are you sure" for going back to an older version (6.9.0): what happens, in order, and how to come back. */
+/** The "are you sure" for going back to an older version (6.10.0): what happens, in order, and how to come back. */
 export function goBackAsk(u: Update, ver: string, history: string): Ask {
   const from = u.current
   const steps = u.portable

@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.9.0] - 16/12/2026
+## [6.10.0] - 17/12/2026
 
 ### Added
 - **Go back to an older version**, for when an update breaks something. Settings › Updates › All versions has a
@@ -16,15 +16,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Automatic update checks turn off when you go back, so the older version isn't updated straight back. Settings ›
   Updates says which version you went back from, where the copy of your data is, and has **Resume updates**.
   Updating again (or ticking "Check for updates automatically" in the older version) turns them back on.
-- The dialog says what going back does to History: versions before 6.1.0 don't keep one, and 6.1.0 to 6.6.x show it
-  without adding to it, because a newer version made it. Clips from that time are added from your project folders when
-  you update again.
+- The dialog says what going back does to History: versions before 6.1.0 don't keep one, and 6.1.0 to 6.8.x show it
+  without adding to it, because a newer version made it. 6.9.0 has the same layout as 6.10.0 and keeps adding to it.
+  Clips from that time are added from your project folders when you update again.
 
 ### Fixed
 - History made by a newer Clip Radar is now checked before it's opened for writing, so nothing is set on it at all
   (before, its journal mode was set first).
 - A release missing its installer, a download that's cut short or doesn't match GitHub's checksum, and no internet each
   say so in Settings › Updates, and nothing is installed.
+
+## [6.9.0] - 16/12/2026
+
+### Added
+- **Streamers**, a new screen: every streamer Clip Radar has found moments of or posted, with their status, posts,
+  median views, and how your posts of them do against your usual. Sort it by posts, status, against your usual or
+  name, and find one by name.
+- A page for each streamer, opened from Streamers, from a target's name in Home and from a post's streamer in
+  Results. It shows what Clip Radar knows: their channels, games, moments found, kept and posted, your posts of them
+  (made here or matched by caption), median views, takedowns, what Clip Radar learned from your picks, and the
+  average views of their last 20 Twitch VODs (asked at most once a day). You fill in their status (not contacted,
+  contacted, replied, approved, declined), notes, collaborators, who else clips them, and a dated log. The status is
+  for your own records: it changes nothing about posting.
+- **Forget** a streamer: deletes what you filled in. Tick "Also their history" to delete their moments, posts and
+  views from Clip Radar's history too; reading your files again doesn't bring them back.
+- Results › **Import a Studio report** takes several files at once: pick or drop TikTok's Overview, Content, Viewers
+  and Followers zips together. Each file is read on its own, so a refused file doesn't stop the others, and the
+  result lists what each one added. The same file twice is read once.
 
 ## [6.8.0] - 16/12/2026
 

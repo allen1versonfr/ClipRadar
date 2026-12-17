@@ -448,6 +448,18 @@ export const REPORT_NAMES: Record<string, string> = {
   territories: 'Top territories', activity: 'Follower activity', content: 'Content', youtube: 'daily totals',
 }
 
+/** 6.9.0: one file of a several-file import, as the result lists it: "Overview: 365 days", "Content: 15 posts",
+ *  "Followers, Follower gender, Top territories and Follower activity", "notes.txt: <why it was refused>", "<name>: the same file as <other>, read once". */
+export function fileSaid(f: { name: string; found: string[]; days: number; account_days: number; posts: number;
+  error: string; same_as: string }): string {
+  if (f.error) return `${f.name}: ${f.error}`
+  if (f.same_as) return `${f.name}: the same file as ${f.same_as}, read once`
+  const what = listWords(f.found.map(k => REPORT_NAMES[k] ?? k)) || f.name
+  if (f.found.includes('content')) return `${what}: ${f.posts} post${f.posts === 1 ? '' : 's'}`
+  const days = Math.max(f.days, f.account_days)
+  return days ? `${what}: ${days} day${days === 1 ? '' : 's'}` : what
+}
+
 /** '16 Dec 2026' for '2026-12-16'. */
 export function shortDay(day: string): string {
   const [y, m, d] = day.split('-').map(Number)

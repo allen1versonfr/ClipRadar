@@ -243,6 +243,11 @@ with sync_playwright() as pw:
     axe(page, "Results: a link needed")
     focus_shows(page, "Results: a link needed")
     screen("#results/tiktok:776", "Results: a post", "[data-testid=results-chart]")
+    # 6.9.0: Streamers and a streamer's page (whatever the ledger holds here: the list, or why it's empty)
+    ST_LIST = "[data-testid=streamers-table], [data-testid=streamers-empty], [data-testid=streamers-off], [data-testid=streamers-error]"
+    ST_PAGE = "[data-testid=streamer-pct], [data-testid=streamer-missing], [data-testid=streamer-error]"
+    screen("#streamers", "Streamers", ST_LIST)
+    screen("#streamers/nova", "A streamer's page", ST_PAGE)
     screen("#settings", "Settings", "h1")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     axe(page, "Settings, every section open")
@@ -255,7 +260,8 @@ with sync_playwright() as pw:
     for hash_, where, ready in (("#home", "Home", "[data-testid=find-clips]"), (f"#review/{pid}", "Review", "[data-testid=rv-row]"),
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
                                 ("#schedule", "Schedule", "[data-testid=sched-needs]"),
-                                ("#results", "Results", "[data-testid=results-needed]"), ("#settings", "Settings", "h1")):
+                                ("#results", "Results", "[data-testid=results-needed]"), ("#streamers", "Streamers", ST_LIST),
+                                ("#streamers/nova", "A streamer's page", ST_PAGE), ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)
         tp.wait_for_timeout(500)

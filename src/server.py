@@ -1726,7 +1726,7 @@ _update_running = threading.Lock()
 
 def _install_update():
     """Download the new installer if needed, start it, then close so it can replace the app. Going back to an older
-    version (6.9.0) also copies the data folder and turns off automatic update checks first."""
+    version (6.10.0) also copies the data folder and turns off automatic update checks first."""
     before = updater.prefs()
     held = False
     try:

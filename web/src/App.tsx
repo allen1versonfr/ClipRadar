@@ -14,6 +14,7 @@ import { useScheduleEvents } from './features/schedule/events'
 import { ReviewView } from './features/review/ReviewView'
 import { SettingsView } from './features/settings/SettingsView'
 import { SegmentsView } from './features/segments/SegmentsView'
+import { StreamersView } from './features/streamers/StreamersView'
 import { VodExportView } from './features/vodexport/VodExportView'
 import { useLiveAlerts } from './features/home/useLiveAlerts'
 
@@ -25,6 +26,7 @@ const VIEWS = [
   { id: 'exports', label: 'Exports' },
   { id: 'schedule', label: 'Schedule' }, // 5.11.0: scheduled posts (docs/plans/scheduled-posting.md)
   { id: 'results', label: 'Results' },   // 5.10.0: how posted clips did (docs/plans/learning-from-views.md)
+  { id: 'streamers', label: 'Streamers' }, // 6.9.0: a page per streamer (docs/plans/clip-intelligence-primary.md, Phase 4)
   { id: 'vod', label: 'Export VOD' },
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
@@ -37,8 +39,13 @@ function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean
   const live = parts[1] === 'live', pid = live ? parts[2] : parts[1]
   const id = parts[0] === 'moments' ? 'review' : parts[0]          // #moments is the same screen
   // #results/<post key>: a post's key is platform:id (tiktok:7714…)
-  const ok = id === 'results' ? /^[\w:.-]+$/ : /^\w+$/   // #schedule/<post id> is p_ and hex: \w
-  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: pid && ok.test(pid) ? pid : undefined, live }
+  const ok = id === 'results' ? /^[\w:.-]+$/ : id === 'streamers' ? /^[\w.-]+$/ : /^\w+$/   // #schedule/<post id> is p_ and hex: \w
+  const p = pid && id === 'streamers' ? safeDecode(pid) : pid                          // #streamers/<name>
+  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: p && ok.test(p) ? p : undefined, live }
+}
+
+function safeDecode(s: string): string {
+  try { return decodeURIComponent(s) } catch { return '' }
 }
 
 const loadStatus = () => api(Status, '/api/status')
@@ -143,6 +150,7 @@ export function App() {
           : current.id === 'exports' ? <ExportsView />
           : current.id === 'schedule' ? <ScheduleView select={route.pid} />
           : current.id === 'results' ? <ResultsView select={route.pid} />
+          : current.id === 'streamers' ? <StreamersView name={route.pid} />
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />
           : current.id === 'settings' ? <SettingsView status={status.data} refreshStatus={status.refresh} section={route.pid} /> : null}

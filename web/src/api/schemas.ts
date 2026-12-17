@@ -390,7 +390,7 @@ export const Update = z.looseObject({
   token: z.boolean().default(false),
   token_hint: z.string().default(''),
   auto: z.boolean().default(true),
-  /** 6.9.0: the chosen version is older than this one (going back after an update broke something) */
+  /** 6.10.0: the chosen version is older than this one (going back after an update broke something) */
   rollback: z.boolean().default(false),
   /** what going back does to History, in a sentence ('' when nothing changes) */
   history: z.string().default(''),
@@ -413,7 +413,7 @@ export const Version = z.looseObject({
   newer: z.boolean().default(false),
   archive: z.boolean().default(false),
   installable: z.boolean().default(false),
-  /** 6.9.0: an older version this copy can go back to (its release has the installer, or the portable zip) */
+  /** 6.10.0: an older version this copy can go back to (its release has the installer, or the portable zip) */
   can_go_back: z.boolean().default(false),
   /** what going back to it does to History */
   history: z.string().default(''),
@@ -617,6 +617,15 @@ export const StudioReportImported = z.looseObject({ days: z.number(), last: z.st
   posts: z.number().default(0), matched: z.number().default(0), added: z.number().default(0), other: z.number().default(0),
   exported: z.string().default('') })
 export type StudioReportImported = z.infer<typeof StudioReportImported>
+/** 6.9.0: several reports in one import: what was saved, and each file with what it held or why it was refused */
+export const StudioReportFile = z.looseObject({ name: z.string(), found: z.array(z.string()).default([]),
+  days: z.number().default(0), account_days: z.number().default(0), posts: z.number().default(0),
+  audience: z.array(z.string()).default([]), skipped: z.array(z.string()).default([]), error: z.string().default(''),
+  /** the same file as one before it in the import (read once) */
+  same_as: z.string().default('') })
+export type StudioReportFile = z.infer<typeof StudioReportFile>
+export const StudioReportsImported = StudioReportImported.extend({ files: z.array(StudioReportFile).default([]) })
+export type StudioReportsImported = z.infer<typeof StudioReportsImported>
 /** 6.8.0: what imported TikTok Studio reports say about an account (Results) */
 export const StudioFigures = z.looseObject({
   account: z.string(), name: z.string().default(''), platform: z.string().default(''),
@@ -1109,3 +1118,45 @@ export const SegSaved = z.looseObject({ ver: z.number() })
 /** Export VOD › Clear list and Segments › Clear list (5.8.7): how many went, and how many stayed (something running). */
 export const VodCleared = z.looseObject({ closed: z.number().default(0), busy: z.number().default(0) })
 export const SegCleared = z.looseObject({ removed: z.number().default(0), busy: z.number().default(0) })
+
+/** 6.9.0 (Phase 4): GET /api/streamers, every streamer Clip Radar knows of */
+export const StreamerRow = z.looseObject({
+  name: z.string(), display: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+  moments: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0), posts: z.number().default(0),
+  long_posts: z.number().default(0), median_pct: z.number().nullish(), pct_n: z.number().default(0),
+  median_views: z.number().nullish(), target: z.boolean().default(false),
+})
+export type StreamerRow = z.infer<typeof StreamerRow>
+export const StreamerList = z.looseObject({ rows: z.array(StreamerRow).default([]), ledger: z.string().default('') })
+export type StreamerList = z.infer<typeof StreamerList>
+
+export const VodViews = z.looseObject({ avg: z.number().nullish(), n: z.number().nullish(), at: z.number().nullish(),
+  asked: z.number().nullish(), error: z.string().default(''), twitch: z.string().default(''),
+  asking: z.boolean().optional() })
+export type VodViews = z.infer<typeof VodViews>
+
+/** GET /api/streamers/page?name= (streamers.page) */
+export const StreamerPage = z.looseObject({
+  name: z.string(), display: z.string().default(''), status: z.string().default(''), status_word: z.string().default(''),
+  notes: z.string().default(''), collaborators: z.string().default(''), others: z.string().default(''),
+  channels: z.array(z.looseObject({ platform: z.string(), channel: z.string().default(''), source: z.string().default(''),
+    target: z.boolean().default(false), on: z.boolean().default(false) })).default([]),
+  games: z.array(z.looseObject({ game: z.string(), moments: z.number(), streams: z.number() })).default([]),
+  moments: z.looseObject({ found: z.number().default(0), kept: z.number().default(0), streams: z.number().default(0),
+    posted: z.number().default(0) }),
+  first: z.number().nullish(), last: z.number().nullish(),
+  stats: z.looseObject({
+    posts: z.number().default(0), made_here: z.number().default(0), matched: z.number().default(0),
+    median_pct: z.number().nullish(), pct_n: z.number().default(0), median_views: z.number().nullish(),
+    views_n: z.number().default(0),
+    long: z.looseObject({ posts: z.number().default(0), median_views: z.number().nullish() }).default({ posts: 0 }),
+    takedowns: z.looseObject({ removed: z.number().default(0), restricted: z.number().default(0) }).default({ removed: 0, restricted: 0 }),
+  }),
+  learned: Explain.nullish(),
+  log: z.array(z.looseObject({ id: z.number(), note: z.string(), at: z.number() })).default([]),
+  twitch: z.string().default(''), vod_views: VodViews.nullish(),
+  statuses: z.array(z.looseObject({ value: z.string(), label: z.string() })).default([]),
+})
+export type StreamerPage = z.infer<typeof StreamerPage>
+export const Forgot = z.looseObject({ log: z.number().default(0), moments: z.number().default(0),
+  posts: z.number().default(0), streams: z.number().default(0), versions: z.number().default(0), readings: z.number().default(0) })

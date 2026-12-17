@@ -28,6 +28,9 @@
 | GET | `/api/hashtags` |
 | GET | `/api/cleanup` |
 | GET | `/api/learning/explain` |
+| GET | `/api/streamers` |
+| GET | `/api/streamers/page` |
+| GET | `/api/streamers/vod-views` |
 | GET | `/api/posted-before` |
 | GET | `/api/schedule` |
 | GET | `/api/queue/summary` |
@@ -72,6 +75,10 @@
 | POST | `/api/performance/dismiss` |
 | POST | `/api/performance/settings` |
 | POST | `/api/performance/studio-report` |
+| POST | `/api/streamers/update` |
+| POST | `/api/streamers/log` |
+| POST | `/api/streamers/log/remove` |
+| POST | `/api/streamers/forget` |
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |
