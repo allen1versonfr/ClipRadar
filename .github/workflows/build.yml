@@ -778,7 +778,7 @@ jobs:
           Check "installed app finds the update" ($u -and $u.available -and $u.can_install) ($u | ConvertTo-Json -Compress)
           $go = $null
           try { $go = Invoke-RestMethod -Method Post http://127.0.0.1:7860/api/update/install -Body '{}' -ContentType 'application/json' } catch { $go = $_.ErrorDetails.Message }
-          Check "update starts" ($go -and ($go.state -in @("downloading", "ready", "installing"))) ($go | ConvertTo-Json -Compress)
+          Check "update starts" ($go -and ($go.state -in @("downloading", "ready", "preparing", "installing"))) ($go | ConvertTo-Json -Compress)
           $closed = $p.WaitForExit(180000)
           Check "app closes for the update" $closed
           $back = $null
