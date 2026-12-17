@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.9.0] - 16/12/2026
+
+### Added
+- **Go back to an older version**, for when an update breaks something. Settings › Updates › All versions has a
+  **Go back** button on each older release. Before anything changes, it tells you what happens: Clip Radar copies your
+  settings, lists and History to `rollback-backups` in the data folder (the last 3 are kept), downloads that version's
+  installer, checks its size and GitHub's checksum, then installs it like an update. A portable copy unpacks the older
+  version next to itself instead and opens it; the copy you had stays as it was.
+- Automatic update checks turn off when you go back, so the older version isn't updated straight back. Settings ›
+  Updates says which version you went back from, where the copy of your data is, and has **Resume updates**.
+  Updating again (or ticking "Check for updates automatically" in the older version) turns them back on.
+- The dialog says what going back does to History: versions before 6.1.0 don't keep one, and 6.1.0 to 6.6.x show it
+  without adding to it, because a newer version made it. Clips from that time are added from your project folders when
+  you update again.
+
+### Fixed
+- History made by a newer Clip Radar is now checked before it's opened for writing, so nothing is set on it at all
+  (before, its journal mode was set first).
+- A release missing its installer, a download that's cut short or doesn't match GitHub's checksum, and no internet each
+  say so in Settings › Updates, and nothing is installed.
+
 ## [6.8.0] - 16/12/2026
 
 ### Added

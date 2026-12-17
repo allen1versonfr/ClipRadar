@@ -360,7 +360,9 @@ details.adv[open] summary { margin-bottom: 10px; }
 .upd-notes-body, .ver-notes { white-space: pre-wrap; color: var(--tx1); font-size: 12px; max-height: 260px; overflow: auto; }
 .ver-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
 .ver-list li { border-top: 1px solid var(--line); padding: 4px 0; }
-.ver-list summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 4px 0; }
+.ver-list summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 4px 0; min-height: 34px; }
+.upd-held { align-items: center; padding: 8px 12px; background: var(--bg1); border-radius: var(--r); }
+.upd-held .path { overflow-wrap: anywhere; }
 .ver-list li.cur summary b { color: var(--accent); }
 .ver-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--tx1); }
 .ver-tag.cur, .ver-tag.new { border-color: var(--accent); color: var(--accent); }
@@ -417,6 +419,7 @@ p.notice { margin: 0; }
 .modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 18px 20px; width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .modal h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .modal p { margin: 0; color: var(--tx1); }
+#ask-body { white-space: pre-line; }       /* a question in a few short paragraphs (going back, 6.9.0) */
 .modal-actions { justify-content: flex-end; margin-top: 6px; }
 
 @media (pointer: coarse) {

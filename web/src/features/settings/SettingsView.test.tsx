@@ -4,13 +4,22 @@ import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { Update } from '../../api/schemas'
 import { SettingsView } from './SettingsView'
-import { updateLine } from './UpdatesPanel'
+import { goBackAsk, updateLine } from './UpdatesPanel'
 
 const STATUS = { version: '4.16.0', api: 1, ui: 'web', ffmpeg: true, ytdlp: false, whisper: true, laughter: true,
   twitchdownloader: true, can_download_tools: true, live: '',
   hotkey: { supported: true, enabled: true, registered: true, keys: 'Ctrl+Alt+C', error: '' } }
 const UPDATE = { current: '4.16.0', state: 'idle', available: true, latest: '4.17.0', notes: 'Faster renders.',
   page: 'https://example.test/r', progress: 0, error: '', checked: 1, can_install: true, token: false, token_hint: '', auto: true }
+
+const VERSIONS = { current: '4.16.0', can_install: true, can_go_back: true, portable: false, error: '', versions: [
+  { version: '4.17.0', newer: true, installable: true, notes: 'Faster renders.' },
+  { version: '4.16.0', current: true },
+  { version: '4.15.0', can_go_back: true, history: 'Version 4.15.0 can show your History but won\'t add to it.' },
+  { version: '4.14.0' },
+  { version: '1.0.0', archive: true },
+] }
+let update: Record<string, unknown>
 
 type Call = [string, Record<string, unknown> | undefined]
 let calls: Call[]
@@ -25,7 +34,8 @@ function fakeServer() {
       if (path === '/api/perf') return { cpus: 8, mem_free: 4e9, mem_total: 16e9, waiting_for_memory: false, encoder: 'h264_nvenc', speeds: { h264_nvenc: 3.1 } }
       if (path === '/api/twitch') return twitch
       if (path === '/api/twitch/token') return { signed_in: true, login: 'viewer', turbo: true, error: '', window_login: false }
-      if (path.startsWith('/api/update')) return UPDATE
+      if (path.startsWith('/api/update/versions')) return VERSIONS
+      if (path.startsWith('/api/update')) return update
       if (path === '/api/storage') return { uninstaller: true }
       if (path === '/api/setup_tools') return { job: 'tools1' }
       if (path === '/api/job/tools1') return { id: 'tools1', kind: 'setup', status: 'done', progress: 1, log: [] }
@@ -38,6 +48,7 @@ function fakeServer() {
 
 beforeEach(() => {
   calls = []
+  update = UPDATE
   twitch = { signed_in: false, login: '', turbo: null, error: '', window_login: false }
   localStorage.clear()
   vi.stubGlobal('fetch', fakeServer())
@@ -99,6 +110,49 @@ describe('Settings', () => {
     await waitFor(() => expect(posted('/api/update/install')).toEqual([{}]))
   })
 
+  it('goes back to an older version after saying what happens, and Cancel does nothing', async () => {
+    renderSettings()
+    const upd = panel('set-updates')
+    await upd.findByTestId('upd-state')
+    fireEvent.click(upd.getByText('All versions'))
+    const list = await upd.findByTestId('ver-list')
+    const row = within(list).getByText('4.15.0').closest('li') as HTMLElement
+    const back = within(row).getByRole('button', { name: 'Go back' })
+    expect(back.getAttribute('aria-describedby')).toBeTruthy()           // the hover explanation is read out with it
+    expect(within(list).getByText('4.14.0').closest('li')?.textContent).toContain("Can't go back")
+    expect(within(list).getByText('4.17.0').closest('li')?.querySelector('button')?.textContent).toBe('Install')
+    expect(within(list).getByText('1.0.0').closest('li')?.textContent).not.toContain('Go back')
+    fireEvent.click(back)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Go back to Clip Radar 4.15.0?' })
+    expect(dialog.textContent).toContain("won't add to it")
+    expect(dialog.textContent).toContain('Automatic update checks turn off')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(posted('/api/update/install')).toEqual([])
+    fireEvent.click(back)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Go back to 4.15.0' }))
+    await waitFor(() => expect(posted('/api/update/install')).toEqual([{ version: '4.15.0' }]))
+  })
+
+  it('shows when it went back, and Resume updates turns checks on and checks', async () => {
+    update = { ...UPDATE, available: false, auto: false, held: { version: '4.16.0', from: '4.17.0', backup: 'C:\\data\\rollback-backups\\x' } }
+    renderSettings()
+    const held = await panel('set-updates').findByTestId('upd-held')
+    expect(held.textContent).toContain('You went back to 4.16.0 from 4.17.0, so automatic update checks are off.')
+    expect(held.textContent).toContain('rollback-backups')
+    fireEvent.click(within(held).getByRole('button', { name: 'Resume updates' }))
+    await waitFor(() => expect(posted('/api/update/settings')).toEqual([{ auto: true }]))
+    await waitFor(() => expect(posted('/api/update/check')).toEqual([{}]))
+  })
+
+  it('tries going back again from the main button after it failed, with the same question', async () => {
+    update = { ...UPDATE, latest: '4.15.0', rollback: true, state: 'error', error: "Couldn't download version 4.15.0." }
+    renderSettings()
+    const upd = panel('set-updates')
+    fireEvent.click(await upd.findByRole('button', { name: 'Go back to 4.15.0' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Go back to Clip Radar 4.15.0?' })).toBeTruthy()
+    expect(upd.queryByText("What's new in 4.15.0")).toBeNull()
+  })
+
   it('signs in to Twitch with a pasted token when there is no app window', async () => {
     renderSettings()
     const tw = panel('set-twitch')
@@ -156,6 +210,17 @@ describe('updateLine', () => {
     expect(updateLine(u({ checked: 0 })).text).toBe('Not checked yet.')
     expect(updateLine(u({ state: 'error', error: 'No internet.' }))).toEqual({ text: 'No internet.', cls: 'err' })
     expect(updateLine(u({ state: 'nonsense' })).text).toContain('up to date')
+    expect(updateLine(u({ available: true, rollback: true, latest: '4.15.0' })).text).toBe('Ready to go back to version 4.15.0.')
+    expect(updateLine(u({ state: 'preparing', available: true, rollback: true, latest: '4.15.0' })).text).toBe('Copying your data, then going back to version 4.15.0…')
+    expect(updateLine(u({ state: 'preparing', available: true })).text).toBe('Getting ready to install version 4.17.0…')
+    expect(updateLine(u({ state: 'installing', rollback: true, portable: true, latest: '4.15.0' })).text).toBe('Version 4.15.0 opens once this copy closes.')
+  })
+  it('says where a portable copy goes back to, and how to come back', () => {
+    const a = goBackAsk(u({ portable: true, backups: 'D:\\data\\rollback-backups', beside: 'D:\\Apps', app_dir: 'D:\\Apps\\ClipRadar' }), '4.15.0', '')
+    expect(a.body).toContain('unpacks it to D:\\Apps\\ClipRadar 4.15.0')
+    expect(a.body).toContain('open its ClipRadar.exe to come back to 4.16.0')
+    expect(a.body).not.toContain('—')
+    expect(goBackAsk(u({}), '4.15.0', '').body).toContain('installs it in place of 4.16.0')
   })
   it('groups the sections, finds them by search (their own words too), and says when nothing matches', async () => {
     vi.stubGlobal('fetch', fakeServer())

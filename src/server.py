@@ -1725,16 +1725,28 @@ _update_running = threading.Lock()
 
 
 def _install_update():
-    """Download the new installer if needed, start it, then close so it can replace the app."""
+    """Download the new installer if needed, start it, then close so it can replace the app. Going back to an older
+    version (6.9.0) also copies the data folder and turns off automatic update checks first."""
+    before = updater.prefs()
+    held = False
     try:
-        f = updater._file[0]
-        path = f if f and os.path.isfile(f) and f.endswith(f"-{updater.state['latest']}.exe") \
-            else updater.download(log=_say)
+        path = updater.ready_file() or updater.download(log=_say)
+        with updater._lock:     # the copy of the data folder, a recording saving: still busy until Setup starts
+            updater.state.update(state="preparing")
         if busy(include_live=False):
             raise RuntimeError("Something started while the update downloaded. Update again when it's finished.")
         recordings = [sess for sess in list(live_sessions.values()) if not sess._finished]
+        back = bool(updater.state.get("rollback"))
+        if back and recordings:
+            # an older version may not know how to pick a saved recording up again
+            raise RuntimeError("Finish the live recording, then go back.")
         if any(sess.replay or not sess.broadcast_id or sess.stop_flag.is_set() for sess in recordings):
             raise RuntimeError("Wait for the live broadcast to connect, or finish the recording before updating.")
+        if back:
+            if path.lower().endswith(".zip"):
+                path = updater.unpack_portable(path, log=_say)
+            updater.prepare_rollback(log=_say)
+            held = True
         for sess in recordings:
             sess.pause_for_restart = True
             threading.Thread(target=sess.stop, daemon=True).start()
@@ -1743,6 +1755,8 @@ def _install_update():
                 raise RuntimeError("Clip Radar could not save the live recording for restart.")
         updater.launch_installer(path, log=_say)
     except Exception as e:
+        if held:                # it didn't go back after all: automatic checks as they were
+            updater.restore_prefs(before)
         with updater._lock:
             updater.state.update(state="error", error=str(e))
         _update_running.release()
