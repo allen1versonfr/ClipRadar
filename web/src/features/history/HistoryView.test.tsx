@@ -58,7 +58,7 @@ function serve(h: Handler = () => undefined) {
             : path.startsWith('/api/history/label') ? { body: { labels: body?.on
               ? [{ label: 'Funny', by: 'auto' }, { label: String(body.label), by: 'you' }] : [{ label: 'Wholesome', by: 'you' }] } }
               : path.startsWith('/api/history/question') ? { body: { questions: BUILT_IN } }
-                : path.startsWith('/api/history/') ? { body: { ok: true } }
+                : /^\/api\/history\//.test(path) ? { body: { ok: true } }
                   : path.startsWith('/api/history') ? { body: PAGE }
                     : { status: 404, body: { error: 'nope' } })
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 })

@@ -7,7 +7,7 @@ import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { Analytics, AnalyticsHelp } from './Analytics'
-import { EMPTY, SORTS, STAGES, coverageLine, isEmpty, queryString, sameFilters } from './history'
+import { EMPTY, SORTS, STAGES, coverageLine, isEmpty, queryString, sameFilters, withFilters } from './history'
 import { MomentRow } from './MomentRow'
 import { ToConfirm } from './ToConfirm'
 import { useLoad } from './useLoad'
@@ -97,7 +97,7 @@ function Moments({ f, set, setF, facets, reloadFacets, showAnalytics, setShowAna
   const qs = queryString(f)
   const [extra, setExtra] = useState<HistoryRow[]>([])
   const [more, setMore] = useState<'idle' | 'loading' | string>('idle')
-  const page = useLoad(() => api(HistoryPage, `/api/history${qs}`), qs)
+  const page = useLoad(() => api(HistoryPage, withFilters('/api/history', f)), qs)
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [patched, setPatched] = useState<Record<number, HistoryLabel[]>>({})
   useEffect(() => { setExtra([]); setMore('idle'); setOpen(new Set()); setPatched({}) }, [qs])
@@ -110,7 +110,7 @@ function Moments({ f, set, setF, facets, reloadFacets, showAnalytics, setShowAna
   const showMore = useCallback(async () => {
     setMore('loading')
     try {
-      const next = await api(HistoryPage, `/api/history${queryString(f, { offset: rows.length, limit: PAGE })}`)
+      const next = await api(HistoryPage, withFilters('/api/history', f, { offset: rows.length, limit: PAGE }))
       setExtra(x => [...x, ...next.rows])
       setMore('idle')
     } catch (e) {

@@ -31,6 +31,10 @@ export function queryString(f: HistoryFilters, extra: Record<string, string | nu
   return s ? `?${s}` : ''
 }
 
+/** An API path with the filters added: withFilters('/api/history', f). The path stays a whole string, so the API
+ *  contract check (scripts/api_routes.py) reads it. */
+export const withFilters = (path: string, f: HistoryFilters, extra: Record<string, string | number> = {}) => path + queryString(f, extra)
+
 /** Two sets of filters ask the same question (the order stages were ticked in doesn't matter). */
 export function sameFilters(a: HistoryFilters, b: HistoryFilters): boolean {
   const norm = (f: HistoryFilters) => JSON.stringify({ ...EMPTY, ...f, stages: [...(f.stages ?? [])].sort() }, Object.keys(EMPTY).sort())

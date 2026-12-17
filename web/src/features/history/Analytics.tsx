@@ -1,7 +1,7 @@
 import { api } from '../../api/client'
 import { HistoryAnalytics, type HistoryFilters, type HistorySplit } from '../../api/schemas'
 import { Help } from '../../components/Tip'
-import { queryString } from './history'
+import { queryString, withFilters } from './history'
 import { useLoad } from './useLoad'
 
 export const ANALYTICS_TIP = 'Each post of these moments against your usual: better than N% means it had more views than N% of your '
@@ -13,7 +13,7 @@ export const ANALYTICS_TIP = 'Each post of these moments against your usual: bet
  *  edit setting. Loaded when it's opened, and again when the filters change while it's open. */
 export function Analytics({ filters, open }: { filters: HistoryFilters; open: boolean }) {
   const qs = queryString(filters)
-  const a = useLoad(() => api(HistoryAnalytics, `/api/history/analytics${qs}`), qs, open)
+  const a = useLoad(() => api(HistoryAnalytics, withFilters('/api/history/analytics', filters)), qs, open)
   if (!open) return null
   // an error stands even with an older answer to hand: that answer was for other filters
   if (a.state === 'error') return <p className="hint err-tx" role="alert" data-testid="history-analytics-error">{a.error}</p>
