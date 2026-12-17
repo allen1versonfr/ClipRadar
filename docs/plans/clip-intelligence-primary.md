@@ -380,6 +380,14 @@ pages show these numbers.
 ### Phase 4: streamer pages (planned)
 
 - Built after Phase 3, so each page's numbers include long-form uploads and TikTok's per-post reports.
+- **Import every TikTok report at once** (owner's request, 17 Dec 2026). Results' **Import a Studio report** takes
+  several files in one go: pick or drop the Overview, Content, Viewers and Followers zips together (6.8.0 takes one
+  file per import). Each file is read and recognised as now; then they're saved together, so a file Clip Radar
+  refuses doesn't stop the others. The result lists each file with what it added or why it was refused
+  ("Overview: 365 days · Content: 15 posts · Followers: 4 files · notes.txt: not a TikTok report"). The account is
+  picked once for all of them; files from different accounts can't be told apart, so the hint says to pick one
+  account's reports. `match_posts()` runs once after the batch, not once per file. Tests: four zips in one import,
+  one refused file among good ones, the same file twice (saved once), vitest for the file list and its states.
 - A page per streamer, opened from Targets, Results and (after Phase 5) History.
 - **Filled in by Clip Radar:** channels (Targets), games and how often (`meta.json` via the ledger), moments found,
   kept and posted, median `pct` and median views of your posts of them, takedowns, what `learning.py` learned for
