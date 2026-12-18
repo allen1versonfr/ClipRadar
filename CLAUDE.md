@@ -11,3 +11,9 @@
 - **Turn on Auto-fix for every pull request you open** (`mcp__ccd_pr__set_monitor`, `auto_fix: true`), right after
   opening it, then fix CI failures, conflicts and review comments as they come in. If the app refuses, say so once and
   carry on; the owner turns it on from the pull request's row.
+- **Running tests on the owner's PC.** A worktree has no `tools` folder, so put the main checkout's on the PATH before
+  running tests that need FFmpeg, ffprobe, yt-dlp or TwitchDownloaderCLI: in PowerShell
+  `$env:PATH = "C:\Users\Aliiq\code\vodclipper\tools;$env:PATH"`, in Git Bash
+  `export PATH="/c/Users/Aliiq/code/vodclipper/tools:$PATH"`. The main Python (`python`) has Playwright 1.65.2 with
+  Chromium and `tzdata`, so browser tests (`tests/test_web_*.py`, after `cd web && npm run build`) and the schedule and
+  poster tests run here; don't report them as skipped or failing for a missing tool.
