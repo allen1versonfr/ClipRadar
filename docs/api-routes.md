@@ -23,6 +23,7 @@
 | GET | `/api/learning` |
 | GET | `/api/ledger` |
 | GET | `/api/performance` |
+| GET | `/api/performance/best_times` |
 | GET | `/api/performance/results` |
 | GET | `/api/titles` |
 | GET | `/api/hashtags` |

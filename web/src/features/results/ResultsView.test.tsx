@@ -170,6 +170,31 @@ describe('Results (5.10.0)', () => {
     expect(chart.querySelector('tbody tr')!.textContent).toContain('12/1241,0001,000—1')
   })
 
+  it("6.12.0: says how much ranking uses views, what's working and when posts did best; not below 20 posts", async () => {
+    const learned = { ...base,
+      ranking: { status: 'failed_check', use: 'little', posts: 279, min: 20, full: 100, check: { concordance: 0.52, newest: 70 } },
+      insights: { status: 'ok', posts: 71, footer: 'These are patterns in your own posts, not proof.', items: [{ kind: 'streamer', key: 'nova',
+        text: "nova_plays's clips did worse than your other clips.", detail: 'Usually better than 42% of your posts, against 65% for the rest · 188 and 193 posts',
+        sure: 'clear', a: { pct: 42, n: 188 }, b: { pct: 65, n: 193 } }] },
+      best_times: { tiktok: { basis: 'yours', n: 111, windows: [{ start: 22, end: 1, pct: 70, n: 111, sure: 'clear' }],
+        hours: Array.from({ length: 24 }, (_, h) => ({ hour: h, n: 4, pct: 50 })) } } }
+    vi.stubGlobal('fetch', server([], learned))
+    show()
+    await screen.findAllByTestId('results-row')
+    const tile = screen.getByText('Ranking uses views').closest('.rs-tile')!
+    expect(tile.textContent).toContain('Paused')
+    expect(tile.textContent).toContain('it didn’t pass the check on your posts')
+    expect(screen.getByTestId('insight').textContent).toContain("nova_plays's clips did worse than your other clips.")
+    expect(screen.getByTestId('best-times').textContent).toContain('between 22:00 and 01:00')
+    cleanup()
+    vi.stubGlobal('fetch', server([], { ...learned, progress: { ...base.progress, week: 12 } }))
+    show()
+    await screen.findByTestId('results-not-enough')
+    expect(screen.queryByTestId('results-whats-working')).toBeNull()
+    expect(screen.queryByTestId('results-best-times')).toBeNull()
+    expect(screen.getByTestId('results-not-enough').textContent).not.toMatch(/later versions/)
+  })
+
   it('explains the settings and controls that need it, on hover', async () => {
     vi.stubGlobal('fetch', server([]))
     show()

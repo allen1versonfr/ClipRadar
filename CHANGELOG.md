@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.0] - 17/12/2026
+
+### Added
+- **What's working** on Results: up to three differences between your posts that did better and those that didn't,
+  from what the moment had, the kind of title, the length, the streamer, the label, the game and the edit settings.
+  Each says both sides' numbers ("Usually better than 64% of your posts, against 41% for the rest · 38 and 33
+  posts") and how sure it is (*Clear pattern* or *Early sign*). A difference that isn't sure enough isn't shown, and
+  "Nothing stands out yet" is a real answer. It starts at 20 posts with a week of views.
+- **When your posts did best** on Results: the 3-hour stretch your posts did best in, when one holds up, and a bar
+  for each hour of the day they went up in, with **Show as table**.
+- **Use views when ranking clips** in Settings › Views (Off, A little, More): moments like your posts that did
+  better move up Clip Radar's list, by at most 1.5 or 2.5 points. It starts at 20 posts with a week of views and
+  only while it puts the better-viewed post first more often than a coin toss on your newest posts; otherwise it
+  moves nothing. **Off by default**: on the posts it was checked on, views didn't yet beat a coin toss.
+- **Ranking uses views** tile on Results: Off, Not yet, Paused (it didn't pass the check) or how much of its full
+  effect it's at.
+- **What views taught it** in Settings › Clip ranking › What it learned: what the views model learned, or why it
+  isn't used yet, on its own line next to what keeps and skips taught it.
+- Posts from before Clip Radar kept a history count too, once they're linked to a moment, and a streamer's merged
+  channels count as one streamer.
+
+### Changed
+- Forget everything in Clip ranking says that views from your posts are kept (forget those in Settings › Views).
+- Results' "Not enough posts yet" no longer says these come in later versions.
+
 ## [6.11.0] - 17/12/2026
 
 ### Added

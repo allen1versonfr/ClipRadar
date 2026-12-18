@@ -90,6 +90,10 @@ READER: Optional[Callable[[str, str], tuple]] = None
 STOPPED = threading.Event()
 
 
+USES = ("off", "little", "more")    # Settings › Views › Use views when ranking clips (learning.VMAX)
+USE_DEFAULT = "off"                 # docs/audits/views-baseline-2026-12-17.md: the views model missed §10.2's bar
+
+
 def _path() -> str:
     return os.path.join(str(paths.DATA_DIR), "performance.json")
 
@@ -97,7 +101,7 @@ def _path() -> str:
 def _load() -> dict:
     if _cache.get("data") is not None:
         return _cache["data"]
-    data = {"version": 1, "enabled": True, "accounts": {}, "posts": {}, "sites": {}, "external": {},
+    data = {"version": 1, "enabled": True, "use": USE_DEFAULT, "accounts": {}, "posts": {}, "sites": {}, "external": {},
             "studio_reports": {}, "studio_days": {}, "studio_audience": {}, "imported": False}
     got = persist.read_kept(_path(), "Views (performance.json)")
     if isinstance(got, dict):
@@ -902,6 +906,17 @@ def start():
         _state["thread"] = t
         t.start()
         threading.Thread(target=_thumbs_loop, name="views-covers", daemon=True).start()
+        threading.Thread(target=_warm, name="views-learn", daemon=True).start()
+    hand_to_schedule()
+
+
+def hand_to_schedule():
+    """Phase 6 (§8.4): scheduled posting's suggested times are when your posts did best."""
+    try:
+        import schedule
+        schedule.set_suggester(best_times)
+    except Exception:       # noqa: BLE001
+        pass
 
 
 def _loop():
@@ -1019,8 +1034,75 @@ def view(now: Optional[float] = None) -> dict:
         accounts.sort(key=lambda a: (a["platform"], -a["posts"]))
         waiting = counts.get("", 0)
         paused = {s: st["paused_until"] for s, st in d["sites"].items() if float(st.get("paused_until") or 0) > now}
-        return {"enabled": bool(d.get("enabled", True)), "accounts": accounts, "posts": len(d["posts"]),
-                "unassigned": waiting, "checked": _state["checked"] or None, "paused": paused}
+        out = {"enabled": bool(d.get("enabled", True)), "use": use_setting(), "accounts": accounts,
+               "posts": len(d["posts"]), "unassigned": waiting, "checked": _state["checked"] or None, "paused": paused}
+    out["ranking"] = _ranking()
+    return out
+
+
+def use_setting() -> str:
+    """off | little | more: how much what did well moves similar moments up the list (learning.adjuster)."""
+    with _lock:
+        u = _load().get("use")
+    return u if u in USES else USE_DEFAULT
+
+
+def set_use(use: str) -> dict:
+    if use not in USES:
+        raise ValueError("That isn't one of Off, A little or More.")
+    with _lock:
+        _load()["use"] = use
+        _save()
+    try:
+        import learning
+        learning.note_use(use)
+    except Exception:       # noqa: BLE001
+        pass
+    return view()
+
+
+def _ranking() -> dict:
+    """The Ranking uses views tile (learning.views_summary), or "not_enough" when it can't be worked out."""
+    try:
+        import learning
+        return learning.views_summary() or {}
+    except Exception as e:      # noqa: BLE001  never in the way of Settings or Results
+        ledger._failed("views ranking", e)
+        return {"status": "not_enough", "use": use_setting(), "posts": 0, "needed": MIN_WEEK, "trust": 0.0,
+                "check": None, "min": MIN_WEEK, "full": FULL_WEEK}
+
+
+# ---------------------------------------------------------------- phase 6: learning from views (viewslearn.py)
+
+def samples() -> list:
+    """learning-from-views.md §8.1: one sample per Short with a true 7-day reading, from the ledger."""
+    import viewslearn
+    return viewslearn.samples()
+
+
+def insights(account: str = "", platform: str = "", days: int = 90) -> dict:
+    """§8.3: What's working, at most 3."""
+    import viewslearn
+    return viewslearn.insights(account, platform, days)
+
+
+def best_times(platform: str, account: Optional[str] = None) -> dict:
+    """§8.4: when this account's posts did best, for Results and scheduled posting (schedule.suggested_times)."""
+    import viewslearn
+    return viewslearn.best_times(platform, account)
+
+
+def _warm():
+    """Work the views model out once, in the background, a little after start: the first list of moments found
+    afterwards doesn't wait for it."""
+    ledger._below_normal()
+    if STOPPED.wait(45):
+        return
+    try:
+        import learning
+        learning.views_state()
+    except Exception as e:      # noqa: BLE001
+        ledger._failed("views warm", e)
 
 
 def set_enabled(on: bool) -> dict:
@@ -1265,8 +1347,8 @@ def _cover_from(post: dict, url: str):
 USUAL_SPANS = (7, 14, 21, 30, 0)   # 5.26.0: days of posts "your usual" is taken from, the buttons on Results (0: all)
 USUAL_SPAN = 30        # ... a month unless you pick another
 WARMUP = 5             # a usual (and a post's "better than N%") needs at least this many posts to go on
-MIN_WEEK = 20          # posts with a week of views before Clip Radar says what's working (later versions)
-FULL_WEEK = 100        # ... and before ranking uses views fully (later versions)
+MIN_WEEK = 20          # posts with a week of views before Clip Radar says what's working (viewslearn.MIN_POSTS)
+FULL_WEEK = 100        # ... and before ranking uses views fully (learning.VIEWS_FULL)
 SCORED_OUT = ("gone", "private", "stopped")
 
 
@@ -1742,8 +1824,12 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
         studio = {}
     with _lock:
         figures = studio_figures(_load(), account, platform)
+    # Phase 6: What's working, when your posts did best, and how much ranking uses views (§4.1)
+    best = {site: best_times(site, account or None) for site in PLATFORMS if not platform or site == platform
+            if not account or (account.split(":", 1)[0] == site)}
     return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio,
-                daily=daily, current_days=current_days, studio_figures=figures)
+                daily=daily, current_days=current_days, studio_figures=figures,
+                insights=insights(account, platform, days), best_times=best)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list

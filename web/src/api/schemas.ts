@@ -537,6 +537,18 @@ export const Cleanup = z.looseObject({
 })
 export type Cleanup = z.infer<typeof Cleanup>
 
+/** 6.12.0: whether ranking uses views. status off: the setting is Off; not_enough: below min posts with a week of views
+ *  and the moment's signals; failed_check: the views model didn't beat a coin toss on the newest posts, so it moves
+ *  nothing; on: it moves clips, at trust (0..1) of its full effect. */
+export const ViewsRanking = z.looseObject({
+  status: z.enum(['off', 'not_enough', 'failed_check', 'on']).catch('not_enough'),
+  use: z.enum(['off', 'little', 'more']).catch('off'),
+  posts: z.number().default(0), needed: z.number().default(0), trust: z.number().default(0),
+  check: z.looseObject({ concordance: z.number().nullish(), newest: z.number().nullish(), pairs: z.number().nullish() }).nullish(),
+  min: z.number().default(20), full: z.number().default(100),
+})
+export type ViewsRanking = z.infer<typeof ViewsRanking>
+
 /** 5.9.0: Settings › Views (/api/performance): on or off, and the accounts the posts are on. */
 export const Performance = z.looseObject({
   enabled: z.boolean().default(true),
@@ -547,6 +559,10 @@ export const Performance = z.looseObject({
   posts: z.number().default(0),
   checked: z.number().nullish(),
   paused: z.record(z.string(), z.number()).default({}),
+  /** 6.12.0: Settings › Views › Use views when ranking clips */
+  use: z.enum(['off', 'little', 'more']).catch('off'),
+  /** 6.12.0: how much ranking uses views now (Results' Ranking uses views tile, learning.views_summary) */
+  ranking: ViewsRanking.nullish(),
 })
 export type Performance = z.infer<typeof Performance>
 export const PerfLinked = z.looseObject({ ok: z.boolean().optional(), item: QueueItem })
@@ -640,6 +656,30 @@ export const StudioFigures = z.looseObject({
 })
 export type StudioFigures = z.infer<typeof StudioFigures>
 export type PerfDay = z.infer<typeof PerfDay>
+/** 6.12.0: What's working (learning-from-views.md §4.6, §8.3): a difference between two groups of your posts that held
+ *  up (sure: early sign or clear pattern). a is the group the sentence is about, b the rest; pct is their middle
+ *  "better than N%". */
+const InsightSide = z.looseObject({ pct: z.number(), n: z.number() })
+export const Insight = z.looseObject({
+  kind: z.string().default(''), key: z.string().default(''), text: z.string(), detail: z.string().default(''),
+  sure: z.enum(['early', 'clear']).catch('early'), a: InsightSide, b: InsightSide,
+  platform: z.string().default(''), mostly: z.string().default(''), better: z.boolean().default(true),
+})
+export type Insight = z.infer<typeof Insight>
+export const Insights = z.looseObject({
+  status: z.enum(['not_enough', 'ok']).catch('not_enough'), posts: z.number().default(0), min: z.number().default(20),
+  items: z.array(Insight).default([]), footer: z.string().default(''),
+})
+export type Insights = z.infer<typeof Insights>
+/** 6.12.0: When your posts did best (§8.4): up to 3 three-hour windows that held up, and each hour's smoothed middle */
+export const BestTimes = z.looseObject({
+  basis: z.enum(['yours', 'not_enough']).catch('not_enough'), n: z.number().default(0),
+  windows: z.array(z.looseObject({ start: z.number(), end: z.number(), pct: z.number(), n: z.number(),
+    sure: z.enum(['early', 'clear']).catch('early') })).default([]),
+  hours: z.array(z.looseObject({ hour: z.number(), n: z.number().default(0), pct: z.number().nullish() })).default([]),
+  tz: z.string().default(''),
+})
+export type BestTimes = z.infer<typeof BestTimes>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),
@@ -660,6 +700,10 @@ export const PerfResults = Performance.extend({
   studio: z.record(z.string(), StudioFind).default({}),
   /** 6.8.0: per account, from the TikTok Studio reports you imported */
   studio_figures: z.array(StudioFigures).default([]),
+  /** 6.12.0: What's working for the account, platform and time picked */
+  insights: Insights.nullish(),
+  /** 6.12.0: per platform shown */
+  best_times: z.record(z.string(), BestTimes).default({}),
 })
 export type PerfResults = z.infer<typeof PerfResults>
 export const PerfChecked = z.looseObject({ queued: z.number().default(0) })
@@ -702,6 +746,12 @@ export const Explain = z.looseObject({
   learned: z.array(z.looseObject({ label: z.string(), direction: z.string(), strength: z.string() })).default([]),
   rules: z.array(z.string()).default([]),
   method: z.string().default(''),
+  /** 6.12.0: What views taught it (a second model, from how your posts did) */
+  views: z.looseObject({
+    status: z.enum(['off', 'not_enough', 'failed_check', 'on']).catch('not_enough'), posts: z.number().default(0),
+    text: z.string().default(''),
+    learned: z.array(z.looseObject({ label: z.string(), direction: z.string(), strength: z.string() })).default([]),
+  }).nullish(),
 })
 export type Explain = z.infer<typeof Explain>
 

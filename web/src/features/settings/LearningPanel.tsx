@@ -57,7 +57,7 @@ export function LearningPanel() {
     }
   }
   async function forgetAll() {
-    if (!await confirm({ title: 'Forget everything learned?', body: 'Clip ranking goes back to the default for every streamer.', ok: 'Forget', danger: true })) return
+    if (!await confirm({ title: 'Forget everything learned?', body: 'Clip ranking goes back to the default for every streamer. Views from your posts are kept: forget those in Settings › Views.', ok: 'Forget', danger: true })) return
     await post('/api/learning/forget', { streamer: '' }, () => setOpen(''))
   }
 
@@ -140,9 +140,22 @@ function Explanation({ id, x }: { id: string; x: Explain }) {
           <ul>{x.learned.map(l => <li key={l.label}>{l.label} moves clips {l.direction === 'up' ? 'up' : 'down'} {l.strength}</li>)}</ul>
         </>
       )}
+      {x.views && <ViewsTaught v={x.views} />}
       <h4>Rules every clip is scored on <span className="tag">(built in)</span></h4>
       <ul>{x.rules.map(r => <li key={r}>{r}</li>)}</ul>
       {x.method && <p className="fine">{x.method}</p>}
+    </div>
+  )
+}
+
+/** 6.12.0 (learning-from-views.md §4.5): the second teacher, how your posts did, on a line of its own so it's clear
+ *  which teacher did what. */
+function ViewsTaught({ v }: { v: NonNullable<Explain['views']> }) {
+  return (
+    <div data-testid="lr-views">
+      <h4>What views taught it <span className="tag">{v.posts > 0 ? `(learned from ${v.posts} ${v.posts === 1 ? 'post' : 'posts'} with a week of views)` : '(learned)'}</span></h4>
+      {v.learned.length > 0 && <ul>{v.learned.map(l => <li key={l.label}>{l.label} moves clips {l.direction === 'up' ? 'up' : 'down'} {l.strength}</li>)}</ul>}
+      {v.text && <p className="muted small">{v.text}</p>}
     </div>
   )
 }

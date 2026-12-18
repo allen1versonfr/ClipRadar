@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
-import { ViewsPanel } from './ViewsPanel'
+import { Performance } from '../../api/schemas'
+import { useLine, ViewsPanel } from './ViewsPanel'
 
 afterEach(() => {
   cleanup()
@@ -20,7 +21,7 @@ function server(calls: Array<[string, unknown]>, state: Record<string, unknown> 
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push([path, body])
     const out = path === '/api/performance/check' ? { queued: 3 }
-      : path === '/api/performance/settings' ? { ...state, enabled: body.enabled } : state
+      : path === '/api/performance/settings' ? { ...state, ...body } : state
     return new Response(JSON.stringify(out), { status: 200 })
   })
 }
@@ -35,7 +36,7 @@ describe('Settings › Views (5.9.0)', () => {
     expect(within(table).getAllByRole('row').slice(1).map(r => r.textContent)).toEqual([
       expect.stringMatching(/^@novaclips\.dailyTikTok45 posts tracked · first /),
       expect.stringMatching(/^Nova Clips DailyYouTube26 posts tracked · first /)])
-    const help = screen.getByRole('button', { name: 'What this does' })
+    const help = screen.getAllByRole('button', { name: 'What this does' })[0]!
     expect(document.getElementById(help.getAttribute('aria-describedby')!)?.textContent).toMatch(/only while Clip Radar is open/)
     const check = screen.getByRole('button', { name: 'Check now' })
     expect(document.getElementById(check.getAttribute('aria-describedby')!)?.textContent).toMatch(/last 15 minutes are skipped/)
@@ -68,5 +69,35 @@ describe('Settings › Views (5.9.0)', () => {
     expect((await screen.findByTestId('views-paused')).textContent).toMatch(/^TikTok is limiting checks; trying again /)
     expect(screen.getByText('No posts yet. When you post a clip from Exports, it shows up here.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Forget everything' })).toBeNull()
+  })
+
+  it('6.12.0: sets how much ranking uses views, each option saying what it does', async () => {
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('fetch', server(calls, view({ use: 'off', ranking: { status: 'off', use: 'off', posts: 52, min: 20, full: 100 } })))
+    show()
+    const group = await screen.findByRole('radiogroup', { name: 'Use views when ranking clips' })
+    const opts = within(group).getAllByRole('radio')
+    expect(opts.map(o => o.textContent)).toEqual(['Off', 'A little', 'More'])
+    expect(opts[0]!.getAttribute('aria-checked')).toBe('true')
+    const tip = (el: Element) => document.getElementById(el.closest('.tip')!.querySelector('[role=tooltip]')!.id)?.textContent ?? ''
+    expect(tip(opts[0]!)).toMatch(/still collected and shown in Results/)
+    expect(tip(opts[1]!)).toMatch(/at most 1\.5 points/)
+    expect(tip(opts[2]!)).toMatch(/up to 2\.5 points/)
+    const helps = screen.getAllByRole('button', { name: 'What this does' }).map(h => document.getElementById(h.getAttribute('aria-describedby')!)?.textContent ?? '')
+    expect(helps.some(t => /never adds or removes moments/.test(t))).toBe(true)
+    expect(screen.getByTestId('views-use-line').textContent).toBe('Ranking ignores views.')
+    fireEvent.click(opts[1]!)
+    await waitFor(() => expect(calls).toContainEqual(['/api/performance/settings', { use: 'little' }]))
+  })
+})
+
+describe('useLine (6.12.0)', () => {
+  const P = (ranking: Record<string, unknown>) => Performance.parse({ ...view(), use: 'little', ranking: { use: 'little', min: 20, full: 100, ...ranking } })
+  it('says what ranking does with views now', () => {
+    expect(useLine(P({ status: 'not_enough', posts: 12 }))).toBe("Not used yet: 12 of 20 posts have a week of views and the moment's signals.")
+    expect(useLine(P({ status: 'failed_check', posts: 279, check: { concordance: 0.524, newest: 70 } })))
+      .toBe("Paused: views didn't help predict which of your newest posts did better (52% of pairs, a coin toss is 50%). It checks again as more posts reach a week.")
+    expect(useLine(P({ status: 'on', posts: 52, trust: 0.52 }))).toBe('In use at 52% of its full effect (full at 100 posts).')
+    expect(useLine(Performance.parse(view()))).toBe('Ranking ignores views.')
   })
 })

@@ -366,6 +366,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ledger.status())          # 6.1.0: the ledger's state and first import (no screen yet)
         if p == "/api/performance":
             return self._json(performance.view())         # 5.9.0: Settings › Views
+        if p == "/api/performance/best_times":
+            # Phase 6 (learning-from-views.md §8.4): when your posts did best, for scheduled posting
+            plat = (q.get("platform") or [""])[0]
+            if plat not in performance.PLATFORMS:
+                return self._err("Ask for tiktok or youtube.")
+            return self._json(performance.best_times(plat, (q.get("account") or [""])[0] or None))
         if p == "/api/performance/results":
             # 5.10.0: the Results screen
             try:
@@ -990,6 +996,14 @@ class Handler(BaseHTTPRequestHandler):
             S.save_queue_soon()
             return self._json({"ok": True, "item": render_queue.queue_public(it)})
         if p == "/api/performance/settings":
+            if "use" in body:       # Phase 6: Use views when ranking clips
+                try:
+                    out = performance.set_use(str(body["use"]))
+                except ValueError as e:
+                    return self._err(str(e))
+                S._refresh_live_learning()
+                if "enabled" not in body:
+                    return self._json(out)
             if "enabled" in body:
                 return self._json(performance.set_enabled(bool(body["enabled"])))
             return self._json(performance.view())

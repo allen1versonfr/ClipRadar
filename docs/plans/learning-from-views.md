@@ -650,6 +650,8 @@ For a split of posts into two groups (for example chat in the streamer's top thi
 - About 15 splits are tried each time (§8.3), so p-values are Holm-corrected across them.
 - **Clear pattern**: corrected p < 0.05 and both groups ≥ 15 posts. **Early sign**: uncorrected p < 0.1. Below that:
   not shown.
+- *As built (6.12.0):* the early sign uses the corrected p < 0.1 too; uncorrected, it failed §10.4's false-alarm bar.
+  The permutation test runs 200 shuffles first and stops there when p is plainly above 0.3.
 
 ---
 
@@ -1006,6 +1008,16 @@ The real app in 5.10.0, with made-up posts:
   `not_enough`; vitest for the panels.
 - Coordinate with whoever builds scheduled posting: whichever lands second adds the integration test that a scheduled
   post calls `track()` and that suggestions read `best_times()`.
+
+**As built (6.12.0):** phases 3 to 5 shipped together as Phase 6 of
+[clip-intelligence-primary.md](clip-intelligence-primary.md), on the ledger's samples; that section says what
+differs. `eval_views.py` takes a data folder (`python scripts/eval_views.py DATA --out DIR`), its metrics are in
+`scripts/viewsmetrics.py`, and the baseline is `docs/audits/views-baseline-2026-12-17.md`: the views model didn't beat
+a coin toss, so the default is **Off**. The hours chart draws ordinary hours in `--tx2` and the best stretch in `--tx0`
+rather than `--bg4` and `--tx1` (§4.1): `--bg4` bars were too faint to read (1.3:1). Scheduled posting is handed the
+best times (`schedule.suggested_times`), but nothing on the Schedule screen shows them yet. `eval_ranking.py` ranks
+with `adjust=None`, and with views Off the adjuster gives exactly the keep/skip shifts of before (tested), so ranking
+by default is unchanged.
 
 ### Phase 6 (optional, later): Studio analytics
 
