@@ -92,7 +92,6 @@ lasts, which engine of the card it uses, how much VRAM it takes, and the game's 
 | **Render decode** | `HW_DECODE = ["-hwaccel", "auto"]` in `render.py` | Decodes on the video engine, then copies each frame back to system memory for the CPU filters (crop, scale, captions) | The copies go over the same memory bandwidth the game uses. Short, but once per frame |
 | **Render encode** | AMF (`h264_amf`) | The video encode engine, separate from the 3D engine | Probably cheap (OBS records the same way), but it shares VRAM and memory bandwidth with the game |
 | **The app window** | WebView2 (`app.py`, `webview.start`) | Draws the page on the card | Some timers keep re-drawing while the window is behind the game: Results every 2 s, History every 4 s, the Review and Segments timers, the live clock every 1 s (`LiveHead.tsx`). Progress bars animate |
-| **Posting** | `studio_auto.py`, a Chromium through Playwright | A whole browser drawing TikTok or YouTube Studio, with a video preview, on the card | A scheduled post can start in the middle of a game |
 | **Encoder checks** | The encoder probe at the first render of a session (`render.py`) | A short AMF session | Once per session; check it doesn't land during a game |
 
 ### 3.2 How it's measured
@@ -103,7 +102,7 @@ Once-a-second counters hide spikes: a 150 ms burst reads as 15% for that second.
   the frame time and how long the frame waited on the card. FPS, 1% lows and spikes come from that file. PresentMon
   needs admin rights or the "Performance Log Users" group; the script says so if it can't start it.
 - **The card's load per process and engine every 100 ms**: 3D, compute, copy, video encode and video decode, for the
-  game, FFmpeg, whisper-cli, WebView2 and Chromium separately, plus each one's dedicated VRAM. This uses the
+  game, FFmpeg, whisper-cli and WebView2 separately, plus each one's dedicated VRAM. This uses the
   `GPU Engine` and `GPU Process Memory` counters through `win32pdh` at 100 ms, not `Get-Counter` (1 s at best).
 - **A GPU trace for the worst spikes.** For the three worst spikes of a run, a Windows Performance Recorder trace
   (`wpr` with the GPU profile), opened in Windows Performance Analyzer. It shows each process's work on each queue,
@@ -111,7 +110,7 @@ Once-a-second counters hide spikes: a 150 ms burst reads as 15% for that second.
 - **Clip Radar's own steps** as `Timer` lines with times to the millisecond, so each spike can be named:
   "title 3, whisper-cli loading the model".
 - **A replayed live session** through `tests/live_replay.py` and `tests/fake_twitch.py`, at real speed, so moments
-  arrive at the same times in every run (#47's input D). One hour, with at least 8 moments.
+  arrive at the same times in every run (#47's input D). 20 minutes, with at least 6 moments.
 
 ### 3.3 Runs
 
@@ -125,7 +124,7 @@ Each run three times, median kept:
    eraser, the window open on Results, a post). This gives each source's own spike, without the others mixed in.
 
 Two games: one that loads the graphics card, one that loads the CPU. Each uses a repeatable scene or its own
-built-in benchmark.
+built-in benchmark, looped, so runs 1 to 4 need nobody playing and can run unattended (about 8 hours in all).
 
 **Output:** `docs/audits/gaming-<date>.md`. It fills in the §2 table, gives §3.1's table with real numbers, and
 lines up each frame-time spike against what Clip Radar was doing in that 100 ms. The ranking of fixes comes from
@@ -145,16 +144,15 @@ the finer fixes in §5.
 |---|---|---|
 | Always | Recording, sound measuring, laughter detection (CPU), chat and emotes, finding moments, cutting a moment's footage (stream copy, no card), saving, the ledger | Runs, as today |
 | If phase 1 shows it's free | Rendering with AMF, one at a time, layouts without face tracking | Runs only if its own run (§3.3, run 5) shows no frame-time cost |
-| Held | Whisper on the card or the CPU, the song eraser, face tracking, posting through Chromium, CPU renders | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
+| Held | Whisper on the card or the CPU, the song eraser, face tracking, CPU renders | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
 
 - **Whisper lets go of its models when a game starts**, instead of after 10 minutes. The game gets the VRAM back.
-- A post scheduled during a game waits until the game closes, or until a set limit (Settings), and the Schedule says why.
 - The choice in Settings stays as three options: Keep the PC responsive (the policy above), Gaming mode (always
   hold, for games the check doesn't see), and Finish faster (no holding). The hover text (`<Tip>`, DESIGN.md) says
   what each one holds.
 - Home and the tray say what's waiting: "6 clips will be finished when the game closes".
 - **Tests:** `game_up` stubbed. Held work waits and the "always" work doesn't. Work resumes 60 s after the game,
-  strongest first. No moment is dropped across a game of an hour. A post due during a game waits.
+  strongest first. No moment is dropped across a game of an hour.
 
 ## 5. Phase 3: removing the GPU spikes (one PR per source, in the order phase 1 ranks them)
 
@@ -179,9 +177,11 @@ less has to be held. Each fix is measured with §3.3's run 5 for its source, bef
 - **The window stops drawing while it's hidden.** Every timer stops while `document.hidden` and refreshes once when
   the window comes back. Animations pause too. If WebView2 still draws on the card while hidden, test it with GPU
   drawing off (`--disable-gpu` through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`). The UI is light enough for the CPU.
-- **Posting's Chromium without the card**, with `--disable-gpu`, if posting during a game is allowed at all.
 - **The song eraser on the CPU during a game.** Its "runs on: Automatic" already moves it to the CPU when the card
   is busy. Make a game in front count as busy, whatever the card's load reads.
+
+Not a gaming problem: nobody posts while they play. Posting's Chromium (`studio_auto.py`) is left out of the spike
+hunt. If `--disable-gpu` makes posting lighter at no cost, it can go in as a small extra.
 
 ## 6. Phase 4: titles during a game (one PR, after phases 2 and 3)
 
