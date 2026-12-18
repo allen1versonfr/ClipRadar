@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.3] - 18/12/2026
+
+### Fixed
+- Clip Radar in the notification area, or minimized, no longer keeps drawing its page. Closing the window to the
+  notification area only hid the window around the page, so the page still counted as on screen and redrew every
+  frame, about 180 times a second on a 180 Hz monitor. That kept the GPU busy, and videos playing in other apps
+  could stutter or flicker on another monitor. Now the page is told it's hidden, so it stops drawing until you open
+  Clip Radar again (`src/window_vis.py`, `tests/test_window_vis.py`).
+
 ## [6.12.2] - 17/12/2026
 
 ### Added
