@@ -26,6 +26,7 @@ import random
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -510,11 +511,19 @@ def t_never_slows_keep_or_render():
     write_perf({}, use="more")
     with_samples(make(120, 3, planted))
     learning.views_state()
-    calls = []
+    calls, running, most = [], [0], [0]
+    guard = threading.Lock()
 
     def slow():
-        calls.append(1)
+        # counts reads running at once: one after another is fine (a keep may start the next once the last ended),
+        # two at once would mean the guard in learning._refresh_views doesn't hold
+        with guard:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+            calls.append(threading.current_thread().name)
         time.sleep(0.5)
+        with guard:
+            running[0] -= 1
         return make(120, 3, planted)
     V.samples = slow
     pr = {"workdir": DATA, "source": "https://www.twitch.tv/videos/1", "streamer": "jason"}
@@ -534,6 +543,7 @@ def t_never_slows_keep_or_render():
     check("keeping and a render finishing never wait on views (no read or fit on their thread)",
           on < 100, f"{on:.1f} ms a keep")
     wait_for(lambda: not learning._vcache["busy"], 10)
+    during = list(calls)        # the reads the keeps started (Settings › Views reads on its own request, below)
     # the same keep with views off
     P.set_use("off")
     V.samples = lambda: []
@@ -555,7 +565,8 @@ def t_never_slows_keep_or_render():
     check(f"ranking 200 moments with views costs {ms:.1f} ms (under 20)", ms < 20, ms)
     V.samples = REAL_SAMPLES
     P.set_use("off")
-    check("the slow read ran off the keep's thread, at most once at a time", len(calls) <= 2, len(calls))
+    check("the reads the keeps started ran off the keep's thread", during and threading.main_thread().name not in during, during)
+    check("and never two at once", most[0] == 1, (most[0], len(calls)))
 
 
 def main():
