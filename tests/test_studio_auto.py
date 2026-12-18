@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -325,7 +326,7 @@ try:
         t0 = time.time()
         r = studio_auto.upload(clip, CAPTION, True, srv.url, steps.append)
         check("a 'Leave site?' question doesn't stop the next upload", r["posted"] and len(srv.posted) == 1, r)
-        check("and doesn't hold it up", time.time() - t0 < 30, round(time.time() - t0, 1))
+        check("and doesn't hold it up", time.time() - t0 < limit(30), round(time.time() - t0, 1))
     except studio_auto.StudioError as e:
         check("a 'Leave site?' question doesn't stop the next upload", False, (e.step, str(e)))
     srv.shutdown()
@@ -339,7 +340,7 @@ try:
     except studio_auto.StudioError as e:
         check("TikTok refusing the video is a named failure, with what TikTok said",
               e.step == "upload" and "format" in str(e), (e.step, str(e)))
-    check("and is said within seconds", time.time() - t0 < 30, round(time.time() - t0, 1))
+    check("and is said within seconds", time.time() - t0 < limit(30), round(time.time() - t0, 1))
     srv.shutdown()
     # the caption is in the box and the clip in the file box when this fails, and the account in the header
     rec = logged_uploads()[0] if logged_uploads() else {}

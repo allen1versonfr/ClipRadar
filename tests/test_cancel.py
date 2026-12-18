@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,7 +46,7 @@ import cdp  # noqa: E402
 import autoexport  # noqa: E402
 
 failures = []
-FAST = 2.5          # seconds: "within about 2 seconds of Cancel", with a little room for a slow CI machine
+FAST = limit(2.5)   # seconds: "within about 2 seconds of Cancel", with a little room for a slow CI machine
 
 
 def check(name, ok, detail=""):

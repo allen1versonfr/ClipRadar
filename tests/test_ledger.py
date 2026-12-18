@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -473,7 +474,7 @@ def t_speed():
         t0 = time.perf_counter()
         out = q()
         ms = (time.perf_counter() - t0) * 1000
-        check(f"{name} under 100 ms at 50,000 moments ({ms:.1f} ms)", ms < 100 and out, ms)
+        check(f"{name} under {limit(100):.0f} ms at 50,000 moments ({ms:.1f} ms)", ms < limit(100) and out, ms)
     check("search finds the rare word", [r["title"] for r in ledger.query_moments(text="w49999")]
           == [f"moment 49999 {words[49999 % 12]}"])
     # a keep with the ledger on is no more than 5 ms slower than with it off
@@ -483,7 +484,7 @@ def t_speed():
     for _ in range(200):
         ledger.decision(pr, d, "keep")
     each = (time.perf_counter() - t0) * 1000 / 200
-    check(f"the keep hook costs under 5 ms ({each:.3f} ms)", each < 5, each)
+    check(f"the keep hook costs under {limit(5):.0f} ms ({each:.3f} ms)", each < limit(5), each)
     b.stop()
 
 

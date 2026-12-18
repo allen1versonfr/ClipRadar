@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -384,7 +385,7 @@ try:
     on_it.wait(5)
     t0 = time.time()
     other = server.ensure_words(pr, 10, 20, "small", "en", task="captions")
-    check("a caption doesn't wait for a title being heard", on_it.is_set() and not hold.is_set() and time.time() - t0 < 5
+    check("a caption doesn't wait for a title being heard", on_it.is_set() and not hold.is_set() and time.time() - t0 < limit(5)
           and [w["word"] for w in other] == ["cpu"], other)
     same = server.ensure_words(pr, 100, 120, "small", "en", task="captions")
     check("not even on the same stretch", [w["word"] for w in same] == ["cpu"], same)

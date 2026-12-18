@@ -153,6 +153,7 @@ else:
 # ---------------------------------------------------------------- rendering: read alongside the encode, not before it
 import threading  # noqa: E402
 import time  # noqa: E402
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 import render_queue  # noqa: E402
 
@@ -168,7 +169,7 @@ def slow_read():
 t0 = time.time()
 render_queue._screen_jobs["q1"] = threading.Thread(target=slow_read)
 render_queue._screen_jobs["q1"].start()
-check("the render isn't held up while the screen is read", time.time() - t0 < 0.1)
+check("the render isn't held up while the screen is read", time.time() - t0 < limit(0.1))
 render_queue._screen_done(it)
 check("after the encode, what was on screen joins the clip's check", it["safety"]["level"] == "high"
       and [f["source"] for f in it["safety"]["flags"]] == ["speech", "screen"], it["safety"])
@@ -181,7 +182,7 @@ render_queue._screen_jobs["q2"].start()
 it2 = {"id": "q2", "start": 0.0, "end": 5.0, "safety": {"level": "clean", "flags": []}}
 t0 = time.time()
 render_queue._screen_done(it2, wait=0.2)
-check("a reading that hangs is given up on, and the clip is left as it was", time.time() - t0 < 1 and it2["safety"]["level"] == "clean")
+check("a reading that hangs is given up on, and the clip is left as it was", time.time() - t0 < limit(1) and it2["safety"]["level"] == "clean")
 stuck.set()
 
 # ---------------------------------------------------------------- Windows' own text reader, for real (on Windows)

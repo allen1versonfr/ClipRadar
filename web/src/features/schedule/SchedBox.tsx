@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Ok, type QueueItem, SchedAdded, type Schedule } from '../../api/schemas'
+import { Ok, type QueueItem, SchedAdded, SchedBest, type Schedule } from '../../api/schemas'
 import type { Ask } from '../../components/Confirm'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
@@ -50,6 +50,16 @@ export function SchedBox({ q, sched, onChanged, posted }: {
   const confirm = useConfirm()
   const [where, setWhere] = useState<Where>(() => getPref<Where>('scheduleWhere', 'tiktok'))
   const [picking, setPicking] = useState(false)
+  // 6.12.2: the best posting times for Pick a time…, asked when the button is pointed at, focused or pressed (not with
+  // the panel: most panels never open the picker), once a minute at most. The route only looks up a kept answer
+  // while clipping or rendering. Unanswered or failed: the picker leaves them out, as Schedule's does.
+  const [best, setBest] = useState<SchedBest | undefined>(undefined)
+  const asked = useRef(0)
+  function askBest() {
+    if (Date.now() - asked.current < 60_000) return
+    asked.current = Date.now()
+    api(SchedBest, '/api/schedule/best_times').then(setBest, () => { asked.current = 0 })
+  }
   if (q.status !== 'done' || q.platform !== 'tiktok' || !sched) return null
   const today = new Date((sched.now || Date.now() / 1000) * 1000)
   const rules = sched.rules.platforms
@@ -111,13 +121,14 @@ export function SchedBox({ q, sched, onChanged, posted }: {
           <button className="btn" disabled={!plats.length || offFor.length > 0} onClick={() => void add().catch(e => toast(err(e), 'err'))} data-testid="sched-add">
             {warn || again.length ? 'Schedule anyway' : 'Schedule'}</button>
           <button className="btn ghost" disabled={plats.length !== 1} title={plats.length !== 1 ? 'Pick TikTok or Shorts to choose a time' : undefined}
-                  onClick={() => setPicking(true)} data-testid="sched-pick">Pick a time…</button>
+                  onPointerEnter={askBest} onFocus={askBest}
+                  onClick={() => { askBest(); setPicking(true) }} data-testid="sched-pick">Pick a time…</button>
         </div>
         <span className="hint">Clip Radar presses {plats.includes('shorts') && !plats.includes('tiktok') ? 'Publish' : 'Post'} for these, even with Press Post for me off. It posts while Clip Radar is open.</span>
       </>}
       {picking && plats.length === 1 && (
         <MoveDialog heading="Pick a time" title={q.title} platform={plats[0]!} free={sched.free[plats[0]!]} onClose={() => setPicking(false)}
-                    onPick={(local, force) => add(local, force)} />
+                    onPick={(local, force) => add(local, force)} best={best ? best[plats[0]!] ?? null : undefined} now={sched.now || undefined} />
       )}
     </section>
   )

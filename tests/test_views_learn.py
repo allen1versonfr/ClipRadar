@@ -29,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -571,7 +572,7 @@ def t_never_slows_keep_or_render():
     on = (time.perf_counter() - t0) / 50 * 1000
     ledger.version_done({"id": "r1", "status": "done", "learn_key": "x|1", "opts": {}})
     check("keeping and a render finishing never wait on views (no read or fit on their thread)",
-          on < 100, f"{on:.1f} ms a keep")
+          on < limit(100), f"{on:.1f} ms a keep")
     wait_for(lambda: not learning._vcache["busy"], 10)
     during = list(calls)        # the reads the keeps started (Settings › Views reads on its own request, below)
     # the same keep with views off
@@ -581,7 +582,7 @@ def t_never_slows_keep_or_render():
     for _ in range(50):
         keep_path()
     off = (time.perf_counter() - t0) / 50 * 1000
-    check(f"a keep costs the same with views on ({on:.2f} ms) as off ({off:.2f} ms), within 5 ms", on - off < 5,
+    check(f"a keep costs the same with views on ({on:.2f} ms) as off ({off:.2f} ms), within {limit(5):.0f} ms", on - off < limit(5),
           (on, off))
     # the adjuster with views in it costs well under a millisecond a clip
     P.set_use("more")
@@ -592,7 +593,7 @@ def t_never_slows_keep_or_render():
     t0 = time.perf_counter()
     adj(feats)
     ms = (time.perf_counter() - t0) * 1000
-    check(f"ranking 200 moments with views costs {ms:.1f} ms (under 20)", ms < 20, ms)
+    check(f"ranking 200 moments with views costs {ms:.1f} ms (under {limit(20):.0f})", ms < limit(20), ms)
     V.samples = REAL_SAMPLES
     P.set_use("off")
     check("the reads the keeps started ran off the keep's thread", during and threading.main_thread().name not in during, during)

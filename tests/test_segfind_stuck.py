@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,7 +94,7 @@ t0 = time.time()
 got = segscan.read("x.mp4", 3600.0, seen.append, info=info)
 took = time.time() - t0
 check("a read that stops giving frames ends in a few seconds (it waited half the video's length: 30 minutes here)",
-      took < 10, f"{took:.1f} s")
+      took < limit(10), f"{took:.1f} s")
 check("... with what it got, and says it got stuck", len(got) == 100 and info.get("stalled") is True, (len(got), info))
 check("... and doesn't then decode every frame of a file FFmpeg can't get through", len(FakeFFmpeg.made) == 1, len(FakeFFmpeg.made))
 

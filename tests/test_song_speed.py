@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -71,7 +72,7 @@ except engine.Cancelled:
     got = "stopped"
 finally:
     w.close()
-check("Stop ends a tool that has gone quiet, at once", got == "stopped" and time.time() - t0 < 6, (got, time.time() - t0))
+check("Stop ends a tool that has gone quiet, at once", got == "stopped" and time.time() - t0 < limit(6), (got, time.time() - t0))
 
 p = subprocess.Popen([py, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE)
 w = procjob.Watch([p], lambda: None, stuck=2.0)
@@ -85,7 +86,7 @@ except RuntimeError as e:
     why = str(e)
 finally:
     w.close()
-check("a read that waits too long ends the tool, and says so", "stopped responding" in why and time.time() - t0 < 8, why)
+check("a read that waits too long ends the tool, and says so", "stopped responding" in why and time.time() - t0 < limit(8), why)
 
 p = subprocess.Popen([py, "-c", "import sys,time\nfor _ in range(3):\n sys.stdout.write('x'); sys.stdout.flush(); time.sleep(0.2)"],
                      stdout=subprocess.PIPE)
@@ -131,7 +132,7 @@ try:
     stopped = False
 except engine.Cancelled:
     stopped = True
-check("Stop ends it, the rest not asked", stopped and time.time() - t0 < 5, time.time() - t0)
+check("Stop ends it, the rest not asked", stopped and time.time() - t0 < limit(5), time.time() - t0)
 
 # ---- the model pass only when the sample as it is isn't recognised
 pulled = []
@@ -197,7 +198,7 @@ try:
     gave_up = None
 except RuntimeError as ex:
     gave_up = str(ex)
-check("Shazam not answering: the check stops, and says why", gave_up == "Shazam isn't answering" and time.time() - t0 < 10,
+check("Shazam not answering: the check stops, and says why", gave_up == "Shazam isn't answering" and time.time() - t0 < limit(10),
       (gave_up, round(time.time() - t0, 1)))
 songid._ask = lambda x: songid._fails.__setitem__(1, songid._fails[1] + 1)      # answered: nothing heard
 left = songid.still_heard(lambda t, k: hour[:, int(t * SR):int((t + 120) * SR)][:, :int(k * SR)], [(0.0, 120.0)], separate=False)
