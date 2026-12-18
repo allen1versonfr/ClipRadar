@@ -181,6 +181,7 @@ def run_window(url: str) -> bool:
         return token
 
     import twitchauth
+    import window_vis
     if hasattr(window, "get_cookies"):
         twitchauth.login_impl[0] = twitch_login
     quitting = {"ok": False}
@@ -196,9 +197,9 @@ def run_window(url: str) -> bool:
             nxt = poster.next_post(server)
             tip = "Clip Radar: posting your scheduled clips" + (
                 f", next at {time.strftime('%I:%M %p', time.localtime(nxt)).lstrip('0')}" if nxt else "")
-            if not tray.show(lambda: window.show(), lambda: really_quit(), tip):
+            if not tray.show(lambda: window_vis.show(window), lambda: really_quit(), tip):
                 return False
-            window.hide()
+            window_vis.hide(window)             # 6.12.3: the page stops drawing too, not just the window
             return True
         except Exception as e:
             print(f"  Couldn't hide Clip Radar in the notification area ({e}).", flush=True)
@@ -230,6 +231,7 @@ def run_window(url: str) -> bool:
 
     window.events.closing += on_closing
     server.shutdown_hook[0] = really_quit
+    window_vis.follow_minimize(window)
 
     def show_front():
         """5.41.0: Clip Radar opened again while running: this window comes back, in front."""
@@ -241,6 +243,7 @@ def run_window(url: str) -> bool:
         try:
             window.show()
             window.restore()
+            window_vis.page_visible(window, True)
             window.on_top = True        # Windows won't let another process take the focus; a moment on top will do
             time.sleep(0.3)
             window.on_top = False
@@ -250,7 +253,7 @@ def run_window(url: str) -> bool:
     if to_tray_at_start:
         def start_in_tray():
             import tray
-            if not tray.show(lambda: window.show(), lambda: really_quit(), "Clip Radar: posting your scheduled clips"):
+            if not tray.show(lambda: window_vis.show(window), lambda: really_quit(), "Clip Radar: posting your scheduled clips"):
                 window.show()                   # no notification area: the window, as usual
         threading.Timer(1.0, start_in_tray).start()
         threading.Timer(3.0, server.render_queue.open_priority_gate).start()     # no window shown to wait for
