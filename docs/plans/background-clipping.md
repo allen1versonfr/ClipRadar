@@ -4,16 +4,19 @@ The goal: Clip Radar clips a live stream while the owner plays a game on the sam
 Moments are still found and saved, and the clips are finished, either during the game where that costs the game
 nothing, or right after it.
 
+**The main problem is the graphics card.** What the owner notices during a game is stutter when Clip Radar starts
+work on the card. This plan measures each of those spikes, finds where it comes from, and removes it. CPU, memory and
+disk come second.
+
 This replaces a December 2026 draft, "Rust/C++ Architecture & Performance Optimization Roadmap". That draft wanted
-the infrastructure moved to Rust and the media work to C++. §1 says why this plan doesn't, and what it keeps from it.
-It builds on the [efficiency audit plan](efficiency-audit.md) (#47) and its
+the infrastructure moved to Rust and the media work to C++. §1 says why this plan doesn't do that wholesale. §8 says
+where native code does earn its place. It builds on the [efficiency audit plan](efficiency-audit.md) (#47) and its
 [measured results](../audits/efficiency-audit-2026-11-08.md). Read [`README.md`](README.md) in this folder first.
 
-**Target machine:** the owner's PC. Ryzen 5 5600X (6 cores, 12 threads), RX 7600 XT. Whisper runs on the card
-through whisper.cpp over Vulkan (`whispercpp.py`) or on the CPU through faster-whisper. Encoding uses AMF.
-Line numbers are from 6.12.1 and will drift; search for the function names.
+**Target machine:** the owner's PC. Ryzen 5 5600X (6 cores, 12 threads), RX 7600 XT (16 GB). Line numbers are
+from 6.12.1 and will drift; search for the function names.
 
-## 1. Why not the Rust and C++ rewrite
+## 1. Why not a full Rust and C++ rewrite
 
 **The slow work already runs in native code.** Clip Radar's heavy work is FFmpeg (C), whisper.cpp (C++),
 faster-whisper (CTranslate2, C++) and ONNX Runtime (C++). Python starts them and passes the results along. The
@@ -29,7 +32,9 @@ measurements say the same:
 | A week: encoding | 37 min |
 | A week: everything else together | under 15 min |
 
-Moving the Python to Rust would speed up the "under 15 min" row and leave the rows above it as they are.
+Moving all the Python to Rust would speed up the "under 15 min" row and leave the rows above it as they are. It
+wouldn't touch the GPU spikes either: those come from how the native programs are started and scheduled, not from
+the language that starts them. §8 is the targeted version of the draft's idea.
 
 **Much of the draft already exists:**
 
@@ -43,165 +48,221 @@ Moving the Python to Rust would speed up the "under 15 min" row and leave the ro
 | Knowing a game is running | `gpu.game_up()` (6.1.1) |
 | Holding heavy work during a game | Gaming mode (6.6.0), `render_queue._gaming_mode` |
 | Fewer CPU threads with a game in front | 6.6.1, `RESPONSIVE_CPU_THREADS` in `render.py` |
-| Model threads that don't spin | `audio_events.Scanner`: `allow_spinning` off |
-
-**What a rewrite would cost.** `src/` holds about 49,000 lines of Python. A Rust core and a C++ media engine add
-two toolchains to the build, a process boundary or a binding layer between languages, and native crashes that the
-current error handling can't catch. Every recovery path (recordings, the queue, uploads) would need re-testing.
-All of that would be for one PC whose bottleneck isn't Python.
 
 **Out of scope here:** macOS, Intel Quick Sync, VideoToolbox, lower-end PCs, 72-hour runs, and percentage targets
 ("25–50% less CPU") set without a baseline.
 
 **Kept from the draft:** benchmark before and after every change; don't assume Python is the problem; one policy
-that decides what runs while the PC is busy (§4, in Python, inside today's queues); keep the old path until the new
-one is measured; the packaging rules (one Setup `.exe`, the updater untouched).
-
-### The rule for native code
-
-A part of Clip Radar moves to Rust or C++ only when all three hold:
-
-1. The gaming benchmark (§3) shows it among the three largest costs to the game.
-2. A prototype, measured on the same inputs, costs at least half as much on that measure.
-3. It ships inside the existing Setup build. The owner never installs a compiler or a runtime.
-
-Nothing meets the first condition today. The rule stays so the question can be answered with numbers later.
+that decides what runs while the PC is busy (§4); native code where it measurably helps (§8); keep the old path
+until the new one is measured; the packaging rules (one Setup `.exe`, the updater untouched).
 
 ## 2. Budgets
 
-The measure that matters is the game, not Clip Radar's CPU percentage. These are set before phase 1 measures
-anything, so the benchmark can't grade itself. Measured with a game in front and Clip Radar clipping one live
-stream (a replayed session, §3):
+The measure that matters is the game, not Clip Radar's own numbers. These are set before phase 1 measures anything,
+so the benchmark can't grade itself. Measured with a game in front and Clip Radar clipping one live stream (a
+replayed session, §3):
 
 | Measure | Budget |
 |---|---|
 | Game's average FPS | within 3% of the game alone |
 | Game's 1% low FPS | within 5% of the game alone |
 | Frame-time spikes over 50 ms that the game alone doesn't have | 0 per hour |
+| Frames where the game waited on the card while Clip Radar had work on it | Set after phase 1; the report gives the count |
+| Clip Radar's 3D and compute load on the card, between moments | 0% (nothing of Clip Radar's draws or computes on the card between moments) |
+| Clip Radar's VRAM while the game is in front | ≤ 0.5 GB. Today a title loads about 3 GB of `large-v3` each time |
 | Clip Radar's CPU (all its processes), between moments | ≤ 15% of one core on average (#47's live budget) |
 | Clip Radar's RAM, between moments | ≤ 1 GB |
-| Clip Radar's VRAM while the game is in front | Set after phase 1. Today a held `large-v3` takes about 3 GB of the card's 16 |
 | A moment found during the game | Its footage cut and saved within 60 s of airing |
 | Moments lost | 0: each one found is saved, and finished by the end of the session |
-| After the game closes | The held clips are finished at Clip Radar's normal speed. No extra budget |
 
-## 3. Phase 1: the gaming benchmark (one PR)
+## 3. Phase 1: the gaming benchmark and the GPU spike hunt (one PR)
 
 Nothing has measured Clip Radar beside a game. #47's live budgets are both "not measured". This phase builds the
 measurement and changes no app behaviour.
 
-`scripts/audit_gaming.py`, using the same instruments as `scripts/audit_speed.py` (the audit hook for launches, the
-resource sampler), adds:
+### 3.1 What Clip Radar puts on the graphics card
 
-- **The game's frame times** from PresentMon, Intel's open-source frame-time logger. It writes one CSV row per
-  frame. FPS, 1% lows and spikes come from that file. PresentMon needs admin rights or the "Performance Log Users"
-  group; the script says so if it can't start it.
-- **GPU load per process and engine.** That's 3D, compute, video encode and video decode, for the game, FFmpeg and
-  whisper.cpp separately. It reads `\GPU Engine(*)\Utilization Percentage` and `\GPU Process Memory(*)\Dedicated Usage`
-  each second with `Get-Counter`. Sampling each second fixes the audit's `typeperf` problem, where processes started
-  later weren't counted.
+Every source the code has today. Each one gets a row in the phase 1 report: how often it runs, how long each spike
+lasts, which engine of the card it uses, how much VRAM it takes, and the game's frame times while it runs.
+
+| Source | Code | What it does to the card | Suspect because |
+|---|---|---|---|
+| **Whisper for titles** | `whispercpp.transcribe`: a new `whisper-cli.exe` per title (`subprocess.Popen`), `command()` with `-bs 5` | Loads the whole model (about 3 GB for `large-v3`) into VRAM, runs Vulkan compute flat out, frees it. Every title | The biggest suspect. Each title is a VRAM upload plus a compute burst on the queue the game draws with. 6.1.1 keeps titles on the card while a game is in front, and the changelog records titles taking up to 17 minutes beside a game |
+| **Song eraser** | `songerase.py`, DirectML (`DML`) when "runs on" picks the card | DirectX 12 compute: the same 3D/compute engine the game uses | Runs during exports, which Keep the PC responsive doesn't hold |
+| **Render decode** | `HW_DECODE = ["-hwaccel", "auto"]` in `render.py` | Decodes on the video engine, then copies each frame back to system memory for the CPU filters (crop, scale, captions) | The copies go over the same memory bandwidth the game uses. Short, but once per frame |
+| **Render encode** | AMF (`h264_amf`) | The video encode engine, separate from the 3D engine | Probably cheap (OBS records the same way), but it shares VRAM and memory bandwidth with the game |
+| **The app window** | WebView2 (`app.py`, `webview.start`) | Draws the page on the card | Some timers keep re-drawing while the window is behind the game: Results every 2 s, History every 4 s, the Review and Segments timers, the live clock every 1 s (`LiveHead.tsx`). Progress bars animate |
+| **Posting** | `studio_auto.py`, a Chromium through Playwright | A whole browser drawing TikTok or YouTube Studio, with a video preview, on the card | A scheduled post can start in the middle of a game |
+| **Encoder checks** | The encoder probe at the first render of a session (`render.py`) | A short AMF session | Once per session; check it doesn't land during a game |
+
+### 3.2 How it's measured
+
+Once-a-second counters hide spikes: a 150 ms burst reads as 15% for that second. So:
+
+- **The game's frame times** from PresentMon, Intel's open-source frame-time logger. It writes a row per frame with
+  the frame time and how long the frame waited on the card. FPS, 1% lows and spikes come from that file. PresentMon
+  needs admin rights or the "Performance Log Users" group; the script says so if it can't start it.
+- **The card's load per process and engine every 100 ms**: 3D, compute, copy, video encode and video decode, for the
+  game, FFmpeg, whisper-cli, WebView2 and Chromium separately, plus each one's dedicated VRAM. This uses the
+  `GPU Engine` and `GPU Process Memory` counters through `win32pdh` at 100 ms, not `Get-Counter` (1 s at best).
+- **A GPU trace for the worst spikes.** For the three worst spikes of a run, a Windows Performance Recorder trace
+  (`wpr` with the GPU profile), opened in Windows Performance Analyzer. It shows each process's work on each queue,
+  to the millisecond. It answers whether the game waited behind Clip Radar's work or lost VRAM to it.
+- **Clip Radar's own steps** as `Timer` lines with times to the millisecond, so each spike can be named:
+  "title 3, whisper-cli loading the model".
 - **A replayed live session** through `tests/live_replay.py` and `tests/fake_twitch.py`, at real speed, so moments
   arrive at the same times in every run (#47's input D). One hour, with at least 8 moments.
-- **The per-moment chain** as `Timer` steps: aired → found → cut → title → render → done.
 
-Each run, three times, median kept:
+### 3.3 Runs
+
+Each run three times, median kept:
 
 1. The game alone.
 2. The game, plus Clip Radar recording with no moments (the steady cost).
 3. The game, plus Clip Radar with moments and today's settings.
 4. As 3, with Gaming mode on.
+5. **One source at a time**: the game, plus only that source from §3.1, run by hand (one title, one render, the song
+   eraser, the window open on Results, a post). This gives each source's own spike, without the others mixed in.
 
 Two games: one that loads the graphics card, one that loads the CPU. Each uses a repeatable scene or its own
 built-in benchmark.
 
-**Output:** `docs/audits/gaming-<date>.md`, with the §2 table filled in and each frame-time spike lined up against
-what Clip Radar was doing that second. The ranking of fixes comes from that report. It isn't guessed here. A
-`gaming-audit` skill, like `speed-audit`, runs it on the owner's PC.
+**Output:** `docs/audits/gaming-<date>.md`. It fills in the §2 table, gives §3.1's table with real numbers, and
+lines up each frame-time spike against what Clip Radar was doing in that 100 ms. The ranking of fixes comes from
+that report. A `gaming-audit` skill, like `speed-audit`, runs it on the owner's PC.
 
 ## 4. Phase 2: Gaming mode follows the game (one PR)
 
 **Today:** Gaming mode is a choice in Settings › Performance. It holds every queued render until the owner changes
-the mode back (`render_queue._gaming_mode`, the `held` messages in `render_queue.py`). Recording and detection
-carry on. Titles still run during a game, on the card (6.1.1: `gpu.decide` keeps them there while `game_up()`).
-The changelog records live titles taking up to 17 minutes when a game slowed Whisper on the card.
+the mode back (`render_queue._gaming_mode`). Recording and detection carry on. Titles still run during a game, on
+the card.
 
 **Change:** with the default setting (Keep the PC responsive), a game in front turns on a background policy by
-itself. It turns off once no game has been in front for 60 s. Each kind of work falls in one of three groups:
+itself. It turns off once no game has been in front for 60 s. This takes most of §3.1 off the card at once, before
+the finer fixes in §5.
 
 | Group | Work | While a game is in front |
 |---|---|---|
-| Always | Recording, sound measuring, laughter detection, chat and emotes, finding moments, cutting a moment's footage (stream copy), saving, the ledger | Runs, as today |
-| If phase 1 says it's free | Rendering on the hardware encoder, one at a time, for layouts without face tracking | Runs only if phase 1 shows no frame-time cost. AMF uses the card's video engine, not the 3D cores the game draws with; OBS records the same way |
-| Held | Whisper (titles, captions, Deep scan), face tracking, the song eraser, song recognition, a render on the CPU encoder | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
+| Always | Recording, sound measuring, laughter detection (CPU), chat and emotes, finding moments, cutting a moment's footage (stream copy, no card), saving, the ledger | Runs, as today |
+| If phase 1 shows it's free | Rendering with AMF, one at a time, layouts without face tracking | Runs only if its own run (§3.3, run 5) shows no frame-time cost |
+| Held | Whisper on the card or the CPU, the song eraser, face tracking, posting through Chromium, CPU renders | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
 
+- **Whisper lets go of its models when a game starts**, instead of after 10 minutes. The game gets the VRAM back.
+- A post scheduled during a game waits until the game closes, or until a set limit (Settings), and the Schedule says why.
 - The choice in Settings stays as three options: Keep the PC responsive (the policy above), Gaming mode (always
   hold, for games the check doesn't see), and Finish faster (no holding). The hover text (`<Tip>`, DESIGN.md) says
   what each one holds.
-- **Whisper lets go of its models when a game starts**, instead of after 10 minutes, so the game gets the VRAM and
-  RAM back. Loading again after the game costs a few seconds once.
 - Home and the tray say what's waiting: "6 clips will be finished when the game closes".
-- **Tests:** `game_up` stubbed. The held work waits and the "always" work doesn't. An AMF render runs and a CPU render
-  waits. Work resumes after 60 s without a game, strongest first. No moment is dropped across a game of an hour.
+- **Tests:** `game_up` stubbed. Held work waits and the "always" work doesn't. Work resumes 60 s after the game,
+  strongest first. No moment is dropped across a game of an hour. A post due during a game waits.
 
-## 5. Phase 3: titles during a game (one PR, after phase 2)
+## 5. Phase 3: removing the GPU spikes (one PR per source, in the order phase 1 ranks them)
+
+Phase 2 holds the work. This phase makes the work that does run on the card gentle enough to run beside a game, so
+less has to be held. Each fix is measured with §3.3's run 5 for its source, before and after.
+
+- **Whisper loads the model once, not per title.** Every title starts a new `whisper-cli.exe`, which uploads about
+  3 GB to the card and frees it again. A Whisper that stays loaded between titles has no upload spike, and its work
+  can be split into short slices with gaps between them. The first step needs no new code: the same pinned
+  whisper.cpp release builds `whisper-server`, which keeps the model loaded and takes audio over a local
+  connection. Add it to `.github/workflows/whisper-vulkan.yml` next to `whisper-cli.exe`. If that isn't enough, §8's
+  N1 is the native version.
+- **A smaller footprint while a game is in front.** If titles run during a game at all (§6), they use a smaller
+  model (`small` takes about 0.5 GB against 3 GB) and beam 1.
+- **The card's scheduling priority for Clip Radar's processes.** Windows lets a process lower its own priority on the
+  card (`D3DKMTSetProcessSchedulingPriorityClass`, below normal or idle). Set it on whisper-cli or whisper-server,
+  FFmpeg and the song eraser while a game is in front, so the game's frames go first. It's a small `ctypes` call;
+  measure whether the AMD driver honours it.
+- **Renders: no copies back and forth.** Either the whole render stays on the card (decode, scale and crop with
+  AMF's own filters, encode), or the decode moves to the CPU during a game so only the encode touches the card.
+  Phase 1 measures both against today's mixed path. Check which AMF filters the bundled FFmpeg has.
+- **The window stops drawing while it's hidden.** Every timer stops while `document.hidden` and refreshes once when
+  the window comes back. Animations pause too. If WebView2 still draws on the card while hidden, test it with GPU
+  drawing off (`--disable-gpu` through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`). The UI is light enough for the CPU.
+- **Posting's Chromium without the card**, with `--disable-gpu`, if posting during a game is allowed at all.
+- **The song eraser on the CPU during a game.** Its "runs on: Automatic" already moves it to the CPU when the card
+  is busy. Make a game in front count as busy, whatever the card's load reads.
+
+## 6. Phase 4: titles during a game (one PR, after phases 2 and 3)
 
 Holding titles (phase 2) costs the game nothing, but the clips wait. If the owner wants titles during the game,
 the benchmark chooses between:
 
-1. **Beam 1 for titles** on the card. This is #47's F2, still open: `whispercpp.py` uses beam 5 for titles, the same
-   as captions. Deep scan already moved to beam 1 and lost almost no words (718 against 722).
-2. **A small model on 2 CPU threads at idle priority**, while a game is in front. Find segments' "base" at beam 1 heard
-   10 minutes of talking in 18 s on 4 CPU cores.
-3. **Titles from chat and viewers' clips only, no Whisper**, if `titles.py` can make one without the words. This is
-   marked to be redone with Whisper after the game.
+1. **Whisper kept loaded, `small`, beam 1, low card priority** (phase 3's fixes together).
+2. **A small model on 2 CPU threads at idle priority.** Find segments' "base" at beam 1 heard 10 minutes of talking
+   in 18 s on 4 CPU cores. A CPU-bound game may mind this more than the card option.
+3. **Titles from chat and viewers' clips only, no Whisper**, if `titles.py` can make one without the words. These
+   are marked to be redone with Whisper after the game.
 
 Each option is judged first on frame times (§2), then on titles with `scripts/eval_titles.py --baseline main`, with
-the usual 60% rule. Captions stay held: they keep beam 5 and the full model.
+the usual 60% rule. #47's F2 (beam 1 for titles in general, still open) is decided in the same blind test. Captions
+stay held: they keep beam 5 and the full model.
 
-## 6. Phase 4: the steady cost of a live session (one PR per fix, only those phase 1 ranks)
-
-Suspects, all cheap to check and none fixed before it's measured:
+## 7. Phase 5: the steady cost of a live session (one PR per fix, only those phase 1 ranks)
 
 - **One FFmpeg per segment for the sound.** `LiveSession._measure` (`live.py`) launches FFmpeg for each segment:
   every 4 s during a moment, 10 s otherwise, so 360 to 900 launches an hour. One FFmpeg kept running, reading the
-  segments in order, would replace them.
-- **The laughter detector's threads.** `audio_events.Scanner` uses up to 4 threads
-  (`min(4, cpu_count - 1)`). With a game in front, 1 is probably enough: it runs a few seconds of sound every few
-  seconds.
-- **The window polling while it's hidden.** While gaming, Clip Radar's window is behind the game. Some timers
-  already skip a hidden page (`ReviewView`, `schedule/events.ts`). Others don't: Results every 2 s, History every 4 s,
-  the Review and Segments timers. Make every timer stop while `document.hidden`, and refresh once when the window
-  comes back.
-- **Windows efficiency mode (EcoQoS).** Mark Clip Radar's background processes, and FFmpeg's, with
-  `SetProcessInformation(ProcessPowerThrottling)` while a game is in front. Windows then runs them at lower clocks and
-  schedules them after the game. Check that it helps on a desktop Ryzen with no efficiency cores.
-- **Disk.** The recording writes to the project drive. If the game loads from the same hard drive, the two compete.
-  Measure it, and say so in Settings › Storage if it matters.
+  segments in order, replaces them.
+- **The laughter detector's threads.** `audio_events.Scanner` uses up to 4 threads (`min(4, cpu_count - 1)`). With a
+  game in front, 1 is probably enough.
+- **Windows efficiency mode (EcoQoS)** for Clip Radar's processes and FFmpeg while a game is in front
+  (`SetProcessInformation(ProcessPowerThrottling)`). Check that it helps on a desktop Ryzen with no efficiency cores.
+- **Disk.** If the game loads from the same hard drive as the recording, measure the clash and say so in
+  Settings › Storage.
 
-## 7. Phase 5: re-run and close (one PR)
+## 8. Native code where it makes a real difference
+
+The rewrite isn't worth it (§1), but a few parts of Clip Radar could gain from native code. Each candidate below has
+the problem it would fix, what triggers it, and the cheaper step that comes first. A candidate is built only when:
+
+1. Phase 1 (or a later run of the benchmark) shows its problem among the three largest costs to the game.
+2. The cheaper step before it has been tried and measured, and wasn't enough.
+3. A prototype, measured on the same inputs, halves that cost.
+4. It ships inside the existing Setup build, built in CI the way `whisper-vulkan.yml` builds whisper.cpp today. The
+   owner never installs a compiler or a runtime.
+
+| # | Candidate | Language | Fixes | Cheaper step first | Likely? |
+|---|---|---|---|---|---|
+| N1 | **A Whisper worker built on whisper.cpp's library**: keeps the model loaded, takes audio from Clip Radar, runs in short slices, and asks Vulkan for a low-priority queue (`VK_EXT_global_priority`, if the AMD driver offers it) | C++ | The title spikes: the per-title model upload, and compute bursts the game waits behind. `whisper-cli` and `whisper-server` don't expose queue priority or slicing | `whisper-server` (§5) plus the Windows priority call | **The strongest candidate.** It sits on the main problem, and the CI already builds whisper.cpp |
+| N2 | **The render's picture path on the card**: decode, crop, scale and encode without frames leaving VRAM, through FFmpeg's libraries | C++ | The per-frame copies in §3.1 | FFmpeg's own AMF filters from the command line (§5). Native only if the command line can't do the crop and captions that way | Medium |
+| N3 | **Chat, emote and analysis scoring as a Rust extension** (PyO3, built with maturin into a wheel the build bundles) | Rust | Python holding the GIL in long loops. The 2026-11-08 audit saw the main thread waiting for the GIL while face tracking warmed up | py-spy on a busy live session; numpy or a background process for the loop it finds | Low. A Twitch chat is a few hundred messages a second at most |
+| N4 | **Live sound measuring in-process**: decode each segment's sound and feed the laughter detector without FFmpeg launches | Rust | The 360 to 900 launches an hour | One FFmpeg kept running (§7) | Low |
+
+Not candidates: face tracking and the laughter detector (already ONNX Runtime in C++), FFmpeg's own work, the
+ledger (SQLite is C), the UI, posting, and the queues. If N1 is built, it replaces `whispercpp.py`'s launches behind
+the same `transcribe()` call, and `whisper-cli.exe` stays as the fallback until N1 has passed the benchmark.
+
+## 9. Phase 6: re-run and close (one PR)
 
 Re-run phase 1 with the same games and the same replay. Publish the before and after table in
-`docs/audits/gaming-<date>.md`. Update this plan's row in `README.md`. Mark #47's live rows with the new numbers.
+`docs/audits/gaming-<date>.md`, with §3.1's table filled in again. Update this plan's row in `README.md`. Mark #47's
+live rows with the new numbers.
 
-## 8. Rules
+## 10. Rules
 
 - From #47 §5: before and after on the same inputs, median of three; no quality setting lowered to meet a budget
   without the owner's say; a budget that's met gets a cheap test, so it stays met.
 - **Frame times decide.** A change that makes Clip Radar faster and the game choppier doesn't ship.
 - **No moment is lost.** Holding work never drops a moment, its footage or its place in the queue, across a game,
   a crash or a restart.
+- **Native code only through §8's four conditions.**
 - A change to how moments are found or cut follows README's ranking rule (`scripts/eval_ranking.py`).
 
-## 9. Risks
+## 11. Risks
 
 - **`game_up()` misses some games.** `SHQueryUserNotificationState` sees full-screen and most borderless games, but
   not a game in a window. Gaming mode (always hold) covers those. If it happens often, add a list of game programs
   in Settings › Performance.
-- **AMF during a game may still cost frames** through shared memory bandwidth and VRAM. Phase 1 decides; without
-  a clear result, renders are held too.
-- **Clips finish later.** Scheduled posts and Discord messages for clips made during a game move to after it.
-  Home says so (phase 2).
+- **The AMD driver may ignore lower GPU priority**, both the Windows call and Vulkan's queue priority. Phase 3
+  measures it before anything relies on it. Without it, holding the work (phase 2) is the fix.
+- **AMF during a game may still cost frames** through shared memory bandwidth and VRAM. Run 5 decides; without a
+  clear result, renders are held too.
+- **A Whisper that stays loaded holds VRAM.** During a game that's worse than loading per title. So it's unloaded
+  when a game starts (phase 2), and stays loaded only between titles outside a game, or with `small` if titles run
+  during one.
+- **Clips finish later.** Scheduled posts and Discord messages for clips made during a game move to after it. Home
+  says so (phase 2).
 - **Two games aren't every game.** The policy only depends on whether a game is in front, so it doesn't need tuning
   per game. The budgets are only proven for the two games tested.
-- **PresentMon needs elevated rights.** If the owner can't grant them, the benchmark falls back to the
-  `GPU Engine` counters, and the report says that frame times weren't measured.
+- **PresentMon and WPR need elevated rights.** If the owner can't grant them, the benchmark falls back to the
+  100 ms counters, and the report says frame times weren't measured.
