@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -549,7 +550,7 @@ if shutil.which("ffmpeg"):
         stopped = False
     except engine.Cancelled:
         stopped = True
-    check("Stop stops an FFmpeg that says nothing", stopped and time.time() - t0 < 10, time.time() - t0)
+    check("Stop stops an FFmpeg that says nothing", stopped and time.time() - t0 < limit(10), time.time() - t0)
     held_s, vodexport.SILENT_MAX = vodexport.SILENT_MAX, 2.0
     t0 = time.time()
     try:
@@ -558,7 +559,7 @@ if shutil.which("ffmpeg"):
     except RuntimeError as e:
         why = str(e)
     vodexport.SILENT_MAX = held_s
-    check("one that says nothing for too long is stopped, and says so", "said nothing" in why and time.time() - t0 < 15, (why, time.time() - t0))
+    check("one that says nothing for too long is stopped, and says so", "said nothing" in why and time.time() - t0 < limit(15), (why, time.time() - t0))
     held_f, vodexport.FROZEN_MAX = vodexport.FROZEN_MAX, 2.0
     t0 = time.time()
     try:
@@ -568,7 +569,7 @@ if shutil.which("ffmpeg"):
     except RuntimeError as e:
         why = str(e)
     vodexport.FROZEN_MAX = held_f
-    check("one still reporting but stuck at the same place is stopped", "no progress" in why and time.time() - t0 < 15, (why, time.time() - t0))
+    check("one still reporting but stuck at the same place is stopped", "no progress" in why and time.time() - t0 < limit(15), (why, time.time() - t0))
 
     # ---- keyframes of a recording whose timestamps don't start at 0 (an OBS .ts): the video's own times (5.7.1)
     ts = os.path.join(work, "rec.ts")

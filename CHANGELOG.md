@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.2] - 17/12/2026
+
+### Added
+- **Pick a time…** in Exports › a clip's Schedule now shows your best posting times for the platform you're
+  scheduling, as **Move…** on the Schedule screen has since 6.12.1: the strip of the day's 24 hours, whether the time
+  picked is a best hour, **Next best time**, and "not enough posts yet" or "worked out once clipping and rendering
+  finish" when there's no answer. They're asked for when you point at or focus the button, not with every panel,
+  and while clipping or rendering only the last answer is looked up.
+
+### Changed
+- CI: a test file that fails in the unit-test job is run once more by itself, and only a second failure fails the
+  job. Every file that passed on the re-run is named in a warning and in the job summary
+  (`scripts/ci_tests.py`). No job is re-run whole.
+- CI: tests that time themselves against a fixed limit allow 3 times as long on GitHub's runners
+  (`CLIPRADAR_TIME_SLACK`, `tests/ci_slack.py`). On your PC the limits are as before. Lower bounds and comparisons
+  (faster than real time, faster than one by one) aren't scaled.
+
 ## [6.12.1] - 17/12/2026
 
 ### Added

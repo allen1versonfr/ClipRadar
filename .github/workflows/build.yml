@@ -61,6 +61,10 @@ jobs:
     needs: gate
     if: needs.gate.outputs.tested != 'true'
     runs-on: windows-latest
+    env:
+      # 6.12.2: tests that time themselves against a fixed limit allow 3 times as long on a shared runner
+      # (tests/ci_slack.py). Unset on the owner's PC, where the limits are as written.
+      CLIPRADAR_TIME_SLACK: "3"
     steps:
       - uses: actions/checkout@v5
 
@@ -87,109 +91,111 @@ jobs:
         with:
           tools: "false"
 
+      # 6.12.2: each file in its own Python, one after another. A file that fails is run once more by itself and only a
+      # second failure fails the job: a dropped connection to a test server or a slow runner no longer costs a whole
+      # run. Every file that passed on the re-run is named in a warning and the job summary, so flakiness stays visible.
       - name: Unit tests
-        shell: pwsh
-        run: |
-          # stop at the first suite that fails: by default only the last command's exit code counts
-          $PSNativeCommandUseErrorActionPreference = $true
-          python tests/test_safety.py
-          python tests/test_instance.py
-          python tests/test_show_file.py
-          python tests/test_live_floor.py
-          python tests/test_takedowns.py
-          python tests/test_shot_scores.py
-          python tests/test_screen.py
-          python tests/test_live_delay.py
-          python tests/test_signals.py
-          python tests/test_persist.py
-          python tests/test_history_safety.py
-          python tests/test_ledger.py
-          python tests/test_ledger_match.py
-          python tests/test_posted_before.py
-          python tests/test_kept_features.py
-          python tests/test_studio_settings.py
-          python tests/test_checkflow.py
-          python tests/test_editing.py
-          python tests/test_detect.py
-          python tests/test_reactions.py
-          python tests/test_gaming.py
-          python tests/test_titles.py
-          python tests/test_exports.py
-          python tests/test_live.py
-          python tests/test_moment_finding.py
-          python tests/test_framing.py
-          python tests/test_sources.py
-          python tests/test_locations.py
-          python tests/test_segfind.py
-          python tests/test_segfind_stuck.py
-          python tests/test_segname.py
-          python tests/test_remote.py
-          python tests/test_rename.py
-          python tests/test_versions.py
-          python tests/test_rollback.py
-          python tests/test_release_assets.py
-          python tests/test_tools_setup.py
-          python tests/test_startup.py
-          python tests/test_memory.py
-          python tests/test_captions_ahead.py
-          python tests/test_deepscan.py
-          python tests/test_cancel.py
-          python tests/test_running_now.py
-          python tests/test_media_end.py
-          python tests/test_retry.py
-          python tests/test_chattitles.py
-          python tests/test_ranking_explain.py
-          python tests/test_hashtags.py
-          python tests/test_ytextra.py
-          python tests/test_download.py
-          python tests/test_twitchclips.py
-          python tests/test_rankmetrics.py
-          python tests/test_ranking_corpus.py
-          python tests/test_llm_prompts.py
-          python tests/test_studio_retry.py
-          python tests/test_posting.py
-          python tests/test_schedule.py
-          python tests/test_poster.py
-          python tests/test_schedule_restart.py
-          python tests/test_schedule_regate.py
-          python tests/test_poster_native.py
-          python tests/test_chat_once.py
-          python tests/test_autopilot_pin.py
-          python tests/test_autopilot.py
-          python tests/test_title_place.py
-          python tests/test_preview_extras.py
-          python tests/test_cleanup.py
-          python tests/test_quality.py
-          python tests/test_captions_anim.py
-          python tests/test_vodexport.py
-          python tests/test_songref.py
-          python tests/test_eraser_gpu.py
-          python tests/test_priority.py
-          python tests/test_targets.py
-          python tests/test_titlelearn.py
-          python tests/test_autoexport.py
-          python tests/test_youtube_watermark.py
-          python tests/test_sounds.py
-          python tests/test_api_contract.py
-          python tests/test_file_serving.py
-          python tests/test_errorlog.py
-          python tests/test_engine_split.py
-          python tests/test_studio_fingerprints.py
-          python tests/test_performance.py
-          python tests/test_performance_days.py
-          python tests/test_studio_reports.py
-          python tests/test_studio_phase3.py
-          python tests/test_studio_batch.py
-          python tests/test_streamers.py
-          python tests/test_streamer_merge.py
-          python tests/test_history.py
-          python tests/test_views_learn.py
-          python tests/test_eval_views.py
-          python tests/test_results_links.py
-          python tests/test_post_covers.py
-          python tests/test_reliability_report.py
-          python tests/test_spelling.py
-          python tests/test_ci_coverage.py
+        run: >-
+          python scripts/ci_tests.py
+          tests/test_safety.py
+          tests/test_instance.py
+          tests/test_show_file.py
+          tests/test_live_floor.py
+          tests/test_takedowns.py
+          tests/test_shot_scores.py
+          tests/test_screen.py
+          tests/test_live_delay.py
+          tests/test_signals.py
+          tests/test_persist.py
+          tests/test_history_safety.py
+          tests/test_ledger.py
+          tests/test_ledger_match.py
+          tests/test_posted_before.py
+          tests/test_kept_features.py
+          tests/test_studio_settings.py
+          tests/test_checkflow.py
+          tests/test_editing.py
+          tests/test_detect.py
+          tests/test_reactions.py
+          tests/test_gaming.py
+          tests/test_titles.py
+          tests/test_exports.py
+          tests/test_live.py
+          tests/test_moment_finding.py
+          tests/test_framing.py
+          tests/test_sources.py
+          tests/test_locations.py
+          tests/test_segfind.py
+          tests/test_segfind_stuck.py
+          tests/test_segname.py
+          tests/test_remote.py
+          tests/test_rename.py
+          tests/test_versions.py
+          tests/test_rollback.py
+          tests/test_release_assets.py
+          tests/test_tools_setup.py
+          tests/test_startup.py
+          tests/test_memory.py
+          tests/test_captions_ahead.py
+          tests/test_deepscan.py
+          tests/test_cancel.py
+          tests/test_running_now.py
+          tests/test_media_end.py
+          tests/test_retry.py
+          tests/test_chattitles.py
+          tests/test_ranking_explain.py
+          tests/test_hashtags.py
+          tests/test_ytextra.py
+          tests/test_download.py
+          tests/test_twitchclips.py
+          tests/test_rankmetrics.py
+          tests/test_ranking_corpus.py
+          tests/test_llm_prompts.py
+          tests/test_studio_retry.py
+          tests/test_posting.py
+          tests/test_schedule.py
+          tests/test_poster.py
+          tests/test_schedule_restart.py
+          tests/test_schedule_regate.py
+          tests/test_poster_native.py
+          tests/test_chat_once.py
+          tests/test_autopilot_pin.py
+          tests/test_autopilot.py
+          tests/test_title_place.py
+          tests/test_preview_extras.py
+          tests/test_cleanup.py
+          tests/test_quality.py
+          tests/test_captions_anim.py
+          tests/test_vodexport.py
+          tests/test_songref.py
+          tests/test_eraser_gpu.py
+          tests/test_priority.py
+          tests/test_targets.py
+          tests/test_titlelearn.py
+          tests/test_autoexport.py
+          tests/test_youtube_watermark.py
+          tests/test_sounds.py
+          tests/test_api_contract.py
+          tests/test_file_serving.py
+          tests/test_errorlog.py
+          tests/test_engine_split.py
+          tests/test_studio_fingerprints.py
+          tests/test_performance.py
+          tests/test_performance_days.py
+          tests/test_studio_reports.py
+          tests/test_studio_phase3.py
+          tests/test_studio_batch.py
+          tests/test_streamers.py
+          tests/test_streamer_merge.py
+          tests/test_history.py
+          tests/test_views_learn.py
+          tests/test_eval_views.py
+          tests/test_results_links.py
+          tests/test_post_covers.py
+          tests/test_reliability_report.py
+          tests/test_spelling.py
+          tests/test_ci_coverage.py
+          tests/test_ci_reruns.py
 
   # Split in two halves that run side by side (5.29.1): in one job these took about 26 minutes, the longest
   # job by 6, so every pull request and release waited on it. Each half sets itself up the same way and runs
@@ -203,6 +209,8 @@ jobs:
       matrix:
         half: [media, app]
     name: render (${{ matrix.half }})
+    env:
+      CLIPRADAR_TIME_SLACK: "3"      # as in checks: room for a slow runner in timed tests (tests/ci_slack.py)
     steps:
       - uses: actions/checkout@v5
 

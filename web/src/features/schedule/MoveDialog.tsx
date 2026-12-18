@@ -8,7 +8,7 @@ import { PLAT_NAME, localOf, timeOf, whenLabel } from './schedule'
 
 /** Move… on a post, and Pick a time… in Exports: a time of your own, or one of the next free posting times. A time
  *  that breaks the cap per day or the gap says why, and can be kept anyway (it's yours).
- *  6.12.1: given the platform's best times (Schedule only), it marks the best hours and offers the next best slot. */
+ *  6.12.1: given the platform's best times (Schedule's Move…, and Exports' Pick a time… since 6.12.2), it marks the best hours and offers the next best slot. */
 export function MoveDialog({ title, platform, current, free, onPick, onClose, heading, best, now }: {
   title: string; platform: 'tiktok' | 'shorts'; current?: string | undefined; free: number[]
   onPick: (local: string, force: boolean) => Promise<void>; onClose: () => void; heading?: string

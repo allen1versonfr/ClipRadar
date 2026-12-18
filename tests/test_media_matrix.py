@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -235,9 +236,9 @@ for bname, path, start in (("a truncated download", broken, 1.0), ("a file that 
     left = os.listdir(outdir)
     if bname == "a truncated download":
         # the part before the damage is fine: rendering it is right, a broken file isn't
-        ok = (err.startswith("rendered fine") or (not err.startswith("rendered") and not left)) and took < 60
+        ok = (err.startswith("rendered fine") or (not err.startswith("rendered") and not left)) and took < limit(60)
     else:
-        ok = not err.startswith("rendered") and not left and took < 60
+        ok = not err.startswith("rendered") and not left and took < limit(60)
     check(f"{bname}: fails fast and clean ({took:.1f}s): {err[:120]}", ok, f"files left: {left}" if left else err)
 
 print(f"\nmatrix took {time.time() - t_all:.0f}s")

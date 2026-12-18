@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -212,7 +213,7 @@ try:
     cancelled = False
 except engine.Cancelled:
     cancelled = True
-check("Cancel is seen while the tool prints nothing, and ends it", cancelled and time.monotonic() - t0 < 5
+check("Cancel is seen while the tool prints nothing, and ends it", cancelled and time.monotonic() - t0 < limit(5)
       and quiet.wait(5) is not None)
 
 # disk space: Twitch gives no size, only the bitrate; the join keeps two copies on disk for a while

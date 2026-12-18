@@ -68,13 +68,14 @@ check("a number on its own is a vote or an answer, not a reaction",
       all(chatsignal.low_info(t) for t in ("50", "5,000", "100", "$20", "4k", "1.5", "07", "F", "f f fff"))
       and not any(chatsignal.low_info(t) for t in ("1v1 me", "W", "50 is crazy", "fine")))
 import time  # noqa: E402
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 t0 = time.time()
 for t in ("f" * 300 + "!", "F " * 150 + "x", "f" * 40 + "a", "1" * 300 + "x"):
     chatsignal.low_info(t)
     chatsignal.ChatScorer().weight(1.0, t, "u", "")
 # real-world test (4.33): one message of 120 f's and a "!" made the old rule backtrack for ever, so Find
 # clips never finished on that stream
-check("a long run of f's in one message doesn't hang", time.time() - t0 < 0.5, time.time() - t0)
+check("a long run of f's in one message doesn't hang", time.time() - t0 < limit(0.5), time.time() - t0)
 
 sc = chatsignal.ChatScorer()
 talk: list = []

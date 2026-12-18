@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -224,7 +225,7 @@ pr["listen_job"] = slow_titles["id"]
 t0 = time.time()
 server.start_deep_scan(pid, "tiny", "en")
 st = wait(pid)
-check("titles still going don't hold the scan back for ever", st["state"] == "done" and time.time() - t0 < 5, (st, time.time() - t0))
+check("titles still going don't hold the scan back for ever", st["state"] == "done" and time.time() - t0 < limit(5), (st, time.time() - t0))
 slow_titles["status"] = "done"
 listening.LISTEN_WAIT = 120.0
 

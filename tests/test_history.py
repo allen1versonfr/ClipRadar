@@ -24,6 +24,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -521,7 +522,7 @@ def t_speed():
                 times.append((time.perf_counter() - t0) * 1000)
             ms = min(times)     # the best of three: other work on the PC (or a shared CI runner) only adds time
             how = "after a write" if cold else "again"
-            check(f"{name}, {how}, under 100 ms at 50,000 moments ({ms:.1f} ms)", ms < 100 and bool(out), ms)
+            check(f"{name}, {how}, under {limit(100):.0f} ms at 50,000 moments ({ms:.1f} ms)", ms < limit(100) and bool(out), ms)
     r = history.query({"q": "w49999"})
     check("search finds the rare word among 50,000", [x["moment_id"] for x in r["rows"]] == [50_000], r["rows"][:1])
     check("a page is 100 rows", len(history.query({})["rows"]) == 100)

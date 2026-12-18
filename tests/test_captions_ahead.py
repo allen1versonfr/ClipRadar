@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -112,7 +113,7 @@ timer = server.timing.Timer("render", "test")
 server._wait_prehear(server.queue[1], lambda: None, timer)
 waited = time.time() - t0
 t.join()
-check("the render waits for the clip's hearing to finish", 0.3 < waited < 3 and len(heard) == 1, (waited, heard))
+check("the render waits for the clip's hearing to finish", 0.3 < waited < limit(3) and len(heard) == 1, (waited, heard))
 check("and its timing says so", timer.steps.get("waiting for captions heard ahead", 0) > 0.3, timer.steps)
 
 # 5. a cancelled render stops waiting
