@@ -39,6 +39,7 @@
 | GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |
 | GET | `/api/schedule` |
+| GET | `/api/schedule/best_times` |
 | GET | `/api/queue/summary` |
 | GET | `/api/queue` |
 | GET | `/api/export` |

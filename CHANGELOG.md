@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.1] - 17/12/2026
+
+### Added
+- **When your posts did best** on the Schedule screen, under your posting times: one line per platform in plain
+  words ("TikTok: best 10 PM–1 AM", "Shorts: best 9 PM–midnight") with how sure it is (*clear pattern* or *early
+  sign*), and a "?" that says where the times come from. Below 20 posts with a week of views it says "not enough
+  posts yet (12 of 20)"; with enough posts and no stretch that holds up, "no time of day stands out yet".
+- **Move…** marks your best hours on a strip of the day's 24 hours, says whether the time picked is one, and
+  **Next best time** fills in the next free posting time inside one (or the next whole hour in one). Free times
+  inside a best hour say so.
+
+### Changed
+- The best times are the same ones Results shows (worked out from your posts' views, on this PC's clock). Nothing
+  is worked out while a clip downloads or renders: the Schedule screen uses the last answer, or says they're
+  worked out once that finishes. How posts are scheduled and held hasn't changed.
+
 ## [6.12.0] - 17/12/2026
 
 ### Added

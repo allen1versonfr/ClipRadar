@@ -11,7 +11,8 @@ Phase 6 of docs/plans/clip-intelligence-primary.md: learning from views (docs/pl
   - insights: the §7.3 bars (8 posts a side, 10 points, Holm), splits under the bars hidden, the wording rules, the
     "mostly" note, a platform note, edit settings only within one streamer and account, the false-alarm rate on 500
     accounts with nothing to find
-  - best_times: windows wrapping midnight, not_enough, and scheduled posting reading it
+  - best_times: windows wrapping midnight, not_enough, and scheduled posting reading it; the Schedule screen's
+    read (6.12.1) never works anything out while a clip downloads or renders
   - learning never slows keeping or rendering a clip
 
   python tests/test_views_learn.py
@@ -503,6 +504,35 @@ def t_best_times():
     schedule.set_suggester(None)
 
 
+def t_schedule_best_times():
+    """6.12.1: the Schedule screen's best times: both platforms worked out when idle; while busy only what's kept."""
+    write_perf({})
+    late = lambda s, rng: (70 + rng.random() * 30) if time.localtime(s["t"]).tm_hour in (22, 23, 0) else rng.random() * 50  # noqa: E731
+    ss = make(200, 20, late, hours=list(range(24))) + make(30, 23, late, hours=list(range(24)), platform="youtube")
+    with_samples(ss)
+    V._cache.update(samples=ss, memo={})          # as samples() leaves it, so answers are kept
+    tests_run = [0]
+    real = V.test_splits
+    V.test_splits = lambda splits: (tests_run.__setitem__(0, tests_run[0] + 1), real(splits))[1]
+    try:
+        busy = P.schedule_best_times(True)
+        check("busy with nothing kept: no tests run, both None, later", tests_run[0] == 0 and busy["later"]
+              and busy["tiktok"] is None and busy["shorts"] is None, busy)
+        idle = P.schedule_best_times(False)
+        check("idle: TikTok and Shorts (YouTube's) worked out", not idle["later"] and idle["tiktok"]["basis"] == "yours"
+              and idle["tiktok"]["windows"] == V.best_times("tiktok")["windows"]
+              and idle["shorts"]["n"] == 30, idle)
+        tests_run[0] = 0
+        busy = P.schedule_best_times(True)
+        check("busy once they're kept: the same answers, no tests run", tests_run[0] == 0 and not busy["later"]
+              and busy["tiktok"] == idle["tiktok"] and busy["shorts"] == idle["shorts"], busy)
+        V._cache.update(memo={})                   # the samples changed: what was kept is gone
+        check("busy after the samples changed: later again", P.schedule_best_times(True)["later"])
+    finally:
+        V.test_splits = real
+        V.reset_cache()
+
+
 # ------------------------------------------------------------------------------------------------- 6. never in the way
 
 def t_never_slows_keep_or_render():
@@ -572,7 +602,7 @@ def t_never_slows_keep_or_render():
 def main():
     ledger.start(data_dir=DATA, roots=[], first_import=True, wait=20, network=False)
     try:
-        for t in (t_which_readings, t_from_ledger, t_views_model, t_insights, t_wording, t_false_alarms, t_best_times,
+        for t in (t_which_readings, t_from_ledger, t_views_model, t_insights, t_wording, t_false_alarms, t_best_times, t_schedule_best_times,
                   t_never_slows_keep_or_render):
             print(f"--- {t.__name__}", flush=True)
             V.samples = REAL_SAMPLES

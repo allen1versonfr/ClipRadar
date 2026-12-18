@@ -1017,6 +1017,17 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .sched-sum { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--tx1); }
 .sched-sum b { color: var(--tx0); font-weight: 600; }
 .sched-sum a { margin-left: auto; }
+/* 6.12.1: the best posting times, under the rules; each platform's line stays whole and wraps as one */
+.sched-best > span { min-width: 0; overflow-wrap: anywhere; }
+.sched-best .lead { display: inline-flex; align-items: center; gap: 4px; }
+.sched-best .rs-sure { font-size: 12px; }
+.best-strip .cells { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+.best-strip .cells i { height: 14px; border-radius: 2px; background: var(--bg4); }
+.best-strip .cells i.on { background: var(--tx1); }
+.best-strip .cells i.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+.best-strip .axis { display: flex; font-size: 11px; color: var(--tx2); margin-top: 2px; }
+.best-strip .axis span { width: 25%; }
+.btn .best-mark { color: var(--tx1); font-weight: 400; }
 .sched-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
 @media (max-width: 900px) { .sched-split { grid-template-columns: 1fr; } }
 .sched-body { padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 4px; min-width: 0; outline-offset: -2px; }

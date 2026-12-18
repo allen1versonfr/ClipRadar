@@ -680,6 +680,11 @@ export const BestTimes = z.looseObject({
   tz: z.string().default(''),
 })
 export type BestTimes = z.infer<typeof BestTimes>
+/** 6.12.1: GET /api/schedule/best_times (performance.schedule_best_times): a platform is null while clipping or
+ *  rendering when nothing was kept, and later says so */
+export const SchedBest = z.looseObject({ later: z.boolean().default(false),
+  tiktok: BestTimes.nullish(), shorts: BestTimes.nullish() })
+export type SchedBest = z.infer<typeof SchedBest>
 export const PerfResults = Performance.extend({
   items: z.array(PerfPost).default([]),
   needed: z.array(PerfNeeded).default([]),

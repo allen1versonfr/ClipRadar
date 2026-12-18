@@ -547,6 +547,13 @@ def best_times(platform: str, account: Optional[str] = None) -> dict:
                                                                          for h in range(24)], "tz": _tz()}
 
 
+def best_times_kept(platform: str, account: Optional[str] = None) -> Optional[dict]:
+    """best_times' last answer if it's still kept (None if it was never worked out or the samples changed since), with
+    no reading and no tests: the Schedule screen's answer while a clip renders."""
+    with _lock:
+        return _cache["memo"].get(("best_times", platform, account or ""))
+
+
 def concordance(pred: list, truth: list) -> tuple:
     """(share of pairs with different truth where the higher prediction had the higher truth, ties in prediction
     counting half; number of such pairs). §8.1's self-check and eval_views' headline."""

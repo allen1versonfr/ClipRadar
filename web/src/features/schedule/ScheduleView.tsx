@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, Schedule, type SchedPost } from '../../api/schemas'
+import { Ok, SchedBest, Schedule, type SchedPost } from '../../api/schemas'
+import { BestTimesRow } from './BestTimesRow'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
 import { POSTED_TIP } from '../exports/AlreadyPosted'
@@ -13,6 +14,8 @@ import { DAYS, PENDING, PLAT_NAME, PLAT_SHORT, byDay, clock, dayHeading, localOf
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const loadSchedule = () => api(Schedule, '/api/schedule')
+/** 6.12.1: Phase 6's best posting times. Once a minute is plenty: they change when a post's week of views comes in */
+const loadBest = () => api(SchedBest, '/api/schedule/best_times')
 
 /** One platform's rules in a line: "12:30 PM, 6:30 PM · every day · up to 3 a day, 2 h apart" */
 export function rulesLine(r: Schedule['rules']['platforms']['tiktok'], site = 'TikTok'): string {
@@ -27,6 +30,7 @@ export function rulesLine(r: Schedule['rules']['platforms']['tiktok'], site = 'T
  *  docs/plans/scheduled-posting.md, section 3.1 */
 export function ScheduleView({ select }: { select?: string | undefined }) {
   const poll = usePoll(loadSchedule, 3000)
+  const best = usePoll(loadBest, 60_000)
   const toast = useToast()
   const confirm = useConfirm()
   const d = poll.data
@@ -180,6 +184,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
           <a href="#settings/schedule">Change posting times</a>
         </div>
       )}
+      {d && <BestTimesRow data={best.data} error={best.error} plat={plat} onRetry={() => void best.refresh()} />}
       {poll.error && <p className="banner err" role="alert">{poll.error}</p>}
       {!d && !poll.error && <p className="muted pad">Loading…</p>}
       {d && !d.available && (
@@ -240,6 +245,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       )}
       {moving && d && (
         <MoveDialog title={moving.title} platform={moving.platform} current={moving.local} free={d.free[moving.platform]}
+                    best={best.data ? best.data[moving.platform] ?? null : undefined} now={now}
                     onClose={() => setMoving(undefined)}
                     onPick={async (local, force) => {
                       await api(Ok, '/api/schedule/move', { post: moving.id, at: local, force })

@@ -453,6 +453,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 since = 0.0
             return self._json(poster.view(S, since))
+        if p == "/api/schedule/best_times":
+            # 6.12.1: Schedule's best posting times (Phase 6's, never worked out while clipping or rendering)
+            return self._json(performance.schedule_best_times(S.busy()))
         if p == "/api/queue/summary":
             return self._json(render_queue.queue_summary())
         if p == "/api/queue":

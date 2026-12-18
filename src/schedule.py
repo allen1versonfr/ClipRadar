@@ -281,7 +281,7 @@ _suggester = [None]
 
 def set_suggester(fn) -> None:
     """6.12.0: performance.start hands its best posting times here (performance.best_times, see
-    docs/plans/learning-from-views.md §8.4). Nothing on the Schedule screen shows them yet."""
+    docs/plans/learning-from-views.md §8.4). The Schedule screen reads them through /api/schedule/best_times (6.12.1)."""
     _suggester[0] = fn
 
 
