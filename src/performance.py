@@ -1092,6 +1092,20 @@ def best_times(platform: str, account: Optional[str] = None) -> dict:
     return viewslearn.best_times(platform, account)
 
 
+def schedule_best_times(busy: bool) -> dict:
+    """6.12.1: the Schedule screen's best posting times, {"tiktok": best_times | None, "shorts": … | None, "later"}.
+    While a clip downloads or renders (busy) nothing is worked out: a platform's last answer is used if it's kept,
+    else it's None and "later" says so, and the screen asks again in a minute."""
+    import viewslearn
+    out: dict = {"later": False}
+    for key, site in (("tiktok", "tiktok"), ("shorts", "youtube")):
+        got = viewslearn.best_times_kept(site) if busy else best_times(site)
+        if got is None:
+            out["later"] = True
+        out[key] = got
+    return out
+
+
 def _warm():
     """Work the views model out once, in the background, a little after start: the first list of moments found
     afterwards doesn't wait for it."""
