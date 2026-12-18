@@ -75,6 +75,18 @@ replayed session, §3):
 | A moment found during the game | Its footage cut and saved within 60 s of airing |
 | Moments lost | 0: each one found is saved, and finished by the end of the session |
 
+## 3. Before phase 1: check the plan against `main`
+
+Other updates ship between this plan (6.12.1) and its start. Before phase 1, a short pass against the `main` of that
+day, with the changes committed to this plan in its own small PR:
+
+- Re-read the CHANGELOG since 6.12.1 for anything that touches the card, Whisper, Gaming mode, renders, the live
+  session or the window's timers.
+- Update §3.1's table: add any new work that runs on the card, and drop or change rows the updates fixed.
+- Update §1's "already exists" table and the function names the phases point to (`whispercpp.transcribe`,
+  `render_queue._gaming_mode`, `gpu.game_up`, `LiveSession._measure` and the others), so each still names real code.
+- If an update already did part of a phase, mark that part done instead of building it again.
+
 ## 3. Phase 1: the gaming benchmark and the GPU spike hunt (one PR)
 
 Nothing has measured Clip Radar beside a game. #47's live budgets are both "not measured". This phase builds the
