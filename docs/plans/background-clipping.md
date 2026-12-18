@@ -75,7 +75,7 @@ replayed session, §3):
 | A moment found during the game | Its footage cut and saved within 60 s of airing |
 | Moments lost | 0: each one found is saved, and finished by the end of the session |
 
-## 3. Before phase 1: check the plan against `main`
+## Before phase 1: check the plan against `main`
 
 Other updates ship between this plan (6.12.1) and its start. Before phase 1, a short pass against the `main` of that
 day, with the changes committed to this plan in its own small PR:
