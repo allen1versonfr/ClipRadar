@@ -17,3 +17,10 @@
   `export PATH="/c/Users/Aliiq/code/vodclipper/tools:$PATH"`. The main Python (`python`) has Playwright 1.65.2 with
   Chromium and `tzdata`, so browser tests (`tests/test_web_*.py`, after `cd web && npm run build`) and the schedule and
   poster tests run here; don't report them as skipped or failing for a missing tool.
+- **New code is Python by default.** Python decides what to do; native programs (FFmpeg, whisper.cpp, ONNX Runtime)
+  do the heavy work. Write a new piece in Rust or C++ only when all of these hold: it does heavy work on video, sound
+  or the graphics card that no existing native library already does; a measurement shows Python itself is the
+  bottleneck, not the work it hands off; a prototype halves that cost on the same inputs; and it's a small, separate
+  piece with a clear boundary, built in CI and shipped inside the Setup build (the owner installs no compiler or
+  runtime). Keep the Python path as the fallback until the native one is measured. Details:
+  `docs/plans/background-clipping.md` §8.
