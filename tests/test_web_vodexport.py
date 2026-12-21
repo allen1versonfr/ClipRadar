@@ -182,6 +182,15 @@ with sync_playwright() as p:
     new = server.projects[pid]["vod_out"]
     check("cut editor saves a shorter separate video, keeping the already cleaned export", new != original and os.path.isfile(original)
           and abs(engine.probe(new)["duration"] - (engine.probe(original)["duration"] - 2.8)) < 0.4)
+    trim_panel.get_by_role("button", name="Edit cuts").click()
+    player = page.get_by_test_id("vodx-trim-player")
+    page.wait_for_function("document.querySelector('[data-testid=vodx-trim-player]').readyState >= 2", timeout=20_000)
+    player.evaluate("v => { v.currentTime = 2; }")
+    page.wait_for_function("""(() => { const v = document.querySelector('[data-testid=vodx-trim-player]');
+        return v.readyState >= 2 && !v.seeking && v.currentTime >= 1.9 })()""", timeout=20_000)
+    player.evaluate("v => { v.muted = true; return v.play(); }")
+    page.wait_for_function("document.querySelector('[data-testid=vodx-trim-player]').currentTime >= 3.5", timeout=20_000)
+    check("the new trimmed video plays straight through the cut", player.evaluate("v => !v.error && v.videoWidth > 0"))
 
     check("no errors in the page", not errors, errors)
     browser.close()

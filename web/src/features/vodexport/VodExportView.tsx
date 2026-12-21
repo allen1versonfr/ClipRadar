@@ -922,7 +922,7 @@ function TrimExport({ v, refresh, onOpen }: { v: VodExportVideo; refresh: () => 
       <h2 className="grow">Cut exported VOD</h2>
       {!running && <button className="btn" onClick={() => { if (!open) onOpen(); setOpen(!open) }}>{open ? 'Close editor' : 'Edit cuts'}</button>}
     </header>
-    <p className="hint">Remove unwanted sections from the exported file. Your song muting and other audio edits stay in the new copy. <Help label="How cuts work" text="Cuts are made from this exported video's timeline. The original export stays on disk. The picture is copied if the cut points line up with keyframes. Other cuts are made exactly, which can take longer." /></p>
+    <p className="hint">Remove unwanted sections from the exported file. Your song muting and other audio edits stay in the new copy. <Help label="How cuts work" text="Cuts use the exported video's timeline and keep the original file. For compatible videos the intact picture groups are copied at original quality, and only the short edges of precise cuts are encoded at high quality. Videos with incompatible timing or formats may need the regular exact-cut encoder." /></p>
     {running && <><JobBar job={job!} label="Cutting video" /><CancelButton job={job!} onAsked={refresh} label="Stop" /></>}
     {open && <>
       <div className="vodx-stage">
@@ -953,7 +953,7 @@ function TrimExport({ v, refresh, onOpen }: { v: VodExportVideo; refresh: () => 
 
 function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> }) {
   const toast = useToast()
-  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number; cut_seconds?: number }
+  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number; cut_seconds?: number; encoded_seconds?: number; copied_seconds?: number }
   const show = useCallback(() => {
     api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods', name: r.name ?? '' }).catch(e => toast(err(e), 'err'))
   }, [r.folder, r.name, toast])
@@ -963,10 +963,12 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
   const bits = [r.cut_seconds != null ? `${fmtTime(r.cut_seconds)} cut out` : '', r.voice_music ? `music removed from ${plural(r.voice_music, 'stretch', 'stretches')}` : '',
     r.muted_music ? plural(r.muted_music, 'music stretch', 'music stretches') + ' muted' : '',
     r.muted_words ? plural(r.muted_words, 'flagged word') + ' muted' : '', r.srt ? `captions in ${r.srt}` : ''].filter(Boolean)
+  const picture = r.copied ? ', with the picture copied as it is' : r.copied_seconds === 0 ? ', using the regular exact-cut encoder'
+    : r.copied_seconds != null && r.encoded_seconds != null ? `, with ${fmtTime(r.copied_seconds)} of picture copied and ${r.encoded_seconds < 1 ? 'under a second' : fmtTime(r.encoded_seconds)} encoded` : ''
   return (
     <div className="panel vodx-done" data-testid="vodx-done">
       <p><b>Saved {r.name}</b>{bits.length ? ` · ${bits.join(', ')}` : ''}</p>
-      {r.took != null && <p className="hint">Took {fmtTime(r.took)}{r.copied ? ', with the picture copied as it is' : ''}.</p>}
+      {r.took != null && <p className="hint">Took {fmtTime(r.took)}{picture}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
       <button className="btn" onClick={show}>Show in folder</button>
     </div>

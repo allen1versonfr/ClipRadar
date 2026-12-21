@@ -1523,6 +1523,7 @@ def trim_plan(cuts, duration: float) -> list:
 def run_trim(S, job: dict, pid: str, source: str, cuts: list) -> dict:
     """Cut the already cleaned file. No music scan, speech model or repeated watermark pass."""
     import segments
+    import smarttrim
     pr = S.projects[pid]
     info = engine.probe(source)
     duration = float(info.get("duration") or 0)
@@ -1539,34 +1540,45 @@ def run_trim(S, job: dict, pid: str, source: str, cuts: list) -> dict:
     keys = keyframes(source, edges) if info.get("vcodec") in COPY_CODECS else []
     copying = info.get("vcodec") in COPY_CODECS and all(any(abs(t - k) <= 0.001 for k in keys) for t in edges)
     started = time.monotonic()
-    if shutil.disk_usage(outdir).free < os.path.getsize(source) * (length / duration) * 2 + 100_000_000 and copying:
+    if shutil.disk_usage(outdir).free < os.path.getsize(source) * (length / duration) * 2 + 100_000_000 and info.get("vcodec") in COPY_CODECS:
         raise RuntimeError("Free up space for the trimmed copy in Settings › Storage, then retry.")
     made = None
     with tempfile.TemporaryDirectory(prefix="vc_trim_", dir=outdir) as tmp:
-        for copy in ([True, False] if copying else [False]):
+        modes = (["smart"] if info.get("vcodec") in COPY_CODECS else []) + (["copy"] if copying else []) + ["encode"]
+        for mode in modes:
+            copy = mode == "copy"
             parts = []
             final = os.path.join(tmp, "trimmed.mp4")
             elapsed = 0.0
+            encoded_seconds, copied_seconds = None, None
             try:
-                for i, (a, b) in enumerate(kept):
-                    check()
-                    step(f"Cutting cleaned video · keeping part {i + 1} of {len(kept)}")
-                    part = os.path.join(tmp, f"part_{i:03d}.mp4")
-                    encoder = ["-c:v", "copy"] if copy else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-threads", str(min(4, os.cpu_count() or 2)), "-pix_fmt", "yuv420p"]
-                    if copy and info.get("vcodec") == "hevc":
-                        encoder += ["-tag:v", "hvc1"]
-                    cmd = [engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats",
-                           "-ss", f"{a:.3f}", "-i", source, "-t", f"{b-a:.3f}", "-map", "0:v:0", "-map", "0:a:0?",
-                           *encoder, "-c:a", "aac", "-b:a", "256k", "-avoid_negative_ts", "make_zero", *movflags(b-a), part]
-                    _run_ffmpeg(cmd, tmp, b-a, lambda f, at=elapsed, d=b-a: progress((at+f*d)/length), check)
-                    elapsed += b - a
-                    parts.append(part)
-                step("Joining the kept parts")
-                if len(parts) == 1:
-                    os.replace(parts[0], final)
+                if mode == "smart":
+                    with tempfile.TemporaryDirectory(prefix="edges_", dir=tmp) as work:
+                        encoded_seconds, copied_seconds = smarttrim.make(source, kept, keys, _start_time(source), info, work, final,
+                                                                          _run_ffmpeg, movflags, S.job_progress(job, 0.0, 0.98), check, step)
+                    copy = encoded_seconds == 0
                 else:
-                    segments.join(parts, final, check, length, S.job_progress(job, 0.85, 0.98), step,
-                                  warn=lambda m: S.job_logger(job)(m))
+                    for i, (a, b) in enumerate(kept):
+                        check()
+                        step(f"{'Copying cleaned video' if copy else 'Encoding kept video'} · part {i + 1} of {len(kept)}")
+                        part = os.path.join(tmp, f"part_{i:03d}.mp4")
+                        encoder = ["-c:v", "copy"] if copy else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-threads", str(min(4, os.cpu_count() or 2)), "-pix_fmt", "yuv420p"]
+                        if copy and info.get("vcodec") == "hevc":
+                            encoder += ["-tag:v", "hvc1"]
+                        cmd = [engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats",
+                               "-ss", f"{a:.3f}", "-i", source, "-t", f"{b-a:.3f}", "-map", "0:v:0", "-map", "0:a:0?",
+                               *encoder, "-c:a", "aac", "-b:a", "256k", "-avoid_negative_ts", "make_zero", *movflags(b-a), part]
+                        _run_ffmpeg(cmd, tmp, b-a, lambda f, at=elapsed, d=b-a: progress((at+f*d)/length), check)
+                        elapsed += b - a
+                        parts.append(part)
+                    step("Joining the kept parts")
+                    if len(parts) == 1:
+                        os.replace(parts[0], final)
+                    else:
+                        segments.join(parts, final, check, length, S.job_progress(job, 0.85, 0.98), step,
+                                      warn=lambda m: S.job_logger(job)(m))
+                    if not copy:
+                        encoded_seconds, copied_seconds = length, 0.0
                 bad = check_made(final, length, bool(info.get("has_audio")))
                 result_info = engine.probe(final) if not bad else {}
                 actual = float(result_info.get("duration") or 0)
@@ -1591,25 +1603,28 @@ def run_trim(S, job: dict, pid: str, source: str, cuts: list) -> dict:
                 except OSError:
                     _remove(out)
                     raise
-                made = (actual, copy)
+                made = (actual, copy, encoded_seconds, copied_seconds)
                 break
             except engine.Cancelled:
                 raise
-            except (OSError, RuntimeError) as e:
-                if not copy or _disk_full(e):
+            except (OSError, RuntimeError, ValueError, KeyError, StopIteration, ZeroDivisionError) as e:
+                if mode == "encode" or _disk_full(e):
                     raise
-                S.job_logger(job)("The cut points could not be copied exactly; encoding the kept video instead.")
+                S.job_logger(job)(f"Fast picture copying could not be used ({str(e)[:200]}). Trying the regular exact-cut path.")
             finally:
                 for part in parts:
                     _remove(part)
                 _remove(final)
-    actual, copied = made
+    actual, copied, encoded_seconds, copied_seconds = made
     pr["vod_out"], pr["vod_out_duration"] = out, actual
     pr["vod_trimmed"] = True
     pr.pop("vod_yt", None)
     S.job_progress(job, 0.98, 1.0)(1.0)
-    return {"path": out, "name": name, "folder": outdir, "length": round(actual, 1),
-            "cut_seconds": round(duration - length, 1), "copied": copied, "took": round(time.monotonic() - started, 1)}
+    result = {"path": out, "name": name, "folder": outdir, "length": round(actual, 1),
+              "cut_seconds": round(duration - length, 1), "copied": copied, "took": round(time.monotonic() - started, 1)}
+    if encoded_seconds is not None:
+        result.update(encoded_seconds=round(encoded_seconds, 3), copied_seconds=round(copied_seconds, 3))
+    return result
 
 
 def start_trim(S, pid: str, body: dict) -> dict:

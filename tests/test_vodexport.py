@@ -391,6 +391,8 @@ if shutil.which("ffmpeg"):
         info = engine.probe(cut["path"])
         check("the cut video keeps its original dimensions and duration is shortened", abs(info["duration"] - 35.2) < 0.4
               and info["width"] == 640 and info["height"] == 360, info)
+        check("the actual cleaned export with its audio timestamp offset can still copy intact picture groups",
+              cut.get("copied_seconds", 0) > 0 and cut.get("encoded_seconds", 40) < 35.2, (cut, job["log"][-5:]))
         check("already muted audio stays muted and later sound is present", rms(cut["path"], 4.3) < 0.005
               and rms(cut["path"], 10.2) > 0.05)
         check("the uncut cleaned VOD still exists and uploads use the new copy", os.path.isfile(source)
@@ -407,6 +409,34 @@ if shutil.which("ffmpeg"):
     fast = key_job.get("result") or {}
     check("keyframe-aligned cutting copies the picture and retains the correct duration",
           key_job["status"] == "done" and fast.get("copied") and abs(fast.get("length", 0) - 9) <= 0.3, (key_job.get("error"), fast))
+
+    def frame_hashes(path):
+        result = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", path, "-map", "0:v:0", "-fps_mode", "passthrough",
+                                 "-f", "framemd5", "-"], capture_output=True, text=True, check=True)
+        return [line.rsplit(",", 1)[-1].strip() for line in result.stdout.splitlines() if not line.startswith("#")]
+
+    # Off-keyframe cuts across closed GOPs, with reordered B-frames. Verify the untouched decoded frames, not just the duration.
+    for codec in ("h264", "hevc"):
+        hybrid_source = os.path.join(locations.exported_dir(), f"{codec} exact cutting.mp4")
+        encoder = (["-c:v", "libx264", "-preset", "fast", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0", "-bf", "3"]
+                   if codec == "h264" else ["-c:v", "libx265", "-preset", "fast", "-x265-params",
+                                             "keyint=60:min-keyint=60:scenecut=0:open-gop=0:log-level=error:pools=2"])
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=12",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=12", *encoder, "-c:a", "aac", hybrid_source], check=True)
+        hybrid_pid = vodexport.open_video(server, path=hybrid_source)
+        hybrid_job = wait(vodexport.start_trim(server, hybrid_pid, {"source_name": os.path.basename(hybrid_source),
+                                                                   "cuts": [[2.3, 4.1], [8.4, 9.2]]}))
+        hybrid = hybrid_job.get("result") or {}
+        check(f"{codec}: only the 3.4 seconds near the cuts are encoded, with 6 seconds copied",
+              hybrid_job["status"] == "done" and hybrid.get("encoded_seconds") == 3.4 and hybrid.get("copied_seconds") == 6.0,
+              (hybrid_job.get("error"), hybrid_job["log"][-5:], hybrid))
+        if hybrid_job["status"] == "done":
+            before, after = frame_hashes(hybrid_source), frame_hashes(hybrid["path"])
+            check(f"{codec}: every copied frame is identical and all 282 expected frames play",
+                  len(after) == 282 and before[:60] == after[:60] and before[180:240] == after[126:186]
+                  and before[300:] == after[222:], len(after))
+            check(f"{codec}: the joined output retains sound, size and codec", engine.probe(hybrid["path"])["vcodec"] == codec
+                  and engine.probe(hybrid["path"])["width"] == 320 and rms(hybrid["path"], 7) > 0.05)
 
     # ---- a music stretch through the music remover: only that stretch goes through the model
     Nothing.calls = 0
