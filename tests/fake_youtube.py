@@ -101,7 +101,10 @@ function done(b) {
   if (MODE === 'lost-wizard') { b.remove(); return; }
   if (window.__sched) window.__scheduled = { date: document.getElementById('sdate').value, time: document.getElementById('stime').value };
   else window.__published = true;
-  b.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'));
+  b.remove();
+  if (MODE === 'moderncontrols') {
+    const toast = document.createElement('div'); toast.setAttribute('role', 'status'); toast.textContent = 'Video published'; document.body.append(toast);
+  } else document.body.append(document.createElement('ytcp-video-share-dialog'));
 }
 // 5.19.0: 'renamedboxes': the title and description boxes without the ids and labels looked for first (the description
 // in its own ytcp-video-description); 'latename': YouTube names the video after its file again a moment after the
@@ -234,6 +237,9 @@ class _H(BaseHTTPRequestHandler):
                 return self._send("<!doctype html><button id='create-icon' onclick=\"document.getElementById('upload-video').hidden=false\">Create</button>"
                                   "<button id='upload-video' hidden onclick=\"location.href='/upload?picker=1'\">Upload videos</button>")
             page = UPLOAD.replace("<script>", f"<script>const MODE = {mode!r};", 1)
+            if mode == "moderncontrols":
+                page = page.replace("tp-yt-paper-radio-button", "ytcp-radio-button")
+                page = page.replace("<ytcp-uploads-dialog>", "<ytcp-uploads-dialog><button id='next-button' hidden>Old next</button><button id='done-button' hidden>Old publish</button>", 1)
             if mode == "renamedlink":
                 # YouTube Studio's markup on 2026-11-30: the link's span is ytcpVideoInfoVideoUrlFadeable, and only
                 # the fallback finds it when the ytcp-video-info element isn't there

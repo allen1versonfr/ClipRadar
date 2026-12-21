@@ -171,6 +171,12 @@ try:
           r["published"] and not r["url"] and time.monotonic() - t0 < 10, r)
     srv.shutdown()
 
+    srv = start("moderncontrols")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "visibility": "public", "publish": True})
+    check("modern Studio radios, hidden step controls and explicit published toast are recognized", r.get("published"), r)
+    srv.shutdown()
+
     srv = start("renamedlink")
     r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
                                     opts={"kids": False, "tags": "", "visibility": "unlisted", "publish": False})

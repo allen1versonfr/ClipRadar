@@ -118,7 +118,7 @@ SERVER_MOVED = {
 }
 # and for studio_auto.py (phase 6): YouTube Studio's upload, which uses studio_auto's browser plumbing at call time
 STUDIO_MOVED = {
-    "youtube_auto": ["YT_TITLE_MAX", "YT", "youtube_title", "_yt_tab", "_yt_put", "_upload_picker", "upload_youtube",
+    "youtube_auto": ["YT_TITLE_MAX", "YT", "youtube_title", "_yt_tab", "_yt_put", "_upload_picker", "_dialog_control", "_radio_control", "upload_youtube",
                      "VISIBILITY", "_click", "_finish", "YT_DIALOG", "_picked", "_pick",
                      "YT_LINK", "LINK_WAIT", "video_link",   # 5.9.0: the video link from the dialog
                      "YT_SCHEDULE",                          # 5.13.0: the visibility step's Schedule
