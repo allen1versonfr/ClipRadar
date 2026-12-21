@@ -317,9 +317,11 @@ check("each chatter counts once, for what they did most", counts["cringe"] == 5 
 check("a few people aren't a mood", engine.chat_mood([(0.0, "uhh", f"p{k}") for k in range(3)])[0] == "")
 import titles  # noqa: E402
 g1, g2 = titles.generate([], ["uhhh", "uhh", "😬", "yikes", "erm"]), titles.generate([], ["???", "huh?", "wdym", "what?"])
-check("titles: an awkward moment gets an awkward title and tags", g1["vibe"] == "cringe"
-      and {"#awkward", "#cringe"} & set(g1["hashtags"]), g1)
-check("titles: a confused one gets its own", g2["vibe"] == "confused" and "#confused" in g2["hashtags"], g2)
+check("titles: an awkward moment gets an awkward title", g1["vibe"] == "cringe"
+      and any("awkward" in title.lower() for title in g1["titles"]), g1)
+check("titles: a confused one gets its own", g2["vibe"] == "confused"
+      and any("confus" in title.lower() for title in g2["titles"]), g2)
+check("titles: reaction moods no longer add generic hashtags", g1["hashtags"] == g2["hashtags"] == ["#twitch"], (g1, g2))
 
 # ---------------------------------------------------------------- popular 7TV emotes (4.35)
 import emotes  # noqa: E402
