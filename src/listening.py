@@ -223,6 +223,8 @@ def _update_gems(pid: str, model: str, lang: str):
 
 def start_deep_scan(pid: str, model: str, lang: str):
     pr = S.projects[pid]
+    if pr.get("analysis") is None:
+        raise RuntimeError("This recording has no saved analysis. Open it with Find clips before using Deep scan.")
     if not whisper.whisper_available():
         raise RuntimeError("Deep scan needs Whisper, which isn't available in this install.")
     if not pr["info"].get("has_audio"):
@@ -423,8 +425,8 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     faster-whisper, or the words the card guessed for a title would end up burned into the clip.
     who: what this listening is called while another job waits for Whisper (by default, from task); waiting(holder):
     called every half second while another job has Whisper (holder: what that job is doing, "" if it didn't say)."""
-    dur = pr["analysis"].duration if "analysis" in pr else pr.get("duration") or b
-    a, b = max(0.0, a), min(dur, b)
+    dur = S._media_end(pr)
+    a, b = max(0.0, a), min(dur, b) if dur is not None else b
     import gpu
     pick = gpu.choose(task, model, lambda m: print(f"  {m}", flush=True))
     on_card = pick["engine"] == "vulkan"
@@ -577,7 +579,7 @@ def start_listening(pid: str, order: list, model: str, lang: str):
                                                   max_len=analysis.MAX_LEN if fixed else high,
                                                   max_move=3.0 if fixed else 8.0)
                 a2 = round(max(0.0, a2), 2)
-                b2 = round(min(S._media_end(pr) or pr["analysis"].duration, b2), 2)
+                b2 = round(min(S._media_end(pr) or b2, b2), 2)
                 if low <= round(b2 - a2, 2) <= high and (abs(a2 - d["start"]) > 0.05 or abs(b2 - d["end"]) > 0.05):
                     d["start"], d["end"] = round(a2, 2), round(b2, 2)
                     d["orig"] = [d["start"], d["end"]]

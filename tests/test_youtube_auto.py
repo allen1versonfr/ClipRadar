@@ -221,6 +221,19 @@ try:
           r["published"] is False and "Check the YouTube window" in r["left"], r)
     srv.shutdown()
 
+    # The wizard disappearing alone isn't proof of publication.
+    wait0 = youtube_auto.CHECKS_WAIT
+    youtube_auto.CHECKS_WAIT = 2
+    srv = start("lost-wizard")
+    try:
+        r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                        opts={"kids": False, "tags": "", "visibility": "public", "publish": True})
+        check("vanished wizard without confirmation isn't published", not r["published"] and r["pressed"]
+              and "Check the YouTube window" in r["left"], r)
+    finally:
+        youtube_auto.CHECKS_WAIT = wait0
+        srv.shutdown()
+
     # 5.8.2: Press Post for me, and YouTube didn't take who it's for: Publish isn't pressed (it would leave a draft)
     srv = start("deafkids")
     r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,

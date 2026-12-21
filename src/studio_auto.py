@@ -339,8 +339,10 @@ def _wait(page: cdp.Page, what: str, seconds: float, check: Callable, every: flo
         try:
             if page.eval(f"!!({what})", timeout=10):
                 return True
-        except cdp.CDPError:
-            pass                                    # the page is navigating; try again
+        except cdp.CDPError as e:
+            if "browser window was closed" in str(e).lower():
+                raise
+            # The page may be navigating; try again.
         time.sleep(every)
     return False
 
@@ -358,8 +360,9 @@ def _first(page: cdp.Page, whats: dict, seconds: float, check: Callable, every: 
             got = page.eval(expr, timeout=10)
             if got:
                 return got
-        except cdp.CDPError:
-            pass
+        except cdp.CDPError as e:
+            if "browser window was closed" in str(e).lower():
+                raise
         time.sleep(every)
     return ""
 
@@ -438,11 +441,18 @@ def _set_file(page: cdp.Page, path: str, check: Callable) -> None:
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
         if not _attach_file(page, SELECTORS["file"], path, check):
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
-        if _wait(page, SHOWN_CAPTION, 12 if attempt == 0 else 120, check):
+        states = {"error": SELECTORS["upload_error"], "caption": SHOWN_CAPTION}
+        got = _first(page, states, 12 if attempt == 0 else 120, check)
+        if got == "error":
+            _upload_refused(page)
+        if got == "caption":
             return
         # Only reselect a file when the picker explicitly reset. A slow upload may already be in progress.
         if not attempt and not page.eval(f"(e => !!e && e.files?.length === 0)({SELECTORS['file']})"):
-            if _wait(page, SHOWN_CAPTION, 108, check):
+            got = _first(page, states, 108, check)
+            if got == "error":
+                _upload_refused(page)
+            if got == "caption":
                 return
             break
     raise StudioError("caption box", "The video went in, but the caption box didn't appear.")
@@ -750,8 +760,8 @@ def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[
            check: Callable[[], None] = lambda: None, schedule_at: str = "") -> dict:
     """Drive TikTok Studio's upload page. Returns {"posted": bool, "pressed": bool, "url": the new post's link or ''};
     raises StudioError.
-    One upload at a time (two would fight over the same tab). If the window or its tab goes away midway
-    (closed, crashed), it starts again once in a fresh one; a step TikTok's page refused is not retried.
+    One upload at a time (two would fight over the same tab). If the window or its tab goes away before
+    selecting the file, it starts again once; after selection or a refused step, it never uploads a duplicate.
     A failure is recorded in the error log with what the page looked like (fingerprint)."""
     at: dict = {}
     try:
@@ -797,6 +807,9 @@ def _upload(path: str, caption: str, press_post: bool, url: str, step: Callable[
                     raise StudioError(at["step"], f"TikTok Studio's page didn't respond as expected while "
                                                   f"{STEP_WORDS.get(at['step'], 'uploading')}. TikTok may have changed "
                                                   "the page: finish it in the TikTok window.") from None
+                if at.get("file_requested"):
+                    raise StudioError(at["step"], "Lost contact with TikTok after selecting the video. "
+                                      "Check Studio for the upload before trying again.") from None
                 if attempt:
                     raise StudioError("browser", f"Lost Clip Radar's TikTok window ({e}). Try again.") from None
                 step("The TikTok window went away; opening it again")
@@ -813,6 +826,16 @@ STEP_OF = {"Opening TikTok Studio": "browser", "Putting the video in": "file box
            "Pressing Schedule": "post"}
 STEP_WORDS = {"browser": "opening it", "file box": "putting the video in", "caption box": "typing the caption",
               "upload": "TikTok was taking the video in", "schedule box": "setting TikTok's schedule", "post": "pressing Post"}
+
+
+def _upload_refused(page: cdp.Page) -> None:
+    said = ""
+    try:
+        said = page.eval(SELECTORS["upload_error"], timeout=5) or ""
+    except cdp.CDPError:
+        pass
+    raise StudioError("upload", f"TikTok couldn't take the video: {said or 'the upload failed'}. "
+                                "Render it again, or try it in the window yourself.")
 
 
 def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
@@ -837,10 +860,18 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         elif first != "file":
             raise StudioError("file box", "Couldn't find TikTok Studio's upload box. TikTok may have changed the page.")
         step("Putting the video in")
+        at["file_requested"] = True  # even a lost reply may mean TikTok has the video
         _set_file(page, path, check)
 
         step("Typing the caption")
         if caption:
+            # TikTok can replace the editor with an upload error while the file is being processed.
+            # Inspect that state before trying to type rather than issuing a script to a removed editor.
+            got = _first(page, {"error": SELECTORS["upload_error"], "caption": SHOWN_CAPTION}, 10, check)
+            if got == "error":
+                _upload_refused(page)
+            if got != "caption":
+                raise StudioError("caption", _NO_CAPTION_BOX)
             _type_caption(page, caption)
 
         step("Uploading the video to TikTok")
@@ -848,13 +879,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         # TikTok keeps Post off until the upload is in, or says it couldn't take the video
         got = _first(page, {"ready": ready, "error": SELECTORS["upload_error"]}, UPLOAD_WAIT, check, every=0.5)
         if got == "error":
-            said = ""
-            try:
-                said = page.eval(SELECTORS["upload_error"], timeout=5) or ""
-            except cdp.CDPError:
-                pass
-            raise StudioError("upload", f"TikTok couldn't take the video: {said or 'the upload failed'}. "
-                                        "Render it again, or try it in the window yourself.")
+            _upload_refused(page)
         if got != "ready":
             raise StudioError("upload", "TikTok didn't finish taking the video in time. Check the window.")
         if caption and not _caption_ok(page, _caption_words(caption)):

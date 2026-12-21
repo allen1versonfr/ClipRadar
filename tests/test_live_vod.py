@@ -226,13 +226,21 @@ def test_silent_save_failure_retries():
         if "concat" in cmd:
             saves.append(cmd[2])
             if len(saves) == 1:
-                raise RuntimeError("ffmpeg failed:\n")
+                raise engine.ToolFailed("ffmpeg", 1, "")
         return real(cmd, *args, **kwargs)
 
     with patch.object(engine, "run", side_effect=run):
         recording._finish_recording()
     assert saves == ["error", "warning"]
     assert recording.vod["state"] == "saved"
+
+
+def test_tool_failure_exit_code():
+    try:
+        engine.run([sys.executable, "-c", "import sys; sys.exit(7)"])
+        raise AssertionError("Expected a tool failure")
+    except engine.ToolFailed as e:
+        assert e.returncode == 7 and not e.output and "exit code 7" in str(e)
 
 
 def test_manual_combine_stream_copy():

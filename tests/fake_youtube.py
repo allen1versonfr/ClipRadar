@@ -98,6 +98,7 @@ function done(b) {
     d.hidden = false;
     return;
   }
+  if (MODE === 'lost-wizard') { b.remove(); return; }
   if (window.__sched) window.__scheduled = { date: document.getElementById('sdate').value, time: document.getElementById('stime').value };
   else window.__published = true;
   b.remove(); document.body.append(document.createElement('ytcp-video-share-dialog'));

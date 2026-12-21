@@ -1324,8 +1324,15 @@ def _media_end(pr: dict) -> Optional[float]:
     """Where a clip may end at the latest: the analysis's length, or the file's when that is shorter.
     A live moment's analysis can run up to ~1 s past its MP4, and a cut ending there stopped the
     Review player short instead of looping (issue 42)."""
-    ends = [x for x in (pr["analysis"].duration if "analysis" in pr else None,
-                        float((pr.get("info") or {}).get("duration") or 0)) if x]
+    ends = []
+    for value in (getattr(pr.get("analysis"), "duration", None),
+                  (pr.get("info") or {}).get("duration"), pr.get("duration")):
+        try:
+            end = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(end) and end > 0:
+            ends.append(end)
     return min(ends) if ends else None
 
 
@@ -1644,14 +1651,19 @@ def _compare_settings(pr: dict, det: dict, cw: float, count: int, length: float)
 
 
 def strip_data(pr: dict, a: float, b: float) -> dict:
-    an = pr["analysis"]
-    dur = an.duration
-    a, b = max(0.0, a), min(dur, b)
+    an = pr.get("analysis")
+    dur = _media_end(pr)
+    a = max(0.0, min(a, dur) if dur is not None else a)
+    b = max(a, min(b, dur) if dur is not None else b)
     if b - a > 3600:                       # an hour at most per request: the timeline asks for what it shows
         b = a + 3600
     i0, i1 = int(a), int(math.ceil(b))
     hz = analysis.FINE_HZ
-    out = {"a": a, "b": b, "hz": hz, "wave": [], "events": {}, "chat": []}
+    out = {"a": a, "b": b, "hz": hz, "wave": [], "events": {}, "chat": [], "start": i0}
+    if an is None:
+        # Restored live moments and export-only projects have video, but no saved signal arrays.
+        out["hz"] = 1
+        return out
     if an.fine is not None:
         out["wave"] = [round(float(x), 1) for x in an.fine[int(a * hz):int(b * hz)]]
     elif an.loud is not None:

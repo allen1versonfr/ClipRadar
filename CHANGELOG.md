@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.4] - 20/12/2026
+
+### Fixed
+- Live moments restored after an update or restart can be trimmed, checked, transcribed and rendered even when their
+  signal analysis wasn't saved. The timeline shows empty signals and uses the video's measured duration.
+- When automatic censoring needs speech, an unavailable speech model or unreadable audio no longer silently passes
+  the clip as clean. The existing YouTube caption fallback still works; otherwise the render stops and explains why.
+- YouTube no longer treats the disappearance of its upload wizard as proof of publication or scheduling. Check Studio
+  before retrying an uncertain upload. TikTok detects upload errors before typing and doesn't resend a file after
+  losing contact once selection has started.
+- A cached download link refused with HTTP 403 gets one fresh lookup; failures explain what to check.
+- Tool errors include the exit code even when FFmpeg prints nothing; the full-stream save retains its one safe retry.
+
+### Changed
+- Review records whether playback reloaded or the playable copy loaded, failed, or could not play, along with the
+  jobs and render stages active at the time. A delayed reload cannot seek a different clip.
+
 ## [6.12.3] - 18/12/2026
 
 ### Fixed

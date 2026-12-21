@@ -1582,7 +1582,7 @@ class LiveSession:
             try:
                 engine.run(cmd, timeout=600 + dur / 4)
             except RuntimeError as e:
-                if not str(e).strip().endswith("failed:"):
+                if not (isinstance(e, engine.ToolFailed) and not e.output) and not str(e).strip().endswith("failed:"):
                     raise
                 self.log("FFmpeg stopped without an error message. Retrying the save once.")
                 cmd[2] = "warning"
