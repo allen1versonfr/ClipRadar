@@ -237,9 +237,9 @@ check("the ledger is copied whole, while it's open", bc.execute("SELECT count(*)
 bc.close()
 check("the backup is named for the versions", folder.name.endswith("6.11.0 to 6.8.0") and folder.parent == updater.BACKUPS, folder.name)
 for _ in range(4):
-    updater.backup_data("6.8.0", **quiet)     # several in the same second get their own folders
+    newest = Path(updater.backup_data("6.8.0", **quiet))
 check("only the last few backups are kept", len([d for d in updater.BACKUPS.iterdir() if d.is_dir()]) == updater.KEEP_BACKUPS)
-check("the newest is kept", any(d.name.endswith("(4)") or d.name.endswith("(5)") for d in updater.BACKUPS.iterdir()))
+check("the newest is kept", newest.is_dir(), newest)
 c.close()
 
 # ------------------------------------------------------------------------------------------------- hold and resume

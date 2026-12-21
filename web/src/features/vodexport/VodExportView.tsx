@@ -180,7 +180,7 @@ export function VodExportView() {
 }
 
 /** Something running on this video (a scan, a check, a preview, the export, an upload): Clear list leaves it. */
-const busy = (v: VodExportVideo) => [v.scan_job, v.found_job, v.words_job, v.hear_job, v.preview_job, v.export_job, v.youtube_job]
+const busy = (v: VodExportVideo) => [v.scan_job, v.found_job, v.words_job, v.hear_job, v.preview_job, v.export_job, v.trim_job, v.youtube_job]
   .some(j => j?.status === 'running')
 
 function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refresh: () => Promise<void> }) {
@@ -241,6 +241,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
 
   const canHear = v.has_audio && (view.whisper || v.has_yt_words)
   const exporting = v.export_job?.status === 'running'
+  const trimming = v.trim_job?.status === 'running'
   // 5.1.2: no captions (YouTube makes its own), so the picture is copied whenever the size is the video's own
   const fast = v.copyable && c.size === 'source' && !view.watermark
 
@@ -429,7 +430,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       <footer className="vodx-go">
         {exporting
           ? <><JobBar job={v.export_job!} label="Exporting" /><CancelButton job={v.export_job!} onAsked={refresh} testId="vodx-export-cancel" /></>
-          : <button className="btn primary" data-testid="vodx-export" disabled={!v.exists}
+          : <button className="btn primary" data-testid="vodx-export" disabled={!v.exists || trimming}
                     onClick={() => void start('/api/vodexport/start', options(), 'Exporting the whole video…')}>
               Export {fmtTime(v.duration)}{[nVoice ? `${plural(nVoice, 'song')} erased` : '', nMute ? `${nMute} muted` : '', ticked.length ? plural(ticked.length, 'word') + ' muted' : '']
                 .filter(Boolean).map(x => ' · ' + x).join('')}
@@ -437,7 +438,9 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       </footer>
       {!exporting && v.exists && <ExportEstimate path="/api/vodexport/estimate" body={options()} />}
       {v.export_job && !exporting && <ExportResult job={v.export_job} />}
-      {v.exported && !exporting && <YouTubePanel v={v} view={view} refresh={refresh} />}
+      {v.exported && !exporting && v.export_name && <TrimExport key={v.export_name} v={v} refresh={refresh} onOpen={() => vid.current?.pause()} />}
+      {v.trim_job && !trimming && <ExportResult job={v.trim_job} />}
+      {v.exported && !exporting && !trimming && <YouTubePanel v={v} view={view} refresh={refresh} />}
       </div>
     </div>
   )
@@ -874,16 +877,90 @@ export function ExportEstimate({ path, body }: { path: string; body: Record<stri
   )
 }
 
+/** Remove sections from the final, already cleaned export using that file's own timeline. */
+function TrimExport({ v, refresh, onOpen }: { v: VodExportVideo; refresh: () => Promise<void>; onOpen: () => void }) {
+  const toast = useToast()
+  const player = useRef<HTMLVideoElement>(null)
+  const [open, setOpen] = useState(false)
+  const [duration, setDuration] = useState(v.export_duration || v.duration)
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [cuts, setCuts] = useState<Array<[number, number]>>([])
+  const [starting, setStarting] = useState(false)
+  const job = v.trim_job
+  const running = job?.status === 'running'
+  const blocked = starting || running || v.youtube_job?.status === 'running'
+  const start = Number(a), end = Number(b)
+  const valid = !!a && !!b && Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end <= duration + 0.001 && end - start >= 0.1
+  const removed = cuts.reduce((total, [s, e]) => total + e - s, 0)
+  const showTime = (t: number) => `${fmtTime(Math.floor(Math.round(t * 10) / 10))}.${Math.round(t * 10) % 10}`
+  const mark = (set: (value: string) => void) => set(String(Math.round((player.current?.currentTime ?? 0) * 1000) / 1000))
+  function addCut() {
+    if (!valid) return
+    const sorted = [...cuts, [start, end] as [number, number]].sort((x, y) => x[0] - y[0])
+    const merged: Array<[number, number]> = []
+    for (const [s, e] of sorted) {
+      const last = merged.at(-1)
+      if (last && s <= last[1]) last[1] = Math.max(last[1], e)
+      else merged.push([s, e])
+    }
+    setCuts(merged)
+    setA(''); setB('')
+  }
+  async function trim() {
+    if (!cuts.length || blocked || duration - removed < 1) return
+    setStarting(true)
+    player.current?.pause()
+    try {
+      await api(JobStarted, '/api/vodexport/trim', { pid: v.pid, source_name: v.export_name, cuts })
+      await refresh()
+    } catch (e) { toast(err(e), 'err') }
+    finally { setStarting(false) }
+  }
+  return <section className="panel set vodx-trim" aria-label="Cut exported VOD" data-testid="vodx-trim">
+    <header className="row wrap">
+      <h2 className="grow">Cut exported VOD</h2>
+      {!running && <button className="btn" onClick={() => { if (!open) onOpen(); setOpen(!open) }}>{open ? 'Close editor' : 'Edit cuts'}</button>}
+    </header>
+    <p className="hint">Remove unwanted sections from the exported file. Your song muting and other audio edits stay in the new copy. <Help label="How cuts work" text="Cuts are made from this exported video's timeline. The original export stays on disk. The picture is copied if the cut points line up with keyframes. Other cuts are made exactly, which can take longer." /></p>
+    {running && <><JobBar job={job!} label="Cutting video" /><CancelButton job={job!} onAsked={refresh} label="Stop" /></>}
+    {open && <>
+      <div className="vodx-stage">
+        <video ref={player} className="vodx-video" controls preload="metadata" data-testid="vodx-trim-player"
+               src={`/vod/${v.pid}?exported=1&name=${encodeURIComponent(v.export_name)}`}
+               onLoadedMetadata={e => { if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) setDuration(e.currentTarget.duration) }} />
+      </div>
+      <div className="row wrap">
+        <button className="btn sm" disabled={blocked} onClick={() => mark(setA)}>Start here</button>
+        <button className="btn sm" disabled={blocked} onClick={() => mark(setB)}>End here</button>
+        <label className="fld inline vodx-trim-time">Start (seconds)<input className="input" type="number" min={0} max={duration} step="0.001" value={a} disabled={blocked} onChange={e => setA(e.target.value)} /></label>
+        <label className="fld inline vodx-trim-time">End (seconds)<input className="input" type="number" min={0} max={duration} step="0.001" value={b} disabled={blocked} onChange={e => setB(e.target.value)} /></label>
+        <button className="btn" disabled={blocked || !valid} onClick={addCut}>Add cut</button>
+      </div>
+      {!!cuts.length && <ul className="vodx-spans" aria-label="Sections to remove">
+        {cuts.map(([s, e], i) => <li key={`${s}:${e}`} className="row wrap">
+          <button className="link tnum grow" onClick={() => { if (player.current) player.current.currentTime = s }}>{showTime(s)} – {showTime(e)}</button>
+          <button className="btn sm ghost" disabled={blocked} onClick={() => setCuts(c => c.filter((_, j) => j !== i))}>Remove cut</button>
+        </li>)}
+      </ul>}
+      <div className="row wrap">
+        <button className="btn primary" disabled={blocked || !cuts.length || duration - removed < 1} onClick={() => void trim()}>Save trimmed VOD</button>
+        {!!cuts.length && <span className="muted tnum">{showTime(removed)} removed · {showTime(Math.max(0, duration - removed))} kept</span>}
+      </div>
+    </>}
+  </section>
+}
+
 function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> }) {
   const toast = useToast()
-  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number }
+  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; muted_words?: number; muted_music?: number; voice_music?: number; copied?: boolean; took?: number; cut_seconds?: number }
   const show = useCallback(() => {
     api(Ok, '/api/open_folder', { folder: r.folder ?? 'vods', name: r.name ?? '' }).catch(e => toast(err(e), 'err'))
   }, [r.folder, r.name, toast])
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="vodx-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
   if (job.status !== 'done') return null
-  const bits = [r.voice_music ? `music removed from ${plural(r.voice_music, 'stretch', 'stretches')}` : '',
+  const bits = [r.cut_seconds != null ? `${fmtTime(r.cut_seconds)} cut out` : '', r.voice_music ? `music removed from ${plural(r.voice_music, 'stretch', 'stretches')}` : '',
     r.muted_music ? plural(r.muted_music, 'music stretch', 'music stretches') + ' muted' : '',
     r.muted_words ? plural(r.muted_words, 'flagged word') + ' muted' : '', r.srt ? `captions in ${r.srt}` : ''].filter(Boolean)
   return (

@@ -82,14 +82,14 @@ check("tidy: long lines end on a word", len(titles.polish(long)) <= 61 and title
 check("description isn't the title", r["description"] != r["title_a"] and r["description"] != r["title_b"], r["description"])
 check("description names the stream when known", "JasonTheWeen" in r["description"], r["description"])
 check("a few relevant hashtags", 2 <= len(r["hashtags"]) <= titles.MAX_TAGS and "#jasontheween" in r["hashtags"]
-      and {"#funny", "#funnymoments"} & set(r["hashtags"]) and "#fyp" not in r["hashtags"], r["hashtags"])
+      and "#twitch" in r["hashtags"] and not {"#funny", "#funnymoments", "#fyp"} & set(r["hashtags"]), r["hashtags"])
 check("hashtags in the post when switched on", r["post"].endswith(" ".join(r["hashtags"])))
 off = titles.generate(words, laugh, 4.0, set(), streamer="JasonTheWeen", with_tags=False)
 check("no hashtags when switched off", "#" not in off["post"] and off["post"] == off["description"], off["post"])
 check("never more than five tags", len(titles.hashtags("funny", "Someone", "Minecraft")) <= 5)
 
-check("plain description reads naturally", titles.describe(None, "", "Sam") == "A moment from Sam's stream 👀"
-      and titles.describe(None, "") == "A moment from the stream 👀")
+check("plain description reads naturally", titles.describe(None, "", "Sam") == "From Sam's stream"
+      and titles.describe(None, "") == "From the stream")
 
 # Whisper mishearing noise is never a title (all seen on a real 6-hour stream)
 for junk in ["5, 4, 5, 5, 5, 6,.p", "L!, c!, I'm d, b, b, t, c!", "TH, d, s,fore, dad, oh, u,ne",
@@ -135,9 +135,9 @@ plain = titles.generate(W("So today we're going to be looking at the new update.
 check("a flat line with nothing specific isn't the title, near the peak or not",
       plain["title_a"] != "Let's see if that's true" and "recoil" in plain["title_a"], plain["title_a"])
 check("the caption doesn't repeat the title in quotes", plain["title_a"] not in plain["description"], plain["description"])
-check("nor stop before what was said", not plain["description"].split('"')[1].endswith("said"), plain["description"])
+check("nor stop before what was said", not plain["description"].startswith('"') or not plain["description"].split('"')[1].endswith("said"), plain["description"])
 check("a YouTube upload is a video, not a stream", titles.describe(None, "", "Sam", platform="youtube").startswith(
-    "A moment from Sam's video"))
+    "From Sam's video"))
 
 # many clips of one mood: the templates take turns once they're all used
 used, got = set(), []
@@ -164,7 +164,7 @@ hair = people(["NOOO not the hair", "dont cut the hair", "the hair 😭", "his h
                "bro the hair", "hair cut LMAO", "KEKW", "noooo", "W"])
 th = titles.generate([], hair, streamer="Speedy")
 check("what chat talks about becomes the topic", th["topic"] == "hair", th["topic"])
-check("and is in a title and a hashtag", any("the hair" in t for t in th["titles"]) and "#hair" in th["hashtags"], th)
+check("the topic is in a title without an arbitrary hashtag", any("the hair" in t.lower() for t in th["titles"]) and "#hair" not in th["hashtags"], th)
 for bad in (["thats cap", "CAP", "the cap is crazy", "big cap", "cap cap", "that cap"],
             ["the speedy show", "the speedy fans", "speedy speedy", "go speedy", "speedy W", "speedy pls"],
             ["the KEKW", "a KEKW", "KEKW", "KEKW", "KEKW", "KEKW"],
@@ -183,7 +183,7 @@ for k in range(12):
     got["b"].append(g["title_b"])
     got["d"].append(g["description"])
 check("12 hype clips: 12 titles", len(set(got["a"])) == 12, got["a"])
-check("and at least 10 different titles B and captions", len(set(got["b"])) >= 10 and len(set(got["d"])) >= 10, got)
+check("and at least 10 distinct titles B; no invented caption variety", len(set(got["b"])) >= 10 and set(got["d"]) == {"From Kai's stream"}, got)
 
 # a video without chat or words: the neutral titles, none twice in its first clips (title B marked as used too
 # took them twice as fast, and the 4th clip repeated the 1st)
@@ -196,14 +196,14 @@ check("a video without chat or words: 6 clips, 6 titles", len(set(quiet)) == 6, 
 
 check("the game is a hashtag, in the form people search", titles.hashtags("hype", "Kai", "Grand Theft Auto V")[:2] == ["#kai", "#gta5"]
       and "#minecraft" in titles.hashtags("funny", "x", "Minecraft"))
-check("#gaming only for a game", "#gaming" in titles.hashtags("funny", "x", "Minecraft")
+check("the exact game replaces generic #gaming", "#minecraft" in titles.hashtags("funny", "x", "Minecraft") and "#gaming" not in titles.hashtags("funny", "x", "Minecraft")
       and "#gaming" not in titles.hashtags("funny", "x", "Just Chatting") and "#gaming" not in titles.hashtags("funny", "x"))
 check("Just Chatting has its own tag", "#justchatting" in titles.hashtags("funny", "x", "Just Chatting"))
 check("YouTube's Gaming category is a game", "#gaming" in titles.hashtags("funny", "x", platform="youtube", category="Gaming")
       and "#gaming" not in titles.hashtags("funny", "x", platform="youtube", category="Entertainment"))
 check("the streamer's clips tag when there's room", "#kaiclips" in titles.hashtags("funny", "Kai"))
 full = titles.hashtags("funny", "Kai", "Minecraft", topic_word="creeper")
-check("five at most, the platform's tag kept", len(full) == 5 and full[-1] == "#twitch" and full[:3] == ["#kai", "#minecraft", "#creeper"],
+check("four at most, the relevant topic and platform kept", len(full) == 4 and full[-1] == "#twitch" and full[:3] == ["#kai", "#minecraft", "#creeper"],
       full)
 check("no #twitchclips on every clip any more", "#twitchclips" not in titles.hashtags("funny", "Kai"))
 
@@ -217,7 +217,7 @@ gq = titles.generate(words, laugh, 4.0, set(), streamer="Jason", viewer_titles=[
 check("a strong line said on stream still beats it", gq["title_a"].lower().startswith("no way he actually did that")
       and "TKO" in gq["titles"], (gq["title_a"], gq["titles"]))
 gc = titles.generate(quiet_words, laugh, 1.0, set(), viewer_titles=["TKO"], chat_title='Chat: "REF"')
-check("and it comes before chat's phrase", gc["title_a"] == "TKO" and 'Chat: "REF"' in gc["titles"], gc["titles"])
+check("and it comes before chat's phrase", gc["title_a"] == "TKO" and "REF" in gc["titles"], gc["titles"])
 gm = titles.generate(quiet_words, laugh, 1.0, set(), viewer_titles=vt)
 check("a viewer's title is tidied and its swearing masked", gm["title_a"] == "Jason eats s***", gm["title_a"])
 import safety  # noqa: E402
@@ -268,21 +268,20 @@ gf = titles.generate(fair, laugh, 1.0, set(), viewer_titles=["KAI GOT SMACKED"])
 check("v2: a viewer's title beats a line that's only fair", gf["title_a"] == "Kai got smacked", gf["title_a"])
 check("v2: and the line said is still an option", any("Sarah" in t for t in gf["titles"]), gf["titles"])
 gs = titles.generate(fair, laugh, 1.0, set(), chat_title='Chat: "Pig dawg"')
-check("v2: chat's phrase beats a line that's only fair", gs["title_a"] == 'Chat: "Pig dawg"', gs["title_a"])
+check("v2: chat's phrase beats a line that's only fair", gs["title_a"] == "Pig dawg", gs["title_a"])
 good = W("Why are you trying to give me five")
 check("v2: (a good line, for the next checks)", titles.QUOTE_FAIR <= score_of("Why are you trying to give me five", 1.0)
       < titles.QUOTE_STRONG, score_of("Why are you trying to give me five", 1.0))
 gl = titles.generate(good, laugh, 1.0, set(), chat_title='Chat kept saying "Leave"')
 check("v2: one word chat kept typing loses to a good line said", gl["title_a"].startswith("Why are you"), gl["title_a"])
 gw = titles.generate(W("okay okay"), laugh, 1.0, set(), chat_title='Chat kept saying "Diana"')
-check("v2: ...and beats the templates", gw["title_a"] == 'Chat kept saying "Diana"', gw["title_a"])
+check("v2: ...and beats the templates", gw["title_a"] == "Diana", gw["title_a"])
 
 # post captions: something specific the title doesn't say, then a question, then whose stream; tags last
 gc = titles.generate(words, laugh, 4.0, set(), streamer="Jason", viewer_titles=["TKO"])
 check("v2: the caption leads with what the title doesn't say", gc["title_a"].lower().startswith("no way")
       and gc["description"].startswith("TKO"), gc["description"])
-check("v2: then asks something, then says whose stream", gc["description"].endswith("(Jason on Twitch)")
-      and "?" in gc["description"] or "1 to 10" in gc["description"], gc["description"])
+check("a specific caption has source context without forced engagement bait", gc["description"] == "TKO (Jason on Twitch)", gc["description"])
 check("v2: the hashtags stay at the end", gc["post"].endswith(" ".join(gc["hashtags"])) and "\n\n#" in gc["post"], gc["post"])
 two = W("Wait, there's a spider on my desk! My cat just knocked the lamp over!", 1)
 g2 = titles.generate(two, laugh, 2.0, set(), streamer="Jason")
@@ -294,10 +293,7 @@ gp = titles.generate(W("How the hell do you make crack?", 1), laugh, 2.0, set(),
 check("v2: the caption doesn't say the title again in other words",
       "crack" not in gp["description"].lower() or "crack" not in gp["title_a"].lower(), (gp["title_a"], gp["description"]))
 gn = titles.generate([], laugh, 2.0, set(), streamer="Jason")
-hooks = [h for h in titles.VIBES["funny"]["hooks"]]
-check("v2: nothing specific: a line about chat, a question, whose stream",
-      any(gn["description"].startswith(h) for h in hooks) and gn["description"].endswith("(Jason on Twitch)")
-      and any(q in gn["description"] for q in titles.QUESTIONS["funny"]), gn["description"])
+check("without specific evidence, the caption is simple source credit", gn["description"] == "From Jason's stream", gn["description"])
 qs = [q for v in titles.QUESTIONS.values() for q in v]
 check("v2: the questions only ask, they never say what happened",
       not [q for q in qs if claims.search(q)] and all(q.endswith("?") or q.startswith("Rate") or q.startswith("Tag")
@@ -316,6 +312,8 @@ masked = titles.generate(W("okay okay"), laugh, 1.0, set(), viewer_titles=["what
 check("v2: a viewer's title in the caption is masked like the title", "shit" not in masked["description"].lower()
       and "fuck" not in masked["description"].lower(), masked["description"])
 
+check("sentence case preserves proper names and acronyms", titles.sentence_case('"i play nba. then kai goes live"', ('Kai',)) == '"I play NBA. Then Kai goes live"')
+check("a trailing transcript fragment is cleaned", titles.polish("let their sub go to waste by") == "Let their sub go to waste")
 import engine  # noqa: E402
 import json  # noqa: E402
 import tempfile  # noqa: E402

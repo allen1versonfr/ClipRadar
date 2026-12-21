@@ -67,13 +67,13 @@ check("5 clips: how you write titles is learned", st and st["case"] == "upper" a
 check("a ready-made title replaced every time isn't given again", st and "chat lost it at this" in st["dislike"], st)
 check("captions: the question and whose stream left out, as you do", st and st["drop_question"] and st["drop_credit"] and st["drop_quotes"], st)
 new = titlelearn.apply(info(), "jason")
-check("a new clip's title: not the one you always replace, written in capitals, with your emoji",
-      new["title"] == "JASON HAD CHAT CRYING 💀" or new["title"] == "THIS ONE BROKE CHAT 💀", new["title"])
-check("its caption: no question, no '(jason on Twitch)', no quote marks, in lower case as you write them",
-      new["description"] == "no way 😂", new["description"])
-check("the hashtags stay on the post", new["post"].endswith("#twitch") and new["post"].startswith("no way 😂"), new["post"])
+check("a new clip's title: not the one you always replace, properly capitalized, with your emoji",
+      new["title"] == "Jason had chat crying 💀" or new["title"] == "This one broke chat 💀", new["title"])
+check("its caption: no question, no '(jason on Twitch)', no quote marks, properly capitalized",
+      new["description"] == "No way 😂", new["description"])
+check("the hashtags stay on the post", new["post"].endswith("#twitch") and new["post"].startswith("No way 😂"), new["post"])
 s = titlelearn.summary("jason")
-check("Settings says what it learned, in words", s["edits"] == 5 and any("capitals" in x and "💀" in x for x in s["learned"])
+check("Settings says what it learned, in words", s["edits"] == 5 and any("💀" in x for x in s["learned"])
       and any("question" in x for x in s["learned"]), s)
 
 # ---- a line said on stream is never "disliked": only ready-made titles are
@@ -134,7 +134,7 @@ for i in range(6):
     g = titles.generate(words, chat, peak_rel=2.0, streamer="jason")
     titlelearn.record("jason", f"g{i}", dict(g, shown_title=g["title"]), title=g["title"].upper() + " 💀", post=g["title"].upper())
 g = titlelearn.apply(titles.generate(words, chat, peak_rel=2.0, streamer="jason"), "jason")
-check("with real titles: the next one comes out your way", g["title"].isupper() and g["title"].endswith("💀"), g["title"])
+check("with real titles: the next one comes out your way", g["title"][0].isupper() and not g["title"].isupper() and g["title"].endswith("💀"), g["title"])
 
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

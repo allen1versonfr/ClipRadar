@@ -809,6 +809,8 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .vodx-estimate { display: grid; gap: 4px; margin-top: 6px; }
 .vodx-done { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .vodx-done p { margin: 0; overflow-wrap: anywhere; }
+.vodx-trim-time { flex: 1 1 160px; min-width: 0; }
+.vodx-trim-time .input { width: 100%; max-width: 9rem; }
 
 /* Export VOD › the part picked to send to Segments, marked on the timeline as a plain outline (the green stays for actions) */
 .vodx-strip i.sent { top: 3px; bottom: 3px; background: var(--bg4); box-shadow: inset 0 0 0 1px var(--tx1); }

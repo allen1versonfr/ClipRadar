@@ -571,6 +571,11 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/vod/(\w+)", p)
         if m and m.group(1) in S.projects:
             pr = S.projects[m.group(1)]
+            if q.get("exported"):
+                path_ = vodexport.trim_source(pr)
+                if not path_ or (q.get("name") and q["name"][0] != os.path.basename(path_)):
+                    return self._err("That export changed or was removed.", 404)
+                return self._send_file(path_, "video/mp4")
             if q.get("preview") and os.path.isfile(previews.preview_path(pr)):
                 return self._send_file(previews.preview_path(pr), "video/mp4")   # the copy the window can play
             return self._send_file(pr["video"])
@@ -1800,8 +1805,16 @@ class Handler(BaseHTTPRequestHandler):
             if act == "music":
                 # the music as you left it on the screen (moved, marked by hand), so Segments uses it too (5.0)
                 return self._json(vodexport.save_music(S.projects[pid], body))
+            if act == "trim":
+                try:
+                    return self._json({"job": vodexport.start_trim(S, pid, body)["id"]})
+                except (RuntimeError, ValueError) as e:
+                    return self._err(str(e))
             if act == "start":
-                return self._json({"job": vodexport.start_export(S, pid, body)["id"]})
+                try:
+                    return self._json({"job": vodexport.start_export(S, pid, body)["id"]})
+                except RuntimeError as e:
+                    return self._err(str(e))
             if act == "estimate":
                 # how long the export would take with these choices, and what's holding it back (5.7.4)
                 return self._json(vodexport.estimate_export(S, pid, body))

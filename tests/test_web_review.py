@@ -56,7 +56,7 @@ import safety  # noqa: E402
 import server  # noqa: E402
 import listening  # noqa: E402
 
-safety.save_config({"custom": ["watch"]})        # flags the suggested title "Watch till the end": a clip to check
+safety.save_config({"custom": ["watch"]})        # flags the explicit title entered in the content-check test
 
 if not (server.WEB_DIR / "index.html").is_file():
     print("SKIPPED: the React UI isn't built (cd web && npm ci && npm run build)")
@@ -317,6 +317,8 @@ with sync_playwright() as pw:
     page.get_by_role("tab", name="Clip", exact=True).click()
 
     # content check: the Flagged tab, a fix tried and made, undone, exclude and include, remove and undo
+    page.get_by_test_id("rv-title-input").fill("Watch this")
+    check("the edited title is flagged", wait_until(lambda: any((d.get("safety") or {}).get("open") for d in server.projects[pid]["clips"])))
     page.get_by_role("tab", name="Flagged").click()
     page.get_by_test_id("rv-row").first.click()
     cc = page.get_by_test_id("content-check")

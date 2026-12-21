@@ -74,14 +74,14 @@ check("bad input never raises", chattitles.find([(None, None), ("x", None), (123
 
 # 6. in the generated titles: after a strong line said on stream, before the templates
 t = titles.generate([], ["KEKW"] * 20, peak_rel=5, chat_title='Chat: "The dog walked in"')
-check("with nothing said on stream, chat's phrase is title A", t["title_a"] == 'Chat: "The dog walked in"', t["title_a"])
-check("and it's reported as the chat title", t["chat_title"] == 'Chat: "The dog walked in"')
+check("with nothing said on stream, chat's phrase is title A", t["title_a"] == "The dog walked in", t["title_a"])
+check("and it's reported as the chat title", t["chat_title"] == "The dog walked in")
 check("the reaction templates are still there to pick",
       any(x in [titles.polish(p) for p in titles.VIBES["funny"]["templates"]] for x in t["titles"]), t["titles"])
 words = [{"start": 4.0 + i * 0.3, "end": 4.25 + i * 0.3, "word": w} for i, w in enumerate("No way he just did that!".split())]
 t = titles.generate(words, ["KEKW"] * 20, peak_rel=5, chat_title='Chat: "The dog walked in"')
 check("a strong line said on stream still comes first", t["title_a"].startswith("No way"), t["title_a"])
-check("with chat's phrase right after it", 'Chat: "The dog walked in"' in t["titles"][:3], t["titles"])
+check("with chat's phrase right after it", "The dog walked in" in t["titles"][:3], t["titles"])
 t = titles.generate([], ["KEKW"] * 20, peak_rel=5)
 check("switched off (or nothing found): titles as before", t["chat_title"] == "" and not t["title_a"].startswith("Chat:"), t["title_a"])
 
@@ -96,7 +96,7 @@ chat = [(100.0 + i, txt, u, "") for i, (txt, u) in enumerate(agree + filler)]
 pr = {"chat": chat, "chat_delay": 6.0, "info": {"has_audio": True}, "streamer": "", "title": "t"}
 d = {"start": 95.0, "end": 115.0, "peak": 100.0}
 server._title_clip(pr, d, [], set())
-check("a clip gets chat's phrase as its title", d["title"] == 'Chat: "The dog walked in"', d.get("title"))
+check("a clip gets chat's phrase as its title", d["title"] == "The dog walked in", d.get("title"))
 server.set_title_prefs({"chat_titles": False})
 d2 = {"start": 95.0, "end": 115.0, "peak": 100.0}
 server._title_clip(pr, d2, [], set())
@@ -120,11 +120,11 @@ vpr = dict(pr, workdir=vwd)
 vused: set = set()
 dv = {"start": 95.0, "end": 115.0, "peak": 100.0}
 server._title_clip(vpr, dv, [], vused)
-check("a viewer's clip title is the clip's title", dv["title"] == "Dog cameo" and 'Chat: "The dog walked in"' in dv["titles"],
+check("a viewer's clip title is the clip's title", dv["title"] == "Dog cameo" and "The dog walked in" in dv["titles"],
       (dv.get("title"), dv.get("titles")))
 dv2 = {"start": 95.0, "end": 115.0, "peak": 100.0}
 server._title_clip(vpr, dv2, [], vused)
-check("the next clip of the same moment gets chat's phrase instead", dv2["title"] == 'Chat: "The dog walked in"', dv2.get("title"))
+check("the next clip of the same moment gets chat's phrase instead", dv2["title"] == "The dog walked in", dv2.get("title"))
 server.set_title_prefs({"chat_titles": False})
 dv3 = {"start": 95.0, "end": 115.0, "peak": 100.0}
 server._title_clip(vpr, dv3, [], set())
