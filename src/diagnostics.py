@@ -196,7 +196,7 @@ def _gpu_metrics():
     counters = [r"\GPU Engine(*)\Utilization Percentage", r"\GPU Adapter Memory(*)\Dedicated Usage"]
     try:
         p = subprocess.run(["typeperf", *counters, "-sc", "1"], capture_output=True, text=True,
-                           errors="replace", timeout=8, creationflags=0x08000000)
+                           encoding="utf-8", errors="replace", timeout=8, creationflags=0x08000000)
         rows = list(csv.reader(ln for ln in p.stdout.splitlines() if ln.startswith('"')))
         if p.returncode or len(rows) < 2:
             return None
@@ -403,7 +403,7 @@ def _tool_versions():
             out[name] = "not found"
             continue
         try:
-            p = subprocess.run([exe, option], capture_output=True, text=True, errors="replace", timeout=3,
+            p = subprocess.run([exe, option], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3,
                                creationflags=0x08000000 if os.name == "nt" else 0)
             out[name] = p.stdout.splitlines()[0][:300] if p.returncode == 0 and p.stdout else "unavailable"
         except (OSError, subprocess.SubprocessError):

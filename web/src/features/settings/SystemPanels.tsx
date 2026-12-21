@@ -384,12 +384,13 @@ function DiagnosticsBlock() {
       <p className="fine">Clip Radar keeps a local activity timeline, resource readings, errors and suspicious behavior
         even when you don't see an error. Export a ZIP for Claude or Codex to investigate.
         Authentication data and URLs are redacted where possible; review the ZIP before sharing it. No automatic uploads.</p>
-      <label>Diagnostic journal size <Help label="Diagnostic journal size" text="Limits the rotating activity and performance journals, not the separate error log or ZIPs you export. The previous segment is compressed and older segments are replaced." />
-        <select aria-label="Diagnostic journal size" className="input" value={settings?.limit_mb ?? 64}
+      <label>Diagnostic journal size
+        <select aria-label="Diagnostic journal size" aria-describedby="diagnostics-size-hint" className="input" value={settings?.limit_mb ?? 64}
           disabled={!settings || busy} onChange={e => void save(Number(e.target.value))}>
           {[16, 64, 128].map(n => <option key={n} value={n}>{n} MB</option>)}
         </select>
       </label>
+      <p id="diagnostics-size-hint" className="fine">Limits activity and performance journals only. Older segments are compressed and replaced; error logs and exported ZIPs are separate.</p>
       {settings && (settings.dropped > 0 || settings.write_failures > 0) && <p className="fine">Diagnostic recorder: {settings.dropped} dropped events, {settings.write_failures} write failures this session.</p>}
       <div className="row wrap">
         <button className="btn" disabled={!settings || busy} onClick={() => void make()}>{busy ? 'Exporting…' : 'Export AI Diagnostics'}</button>
