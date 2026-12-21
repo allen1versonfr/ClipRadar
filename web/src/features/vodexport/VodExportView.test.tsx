@@ -524,6 +524,26 @@ describe('Export VOD', () => {
     await waitFor(() => expect(sent(calls, '/api/segments/add')).toMatchObject({ pid: 'p1', start: 1200, end: 1290 }))
   })
 
+  it('Ctrl+Z after sending a segment undoes its addition and restores the marked range', async () => {
+    const calls: Array<[string, unknown]> = []
+    localStorage.setItem('vc_vodxMark', JSON.stringify({ p1: { a: 100, b: 120 } }))
+    const receipt = { id: 'edit1', name: 'Friday stream edit', segment: 's1', ver: 1, created: true }
+    const fallback = server(calls)
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/segments/add' || path === '/api/segments/undo_add') {
+        calls.push([path, JSON.parse(String(init?.body))])
+        return new Response(JSON.stringify(path.endsWith('/add') ? receipt : { ok: true, ver: 2 }), { status: 200 })
+      }
+      return fallback(path, init)
+    }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    fireEvent.click(await screen.findByTestId('vodx-send-btn'))
+    await screen.findByText('Sent to Friday stream edit.')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(sent(calls, '/api/segments/undo_add')).toEqual(receipt))
+    expect(await screen.findByTestId('vodx-send-btn')).toBeTruthy()
+  })
+
   it('5.23.0: a part that is a segment of its own is not inside anything', async () => {
     const found = { at: 3, heard: 'all', parts: [{ start: 600, end: 4200, name: 'Plays Valorant', on: true, edge: 'screen' }] }
     localStorage.setItem('vc_vodxMark', JSON.stringify({ p1: { a: 100, b: 700 } }))

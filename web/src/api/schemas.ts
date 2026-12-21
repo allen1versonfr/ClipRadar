@@ -512,6 +512,7 @@ export const StorageUse = z.looseObject({
   /** 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach */
   recorded: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   exported: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
+  segments: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
 })
@@ -1168,7 +1169,8 @@ export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max
     url: z.string().optional() })).default({}),
   uploads: z.looseObject({ youtube: z.boolean().default(false), publish: z.boolean().default(false) }).optional() })
 export type Segments = z.infer<typeof Segments>
-export const SegAdded = z.looseObject({ id: z.string(), name: z.string().default('') })
+export const SegAdded = z.looseObject({ id: z.string(), name: z.string().default(''), segment: z.string().optional(), ver: z.number().optional(), created: z.boolean().optional() })
+export type SegAdded = z.infer<typeof SegAdded>
 export const SegSaved = z.looseObject({ ver: z.number() })
 /** Export VOD › Clear list and Segments › Clear list (5.8.7): how many went, and how many stayed (something running). */
 export const VodCleared = z.looseObject({ closed: z.number().default(0), busy: z.number().default(0) })

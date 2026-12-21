@@ -138,6 +138,7 @@
 | POST | `/api/vodexport/clear` |
 | POST | `/api/seglearn/forget` |
 | POST | `/api/segments/add` |
+| POST | `/api/segments/undo_add` |
 | POST | `/api/segments/add_many` |
 | POST | `/api/segments/youtube` |
 | POST | `/api/segments/youtube_all` |

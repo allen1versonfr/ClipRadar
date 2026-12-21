@@ -98,6 +98,35 @@ got = persist.restore_queue({"v": QV, "items": [again]})
 check("cut off twice in a row: it waits for Retry instead of crashing the app again",
       got and got[0]["status"] == "error" and got[0]["error_kind"] == "interrupted" and "Retry" in got[0]["error"], got)
 
+# A stalled speech model must release the render attempt, without delivering a captionless or uncensored clip.
+from unittest.mock import patch  # noqa: E402
+import safety  # noqa: E402
+
+fake_clip = {"start": 10.0, "end": 15.0, "title": "Clip", "id": "test"}
+fake_project = {"info": {"has_audio": True}}
+clock = [0.0]
+
+def stuck_words(*args, **kwargs):
+    clock[0] = 181.0
+    args[5]()  # the caption-specific cancellation/deadline check
+    return []
+
+for censor in ("off", "bleep"):
+    clock[0] = 0.0
+    with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, censor=censor)),             patch.object(render_queue.whisper, "whisper_available", return_value=True),             patch.object(render_queue.listening, "ensure_words", side_effect=stuck_words),             patch.object(render_queue.time, "monotonic", side_effect=lambda: clock[0]):
+        try:
+            render_queue._render_inputs(dict(fake_clip), fake_project, render.RenderOpts(captions=True), lambda: None, preview=True)
+            check(f"caption timeout with censor {censor} stops the render", False)
+        except engine.RenderInputError as exc:
+            check(f"caption timeout with censor {censor} stops the render", exc.kind == "caption_timeout" and exc.kind in server.RETRYABLE)
+
+with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, censor="bleep", sensitivity="serious")):
+    words, _, _, spans, _ = render_queue._render_inputs(
+        dict(fake_clip, words=[{"start": 9.8, "end": 10.3, "word": "fuck"}]), fake_project,
+        render.RenderOpts(captions=True), lambda: None, preview=True)
+    check("a swear word crossing the clip start is still censored even with serious-only Review flags",
+          bool(spans) and spans[0][0] == 0 and words[0]["word"] == "f***", (words, spans))
+
 if not shutil.which("ffmpeg"):
     print("PASSED (FFmpeg parts skipped: FFmpeg isn't installed)" if not failures else f"FAILED: {', '.join(failures)}")
     sys.exit(1 if failures else 0)

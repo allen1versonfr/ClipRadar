@@ -23,6 +23,7 @@ if "studio_auto" not in sys.modules:
     del sys.modules[__name__]
     import studio_auto  # noqa: E402,F401
 
+import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
 import time  # noqa: E402
@@ -61,18 +62,32 @@ TITLE_SETTLE = 3            # times the title is looked at again after the descr
 # saved fingerprint of YouTube's real page (tests/assets/studio_fingerprints/2026-11-17-youtube.json) was taken before
 # these were looked for: a fingerprint records both (studio_auto._site_selectors), and the next one saved on the owner's
 # PC (scripts/studio_check.py --site youtube) checks them against YouTube itself.
+def _dialog_control(selector: str) -> str:
+    """The active instance of a Studio control; old steps can leave hidden duplicates in the DOM."""
+    return (f"[...document.querySelectorAll({json.dumps(selector)})].find(e => e.getClientRects().length "
+            "&& getComputedStyle(e).visibility === 'visible') || null")
+
+
+def _radio_control(name: str) -> str:
+    return _dialog_control(f"tp-yt-paper-radio-button[name={name}], ytcp-radio-button[name={name}], "
+                           f"[role=radio][name={name}], #{name.lower()}-radio-button")
+
+
 YT_DIALOG = {
-    "kids_no": "document.querySelector('tp-yt-paper-radio-button[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]')",
-    "kids_yes": "document.querySelector('tp-yt-paper-radio-button[name=VIDEO_MADE_FOR_KIDS_MFK]')",
+    "kids_no": _radio_control("VIDEO_MADE_FOR_KIDS_NOT_MFK"),
+    "kids_yes": _radio_control("VIDEO_MADE_FOR_KIDS_MFK"),
     "more": "document.querySelector('#toggle-button')",                       # "Show more", where the tags are
     "tags": ("document.querySelector('#tags-container input') || document.querySelector('ytcp-free-text-chip-bar input')"
              " || document.querySelector('input[aria-label*=tags i]')"),
-    "next": "document.querySelector('#next-button')",
-    "visibility": "document.querySelector('tp-yt-paper-radio-button[name=PUBLIC]')",
-    "done": "document.querySelector('#done-button')",
+    "next": _dialog_control("#next-button, ytcp-button[aria-label=Next], button[aria-label=Next]"),
+    "visibility": _radio_control("PUBLIC"),
+    "done": _dialog_control("#done-button, ytcp-button[aria-label=Publish], ytcp-button[aria-label=Save], button[aria-label=Publish], button[aria-label=Save]"),
     # A vanished wizard can mean navigation, rejection or a closed draft, not publication.
     # Require a dedicated confirmation dialog rather than the absence of any control.
-    "published": ("document.querySelector('ytcp-video-share-dialog') || document.querySelector('ytcp-uploads-still-processing-dialog')"),
+    "published": ("document.querySelector('ytcp-video-share-dialog') || document.querySelector('ytcp-uploads-still-processing-dialog')"
+                  " || [...document.querySelectorAll('ytcp-toast, tp-yt-paper-toast, [role=status], ytcp-dialog, [role=dialog]')]"
+                  ".find(e => e.getClientRects().length && !e.closest('ytcp-uploads-dialog') && "
+                  "/^(?:your )?video (?:has been |was |is )?(?:published|scheduled)(?:[.!\\s]|$)/i.test((e.innerText || '').trim()))"),
 }
 # 5.33.0: pressing Publish (or Schedule) while YouTube is still running its copyright checks brings up "We're still
 # checking your content" with Go back and Publish anyway: it sat there, and the upload ended "YouTube didn't say it's out".
@@ -93,7 +108,7 @@ YT_CHECKS["publish_anyway"] = (
     "#confirm-button')) || [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')].find(b => "
     "/anyway|trotzdem|de todos modos|quand même|comunque|mesmo assim|toch|このまま|仍然|그래도/i.test(b.innerText || "
     "b.getAttribute('aria-label') || '')) || null))(" + YT_CHECKS["checks_dialog"] + ")")
-CHECKS_WAIT = 30             # seconds after Publish for YouTube to say it's out, or to ask about its checks
+CHECKS_WAIT = 60             # seconds after Publish for YouTube to say it's out, or to ask about its checks
 VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
 # 5.13.0 (scheduled posting, phase B): the visibility step's Schedule, a date and a time. GUESSES until checked against
 # YouTube Studio on a signed-in PC (a failed scheduled upload records a fingerprint with them): Who posts it starts on
@@ -111,10 +126,10 @@ YT_LINK = {
     # the link's span was .video-url-fadeable, then (2026-11-30) .ytcpVideoInfoVideoUrlFadeable: matched by its stem
     "link": ("document.querySelector('ytcp-video-info a[href*=youtu]')"
              " || document.querySelector('[class*=VideoUrlFadeable] a[href*=youtu], .video-url-fadeable a[href*=youtu]')"
-             " || [...document.querySelectorAll('ytcp-uploads-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch)/.test(a.href))"),
+             " || [...document.querySelectorAll('ytcp-uploads-dialog a, ytcp-video-info a, ytcp-video-upload-dialog a, ytcp-video-share-dialog a, ytcp-uploads-still-processing-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch|video)/.test(a.href))"),
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
-NEXT_WAIT = 24               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
+NEXT_WAIT = 60               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
 NEXT_EVERY = 0.5             # after a Next, how long the visibility step gets to show before Next is pressed again
 # 6.6.5: a Studio tab that was given a video keeps sending it after the dialog is done (Publish doesn't wait for the
 # upload). Opening the upload page again in that tab cancelled it: the next upload uses another tab until this one has
@@ -131,7 +146,20 @@ def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_
     if seconds and not studio_auto._wait(page, YT_LINK["link"], seconds, check, every=0.5):
         return ""
     try:
-        return str(page.eval(f"(e => e ? e.href : '')({YT_LINK['link']})", timeout=10) or "")
+        # Some Studio builds show the address in a read-only field or plain text beside Copy link.
+        candidates = (f"(() => {{ const link = {YT_LINK['link']}; "
+                      "const fields = [...document.querySelectorAll('ytcp-video-info, ytcp-video-share-dialog, "
+                      "ytcp-uploads-still-processing-dialog, [class*=VideoUrlFadeable], #video-url')]; "
+                      "return [link?.href, ...fields.flatMap(e => [e.innerText, e.value, "
+                      "...Array.from(e.querySelectorAll('input, a[href]'), f => f.value || f.href)])].filter(Boolean) })()")
+        values = page.eval(candidates, timeout=10) or []
+        # Only accept a concrete video ID; a channel, help or upload-page URL is not this post.
+        pattern = re.compile(r"https?://(?:(?:www\.)?youtube\.com/(?:shorts/|watch\?v=)|youtu\.be/|studio\.youtube\.com/video/)[\w-]{11}(?:/edit)?(?=[^\w-]|$)", re.I)
+        for value in values:
+            m = pattern.search(str(value))
+            if m:
+                return m.group(0)
+        return ""
     except cdp.CDPError:
         return ""
 
@@ -360,7 +388,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         return out
     vis = VISIBILITY.get(str(opts.get("visibility") or "public"), "PUBLIC")
     if page.eval(visibility, timeout=10):
-        out["visibility"] = _pick(page, f"document.querySelector('tp-yt-paper-radio-button[name={vis}]')", check)
+        out["visibility"] = _pick(page, _radio_control(vis), check)
     if not out["visibility"]:
         out["left"] = "Choose who can see it and publish it in the YouTube window."
         return out
@@ -380,6 +408,25 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     else:
         out["left"] = "Clip Radar pressed Publish, but YouTube didn't say it's out. Check the YouTube window."
     return out
+
+
+def _upload_picker(page: cdp.Page, check: Callable[[], None], seconds: float) -> str:
+    """Studio can land on its dashboard instead of opening the upload dialog. Use its Create menu there."""
+    create = "document.querySelector('ytcp-button#create-icon, #create-icon, button[aria-label=Create]')"
+    upload = ("document.querySelector('#upload-video, #upload-beta, ytcp-ve[aria-label=\"Upload videos\"]') || "
+              "[...document.querySelectorAll('[role=menuitem], ytcp-text-menu-item, tp-yt-paper-item')]"
+              ".find(e => /^upload videos?$/i.test((e.innerText || '').trim()))")
+    found = studio_auto._first(page, {"file": YT["file"], "login": YT["login"],
+                                     "create": studio_auto._shown(create)}, seconds, check)
+    if found != "create":
+        return found
+    # A menu can already be open if Studio restored its previous tab.
+    if not page.eval(studio_auto._shown(upload), timeout=5):
+        if not studio_auto._click_ready(page, create, check, 4):
+            return ""
+    if not studio_auto._click_ready(page, upload, check, 8):
+        return ""
+    return studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, seconds, check)
 
 
 def upload_youtube(path: str, title: str, description: str, url: str, step: Callable[[str], None],
@@ -412,6 +459,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                     page, fresh = cdp.Page(tab["webSocketDebuggerUrl"], tab.get("id", "")), True
                 else:
                     page, fresh = _yt_tab(port, url)
+                    if not fresh and not page.eval(
+                            f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5):
+                        page.close()
+                        tab = cdp.new_tab(port, url)
+                        page, fresh = cdp.Page(tab["webSocketDebuggerUrl"], tab.get("id", "")), True
 
                 def empty_picker():
                     return fresh or bool(page.eval(
@@ -429,10 +481,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                 check()
                 step("Reopening YouTube Studio")
                 time.sleep(1.0 * (attempt + 1))
-        first = studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, 45, check)
+        first = _upload_picker(page, check, 45)
         if first == "login":
             step("Sign in to YouTube in the window that opened. Clip Radar carries on when you're in.")
-            if not studio_auto._wait(page, YT["file"], studio_auto.LOGIN_WAIT, check, every=1.0):
+            if not studio_auto._wait(page, f"!({YT['login']})", studio_auto.LOGIN_WAIT, check, every=1.0) or \
+                    _upload_picker(page, check, 45) != "file":
                 raise studio_auto.StudioError("sign-in", "YouTube Studio didn't open after signing in. Sign in in Clip Radar's "
                                              "browser window, then try again.")
         elif first != "file":
@@ -458,9 +511,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if (title and not typed) or (description.strip() and not wrote):
             raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
+        initial_link = video_link(page, check, seconds=0)
         rest = _finish(page, opts, step, check) if opts is not None else {"language": _set_english(page, step, check), "url": video_link(page, check, seconds=0)}
         # Studio was brought forward before selecting the file. A closed tab at this point
         # does not invalidate a confirmed publish.
+        rest["url"] = rest.get("url") or initial_link or video_link(page, check, seconds=0)
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)

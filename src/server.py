@@ -147,7 +147,7 @@ def _storage_all() -> dict:
             tot[k]["count"] += st[k]["count"]
             tot[k]["bytes"] += st[k]["bytes"]
         tot["other_bytes"] += st["other_bytes"]
-    for k in locations.SUBFOLDERS:      # 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach
+    for k in (*locations.SUBFOLDERS, "segments"):
         tot[k] = storage.folder_use(locations.folder(k))
     return tot
 

@@ -446,22 +446,41 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
     words = None
     if it.get("words") is not None:
         # captions corrected by hand in the app
-        words = [dict(w, start=w["start"] - it["start"], end=w["end"] - it["start"])
-                 for w in it["words"] if it["start"] - 0.2 <= w["start"] < it["end"]]
+        words = [dict(w, start=max(0.0, w["start"] - it["start"]), end=min(it["end"], w["end"]) - it["start"])
+                 for w in it["words"] if w["end"] > it["start"] and w["start"] < it["end"]]
     elif (ro.captions or censoring) and pr["info"]["has_audio"]:
         set_stage(it, "preparing", "Listening for captions")
         stats = {}
+        # Bound stalled caption work while allowing longer clips proportionally more time.
+        deadline = time.monotonic() + max(180.0, (it["end"] - it["start"]) * 4)
+
+        def caption_check():
+            check()
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Caption listening timed out")
+
+        def caption_stage(step):
+            caption_check()
+            if it.get("step") != step:
+                set_stage(it, "preparing", step)
+
         try:
             if not whisper.whisper_available():
                 raise RuntimeError("The speech model is unavailable")
-            _wait_prehear(it, check, timer)
-            abs_words = listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check,
-                                               stats=stats, timer=timer)
+            _wait_prehear(it, caption_check, timer)
+            abs_words = listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, caption_check,
+                                               stats=stats, timer=timer, include_overlap=True,
+                                               waiting=lambda holder: caption_stage(
+                                                   f"Waiting for {holder}" if holder else "Waiting for the speech model"),
+                                               progress=lambda _f: caption_stage("Listening for captions"))
             if stats.get("unreadable"):
                 # Empty words from actual silence are fine. An unreadable stretch is not a completed check.
                 raise RuntimeError("Some of the clip's audio could not be read")
         except engine.Cancelled:
             raise
+        except TimeoutError as e:
+            # Keep the requested caption/censor settings intact. The queue retries a stalled speech job once.
+            raise engine.RenderInputError("caption_timeout", "Caption listening timed out. Retry when the speech model is available.") from e
         except Exception as e:
             # Whisper couldn't run (often: its first download failed). YouTube's own captions if the video
             # has them; otherwise the clip renders without captions and says so. Censoring needs the
@@ -474,8 +493,8 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
                 it["warning"] = (f"Rendered without captions: the speech model couldn't run ({str(e)[:100]}). "
                                  "Check your internet connection (it downloads the first time), then press Retry.")
                 it["captions_skipped"] = True
-        words = [{"start": w["start"] - it["start"], "end": w["end"] - it["start"], "word": w["word"]}
-                 for w in abs_words if w["start"] < it["end"]]
+        words = [{"start": max(0.0, w["start"] - it["start"]), "end": min(w["end"], it["end"]) - it["start"], "word": w["word"]}
+                 for w in abs_words if w["end"] > it["start"] and w["start"] < it["end"]]
     # 5.28.0: what the clip says, kept with its post so a post that's taken down can be learned from (takedowns.py)
     if words:
         it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:performance.SAID_MOST]
@@ -495,9 +514,11 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
         it["safety"] = {"level": res["level"], "flags": res["flags"][:20]}
         if censoring:
+            censor_result = (res if cfg.get("sensitivity", "all") == "all" else
+                             safety.scan(words or [], title, post, dict(cfg, sensitivity="all")))
             # flags you left alone or dismissed in Review aren't censored
             keep = set(it.get("keep_fps") or [])
-            res_c = dict(res, flags=[f for f in res["flags"]
+            res_c = dict(censor_result, flags=[f for f in censor_result["flags"]
                                      if checkflow.fingerprint(f, {"start": it["start"]}) not in keep])
             words, spans, mode = safety.censored(words or [], res_c, cfg)
             title, post = safety.mask_text(title, cfg), safety.mask_text(post, cfg)
@@ -726,7 +747,7 @@ def _check_picture(it: dict, pr: dict, measured=None):
 # Why a render failed, as (kind, retryable). Retryable kinds can come right on a second try with nothing
 # changed (a stall, a file another program had open); the rest need something fixed first, so they're
 # never retried automatically and the message says what to change.
-RETRYABLE = {"stalled", "broken_output", "file_locked", "memory", "gpu_memory", "ffmpeg_memory", "interrupted"}
+RETRYABLE = {"caption_timeout", "stalled", "broken_output", "file_locked", "memory", "gpu_memory", "ffmpeg_memory", "interrupted"}
 
 
 RAM_SHORT = 0.75 * 1024 ** 3        # free memory under this when something failed for memory: the PC really was short

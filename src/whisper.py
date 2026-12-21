@@ -49,6 +49,7 @@ WHISPER_KEEP = 2                    # models kept loaded at most
 # turn says what it's waiting for. "cpu": faster-whisper (_whisper_lock), "card": whisper.cpp on the card (whispercpp._lock)
 _holder: dict = {"cpu": "", "card": ""}
 _wanted: dict = {}                  # 5.45.0: jobs other than titles waiting for each Whisper
+_caption_waiting: dict = {}          # active clip renders are served before the next background stretch
 LOW_FIRST = "the clips' titles"     # who titles say they are (listening.WHO): they let others go first
 WAIT_POLL = 0.5                     # seconds between looks while waiting for a turn (Stop works while waiting)
 
@@ -66,6 +67,7 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
     same video each waited for the other's stretch, then heard it again: every stretch twice, twice as long)."""
     waited = False
     low = who.startswith(LOW_FIRST)
+    caption = who.startswith("captions")
     # 5.45.0: titles are heard clip by clip, and each clip took the next turn: a flagged-words check or Suggest segments
     # pressed on another video waited behind all 40 titles. Titles now let a job that's waiting go first.
     while low and _wanted.get(slot, 0) > 0:
@@ -74,16 +76,26 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
     if not low:
         with _busy_lock:
             _wanted[slot] = _wanted.get(slot, 0) + 1
+            if caption:
+                _caption_waiting[slot] = _caption_waiting.get(slot, 0) + 1
     try:
-        while not lock.acquire(timeout=WAIT_POLL):
-            waited = True
+        while True:
             check()
+            if not caption and _caption_waiting.get(slot, 0) > 0:
+                time.sleep(WAIT_POLL)
+            elif lock.acquire(timeout=WAIT_POLL):
+                if caption or not _caption_waiting.get(slot, 0):
+                    break
+                lock.release()
+            waited = True
             if waiting is not None:
                 waiting(_holder.get(slot) or "")
     finally:
         if not low:
             with _busy_lock:
                 _wanted[slot] = max(0, _wanted.get(slot, 0) - 1)
+                if caption:
+                    _caption_waiting[slot] = max(0, _caption_waiting.get(slot, 0) - 1)
     if waited and still is not None:
         try:
             need = still()

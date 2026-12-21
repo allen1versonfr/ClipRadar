@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.6] - 21/12/2026
+
+- Segment editing and VOD selection support Ctrl+Z. Storage can clear exported segments while keeping their edits.
+- Title generation supports emoji, and censoring recognizes more swearing and covers slightly more of each flagged word.
+- Improve Studio upload tab recovery, link capture, and Results tracking for exported VODs.
+- Caption preparation prioritizes clips over other listening work, reports speech-model waits, and retries once if listening stalls. Censoring also covers words that cross the clip boundary.
+
 ## [6.12.5] - 21/12/2026
 
 ### Added

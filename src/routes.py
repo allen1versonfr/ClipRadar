@@ -1219,13 +1219,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/delete":
             what = body.get("what")
-            if what not in ("vods", "clips") + tuple(locations.SUBFOLDERS):
+            if what not in ("vods", "clips", "segments") + tuple(locations.SUBFOLDERS):
                 return self._err("Unknown delete request.")
             if live_glue.live_active():
                 return self._err("Stop live clipping first, then delete.", 409)
             if S.busy():
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
-            if what in locations.SUBFOLDERS:
+            if what in locations.SUBFOLDERS or what == "segments":
                 # 5.45.0: VODs › Recorded streams or Exported VODs. A video with a job running on it is left alone.
                 using = [pr.get("video") for pid, pr in S.projects.items() if vodexport.busy(S, pid, pr)]
                 res = storage.delete_folder(locations.folder(what), keep=using)
@@ -1725,9 +1725,12 @@ class Handler(BaseHTTPRequestHandler):
             eid = str(body.get("id") or "")
             try:
                 if act == "add":
-                    e = segments.add(S, str(body.get("pid") or ""), body.get("start"), body.get("end"),
-                                     str(body.get("name") or ""), str(body.get("edit") or ""))
-                    return self._json({"id": e["id"], "name": e["name"]})
+                    receipt = {}
+                    segments.add(S, str(body.get("pid") or ""), body.get("start"), body.get("end"),
+                                 str(body.get("name") or ""), str(body.get("edit") or ""), receipt=receipt)
+                    return self._json(receipt)
+                if act == "undo_add":
+                    return self._json(segments.undo_add(S, body))
                 if act == "add_many":
                     # Suggest segments: the parts ticked, each a segment, into one new edit (or the one named) (5.0.3)
                     e = segments.add_many(S, str(body.get("pid") or ""), body.get("parts") or [],

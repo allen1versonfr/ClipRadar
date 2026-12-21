@@ -1544,6 +1544,8 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     pr["vod_yt_job"] = job["id"]
     pr["vod_yt"] = {"at": time.time(), "state": "working"}
     opts = dict(ytclips.upload_opts(ytclips.load()), require_english=True)
+    item["yt"] = {"at": time.time(), "auto": "working"}
+    performance.track(item, "youtube", how="youtube_dialog")
 
     def go():
         try:
@@ -1555,6 +1557,8 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             if e.step == "browser":
                 studio.open_url(YT_UPLOAD_URL)
                 where = "YouTube Studio, opening in your browser now"
+            item["yt"].update(auto="failed", error=str(e))
+            performance._save()
             pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)}
             raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
         except Exception as e:
@@ -1562,11 +1566,13 @@ def to_youtube(S, pid: str, body: dict) -> dict:
                 outcome.log("upload", "cancelled", site="youtube")
             else:
                 outcome.log("upload", "failed", site="youtube", step="error")
+            item["yt"].update(auto="failed", error=str(e)[:300] or type(e).__name__)
+            performance._save()
             pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)[:300] or type(e).__name__}
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
         state = "published" if r.get("published") else "ready"
-        pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", "")}
+        pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", ""), "url": r.get("url", "")}
         item["yt"] = {"at": time.time(), "auto": state}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         return r

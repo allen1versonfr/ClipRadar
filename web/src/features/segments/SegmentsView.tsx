@@ -99,27 +99,57 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   const rev = useRef(0), savedRev = useRef(0)
   const latest = useRef({ draft, id: edit.id })
   latest.current = { draft, id: edit.id }
-  const change = (fn: (d: Draft) => Draft) => { rev.current++; setDraft(fn) }
+  const history = useRef<Draft[]>([])
+  const change = (fn: (d: Draft) => Draft) => {
+    const current = latest.current.draft
+    const next = fn(current)
+    history.current = [...history.current.slice(-49), current]
+    rev.current++
+    latest.current.draft = next
+    setDraft(next)
+  }
+  useEffect(() => {
+    const undo = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return
+      if (event.target instanceof Element && event.target.closest('textarea, input:not([type]), input[type=text], input[type=search], [contenteditable=true]')) return
+      const previous = history.current.pop()
+      if (!previous) return
+      event.preventDefault()
+      const next = { ...previous, ver: latest.current.draft.ver }
+      rev.current++
+      latest.current.draft = next
+      setDraft(next)
+    }
+    window.addEventListener('keydown', undo)
+    return () => window.removeEventListener('keydown', undo)
+  }, [])
   const dirty = rev.current !== savedRev.current
   // a segment sent from Export VOD while nothing is being changed here: shown straight away
-  useEffect(() => { if (!dirty && edit.ver > draft.ver) setDraft(fromEdit(edit)) }, [edit, dirty, draft.ver])
-  const save = useCallback(async () => {
-    const mine = rev.current, d = latest.current.draft
-    setSaving('saving')
-    try {
-      const r = await api(SegSaved, '/api/segments/save', { id: latest.current.id, ver: d.ver, name: d.name, segments: d.segments, add_date: d.add_date })
-      savedRev.current = mine
-      setDraft(cur => ({ ...cur, ver: r.ver }))
-      setSaving('saved')
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        const fresh = (await loadView().catch(() => undefined))?.edits.find(x => x.id === latest.current.id)
-        if (fresh) { savedRev.current = rev.current; setDraft(fromEdit(fresh)) }
-        toast(err(e), 'err')
+  useEffect(() => { if (!dirty && edit.ver > draft.ver) { history.current = []; setDraft(fromEdit(edit)) } }, [edit, dirty, draft.ver])
+  const pendingSave = useRef<Promise<void>>(Promise.resolve())
+  const save = useCallback(() => {
+    pendingSave.current = pendingSave.current.then(async () => {
+      if (rev.current === savedRev.current) return
+      const mine = rev.current, d = latest.current.draft
+      setSaving('saving')
+      try {
+        const r = await api(SegSaved, '/api/segments/save', { id: latest.current.id, ver: d.ver, name: d.name, segments: d.segments, add_date: d.add_date })
+        savedRev.current = mine
+        const next = { ...latest.current.draft, ver: r.ver }
+        latest.current.draft = next
+        setDraft(next)
         setSaving('saved')
-      } else setSaving('error')
-    }
-    void refresh()
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          const fresh = (await loadView().catch(() => undefined))?.edits.find(x => x.id === latest.current.id)
+          if (fresh) { history.current = []; savedRev.current = rev.current; setDraft(fromEdit(fresh)) }
+          toast(err(e), 'err')
+          setSaving('saved')
+        } else setSaving('error')
+      }
+      void refresh()
+    })
+    return pendingSave.current
   }, [refresh, toast])
   useEffect(() => {
     if (!dirty) return
@@ -127,11 +157,10 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     return () => clearTimeout(t)
   }, [draft, dirty, save])
   // leaving the screen before the save went out: send it now
+  const saveOnLeave = useRef(save)
+  saveOnLeave.current = save
   useEffect(() => () => {
-    if (rev.current !== savedRev.current) {
-      const { draft: d, id } = latest.current
-      void api(SegSaved, '/api/segments/save', { id, ver: d.ver, name: d.name, segments: d.segments, add_date: d.add_date }).catch(() => {})
-    }
+    if (rev.current !== savedRev.current) void saveOnLeave.current()
   }, [])
 
   const segs = draft.segments

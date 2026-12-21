@@ -55,6 +55,7 @@ TERMS = {
         "fuck~", "motherfuck*", "fck~", "shit~", "bullshit~", "bitch~", "asshole~", "bastard~", "dick", "dicks",
         "dickhead~", "cunt~:2", "piss~", "pissed", "wanker~", "twat~", "bollocks", "prick~", "dumbass~", "jackass~",
         "dipshit~", "shithead~", "shitshow", "fuckboy~", "batshit",
+        "damn~", "goddamn*", "ass", "asses", "fucking", "fuckin", "fukin", "fuk~", "shitty", "motherfucker~",
     ],
     "gambling": [
         # not "slots" or "betting" alone: inventory slots, "I'm betting he dies"

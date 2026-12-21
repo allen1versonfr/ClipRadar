@@ -308,8 +308,12 @@ def title(n):
 t1 = threading.Thread(target=title, args=(1,))
 t1.start()
 first_title.wait(5)
-flag = threading.Thread(target=lambda: (whisper.turn(lock, "cpu", "the flagged-words check").__enter__(), order.append("flag"),
-                                         lock.release()))
+def flagged_words():
+    with whisper.turn(lock, "cpu", "the flagged-words check"):
+        order.append("flag")
+
+
+flag = threading.Thread(target=flagged_words)
 flag.start()
 time.sleep(0.2)
 t2 = threading.Thread(target=title, args=(2,))
@@ -319,6 +323,24 @@ done_title.set()
 for th in (t1, flag, t2):
     th.join(5)
 check("5.45.0: a job waiting for Whisper goes before the next clip's title", order == ["title 1", "flag", "title 2"], order)
+# A caption render gets the next model turn even when a scan has already been waiting.
+order.clear()
+scan_waiting, caption_waiting = threading.Event(), threading.Event()
+
+def waiting_job(who, ready):
+    with whisper.turn(lock, "cpu", who, waiting=lambda _holder: ready.set()):
+        order.append(who)
+
+with lock:
+    scan = threading.Thread(target=waiting_job, args=("the Deep scan", scan_waiting))
+    scan.start()
+    scan_waiting.wait(5)
+    cap = threading.Thread(target=waiting_job, args=("captions", caption_waiting))
+    cap.start()
+    caption_waiting.wait(5)
+for th in (scan, cap):
+    th.join(5)
+check("waiting clip captions get the model before the next background scan", order == ["captions", "the Deep scan"], order)
 whisper._holder["cpu"] = ""
 whisper.WAIT_POLL = old_poll
 check("the waiting step in words", listening.waiting_text("the Deep scan to finish hearing 1:20:00 to 1:25:00")

@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, Segments, VodCleared, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
+import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, SegSaved, Segments, VodCleared, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
@@ -624,7 +624,46 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   // the part picked to send to Segments: where it starts and ends (-1 = not set yet)
   // kept for this video, so a part marked before Clip Radar closed is still there (5.0.2)
   const [mark, setMarkNow] = useState<{ a: number; b: number }>(() => getPref<Record<string, { a: number; b: number }>>('vodxMark', {})[v.pid] ?? { a: -1, b: -1 })
-  const setMark = (m: { a: number; b: number }) => { setMarkNow(m); setPref('vodxMark', { ...getPref<Record<string, unknown>>('vodxMark', {}), [v.pid]: m }) }
+  const toast = useToast()
+  const markHistory = useRef<Array<{ mark: { a: number; b: number }; added: SegAdded | undefined; originalVer: number | undefined }>>([])
+  const undoing = useRef(false)
+  const persistMark = (m: { a: number; b: number }) => {
+    setMarkNow(m)
+    setPref('vodxMark', { ...getPref<Record<string, unknown>>('vodxMark', {}), [v.pid]: m })
+  }
+  const setMark = (m: { a: number; b: number }, added?: SegAdded) => {
+    if (undoing.current) return
+    markHistory.current = [...markHistory.current.slice(-49), { mark, added, originalVer: added?.ver }]
+    persistMark(m)
+  }
+  useEffect(() => {
+    const undo = async (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return
+      if (event.target instanceof Element && event.target.closest('textarea, input:not([type]), input[type=text], input[type=search], [contenteditable=true]')) return
+      if (undoing.current) return
+      const previous = markHistory.current.at(-1)
+      if (!previous) return
+      event.preventDefault()
+      if (previous.added?.segment && previous.added.ver != null) {
+        undoing.current = true
+        try {
+          const receipt = previous.added
+          const r = await api(SegSaved, '/api/segments/undo_add', receipt)
+          // The previous addition to this same edit can now be undone at the new version.
+          const earlier = markHistory.current.slice(0, -1).reverse().find(x => x.added?.id === receipt.id)
+          if (earlier?.added && earlier.originalVer != null && previous.originalVer != null && earlier.originalVer === previous.originalVer - 1) earlier.added.ver = r.ver
+          await loadEdits()
+        } catch (e) {
+          toast(err(e), 'err')
+          return
+        } finally { undoing.current = false }
+      }
+      markHistory.current.pop()
+      persistMark(previous.mark)
+    }
+    window.addEventListener('keydown', undo)
+    return () => window.removeEventListener('keydown', undo)
+  }, [v.pid, loadEdits, toast])
   const [what, setWhat] = useState<'music' | 'part'>('music')       // what Shift+drag marks on the timeline
   // a part Suggest segments suggested that's in Segments now is drawn once, as sent
   const foundBoxes = (v.found?.parts ?? []).map((p, i): Box => ({ id: `f${i}`, start: p.start, end: p.end, lane: 1, kind: p.quiet ? 'off' : 'seg', label: `${i + 1}. ${p.name}` }))
@@ -725,7 +764,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
 /** Pick a part of the video with the player (where it starts, where it ends) and send it to an edit in Segments. */
 function SendToSegments({ v, now, seek, mark, setMark, edits, onSent, inside = '' }: {
   v: VodExportVideo; now: number; seek: (t: number) => void
-  mark: { a: number; b: number }; setMark: (m: { a: number; b: number }) => void
+  mark: { a: number; b: number }; setMark: (m: { a: number; b: number }, added?: SegAdded) => void
   edits: Array<{ id: string; name: string }>; onSent: () => Promise<void>
   inside?: string                                    // 5.23.0: the segment it's a smaller part of, on the third row
 }) {
@@ -741,7 +780,7 @@ function SendToSegments({ v, now, seek, mark, setMark, edits, onSent, inside = '
     try {
       const r = await api(SegAdded, '/api/segments/add', { pid: v.pid, start: a, end: b, name: name.trim(), edit: target === 'new' ? '' : target })
       setTo(r.id); setPref('segTo', r.id)
-      setMark({ a: -1, b: -1 }); setName('')
+      setMark({ a: -1, b: -1 }, r); setName('')
       await onSent()
       toast(`Sent to ${r.name}.`, '', [{ label: 'Open Segments', fn: () => { location.hash = `#segments/${r.id}` } }])
     } catch (e) { toast(err(e), 'err') }

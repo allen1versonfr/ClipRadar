@@ -130,6 +130,12 @@ try:
     check("and carries on once you're in", (done.get("r") or {}).get("ready") is True, (done, steps))
     srv.shutdown()
 
+    srv = start("dashboard")
+    r = youtube_auto.upload_youtube(video, "Clip 😭", "", srv.url, steps.append,
+                                    opts={"kids": False, "visibility": "public", "publish": True})
+    check("Studio dashboard opens Create and Upload videos without intervention", r.get("published") and r.get("url"), r)
+    srv.shutdown()
+
     # ---- 5.1, a clip: Settings › YouTube's choices made in the dialog, and Publish pressed only when asked
     srv = start()
     del steps[:]
@@ -163,6 +169,12 @@ try:
                                     opts={"kids": False, "tags": "", "visibility": "public", "publish": True})
     check("delayed Next and Publish work without waiting for a missing optional link",
           r["published"] and not r["url"] and time.monotonic() - t0 < 10, r)
+    srv.shutdown()
+
+    srv = start("moderncontrols")
+    r = youtube_auto.upload_youtube(video, "Clip", "", srv.url, lambda s: None,
+                                    opts={"kids": False, "visibility": "public", "publish": True})
+    check("modern Studio radios, hidden step controls and explicit published toast are recognized", r.get("published"), r)
     srv.shutdown()
 
     srv = start("renamedlink")

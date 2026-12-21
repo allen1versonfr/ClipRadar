@@ -720,12 +720,15 @@ if shutil.which("ffmpeg"):
     with (patch.object(ytclips, "load", return_value=dict(ytclips.DEFAULTS, publish=True)),
           patch.object(vodexport.studio_auto, "available", return_value=True),
           patch.object(vodexport.youtube_auto, "upload_youtube",
-                       return_value={"language": "en", "published": True}) as upload):
+                       return_value={"language": "en", "published": True, "url": "https://studio.youtube.com/video/BGQWPY4IigY/edit"}) as upload):
         job = wait(server.jobs[vodexport.to_youtube(server, PID, {"auto": True})["job"]])
         check("VOD upload uses the publishing preference and requires English",
               job["status"] == "done" and upload.call_args.kwargs["opts"]["publish"]
               and upload.call_args.kwargs["opts"]["require_english"]
               and server.projects[PID]["vod_yt"]["state"] == "published")
+        import performance
+        check("VOD upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"
+              and p.get("kind") == "vod" for p in performance.results([])["items"]))
     check("a title YouTube takes", vodexport.studio_auto.youtube_title("  My <best>\n stream " + "x" * 200) ==
           ("My best stream " + "x" * 200)[:100].rstrip())
 else:
