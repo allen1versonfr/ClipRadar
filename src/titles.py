@@ -391,7 +391,13 @@ def garbled(text: str) -> bool:
     commas = len(re.findall(r"\w[!?]?,", text))
     if commas >= 3 and commas / len(toks) >= 0.5 and (odd / len(toks) >= 0.25 or len(set(map(str.lower, toks))) < 0.7 * len(toks)):
         return True
-    symbols = sum(1 for c in text if not (c.isalnum() or c.isspace() or c in ".,!?'\"-…*"))
+    # Emoji alongside real words are intentional title punctuation, including multi-codepoint emoji.
+    emoji_count = sum(0x1F000 <= ord(c) <= 0x1FAFF or 0x2600 <= ord(c) <= 0x27BF for c in text)
+    if emoji_count >= 2 and emoji_count >= len(toks):
+        return True
+    symbols = sum(1 for c in text if not (c.isalnum() or c.isspace() or c in ".,!?\'\"-…*" or
+                                         0x1F000 <= ord(c) <= 0x1FAFF or 0x2600 <= ord(c) <= 0x27BF or
+                                         ord(c) in (0x200D, 0xFE0F)))
     return symbols >= 2
 
 
