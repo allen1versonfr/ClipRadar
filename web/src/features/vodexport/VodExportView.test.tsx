@@ -544,6 +544,26 @@ describe('Export VOD', () => {
     expect(await screen.findByTestId('vodx-send-btn')).toBeTruthy()
   })
 
+  it('cuts chunks from the already exported VOD with its own timeline', async () => {
+    const calls: Array<[string, unknown]> = []
+    const v = { ...VIDEO, exported: true, export_name: 'Cleaned VOD.mp4', export_duration: 120 }
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [v] }))
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit cuts' }))
+    const panel = screen.getByTestId('vodx-trim')
+    expect(within(panel).getByTestId('vodx-trim-player').getAttribute('src')).toBe('/vod/p1?exported=1&name=Cleaned%20VOD.mp4')
+    const a = within(panel).getByLabelText('Start (seconds)'), b = within(panel).getByLabelText('End (seconds)')
+    fireEvent.change(a, { target: { value: '10' } }); fireEvent.change(b, { target: { value: '20' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add cut' }))
+    fireEvent.change(a, { target: { value: '18' } }); fireEvent.change(b, { target: { value: '25' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add cut' }))
+    expect(within(panel).getAllByRole('button', { name: 'Remove cut' })).toHaveLength(1)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save trimmed VOD' }))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/trim')).toEqual({ pid: 'p1', source_name: 'Cleaned VOD.mp4', cuts: [[10, 25]] }))
+    pause.mockRestore()
+  })
+
   it('5.23.0: a part that is a segment of its own is not inside anything', async () => {
     const found = { at: 3, heard: 'all', parts: [{ start: 600, end: 4200, name: 'Plays Valorant', on: true, edge: 'screen' }] }
     localStorage.setItem('vc_vodxMark', JSON.stringify({ p1: { a: 100, b: 700 } }))

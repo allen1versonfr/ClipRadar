@@ -79,13 +79,24 @@ def _yt_title(it: dict) -> str:
     title = (it.get("title") or "").strip()
     if it.get("platform") == "youtube":
         return title
-    return _caption_words(it.get("post") or "") or title
+    caption = _caption_words(it.get("post") or "")
+    if re.fullmatch(r"From (?:the|.+['’]s) (?:stream|video)", caption, re.I):
+        # A short source credit is a good description, but the actual moment belongs in the video title.
+        return title or caption
+    return caption or title
 
 
 def _fill(template: str, it: dict) -> str:
     nf = it.get("name_fields") or {}
     post = (it.get("post") or "").strip()
     tags = " ".join(w for w in post.split() if w.startswith("#"))
+    if template == DEFAULTS["description"] and re.fullmatch(r"From (?:the|.+['’]s) (?:stream|video)", _caption_words(post), re.I):
+        source = it.get("link") or ""
+        if source:
+            streamer = str(nf.get("streamer") or "").strip()
+            credit = f"From {streamer}'s stream: {source}" if streamer else source
+            return "\n\n".join(x for x in (credit, tags) if x)
+        return post
     values = {"title": _yt_title(it), "caption": post or (it.get("title") or "").strip(),
               "streamer": str(nf.get("streamer") or ""), "source": it.get("link") or "", "hashtags": tags}
     out = re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), template)

@@ -375,6 +375,39 @@ if shutil.which("ffmpeg"):
         check("no captions, no subtitle file", r["srt"] == "" and not r["captions"], r)
         check("no working files left behind after a copy", not [f for f in os.listdir(r["folder"]) if f.startswith("vc_")])
 
+    # Cut from the cleaned output, without hearing or processing the music a second time.
+    source = r["path"]
+    check("overlapping cuts are removed once", vodexport.trim_plan([[1, 3], [2, 4], [8, 9]], 10) == [(0, 1), (4, 8), (9, 10)])
+    try:
+        vodexport.trim_plan([[0, 10]], 10)
+        check("cutting everything is refused", False)
+    except ValueError:
+        check("cutting everything is refused", True)
+    job = wait(vodexport.start_trim(server, PID, {"source_name": os.path.basename(source), "cuts": [[2.3, 4.1], [15, 18]]}))
+    cut = job.get("result") or {}
+    check("two chunks cut out of the already cleaned VOD", job["status"] == "done" and cut.get("cut_seconds") == 4.8,
+          (job.get("error"), cut))
+    if job["status"] == "done":
+        info = engine.probe(cut["path"])
+        check("the cut video keeps its original dimensions and duration is shortened", abs(info["duration"] - 35.2) < 0.4
+              and info["width"] == 640 and info["height"] == 360, info)
+        check("already muted audio stays muted and later sound is present", rms(cut["path"], 4.3) < 0.005
+              and rms(cut["path"], 10.2) > 0.05)
+        check("the uncut cleaned VOD still exists and uploads use the new copy", os.path.isfile(source)
+              and server.projects[PID]["vod_out"] == cut["path"] and not listened)
+        check("the video opened again from Exported VODs can be cut", vodexport.trim_source({"video": source}) == source)
+        check("no trim work folders remain", not [f for f in os.listdir(cut["folder"]) if f.startswith("vc_trim_")])
+    # Keyframe-aligned cuts use the copied-picture path, without any extra decoding or resizing.
+    key_source = os.path.join(locations.exported_dir(), "keyframe trim sample.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=12",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "0", "-c:a", "aac", key_source], check=True)
+    key_pid = vodexport.open_video(server, path=key_source)
+    key_job = wait(vodexport.start_trim(server, key_pid, {"source_name": os.path.basename(key_source), "cuts": [[2, 4], [8, 9]]}))
+    fast = key_job.get("result") or {}
+    check("keyframe-aligned cutting copies the picture and retains the correct duration",
+          key_job["status"] == "done" and fast.get("copied") and abs(fast.get("length", 0) - 9) <= 0.3, (key_job.get("error"), fast))
+
     # ---- a music stretch through the music remover: only that stretch goes through the model
     Nothing.calls = 0
     voicekeep.session_impl[0] = Nothing()

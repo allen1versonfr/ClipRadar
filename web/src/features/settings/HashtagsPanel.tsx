@@ -123,7 +123,7 @@ export function HashtagsPanel({ reloadKey = 0 }: { reloadKey?: number }) {
         </div>
         <div className="tag-card">
           <div className="fld"><b className="tag-head">In post captions</b><span className="hint">On or off with "Add hashtags to post captions" in Titles and captions.</span></div>
-          <label className="chk" title="The platform, the streamer and the clip's mood"><input type="checkbox" checked={draft.postAuto}
+          <label className="chk" title="The known creator, game or category, relevant topic, and source platform. Your own tags take priority."><input type="checkbox" checked={draft.postAuto}
                  onChange={e => change({ postAuto: e.target.checked }, true)} /><span>Clip Radar's tags for each clip</span></label>
           <label className="fld">On every post
             <input className="input" placeholder="#fyp #clips" spellCheck={false} value={draft.postGlobal} onChange={e => change({ postGlobal: e.target.value })} />

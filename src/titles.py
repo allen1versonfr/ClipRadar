@@ -26,134 +26,107 @@ import spelling
 VIBES = {
     # templates: titles about how the clip went over, all backed by the vibe's evidence (chat and speech)
     # named: the same with the streamer's name ({n}). topic / topic_named (4.36): with what chat was talking
-    # about ({t}, a noun chat used: "the hair", "his phone"). hooks: post captions. tags: a mood hashtag
-    # each, varied between clips
+    # about ({t}, a noun chat used: "the hair", "his phone"). hooks: short fallback captions.
     "funny": {
         "emoji": "😂",
-        "tags": ["#funny", "#funnymoments"],
         "chat": {"haha", "hahaha"},
         "said": {"haha", "hahaha", "lol", "funny", "hilarious", "joke", "laughing", "dying", "crying"},
-        "templates": ["Chat could not stop laughing", "This had chat in tears", "Why is this so funny",
-                      "Chat lost it at this", "This one broke chat", "The whole chat lost it",
-                      "I can't stop replaying this", "Nobody was ready for this one", "This is too funny",
-                      "The timing on this", "Chat is still recovering from this"],
-        "named": ["{n} had chat crying laughing", "{n} made chat lose it", "Chat could not stop laughing at {n}",
-                  "{n} broke chat with this", "Only {n} could make chat laugh like this", "{n} had everyone in tears",
-                  "{n} is too funny for this", "{n} had chat on the floor", "Chat will never let {n} live this down",
-                  "This {n} moment had chat dying"],
-        "topic": ["Chat lost it over the {t}", "The {t} had chat crying", "Chat could not get over the {t}"],
-        "topic_named": ["{n} and the {t} had chat crying", "{n} vs the {t}"],
-        "hooks": ["Chat could not stop laughing at this one", "I can't stop replaying this", "The whole chat lost it",
-                  "Nobody was ready for this", "This had chat in tears", "Wait for the reaction",
-                  "I'm still laughing at this", "Chat was in tears", "Watch it twice, it gets funnier",
-                  "The way chat reacted", "This one never gets old"],
-        "describe": "Chat could not stop laughing at this one",
+        "templates": ['The timing on that', 'Trying not to laugh', 'The funny reaction', 'The laugh at the end',
+                   'What a reaction', 'That was hilarious', 'Too funny 😭', 'Couldn’t hold it together',
+                   'The way that happened', 'No way 😂', 'The funny part'],
+        "named": ['{n}’s reaction 😂', '{n} trying not to laugh', '{n} couldn’t hold it together', '{n}’s laugh',
+                   'A funny moment with {n}', '{n} and the timing', '{n} laughing at this', '{n}’s reaction to this',
+                   '{n} cracks up', 'That caught {n} laughing'],
+        "topic": ['The {t} 😂', 'The reaction to the {t}', 'Everyone talking about the {t}'],
+        "topic_named": ['{n} and the {t}', '{n}’s reaction to the {t}'],
+        "hooks": ['The timing', 'That reaction', 'Trying not to laugh', 'The funny part', 'That was hilarious',
+                   'The laugh at the end', 'Too funny', 'What a reaction', 'The way that happened',
+                   'Couldn’t hold it together', 'The laughs'],
     },
     "hype": {
         "emoji": "🔥",
-        "tags": ["#hype", "#letsgo", "#insane"],
         "chat": {"letsgo"},
         "said": {"lets", "let's", "go", "yes", "clutch", "insane", "crazy", "goat", "easy", "gg",
                  "won", "win", "finally"},
-        "templates": ["Chat went crazy for this", "Chat could not believe this", "The whole chat was hyped",
-                      "Chat erupted for this", "This had chat going crazy", "The energy in chat",
-                      "Chat was screaming for this", "Chat lost its mind over this", "The loudest chat has ever been",
-                      "Turn your sound up for this one", "Chat could not calm down after this",
-                      "This is why we watch"],
-        "named": ["Chat went crazy for {n}", "{n} got the whole chat hyped", "{n}'s chat could not believe this",
-                  "{n} had chat going crazy", "{n} made chat erupt", "The whole chat went wild for {n}",
-                  "{n} had the whole chat screaming", "{n}'s chat lost its mind", "Nobody hypes chat up like {n}",
-                  "{n} and chat at full volume"],
-        "topic": ["Chat went crazy over the {t}", "The {t} had chat going crazy"],
-        "topic_named": ["{n} and the {t} had chat going crazy", "Chat went crazy for {n}'s {t}"],
-        "hooks": ["Chat went crazy for this one", "The energy in chat", "Chat erupted for this",
-                  "Turn the sound up for this one", "The whole chat was screaming", "Chat lost its mind",
-                  "The energy here is unreal", "Chat could not calm down after this", "Listen to chat on this one",
-                  "This is why we watch"],
-        "describe": "Chat went crazy for this one",
+        "templates": ['What a reaction', 'The excited reaction', 'The reaction was loud', 'So much excitement',
+                   'The big reaction', 'That was intense', 'The reaction in the moment', 'That energy',
+                   'The excitement here', 'Listen to that reaction', 'What a moment', 'The reaction afterwards'],
+        "named": ['{n}’s reaction', '{n} was excited', '{n} in the moment', '{n} getting hyped',
+                   'The reaction from {n}', '{n} reacting live', 'What a reaction from {n}', '{n}’s excitement',
+                   '{n} and the reaction', '{n} caught in the moment'],
+        "topic": ['The reaction to the {t}', 'The excitement over the {t}'],
+        "topic_named": ['{n} and the {t}', '{n} reacts to the {t}'],
+        "hooks": ['What a reaction', 'The excitement', 'The big reaction', 'That energy', 'The reaction afterwards',
+                   'So much excitement', 'The moment it happened', 'That was intense', 'The reaction here',
+                   'The reaction live'],
     },
     "shock": {
         "emoji": "😳",
-        "tags": ["#unexpected", "#wtf", "#nowaying"],
         "chat": {"noway"},
         "said": {"what", "wait", "how", "huh", "wtf", "omg", "no", "way", "holy", "god"},
-        "templates": ["Wait for it...", "Chat was not ready for this", "What just happened",
-                      "Nobody saw this coming", "Chat could not believe what happened", "No one expected this",
-                      "Did that really just happen", "Chat went silent for a second", "I had to watch this twice",
-                      "The way chat reacted to this"],
-        "named": ["{n}'s chat was not ready for this", "{n} and chat did not see this coming", "Wait for {n}'s reaction...",
-                  "Nobody expected this from {n}", "{n} left chat speechless"],
-        "topic": ["Nobody expected the {t}", "Chat was not ready for the {t}"],
-        "topic_named": ["{n} was not ready for the {t}", "Nobody expected {n}'s {t}"],
-        "hooks": ["Nobody saw this coming", "Chat was not ready for this", "Wait for it", "What just happened",
-                  "I had to watch this twice", "Chat went quiet, then this", "Nobody expected that",
-                  "The way chat reacted to this"],
-        "describe": "Nobody saw this coming",
+        "templates": ['Wait, what?', 'That was unexpected', 'The look of disbelief', 'How did that happen?',
+                   'What just happened?', 'The surprise reaction', 'No way', 'The unexpected moment',
+                   'The reaction afterwards', 'That took a second to process'],
+        "named": ['{n}’s reaction', '{n} in disbelief', '{n} was surprised', '{n} trying to process it',
+                   'The surprise reaction from {n}'],
+        "topic": ['The reaction to the {t}', 'That {t} was unexpected'],
+        "topic_named": ['{n} and the {t}', '{n} reacts to the {t}'],
+        "hooks": ['That was unexpected', 'The surprise reaction', 'Wait, what?', 'The reaction afterwards',
+                   'The disbelief', 'What just happened?', 'The unexpected moment', 'That took a second to process'],
     },
     "fail": {
         "emoji": "💀",
-        "tags": ["#fail", "#unlucky", "#rip"],
         "chat": {"rip", "sadge", "unlucky", "throw", "throwing", "bozo", "copium", "classic"},
         "said": {"no", "why", "nooo", "unlucky", "rip", "dead", "died", "lost", "terrible", "throw"},
-        "templates": ["This did not go as planned", "It was all going so well...", "Chat felt this one",
-                      "That did not end well", "So close", "Pain"],
-        "named": ["It was all going so well for {n}...", "This did not go as planned for {n}", "{n}'s chat felt this one",
-                  "{n} will not forget this one", "Chat felt this one for {n}"],
-        "topic": ["The {t} did not go as planned", "It was all going so well with the {t}..."],
-        "topic_named": ["{n} and the {t} did not go as planned"],
-        "hooks": ["It was all going so well", "Chat felt this one", "This did not go as planned", "So close",
-                  "The pain in chat"],
-        "describe": "It was all going so well",
+        "templates": ['That didn’t go well', 'So close', 'That didn’t go as planned', 'The reaction afterwards',
+                   'That hurt', 'A rough moment'],
+        "named": ['{n}’s reaction', 'A rough moment for {n}', '{n} was so close', '{n}’s reaction afterwards',
+                   'That didn’t go as planned for {n}'],
+        "topic": ['The {t} didn’t go as planned', 'The reaction to the {t}'],
+        "topic_named": ['{n} and the {t}'],
+        "hooks": ['So close', 'That didn’t go well', 'The reaction afterwards', 'A rough moment', 'That hurt'],
     },
     # 4.34: chat not getting it ("???", "huh", "wdym") and an awkward moment ("uhhh", "😬", "yikes") are told
     # apart by analysis.reaction_kind; "huh" and "???" used to count as shock
     "confused": {
         "emoji": "🤔",
-        "tags": ["#confused"],
         "chat": set(),
         "said": {"huh", "confused", "understand", "wait", "what"},
-        "templates": ["Chat was so confused", "Nobody understood what just happened", "Can someone explain this",
-                      "Wait, what just happened?", "Chat is still trying to figure this out"],
-        "named": ["{n} left chat so confused", "Can someone explain what {n} just did", "Nobody understood {n} here",
-                  "{n} had chat asking questions"],
-        "topic": ["Nobody understood the {t}", "Can someone explain the {t}"],
-        "topic_named": ["Can someone explain {n}'s {t}"],
-        "hooks": ["Chat had no idea what just happened", "Can someone explain this", "Wait, what?",
-                  "Chat is still confused"],
-        "describe": "Chat had no idea what just happened",
+        "templates": ['Wait, what?', 'What’s going on?', 'That was confusing', 'Trying to figure it out',
+                   'The confused reaction'],
+        "named": ['{n} trying to figure it out', '{n}’s confused reaction', '{n} in confusion',
+                   'The reaction from {n}'],
+        "topic": ['The confusion over the {t}', 'Trying to understand the {t}'],
+        "topic_named": ['{n} and the {t}'],
+        "hooks": ['Wait, what?', 'Trying to figure it out', 'The confused reaction', 'That was confusing'],
     },
     "cringe": {
         "emoji": "😬",
-        "tags": ["#awkward", "#cringe"],
         "chat": set(),
         "said": {"awkward", "uh", "um", "uhh", "umm", "sorry", "cringe", "embarrassing"},
-        "templates": ["This got awkward fast", "The silence after this", "Chat could not handle this",
-                      "Secondhand embarrassment", "The awkward silence", "Chat did not know what to say"],
-        "named": ["{n} made it so awkward", "This got awkward fast for {n}", "{n}'s chat could not handle this",
-                  "{n} and the awkward silence"],
-        "topic": ["The {t} got awkward fast", "Chat could not handle the {t}"],
-        "topic_named": ["{n} and the {t} got awkward fast"],
-        "hooks": ["This got awkward fast", "The silence after this", "Secondhand embarrassment",
-                  "Chat did not know what to say"],
-        "describe": "This got awkward fast",
+        "templates": ['That got awkward', 'The awkward moment', 'That silence', 'The reaction afterwards',
+                   'Well, that was awkward', 'The awkward reaction'],
+        "named": ['{n}’s reaction', 'An awkward moment with {n}', '{n} and the awkward moment',
+                   '{n}’s awkward reaction'],
+        "topic": ['The awkward moment with the {t}', 'The reaction to the {t}'],
+        "topic_named": ['{n} and the {t}'],
+        "hooks": ['That got awkward', 'The awkward moment', 'The reaction afterwards', 'That silence'],
     },
     "wholesome": {
         "emoji": "🥹",
-        "tags": ["#wholesome", "#cute"],
         "chat": {"<3", "❤", "❤️", "aww", "awww", "cute", "wholesome", "peepohappy", "hug"},
         "said": {"love", "thank", "thanks", "cute", "aww", "appreciate"},
-        "templates": ["Chat was so wholesome here", "Moments like this", "This one hits different"],
-        "named": ["A wholesome moment with {n}", "{n}'s chat was so wholesome here", "{n} moments like this"],
-        "topic": ["The {t} was so wholesome"],
-        "topic_named": ["{n} and the {t}"],
-        "hooks": ["A wholesome moment", "Moments like this", "This one hits different"],
-        "describe": "A wholesome moment",
+        "templates": ['A sweet moment', 'That was sweet', 'A wholesome moment'],
+        "named": ['A sweet moment with {n}', '{n}’s reaction', 'A wholesome moment with {n}'],
+        "topic": ['The sweet moment with the {t}'],
+        "topic_named": ['{n} and the {t}'],
+        "hooks": ['A sweet moment', 'That was sweet', 'A wholesome moment'],
     },
 }
-NEUTRAL = ["You have to see this", "Wait for it...", "Watch till the end", "Don't scroll past this one",
-           "This had to be clipped", "Watch this one", "The moment it happened", "Keep watching"]
-NEUTRAL_NAMED = ["{n} moment you have to see", "Wait for it... ({n})", "Watch {n} till the end"]
-CLIP_REQ = ["Chat said clip it", "Chat made me clip this"]
+NEUTRAL = ["Stream highlight", "A moment from the stream", "From the stream", "The moment live",
+           "Live stream clip", "A clip from the stream", "Stream moment", "The highlight"]
+NEUTRAL_NAMED = ["{n} live", "A moment with {n}", "{n} stream highlight"]
+CLIP_REQ = ["Chat asked for a clip", "Chat said clip it"]
 CLIP_REQ_NAMED = ["{n}'s chat said clip it"]
 BASE_TAGS = ["#twitch"]
 # a video from YouTube or X gets that platform's tag and name instead (sources.PLATFORMS keys); files and other
@@ -166,7 +139,7 @@ NOT_GAMES = {"just chatting", "irl", "talk shows & podcasts", "music", "art", "a
 # a few of Twitch's non-game categories have a tag people use for them
 CATEGORY_TAGS = {"just chatting": "#justchatting", "irl": "#irl", "talk shows & podcasts": "#podcast",
                  "music": "#music", "chess": "#chess", "sports": "#sports", "asmr": "#asmr"}
-MAX_TAGS = 5
+MAX_TAGS = 4
 STRONG = {"no", "way", "what", "bro", "dude", "wait", "insane", "crazy", "oh", "god", "yes", "let's",
           "lets", "go", "holy", "dead", "how", "why", "never", "literally", "actually", "impossible",
           "clutch", "chat", "bruh", "nah", "yo", "stop", "run"}
@@ -197,6 +170,7 @@ his hers our ours their they're you're we're i'm im i'd i'll i've don't dont can
 again still even ever never always very much more most too also only well right good bad nice cool okay yes yeah
 come came go went say said tell told look looks looking guys chat bro dude man thing things stuff something
 anything nothing everything way time today real quick literally actually honestly basically every
+somebody someone nobody anyone everybody anybody person people wants saying talking keep mind there's
 """.split())
 # titles-v2: everyday words that, capitalised in the middle of a run of speech, start a new sentence
 SENTENCE_WORDS = (PLAIN | STRONG | FILLER | CLAUSE_START | LEAD_FILLER | DANGLING_START | {
@@ -559,10 +533,27 @@ def _pick(pool: list, used: set, seed: int) -> list:
     return [t for t in turned if t.lower() not in used] + [t for t in turned if t.lower() in used]
 
 
-TRAIL_FILLER = {"like", "so", "and", "but", "um", "uh", "the", "a", "to", "of", "or", "you", "know"}
+TRAIL_FILLER = {"like", "so", "and", "but", "um", "uh", "the", "a", "to", "of", "or", "you", "know",
+                "by", "from", "with", "after", "before", "for", "at", "into"}
 
 
-def polish(text: str) -> str:
+ACRONYMS = {"ai", "afk", "atm", "cod", "cpu", "fps", "gta", "irl", "nba", "nfl", "nhl", "npc", "pc", "pov", "tko", "ufc", "wwe"}
+_ACRONYM_RX = re.compile(r"\b(?:" + "|".join(sorted(ACRONYMS)) + r")\b", re.I)
+
+
+def sentence_case(text: str, names=()) -> str:
+    """Natural capitalization for automatic text, retaining the spelling of known names."""
+    t = (text or "").strip()
+    t = _ACRONYM_RX.sub(lambda m: m[0].upper(), t)
+    t = re.sub(r"(?<![\w#@])i(?=\b|['’])", "I", t)
+    for name in names:
+        if name and len(name) > 1 and name.lower() in t.lower():
+            display = name[0].upper() + name[1:] if name.islower() else name
+            t = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", lambda _m: display, t, flags=re.I)
+    return re.sub(r"(^|[.!?]\s+|\n)([^\w\s]*\s*)([^\W\d_])", lambda m: m[1] + m[2] + m[3].upper(), t)
+
+
+def polish(text: str, names=()) -> str:
     """Tidy a title: sentence case for shouting, no stammered repeats, no trailing filler, one '!'."""
     t = re.sub(r"\s+", " ", (text or "").strip())
     t = re.sub(r":(sob|cry|joy|skull|fire|heart):", lambda m: {
@@ -583,15 +574,13 @@ def polish(text: str) -> str:
     t = re.sub(r"([!?])\1+", r"\1", t)
     t = re.sub(r"\.{4,}", "...", t)
     words = t.split()
-    while len(words) > 2 and re.sub(r"[^\w']", "", words[-1]).lower() in TRAIL_FILLER:
+    while len(words) > 2 and not words[-1].endswith(("?", "!")) and re.sub(r"[^\w']", "", words[-1]).lower() in TRAIL_FILLER:
         words = words[:-1]
     t = " ".join(words).strip(" ,;:-")
     if len(t) > 60:                                            # keep titles readable on a phone
         cut = t[:58].rsplit(" ", 1)[0].rstrip(",;:-")
         t = cut + "..."
-    if t:
-        t = t[0].upper() + t[1:]
-    return t
+    return sentence_case(t, names)
 
 
 def _name(streamer: str) -> str:
@@ -655,58 +644,38 @@ GAME_ALIASES = {"grand theft auto v": "gta5", "counter-strike": "cs2", "counter-
 
 def hashtags(vibe: Optional[str], streamer: str = "", game: str = "", platform: str = "twitch",
              topic_word: str = "", category: str = "", seed: int = 0) -> list:
-    """A few relevant tags, most specific first: the streamer, the game or what kind of stream it is, what chat
-    was talking about, the clip's mood (one of a few, varied by seed), then the platform. #gaming only when it's
-    known to be a game (4.36: before, every YouTube video got #gaming, and every Twitch clip #twitchclips)."""
+    """Use the known creator, actual game or stream category and source platform."""
     tags = []
-    n = re.sub(r"[^\w]", "", _name(streamer))
+    n = re.sub(r"[^\w]", "", _name(streamer)).lower()
     if n:
-        tags.append("#" + n.lower())
-    gt = game_tag(game) if game else ""
+        tags.append("#" + n)
+    gt = game_tag(game) if game else CATEGORY_TAGS.get((category or "").strip().lower(), "")
     if gt:
         tags.append(gt)
-    if topic_word:
-        tags.append("#" + topic_word)
-    if vibe in VIBES:
-        pool = VIBES[vibe]["tags"]
-        tags.append(pool[seed % len(pool)])
-    if is_game(game, category) and "#gaming" not in tags:
+        if is_game(game, category) and topic_word and re.fullmatch(r"[a-z0-9]{3,24}", topic_word):
+            tags.append("#" + topic_word)
+    elif is_game(game, category):
         tags.append("#gaming")
-    if n and len(tags) < MAX_TAGS - 1:
-        tags.append("#" + n.lower() + "clips")       # fans follow "#kaicenatclips", "#ishowspeedclips"
+    if n and not gt:
+        tags.append("#" + n + "clips")
     tags += PLATFORM_TAGS.get(platform, BASE_TAGS)
-    out = []
-    for t in tags:
-        if t and t.lower() not in [x.lower() for x in out]:
-            out.append(t)
-    plat = PLATFORM_TAGS.get(platform, BASE_TAGS)
-    if len(out) > MAX_TAGS and plat and plat[0] in out:
-        # the platform's tag stays (people follow #twitch); what goes is the least specific of the rest
-        out = [t for t in out if t != plat[0]][:MAX_TAGS - 1] + [plat[0]]
-    return out[:MAX_TAGS]
+    return list(dict.fromkeys(t for t in tags if t))[:MAX_TAGS]
 
 
 def describe(vibe: Optional[str], quote: str, streamer: str = "", emoji: str = "👀", platform: str = "twitch",
              used: Optional[set] = None, seed: int = 0) -> str:
-    """A post caption, separate from the title: what was said (or a line about how chat took it, one of a few,
-    not given twice in a stream), and whose stream."""
+    """A grounded quotation or a short description with the source when known."""
     name = _name(streamer)
     where = PLATFORM_NAMES.get(platform, "Twitch")
+    credit = f" ({name} on {where})" if name else ""
     if quote:
-        text = f'"{quote}"' + (f" ({name} on {where})" if name else "")
-        return f"{text} {emoji}".strip()
+        return sentence_case(f'"{quote}"{credit}', (name,))
     if vibe in VIBES:
         pool = _pick(VIBES[vibe]["hooks"], set(), seed)
-        # used holds whole captions ("Wait for it, live on X's stream 😳"): the hook used least so far, so a long
-        # stream goes round them all before repeating one
-        times = {h: sum(1 for u in (used or ()) if u.startswith(h.lower())) for h in pool}
-        hook = min(pool, key=lambda h: times[h]) if pool else VIBES[vibe]["describe"]
-        credit = [f", live on {name}'s stream", f" ({name} on {where})", f" · {name}'s stream"][seed % 3]
-        text = hook + (credit if name else "")
-    else:
-        what = "stream" if where == "Twitch" else "video"       # a YouTube or X upload isn't a stream
-        text = f"A moment from {name}'s {what}" if name else f"A moment from the {what}"
-    return f"{text} {emoji}".strip()
+        lead = min(pool, key=lambda h: sum(u.startswith(h.lower()) for u in (used or ())))
+        return sentence_case(lead + credit, (name,))
+    what = "stream" if where == "Twitch" else "video"
+    return sentence_case(f"From {name}'s {what}" if name else f"From the {what}", (name,))
 
 
 # titles-v2: a question at the end of a caption, for comments. Only asks; never says what happened
@@ -733,32 +702,19 @@ def _has_specific(text: str) -> bool:
 
 def caption(vibe: Optional[str], lines: list, streamer: str = "", emoji: str = "👀", platform: str = "twitch",
             used: Optional[set] = None, seed: int = 0) -> str:
-    """titles-v2: a post caption that says something specific the title doesn't: the first of lines (another line
-    said on stream, a viewer's clip title, chat's phrase), else a line about how chat took it; then a question
-    for comments and whose stream. Nothing in it is given twice in a stream where it can be helped."""
+    """Use a distinct line from the moment before falling back to a brief reaction or source."""
     used = used or set()
     name = _name(streamer)
     where = PLATFORM_NAMES.get(platform, "Twitch")
-    lead = ""
-    for kind, text in lines:
-        cand = f'"{text}"' if kind == "quote" else text
-        if text and not any(cand.lower() in u or text.lower() in u for u in used):
-            lead = cand
-            break
     credit = f" ({name} on {where})" if name else ""
-    if not lead:
-        if vibe not in VIBES:
-            return describe(vibe, "", streamer, emoji, platform, used, seed)
-        pool = _pick(VIBES[vibe]["hooks"], set(), seed)
-        times = {h: sum(1 for u in used if u.startswith(h.lower())) for h in pool}
-        lead = min(pool, key=lambda h: times[h])
-    return f"{lead} {emoji}{_ask(vibe, used, seed)}{credit}".strip()
+    for kind, text in lines:
+        text = sentence_case(text, (name,))
+        if text and not any(text.lower() in u for u in used):
+            return sentence_case((f'"{text}"' if kind == "quote" else text) + credit, (name,))
+    if name:
+        return describe(None, "", streamer, emoji, platform, used, seed)
+    return describe(vibe, "", streamer, emoji, platform, used, seed)
 
-
-def _ask(vibe: Optional[str], used: set, seed: int) -> str:
-    pool = _pick(QUESTIONS.get(vibe if vibe in QUESTIONS else None), set(), seed)
-    times = {q: sum(1 for u in used if q.lower() in u) for q in pool}
-    return " " + min(pool, key=lambda q: times[q])
 
 
 def compose(description: str, tags: list, with_tags: bool = True) -> str:
@@ -795,7 +751,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
 
     quotes = []
     for ph in _phrases(words):
-        text = polish(_phrase_text(ph))
+        text = polish(_phrase_text(ph), (name, game))
         if len(text) < 4 or garbled(text):
             continue
         quotes.append((_score_phrase(ph, text, peak_rel), _mask(text)))
@@ -816,7 +772,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
     # of this stream hasn't got already: people who watched it named it, so it beats chat's phrase and templates
     viewer_title = ""
     for v in viewer_titles or []:
-        v = _mask(polish(v))
+        v = _mask(polish(v, (name, game)))
         if len(v) >= 3 and not garbled(v) and not says_nothing(v) and v.lower() not in used:
             viewer_title = v
             break
@@ -827,16 +783,18 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
     # pace a little bit" used to beat "KAI GOT SMACKED"); then the templates
     # one word chat kept typing (chattitles' shout) is less than a phrase: a good line said on stream beats it
     shout = chat_title.startswith(SHOUT_PREFIX)
-    specific = ([viewer_title] if viewer_title else []) + ([chat_title] if chat_title and not shout else [])
-    after = [chat_title] if chat_title and shout else []
+    cleaned_chat = re.sub(r'^Chat (?:(?:kept saying)|(?:said))\s+', '', chat_title, flags=re.I)
+    cleaned_chat = re.sub(r'^Chat:\s*', '', cleaned_chat, flags=re.I)
+    cleaned_chat = polish(_mask(cleaned_chat.strip('"“”')), (name, game))
+    specific = ([viewer_title] if viewer_title else []) + ([cleaned_chat] if cleaned_chat and not shout else [])
+    after = [cleaned_chat] if cleaned_chat and shout else []
     if strong:
         lead = good_quotes[:1] + specific + after + good_quotes[1:2]
     elif fair:
         lead = specific + good_quotes[:1] + after + good_quotes[1:2]
     else:
         lead = specific + after + good_quotes[:2]
-    for t in lead + templates:
-        t = polish(t)
+    for t in lead + [polish(t, (name, game)) for t in templates]:
         if t and t.lower() not in seen:
             seen.add(t.lower())
             ordered.append(t)
@@ -849,7 +807,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
         k = (len(chat_msgs) + len(words) + int((peak_rel or 0) * 10)) % len(stale)
         stale = stale[k:] + stale[:k]
     ordered = fresh + stale
-    title_a = ordered[0] if ordered else "You have to see this"
+    title_a = ordered[0] if ordered else "Stream highlight"
 
     quote = good_quotes[0] if good_quotes else ""
     named = _named(title_a, name, vibe, quote, used, t_word, seed)
@@ -858,6 +816,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
     # no name known: B is a different kind of title (a reaction line if A is a quote, and the other
     # way round), so there are still two real choices
     other = [t for t in ordered[1:] if (t in good_quotes) != (title_a in good_quotes)]
+    named = [sentence_case(t, (name, game)) for t in named]
     title_b = named[0] if named else (other[0] if other else ordered[1] if len(ordered) > 1 else title_a)
     title = title_b if pick == "b" else title_a
 
@@ -867,7 +826,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
             alts.append(t)
 
     emoji = VIBES[vibe]["emoji"] if vibe else "👀"
-    tags = hashtags(vibe, name, game, platform, t_word, category, seed)
+    tags = hashtags(vibe, name, game, platform, t_word if t_word in title.lower().split() else "", category, seed)
     # the description says something the title on the video doesn't: the reaction when the title is the quote, or
     # (no reaction to go on) the next best line said. It repeated the title in quotes before 4.41.
     # titles-v2: the caption leads with something specific the title on the video doesn't say: a line said on stream,
@@ -883,11 +842,8 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
     said = [(sc, q) for sc, q in quotes if new_to(q) and len(q.split()) >= 3 and _has_specific(q)]
     lines = [("quote", q) for sc, q in said[:1] if sc >= QUOTE_FAIR]
     lines += [("viewer", viewer_title)] if viewer_title and new_to(viewer_title) else []
-    lines += [("chat", chat_title)] if chat_title and new_to(polish(chat_title)) else []
-    lines += [("quote", q) for sc, q in said[:2] if CAPTION_QUOTE <= sc < QUOTE_FAIR]
-    if not vibe:
-        # no reaction to go on: the next best line said, as before (4.41)
-        lines += [("quote", q) for q in good_quotes if q.lower() not in shown][:1]
+    lines += [("chat", cleaned_chat)] if cleaned_chat and new_to(cleaned_chat) else []
+    lines += [("quote", q) for sc, q in said[:2] if CAPTION_QUOTE <= sc < QUOTE_FAIR and len(q.split()) >= 5 and q.count(",") <= 1]
     desc = caption(vibe, lines, name, emoji, platform, used | {title_a.lower(), title_b.lower()}, seed)
     return {
         "title": title,
@@ -901,7 +857,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
         "vibe": vibe or "",
         "emoji": emoji,
         "quote": quote,
-        "chat_title": chat_title if chat_title and chat_title in alts else "",
+        "chat_title": cleaned_chat if cleaned_chat and cleaned_chat in alts else "",
         "viewer_title": viewer_title if viewer_title in alts else "",
         "topic": t_word,
     }

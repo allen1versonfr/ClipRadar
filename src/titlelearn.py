@@ -7,7 +7,7 @@ Each clip you keep (Moments) or caption (Exports) is compared with what Clip Rad
     streamer's name), another of Clip Radar's, or one you wrote yourself;
   - titles you always replace: a ready-made one ("Chat lost it at this") you changed every time it was given, and
     never kept, isn't given again;
-  - how you write them: ALL CAPS or all lower case, no full stop or ! at the end, an emoji you always add;
+  - how you write them: no full stop or ! at the end, an emoji you always add (automatic text uses sentence case);
   - what you take out of captions: the question for comments, "(streamer on Twitch)", the quote marks; or a caption
     that's just the title.
 
@@ -236,7 +236,8 @@ def apply(info: dict, streamer: str = "", used: Optional[set] = None, st: Option
     bad = set(st.get("dislike") or [])
     if _norm(first) in bad:
         first = next((x for x in order if _norm(x) not in bad and x.lower() not in used), first)
-    w = lambda t: _write(t, st.get("case", ""), st.get("strip_end", False), st.get("emoji", ""))   # noqa: E731
+    import titles as _t
+    w = lambda t: _t.sentence_case(_write(t, "", st.get("strip_end", False), st.get("emoji", "")), (streamer,))  # noqa: E731
     out["title"] = w(first)
     out["title_a"], out["title_b"] = w(info.get("title_a", "")), w(info.get("title_b", ""))
     out["titles"] = [w(x) for x in [first] + [x for x in order if _norm(x) not in bad and x != first]][:8]
@@ -244,7 +245,6 @@ def apply(info: dict, streamer: str = "", used: Optional[set] = None, st: Option
     if st.get("caption_title"):
         d = out["title"]
     else:
-        import titles as _t
         if st.get("drop_question"):
             for q in sorted({q for qs in _t.QUESTIONS.values() for q in qs}, key=len, reverse=True):
                 d = re.sub(r"\s*" + re.escape(q), "", d, flags=re.I)
@@ -252,9 +252,8 @@ def apply(info: dict, streamer: str = "", used: Optional[set] = None, st: Option
             d = _CREDIT.sub("", d)
         if st.get("drop_quotes"):
             d = re.sub(r'^\s*["“](.+?)["”]', r"\1", d)
-        d = _write(re.sub(r"\s{2,}", " ", d), st.get("caption_case", ""))
+        d = _t.sentence_case(_write(re.sub(r"\s{2,}", " ", d), ""), (streamer,))
     out["description"] = d.strip()
-    import titles as _t
     out["post"] = _t.compose(out["description"], info.get("hashtags") or [], "\n\n#" in (info.get("post") or ""))
     out["learned"] = True
     return out
@@ -275,8 +274,7 @@ def summary(streamer: str = "") -> dict:
         if st["dislike"]:
             said.append(f"{len(st['dislike'])} ready-made title{'s' if len(st['dislike']) != 1 else ''} you always replace "
                         f"{'aren' if len(st['dislike']) != 1 else 'isn'}'t given any more.")
-        how = [x for x in ("in capitals" if st["case"] == "upper" else "in lower case" if st["case"] == "lower" else "",
-                           "with no full stop or ! at the end" if st["strip_end"] else "",
+        how = [x for x in ("with no full stop or ! at the end" if st["strip_end"] else "",
                            f"ending in {st['emoji']}" if st["emoji"] else "") if x]
         if how:
             said.append("Titles are written " + ", ".join(how) + ", as you write them.")

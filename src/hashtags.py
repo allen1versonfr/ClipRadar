@@ -24,7 +24,7 @@ import paths
 import persist
 
 PLATFORMS = ("tiktok", "shorts", "reels", "x")
-GENERAL_SUGGESTIONS = ["#TwitchClips", "#Streamer", "#FunnyMoments", "#Gaming", "#ViralClips"]
+GENERAL_SUGGESTIONS = ["#TwitchClips", "#YouTubeClips", "#Gaming", "#IRL", "#JustChatting"]
 DEFAULTS = {
     "file": {"enabled": True, "streamer_tag": True, "general": ["#TwitchClips"], "streamers": {}, "max": 4},
     "post": {"global": [], "streamers": {}, "platforms": {p: [] for p in PLATFORMS}, "max": 8, "auto": True},
@@ -163,11 +163,9 @@ def with_tags(base: str, file_tags_: list, limit: int = NAME_LIMIT) -> str:
 # ---------------------------------------------------------------- post captions
 
 def post_tags(auto: list, streamer: str, platform: str, cfg: Optional[dict] = None) -> list:
-    """The tags under a post caption: the clip's own (platform, streamer, mood) when 'Clip Radar's
-    tags' is on, then your defaults for every post, for this streamer and for this platform."""
+    """The tags under a post caption: your streamer, platform and global tags first, then the clip's creator and source tags when automatic tags are on."""
     c = (cfg or load())["post"]
-    items = list(auto or []) if c["auto"] else []
-    items += c["global"]
-    items += _for(c["streamers"], streamer)
-    items += c["platforms"].get(platform, [])
+    items = list(_for(c["streamers"], streamer)) + c["platforms"].get(platform, []) + c["global"]
+    if c["auto"]:
+        items += list(auto or [])
     return tags(items, c["max"])

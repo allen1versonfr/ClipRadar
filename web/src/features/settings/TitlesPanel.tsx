@@ -41,19 +41,19 @@ export function TitlesPanel({ onHashtags }: { onHashtags: () => void }) {
       </label>
       {/* 5.42.0: the first sentence shows; the rest is behind the "?" */}
       <p className="fine">Only when at least three different chatters typed the same phrase.{' '}
-        <Help label="Titles from what chat said" text={<>One viewer spamming, emote walls, F's, links, numbers and usernames never count. Shown as <b>Chat: "…"</b> so it's clear who said it. On a Twitch VOD, the titles viewers gave the clips they made of the moment come before chat's phrase. A strong line said on stream still comes first.</>} /></p>
+        <Help label="Titles from what chat said" text={<>One viewer spamming, emote walls, F's, links, numbers and usernames never count. The actual phrase is offered as a title when it says something about the moment. On a Twitch VOD, the titles viewers gave the clips they made of the moment come before chat's phrase. A strong line said on stream still comes first.</>} /></p>
       <label className="chk">
         <input type="checkbox" checked={t?.hashtags ?? true} disabled={!t} onChange={e => void save({ hashtags: e.target.checked })} />
         <span>Add hashtags to post captions</span>
       </label>
-      <p className="fine">Up to five tags that fit the clip (the platform, the streamer, the mood). Hashtags don't help every post, so you can leave them off. You can edit every caption before posting.</p>
+      <p className="fine">Uses the known creator, game or category, and source platform. Your tags from Settings take priority. Hashtags can be switched off. You can edit every caption before posting.</p>
       <div className="row">
         <label className="chk grow">
           <input type="checkbox" checked={t?.learned?.enabled ?? true} disabled={!t} data-testid="titles-learn"
                  onChange={e => void save({ learn: e.target.checked })} />
           <span>Learn from how I change them</span>
         </label>
-        <Help label="How titles and captions learn" text={'Each clip you keep is compared with the title and caption Clip Radar wrote for it: which title you go with (a line said on stream, what viewers called their clip, chat\'s phrase, title B, or your own), the ready-made titles you always replace, how you write titles (capitals, lower case, no full stop, an emoji you add), and what you take out of captions (the question, whose stream it is, the quote marks). Captions you change in Exports count too. After 5 clips, new titles and captions are written that way, for that streamer once they have 5 of their own. Nothing leaves this PC.'} />
+        <Help label="How titles and captions learn" text={'Each clip you keep is compared with the title and caption Clip Radar wrote for it: which title you go with (a line said on stream, what viewers called their clip, chat\'s phrase, title B, or your own), the ready-made titles you always replace, how you write titles (punctuation and an emoji you add), and what you take out of captions (the question, whose stream it is, the quote marks). Captions you change in Exports count too. After 5 clips, new titles and captions are written that way, for that streamer once they have 5 of their own. Nothing leaves this PC.'} />
       </div>
       {t?.learned?.enabled && <div className="fine" data-testid="titles-learned">
         {t.learned.need > 0

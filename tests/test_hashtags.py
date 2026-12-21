@@ -93,12 +93,12 @@ H.save({"post": {"global": ["#fyp"], "streamers": {"kaicenat": ["#KaiCenatClips"
                  "platforms": {"shorts": ["#Shorts"], "tiktok": ["#TikTokClips"]}, "max": 6}})
 auto = ["#twitch", "#kaicenat", "#funny"]
 pt = H.post_tags(auto, "Kai Cenat", "shorts")
-check("post tags: the clip's own, then every post, this streamer, this platform", pt == ["#twitch", "#kaicenat", "#funny", "#fyp", "#KaiCenatClips", "#Shorts"], pt)
+check("post tags: this streamer, platform and global choices before automatic tags", pt == ["#KaiCenatClips", "#Shorts", "#fyp", "#twitch", "#kaicenat", "#funny"], pt)
 check("a platform's tags only on that platform", "#Shorts" not in H.post_tags(auto, "Kai Cenat", "tiktok"))
 check("kept to the number you set", len(H.post_tags(auto + ["#a", "#b", "#c"], "Kai Cenat", "tiktok")) == 6)
 check("file-name tags and post tags are separate", "#fyp" not in H.file_tags("Kai Cenat") and "#Mafia" not in pt)
 H.save({"post": {"auto": False}})
-check("Clip Radar's own tags can be left out of posts", H.post_tags(auto, "Kai Cenat", "shorts")[0] == "#fyp")
+check("Clip Radar's own tags can be left out of posts", H.post_tags(auto, "Kai Cenat", "shorts") == ["#KaiCenatClips", "#Shorts", "#fyp"])
 
 # ---- kept across restarts (it's a file), and the settings API previews both
 H._FILE()  # same path every time

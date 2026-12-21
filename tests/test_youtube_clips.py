@@ -65,6 +65,10 @@ opts = ytclips.upload_opts(ytclips.clean({"visibility": "unlisted", "kids": True
 check("off: Settings › YouTube's choices as they are, Publish left to you", opts == {"kids": True, "tags": "",
       "visibility": "unlisted", "publish": False}, opts)
 ytclips.save(dict(ytclips.DEFAULTS))
+clean = ytclips.texts({"title": "The dog walked in", "post": "From Jason's stream\n\n#twitch",
+                      "link": "https://twitch.tv/videos/1", "name_fields": {"streamer": "Jason"}})
+check("a source-only auto caption uses the moment's title for Shorts and gives credit once",
+      clean["title"] == "The dog walked in" and clean["description"] == "From Jason's stream: https://twitch.tv/videos/1\n\n#twitch", clean)
 it = {"title": "He did NOT see that coming", "post": "No way 😂 #gaming #fail", "link": "https://twitch.tv/videos/1?t=1h2m3s",
       "name_fields": {"streamer": "Jason"}}
 t = ytclips.texts(it)

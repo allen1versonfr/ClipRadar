@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -310,7 +311,7 @@ def listed(pr: Optional[dict]) -> bool:
     return usable(pr) and not pr.get("vodx_hidden")
 
 
-JOB_KEYS = ("copyright_job", "vod_found_job", "vod_words_job", "vod_hear_job", "vod_preview_job", "vodexport_job", "vod_yt_job")
+JOB_KEYS = ("copyright_job", "vod_found_job", "vod_words_job", "vod_hear_job", "vod_preview_job", "vodexport_job", "vod_trim_job", "vod_yt_job")
 
 
 def busy(S, pid: str, pr: dict) -> bool:
@@ -1467,12 +1468,163 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     took = time.time() - t0
     S.job_logger(job)(f"Saved {name} in {engine.fmt_ts(took)}.")
     pr["vod_out"] = path
+    pr["vod_out_duration"] = dur
+    pr.pop("vod_trimmed", None)
+    pr.pop("vod_trim_job", None)
     pr.pop("vod_yt", None)
     _link_live(S, pr, video, path, dur)
     return {"path": path, "name": name, "folder": outdir, "srt": os.path.basename(srt) if srt else "",
             "muted_words": r["muted_words"], "muted_music": r["muted_music"], "voice_music": r["voice_music"],
             "copied": r["copied"], "took": round(took, 1), "captions": bool(r["words"]) and o["captions"] != "off",
             "warning": job.get("warning", "")}
+
+
+def trim_source(pr: dict) -> str:
+    """The current cleaned export, or an already exported file reopened from the Exported VODs folder."""
+    made = pr.get("vod_out") or ""
+    if made and os.path.isfile(made):
+        return made
+    video = pr.get("video") or ""
+    if not video:
+        return ""
+    root = os.path.normcase(os.path.abspath(locations.exported_dir()))
+    candidate = os.path.normcase(os.path.abspath(video))
+    return video if candidate.startswith(root + os.sep) and os.path.isfile(video) else ""
+
+
+def trim_plan(cuts, duration: float) -> list:
+    """Complement of valid, merged cut ranges, in the source export's actual time base."""
+    if not isinstance(cuts, list) or not cuts or len(cuts) > 100:
+        raise ValueError("Mark between 1 and 100 stretches to cut out.")
+    valid = []
+    for row in cuts:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            raise ValueError("Each cut needs a start and end time.")
+        try:
+            a, b = (float(t) for t in row)
+        except (TypeError, ValueError):
+            raise ValueError("Cut times must be numbers.") from None
+        if not (math.isfinite(a) and math.isfinite(b) and 0 <= a < b <= duration + 0.001 and b - a >= 0.0995):
+            raise ValueError("Every cut must be at least 0.1 seconds and inside the video.")
+        valid.append((round(a, 3), min(duration, round(b, 3))))
+    valid.sort()
+    kept, at = [], 0.0
+    for a, b in valid:
+        if a > at:
+            kept.append((at, a))
+        at = max(at, b)
+    if at < duration:
+        kept.append((at, duration))
+    if sum(b - a for a, b in kept) < 1 or any(b - a < 0.1 for a, b in kept):
+        raise ValueError("Leave at least a second of video, with at least 0.1 seconds between cuts.")
+    return kept
+
+
+def run_trim(S, job: dict, pid: str, source: str, cuts: list) -> dict:
+    """Cut the already cleaned file. No music scan, speech model or repeated watermark pass."""
+    import segments
+    pr = S.projects[pid]
+    info = engine.probe(source)
+    duration = float(info.get("duration") or 0)
+    kept = trim_plan(cuts, duration)
+    length = sum(b - a for a, b in kept)
+    outdir = locations.exported_dir()
+    os.makedirs(outdir, exist_ok=True)
+    name = segments._out_name(os.path.splitext(os.path.basename(source))[0] + " (trimmed)", outdir)
+    out = os.path.join(outdir, name)
+    check, step = S.job_check(job), S.job_step(job)
+    progress = S.job_progress(job, 0.0, 0.85)
+    step("Checking cut points")
+    edges = sorted({t for a, b in kept for t in (a, b) if 0.001 < t < duration - 0.001})
+    keys = keyframes(source, edges) if info.get("vcodec") in COPY_CODECS else []
+    copying = info.get("vcodec") in COPY_CODECS and all(any(abs(t - k) <= 0.001 for k in keys) for t in edges)
+    started = time.monotonic()
+    if shutil.disk_usage(outdir).free < os.path.getsize(source) * (length / duration) * 2 + 100_000_000 and copying:
+        raise RuntimeError("Free up space for the trimmed copy in Settings › Storage, then retry.")
+    made = None
+    with tempfile.TemporaryDirectory(prefix="vc_trim_", dir=outdir) as tmp:
+        for copy in ([True, False] if copying else [False]):
+            parts = []
+            final = os.path.join(tmp, "trimmed.mp4")
+            elapsed = 0.0
+            try:
+                for i, (a, b) in enumerate(kept):
+                    check()
+                    step(f"Cutting cleaned video · keeping part {i + 1} of {len(kept)}")
+                    part = os.path.join(tmp, f"part_{i:03d}.mp4")
+                    encoder = ["-c:v", "copy"] if copy else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-threads", str(min(4, os.cpu_count() or 2)), "-pix_fmt", "yuv420p"]
+                    if copy and info.get("vcodec") == "hevc":
+                        encoder += ["-tag:v", "hvc1"]
+                    cmd = [engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats",
+                           "-ss", f"{a:.3f}", "-i", source, "-t", f"{b-a:.3f}", "-map", "0:v:0", "-map", "0:a:0?",
+                           *encoder, "-c:a", "aac", "-b:a", "256k", "-avoid_negative_ts", "make_zero", *movflags(b-a), part]
+                    _run_ffmpeg(cmd, tmp, b-a, lambda f, at=elapsed, d=b-a: progress((at+f*d)/length), check)
+                    elapsed += b - a
+                    parts.append(part)
+                step("Joining the kept parts")
+                if len(parts) == 1:
+                    os.replace(parts[0], final)
+                else:
+                    segments.join(parts, final, check, length, S.job_progress(job, 0.85, 0.98), step,
+                                  warn=lambda m: S.job_logger(job)(m))
+                bad = check_made(final, length, bool(info.get("has_audio")))
+                result_info = engine.probe(final) if not bad else {}
+                actual = float(result_info.get("duration") or 0)
+                if bad or abs(actual - length) > max(0.35, len(kept) * 0.12):
+                    raise RuntimeError(bad or "The cut video came out with the wrong duration.")
+                if (result_info.get("width"), result_info.get("height")) != (info.get("width"), info.get("height")):
+                    raise RuntimeError("The cut video came out at a different size.")
+                check()
+                if trim_source(pr) != source:
+                    raise RuntimeError("The exported video changed while cutting. Open the latest export and retry.")
+                # Reserve the name without overwriting another export, even if a second trim finished first.
+                while True:
+                    try:
+                        with open(out, "xb"):
+                            pass
+                        break
+                    except FileExistsError:
+                        name = segments._out_name(os.path.splitext(os.path.basename(source))[0] + " (trimmed)", outdir)
+                        out = os.path.join(outdir, name)
+                try:
+                    os.replace(final, out)
+                except OSError:
+                    _remove(out)
+                    raise
+                made = (actual, copy)
+                break
+            except engine.Cancelled:
+                raise
+            except (OSError, RuntimeError) as e:
+                if not copy or _disk_full(e):
+                    raise
+                S.job_logger(job)("The cut points could not be copied exactly; encoding the kept video instead.")
+            finally:
+                for part in parts:
+                    _remove(part)
+                _remove(final)
+    actual, copied = made
+    pr["vod_out"], pr["vod_out_duration"] = out, actual
+    pr["vod_trimmed"] = True
+    pr.pop("vod_yt", None)
+    S.job_progress(job, 0.98, 1.0)(1.0)
+    return {"path": out, "name": name, "folder": outdir, "length": round(actual, 1),
+            "cut_seconds": round(duration - length, 1), "copied": copied, "took": round(time.monotonic() - started, 1)}
+
+
+def start_trim(S, pid: str, body: dict) -> dict:
+    pr = S.projects[pid]
+    old = _busy(S, pr, "vod_trim_job")
+    if old:
+        return old
+    if _busy(S, pr, "vodexport_job") or _busy(S, pr, "vod_yt_job"):
+        raise RuntimeError("Wait for the current export or upload to finish first.")
+    source = trim_source(pr)
+    if not source or os.path.basename(source) != body.get("source_name"):
+        raise RuntimeError("The exported video changed or is missing. Open it again before cutting.")
+    cuts = body.get("cuts")
+    trim_plan(cuts, float(engine.probe(source).get("duration") or 0))
+    return _start(S, pid, "vod_trim_job", "vodtrim", lambda job: run_trim(S, job, pid, source, cuts))
 
 
 def _link_live(S, pr: dict, video: str, path: str, dur: float) -> None:
@@ -1517,14 +1669,16 @@ def run_preview(S, job: dict, pid: str, o: dict, at: float) -> dict:
 def to_youtube(S, pid: str, body: dict) -> dict:
     """Upload an exported VOD using Settings › YouTube, or show the file and open Studio for a manual upload."""
     pr = S.projects[pid]
-    path = pr.get("vod_out") or ""
+    if _busy(S, pr, "vod_trim_job"):
+        raise RuntimeError("Wait for the video cuts to finish before uploading.")
+    path = trim_source(pr)
     if not path or not os.path.isfile(path):
         raise RuntimeError("Export the video first: there's no exported file to upload yet.")
     title = youtube_auto.youtube_title(str(body.get("title") or pr.get("title") or ""))
     desc = str(body.get("description") or "")[:5000]
     import performance
     import ytclips
-    item = performance.external_item(path, "vod", title, float((pr.get("info") or {}).get("duration") or 0),
+    item = performance.external_item(path, "vod", title, float((pr.get("vod_out_duration") if path == pr.get("vod_out") else None) or (pr.get("info") or {}).get("duration") or 0),
                                      str(pr.get("workdir") or ""), str(pr.get("streamer") or ""))
     item["yt_text"] = {"title": title, "description": desc}
     if not body.get("auto"):
@@ -2134,6 +2288,8 @@ def estimate_export(S, pid: str, body: dict) -> dict:
 
 
 def start_export(S, pid: str, body: dict) -> dict:
+    if _busy(S, S.projects[pid], "vod_trim_job"):
+        raise RuntimeError("Wait for the video cuts to finish before exporting again.")
     o = clean_options(body, _duration(S.projects[pid]))
     return _start(S, pid, "vodexport_job", "vodexport", lambda job: run_export(S, job, pid, o))
 
@@ -2173,7 +2329,7 @@ def view(S) -> dict:
             continue
         info = pr.get("info") or {}
         job = lambda key: _job_view(S, S.jobs.get(pr.get(key, "")))      # noqa: E731
-        out = pr.get("vod_out") or ""
+        out = trim_source(pr)
         vids.append({
             "pid": pid, "title": pr.get("title") or os.path.basename(pr["video"]),
             "duration": round(_duration(pr), 1), "exists": os.path.exists(pr["video"]),
@@ -2185,10 +2341,11 @@ def view(S) -> dict:
             "found": load_found(pr), "found_job": job("vod_found_job"),
             "flags": load_flags(pr), "words_job": job("vod_words_job"), "hear_job": job("vod_hear_job"),
             "preview_job": job("vod_preview_job"), "export_job": job("vodexport_job"),
-            "exported": bool(out and os.path.isfile(out)), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
+            "exported": bool(out), "export_name": os.path.basename(out),
+            "export_duration": (pr.get("vod_out_duration") if out and out == pr.get("vod_out") else None) or _duration(pr), "trim_job": job("vod_trim_job"), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
             "yt_text": yt_text(pr),
             # 6.8.0: chapters for the YouTube description, from this video's Segments edit
-            "chapters": _guard_chapters(pr, pid),
+            "chapters": None if pr.get("vod_trimmed") else _guard_chapters(pr, pid),
             # 5.18.0: a saved live stream exported on its own (Export when saved)
             "auto": autoexport.view_of(autoexport.for_video(pr.get("workdir") or "")),
         })

@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 MAX_TITLE = 70
 MAX_CAPTION = 180
 MAX_CANDIDATES = 12
@@ -32,8 +32,8 @@ INSTRUCTIONS = (
     "You title short vertical clips from a livestream. Here is what was said, what chat said, and numbered "
     "title ideas. Pick the idea that best says what happens in this clip, and improve its wording if you "
     "can. Use only facts from the transcript or chat. Don't invent names, outcomes or numbers. 70 characters "
-    "at most, no hashtags, optional relevant emoji (use the actual emoji), no quotes around it. Also write one short post caption that adds "
-    "something the title doesn't. Answer only as JSON: {\"pick\": idea number or 0, \"title\": ..., "
+    "at most, use natural capitalization and the actual names or words from the clip. No hashtags, optional relevant emoji, no quotes around it. "
+    "Write one short caption with another concrete detail, if there is one. Avoid generic reactions, engagement questions, and invented claims. Answer only as JSON: {\"pick\": idea number or 0, \"title\": ..., "
     "\"caption\": ...}.")
 
 _URL = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|tv|gg|net|org|io|ly)\b", re.I)
@@ -235,7 +235,7 @@ def check(answer, ctx: dict, used: Optional[set] = None, builtin: str = "", cfg:
         rule = "invented"
     if not rule and titles.garbled(raw):
         rule = "garbled"
-    title = titles.polish(raw) if not rule else ""
+    title = titles.sentence_case(titles.polish(raw), (ctx.get("streamer"), ctx.get("game"))) if not rule else ""
     if not rule and title.lower() in used:
         rule = "used"
     if not rule:
@@ -252,5 +252,5 @@ def check(answer, ctx: dict, used: Optional[set] = None, builtin: str = "", cfg:
     cap = " ".join(str(answer.get("caption") or "").split())
     if cap and (_format_rule(cap, limit=MAX_CAPTION) or invented(cap, ctx)):
         cap = ""                                   # a bad caption is dropped; the title can still be used
-    out.update(title=title, caption=cap, outcome="used")
+    out.update(title=title, caption=titles.sentence_case(cap, (ctx.get("streamer"), ctx.get("game"))), outcome="used")
     return out

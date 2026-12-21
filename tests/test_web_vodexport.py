@@ -167,6 +167,22 @@ with sync_playwright() as p:
     check("fits a narrow window", wide[0] <= 390 and wide[1] <= 390, wide)
     if SHOTS:
         page.screenshot(path=os.path.join(SHOTS, "vodx-phone.png"), full_page=True)
+    trim_panel = page.get_by_test_id("vodx-trim")
+    trim_panel.get_by_role("button", name="Edit cuts").click()
+    page.get_by_test_id("vodx-trim-player").wait_for()
+    page.wait_for_function("document.querySelector('[data-testid=vodx-trim-player]').readyState >= 1", timeout=20_000)
+    wide = page.evaluate("[document.documentElement.scrollWidth, document.querySelector('.main').scrollWidth]")
+    check("cut editor and exported video preview fit the narrow window", wide[0] <= 390 and wide[1] <= 390, wide)
+    original = server.projects[pid]["vod_out"]
+    trim_panel.get_by_label("Start (seconds)").fill("2.3")
+    trim_panel.get_by_label("End (seconds)").fill("5.1")
+    trim_panel.get_by_role("button", name="Add cut").click()
+    trim_panel.get_by_role("button", name="Save trimmed VOD").click()
+    page.wait_for_function("document.querySelectorAll('[data-testid=vodx-done]').length >= 2", timeout=120_000)
+    new = server.projects[pid]["vod_out"]
+    check("cut editor saves a shorter separate video, keeping the already cleaned export", new != original and os.path.isfile(original)
+          and abs(engine.probe(new)["duration"] - (engine.probe(original)["duration"] - 2.8)) < 0.4)
+
     check("no errors in the page", not errors, errors)
     browser.close()
 

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.7] - 21/12/2026
+
+- More natural, properly capitalized clip titles and captions, based on the transcript and actual viewer/chat wording. Automatic captions no longer add stock engagement questions, and automatic hashtags use the known creator, game, relevant topic and source. Your configured tags take priority.
+- Export VOD can cut sections directly from an already cleaned export, including one reopened from Exported VODs. A separate trimmed file keeps song muting and other audio changes. Copy the picture at exact keyframes when possible, otherwise make the cuts accurately without running the audio models again.
+
 ## [6.12.6] - 21/12/2026
 
 - Segment editing and VOD selection support Ctrl+Z. Storage can clear exported segments while keeping their edits.
