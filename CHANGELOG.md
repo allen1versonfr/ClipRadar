@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.8] - 21/12/2026
+
+- Cutting a cleaned VOD now copies intact H.264 and HEVC picture groups and re-encodes short cut edges at high quality when the video's timing and format allow it. The app checks the joined frame count and playback and retains the existing exact-cut fallback.
+
 ## [6.12.7] - 21/12/2026
 
 - More natural, properly capitalized clip titles and captions, based on the transcript and actual viewer/chat wording. Automatic captions no longer add stock engagement questions, and automatic hashtags use the known creator, game, relevant topic and source. Your configured tags take priority.
