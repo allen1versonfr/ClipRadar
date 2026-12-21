@@ -317,7 +317,7 @@ from analysis import (  # noqa: E402,F401
 # --------------------------------------------------------------------------
 # whisper: whisper.py (re-exported here, so engine.<name> still works; callers use whisper.<name>)
 from whisper import (  # noqa: E402,F401
-    LOW_FIRST, _wanted, _busy_lock, _CARD_ERROR, CARD_GAIN, CARD_REST, _card_rest, extract_audio, FEW_WORDS, _HALLUCINATION, _hear,
+    LOW_FIRST, _wanted, _caption_waiting, _busy_lock, _CARD_ERROR, CARD_GAIN, CARD_REST, _card_rest, extract_audio, FEW_WORDS, _HALLUCINATION, _hear,
     _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,

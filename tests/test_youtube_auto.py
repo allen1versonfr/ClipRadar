@@ -130,6 +130,12 @@ try:
     check("and carries on once you're in", (done.get("r") or {}).get("ready") is True, (done, steps))
     srv.shutdown()
 
+    srv = start("dashboard")
+    r = youtube_auto.upload_youtube(video, "Clip 😭", "", srv.url, steps.append,
+                                    opts={"kids": False, "visibility": "public", "publish": True})
+    check("Studio dashboard opens Create and Upload videos without intervention", r.get("published") and r.get("url"), r)
+    srv.shutdown()
+
     # ---- 5.1, a clip: Settings › YouTube's choices made in the dialog, and Publish pressed only when asked
     srv = start()
     del steps[:]

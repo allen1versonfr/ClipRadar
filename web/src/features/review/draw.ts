@@ -150,7 +150,7 @@ export const FIT_FLOOR = 0.4
 export function textWidth(text: string, fs: number, font: string): number {
   const [up, lo] = FONT_GLYPH[font] ?? FONT_GLYPH.classic!
   let w = 0
-  for (const c of text) w += c !== c.toLowerCase() || /\d/.test(c) ? up : lo
+  for (const c of text) w += /[\u{1F000}-\u{1FAFF}]/u.test(c) ? 1 : c !== c.toLowerCase() || /\d/.test(c) ? up : lo
   return fs * w
 }
 /** The font size for text in a box `width` wide, from fs (Text › Size), at the export's size (engine.fit_text). */

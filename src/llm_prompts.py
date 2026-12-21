@@ -32,13 +32,12 @@ INSTRUCTIONS = (
     "You title short vertical clips from a livestream. Here is what was said, what chat said, and numbered "
     "title ideas. Pick the idea that best says what happens in this clip, and improve its wording if you "
     "can. Use only facts from the transcript or chat. Don't invent names, outcomes or numbers. 70 characters "
-    "at most, no hashtags, no emoji, no quotes around it. Also write one short post caption that adds "
+    "at most, no hashtags, optional relevant emoji (use the actual emoji), no quotes around it. Also write one short post caption that adds "
     "something the title doesn't. Answer only as JSON: {\"pick\": idea number or 0, \"title\": ..., "
     "\"caption\": ...}.")
 
 _URL = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|tv|gg|net|org|io|ly)\b", re.I)
 _MENTION = re.compile(r"@\w+")
-_EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️]")
 _WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 _PRONOUN_I = {"i", "i'm", "i'll", "i've", "i'd"}
 
@@ -211,8 +210,6 @@ def _format_rule(text: str, source: str = "", limit: int = MAX_TITLE) -> str:
         return "mention"
     if "#" in text:
         return "hashtag"
-    if _EMOJI.search(text):
-        return "emoji"
     return ""
 
 

@@ -513,7 +513,7 @@ FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more l
 def text_width(text: str, fs: float, font: str) -> float:
     """About how wide text is at font size fs (pixels), from FONT_GLYPH."""
     up, lo = FONT_GLYPH.get(font, FONT_GLYPH["classic"])
-    return fs * sum(up if (c != c.lower() or c.isdigit()) else lo for c in text)
+    return fs * sum(1.0 if 0x1F000 <= ord(c) <= 0x1FAFF else up if (c != c.lower() or c.isdigit()) else lo for c in text)
 
 
 def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lines: int = 3) -> int:

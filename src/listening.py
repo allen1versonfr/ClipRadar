@@ -417,7 +417,7 @@ def waiting_text(holder: str) -> str:
 
 def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lambda: None,
                  stats: Optional[dict] = None, task: str = "captions", timer: Optional[timing.Timer] = None,
-                 progress=None, who: str = "", waiting=None) -> list:
+                 progress=None, who: str = "", waiting=None, include_overlap=False) -> list:
     """Transcript words (absolute times) for [a, b] of the VOD, transcribing any missing parts.
     A stretch whose sound can't be read isn't marked as done (so it's tried again later) and is
     counted in stats["unreadable"]. task: "titles", "scan" or "captions" (gpu.choose). Words from the
@@ -506,7 +506,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                     merged.append((ca, cb))
             tx["covered"] = merged
     with procjob.held(pr["tx_lock"], check):
-        return [w for w in tx["words"] if a <= w["start"] < b]
+        return [w for w in tx["words"] if (w["end"] > a if include_overlap else w["start"] >= a) and w["start"] < b]
 
 
 def start_listening(pid: str, order: list, model: str, lang: str):

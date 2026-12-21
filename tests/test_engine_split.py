@@ -49,7 +49,7 @@ MOVED = {
                 "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times"],
-    "whisper": ["LOW_FIRST", "_wanted", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
+    "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
@@ -118,7 +118,7 @@ SERVER_MOVED = {
 }
 # and for studio_auto.py (phase 6): YouTube Studio's upload, which uses studio_auto's browser plumbing at call time
 STUDIO_MOVED = {
-    "youtube_auto": ["YT_TITLE_MAX", "YT", "youtube_title", "_yt_tab", "_yt_put", "upload_youtube",
+    "youtube_auto": ["YT_TITLE_MAX", "YT", "youtube_title", "_yt_tab", "_yt_put", "_upload_picker", "upload_youtube",
                      "VISIBILITY", "_click", "_finish", "YT_DIALOG", "_picked", "_pick",
                      "YT_LINK", "LINK_WAIT", "video_link",   # 5.9.0: the video link from the dialog
                      "YT_SCHEDULE",                          # 5.13.0: the visibility step's Schedule

@@ -559,6 +559,11 @@ TRAIL_FILLER = {"like", "so", "and", "but", "um", "uh", "the", "a", "to", "of", 
 def polish(text: str) -> str:
     """Tidy a title: sentence case for shouting, no stammered repeats, no trailing filler, one '!'."""
     t = re.sub(r"\s+", " ", (text or "").strip())
+    t = re.sub(r":(sob|cry|joy|skull|fire|heart):", lambda m: {
+        "sob": "😭", "cry": "😢", "joy": "😂", "skull": "💀", "fire": "🔥", "heart": "❤️",
+    }[m.group(1).lower()], t, flags=re.I)
+    if t.lower() == "sob":
+        t = "😭"
     # titles-v2: Whisper's spacing ("y 'all", "1 ,000")
     t = re.sub(r"(\w) '(all|re|s|ll|ve|d|m|t)\b", r"\1'\2", t)
     t = re.sub(r"(\d) ,(\d{3})\b", r"\1,\2", t)

@@ -98,6 +98,20 @@ e = segments.add(server, PID, 20, 30, "The fight", e["id"])
 check("the next part goes on the end of it", [x["name"] for x in e["segments"]] == ["Segment 1", "The fight"], e)
 with open(paths.DATA_DIR / "segments.json", encoding="utf-8") as f:
     check("it's on disk", json.load(f)["edits"][0]["id"] == e["id"])
+receipt = {}
+segments.add(server, PID, 30, 35, "extra", e["id"], receipt=receipt)
+undo = segments.undo_add(server, receipt)
+check("undo an added segment leaves the original edit intact", len(e["segments"]) == 2 and undo["ver"] == e["ver"])
+try:
+    segments.undo_add(server, receipt)
+    check("a stale undo cannot remove another segment", False)
+except segments.Conflict:
+    check("a stale undo cannot remove another segment", len(e["segments"]) == 2)
+fresh = {}
+segments.add(server, PID, 6, 10, receipt=fresh)
+segments.undo_add(server, fresh)
+check("undo the first addition to a new edit removes the empty edit", all(x["id"] != fresh["id"] for x in segments._load()))
+
 try:
     segments.add(server, PID, 7, 7.2)
     check("a part too short is refused", False)
@@ -398,9 +412,12 @@ if shutil.which("ffmpeg"):
     import studio_auto
     import youtube_auto
     with (patch.object(studio_auto, "available", return_value=True),
-          patch.object(youtube_auto, "upload_youtube", return_value={"language": "en"}) as upload):
+          patch.object(youtube_auto, "upload_youtube", return_value={"language": "en", "url": "https://youtu.be/BGQWPY4IigY"}) as upload):
         job = wait(server.jobs[segments.to_youtube(server, e["id"], {"file": early, "auto": True})["job"]])
         check("Segments upload requires English", job["status"] == "done" and upload.call_args.kwargs["opts"]["require_english"])
+        import performance
+        check("Segment upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"
+              and p.get("kind") == "segment" for p in performance.results([])["items"]))
     try:
         segments.to_youtube(server, e["id"], {"file": video})
         check("a file Segments didn't save is refused", False)

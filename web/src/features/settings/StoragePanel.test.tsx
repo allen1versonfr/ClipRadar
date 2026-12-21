@@ -23,7 +23,7 @@ function fakeServer() {
     const answer = (() => {
       if (path === '/api/locations') return { locations: LOCS, errors: body ? locErrors : {} }
       if (path === '/api/storage') return { vods: { count: 3, bytes: 12e9 }, clips: { count: 1, bytes: 40e6 }, workroot: 'D:\\Clips', uninstaller: false,
-        recorded: { count: 2, bytes: 30e9, path: 'D:\\VODs\\Recorded streams' }, exported: { count: 0, bytes: 0, path: 'D:\\VODs\\Exported VODs' } }
+        segments: { count: 3, bytes: 200e6, path: 'D:\\Segments' }, recorded: { count: 2, bytes: 30e9, path: 'D:\\VODs\\Recorded streams' }, exported: { count: 0, bytes: 0, path: 'D:\\VODs\\Exported VODs' } }
       if (path === '/api/cleanup') {
         if (body) cleanCfg = body.config as Record<string, unknown>
         return { config: cleanCfg, last: { at: 0, freed: 0, removed: [], failed: [] } }
@@ -96,6 +96,15 @@ describe('Storage', () => {
     expect(dialog.textContent).toContain("Recorded streams is deleted, and it can't be undone")
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete recordings' }))
     await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'recorded' }]))
+  })
+  it('clears exported segments after confirmation', async () => {
+    renderPanel()
+    expect((await screen.findByTestId('segments-use')).textContent).toBe('3 videos, 200 MB')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear segments' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Clear exported segments?' })
+    expect(dialog.textContent).toContain('Segment edits and source videos are kept.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear segments' }))
+    await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'segments' }]))
   })
   it('deletes VODs only after asking, and says what it freed', async () => {
     renderPanel()

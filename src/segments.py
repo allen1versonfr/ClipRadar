@@ -254,7 +254,7 @@ def learn(S, e: dict) -> None:
     threading.Thread(target=go, name="seglearn", daemon=True).start()
 
 
-def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = "", _learn: bool = True) -> dict:
+def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = "", _learn: bool = True, receipt=None) -> dict:
     """A part of a video sent from Export VOD: added to the end of an edit of that video (edit_id, or a new
     edit when it's empty). Returns the edit."""
     pr = S.projects.get(pid)
@@ -285,6 +285,8 @@ def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = ""
         e["ver"] += 1
         e["updated"] = time.time()
         _save()
+        if receipt is not None:
+            receipt.update(id=e["id"], name=e["name"], segment=seg["id"], ver=e["ver"], created=not edit_id)
     if _learn:
         learn(S, e)
     return e
@@ -331,6 +333,28 @@ def save(body: dict, S=None) -> dict:
 
 class Conflict(Exception):
     pass
+
+
+def undo_add(S, body: dict) -> dict:
+    """Undo the addition of an exact segment while its edit is still at the version that was saved."""
+    with _lock:
+        e = _find(str(body.get("id") or ""))
+        if _running(S, e["id"]):
+            raise Conflict("Wait for the current segment job to finish before undoing the addition.")
+        if int(_num(body.get("ver"), -1)) != e["ver"]:
+            raise Conflict("This edit changed after the segment was added. Open Segments to edit it.")
+        segs = e["segments"]
+        if not segs or segs[-1]["id"] != body.get("segment"):
+            raise Conflict("That segment is no longer the last one added.")
+        segs.pop()
+        e["ver"] += 1
+        e["updated"] = time.time()
+        if not segs and body.get("created"):
+            _load().remove(e)
+            _jobs.pop(e["id"], None)
+        _save()
+    learn(S, e)
+    return {"ok": True, "ver": e["ver"]}
 
 
 def delete(eid: str) -> None:
@@ -955,7 +979,9 @@ def view(S) -> dict:
         pr = S.projects.get(e["pid"])
         job = lambda key: vodexport._job_view(S, _job(S, e["id"], key))     # noqa: E731
         date = _date_of(e, pr if vodexport.usable(pr) else None)
-        export_job = job("export") or _kept_export_job(e)
+        export_job = job("export")
+        if not export_job or export_job.get("status") == "done":
+            export_job = _kept_export_job(e)
         up = _upload_all.get(e["id"])
         out.append(dict({k: v for k, v in e.items() if k != "last_export"}, length=round(edit_len(e), 1),
                         date=date, add_date=bool(e.get("add_date")),

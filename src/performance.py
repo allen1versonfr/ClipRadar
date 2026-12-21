@@ -134,7 +134,8 @@ def reset_cache():
 _TT = re.compile(r"^https?://(?:www\.|m\.)?tiktokv?\.com/(?:@([\w.-]*)/video|embed(?:/v2)?|share/video)/(\d{8,25})(?:[/?#]|$)", re.I)
 _TT_SHORT = re.compile(r"^https?://(?:vm|vt)\.tiktok\.com/\w+/?(?:[?#].*)?$|^https?://(?:www\.)?tiktok\.com/t/\w+/?(?:[?#].*)?$", re.I)
 _YT_ID = r"([\w-]{11})"
-_YT = (re.compile(r"^https?://(?:www\.|m\.)?youtube\.com/shorts/" + _YT_ID + r"(?:[/?#]|$)", re.I),
+_YT = (re.compile(r"^https?://studio\.youtube\.com/video/" + _YT_ID + r"/edit(?:[/?#]|$)", re.I),
+       re.compile(r"^https?://(?:www\.|m\.)?youtube\.com/shorts/" + _YT_ID + r"(?:[/?#]|$)", re.I),
        re.compile(r"^https?://youtu\.be/" + _YT_ID + r"(?:[/?#]|$)", re.I),
        re.compile(r"^https?://(?:www\.|m\.)?youtube\.com/watch\?(?:.*&)?v=" + _YT_ID + r"(?:[&#]|$)", re.I))
 

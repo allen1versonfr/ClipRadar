@@ -561,7 +561,7 @@ def censored(words: list, result: dict, cfg: Optional[dict] = None) -> tuple:
         for k in range(f["first"], f["last"] + 1):
             if k < len(out):
                 out[k]["word"] = mask(out[k]["word"])
-        spans.append((max(0.0, f["start"] - 0.05), f["end"] + 0.05))
+        spans.append((max(0.0, f["start"] - 0.12), f["end"] + 0.12))
     return out, (spans if mode in ("mute", "bleep") else []), mode
 
 

@@ -230,6 +230,9 @@ class _H(BaseHTTPRequestHandler):
                 return self._send("<!doctype html><html lang=en><title>Create your channel</title><body>"
                                   "<ytd-channel-name>Mira Okonkwo</ytd-channel-name> Create a channel first"
                                   "<button>Create channel</button><button aria-label='Account'>Mira Okonkwo</button>")
+            if mode == "dashboard" and not u.query:
+                return self._send("<!doctype html><button id='create-icon' onclick=\"document.getElementById('upload-video').hidden=false\">Create</button>"
+                                  "<button id='upload-video' hidden onclick=\"location.href='/upload?picker=1'\">Upload videos</button>")
             page = UPLOAD.replace("<script>", f"<script>const MODE = {mode!r};", 1)
             if mode == "renamedlink":
                 # YouTube Studio's markup on 2026-11-30: the link's span is ytcpVideoInfoVideoUrlFadeable, and only

@@ -64,10 +64,13 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
     }
     await locs.refresh()
   }
-  async function remove(what: 'vods' | 'clips' | 'recorded' | 'exported') {
+  async function remove(what: 'vods' | 'clips' | 'recorded' | 'exported' | 'segments') {
     const u = use.data
     if (!u) return
-    const ok = what === 'recorded' || what === 'exported'
+    const ok = what === 'segments'
+      ? await confirm({ title: 'Clear exported segments?', ok: 'Clear segments', danger: true,
+          body: `Frees ${fmtBytes(u.segments.bytes)} in ${u.segments.path}. Segment edits and source videos are kept. You can export them again.` })
+      : what === 'recorded' || what === 'exported'
       ? await confirm({ title: `Delete ${plural(u[what].count, what === 'recorded' ? 'recorded stream' : 'exported VOD')}?`,
           ok: what === 'recorded' ? 'Delete recordings' : 'Delete exported VODs', danger: true,
           body: `Frees ${fmtBytes(u[what].bytes)}. Everything in ${u[what].path} is deleted, and it can't be undone. `
@@ -81,7 +84,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
     setBusy(what)
     try {
       const r = await api(Deleted, '/api/delete', { what })
-      const word = what === 'vods' || what === 'recorded' ? 'stream' : what === 'exported' ? 'video' : 'clip'
+      const word = what === 'vods' || what === 'recorded' ? 'stream' : what === 'exported' || what === 'segments' ? 'video' : 'clip'
       toast(r.failed.length
         ? `Deleted ${plural(r.deleted, word)}. ${r.failed.length} file(s) were in use; close any player showing them and try again.`
         : `Deleted ${plural(r.deleted, word)} and freed ${fmtBytes(r.freed)}.`, r.failed.length ? 'err' : '')
@@ -154,6 +157,11 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
             <button className="btn danger" disabled={!u?.[k].bytes || !!busy} data-testid={`${k}-delete`} onClick={() => void remove(k)}>
               {busy === k ? 'Deleting…' : 'Delete all'}</button>
           </div>))}
+        <div className="store-row">
+          <div><span>Exported segments</span>
+            <span className="tnum muted" data-testid="segments-use">{!u ? '' : u.segments.bytes ? `${plural(u.segments.count, 'video')}, ${fmtBytes(u.segments.bytes)}` : 'None'}</span></div>
+          <button className="btn danger" disabled={!u?.segments.bytes || !!busy} onClick={() => void remove('segments')}>{busy === 'segments' ? 'Deleting…' : 'Clear segments'}</button>
+        </div>
         <div className="store-row">
           <div><span>Rendered clips</span>
             <span className="tnum muted" data-testid="clip-use">{!u ? '' : u.clips.count ? `${plural(u.clips.count, 'clip')}, ${fmtBytes(u.clips.bytes)}` : 'None'}</span></div>

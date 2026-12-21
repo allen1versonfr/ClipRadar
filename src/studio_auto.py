@@ -1196,7 +1196,7 @@ def save_settings(press_post: Optional[bool] = None) -> dict:
 # youtube_auto.py: re-exported, so studio_auto.<name> still works; code calls youtube_auto.<name>
 import youtube_auto  # noqa: E402
 from youtube_auto import (  # noqa: E402,F401
-    upload_youtube, youtube_title, YT, _yt_put, _yt_tab, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
+    upload_youtube, youtube_title, YT, _yt_put, _yt_tab, _upload_picker, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
     YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY, TITLE_BOX, TITLE_SETTLE, _keep_title,
     YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS, _submit, _set_english,
     SENDING_BPS, SENDING_MARGIN, _sending, OPEN_TRIES, LANGUAGE_TRIES, _still_sending, _mark_sending,

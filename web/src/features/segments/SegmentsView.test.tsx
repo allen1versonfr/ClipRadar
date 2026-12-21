@@ -84,6 +84,18 @@ describe('Segments (5.0.1: a video for each segment)', () => {
       segments: [{ id: 'a', name: 'Opening', start: 10, end: 120, cuts: [[40, 100]] }, { id: 'c' }] }), { timeout: 3000 })
   })
 
+  it('Ctrl+Z restores the previous segment arrangement and saves it', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', server(calls))
+    renderIt()
+    await screen.findAllByTestId('segv-seg')
+    fireEvent.click(screen.getByRole('button', { name: 'Merge Opening with the next segment' }))
+    expect(screen.getAllByTestId('segv-seg')).toHaveLength(2)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(screen.getAllByTestId('segv-seg')).toHaveLength(3)
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/save')?.[1]).toMatchObject({ segments: EDIT.segments }))
+  })
+
   it('5.41.0: merging two segments with different volumes says which volume the merged one kept', async () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       const body = path === '/api/segments' ? { edits: [{ ...EDIT, segments: [{ ...seg('a', 'Opening', 10, 40), gain_db: 3 }, seg('b', 'The fight', 100, 120)] }] }

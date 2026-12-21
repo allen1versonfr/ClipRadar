@@ -111,7 +111,7 @@ YT_LINK = {
     # the link's span was .video-url-fadeable, then (2026-11-30) .ytcpVideoInfoVideoUrlFadeable: matched by its stem
     "link": ("document.querySelector('ytcp-video-info a[href*=youtu]')"
              " || document.querySelector('[class*=VideoUrlFadeable] a[href*=youtu], .video-url-fadeable a[href*=youtu]')"
-             " || [...document.querySelectorAll('ytcp-uploads-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch)/.test(a.href))"),
+             " || [...document.querySelectorAll('ytcp-uploads-dialog a, ytcp-video-info a, ytcp-video-upload-dialog a, ytcp-video-share-dialog a, ytcp-uploads-still-processing-dialog a')].find(a => /youtu\\.be\\/|youtube\\.com\\/(shorts|watch|video)/.test(a.href))"),
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 24               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
@@ -131,7 +131,20 @@ def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_
     if seconds and not studio_auto._wait(page, YT_LINK["link"], seconds, check, every=0.5):
         return ""
     try:
-        return str(page.eval(f"(e => e ? e.href : '')({YT_LINK['link']})", timeout=10) or "")
+        # Some Studio builds show the address in a read-only field or plain text beside Copy link.
+        candidates = (f"(() => {{ const link = {YT_LINK['link']}; "
+                      "const fields = [...document.querySelectorAll('ytcp-video-info, ytcp-video-share-dialog, "
+                      "ytcp-uploads-still-processing-dialog, [class*=VideoUrlFadeable], #video-url')]; "
+                      "return [link?.href, ...fields.flatMap(e => [e.innerText, e.value, "
+                      "...Array.from(e.querySelectorAll('input, a[href]'), f => f.value || f.href)])].filter(Boolean) })()")
+        values = page.eval(candidates, timeout=10) or []
+        # Only accept a concrete video ID; a channel, help or upload-page URL is not this post.
+        pattern = re.compile(r"https?://(?:(?:www\.)?youtube\.com/(?:shorts/|watch\?v=)|youtu\.be/|studio\.youtube\.com/video/)[\w-]{11}(?:/edit)?(?=[^\w-]|$)", re.I)
+        for value in values:
+            m = pattern.search(str(value))
+            if m:
+                return m.group(0)
+        return ""
     except cdp.CDPError:
         return ""
 
@@ -382,6 +395,25 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     return out
 
 
+def _upload_picker(page: cdp.Page, check: Callable[[], None], seconds: float) -> str:
+    """Studio can land on its dashboard instead of opening the upload dialog. Use its Create menu there."""
+    create = "document.querySelector('ytcp-button#create-icon, #create-icon, button[aria-label=Create]')"
+    upload = ("document.querySelector('#upload-video, #upload-beta, ytcp-ve[aria-label=\"Upload videos\"]') || "
+              "[...document.querySelectorAll('[role=menuitem], ytcp-text-menu-item, tp-yt-paper-item')]"
+              ".find(e => /^upload videos?$/i.test((e.innerText || '').trim()))")
+    found = studio_auto._first(page, {"file": YT["file"], "login": YT["login"],
+                                     "create": studio_auto._shown(create)}, seconds, check)
+    if found != "create":
+        return found
+    # A menu can already be open if Studio restored its previous tab.
+    if not page.eval(studio_auto._shown(upload), timeout=5):
+        if not studio_auto._click_ready(page, create, check, 4):
+            return ""
+    if not studio_auto._click_ready(page, upload, check, 8):
+        return ""
+    return studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, seconds, check)
+
+
 def upload_youtube(path: str, title: str, description: str, url: str, step: Callable[[str], None],
                    check: Callable[[], None] = lambda: None, opts: dict | None = None) -> dict:
     """Drive YouTube Studio's upload dialog in Clip Radar's own browser window: the video put in, the title and
@@ -412,6 +444,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                     page, fresh = cdp.Page(tab["webSocketDebuggerUrl"], tab.get("id", "")), True
                 else:
                     page, fresh = _yt_tab(port, url)
+                    if not fresh and not page.eval(
+                            f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5):
+                        page.close()
+                        tab = cdp.new_tab(port, url)
+                        page, fresh = cdp.Page(tab["webSocketDebuggerUrl"], tab.get("id", "")), True
 
                 def empty_picker():
                     return fresh or bool(page.eval(
@@ -429,10 +466,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                 check()
                 step("Reopening YouTube Studio")
                 time.sleep(1.0 * (attempt + 1))
-        first = studio_auto._first(page, {"file": YT["file"], "login": YT["login"]}, 45, check)
+        first = _upload_picker(page, check, 45)
         if first == "login":
             step("Sign in to YouTube in the window that opened. Clip Radar carries on when you're in.")
-            if not studio_auto._wait(page, YT["file"], studio_auto.LOGIN_WAIT, check, every=1.0):
+            if not studio_auto._wait(page, f"!({YT['login']})", studio_auto.LOGIN_WAIT, check, every=1.0) or \
+                    _upload_picker(page, check, 45) != "file":
                 raise studio_auto.StudioError("sign-in", "YouTube Studio didn't open after signing in. Sign in in Clip Radar's "
                                              "browser window, then try again.")
         elif first != "file":
@@ -458,9 +496,11 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         if (title and not typed) or (description.strip() and not wrote):
             raise studio_auto.StudioError("details", "YouTube did not keep the title or description. Check the draft in Studio.")
         # 5.9.0: a clip's link, to read its views later (5.14.0: read in _finish, once the details are set)
+        initial_link = video_link(page, check, seconds=0)
         rest = _finish(page, opts, step, check) if opts is not None else {"language": _set_english(page, step, check), "url": video_link(page, check, seconds=0)}
         # Studio was brought forward before selecting the file. A closed tab at this point
         # does not invalidate a confirmed publish.
+        rest["url"] = rest.get("url") or initial_link or video_link(page, check, seconds=0)
         return dict({"ready": True, "title": typed, "description": wrote}, **rest)
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)
