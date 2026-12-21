@@ -101,6 +101,8 @@
 | POST | `/api/performance/check` |
 | POST | `/api/performance/studio` |
 | POST | `/api/spelling/check` |
+| POST | `/api/diagnostics` |
+| POST | `/api/diagnostics/export` |
 | POST | `/api/backup/make` |
 | POST | `/api/backup/restore` |
 | POST | `/api/pick_file` |

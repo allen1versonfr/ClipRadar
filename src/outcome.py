@@ -43,5 +43,7 @@ def log(feature: str, result: str, **fields) -> None:
     """Print one Outcome line to clipradar.log."""
     try:
         print("  " + line(feature, result, **fields), flush=True)
+        import diagnostics
+        diagnostics.event("outcome", feature=feature, result=result, **fields)
     except Exception:
         pass

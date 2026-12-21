@@ -41,7 +41,13 @@ async function call(path: string, body?: unknown): Promise<unknown> {
 
 /** GET or POST one API path, and check the answer has the shape this screen relies on. */
 export async function api<S extends z.ZodType>(schema: S, path: string, body?: unknown): Promise<z.infer<S>> {
-  const raw = await call(path, body)
+  let raw: unknown
+  try { raw = await call(path, body) } catch (e) {
+    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+      reportError('API request failed', `${body === undefined ? 'GET' : 'POST'} ${path.split('?')[0]} | status ${e.status}`)
+    }
+    throw e
+  }
   const parsed = schema.safeParse(raw)
   if (!parsed.success) {
     // what didn't match, readable in a log line (where an object shows as [Object])

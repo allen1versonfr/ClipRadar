@@ -48,6 +48,8 @@ class Timer:
                "steps": {k: round(v, 2) for k, v in self.steps.items()}}
         with _lock:
             _recent.append(out)
+        import diagnostics
+        diagnostics.duration("timing:" + self.what, out["total"], steps=out["steps"])
         bits = ", ".join(f"{k} {v:.1f} s" for k, v in out["steps"].items())
         print(f"  Timing, {self.what}" + (f" \"{self.name}\"" if self.name else "") + f": {bits} (all {out['total']:.1f} s)", flush=True)
         return out

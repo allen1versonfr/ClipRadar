@@ -80,6 +80,7 @@ import livefind
 import livemoments
 import emotes
 import errorlog
+import diagnostics
 import exports
 import framing
 import outcome
@@ -185,6 +186,7 @@ def shutdown_all(wait: float = 6.0):
         time.sleep(0.2)
     flush_saves()
     ledger.stop(3.0)                 # 6.1.0: what the ledger was handed is written before the process ends
+    diagnostics.stop()
     os._exit(0)
 
 
@@ -329,6 +331,7 @@ def new_job(kind: str) -> dict:
     job = {"id": jid, "kind": kind, "status": "running", "step": "Starting", "progress": 0.0,
            "log": [], "result": None, "error": None, "cancel": False, "started": time.time()}
     jobs[jid] = job
+    diagnostics.event("job_created", job_id=jid, feature=kind)
     # forgotten an hour after it ended (5.29.1: it was an hour after it started, so a long download that had just
     # finished was gone, from Running now and Review's list of open videos, as soon as anything else started)
     for old in [k for k, j in list(jobs.items()) if j["status"] != "running"
@@ -349,6 +352,7 @@ def job_public(job: dict) -> dict:
 
 def job_logger(job):
     def log(msg: str):
+        diagnostics.event("job_log", job_id=job["id"], feature=job.get("kind"), message=str(msg)[:3000])
         job["log"].append(f"{time.strftime('%H:%M:%S')}  {msg}")
         job["log"] = job["log"][-300:]
         try:
@@ -387,6 +391,8 @@ def job_step(job):
         if job.get("cancel"):
             job["_doing"] = text            # Cancel pressed: the step stays "Cancelling", this is what it's finishing
             return
+        if job.get("step") != text:
+            diagnostics.event("job_step", job_id=job["id"], feature=job.get("kind"), step=str(text)[:500])
         job["step"] = text
     return s
 
@@ -469,6 +475,10 @@ def run_job(job, fn):
             _job_ended(job, e)
         finally:
             job["cancelling"] = False
+            diagnostics.event("job_finished", job_id=job["id"], feature=job.get("kind"), status=job.get("status"),
+                              step=job.get("step"), seconds=round(time.time() - job["started"], 2))
+            if job.get("status") == "done":
+                diagnostics.duration("job:" + str(job.get("kind")), time.time() - job["started"], job_id=job["id"])
     t = threading.Thread(target=target, daemon=True)
     job["_thread"] = t
     t.start()
@@ -505,7 +515,7 @@ def _job_ended(job, e: Exception):
         traceback.print_exception(e)
     # the job's last steps say what it was doing when it failed
     errorlog.record(f"job:{job.get('kind', '')}", job["error"], exc=e, step=job.get("step", ""),
-                    log=" | ".join(job.get("log", [])[-8:]))
+                    log=" | ".join(job.get("log", [])[-8:]), job_id=job["id"])
 
 
 # --------------------------------------------------------------------------
@@ -1882,6 +1892,7 @@ def start(port: int = PORT):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     if not _worker_started[0]:
         _worker_started[0] = True
+        diagnostics.start(sys.modules[__name__])
         _forget_tiktok_api()
         _clean_leftovers()
         load_queue()

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { z } from 'zod'
 import { api } from '../../api/client'
 import { ErrorLog, ExportPerf, Gpu, Hotkey, JobStarted, Ok, Perf, Storage, type Status } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
@@ -311,6 +312,7 @@ export function AboutPanel() {
       </div>
       {gone && <p className="notice" role="status">Uninstalling Clip Radar. Follow the uninstaller window.</p>}
       <ErrorLogBlock />
+      <DiagnosticsBlock />
     </section>
   )
 }
@@ -348,6 +350,51 @@ function ErrorLogBlock() {
       <div className="row wrap">
         <button className="btn sm" onClick={() => void open()}>Open logs folder</button>
         {items.length > 0 && <button className="btn sm" data-testid="copy-errors" onClick={() => void copy()}>Copy recent errors</button>}
+      </div>
+    </div>
+  )
+}
+
+const DiagnosticSettings = z.object({ limit_mb: z.number(), dropped: z.number(), write_failures: z.number() })
+const DiagnosticExport = z.object({ path: z.string() })
+
+function DiagnosticsBlock() {
+  const toast = useToast()
+  const [settings, setSettings] = useState<z.infer<typeof DiagnosticSettings>>()
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    void api(DiagnosticSettings, '/api/diagnostics', {}).then(v => { if (active) setSettings(v) }).catch(() => {})
+    return () => { active = false }
+  }, [])
+  async function save(limit_mb: number) {
+    try { setSettings(await api(DiagnosticSettings, '/api/diagnostics', { limit_mb })) }
+    catch (e) { toast(errText(e), 'err') }
+  }
+  async function make() {
+    setBusy(true)
+    try {
+      const r = await api(DiagnosticExport, '/api/diagnostics/export', {})
+      toast(`Saved ${r.path.split(/[\\/]/).pop()}. It's in the diagnostics folder inside Logs.`)
+    } catch (e) { toast(errText(e), 'err') }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="fld" data-testid="ai-diagnostics">AI diagnostics
+      <p className="fine">Clip Radar keeps a local activity timeline, resource readings, errors and suspicious behavior
+        even when you don't see an error. Export a ZIP for Claude or Codex to investigate.
+        Authentication data and URLs are redacted where possible; review the ZIP before sharing it. No automatic uploads.</p>
+      <label>Diagnostic journal size
+        <select aria-label="Diagnostic journal size" aria-describedby="diagnostics-size-hint" className="input" value={settings?.limit_mb ?? 64}
+          disabled={!settings || busy} onChange={e => void save(Number(e.target.value))}>
+          {[16, 64, 128].map(n => <option key={n} value={n}>{n} MB</option>)}
+        </select>
+      </label>
+      <p id="diagnostics-size-hint" className="fine">Limits activity and performance journals only. Older segments are compressed and replaced; error logs and exported ZIPs are separate.</p>
+      {settings && (settings.dropped > 0 || settings.write_failures > 0) && <p className="fine">Diagnostic recorder: {settings.dropped} dropped events, {settings.write_failures} write failures this session.</p>}
+      <div className="row wrap">
+        <button className="btn" disabled={!settings || busy} onClick={() => void make()}>{busy ? 'Exporting…' : 'Export AI Diagnostics'}</button>
+        {!settings && <span className="fine">Available on the PC running Clip Radar.</span>}
       </div>
     </div>
   )
