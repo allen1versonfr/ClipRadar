@@ -184,6 +184,32 @@ try:
     check("with censoring on, the render stops instead of skipping the bleeps", False)
 except RuntimeError as e:
     check("with censoring on, the render stops instead of skipping the bleeps", "censor" in str(e), str(e))
+whisper.whisper_available = lambda: False
+try:
+    server._render_inputs({"start": 10.0, "end": 20.0, "title": "T", "post": ""}, prw, ro, lambda: None)
+    check("unavailable Whisper with censoring enabled stops the render", False)
+except RuntimeError as e:
+    check("unavailable Whisper with censoring enabled stops the render", "unavailable" in str(e), str(e))
+
+whisper.whisper_available = lambda: True
+
+
+def unreadable(*args, stats=None, **kwargs):
+    stats["unreadable"] = 1
+    return [{"start": 11.0, "end": 11.5, "word": "hello"}]
+
+
+listening.ensure_words = unreadable
+try:
+    server._render_inputs({"start": 10.0, "end": 20.0, "title": "T", "post": ""}, prw, ro, lambda: None)
+    check("partially unreadable audio isn't mistaken for a completed content check", False)
+except RuntimeError as e:
+    check("partially unreadable audio isn't mistaken for a completed content check", "could not be read" in str(e), str(e))
+
+listening.ensure_words = lambda *a, **k: []
+silent = {"start": 10.0, "end": 20.0, "title": "T", "post": ""}
+words = server._render_inputs(silent, prw, ro, lambda: None)[0]
+check("successfully checked silence may still be rendered", words == [])
 safety.save_config({"censor": "off"})
 listening.ensure_words, whisper.whisper_available = real_ew, real_wa
 

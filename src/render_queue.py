@@ -447,11 +447,18 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         # captions corrected by hand in the app
         words = [dict(w, start=w["start"] - it["start"], end=w["end"] - it["start"])
                  for w in it["words"] if it["start"] - 0.2 <= w["start"] < it["end"]]
-    elif (ro.captions or censoring) and pr["info"]["has_audio"] and whisper.whisper_available():
+    elif (ro.captions or censoring) and pr["info"]["has_audio"]:
         set_stage(it, "preparing", "Listening for captions")
+        stats = {}
         try:
+            if not whisper.whisper_available():
+                raise RuntimeError("The speech model is unavailable")
             _wait_prehear(it, check, timer)
-            abs_words = listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check, timer=timer)
+            abs_words = listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check,
+                                               stats=stats, timer=timer)
+            if stats.get("unreadable"):
+                # Empty words from actual silence are fine. An unreadable stretch is not a completed check.
+                raise RuntimeError("Some of the clip's audio could not be read")
         except engine.Cancelled:
             raise
         except Exception as e:
@@ -459,9 +466,9 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
             # has them; otherwise the clip renders without captions and says so. Censoring needs the
             # words, so with censoring on the render stops rather than skip the bleeps.
             abs_words = ytextra.words_in(pr.get("yt") or {}, it["start"], it["end"])
-            if not abs_words and censoring:
+            if censoring and (not abs_words or stats.get("unreadable")):
                 raise RuntimeError(f"Couldn't transcribe the clip to censor it ({str(e)[:120]}). "
-                                   "Check your internet connection (the speech model downloads the first time), then retry.")
+                                   "Check the source audio and speech model, then retry. The clip was not exported.")
             if not abs_words:
                 it["warning"] = (f"Rendered without captions: the speech model couldn't run ({str(e)[:100]}). "
                                  "Check your internet connection (it downloads the first time), then press Retry.")

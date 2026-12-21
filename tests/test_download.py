@@ -196,6 +196,26 @@ check("a stalled download is tried once more by itself, and finishes", isinstanc
       and len(tries) == 2, (got, tries))
 check("and it says so", any("Trying once more" in x for x in logs2), logs2[-3:])
 
+# A 403 with cached metadata must re-resolve the actual URL instead of reusing stale signed URLs.
+from unittest.mock import patch
+
+fresh_tries = []
+
+
+def refused_cached(*a, **k):
+    fresh_tries.append(k["info_file"])
+    if k["info_file"]:
+        raise RuntimeError("HTTP Error 403: Forbidden")
+    return os.path.join(k["out_dir"], "vod.mp4"), "title"
+
+
+with patch.object(acquire, "which", side_effect=lambda name: exe if name == "yt-dlp" else None), \
+        patch.object(acquire, "_ytdlp_cli", side_effect=refused_cached):
+    result = acquire._download_video("https://www.youtube.com/watch?v=1", None, work, 1080, "", logs2.append,
+                                     lambda f: None, steps2.append, lambda: None, info_file="cached.json")
+check("a cached 403 retries exactly once with the original URL", fresh_tries == ["cached.json", ""]
+      and result[1] == "title", fresh_tries)
+
 # a tool's output is read on the side: Cancel is seen while the tool says nothing at all
 quiet = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True,
                          **({} if os.name == "nt" else {"start_new_session": True}))

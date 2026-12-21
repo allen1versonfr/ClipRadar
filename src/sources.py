@@ -169,6 +169,8 @@ _ERRORS = [
     (r"premieres? in|live event will begin|is_upcoming|scheduled",
      "That livestream hasn't started yet. Use Live clipping with 'Wait for the stream to start'."),
     (r"429|too many requests|rate.?limit", "{p} is limiting downloads right now. Wait a few minutes and try again."),
+    (r"\b403\b|forbidden", "{p} refused the download. Check that the video plays in your browser, update yt-dlp "
+     "in Settings, and choose the browser you're signed into if the video requires it."),
     (r"unsupported url", "Clip Radar can't open that kind of link. Paste a Twitch, YouTube or X video link, or pick a file."),
     (r"is_live|is live|live stream|currently live",
      "That's a livestream happening now. Use Live clipping for it, or wait until it ends and use the video link."),

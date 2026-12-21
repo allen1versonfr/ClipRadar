@@ -553,13 +553,19 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             try:
                 return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
                                   out_dir=stage or dl, info_file=info_file, land_in=dl)
-            except DownloadStalled as e:
-                # 5.29.1: a stall usually clears on a fresh connection; yt-dlp carries on from the pieces it has
-                log(f"{e} Trying once more by itself.")
-                step("The download stopped moving; trying again")
+            except RuntimeError as e:
+                if isinstance(e, DownloadStalled):
+                    log(f"{e} Trying once more by itself.")
+                    step("The download stopped moving; trying again")
+                elif info_file and re.search(r"\b403\b|forbidden|expired (?:url|signature)", str(e), re.I):
+                    log("The cached video link was refused. Looking up a fresh link once.")
+                    step("Refreshing the video link")
+                else:
+                    raise
                 check()
+                # Both a stalled CDN connection and stale signed URLs benefit from a fresh lookup.
                 return _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, check, cookie_file,
-                                  out_dir=stage or dl, info_file=info_file, land_in=dl)
+                                  out_dir=stage or dl, info_file="", land_in=dl)
         except Cancelled:
             raise
         except Exception as e:

@@ -70,9 +70,9 @@ YT_DIALOG = {
     "next": "document.querySelector('#next-button')",
     "visibility": "document.querySelector('tp-yt-paper-radio-button[name=PUBLIC]')",
     "done": "document.querySelector('#done-button')",
-    # after Publish: the dialog saying it's out, or the upload dialog gone
-    "published": ("document.querySelector('ytcp-video-share-dialog') || document.querySelector('ytcp-uploads-still-processing-dialog')"
-                  " || !document.querySelector('ytcp-uploads-dialog #done-button')"),
+    # A vanished wizard can mean navigation, rejection or a closed draft, not publication.
+    # Require a dedicated confirmation dialog rather than the absence of any control.
+    "published": ("document.querySelector('ytcp-video-share-dialog') || document.querySelector('ytcp-uploads-still-processing-dialog')"),
 }
 # 5.33.0: pressing Publish (or Schedule) while YouTube is still running its copyright checks brings up "We're still
 # checking your content" with Go back and Publish anyway: it sat there, and the upload ended "YouTube didn't say it's out".
@@ -440,12 +440,12 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                                           "the window (to create a channel, for example), answer it and try again.")
         step("Putting the video in")
         file_requested = True
+        _mark_sending(page, path)  # a lost reply can still mean the file went in; keep the tab safe
         if not studio_auto._attach_file(page, YT["file"], path, check):
             raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box.")
-        _mark_sending(page, path)
         if not studio_auto._wait(page, studio_auto._shown(TITLE_BOX), 120, check):
-            raise studio_auto.StudioError("details", "The video went in, but YouTube's title box didn't appear. Finish it in the "
-                                         "YouTube window.")
+            raise studio_auto.StudioError("details", "YouTube didn't show the title box after selecting the file. "
+                                         "Check Studio for an existing draft before trying again.")
         step("Typing the title")
         typed = bool(title) and _yt_put(page, TITLE_BOX, title)
         wrote = False

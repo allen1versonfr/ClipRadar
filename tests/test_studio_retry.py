@@ -108,6 +108,17 @@ def always_lost(n, step, at):
 r, tries, steps, e = run(always_lost)
 check("lost twice: a lost window, after one more try", len(tries) == 2 and e is not None and e.step == "browser", (len(tries), e))
 
+# A disconnect after selecting a TikTok file may have left an upload, so retrying would duplicate it.
+def lost_after_file(n, step, at):
+    step("Putting the video in")
+    at["file_requested"] = True
+    raise cdp.CDPError("The browser window was closed.")
+
+
+r, tries, steps, e = run(lost_after_file)
+check("lost after file selection: no second upload", len(tries) == 1 and e is not None
+      and "before trying again" in str(e), (tries, e))
+
 # YouTube must not suggest starting another upload after losing the publish confirmation.
 with patch.object(studio_auto, "_click_ready", return_value=True) as click, \
         patch.object(youtube_auto, "_out_or_anyway", side_effect=cdp.CDPError("lost")):

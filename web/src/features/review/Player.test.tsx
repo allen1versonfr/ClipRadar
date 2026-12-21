@@ -110,6 +110,34 @@ describe('Player, a decode error after playing', () => {
     expect(logged[0]!.detail).toContain('/vod/k')
     load.mockRestore()
   })
+  it('records successful decoder reload and restores the position', async () => {
+    const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    render(<Player src="/vod/recover" pid="recover" clipKey="recover:1" start={0} end={10} />)
+    const el = video()
+    decodeError(el)
+    fireEvent.loadedData(el)
+    el.currentTime = 5
+    fireEvent.error(el)
+    el.currentTime = 0
+    fireEvent.loadedData(el)
+    expect(el.currentTime).toBe(5)
+    await waitFor(() => expect(logged.some(x => x.message === 'Review video reloaded')).toBe(true))
+    load.mockRestore()
+  })
+  it('a delayed reload cannot seek a different clip', () => {
+    const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    const r = render(<Player src="/vod/old" pid="old" clipKey="old:1" start={0} end={10} />)
+    const el = video()
+    decodeError(el)
+    fireEvent.loadedData(el)
+    el.currentTime = 5
+    fireEvent.error(el)
+    r.rerender(<Player src="/vod/new" pid="new" clipKey="new:1" start={20} end={30} />)
+    el.currentTime = 20
+    fireEvent.loadedData(el)
+    expect(el.currentTime).toBe(20)
+    load.mockRestore()
+  })
   it('a clip whose cut runs past the end of its file loops instead of stopping', () => {
     render(<Player src="/vod/e" pid="e" clipKey="e:1" start={4} end={12} />)
     const el = video()

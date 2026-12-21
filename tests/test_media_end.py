@@ -49,5 +49,30 @@ d = {"start": 30.0, "end": 44.0}
 server._apply_clip_state(pr, d, {"start": 31.0, "end": 45.8})
 check("a hand trim past the file's end stops at the file's end", d["end"] == 45.0, str(d))
 
+# A resumed live moment keeps its media metadata, but deliberately doesn't serialize analysis arrays.
+import threading
+from unittest.mock import patch
+import listening
+import gpu
+import whisper
+import numpy as np
+
+restored = {"analysis": None, "info": {"duration": 45.0}, "video": "restored.mp4",
+            "tx_lock": threading.Lock(), "live": "session"}
+check("resumed live moment uses the saved video length", server._media_end(restored) == 45.0)
+d = {"start": 30.0, "end": 44.0}
+server._apply_clip_state(restored, d, {"start": 31.0, "end": 46.0})
+check("resumed live moment can be trimmed", d["end"] == 45.0)
+strip = server.strip_data(restored, 30.0, 50.0)
+check("resumed live moment serves a bounded, empty signal strip",
+      strip["a"] == 30.0 and strip["b"] == 45.0 and strip["start"] == 30 and not strip["wave"], strip)
+with patch.object(gpu, "choose", return_value={"engine": "whisper", "why": ""}), \
+        patch.object(whisper, "extract_audio", return_value=np.zeros(32000)), \
+        patch.object(whisper, "transcribe", return_value=[{"start": 2.0, "end": 2.5, "word": "hello"}]):
+    words = listening.ensure_words(restored, 30.0, 46.0, "small", "en")
+check("resumed live moment can be transcribed", words and words[0]["word"] == "hello", words)
+check("unusable duration fields don't mask valid metadata",
+      server._media_end({"analysis": None, "duration": float("nan"), "info": {"duration": 12.5}}) == 12.5)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

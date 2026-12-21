@@ -526,10 +526,7 @@ class Handler(BaseHTTPRequestHandler):
                 a, b = float(q.get("a", ["0"])[0]), float(q.get("b", ["0"])[0])
             except ValueError:
                 return self._err("bad range")
-            if "analysis" not in pr:      # a video opened only to export (Export VOD, Segments): nothing measured
-                out = {"a": max(0.0, a), "b": b, "hz": 1, "wave": [], "events": {}, "chat": [], "start": int(max(0.0, a))}
-            else:
-                out = S.strip_data(pr, a, b)
+            out = S.strip_data(pr, a, b)  # export-only and restored live projects can have no analysis
             out["music"] = vodexport.music_curve(pr, out["start"], out["b"])     # Export VOD's timeline (5.0)
             return self._json(out)
         m = re.fullmatch(r"/api/autopilot/(\w+)/(\w+)", p)
@@ -543,6 +540,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             if m.group(1) not in S.projects:
                 return self._err("This session expired. Press Find clips again.", 404)
+            if S.projects[m.group(1)].get("analysis") is None:
+                return self._err("This recording has no saved analysis. Open it with Find clips first.")
             return self._json(S.project_view(m.group(1)))
         m = re.fullmatch(r"/api/clips/(\w+)", p)
         if m:
@@ -1500,7 +1499,9 @@ class Handler(BaseHTTPRequestHandler):
             if pid not in S.projects:
                 return self._err("This session expired. Press Find clips again.", 404)
             pr = S.projects[pid]
-            an = pr["analysis"]
+            an = pr.get("analysis")
+            if an is None:
+                return self._err("This video has no saved moment analysis. Open the recording with Find clips first.")
             det = pr.get("detect") or detect.settings({})
             if isinstance(body.get("detect"), dict):
                 base = dict(det)
@@ -1561,7 +1562,9 @@ class Handler(BaseHTTPRequestHandler):
             if pid not in S.projects:
                 return self._err("This session expired. Press Find clips again.", 404)
             pr = S.projects[pid]
-            an = pr["analysis"]
+            an = pr.get("analysis")
+            if an is None:
+                return self._err("This video has no saved moment analysis. Open the recording with Find clips first.")
             t = float(body["t"])
             length = float(body.get("length", 0) or 0)
             if length > 0:
@@ -2058,8 +2061,18 @@ class Handler(BaseHTTPRequestHandler):
             _ui_errors[:] = [t for t in _ui_errors if now - t < 60]
             if len(_ui_errors) < 30:
                 _ui_errors.append(now)
-                errorlog.record("ui", str(body.get("message") or "")[:1000], str(body.get("detail") or "")[:6000],
-                                page=str(body.get("page") or "")[:200], ui=str(body.get("ui") or "")[:20])
+                message = str(body.get("message") or "")[:1000]
+                activity = {}
+                if message.startswith(("Review video", "Review preview copy")):
+                    activity["running_jobs"] = sorted(str(j.get("kind") or "") for j in list(S.jobs.values())
+                                                      if j.get("status") == "running")[:20]
+                    activity["whisper_cpu_busy"] = bool(whisper.busy_with("cpu"))
+                    activity["whisper_gpu_busy"] = bool(whisper.busy_with("card"))
+                    with S.queue_lock:
+                        activity["render_stages"] = sorted(str(it.get("stage") or "") for it in S.queue
+                                                          if it.get("status") == "rendering")[:20]
+                errorlog.record("ui", message, str(body.get("detail") or "")[:6000],
+                                page=str(body.get("page") or "")[:200], ui=str(body.get("ui") or "")[:20], **activity)
             return self._json({"ok": True})
 
         if p == "/api/open_folder":

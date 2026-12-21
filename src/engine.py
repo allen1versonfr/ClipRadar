@@ -54,6 +54,13 @@ class RenderInputError(ValueError):
         self.kind = kind
 
 
+class ToolFailed(RuntimeError):
+    """A tool stopped with a non-zero exit status, even when it printed no diagnostics."""
+    def __init__(self, tool: str, returncode: int, output: str):
+        self.returncode, self.output = returncode, output
+        super().__init__(f"{tool} failed (exit code {returncode}):\n{output or 'No error output.'}")
+
+
 def _noop(*_a, **_k):
     pass
 
@@ -140,7 +147,7 @@ def run(cmd: list, cwd: Optional[str] = None, timeout: Optional[float] = None, c
                            "or disconnected drive).")
     if p.returncode != 0:
         tail = "\n".join((p.stderr or p.stdout).strip().splitlines()[-12:])
-        raise RuntimeError(f"{Path(cmd[0]).stem} failed:\n{tail}")
+        raise ToolFailed(Path(cmd[0]).stem, p.returncode, tail)
     return p
 
 

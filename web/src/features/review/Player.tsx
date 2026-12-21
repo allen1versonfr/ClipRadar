@@ -47,7 +47,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     const progress = copy === 'making' ? making[src] ?? 0 : undefined
     const range = useRef({ start, end })
     range.current = { start, end }
-    const url = copy === 'ready' ? `${src}?preview=1` : src
+    const url = copy === 'ready' || copy === 'unplayable' ? `${src}?preview=1` : src
 
     useImperativeHandle(ref, () => ({
       toggle: () => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) },
@@ -117,6 +117,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
         copies[key] = 'ready'
       } catch {
         copies[key] = 'failed'
+        reportError('Review preview copy failed', key)
       }
       delete making[key]
       changed()
@@ -133,9 +134,23 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     // again where it was is enough; making the smaller copy of a long VOD instead took minutes, with the
     // clip blank meanwhile. Twice at most per video; after that, or for a video that never played, the copy.
     const played = useRef('')
+    const recovery = useRef<{ url: string; clipKey: string; at: number; playing: boolean } | null>(null)
+    const recoveryLogged = useRef('')
     function onLoaded() {
       const el = v.current
-      if (el?.videoWidth) played.current = url
+      if (el?.videoWidth) {
+        played.current = url
+        const pending = recovery.current
+        recovery.current = null
+        if (pending?.url === url && pending.clipKey === clipKey) {
+          try { el.currentTime = Math.min(end, Math.max(start, pending.at)) } catch { /* keep the current time */ }
+          if (pending.playing) void el.play().catch(() => {})
+          reportError('Review video reloaded', `${url} | attempt: ${reloads[url] ?? 0} | at ${el.currentTime.toFixed(1)} s`)
+        } else if (copy === 'ready' && recoveryLogged.current !== url) {
+          recoveryLogged.current = url
+          reportError('Review preview copy loaded', url)
+        }
+      }
       if (el && !el.videoWidth && copy !== 'ready') void makeCopy()           // sound but no picture
     }
     // a clip cut past the end of its file (a live moment's analysis can be ~1 s longer than its MP4) reached
@@ -157,15 +172,17 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
       }
       if (el && el.error?.code === 3 /* MEDIA_ERR_DECODE */ && played.current === url && (reloads[url] ?? 0) < 2) {
         reloads[url] = (reloads[url] ?? 0) + 1
-        const at = el.currentTime, wasPlaying = !el.paused || autoPlay
+        recovery.current = { url, clipKey, at: el.currentTime, playing: !el.paused || autoPlay }
         el.load()
-        el.addEventListener('loadedmetadata', () => {
-          try { el.currentTime = at } catch { /* keeps its start */ }
-          if (wasPlaying) void el.play().catch(() => {})
-        }, { once: true })
         return
       }
+      recovery.current = null
       if (copy !== 'ready') void makeCopy()
+      else {
+        copies[src] = 'unplayable'
+        changed()
+        reportError('Review preview copy could not play', url)
+      }
     }
     const len = Math.max(0.1, end - start)
     const level = muted ? 0 : vol
@@ -178,7 +195,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
                  onLoadedData={onLoaded} onError={onError} onEnded={onEnded}
                  onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }} />
           {progress !== undefined && <p className="rv-making">This video needs a copy the window can play. Making it… {Math.round(progress * 100)}%</p>}
-          {copy === 'failed' && <p className="rv-making">This video can't be previewed here. Renders still use the original.</p>}
+          {(copy === 'failed' || copy === 'unplayable') && <p className="rv-making">This video can't be previewed here. Renders still use the original.</p>}
         </div>
         <div className="rv-controls">
           <button className="btn sm" aria-label={paused ? 'Play' : 'Pause'} onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }}>
