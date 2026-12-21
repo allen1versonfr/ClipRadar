@@ -385,6 +385,8 @@ class LiveSession:
     def log(self, msg: str):
         line = f"{time.strftime('%H:%M:%S')}  {msg}"
         self.log_lines = (self.log_lines + [line])[-200:]
+        import diagnostics
+        diagnostics.event("live_log", live_id=self.id, message=str(msg)[:3000])
         self._log(msg)
 
     @property
@@ -534,6 +536,10 @@ class LiveSession:
 
     def _set_status(self, s: str):
         """Every change of status goes through here, so the end is told once (_tell_end)."""
+        if self.status != s:
+            import diagnostics
+            diagnostics.event("live_status", live_id=self.id, previous=self.status, status=s,
+                              media_seconds=round(self.recorded, 2))
         self.status = s
         self._tell_end()
 
@@ -925,6 +931,10 @@ class LiveSession:
                 if last_seq is None and len(new) > 3:
                     new = new[-3:]                       # start close to live, like a player does
                 if new and last_seq is not None and new[0]["seq"] > last_seq + 1:
+                    import diagnostics
+                    diagnostics.event("live_sequence_gap", level="warning", live_id=self.id,
+                                      previous_sequence=last_seq, next_sequence=new[0]["seq"],
+                                      missing_segments=new[0]["seq"] - last_seq - 1)
                     close_piece()                        # we missed some: don't glue across the gap
                 for s in new:
                     last_seq = s["seq"]
@@ -952,7 +962,10 @@ class LiveSession:
                     except Exception:
                         try:
                             data = self._get(s["uri"], timeout=20)
-                        except Exception:
+                        except Exception as e:
+                            import diagnostics
+                            diagnostics.event("live_segment_failed", level="warning", live_id=self.id, sequence=s["seq"],
+                                              seconds=s["dur"], error=str(e)[:1000])
                             close_piece()                # a hole: start a fresh piece after it
                             continue
                     if piece is None:

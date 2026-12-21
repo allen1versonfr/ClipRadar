@@ -65,6 +65,8 @@ def adopt(p) -> bool:
     if p is None:
         return False
     sc = current()
+    import diagnostics
+    diagnostics.tool_started(p, sc.key if sc is not None else None)
     if sc is not None:
         sc.add(p)
     if sys.platform != "win32":
@@ -312,6 +314,8 @@ def run(cmd, *, check=None, timeout=None, input=None, capture_output=False, **kw
         kw["stdin"] = subprocess.PIPE
     if os.name != "nt":
         kw.setdefault("start_new_session", True)        # its own group: kill_tree ends what it starts too
+    import diagnostics
+    started = time.monotonic()
     p = subprocess.Popen(cmd, **kw)
     adopt(p)
     end = time.monotonic() + timeout if timeout else None
@@ -331,12 +335,17 @@ def run(cmd, *, check=None, timeout=None, input=None, capture_output=False, **kw
                 chk()
             except BaseException:
                 _end(p)
+                diagnostics.event("tool_interrupted", process_id=p.pid, seconds=round(time.monotonic() - started, 3))
                 raise
             if end is not None and time.monotonic() > end:
                 _end(p)
+                diagnostics.event("tool_timeout", level="warning", process_id=p.pid, timeout_seconds=timeout)
                 raise subprocess.TimeoutExpired(cmd, timeout)
     if p.returncode != 0:
         chk()               # ended by Cancel (kill()): it was cancelled, not a tool that failed
+    sc = current()
+    diagnostics.event("tool_finished", scope=sc.key if sc is not None else None, process_id=p.pid,
+                      exit_code=p.returncode, seconds=round(time.monotonic() - started, 3))
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 

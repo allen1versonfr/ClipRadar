@@ -37,6 +37,8 @@ function fakeServer() {
       if (path.startsWith('/api/update/versions')) return VERSIONS
       if (path.startsWith('/api/update')) return update
       if (path === '/api/storage') return { uninstaller: true }
+      if (path === '/api/diagnostics') return { limit_mb: 64, dropped: 0, write_failures: 0, ...body }
+      if (path === '/api/diagnostics/export') return { path: 'C:/logs/diagnostics/ClipRadar-diagnostics.zip' }
       if (path === '/api/setup_tools') return { job: 'tools1' }
       if (path === '/api/job/tools1') return { id: 'tools1', kind: 'setup', status: 'done', progress: 1, log: [] }
       if (path === '/api/hotkey') return { ...STATUS.hotkey, ...body }
@@ -71,6 +73,19 @@ describe('Settings', () => {
     for (const n of ['Export format', 'Watermark', 'Caption words', 'Hashtags', 'Content check', 'Storage', 'Updates'])
       expect(names).toContain(n)
     expect(screen.queryByText(/More settings are in the current UI/)).toBeNull()
+  })
+
+  it('sets the diagnostic limit and exports an AI-ready ZIP', async () => {
+    renderSettings()
+    const block = panel('ai-diagnostics')
+    const select = block.getByRole('combobox', { name: 'Diagnostic journal size' }) as HTMLSelectElement
+    await waitFor(() => expect(select.disabled).toBe(false))
+    fireEvent.change(select, { target: { value: '16' } })
+    await waitFor(() => expect(select.value).toBe('16'))
+    expect(posted('/api/diagnostics')).toContainEqual({ limit_mb: 16 })
+    fireEvent.click(block.getByRole('button', { name: 'Export AI Diagnostics' }))
+    await waitFor(() => expect(posted('/api/diagnostics/export')).toEqual([{}]))
+    await waitFor(() => expect(screen.getByText(/Saved ClipRadar-diagnostics.zip/)).toBeTruthy())
   })
 
   it('saves how much runs at once, and shows what this PC has', async () => {

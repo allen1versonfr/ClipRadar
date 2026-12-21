@@ -40,6 +40,7 @@ import ytextra
 import cleanup
 import checkflow
 import errorlog
+import diagnostics
 import exports
 import outcome
 import performance
@@ -792,6 +793,8 @@ def set_stage(it: dict, stage: str, step: str):
     """Where a render is: queued, validating, preparing, rendering, verifying, then done, error or
     cancelled. The UI shows a percentage only while rendering, where FFmpeg reports real progress;
     the other stages show their step and how long they've taken."""
+    if (it.get("stage"), it.get("step")) != (stage, step):
+        diagnostics.event("render_stage", clip_id=it.get("id"), project_id=it.get("pid"), stage=stage, step=step)
     it["stage"], it["step"], it["stage_at"] = stage, step, time.time()
     if it.get("history") and it["history"][-1].get("outcome") == "running":
         it["history"][-1]["stage"] = stage
@@ -805,6 +808,8 @@ def _attempt_start(it: dict):
     hist.append({"n": (hist[-1]["n"] + 1) if hist else 1, "started": time.time(), "outcome": "running",
                  "stage": "validating"})
     del hist[:-HISTORY_KEEP]
+    diagnostics.event("render_attempt_started", clip_id=it.get("id"), attempt=hist[-1]["n"],
+                      clip_seconds=(it.get("end", 0) - it.get("start", 0)))
 
 
 def _attempt_end(it: dict, outcome: str, kind: str = "", error: str = "", diag: Optional[dict] = None):
@@ -833,6 +838,11 @@ def _attempt_end(it: dict, outcome: str, kind: str = "", error: str = "", diag: 
             a["stderr"] = redact(d["stderr"])[-1500:]
         if d.get("fallback_stderr"):
             a["fallback_stderr"] = redact(d["fallback_stderr"])[-1500:]
+
+    diagnostics.event("render_attempt_finished", level="warning" if outcome == "error" or ff else "info",
+                      clip_id=it.get("id"), attempt=a["n"], status=outcome, detail=a)
+    if outcome == "done":
+        diagnostics.duration("render", a["ended"] - a["started"], clip_id=it.get("id"), encoder=a.get("encoder"))
 
 
 def _after_render(it: dict):

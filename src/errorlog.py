@@ -32,16 +32,47 @@ MAX_BYTES = 5_000_000
 _lock = threading.Lock()
 _count = {"session": 0}
 
-_SECRET = re.compile(r"(?i)((?:oauth|token|access_token|client_secret|authorization|password|api[_-]?key)"
-                     r"[\"']?\s*[:=]\s*[\"']?)[^\s\"'&,]+")
+_SECRET_KEY = re.compile(r"(?i)(?:^|[_-])(?:oauth|(?:access|refresh)?token|secret|authorization|password|credentials?|cookies?|api[_-]?key|signature|sessionid|access[_-]?code|setcookie|clientsecret)(?:$|[_-])")
+_SECRET = re.compile(r"""(?i)(["']?(?:oauth|(?:access[_-]?|refresh[_-]?)?token|client[_-]?secret|authorization|password|api[_-]?key|(?:set-)?cookie|signature|sessionid|access[_-]?code)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"'&,;]+)""")
+_HEADER = re.compile(r"(?im)(\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*:\s*)[^\r\n]+")
+_URL = re.compile(r"""(?i)(?:https?|wss?|rtmp[s]?)://[^\s"'<>]+""")
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 
 
 def redact(text: str) -> str:
-    """Diagnostics without secrets: tokens and keys are blanked, the home folder becomes ~."""
-    text = re.sub(r"(?i)\b(bearer|oauth)\s+[^\s\"']+", r"\1 ***", str(text or ""))
+    """Best-effort text redaction. No full URLs (signed links can hide credentials in paths)."""
+    text = str(text or "")
+    text = re.sub(r"""(?i)(--(?:cookies?|password|username|token|api-key|add-header|headers)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)""", r"\1***", text)
+    text = _HEADER.sub(r"\1***", text)
+    text = re.sub(r"(?i)\b(bearer|oauth)\s+[^\s\"']+", r"\1 ***", text)
     text = _SECRET.sub(r"\1***", text)
+    text = _URL.sub("[URL redacted]", text)
+    text = _JWT.sub("[JWT redacted]", text)
+    text = re.sub(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{16,})\b", "[key redacted]", text)
     home = os.path.expanduser("~")
-    return text.replace(home, "~") if len(home) > 3 else text
+    if len(home) > 3:
+        for spelling in {home, home.replace("\\", "/")}:
+            text = re.sub(re.escape(spelling), "~", text, flags=re.I)
+    return re.sub(r"(?i)([A-Z]:[\\/]Users[\\/])[^\\/\s]+", r"\1~", text)
+
+
+def clean(value, depth=0):
+    """Recursively sanitize structured diagnostics and bound text/collection size."""
+    if depth > 12:
+        return "[depth limit]"
+    if isinstance(value, dict):
+        return {redact(str(k))[:160]: "***" if _SECRET_KEY.search(str(k)) else clean(v, depth+1)
+                for k, v in list(value.items())[:250]}
+    if isinstance(value, (tuple, list)):
+        return [clean(v, depth+1) for v in value[:250]]
+    if isinstance(value, str):
+        return redact(value)[:32768]
+    if isinstance(value, float):
+        import math
+        return value if math.isfinite(value) else None
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    return redact(str(value))[:1000]
 
 
 def path() -> str:
@@ -70,17 +101,26 @@ def record(where: str, message: str, detail: str = "", exc: Optional[BaseExcepti
             tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             detail = (str(detail) + "\n" if detail else "") + tb
         if detail:
-            e["detail"] = redact(str(detail))[-6000:]
-        ctx = {k: redact(str(v))[:500] for k, v in context.items() if v not in (None, "")}
+            e["detail"] = redact(str(detail))[-32768:]
+        ctx = {k: ("***" if _SECRET_KEY.search(k) else redact(str(v))[:2000]) for k, v in context.items() if v not in (None, "")}
         if ctx:
             e["context"] = ctx
         if isinstance(fingerprint, dict) and fingerprint:
             try:
-                fp = json.loads(redact(json.dumps(fingerprint, ensure_ascii=False)))
+                json.dumps(fingerprint, ensure_ascii=False)  # reject unsupported values
+                fp = clean(fingerprint)
                 if len(json.dumps(fp, ensure_ascii=False)) <= FINGERPRINT_MAX:
                     e["fingerprint"] = fp
             except (TypeError, ValueError):
                 pass                                # recorded without it
+        try:
+            import diagnostics
+            e["utc"] = diagnostics._utc()
+            e["session"] = diagnostics.SESSION
+            e["thread"] = threading.current_thread().name
+            diagnostics.event("error_recorded", level="error", where=where, message=e["message"], context=ctx)
+        except Exception:
+            pass
         line = json.dumps(e, ensure_ascii=False) + "\n"
         p = path()
         with _lock:

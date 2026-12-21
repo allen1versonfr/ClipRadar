@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.12.5] - 21/12/2026
+
+### Added
+- Settings › About › Export AI Diagnostics: a local ZIP with a summary, structured errors and activity, resource samples,
+  system details and investigation guidance for Claude or Codex.
+- Bounded asynchronous activity journals and automatic warning detection for missing live segments, prolonged lack of
+  progress, unusual completed-job durations, low memory or disk space and render fallback. Windows GPU counters are
+  sampled in the background when supported; unavailable readings stay unavailable.
+- Configurable diagnostic journal storage, automatic compressed rotation and stronger credential and URL redaction.
+  No media, browser profiles or settings files are included in the export.
+
 ## [6.12.4] - 20/12/2026
 
 ### Fixed

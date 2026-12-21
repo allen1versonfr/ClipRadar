@@ -29,6 +29,7 @@ import audio_events
 import checkflow
 import cleanup
 import errorlog
+import diagnostics
 import detect
 import discordhook
 import engine
@@ -1118,6 +1119,25 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/spelling/check":
             # 5.16.0: Windows' own spell checker on a title, caption or description, for Fix spelling
             return self._json({"fixes": spelling.check(str(body.get("text") or "")[:6000])})
+
+        if p == "/api/diagnostics":
+            if getattr(self.server, "remote", False):
+                return self._err("Diagnostics settings are available on this PC only.", 403)
+            try:
+                return self._json(diagnostics.configure(body["limit_mb"]) if "limit_mb" in body else diagnostics.view())
+            except (ValueError, OSError) as e:
+                return self._err(str(e))
+
+        if p == "/api/diagnostics/export":
+            if getattr(self.server, "remote", False):
+                return self._err("Export diagnostics on the PC running Clip Radar.", 403)
+            try:
+                path_ = diagnostics.export()
+            except Exception as e:
+                errorlog.exc("diagnostics:export")
+                return self._err(f"Couldn't save diagnostics: {e}", 500)
+            studio.reveal(path_)
+            return self._json({"path": path_})
 
         if p == "/api/backup/make":                  # 5.46.0: Settings › Backup
             import backup

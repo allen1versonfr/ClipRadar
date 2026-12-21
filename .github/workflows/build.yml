@@ -179,6 +179,7 @@ jobs:
           tests/test_api_contract.py
           tests/test_file_serving.py
           tests/test_errorlog.py
+          tests/test_diagnostics.py
           tests/test_engine_split.py
           tests/test_studio_fingerprints.py
           tests/test_performance.py
