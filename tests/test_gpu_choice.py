@@ -253,7 +253,8 @@ try:
     for _ in taken:
         engine._hw_slots.release()
     gpu.card = lambda: {"name": "Small card", "vendor": "amd", "vram_mb": 2048}
-    check("a model too big for the card stays on the CPU", gpu.choose("titles", "large-v3")["engine"] == "whisper")
+    check("a model too big for the card stays on the CPU", gpu.choose("scan", "large-v3")["engine"] == "whisper")
+    check("titles' lighter one fits even there (6.19.0)", gpu.choose("titles", "large-v3")["engine"] == "vulkan")
     check("a smaller one fits", gpu.choose("titles", "small")["engine"] == "vulkan")
     gpu.card = lambda: {"name": "AMD Radeon RX 7600 XT", "vendor": "amd", "vram_mb": 16368}
     asked = []
@@ -272,8 +273,29 @@ try:
     check("captions you put on the card still fetch their model", gpu.choose("captions", "large-v3")["engine"] == "whisper"
           and asked == ["large-v3"], asked)
     gpu.set_mode("auto")
-    whispercpp.fetch_later = real_later
+    # 6.19.0: titles take the lighter model on the card, everything else the size you picked
+    asked.clear()
+    whispercpp.has_model = lambda s: s == "large-v3"
+    pick = gpu.choose("titles", "large-v3")
+    check("the lighter model not here yet: titles go on with yours, and it's fetched", pick["engine"] == "vulkan"
+          and pick["card_size"] == "large-v3" and asked == ["large-v3-turbo"], (pick, asked))
+    asked.clear()
+    whispercpp.has_model = lambda s: False
+    pick = gpu.choose("titles", "large-v3")
+    check("neither here: only the small download", pick["engine"] == "whisper" and set(asked) == {"large-v3-turbo"}, asked)
     whispercpp.has_model = lambda s: True
+    check("both here: titles take the lighter one", gpu.choose("titles", "large-v3")["card_size"] == "large-v3-turbo")
+    check("Deep scan doesn't", gpu.choose("scan", "large-v3")["card_size"] == "large-v3")
+    check("nor do titles with a smaller size picked", gpu.choose("titles", "small")["card_size"] == "small")
+    gpu.set_mode("gpu")
+    check("nor captions, even put on the card", gpu.choose("captions", "large-v3")["card_size"] == "large-v3")
+    gpu.set_mode("auto")
+    sizes = []
+    fake, whispercpp.transcribe = whispercpp.transcribe, lambda audio, size, *a, **k: sizes.append(size) or []
+    engine.transcribe(np.zeros(16000, dtype=np.float32), "large-v3", "en", print, pick=gpu.choose("titles", "large-v3"))
+    whispercpp.transcribe = fake
+    check("and the card is given that model", sizes == ["large-v3-turbo"], sizes)
+    whispercpp.fetch_later = real_later
     whispercpp._strike("a test")
     whispercpp._strike("a test")
     gpu.choose("titles", "small")

@@ -52,7 +52,11 @@ MODELS = {   # Clip Radar's size -> (file, size in MB, SHA-256)
     "small": ("ggml-small.bin", 488, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
     "medium": ("ggml-medium.bin", 1534, "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"),
     "large-v3": ("ggml-large-v3.bin", 3095, "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"),
+    "large-v3-turbo": ("ggml-large-v3-turbo-q5_0.bin", 574, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
 }
+# What titles use on the card in place of a size (6.19.0): large-v3's encoder with a far smaller decoder, packed to 5 bits.
+# Captions never do, their words are read by everyone.
+LIGHTER = {"large-v3": "large-v3-turbo"}
 FIRST_MODEL = "small"      # installed with the program; a bigger one comes when it's first asked for
 DOWNLOAD_MB = BIN_MB + MODELS[FIRST_MODEL][1]
 STRIKES = 2                # failures in a row (or runs slower than the sound) before the CPU takes over
@@ -87,6 +91,17 @@ def installed() -> bool:
 def has_model(size: str) -> bool:
     p = model_file(size)
     return bool(p) and p.is_file()
+
+
+def for_task(task: str, size: str, log: Callable[[str], None] = lambda m: None) -> str:
+    """The model a task runs on the card with. The size you picked works until the lighter one is here."""
+    light = LIGHTER.get(size) if task == "titles" else None
+    if not light or has_model(light):
+        return light or size
+    if has_model(size):
+        fetch_later(light, log)
+        return size
+    return light                # neither is here: only the small download
 
 
 def turned_off() -> bool:
