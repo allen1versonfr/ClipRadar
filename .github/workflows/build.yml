@@ -257,6 +257,7 @@ jobs:
           python tests/test_timing.py
           python tests/test_layout_geometry.py
           python tests/test_punch.py
+          python tests/test_look.py            # 6.17.0: Layout > Look, and Save picture
           python tests/test_precut.py
           python tests/test_youtube_speed.py
           python tests/test_child_cleanup.py

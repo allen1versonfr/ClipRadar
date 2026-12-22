@@ -110,7 +110,7 @@ USE
                  highlight colour
       Layout     shape (vertical 9:16, square 1:1, wide 16:9), cam + game,
                  whole frame, cam only or blur fit, facecam box, focus, zoom,
-                 follow the streamer's face, saved framings
+                 follow the streamer's face, look, saved framings
     Drag the title or the captions on the preview to move them; a line shows
     when they're centred, and the shaded areas are covered by TikTok's own
     buttons. Text > Reset positions puts them back.
@@ -489,6 +489,11 @@ FRAMING
   they sit side by side above the game, in Cam only one above the other. Saved
   framings keep a layout, the facecam boxes, focus, zoom and follow settings
   to reuse in one click.
+  Look changes the picture's colours, never the title, captions or watermark:
+  Brighter (dark games, dim rooms), Vivid, Punchy, Soft or No colour, as
+  strong as Strength says. It stays on for every clip until you choose Off.
+  Save picture (Clip tab) saves the moment on screen as a JPG at the video's
+  full size, in the Pictures folder next to your projects.
 
   Clips that are already cut
     Home › The video is › "Already a clip" opens the whole video (up to 15

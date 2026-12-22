@@ -406,6 +406,27 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
     check("Esc goes back to the live preview", wait_until(lambda: ex.count() == 0, 5))
 
+    # 6.17.0: Layout › Look colours the preview's picture at once, and Save picture saves the moment on screen
+    def most_colour():
+        """The furthest any pixel in the picture's lower part (no title there) is from grey."""
+        return page.evaluate("""() => { const c = document.querySelector('[data-testid=clip-preview]')
+            const d = c.getContext('2d').getImageData(0, c.height * 0.55, c.width, c.height * 0.3).data
+            let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, Math.abs(d[i] - d[i+1]), Math.abs(d[i+1] - d[i+2])); return m }""")
+    page.get_by_role("tab", name="Layout", exact=True).click()
+    look = page.get_by_test_id("rv-look")
+    check("a clip has no look until you pick one", look.get_by_role("radio", name="Off").get_attribute("aria-checked") == "true"
+          and look.get_by_text("Strength").count() == 0 and most_colour() > 60, most_colour())
+    look.get_by_role("radio", name="No colour").click()
+    check("No colour: the preview's picture has no colour", wait_until(lambda: most_colour() <= 3, 5), most_colour())
+    check("and its strength can be set", look.get_by_text("Strength").count() == 1)
+    look.get_by_role("radio", name="Off").click()
+    check("Off: the colours are back", wait_until(lambda: most_colour() > 60, 5), most_colour())
+    page.get_by_role("tab", name="Clip", exact=True).click()
+    page.get_by_test_id("rv-save-picture").click()
+    page.get_by_text("Picture saved.").wait_for(timeout=30000)
+    folder = os.path.join(server.WORKROOT, "Pictures")
+    check("Save picture saves one JPG", len([f for f in os.listdir(folder) if f.endswith(".jpg")]) == 1, os.listdir(folder))
+
     # detection settings: Try compares, Apply re-ranks, and your clip stays
     page.get_by_test_id("rv-detect-open").click()
     dlg = page.get_by_role("dialog")
@@ -425,7 +446,7 @@ with sync_playwright() as pw:
     if any(d.get("title_a") for d in server.projects[pid]["clips"]):
         page.get_by_test_id("rv-streamer").click()
         page.get_by_test_id("rv-streamer-input").fill("Tester")
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("button", name="Save", exact=True).click()
         check("the streamer's name is saved for title B", wait_until(lambda: server.projects[pid].get("streamer_display") == "Tester"),
               server.projects[pid].get("streamer_display"))
     else:

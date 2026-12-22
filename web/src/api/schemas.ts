@@ -269,6 +269,8 @@ export const Estimate = z.looseObject({
 export type Estimate = z.infer<typeof Estimate>
 
 export const JobStarted = z.looseObject({ job: z.string(), already: z.boolean().optional() })
+/** Save picture (/api/still): where the file went. */
+export const Still = z.looseObject({ folder: z.string(), name: z.string() })
 /** Just enough of a project or live session to hand it to Review. */
 export const Ref = z.looseObject({ pid: z.string().optional(), id: z.string().optional(), title: z.string().optional() })
 

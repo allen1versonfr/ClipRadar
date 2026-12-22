@@ -29,6 +29,7 @@ export const RENDER_DEFAULTS = {
   title_style: 'box', title_font: 'classic', title_size: 100, title_color: '#ffffff', title_outline: 100, title_x: 0.5, title_y: 0.05, title_fit: true, caption_fit: true,
   whisper_model: 'small', language: '', hw_encode: true, aspect: '9:16', cap_outline: 100, cap_shadow: 100,
   track: 'auto', track_target: 'auto', focus_y: 0.4, cam_track: 'auto',
+  look: 'none', look_amount: 100,
 }
 
 export type RenderOpts = typeof RENDER_DEFAULTS & Record<string, unknown>

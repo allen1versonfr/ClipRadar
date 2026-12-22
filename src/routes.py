@@ -67,6 +67,7 @@ import segments
 import vodexport
 import voicekeep
 import songerase
+import stills
 import autoexport
 import targets
 import ytclips
@@ -1861,6 +1862,17 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError as e:
                 return self._err(str(e))
             return self._json({"job": job["id"]})
+
+        if p == "/api/still":
+            # 6.17.0: Save picture: the moment you're paused at, at the video's full size (stills.py)
+            pr = S.projects.get(body.get("pid"))
+            if not pr:
+                return self._err("This session expired. Press Find clips again.", 404)
+            try:
+                return self._json(stills.save(pr, float(body.get("t") or 0), str(body.get("title") or ""),
+                                              S._ropts({k: (body.get("opts") or {}).get(k) for k in ("look", "look_amount")})))
+            except Exception as e:      # noqa: BLE001
+                return self._err(f"The picture couldn't be saved: {str(e)[:300]}", 500)
 
         if p == "/api/titles":
             # 5.23.0: learn: on or off; forget: what was learned from your titles and captions, cleared

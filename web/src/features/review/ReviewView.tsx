@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { dayOf } from '../history/history'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
@@ -131,6 +131,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const [detOpen, setDetOpen] = useState(false)
   const [exact, setExact] = useState<{ url: string; start: number; end: number } | null>(null)   // a few seconds rendered like the export
   const [exactStep, setExactStep] = useState('')
+  const [savingPic, setSavingPic] = useState(false)
   const [deep, setDeep] = useState<DeepStatus>()
   const trying = useRef<{ to: number; started: boolean } | null>(null)
   const toast = useToast()
@@ -865,6 +866,21 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     setExactStep('')
   }
 
+  /** Save picture: the moment on screen, at the video's full size, for a thumbnail or a post. */
+  async function savePicture(x: Clip) {
+    if (savingPic) return
+    const vid = getVideo()
+    setSavingPic(true)
+    try {
+      const r = await api(Still, '/api/still', { pid: x.pid, t: vid?.currentTime ?? x.start, title: x.title.trim(),
+        opts: { look: eo.look, look_amount: eo.look_amount } })
+      toast('Picture saved.', '', [{ label: 'Show in folder', fn: () => {
+        api(Ok, '/api/open_folder', { folder: r.folder, name: r.name }).catch(e => toast(err(e), 'err'))
+      } }])
+    } catch (e) { toast(err(e), 'err') }
+    setSavingPic(false)
+  }
+
   // the UI test's way in (tests/test_ui.py), the same as the original page's window.ClipRadarTest
   const probe = useRef<{ hits: () => Hits; width: () => number } | null>(null)
   const exp_ = useRef(exp)
@@ -1266,6 +1282,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     }} />Hashtags
                   </label>
                   <button className="btn sm ghost" onClick={() => navigator.clipboard.writeText(postFor(c, hashtagsOn)).then(() => toast('Post caption copied.'), () => toast(postFor(c, hashtagsOn)))}>Copy post caption</button>
+                  <Tip text="Saves the moment on screen as a JPG at the video's full size, for a thumbnail or a post. It has the clip's Look, and no title, captions or watermark.">
+                    <button className="btn sm ghost" disabled={savingPic} onClick={() => void savePicture(c)} data-testid="rv-save-picture">Save picture</button></Tip>
                 </div>
 
                 {/* 5.42.0: the keys behind a "?", the way long notes are everywhere else */}
