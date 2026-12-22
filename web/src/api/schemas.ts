@@ -149,6 +149,8 @@ export type SchedRules = z.infer<typeof SchedRules>
 export const Schedule = z.looseObject({
   rules: SchedRules, posts: z.array(SchedPost).default([]), now: z.number().default(0),
   free: z.looseObject({ tiktok: z.array(z.number()).default([]), shorts: z.array(z.number()).default([]) }),
+  /** 6.23.0: every free time in the next 7 days, for Schedule's week */
+  free_week: z.looseObject({ tiktok: z.array(z.number()).default([]), shorts: z.array(z.number()).default([]) }).nullish(),
   missed: z.looseObject({ count: z.number(), from: z.array(z.string()).default([]), to: z.array(z.string()).default([]) }).nullish(),
   needs_you: z.number().default(0), paused: z.boolean().default(false), available: z.boolean().default(true),
   events: z.array(z.looseObject({ t: z.number(), kind: z.string(), text: z.string(), post: z.string().nullish() })).default([]),
@@ -198,6 +200,8 @@ export const Queue = z.looseObject({
   /** 5.7.4: what the time left rests on, and anything notable holding the clips back */
   eta_note: z.string().optional(),
   held: z.array(z.string()).optional(),
+  /** 6.23.0: waiting clips are held by a game in front, or by Gaming mode */
+  why: z.enum(['', 'game', 'gaming']).catch(''),
   workers: z.number().optional(),
   /** 5.1: whether Clip Radar can upload for you, sent with the list so Exports' buttons are right from the start */
   uploads: z.looseObject({ tiktok: z.boolean().default(false), youtube: z.boolean().default(false),

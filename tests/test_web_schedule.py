@@ -216,8 +216,25 @@ with sync_playwright() as pw:
         page.get_by_test_id("sched-list").wait_for()
         rows = page.get_by_test_id("sched-row")
         check("schedule: a row per post", rows.count() == 3, rows.count())
+
+        # 6.23.0: the week: a post dragged to a free time with the mouse goes there, and Undo brings it back
+        check("schedule: opens on the week, seven days", page.get_by_test_id("wk-day").count() == 7)
+        last = rows.last
+        moved, was = last.get_attribute("data-id"), sorted(find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2"))[-1]
+        slot = page.get_by_test_id("wk-free").last
+        to = slot.get_attribute("data-at")
+        last.drag_to(slot)
+        page.locator(".toast", has_text="Moved to").wait_for(timeout=10000)
+        now_at = {find(x)["sched"]["tiktok"]["id"]: find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2")}
+        check("schedule: dragged to a free time, it's there", now_at[moved] == to, (now_at, moved, to))
+        page.get_by_role("button", name="Undo").click()
+        deadline = time.time() + 10
+        while time.time() < deadline and was not in [find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2")]:
+            time.sleep(0.2)
+        check("schedule: Undo puts it back", was in [find(x)["sched"]["tiktok"]["local"] for x in ("s0", "s1", "s2")], was)
+        page.locator(".view-head").get_by_role("radio", name="List").click()
         check("schedule: the first is next, with its sign-in check", "Sign-in check at" in rows.first.inner_text(), rows.first.inner_text())
-        check("schedule: Pause posting explains itself", "Stops every scheduled post" in page.locator(".view-head .tip-bubble").first.text_content())
+        check("schedule: Pause posting explains itself", "Stops every scheduled post" in " ".join(page.locator(".view-head .tip-bubble").all_text_contents()))
 
         # ---- the clock at the posting time: checked, posted, Press Post for me still off
         slot = p0["slot"]

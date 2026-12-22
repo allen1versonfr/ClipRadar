@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { ExportsView } from './ExportsView'
 
+// these are about the list; the picture views have their own tests
+beforeEach(() => localStorage.setItem('vc_exportsView', '"list"'))
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()

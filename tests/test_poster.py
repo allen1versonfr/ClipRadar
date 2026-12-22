@@ -370,6 +370,9 @@ check("file gone: Needs you, nothing uploaded", pg["state"] == "needs" and "file
 # ---- the screen's view
 v = poster.view(S)
 check("view: posts with labels and free times", v["posts"] and v["labels"] and "tiktok" in v["free"], list(v))
+wk = v["free_week"]["tiktok"]
+check("view: every free time in the next 7 days, for the week (6.23.0)",
+      wk[:len(v["free"]["tiktok"])] == [x for x in v["free"]["tiktok"] if x < v["now"] + 7 * 86400] and all(v["now"] < x < v["now"] + 7 * 86400 for x in wk), wk)
 
 # ---- the notification-area icon: when it can't be shown, closing falls back to asking (app.py)
 import tray  # noqa: E402

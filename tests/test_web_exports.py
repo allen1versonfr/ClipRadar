@@ -117,6 +117,18 @@ with sync_playwright() as pw:
     page.screenshot(path=os.environ.get("CLIPRADAR_SHOT") or os.path.join(TMP, "exports-done.png"))
     check("the finished clip plays in the preview", page.locator("[data-testid=export-detail] video").count() == 1)
 
+    # 6.23.0: the wall of posters is what opens; the picture is the clip's own
+    check("Exports opens on the wall", page.get_by_test_id("exports-wall").count() == 1 and page.get_by_test_id("exports-table").count() == 0)
+    page.wait_for_function("(i => i && i.naturalWidth > 0)(document.querySelector('[data-testid=export-row][data-id=w1] img'))", timeout=15000)
+    box = page.locator("[data-id=w1] img").evaluate("i => [i.naturalWidth, i.naturalHeight, i.currentSrc]")
+    check("the poster is a frame of the clip itself, 9:16", box[1] > box[0] and "/api/queue/thumb/w1" in box[2], box)
+    for width in (1920, 1280, 390):
+        page.set_viewport_size({"width": width, "height": 800})
+        over = page.evaluate("[...document.querySelectorAll('.main, .ex-wall, .ex-detail')].map(e => e.scrollWidth - e.clientWidth)")
+        check(f"the wall fits at {width}", all(o <= 0 for o in over), over)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.get_by_role("radio", name="List").click()
+
     # One long title or warning used to push Posted and Remove beyond the table viewport.
     for width, height in ((1920, 1009), (1536, 790), (1280, 650)):
         page.set_viewport_size({"width": width, "height": height})
@@ -134,6 +146,8 @@ with sync_playwright() as pw:
         }""")
         check(f"Exports at {width}: Posted and Remove fit beside the selected clip", fits)
     page.set_viewport_size({"width": 1280, "height": 800})
+
+    page.get_by_role("radio", name="Wall").click()
 
     # a real FFmpeg failure, explained, then retried
     real_bf = engine.build_filter

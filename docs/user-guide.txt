@@ -209,6 +209,10 @@ USE
     the channel) and Twitch sends the ad-free stream instead.
 
   Exports: finished clips and posting
+    Clips show as a wall of posters, grouped into being made, ready to post,
+    scheduled and posted (6.23.0). A poster fills with colour as its clip
+    renders. List, at the top, shows them as a table instead; the app
+    remembers which you use. Point at a poster to tick it.
     Every kept clip renders here, named after its title, with its post caption
     saved next to it as a .txt. Select one to watch it and post it to TikTok.
     If a clip fails to render, its row says why (for example "your drive is
@@ -225,8 +229,10 @@ USE
     Set your posting times in Settings > Posting schedule (TikTok and YouTube
     Shorts each have their own: times, days, at most a day, at least apart).
     In Exports, Schedule on a clip (TikTok, Shorts or Both) or Schedule all
-    gives each clip the next free time. The Schedule screen lists every post
-    by day. Clip Radar posts them while it's open: 10 minutes before each it
+    gives each clip the next free time. The Schedule screen shows
+    the next seven days side by side, free times dashed (6.23.0). Drag a clip
+    to a free time or another day to move it, or pick it and press Move (M).
+    List shows every post by day, also the ones further ahead. Clip Radar posts them while it's open: 10 minutes before each it
     checks you're signed in, then at the time (give or take 4 minutes) it
     uploads the clip and presses Post, even with Press Post for me off. A
     post it can't make goes under Needs you, at the top of the Schedule
@@ -602,8 +608,9 @@ YOUTUBE (5.1)
   says it's still checking the video, Publish anyway is pressed) and Open
   YouTube Studio (title and description copied, the file shown, the upload
   page opened). Change its title and description there before it goes.
-  5.33.0: the selected clip's panel is in columns: the preview, then TikTok,
-  then YouTube, each with its own buttons and text.
+  6.23.0: the selected clip's panel has the preview and Schedule at the top,
+  then TikTok and YouTube Shorts behind two tabs, each with its own buttons
+  and text.
   Every TikTok clip in Exports also has a YouTube Shorts box with the same
   two buttons, and in Segments each exported video has its own YouTube box.
   Settings > YouTube: who can see it, made for kids, the title and

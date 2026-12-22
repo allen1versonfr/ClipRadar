@@ -106,6 +106,7 @@ with sync_playwright() as pw:
             page = browser.new_page(viewport={"width": 1366, "height": 860})
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script("localStorage.setItem('vc_exportsView', '\"list\"')")     # the Posted column is in the list (6.23.0)
             page.goto(url + path)
             page.wait_for_timeout(800)
             page.click("[data-testid=nav-exports]")
