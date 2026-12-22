@@ -7,16 +7,16 @@
 @font-face { font-family: "Inter"; font-weight: 700; font-display: block; src: url(/ui/fonts/Inter-Bold.woff) format("woff"); }
 
 :root {
-  --bg0: #0e0f11;      /* app chrome: top bar, rail, status bar */
-  --bg1: #141518;      /* main surfaces */
-  --bg2: #1a1b1f;      /* panels, inputs */
-  --bg3: #222328;      /* hover, selected */
-  --bg4: #2a2b31;
-  --line: #26272c;
-  --line2: #33353c;
-  --tx0: #e9eaed;
-  --tx1: #b4b7bf;
-  --tx2: #90939c;      /* the dimmest grey that meets WCAG AA (4.5:1) on every surface */
+  --bg0: #0a0f0c;      /* app chrome: top bar, rail, status bar */
+  --bg1: #101612;      /* main surfaces */
+  --bg2: #18211b;      /* panels, inputs */
+  --bg3: #233028;      /* hover, selected */
+  --bg4: #2d3c33;
+  --line: #213027;
+  --line2: #37483e;
+  --tx0: #eef4f0;
+  --tx1: #bac6be;
+  --tx2: #9aa89f;      /* the dimmest grey that meets WCAG AA (4.5:1) on every surface */
   --accent: #2fe36f;   /* electric green: the main action, the selection, progress; nothing else */
   --accent-2: #22c75d;
   --accent-soft: rgba(47, 227, 111, .12);
@@ -24,8 +24,8 @@
   --ok: var(--accent);  /* ready/done is the accent: green already means done */
   --warn: #e3a33b;
   --danger: #f05a5e;
-  --r: 6px;
-  --r-lg: 8px;
+  --r: 9px;
+  --r-lg: 16px;
   --gap: 12px;
   color-scheme: dark;
   font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;

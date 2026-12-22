@@ -3,6 +3,7 @@ import { api } from './api/client'
 import { Ok, QueueSummary, Status } from './api/schemas'
 import { useConfirm } from './components/Confirm'
 import { getPref, setPref } from './prefs'
+import { NavIcon } from './components/NavIcon'
 import { StatusBar } from './components/StatusBar'
 import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
@@ -33,6 +34,8 @@ const VIEWS = [
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
 ] as const
+/** The menu in four groups, a gap before each: make clips, post and look back, whole streams, settings. */
+const GROUP_STARTS = new Set<string>(['schedule', 'vod', 'settings'])
 type ViewId = (typeof VIEWS)[number]['id']
 
 /** #review/<project id> is Review on that video, #review/live/<session id> on a live session */
@@ -135,7 +138,8 @@ export function App() {
         <span className="brand">Clip Radar</span>
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
-             className={v.id === view ? 'on' : ''}>
+             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap'].filter(Boolean).join(' ')}>
+            <NavIcon id={v.id} />
             {v.label}
             {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}
               aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed`

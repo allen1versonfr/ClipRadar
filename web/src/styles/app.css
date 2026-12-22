@@ -7,7 +7,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+h1 { font-family: "VC Inter", "Inter", sans-serif; font-size: 28px; font-weight: 400; line-height: 1.15; letter-spacing: -0.025em; margin: 0; }
 .muted { color: var(--tx1); }
 .small { font-size: 12px; }
 .pad { padding: var(--gap); }
@@ -17,16 +17,20 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 /* shell */
 /* 5.35.0: no top bar (it held only the name and Quit): the name heads the menu and Quit sits at its foot, so every
    screen has its height back for the video */
-.app { display: grid; height: 100%; grid-template: "rail main" minmax(0, 1fr) "bar bar" auto / 160px minmax(0, 1fr); }
-.brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; padding: 6px 10px 12px; white-space: nowrap; }
+.app { display: grid; height: 100%; grid-template: "rail main" minmax(0, 1fr) "bar bar" auto / 176px minmax(0, 1fr); }
+.brand { font-family: "VC Inter", "Inter", sans-serif; font-size: 19px; letter-spacing: -0.03em; padding: 8px 10px 16px; white-space: nowrap; }
 .rail .rail-foot { margin-top: auto; padding-top: 8px; }
 .rail-foot .btn { width: 100%; justify-content: flex-start; }
-.rail { grid-area: rail; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--bg0); border-right: 1px solid var(--line); }
-.rail a { color: var(--tx1); text-decoration: none; padding: 7px 10px; border-radius: var(--r); white-space: nowrap; }
+.rail { grid-area: rail; display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--bg0); }
+.rail a { display: flex; align-items: center; gap: 10px; color: var(--tx1); text-decoration: none; padding: 8px 10px; border-radius: var(--r); white-space: nowrap; }
 .rail a:hover { background: var(--bg3); color: var(--tx0); }
-.rail a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.rail a.gap { margin-top: 14px; }
+.nav-ic { flex: none; color: var(--tx2); }
+.rail a:hover .nav-ic { color: var(--tx0); }
+.rail a.on { background: var(--bg3); color: var(--tx0); font-weight: 600; }
+.rail a.on .nav-ic { color: var(--accent); }
 .main { grid-area: main; overflow: auto; min-width: 0; min-height: 0; }
-.status-bar { grid-area: bar; padding: 4px 14px; font-size: 12px; background: var(--bg0); border-top: 1px solid var(--line); }
+.status-bar { grid-area: bar; padding: 4px 14px; font-size: 12px; background: var(--bg0); }
 .err-tx { color: var(--danger); }
 
 @media (max-width: 720px) {
@@ -37,15 +41,15 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 }
 
 /* controls */
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r); border: 1px solid var(--line2); background: var(--bg2); text-decoration: none; color: var(--tx0); white-space: nowrap; }
-.btn:hover { background: var(--bg3); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r); border: 1px solid transparent; background: var(--bg3); text-decoration: none; color: var(--tx0); white-space: nowrap; }
+.btn:hover { background: var(--bg4); }
 /* a toggle that's on (Moments › No captions, No watermark) */
 .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover { background: var(--accent-2); }
 /* 5.42.0: a main button that can't be pressed yet (Send 0 parts) looks like a plain one, not a dimmed call to act */
 .btn.primary:disabled { background: var(--bg2); border-color: var(--line2); color: var(--tx2); font-weight: 400; opacity: 1; }
-.btn.ghost { background: transparent; }
+.btn.ghost { background: transparent; border-color: var(--line2); }
 .btn.sm { padding: 3px 9px; font-size: 12px; }
 .ibtn { border: 0; background: transparent; color: var(--tx2); font-size: 16px; line-height: 1; padding: 4px 8px; border-radius: var(--r); }
 .ibtn:hover { background: var(--bg3); color: var(--tx0); }
@@ -190,7 +194,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 /* Past broadcast leads: the wider card, first; live clipping beside it */
 /* 5.35.0: the video card leads; Live stream is the narrower second column */
 @media (min-width: 1100px) { .sources { grid-template-columns: minmax(0, 7fr) minmax(340px, 4fr); } }
-.panel { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; }
+.panel { background: var(--bg2); border-radius: var(--r-lg); padding: 20px; }
 .panel.source { display: flex; flex-direction: column; gap: 12px; }
 /* Targets (5.5): the third box, under Past broadcast and Live stream, across both */
 .sources > .targets { grid-column: 1 / -1; }
@@ -226,7 +230,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .auto-export-set { display: flex; flex-direction: column; gap: 10px; margin-left: 26px; padding-left: 12px; border-left: 2px solid var(--line); }
 .panel header p { margin: 4px 0 0; }
 .panel footer { display: flex; justify-content: flex-end; }
-.input { background: var(--bg1); border: 1px solid var(--line2); border-radius: var(--r); padding: 6px 9px; min-width: 0; }
+.input { background: var(--bg0); border: 1px solid var(--line2); border-radius: var(--r); padding: 6px 9px; min-width: 0; }
 .input:focus, .input[type="date"]:focus-within { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }   /* a 2 px ring with the border */
 .grow { flex: 1; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; }
@@ -270,10 +274,10 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .fine a:hover, .not-ported p a:hover, :where(.main, .status-bar) a:not([class]):hover { color: var(--accent); }
 details.adv summary { cursor: pointer; color: var(--tx1); }
 details.adv[open] summary { margin-bottom: 10px; }
-.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; align-self: flex-start; }
-.seg button { border: 0; background: transparent; padding: 5px 11px; color: var(--tx1); }
-.seg button + button { border-left: 1px solid var(--line2); }
-.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg0); border-radius: var(--r); align-self: flex-start; }
+.seg button { border: 0; border-radius: 6px; background: transparent; padding: 5px 11px; color: var(--tx1); }
+.seg button:hover { color: var(--tx0); }
+.seg button.on { background: var(--bg4); color: var(--accent); font-weight: 600; }
 /* 6.11.0: the box clips what's outside it, so the focus ring goes just inside each button (it was cut to one edge) */
 .seg button:focus-visible { outline-offset: -3px; }
 .link { border: 0; background: none; color: var(--tx1); text-decoration: underline; padding: 0 4px; }
@@ -522,8 +526,8 @@ p.notice { margin: 0; }
 .rv-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: calc(100 * var(--vh) - 260px); overflow-y: auto; }
 .rv-row { width: 100%; display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--tx0); text-align: left; }
 .rv-row:hover { background: var(--bg3); }
-.rv-row.on { border-color: var(--accent); background: var(--bg2); }
-.rv-row img { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; flex: none; background: var(--bg3); }
+.rv-row.on { border-color: var(--accent); background: var(--bg3); }
+.rv-row img { width: 72px; height: 41px; object-fit: cover; border-radius: 6px; flex: none; background: var(--bg3); }
 .rv-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* a title gets two lines before it's cut, so most read in full */
 .rv-row-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -532,11 +536,11 @@ p.notice { margin: 0; }
 /* a clip with content flags to look at: a small flag, red when one is serious, yellow otherwise */
 .rv-flag { display: inline-block; width: 12px; height: 13px; margin-right: 6px; vertical-align: -1px; color: var(--warn); }
 .rv-flag.serious { color: var(--danger); }
-.qpill { padding: 0 6px; border-radius: 4px; border: 1px solid var(--line2); font-variant-numeric: tabular-nums; }
+.qpill { padding: 1px 7px; border-radius: 5px; background: var(--bg4); color: var(--tx0); font-variant-numeric: tabular-nums; }
 /* score grades (owner's choice, DESIGN.md): green 80+, yellow 70+, red under 50; the number is always there too */
-.qpill.top { border-color: var(--accent); color: var(--accent); font-weight: 650; }
-.qpill.good { border-color: var(--warn); color: var(--warn); font-weight: 600; }
-.qpill.low { border-color: var(--danger); color: var(--danger); }
+.qpill.top { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.qpill.good { background: var(--warn); color: #1c1203; font-weight: 700; }
+.qpill.low { background: var(--danger); color: #1a0506; font-weight: 700; }
 .rv-empty, .rv-pick p { margin: 8px 0; }
 .rv-pick { padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; }
 .rv-open { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
@@ -584,12 +588,8 @@ p.notice { margin: 0; }
 .rv-insp .seg { max-width: 100%; flex-wrap: wrap; }
 .rv-insp .seg button { flex: 1 1 auto; padding-inline: 8px; }
 .rv-insp .seg[aria-label="Layout"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-.rv-insp .seg[aria-label="Layout"] button:nth-child(odd) { border-left: 0; }
-.rv-insp .seg[aria-label="Layout"] button:nth-child(n+3) { border-top: 1px solid var(--line2); }
 /* Look: six choices as two rows of three */
 .rv-insp .seg[aria-label="Look"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-.rv-insp .seg[aria-label="Look"] button:nth-child(3n+1) { border-left: 0; }
-.rv-insp .seg[aria-label="Look"] button:nth-child(n+4) { border-top: 1px solid var(--line2); }
 
 /* Leave room for the timeline when the Windows taskbar and display scaling reduce usable height. */
 @media (min-width: 1001px) and (max-height: 1050px) {
