@@ -49,7 +49,8 @@ hold = {"s": 0.0}
 started = threading.Event()
 
 
-def fake_ensure_words(pr, a, b, model, lang, check=lambda: None, stats=None, task="captions", timer=None):
+def fake_ensure_words(pr, a, b, model, lang, check=lambda: None, stats=None, task="captions", timer=None,
+                      waiting=None, progress=None):
     heard.append((a, b))
     started.set()
     end = time.time() + hold["s"]
@@ -116,6 +117,14 @@ waited = time.time() - t0
 t.join()
 check("the render waits for the clip's hearing to finish", 0.3 < waited < limit(3) and len(heard) == 1, (waited, heard))
 check("and its timing says so", timer.steps.get("waiting for captions heard ahead", 0) > 0.3, timer.steps)
+
+# 6.23.1: captions heard ahead that got stuck don't hold their render for good
+stuck = render_queue._prehear["c2"] = threading.Event()
+stuck.clock = render_queue._HearClock()
+stuck.clock.moved -= render_queue.HEAR_STILL + 1
+t0 = time.time()
+render_queue._wait_prehear(server.queue[1], lambda: None, None)
+check("a render stops waiting for captions ahead that got stuck", time.time() - t0 < limit(3) and not stuck.is_set())
 
 # 5. a cancelled render stops waiting
 reset([item(1, "rendering"), item(2)])

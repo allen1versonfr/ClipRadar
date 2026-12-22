@@ -390,7 +390,7 @@ server._install_update()
 check("if the installer doesn't start, automatic checks come back", updater.prefs() == {"auto": True, "held": None}
       and "didn't start" in updater.view()["error"])
 
-server.live_sessions["x"] = types.SimpleNamespace(_finished=False, replay=False, broadcast_id="1", stop_flag=threading.Event())
+server.live_sessions["x"] = types.SimpleNamespace(_finished=False, replay=False, recording_of="1", stop_flag=threading.Event())
 updater.choose("6.8.0")
 server._update_running.acquire()
 server._install_update()

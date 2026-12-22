@@ -195,7 +195,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.23.0 on 2026-12-22.**
+**Checked up to 6.23.1 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -212,5 +212,6 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.21.0 | Phase 1 of this plan |
 | 6.22.0 | Phase 2 of this plan, and the capital lettering taken out |
 | 6.23.0 | Phase 3 of this plan |
+| 6.23.1 | Nothing: a fix to captions that timed out |
 
 **Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

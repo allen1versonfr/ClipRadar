@@ -214,6 +214,97 @@ def test_resume_different_broadcast_saves_old_parts_only():
     assert abs(engine.probe(resumed.vod["path"])["duration"] - 2.0) < 0.5
 
 
+def _glued():
+    """A real session through live_glue, not started, with a moment in it."""
+    import server
+    import live_glue
+    from unittest.mock import patch
+    with patch.object(live.LiveSession, "start"):
+        s = live_glue.start_live_session("twitch.tv/vodtester", {"save_vod": False, "emotes": False, "events": False})
+    s.broadcast_id = "1234"
+    vid = piece(s)
+    server.projects["mom1"] = {"video": vid, "chat": [(1.0, "wow", "a", "")], "title": "m", "workdir": s.dir, "info": {},
+                               "live": s.id, "clips": [{"id": 1, "moment": 1, "state": "todo", "title": "Old"}]}
+    s.moments.append("mom1")
+    s._moment_n = 1
+    return server, live_glue, s
+
+
+def test_crash_keeps_the_clips():
+    """6.23.1: the app dies without closing: the next start has the session and its clips, with what was done to them."""
+    from unittest.mock import patch
+    import livemoments
+    server, glue, s = _glued()
+    s._safe_detect()
+    path = os.path.join(s.dir, "resume-live.json")
+    assert os.path.isfile(path), "its place is kept while it records, not only when it closes"
+    at = os.path.getmtime(path)
+    os.remove(path)
+    s._safe_detect()
+    assert not os.path.exists(path), "not after every piece"
+    s._moment_n = 2
+    s._safe_detect()
+    assert os.path.isfile(path), "but right after a new moment"
+    livemoments.save(s.dir, [{"id": 1, "moment": 1, "state": "kept", "title": "Mine"}])
+    os.utime(os.path.join(s.dir, livemoments.FILE), (at + 100, at + 100))
+    server.live_sessions.clear()
+    server.projects.clear()
+    with patch.object(live.LiveSession, "start"):
+        glue.restore_recordings()
+    back = server.live_sessions[s.id]
+    clip = server.projects["mom1"]["clips"][0]
+    assert back.recorded == s.recorded and back._moment_n == 2 and back.moments == ["mom1"]
+    assert (clip["state"], clip["title"]) == ("kept", "Mine"), clip
+    # closed again before it reached the stream: still the same broadcast, still there next time
+    assert back.broadcast_id == "" and back.recording_of == "1234"
+    back.pause_for_restart = True
+    back.stop_flag.set()
+    back._record_loop()
+    assert back.restart_saved and os.path.isfile(path)
+    server.live_sessions.clear()
+    os.remove(path)
+
+
+def test_over_but_not_saved_is_only_saved():
+    """Closed while the ended stream was being joined: next time it's joined, and nothing records."""
+    import json
+    s = session(True)
+    piece(s)
+    s.broadcast_id = "1234"
+    got = []
+    s.on_keep = lambda se, over="": got.append(over)
+    s.stop_flag.set()
+    s._finish_recording = lambda: None
+    s._record_loop_inner()
+    assert got[-1] == "stopped", got
+    saved = json.loads(json.dumps(dict(dir=s.dir, seg_dir=s.seg_dir, started=s.started, segments=s.segments, loud=[0.0] * 2,
+                                       fine=[], broadcast_id="1234", run=1, seg_number=1, moment_n=0, over="stopped")))
+    back = live.LiveSession(s.id, s.source, WORK, events=False, save_vod=True, resume=saved)
+    back._resolve = lambda: (_ for _ in ()).throw(AssertionError("it recorded again"))
+    back._record_loop_inner()
+    assert back.status == "stopped" and back.vod["state"] == "saved", (back.status, back.vod)
+
+
+def test_shutdown_waits_for_the_first():
+    """Two shutdowns at once (Quit, and the window it closed): one at a time."""
+    import threading
+    import time
+    import server
+    from unittest.mock import patch
+    now, most = [0], [0]
+
+    def slow(wait):
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        time.sleep(0.2)
+        now[0] -= 1
+    with patch.object(server, "_shutdown", slow):
+        ts = [threading.Thread(target=server.shutdown_all) for _ in range(2)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+    assert most[0] == 1
+
+
 def test_silent_save_failure_retries():
     from unittest.mock import patch
 

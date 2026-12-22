@@ -207,25 +207,45 @@ def live_on_moment(sess, m: dict):
     S.save_project_soon(mid, 0.5)           # kept in the session's folder, for the saved stream (livemoments.py)
 
 
+def keep_place(sess, over: str = ""):
+    """Where a session is, for restore_recordings: kept while it records (live.LiveSession._keep_place) and when it closes.
+    6.23.1: it was only written on a clean close, so after a crash the stream's clips were forgotten, or it went back to
+    the last clean close, hours earlier."""
+    import persist
+    moments = {}
+    keys = ("video", "chat", "title", "workdir", "info", "clips", "chat_delay", "source",
+            "clips_ver", "live", "thumb_prefix", "streamer", "length", "detect")
+    for pid in list(sess.moments):
+        pr = S.projects.get(pid)
+        if pr:
+            moments[pid] = {key: pr[key] for key in keys if key in pr}
+    persist.write_json(os.path.join(sess.dir, "resume-live.json"),
+                       dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.recording_of,
+                            started=sess.started, segments=sess.segments, loud=sess.loud, fine=sess.fine,
+                            run=sess._run, moment_n=sess._moment_n, moments=moments,
+                            vod_upto=sess._vod_upto, vod_bytes=sess._vod_bytes,
+                            seg_number=sess._seg_number, seq=sess._last_recorded_seq,
+                            over=over, user_stopped=bool(sess.extra.get("user_stopped")),
+                            params=dict(sess.extra["params"], save_vod=sess.save_vod)))
+
+
+def _newer_edits(folder: str) -> dict:
+    """{moment number: its clip} from moments.json when it's newer than the session's place: a keep, a skip or a title from
+    the last minute before a crash."""
+    import livemoments
+    try:
+        if os.path.getmtime(os.path.join(folder, livemoments.FILE)) < os.path.getmtime(os.path.join(folder, "resume-live.json")):
+            return {}
+    except OSError:
+        return {}
+    return {d["moment"]: d for d in livemoments.load(folder) if d.get("moment")}
+
+
 def _session_ended(sess):
     """Over: its moments as they are now, kept for the saved stream, then automation hears of it."""
     S.save_live_moments(sess.id, sess.dir)
-    if sess.pause_for_restart and sess.broadcast_id:
-        import persist
-        moments = {}
-        for pid in sess.moments:
-            pr = S.projects.get(pid)
-            if pr:
-                keys = ("video", "chat", "title", "workdir", "info", "clips", "chat_delay", "source",
-                        "clips_ver", "live", "thumb_prefix", "streamer", "length", "detect")
-                moments[pid] = {key: pr[key] for key in keys if key in pr}
-        persist.write_json(os.path.join(sess.dir, "resume-live.json"),
-                           dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.broadcast_id,
-                                started=sess.started, segments=sess.segments, loud=sess.loud, fine=sess.fine,
-                                run=sess._run, moment_n=sess._moment_n, moments=moments,
-                                vod_upto=sess._vod_upto, vod_bytes=sess._vod_bytes,
-                                seg_number=sess._seg_number, seq=sess._last_recorded_seq,
-                                params=dict(sess.extra["params"], save_vod=sess.save_vod)))
+    if sess.pause_for_restart and sess.recording_of:
+        keep_place(sess)
         sess.restart_saved = True
     else:
         autopilot.session_ended(sess)
@@ -342,7 +362,8 @@ def start_live_session(src: str, body: dict, resume=None):
         wait_for_live=bool(body.get("wait_for_live", False)), save_vod=save_vod, save_vod_note=vod_note,
         prep_songs=bool(body.get("prep_songs", True)),
         on_moment=live_on_moment, on_end=_session_ended,      # Keep watching: autopilot_steps.keep_watching
-        log=lambda m: print("  [live] " + m, flush=True), replay=replay, replay_chat=replay_chat, resume=resume)
+        log=lambda m: print("  [live] " + m, flush=True), replay=replay, replay_chat=replay_chat, resume=resume,
+        on_keep=keep_place)
     if replay:
         sess.title = f"{replay_name} (replay {replay:g}×)"
         engine._save_meta(sess.dir, title=sess.title, source=sess.source, live=True, replay=replay)
@@ -370,13 +391,16 @@ def start_live_session(src: str, body: dict, resume=None):
                   "keep_watching": bool(body.get("keep_watching")),
                   # 5.18.0: Export when saved (autoexport.py), only with the whole stream saved
                   "auto_export": autoexport.clean(body.get("auto_export")) if save_vod else autoexport.clean(None),
-                  "params": dict(body, source=src), "user_stopped": False}
+                  "params": dict(body, source=src), "user_stopped": bool((resume or {}).get("user_stopped"))}
     if resume:
         sess._vod_upto = resume.get("vod_upto")
         sess._vod_bytes = resume.get("vod_bytes", 0)
         sess._scan_from = int(sess.recorded)
+        edits = _newer_edits(sess.dir)
         for pid, pr in resume.get("moments", {}).items():
             if os.path.isfile(pr.get("video", "")):
+                for d in pr.get("clips", []):
+                    d.update(edits.get(d.get("moment"), {}))
                 S.projects[pid] = dict(pr, tx_lock=threading.Lock(), analysis=None)
                 sess.moments.append(pid)
     S.live_sessions[sid] = sess
