@@ -79,7 +79,7 @@ with sync_playwright() as pw:
 
     page.goto(url + "/next/")
     page.wait_for_selector("[data-testid=find-clips]", timeout=15000)
-    check("Home is the new UI's first screen", page.locator("h1", has_text="New project").count() == 1)
+    check("Home is the new UI's first screen", page.locator("h2", has_text="Clip a stream or video").count() == 1)
     bg = page.evaluate("getComputedStyle(document.querySelector('[data-testid=find-clips]')).backgroundColor")
     check("Find clips is the accent green (DESIGN.md)", bg.replace(" ", "") == "rgb(47,227,111)", bg)
     live_bg = page.evaluate("getComputedStyle([...document.querySelectorAll('button')]"
@@ -89,7 +89,8 @@ with sync_playwright() as pw:
     check("no tools banner when the tools are there", page.locator("[data-testid=tools-banner]").count() == 0)
 
     # choices made here are remembered
-    vodcard = page.get_by_role("region", name="Past broadcast or video")
+    vodcard = page.get_by_role("region", name="Clip a stream or video")
+    vodcard.locator("summary", has_text="Settings").click()        # folded into one line until opened
     vodcard.get_by_label("Clips to suggest").select_option("5")
     vodcard.get_by_label("Stream type").select_option("gaming")
     page.set_viewport_size({"width": 1536, "height": 830})  # 1080p desktop at 125% scaling, minus window chrome

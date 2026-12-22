@@ -23,7 +23,7 @@
   --on-accent: #06140b;
   --ok: var(--accent);  /* ready/done is the accent: green already means done */
   --warn: #e3a33b;
-  --danger: #f05a5e;
+  --danger: #fb8285;
   --r: 9px;
   --r-lg: 16px;
   --gap: 12px;
