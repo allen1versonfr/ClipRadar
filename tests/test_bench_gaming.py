@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as d:
                  "procs.csv": "start,end,pid,who\n1000.0,3000.0,14,whisper\n",
                  "run.json": json.dumps({"game": "Game.exe", "seconds": 2, "reads": 20, "late": 0, "note": ""})}
         if frames:
-            t, rows = 1000.0, ["Application,ProcessID,CPUStartQPCTime,MsBetweenPresents", "other.exe,2,1000,500", "Game.exe,3,NA,NA"]
+            t, rows = 1000.0, ["Application,ProcessID,CPUStartQPCTimeInMs,MsBetweenPresents", "other.exe,2,1000,500", "Game.exe,3,NA,NA"]
             for ms in times:
                 rows.append(f"Game.exe,3,{t},{ms}")
                 t += ms

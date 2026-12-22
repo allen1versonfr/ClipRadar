@@ -107,10 +107,10 @@ def read_frames(path: str, game: str = "") -> list:
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = csv.DictReader(f)
         head = rows.fieldnames or []
-        at = next((c for c in head if c.lower() == "cpustartqpctime"), None)
+        at = next((c for c in head if c.lower() in ("cpustartqpctimeinms", "cpustartqpctime")), None)
         took = next((c for c in head if c.lower() == "msbetweenpresents"), None)
         if not at or not took:
-            raise ValueError("This isn't a PresentMon file with CPUStartQPCTime and MsBetweenPresents columns.")
+            raise ValueError("This isn't a PresentMon file with CPUStartQPCTimeInMs and MsBetweenPresents columns.")
         for r in rows:
             if game and (r.get("Application") or "").lower() != game.lower():
                 continue
@@ -225,6 +225,7 @@ def record(a) -> int:
     engines, memory = Counter(r"\GPU Engine(*)\Utilization Percentage"), Counter(r"\GPU Process Memory(*)\Dedicated Usage")
     pm, frames, note = None, os.path.join(a.out, "frames.csv"), ""
     if a.presentmon and a.game:
+        a.presentmon = os.path.abspath(a.presentmon)        # Windows won't start a relative path written with /
         pm = subprocess.Popen([a.presentmon, "--process_name", a.game, "--output_file", frames, "--qpc_time_ms", "--no_console_stats",
                                "--session_name", "ClipRadarBench", "--timed", str(int(a.seconds)), "--terminate_after_timed"],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
