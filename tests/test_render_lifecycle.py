@@ -107,7 +107,7 @@ fake_project = {"info": {"has_audio": True}}
 clock = [0.0]
 
 def stuck_words(*args, **kwargs):
-    clock[0] = 181.0
+    clock[0] += render_queue.HEAR_STILL + 1        # not a sign of progress all that time
     args[5]()  # the caption-specific cancellation/deadline check
     return []
 
@@ -119,6 +119,57 @@ for censor in ("off", "bleep"):
             check(f"caption timeout with censor {censor} stops the render", False)
         except engine.RenderInputError as exc:
             check(f"caption timeout with censor {censor} stops the render", exc.kind == "caption_timeout" and exc.kind in server.RETRYABLE)
+
+
+# 6.23.1: slow isn't stuck. It used to stop after 3 minutes, however well it was going
+def hear(steps):
+    """_render_inputs with a Whisper that does steps(kwargs, check, wait_seconds)."""
+    clock[0] = 0.0
+
+    def fake(*args, **kwargs):
+        def later(seconds):
+            clock[0] += seconds
+        steps(kwargs, args[5], later)
+        return [{"start": 10.5, "end": 11.0, "word": "hello"}]
+    with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, censor="off")), \
+            patch.object(render_queue.whisper, "whisper_available", return_value=True), \
+            patch.object(render_queue.listening, "ensure_words", side_effect=fake), \
+            patch.object(render_queue.time, "monotonic", side_effect=lambda: clock[0]):
+        try:
+            words = render_queue._render_inputs(dict(fake_clip), fake_project, render.RenderOpts(captions=True),
+                                                lambda: None, preview=True)[0]
+            return [w["word"] for w in words]
+        except engine.RenderInputError as exc:
+            return exc.kind
+
+
+def slow(kw, chk, later):
+    for f in (0.2, 0.4, 0.6, 0.8, 1.0):
+        later(600)
+        chk()
+        kw["progress"](f)
+
+
+def queue_of_jobs(kw, chk, later):
+    for n in range(12):                     # another job's stretches, 10 minutes each: two hours
+        for _ in range(10):
+            later(60)
+            kw["waiting"](f"the Deep scan to finish hearing part {n}")
+            chk()
+    later(600)                              # then our turn: loading the model
+    chk()
+
+
+def hung_job(kw, chk, later):
+    for _ in range(100):
+        later(60)
+        kw["waiting"]("the Deep scan to finish hearing part 1")
+        chk()
+
+
+check("captions heard slowly but surely are finished", hear(slow) == ["hello"], hear(slow))
+check("waiting behind other jobs that move isn't a timeout", hear(queue_of_jobs) == ["hello"], hear(queue_of_jobs))
+check("waiting behind a job that hangs still ends", hear(hung_job) == "caption_timeout", hear(hung_job))
 
 with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, censor="bleep", sensitivity="serious")):
     words, _, _, spans, _ = render_queue._render_inputs(
@@ -376,6 +427,21 @@ try:
           (peak, engine.audio_peak(good)))
 except server.BrokenOutput as e:
     check("a good file passes", False, str(e))
+
+# 6.23.1: captions that got stuck are tried once more by themselves, then wait for Retry
+tries = []
+
+
+def always_stuck(it):
+    tries.append(it["id"])
+    raise engine.RenderInputError("caption_timeout", "stuck")
+
+
+with patch.object(render_queue, "_render_item", always_stuck):
+    item("stuckcap", 5.0, 9.0)
+    got = wait("stuckcap", ("error", "done"), 30)
+check("stuck captions get one more try by themselves", tries == ["stuckcap"] * 2, tries)
+check("then say so, with Retry", got and got["status"] == "error" and got["error_kind"] == "caption_timeout" and got["retryable"], got)
 
 # 8. what's saved for a restart has no internal state, and comes back as it was
 server.save_queue()

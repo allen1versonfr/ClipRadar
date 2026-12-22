@@ -92,7 +92,7 @@ MOVED = {
 SERVER_MOVED = {
     "render_queue": ["queue_public", "queue_summary", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
-                     "_check_space", "_check_output", "BrokenOutput", "_prehear", "_prehear_wake",
+                     "_check_space", "_check_output", "BrokenOutput", "_prehear", "_HearClock", "HEAR_STILL", "HOLDER_STILL", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",
                      "_wait_prehear", "_render_inputs", "_validate_render", "_render_item", "TEST_HOOKS",
                      "_UNMEASURED", "_check_sound", "_picture_soon", "_check_picture", "RETRYABLE", "RAM_SHORT",

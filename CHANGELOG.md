@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.23.1] - 22/12/2026
+
+### Fixed
+- **Clips stopped with "Caption listening timed out" while their captions were still being heard.** Hearing had 3 minutes (or 4
+  times the clip's length), and waiting for another job's turn and loading the speech model counted too. Now a clip only stops
+  when the speech model shows no progress for 15 minutes, or the job it's waiting for sits on one part for 45.
+- Captions that do get stuck are tried once more on their own, and the message says what to do.
+- Captions being heard ahead of a clip's turn can no longer get stuck and hold the clip back.
+
 ## [6.23.0] - 22/12/2026
 
 The third of four parts of [the new look](docs/plans/fresh-look.md): Exports and Schedule. Clips are made and posted as before.

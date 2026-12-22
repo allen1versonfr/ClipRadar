@@ -342,6 +342,39 @@ class BrokenOutput(RuntimeError):
 _prehear: dict = {}                 # queue item id -> Event: set once its captions are heard (or hearing gave up)
 
 
+HEAR_STILL = 900.0      # seconds Whisper may go without a sign of progress. Loading a big model, or its first sentence on a
+                        # processor a game is using (measured: up to 1000 s for 45 s of sound), says nothing for minutes
+HOLDER_STILL = 1800.0   # seconds another job may stay on one stretch before waiting for it counts as no progress
+
+
+class _HearClock:
+    """6.23.1: whether hearing a clip's captions has got stuck. It used to have a fixed time (3 minutes, or 4 times the
+    clip), with waiting for another job's Whisper and loading the model counted in, so slow PCs lost clips that were
+    being heard. Now any progress starts the time again, and another job's turn isn't counted while that job moves."""
+
+    def __init__(self):
+        self.moved = time.monotonic()
+        self.holder: Optional[str] = None       # what the job we wait for is hearing, and since when
+        self.since = 0.0
+
+    def heard(self, _f: float = 0.0):
+        self.moved, self.holder = time.monotonic(), None
+
+    def waiting(self, holder: str):
+        now = time.monotonic()
+        if holder != self.holder:
+            self.holder, self.since = holder, now
+        if now - self.since < HOLDER_STILL:
+            self.moved = now
+
+    def stuck(self) -> bool:
+        return time.monotonic() - self.moved >= HEAR_STILL
+
+    def check(self):
+        if self.stuck():
+            raise TimeoutError("Caption listening stopped making progress")
+
+
 _prehear_wake = threading.Event()
 
 
@@ -367,6 +400,7 @@ def _prehear_one() -> bool:
         if it is None:
             return False
         ev = _prehear[it["id"]] = threading.Event()
+        clock = ev.clock = _HearClock()
     try:
         pr = _render_project(it)
         ro = S._ropts(it["opts"], it.get("export") or {})
@@ -376,8 +410,10 @@ def _prehear_one() -> bool:
         def check():
             if it.get("cancel") or S.SHUTTING_DOWN[0] or not any(x is it for x in S.queue):
                 raise engine.Cancelled()
+            clock.check()               # 6.23.1: a stuck one lets go, so its render doesn't wait for it for good
         timer = timing.Timer("captions ahead", it.get("title") or "")
-        listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check, timer=timer)
+        listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check, timer=timer,
+                               waiting=clock.waiting, progress=clock.heard)
         timer.done()
     except engine.Cancelled:
         pass
@@ -411,6 +447,8 @@ def _wait_prehear(it: dict, check, timer: Optional[timing.Timer]):
     t0 = time.time()
     while not ev.wait(0.5):
         check()
+        if ev.clock.stuck():            # 6.23.1: the render hears it itself instead
+            break
     if timer:
         timer.add("waiting for captions heard ahead", time.time() - t0)
 
@@ -455,28 +493,33 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
     elif (ro.captions or censoring) and pr["info"]["has_audio"]:
         set_stage(it, "preparing", "Listening for captions")
         stats = {}
-        # Bound stalled caption work while allowing longer clips proportionally more time.
-        deadline = time.monotonic() + max(180.0, (it["end"] - it["start"]) * 4)
+        clock = _HearClock()
 
         def caption_check():
             check()
-            if time.monotonic() >= deadline:
-                raise TimeoutError("Caption listening timed out")
+            clock.check()
 
         def caption_stage(step):
             caption_check()
             if it.get("step") != step:
                 set_stage(it, "preparing", step)
 
+        def caption_wait(holder):
+            clock.waiting(holder)
+            caption_stage(f"Waiting for {holder}" if holder else "Waiting for the speech model")
+
+        def caption_heard(f):
+            clock.heard(f)
+            caption_stage("Listening for captions")
+
         try:
             if not whisper.whisper_available():
                 raise RuntimeError("The speech model is unavailable")
-            _wait_prehear(it, caption_check, timer)
+            _wait_prehear(it, check, timer)
+            clock.heard()
             abs_words = listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, caption_check,
                                                stats=stats, timer=timer, include_overlap=True,
-                                               waiting=lambda holder: caption_stage(
-                                                   f"Waiting for {holder}" if holder else "Waiting for the speech model"),
-                                               progress=lambda _f: caption_stage("Listening for captions"))
+                                               waiting=caption_wait, progress=caption_heard)
             if stats.get("unreadable"):
                 # Empty words from actual silence are fine. An unreadable stretch is not a completed check.
                 raise RuntimeError("Some of the clip's audio could not be read")
@@ -484,7 +527,10 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
             raise
         except TimeoutError as e:
             # Keep the requested caption/censor settings intact. The queue retries a stalled speech job once.
-            raise engine.RenderInputError("caption_timeout", "Caption listening timed out. Retry when the speech model is available.") from e
+            raise engine.RenderInputError(
+                "caption_timeout",
+                "Hearing this clip's captions got stuck: the speech model (Whisper) made no progress for a long time. "
+                "Press Retry. If it happens again, restart Clip Radar, or pick a faster Accuracy in the Captions tab.") from e
         except Exception as e:
             # Whisper couldn't run (often: its first download failed). YouTube's own captions if the video
             # has them; otherwise the clip renders without captions and says so. Censoring needs the
@@ -1101,8 +1147,9 @@ def queue_worker(idx: int = 0):
                 _attempt_end(it, "error", kind=kind, error=msg, diag=diag)
                 it["attempts"] = it.get("attempts", 0) + 1
                 fails = [a for a in it.get("history", []) if a.get("outcome") == "error"]
-                if kind == "stalled" and len(fails) == 1 and not it.get("cancel"):
+                if kind in ("stalled", "caption_timeout") and len(fails) == 1 and not it.get("cancel"):
                     # a stall is the one failure a second try usually gets past by itself: once
+                    # (6.23.1: stuck captions too, which was meant to happen since 6.12.6)
                     print(f"  Render stalled; trying once more ({detail[-200:]})", flush=True)
                     outcome.log("render", "failed", kind=kind, live=bool(it.get("live")), retry=True)
                     errorlog.record("render:stalled", "Render stalled; trying once more", detail, clip=it.get("title", ""))
