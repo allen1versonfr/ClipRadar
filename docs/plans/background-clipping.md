@@ -171,6 +171,28 @@ the finer fixes in §5.
 Phase 2 holds the work. This phase makes the work that does run on the card gentle enough to run beside a game, so
 less has to be held. Each fix is measured with §3.3's run 5 for its source, before and after.
 
+- **First: a lighter model for titles, `large-v3-turbo`.** Clip Radar's list (`MODELS` in `whispercpp.py`) goes from
+  `medium` straight to `large-v3`. Turbo keeps `large-v3`'s encoder and cuts its decoder from 32 layers to 4. The files
+  are in the model repository at the revision Clip Radar already pins:
+
+  | File | Size | Against `large-v3` |
+  |---|---|---|
+  | `ggml-large-v3.bin` (today) | 3095 MB | |
+  | `ggml-large-v3-turbo.bin` | 1625 MB | about half |
+  | `ggml-large-v3-turbo-q8_0.bin` | 874 MB | under a third |
+  | `ggml-large-v3-turbo-q5_0.bin` | 574 MB | under a fifth |
+
+  - **Not measured yet:** its speed on this card. No reliable whisper.cpp figure for AMD over Vulkan was found.
+    Published accuracy is close to `large-v3` and slightly lower.
+  - **Test on the card:** the same 20 titles' sound with each file, at beam 5 and beam 1. Record the time per title,
+    the time spent loading the model, peak VRAM, and the game's frame times (§3.3, run 5).
+  - **Test the titles:** `scripts/eval_titles.py --baseline main`. Turbo is there to be lighter, not to write better
+    titles, so the 60% rule is turned round: it ships if `large-v3`'s titles win fewer than 60% of the comparisons that
+    aren't a tie. Include noisy clips.
+  - **Titles only.** Captions stay on the full model.
+  - **Can start before phase 1.** The speed, VRAM and title tests don't need a game. Only the frame times do.
+  - If turbo passes, the fixes below are measured again with it before any of them is built. It may make §8's N1
+    unnecessary.
 - **Whisper loads the model once, not per title.** Every title starts a new `whisper-cli.exe`, which uploads about
   3 GB to the card and frees it again. A Whisper that stays loaded between titles has no upload spike, and its work
   can be split into short slices with gaps between them. The first step needs no new code: the same pinned
@@ -178,14 +200,23 @@ less has to be held. Each fix is measured with §3.3's run 5 for its source, bef
   connection. Add it to `.github/workflows/whisper-vulkan.yml` next to `whisper-cli.exe`. If that isn't enough, §8's
   N1 is the native version.
 - **A smaller footprint while a game is in front.** If titles run during a game at all (§6), they use a smaller
-  model (`small` takes about 0.5 GB against 3 GB) and beam 1.
+  model and beam 1: turbo `q5_0` if it passed its test, or else `small`. Both files are over or near the 0.5 GB VRAM
+  budget (§2) before Whisper's working memory is added, so measure the real peak. If neither fits, titles stay held.
 - **The card's scheduling priority for Clip Radar's processes.** Windows lets a process lower its own priority on the
   card (`D3DKMTSetProcessSchedulingPriorityClass`, below normal or idle). Set it on whisper-cli or whisper-server,
   FFmpeg and the song eraser while a game is in front, so the game's frames go first. It's a small `ctypes` call;
   measure whether the AMD driver honours it.
-- **Renders: no copies back and forth.** Either the whole render stays on the card (decode, scale and crop with
-  AMF's own filters, encode), or the decode moves to the CPU during a game so only the encode touches the card.
-  Phase 1 measures both against today's mixed path. Check which AMF filters the bundled FFmpeg has.
+- **Renders: fewer copies back and forth (the FFmpeg test).** FFmpeg stays; nothing better replaces it. The owner's
+  copy (9.0.2) has `vpp_amf` and `scale_d3d11`, which resize on the card. `vpp_amf` has no crop option and neither
+  draws captions, so a cropped or captioned clip can't stay on the card from start to finish this way. Render the same
+  clips three ways, on a layout that crops, one that only resizes, and with captions on and off:
+  1. Today's path: decode with `-hwaccel auto`, CPU filters, AMF encode.
+  2. Decode on the CPU, CPU filters, AMF encode. Nothing is copied back from the card.
+  3. Decode on the card and resize there first, wherever the layout allows it, then CPU filters and AMF encode.
+
+  Record the render time, CPU, the card's copy, 3D and decode load, VRAM, and the game's frame times (§3.3, run 5). The
+  picture must match today's at SSIM 0.995 or better (#47 §5). The path that costs the game least wins, even if the
+  render is slower. Check that the FFmpeg shipped in Setup has the same filters as the owner's copy.
 - **The window stops drawing while it's hidden.** Every timer stops while `document.hidden` and refreshes once when
   the window comes back. Animations pause too. If WebView2 still draws on the card while hidden, test it with GPU
   drawing off (`--disable-gpu` through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`). The UI is light enough for the CPU.
@@ -200,7 +231,7 @@ hunt. If `--disable-gpu` makes posting lighter at no cost, it can go in as a sma
 Holding titles (phase 2) costs the game nothing, but the clips wait. If the owner wants titles during the game,
 the benchmark chooses between:
 
-1. **Whisper kept loaded, `small`, beam 1, low card priority** (phase 3's fixes together).
+1. **Whisper kept loaded, turbo `q5_0` or `small`, beam 1, low card priority** (phase 3's fixes together).
 2. **A small model on 2 CPU threads at idle priority.** Find segments' "base" at beam 1 heard 10 minutes of talking
    in 18 s on 4 CPU cores. A CPU-bound game may mind this more than the card option.
 3. **Titles from chat and viewers' clips only, no Whisper**, if `titles.py` can make one without the words. These
@@ -235,8 +266,8 @@ the problem it would fix, what triggers it, and the cheaper step that comes firs
 
 | # | Candidate | Language | Fixes | Cheaper step first | Likely? |
 |---|---|---|---|---|---|
-| N1 | **A Whisper worker built on whisper.cpp's library**: keeps the model loaded, takes audio from Clip Radar, runs in short slices, and asks Vulkan for a low-priority queue (`VK_EXT_global_priority`, if the AMD driver offers it) | C++ | The title spikes: the per-title model upload, and compute bursts the game waits behind. `whisper-cli` and `whisper-server` don't expose queue priority or slicing | `whisper-server` (§5) plus the Windows priority call | **The strongest candidate.** It sits on the main problem, and the CI already builds whisper.cpp |
-| N2 | **The render's picture path on the card**: decode, crop, scale and encode without frames leaving VRAM, through FFmpeg's libraries | C++ | The per-frame copies in §3.1 | FFmpeg's own AMF filters from the command line (§5). Native only if the command line can't do the crop and captions that way | Medium |
+| N1 | **A Whisper worker built on whisper.cpp's library**: keeps the model loaded, takes audio from Clip Radar, runs in short slices, and asks Vulkan for a low-priority queue (`VK_EXT_global_priority`, if the AMD driver offers it) | C++ | The title spikes: the per-title model upload, and compute bursts the game waits behind. `whisper-cli` and `whisper-server` don't expose queue priority or slicing | `large-v3-turbo` for titles, then `whisper-server` plus the Windows priority call (all §5) | **The strongest candidate.** It sits on the main problem, and the CI already builds whisper.cpp |
+| N2 | **The render's picture path on the card**: decode, crop, scale and encode without frames leaving VRAM, through FFmpeg's libraries | C++ | The per-frame copies in §3.1 | The FFmpeg test (§5): decoding on the CPU, or resizing on the card first. `vpp_amf` can't crop, so N2 is what's left if both still cost the game frames | Medium |
 | N3 | **Chat, emote and analysis scoring as a Rust extension** (PyO3, built with maturin into a wheel the build bundles) | Rust | Python holding the GIL in long loops. The 2026-11-08 audit saw the main thread waiting for the GIL while face tracking warmed up | py-spy on a busy live session; numpy or a background process for the loop it finds | Low. A Twitch chat is a few hundred messages a second at most |
 | N4 | **Live sound measuring in-process**: decode each segment's sound and feed the laughter detector without FFmpeg launches | Rust | The 360 to 900 launches an hour | One FFmpeg kept running (§7) | Low |
 
