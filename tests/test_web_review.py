@@ -241,8 +241,19 @@ with sync_playwright() as pw:
         lambda: len([d for d in server.projects[pid]["clips"] if d.get("state", "todo") == "todo"]) == left))
 
     # a reload keeps what you did
+    # (22/12/2026: this timed out once in CI with nothing to say why, so a failure tells what the page showed and asked for)
+    asked = []
+    page.on("request", lambda r: asked.append(f"asked {r.url}") if "/api/" in r.url else None)
+    page.on("response", lambda r: asked.append(f"{r.status} {r.url}") if "/api/" in r.url else None)
+    page.on("requestfailed", lambda r: asked.append(f"{r.failure} {r.url}"))
+    page.on("pageerror", lambda e: asked.append(f"page error: {e}"))
     page.reload()
-    page.wait_for_selector("[data-testid=rv-row]", timeout=15000)
+    try:
+        page.wait_for_selector("[data-testid=rv-row]", timeout=15000)
+    except Exception:
+        print("Review showed no clips after a reload.", page.url, page.inner_text("body")[:800], *asked[-40:],
+              [(d["id"], d.get("state")) for d in server.projects[pid]["clips"]], sep="\n  ", flush=True)
+        raise
     page.get_by_role("tab", name="Skipped").click()
     check("after a reload, the skipped clip is still skipped", page.locator("[data-testid=rv-row]").count() == 1)
     page.get_by_role("tab", name="To review").click()
