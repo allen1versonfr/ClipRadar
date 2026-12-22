@@ -13,6 +13,7 @@ web/node_modules/
 web/dist/
 *.tsbuildinfo
 audit_runs/
+gaming_runs/
 audit_speed_*/
 src/temp/
 src/studio-browser/

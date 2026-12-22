@@ -99,6 +99,7 @@ jobs:
           python scripts/ci_tests.py
           tests/test_safety.py
           tests/test_window_vis.py
+          tests/test_bench_gaming.py
           tests/test_instance.py
           tests/test_show_file.py
           tests/test_live_floor.py
