@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.18.1] - 22/12/2026
+
+### Fixed
+- **Clip Radar's window stops drawing behind a game.** Left open behind a full-screen game, it went on drawing up to 180 times
+  a second that nobody could see. It now stops, and is back as soon as you pick it or the game goes. On another screen
+  than the game's it keeps drawing, since you can see it there.
+- Closing a game could make Clip Radar take the program behind it for a game for a few seconds.
+
 ## [6.18.0] - 22/12/2026
 
 ### Changed
