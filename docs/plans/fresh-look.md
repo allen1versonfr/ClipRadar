@@ -1,0 +1,165 @@
+# A new look: big video, posters and one voice
+
+**Goal:** Clip Radar has looked the same for a long time: grey panels, thin outlines, a text menu, a small video. This plan
+gives it a look of its own, built from what the app works with: tall clips, loud moments and caption lettering.
+
+On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
+a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
+same day**, so it's ready to build, starting with phase 1. The pictures below are mock-ups. Every name,
+number and drawing in them is made up.
+
+**Contents:** [1 The ideas](#1-the-ideas) · [2 Moments](#2-moments) · [3 Home](#3-home) · [4 Exports](#4-exports) ·
+[5 Schedule](#5-schedule) · [6 Results](#6-results) · [7 The other screens](#7-the-other-screens) ·
+[8 Rules that change](#8-rules-that-change-in-designmd) · [9 Speed](#9-speed-nothing-gets-slower) · [10 Phases](#10-phases) ·
+[11 Tests](#11-tests) · [12 Risks](#12-risks) · [13 Decisions](#13-decisions)
+
+---
+
+## 1. The ideas
+
+| Idea | What it means | Why |
+|---|---|---|
+| **The video is the star** | On Moments the clip is about 70% taller, with everything else around it | You judge a clip by watching it, and today it plays in a small box with black at both sides |
+| **Skip and Keep are gates** | Two tall buttons either side of the video: Skip on the left, Keep on the right | It's the choice you make hundreds of times, so it sits next to what you're judging, like a swipe |
+| **The room takes the clip's colour** | The space behind the video is a soft blur of that clip | Each clip feels different, and the black box goes. Only on Moments |
+| **It talks like your captions** | Screen names, big numbers and scores use Anton, one of the caption fonts already in the app | The app looks like the clips it makes. No new download |
+| **Clips look like clips** | Lists of clips become tall posters | You recognise a clip by its picture, not its file name |
+| **The signal** | The loudness line, with green where clips were found, runs through Home and Moments | It's what the app really does, shown the same way everywhere |
+
+Green stays the one accent: the main button, what's selected, progress and good scores.
+
+## 2. Moments
+
+![Moments with a tall clip](../images/plans/fresh-look/moments.png)
+
+- **Left:** the clips as posters with title, score and length. The stream's name is at the top, so the title bar goes and the
+  video gets its height.
+- **Middle:** the clip, with Skip (`X`) and Keep (`Enter`) either side.
+- **Right:** the title, then Clip, Captions, Text and Layout. **Look** shows six small pictures of this clip instead of six words.
+- **Bottom, full width:** play, trimming and the whole stream. The first sample of option 3 squeezed the trimming bar into
+  the right column. Here it's wider than it is today, so fine cuts get easier.
+- **Behind ⋯:** what's used now and then: detection settings, deep scan, several at once, keyboard shortcuts. The −1f and +1f
+  buttons and Set stay in the bottom bar on a wide window, and move to ⋯ on a small one.
+
+**A wide YouTube edit** fills the width, and the gates move underneath:
+
+![Moments with a wide YouTube edit](../images/plans/fresh-look/moments-wide.png)
+
+**A small window** (1024 × 680) tucks the clip list behind a button, so the video and tools keep their room:
+
+![Moments in a small window](../images/plans/fresh-look/moments-small.png)
+
+**In the code:** `ReviewView.tsx` moves `rv-editor` and `Overview` into a new dock, and `rv-decide` into the stage. The state,
+the shortcuts and the saving don't change. Posters are cropped from the wide thumbnails the app already makes, until a clip is
+rendered and has its own. The Look pictures are drawn once from the paused frame with `lookFilter`, not on every frame.
+
+## 3. Home
+
+![Home](../images/plans/fresh-look/home.png)
+
+- **One box for everything.** Today a finished video and a live stream have a card each. Here you paste any link, the switch
+  under it moves to **Finished video** or **Live right now**, and the button's words follow. You can flip it yourself.
+- **Settings are one line** with **Change** beside it. Everything that's there today is still there.
+- **Where your clips are:** to go through, rendering, ready to post, scheduled, posted this week. Each opens its screen.
+- **Your streams** show a picture and the signal. **Carry on** opens one where you left off.
+- **Watching for** is today's Targets, with their settings opening from the row.
+
+**In the code:** `VodCard` and `LiveCard` keep their settings and requests, and share one box. A Twitch channel link is live and
+`/videos/` is finished. A YouTube link can be either, so it starts on Finished video. New: `/api/recent` sends a small curve
+(about 120 points) and a thumbnail for each video, saved when it's analysed. Older videos show no signal until opened again.
+The counts come from the queue, the schedule and Results, in one new `/api/overview` route.
+
+## 4. Exports
+
+![Exports as a wall of posters](../images/plans/fresh-look/exports.png)
+
+- A clip being made **fills with colour from the bottom** as it renders, with the percentage on it.
+  The number sits on a dark box: over real footage (a chess board) it couldn't be read without one.
+- A failed clip stays with the ones being made, marked in red with **Try again**.
+- The panel on the right leads with one button that says what will happen: **Schedule for 6:40 pm**.
+- **List** keeps today's table for ticking many at once. The app remembers which you use.
+
+## 5. Schedule
+
+![Schedule as a week](../images/plans/fresh-look/schedule.png)
+
+- The week as seven columns with the clip's poster at its time. Free times are dashed. Drag a clip to move it, or use the
+  keyboard as today (`M` moves, `P` posts now, `Delete` unschedules).
+- What needs you is one line at the top with the button that fixes it.
+- **List** keeps today's view.
+
+## 6. Results
+
+![Results](../images/plans/fresh-look/results.png)
+
+- One very big number, what it's compared with, then posts from best to worst with their pictures.
+- The charts, reports and "Not enough posts yet" stay, under the list.
+
+## 7. The other screens
+
+Streamers, History, Export VOD, Segments and Settings get the new colours, lettering, buttons and menu, and keep their layout.
+Settings keeps its search and every "?" explanation.
+
+## 8. Rules that change in `DESIGN.md`
+
+| Rule today | New rule |
+|---|---|
+| Greys: graphite, unchanged | Greys with a slight green tint |
+| Inter for everything | Anton for screen names, big numbers and scores. Inter for everything you read or press, and never Anton under 17 px |
+| A text menu, 160 px wide | Icon with its name under it, 76 px wide, in three groups |
+| The menu's current screen is green | Its icon is green, on a lighter block |
+| Panels and buttons have thin outlines | Solid shapes. Outlines only on boxes you type in |
+| Danger `#f05a5e` | `#fb8285`, readable on the new surfaces (at least 4.5:1) |
+| The video sits on black | The video sits on a soft blur of itself, on Moments only |
+
+Kept: dark only, one green accent, quiet motion, score colours, every setting explains itself, the app icon.
+
+`Dial: ENERGY 3 / RHYTHM 2 / MOTION 2` (energy was 2).
+
+## 9. Speed: nothing gets slower
+
+- **Exports:** not touched. This is only how the app looks, so a clip takes as long to make as before.
+- **The blur** is the clip's thumbnail shrunk to a few pixels and stretched, made once per clip. No live blur filter.
+- **The bigger preview** must hold the frame rate it has today, measured before and after with a Look on. If it can't, the
+  preview keeps drawing at today's size and is only shown larger.
+- **Posters** load as they scroll into view.
+
+## 10. Phases
+
+Each is its own release, so the app always works and one can be undone without the others.
+
+| Phase | What | Release |
+|---|---|---|
+| 1 | Colours, lettering, buttons, menu, and Home | 6.18.0 |
+| 2 | Moments: big video, gates, bottom bar, Look pictures | 6.19.0 |
+| 3 | Exports wall and Schedule week | 6.20.0 |
+| 4 | Results, then a pass over the other screens and new README pictures | 6.21.0 |
+
+An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
+as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
+
+## 11. Tests
+
+- The browser tests for each screen, updated in the same phase, and every shortcut checked again on Moments.
+- The accessibility test (`tests/test_web_a11y.py`) on every screen: contrast, keyboard and focus.
+- Pictures of every screen at 1920, 1366 and 1024 wide and at phone width, with nothing cut off or scrolling sideways.
+- Each screen empty, loading and failed, not only full.
+- Preview frame rate before and after.
+
+## 12. Risks
+
+| Risk | What we do |
+|---|---|
+| You reach for a button that moved | Shortcuts don't change, and the release notes show old and new places |
+| Something used often ends up behind ⋯ | Phase 2 ships alone, so it's quick to move back |
+| Capital Anton is hard to read | Only short names and numbers. Your clip and stream titles stay in Inter, except the open stream's name |
+| A crop hides the face in a poster | Use the clip's own framing when it's known, the middle when it isn't |
+| Gates get pressed by accident | Undo works as today, and Skip can always be moved back to review |
+
+## 13. Decisions
+
+Settled when the owner approved the plan on 2026-12-22:
+
+1. Build it as the mock-ups show it.
+2. Skip is on the left and Keep on the right.
+3. Exports opens on the wall the first time, then on whichever view was used last.
