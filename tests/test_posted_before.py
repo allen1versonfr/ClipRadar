@@ -41,6 +41,7 @@ import schedule  # noqa: E402
 import server  # noqa: E402
 import studio_auto  # noqa: E402
 import youtube_auto  # noqa: E402
+from ci_slack import limit  # noqa: E402
 
 failures = []
 
@@ -144,11 +145,26 @@ def item(i, key):
     return it
 
 
+def settle(timeout=20.0):
+    """Wait until no post is "posting". The upload is a job on its own thread, in real time, and it's a tick after it
+    ends that records how it went: so tick again, with the fake clock where it is. Out of time, the check that follows
+    fails on the post's state."""
+    end = time.monotonic() + limit(timeout)
+    while any(p.get("state") == "posting" for _, _, p in poster.posts(server)):
+        if time.monotonic() > end:
+            print(f"  still posting after {limit(timeout):g} s", flush=True)
+            return
+        time.sleep(0.01)
+        poster.tick(server)
+
+
 def run(minutes, step=60):
+    """Tick every `step` seconds for `minutes` on the fake clock, then let an upload that started finish."""
     for _ in range(int(minutes * 60 / step)):
         T[0] += step
         poster.NOW[0] = T[0]
         poster.tick(server)
+    settle()
 
 
 seen = item("seen", "vod|100")
@@ -171,6 +187,7 @@ check("posted on that account since: held under Needs you, nothing uploaded",
       pf["state"] == "needs" and "Posted on this account" in pf["why"] and len(log["uploads"]) == n_up, (pf, log["uploads"][n_up:]))
 check("and its record says it was held", any(e.get("outcome") == "held" for e in fresh.get("auto_log") or []), fresh.get("auto_log"))
 poster.post_now(server, pf["id"])
+settle()
 run(2)
 check("Post now posts it anyway", pf["state"] == "posted" and len(log["uploads"]) == n_up + 1 and "tiktok:P5" in pf["seen"], pf)
 
