@@ -393,6 +393,33 @@ try:
     check("only the rough parts are heard again", ran == ["cpu", "cpu"] and server._without(tx["covered"], tx["rough"]) == [(0, 30)], (ran, tx))
     check("rough stretches split around what's cut out", server._without([(0, 10), (20, 30)], [(5, 25)]) == [(0, 5), (25, 30)])
 
+    # 6.19.0: with captions put on the card, they reuse the card's words, but not the lighter model's
+    gpu.set_mode("gpu")
+    sizes = []
+    whispercpp.transcribe = lambda audio, size, *a, **k: sizes.append(size) or [{"start": 2.0, "end": 2.5, "word": size}]
+    pr = {"tx_lock": threading.Lock(), "duration": 60.0, "video": "x.mp4"}
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="titles")
+    tx = pr["tx"]["large-v3|en"]
+    check("a title's words from the lighter model are marked", sizes == ["large-v3-turbo"] and tx["light"] == [(10, 20)], (sizes, tx))
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="titles")
+    check("another title reuses them", len(sizes) == 1, sizes)
+    words = server.ensure_words(pr, 10, 20, "large-v3", "en", task="captions")
+    check("a caption on the card hears it again with yours", sizes[1:] == ["large-v3"] and [w["word"] for w in words] == ["large-v3"]
+          and tx["light"] == [], (sizes, words, tx))
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="captions")
+    check("once", len(sizes) == 2, sizes)
+    server.ensure_words(pr, 30, 40, "large-v3", "en", task="titles")
+    with tempfile.TemporaryDirectory() as folder:
+        real_file, real_sig = listening._tx_file, listening._video_sig
+        listening._tx_file, listening._video_sig = lambda p: os.path.join(folder, "words.json"), lambda p: "x"
+        listening._save_transcripts(pr)
+        back = {}
+        listening._load_transcripts(back)
+        listening._tx_file, listening._video_sig = real_file, real_sig
+    check("the mark is saved with the words", back["tx"]["large-v3|en"]["light"] == [(30, 40)], back)
+    gpu.set_mode("auto")
+    whispercpp.transcribe = lambda *a, **k: ran.append("card") or [{"start": 2.0, "end": 2.5, "word": "card"}]
+
     # ------------------------------------------------------------ captions don't wait for titles
     hold, on_it = threading.Event(), threading.Event()
 

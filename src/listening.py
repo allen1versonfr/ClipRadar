@@ -363,7 +363,7 @@ def _load_transcripts(pr: dict):
         if data.get("video") != _video_sig(pr):
             return
         pr["tx"] = {k: {"words": v["words"], "covered": [tuple(x) for x in v["covered"]],
-                        "rough": [tuple(x) for x in v.get("rough", [])]}
+                        "rough": [tuple(x) for x in v.get("rough", [])], "light": [tuple(x) for x in v.get("light", [])]}
                     for k, v in data.get("tx", {}).items()}
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -376,7 +376,7 @@ def _save_transcripts(pr: dict):
     try:
         with pr["tx_lock"]:
             data = {"video": _video_sig(pr), "tx": {k: {"words": v["words"], "covered": v["covered"],
-                                                         "rough": v.get("rough", [])}
+                                                         "rough": v.get("rough", []), "light": v.get("light", [])}
                                                      for k, v in pr["tx"].items()}}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
@@ -390,6 +390,14 @@ def _save_transcripts(pr: dict):
 
 def _tx(pr: dict, model: str, lang: str) -> dict:
     return pr.setdefault("tx", {}).setdefault(f"{model}|{lang}", {"words": [], "covered": []})
+
+
+def _heard(tx: dict, task: str, on_card: bool) -> list:
+    """The stretches of tx this task can use. A caption leaves out the rough ones, or, when it's heard on the card itself, only
+    those a title heard with the lighter model (6.19.0)."""
+    if task != "captions":
+        return tx["covered"]
+    return _without(tx["covered"], tx.get("light" if on_card else "rough", []))
 
 
 def _vocab(pr: dict) -> str:
@@ -434,6 +442,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     pick = gpu.choose(task, model, lambda m: print(f"  {m}", flush=True))
     on_card = pick["engine"] == "vulkan"
     rough = on_card or task == "scan"
+    light = on_card and pick.get("card_size", model) != model
     timer = timer or timing.Timer("words")
     heard = "Whisper (card)" if on_card or gpu.whisper_gpu_ok() else "Whisper (CPU)"
     # the lock covers the transcript, not the listening: a title being heard mustn't hold up a render's captions (measured,
@@ -443,7 +452,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
         timer.add("waiting for other listening", time.time() - t0)
         tx = _tx(pr, model, lang)
         gaps, cur = [], a
-        for ca, cb in sorted(tx["covered"] if on_card or task != "captions" else _without(tx["covered"], tx.get("rough", []))):
+        for ca, cb in sorted(_heard(tx, task, on_card)):
             if cb <= cur:
                 continue
             if ca > cur:
@@ -481,8 +490,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                 # 5.32.0: after waiting for another job's Whisper: is any of this stretch still unheard? (Suggest segments
                 # and a Deep scan on the same video each heard every stretch the other had just heard)
                 with pr["tx_lock"]:
-                    cov = tx["covered"] if on_card or task != "captions" else _without(tx["covered"], tx.get("rough", []))
-                    return sum(b2 - a2 for a2, b2 in _without([(ga, gb)], cov)) >= 0.5
+                    return sum(b2 - a2 for a2, b2 in _without([(ga, gb)], _heard(tx, task, on_card))) >= 0.5
             try:
                 found = whisper.transcribe(audio, model, lang, lambda m: None, prompt=_vocab(pr), pick=pick, check=check,
                                            who=label, waiting=waiting, still=still, **kw)
@@ -500,6 +508,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
                                      + [w for w in new if sa <= (w["start"] + w["end"]) / 2 < sb], key=lambda w: w["start"])
                 tx["covered"].append((sa, sb))
                 tx["rough"] = _without(tx.get("rough", []), [(sa, sb)]) + ([(sa, sb)] if rough else [])
+                tx["light"] = _without(tx.get("light", []), [(sa, sb)]) + ([(sa, sb)] if light else [])
             # merge intervals
             merged = []
             for ca, cb in sorted(tx["covered"]):
