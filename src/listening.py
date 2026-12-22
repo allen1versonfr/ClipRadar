@@ -29,6 +29,7 @@ import analysis
 import whisper
 import ytextra
 import exports
+import gamehold
 import gems
 import persist
 import timing
@@ -411,6 +412,8 @@ WHO = {"scan": "the Deep scan", "titles": "the clips' titles", "captions": "capt
 
 def waiting_text(holder: str) -> str:
     """"Waiting for the Deep scan to finish hearing 1:20:00 to 1:25:00…": what a job waiting for Whisper says."""
+    if holder in gamehold.SAYS.values():
+        return f"Waiting for {holder}…"
     return f"Waiting for {holder or 'another job using the speech model (Whisper)'} to finish…" if " to finish " not in holder \
         else f"Waiting for {holder}…"
 
@@ -544,7 +547,8 @@ def start_listening(pid: str, order: list, model: str, lang: str):
                 gated = bool(pr.get("live"))
                 try:
                     if gated:
-                        job["step"] = "Waiting for other moments to be listened to" if live_glue.live_gate.queued() or live_glue.live_gate.busy else job["step"]
+                        what = gamehold.says()
+                        job["step"] = f"Waiting for {what}" if what else "Waiting for other moments to be listened to" if live_glue.live_gate.queued() or live_glue.live_gate.busy else job["step"]
                         t0 = time.time()
                         live_glue.live_gate.acquire(live_glue._live_prio(d), check)
                         timer.add("waiting for other moments", time.time() - t0)
@@ -555,7 +559,7 @@ def start_listening(pid: str, order: list, model: str, lang: str):
                             words = ytextra.words_in(pr["yt"], d["start"] - S.TX_MARGIN, d["end"] + S.TX_MARGIN)
                         else:
                             words = ensure_words(pr, d["start"] - S.TX_MARGIN, d["end"] + S.TX_MARGIN, model, lang, check, task="titles",
-                                                 timer=timer)
+                                                 timer=timer, waiting=lambda holder: job.update(step=waiting_text(holder)))
                     finally:
                         if gated:
                             live_glue.live_gate.release()

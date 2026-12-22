@@ -40,6 +40,7 @@ import ytextra
 import cleanup
 import checkflow
 import errorlog
+import gamehold
 import diagnostics
 import exports
 import outcome
@@ -72,8 +73,10 @@ def queue_summary() -> dict:
                     link = posts.get(platform)
                     if link and link.get("state", "needed") == "needed":
                         keys.append(link.get("key") or "")
-        held = queued if _gaming_mode[0] else 0
-    return {"active": queued + rendering, "held": held, "links_needed": performance.count_links_needed(keys)}
+    why = gamehold.why()
+    # "titles": live moments whose titles wait too, so the bar can say what's left for after the game
+    return {"active": queued + rendering, "held": queued if why else 0, "why": why,
+            "titles": S.live_gate.queued() if why else 0, "links_needed": performance.count_links_needed(keys)}
 
 
 def queue_public(it: dict) -> dict:
@@ -358,7 +361,7 @@ def _prehear_one() -> bool:
     with S.queue_lock:
         for k in [k for k in _prehear if not any(x["id"] == k for x in S.queue)]:
             _prehear.pop(k).set()                       # gone from the queue: nobody waits for it
-        if _gaming_mode[0] or not any(x["status"] == "rendering" for x in S.queue):
+        if gamehold.why() or not any(x["status"] == "rendering" for x in S.queue):
             return False
         it = next((x for x in S.queue if x["status"] == "queued" and x["id"] not in _prehear and not x.get("cancel")), None)
         if it is None:
@@ -877,15 +880,12 @@ def _after_render(it: dict):
 
 
 MAX_WORKERS = [1]
-_gaming_mode = [False]
-
-
 def apply_perf(prefs: Optional[dict] = None):
     """Settings › Performance: renders at once, and keeping the PC responsive versus finishing faster."""
     p = prefs or exports.load()
     with S.queue_lock:
         MAX_WORKERS[0] = p["renders"]
-        _gaming_mode[0] = p["priority"] == "gaming"
+    gamehold.mode[0] = p["priority"]
     if p["priority"] in ("responsive", "gaming"):
         render.RENDER_PRIORITY[0] = 0x00004000 if sys.platform == "win32" else 0     # BELOW_NORMAL_PRIORITY_CLASS
         # leave one core for you; the lower priority (Windows) already lets what you're doing go first.
@@ -914,6 +914,12 @@ _lowered = [False]
 # held until Clip Radar's window is open (app.py): a job started before it (reopening last session's videos, a render
 # queued when it closed) would otherwise lower the window's own processes, which start after and inherit it
 _priority_gate = {"open": False, "wanted": False}
+
+
+def hold_changed(why: str) -> None:
+    """A game started or closed (gamehold.start): the workers look again at once."""
+    S.queue_wake.set()
+    _prehear_wake.set()
 
 
 def open_priority_gate() -> None:
@@ -960,10 +966,11 @@ def queue_note() -> dict:
     """What the clips' time left rests on, and anything notable holding them back (5.7.4): {"note", "held"}."""
     with S.queue_lock:
         items = [x for x in S.queue if x["status"] in ("queued", "rendering")]
-        if _gaming_mode[0]:
-            held = ["Gaming mode is holding queued clips. Change the mode in Settings › Performance to resume."] if any(
-                x["status"] == "queued" for x in items) else []
-            return {"note": "", "held": held}
+        why = gamehold.why()
+        if why:
+            said = ("Gaming mode is holding queued clips. Change the mode in Settings › Performance to resume." if why == "gaming" else
+                    "A game is open, so queued clips wait until it's closed. Settings › Performance › Finish faster renders during games.")
+            return {"note": "", "held": [said] if any(x["status"] == "queued" for x in items) else []}
     if not items:
         return {"note": "", "held": []}
     known = all(exports.speed(exports.speed_key(render.video_encoder(S._ropts(x.get("opts") or {}, x.get("export") or {}), probe=False)[0],
@@ -987,7 +994,7 @@ def queue_eta() -> Optional[float]:
     total, unknown = 0.0, False
     with S.queue_lock:
         items = [x for x in S.queue if x["status"] in ("queued", "rendering")]
-        if _gaming_mode[0] and any(x["status"] == "queued" for x in items):
+        if gamehold.why() and any(x["status"] == "queued" for x in items):
             return None
     for x in items:
         if x["status"] == "rendering":
@@ -1023,7 +1030,7 @@ def queue_worker(idx: int = 0):
             continue                                  # fewer renders at once now: this worker rests
         while True:
             with S.queue_lock:
-                if _gaming_mode[0] or idx >= MAX_WORKERS[0]:
+                if gamehold.why() or idx >= MAX_WORKERS[0]:
                     break
                 it = next((x for x in S.queue if x["status"] == "queued"), None)
                 if not it:
