@@ -230,6 +230,17 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             self.close_connection = True
 
+    def _compilation_file(self, src: str, pic: bool):
+        """A clip or a compilation itself, or a small picture of it (6.24.0)."""
+        if not src:
+            return self._err("not found", 404)
+        if not pic:
+            return self._send_file(src)
+        try:
+            return self._send_file(compilation.pic(src), "image/jpeg", cache=True)
+        except Exception as e:      # noqa: BLE001
+            return self._err(str(e)[:200], 500)
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -618,6 +629,22 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:      # noqa: BLE001
                     return self._err(str(e), 500)
             return self._send_file(out, "image/jpeg", cache=True)
+        if p == "/api/compilation":
+            # 6.24.0: the Compilations screen: the ones made, the clips that can go in one, and their files
+            return self._json(compilation.state(S))
+        if p == "/api/compilation/clips":
+            g = lambda k, d="": (q.get(k) or [d])[0]        # noqa: E731
+            try:
+                return self._json(compilation.clips(g("q")[:200], g("streamer")[:80], int(g("days", "0")), g("sort", "newest"),
+                                                    int(g("offset", "0")), int(g("limit", "60"))))
+            except ValueError:
+                return self._err("That request isn't complete.")
+        m = re.fullmatch(r"/api/compilation/(clip|pic)/(\w+)", p)
+        if m:
+            return self._compilation_file(compilation.clip_path(m.group(2)), m.group(1) == "pic")
+        m = re.fullmatch(r"/api/compilation/(made|cover)/([^/]{1,250})", p)
+        if m:
+            return self._compilation_file(compilation.made_path(m.group(2)), m.group(1) == "cover")
         m = re.fullmatch(r"/api/frame/(\w+)", p)
         if m and m.group(1) in S.projects:
             pr = S.projects[m.group(1)]
@@ -1113,7 +1140,14 @@ class Handler(BaseHTTPRequestHandler):
                 r = compilation.plan(body.get("moments"), str(body.get("order") or "oldest"))
             except ValueError as e:
                 return self._err(str(e))
-            return self._json({"clips": [{"moment_id": x["moment_id"], "title": x["title"]} for x in r["clips"]], "missing": r["missing"]})
+            return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length")} for x in r["clips"]],
+                               "missing": r["missing"], "missing_ids": r["missing_ids"]})
+        if p == "/api/compilation/delete":
+            try:
+                compilation.delete(str(body.get("name") or ""))
+            except ValueError as e:
+                return self._err(str(e))
+            return self._json({"ok": True})
         if p == "/api/compilation":
             try:
                 return self._json({"job": compilation.start(S, body)["id"]})

@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -88,6 +89,9 @@ def run(minutes, step=60):
         T[0] += step
         poster.NOW[0] = T[0]
         poster.tick(server)
+        end = time.time() + 20                  # the upload is a job of its own: the clock waits for it, as real minutes would
+        while time.time() < end and any(j["status"] == "running" for j in list(server.jobs.values())):
+            time.sleep(0.005)
 
 
 # ---- an old schedule.json with the hands-free setting

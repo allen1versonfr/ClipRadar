@@ -440,9 +440,8 @@ HOW CLIPS ARE PICKED
     What it missed (in History) lists the moments viewers clipped on Twitch, or
     you added yourself, that Clip Radar hadn't suggested. VODs where you asked
     for a set number of clips are left out.
-    Make a compilation (in History) joins clips you've rendered into one
-    video. Tick them, pick the order and shape, and it's saved in VODs >
-    Compilations. The clips themselves aren't changed.
+    Pick for a compilation (in History) puts ticks on the clips you've
+    rendered. The ones you tick are waiting for you on Compilations.
     What it learned (per streamer) shows exactly what's stored, how the clips
     you kept differed from the ones you skipped, what ranking moves up or down
     because of it, and the rules every clip is scored on. The learning is a
@@ -626,6 +625,16 @@ SERVER MODE (5.2): CLIP RADAR IN SAFARI
   quit Clip Radar. It's plain http: use it at home, not on public Wi-Fi.
   Windows may ask once whether Clip Radar can use the network: allow it on
   private networks.
+
+COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
+  - Open Compilations and click the clips you want. Only clips you've rendered
+    that are still on this PC are shown. Add the best 10 picks for you.
+  - On the right, drag them into order or use the arrows. Watch it through plays
+    them one after another before you make anything.
+  - Give it a name and press Make the video. It's saved in VODs > Compilations.
+    The clips themselves aren't changed.
+  - Made lists the ones you have. Change clips puts the same clips back so you
+    can make another.
 
 EXPORT VOD (A WHOLE VIDEO)
   Export VOD saves a whole video as one wide (16:9) file. Videos open on Home

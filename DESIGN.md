@@ -66,7 +66,7 @@ Set by the owner on 2026-12-04 (5.35.0):
 - **A source in a list is one word** (`sourceWord`: Twitch, YouTube, File...), the full link or path on hover.
 - **Long work says how far it's got in real units** (GB written, time left) when there's a real number to give.
 
-- **The menu** is 76 px wide, with the app's logo at the top: an icon with its name under it, in three groups (clips, posting, whole videos). The current
+- **The menu** is 76 px wide, with the app's logo at the top: an icon with its name under it, in three groups (clips, posting, long videos). The current
   screen's icon is green, on a lighter block. The names always show, so nobody has to learn the icons.
 - **Moments** (6.22.0): the video is as tall as the window allows, on a soft blur of its own picture (drawn once per clip, never a
   live blur). Skip is on its left and Keep on its right, outside the picture so a drag never presses them, and they don't move from

@@ -390,7 +390,7 @@ function DiagnosticsBlock() {
       <p className="fine">Clip Radar keeps a local activity timeline, resource readings, errors and suspicious behavior
         even when you don't see an error. Export a ZIP for Claude or Codex to investigate.
         Authentication data and URLs are redacted where possible; review the ZIP before sharing it. No automatic uploads.</p>
-      <label>Diagnostic journal size
+      <label className="fld inline">Diagnostic journal size
         <select aria-label="Diagnostic journal size" aria-describedby="diagnostics-size-hint" className="input" value={settings?.limit_mb ?? 64}
           disabled={!settings || busy} onChange={e => void save(Number(e.target.value))}>
           {[16, 64, 128].map(n => <option key={n} value={n}>{n} MB</option>)}

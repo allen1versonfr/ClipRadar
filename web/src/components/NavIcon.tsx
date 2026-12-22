@@ -9,6 +9,8 @@ const PATHS: Record<string, string> = {
   results: 'M2 11h4v7H2zM8 6.5h4V18H8zM14 2h4v16h-4z',
   streamers: 'M10 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2.5 18c0-4 3.2-6.4 7.5-6.4s7.5 2.4 7.5 6.4z',
   history: 'M10 1.8a8.2 8.2 0 1 1 0 16.4 8.2 8.2 0 0 1 0-16.4zM8.8 5.5v5.2l4 2.6 1.3-1.9-2.9-1.9v-4z',
+  // clips stacked into one, and play
+  compilations: 'M5 2h10v1.8H5zM3.4 5h13.2v1.8H3.4zM3 8h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8.2 10v6l5-3z',
   // a strip of film
   vod: 'M3 3h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3.6 5v2.2h2V5zM3.6 8.9v2.2h2V8.9zM3.6 12.8V15h2v-2.2zM14.4 5v2.2h2V5zM14.4 8.9v2.2h2V8.9zM14.4 12.8V15h2v-2.2z',
   // one stream cut in three

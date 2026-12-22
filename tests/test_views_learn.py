@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import ledger  # noqa: E402
 import learning  # noqa: E402
 import performance as P  # noqa: E402
+import persist  # noqa: E402
 import schedule  # noqa: E402
 import viewslearn as V  # noqa: E402
 
@@ -575,15 +576,36 @@ def t_never_slows_keep_or_render():
           on < limit(100), f"{on:.1f} ms a keep")
     wait_for(lambda: not learning._vcache["busy"], 10)
     during = list(calls)        # the reads the keeps started (Settings › Views reads on its own request, below)
-    # the same keep with views off
-    P.set_use("off")
-    V.samples = lambda: []
-    t0 = time.perf_counter()
-    for _ in range(50):
-        keep_path()
-    off = (time.perf_counter() - t0) / 50 * 1000
+    # the same keep with views off. 6.24.0: a keep flushes its file to the disk twice, and that was most of what was timed:
+    # with the disk busy for one half of the test it failed (112 ms against 31). Now the flush is left out, on and off take
+    # turns, each is its middle keep, and what a keep writes is counted, which no slow disk can change
+    took, wrote = {"more": [], "off": []}, {"more": 0, "off": 0}
+    real_sync, real_write = os.fsync, persist.write_json
+    use_now = [""]
+
+    def write(*a, **k):
+        if threading.current_thread() is threading.main_thread():
+            wrote[use_now[0]] += 1
+        return real_write(*a, **k)
+    os.fsync = lambda fd: None
+    try:
+        for _ in range(5):
+            for use in ("more", "off"):
+                persist.write_json = real_write
+                P.set_use(use)
+                V.samples = slow if use == "more" else (lambda: [])
+                use_now[0], persist.write_json = use, write
+                for _ in range(10):
+                    t0 = time.perf_counter()
+                    keep_path()
+                    took[use].append((time.perf_counter() - t0) * 1000)
+                wait_for(lambda: not learning._vcache["busy"], 10)
+    finally:
+        os.fsync, persist.write_json = real_sync, real_write
+    on, off = (sorted(took[u])[len(took[u]) // 2] for u in ("more", "off"))
     check(f"a keep costs the same with views on ({on:.2f} ms) as off ({off:.2f} ms), within {limit(5):.0f} ms", on - off < limit(5),
           (on, off))
+    check("and writes the same files", wrote["more"] == wrote["off"] > 0, wrote)
     # the adjuster with views in it costs well under a millisecond a clip
     P.set_use("more")
     with_samples(make(120, 3, planted))

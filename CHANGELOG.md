@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.24.0] - 22/12/2026
+
+### Added
+- **Compilations has its own screen**, in the menu above Export VOD. It was a bar in History.
+  - **Pick clips from a wall of posters**, with search, streamer, time and best first. **Add the best 10** fills it for you.
+  - **Put them in order** by dragging or with arrows, or by oldest, newest or best. It says how long the video will be.
+  - **Watch it through** plays the clips one after another before anything is made.
+  - **Made** lists your compilations, with a player, **Show in folder**, **Delete**, and **Change clips** to make another from the same ones.
+  - What you've picked is kept when you leave the screen or close Clip Radar, and one being made carries on.
+
+### Changed
+- History's **Make a compilation** is now **Pick for a compilation**: ticked clips go to the Compilations screen, so its filters and
+  running jokes can still be used to find them.
+
+### Fixed
+- **Settings › About:** "Diagnostic journal size" was pressed up against its box.
+- Half-made parts of a compilation, left behind when Clip Radar was closed while making one, are cleared the next time you make one.
+
 ## [6.23.1] - 22/12/2026
 
 ### Fixed

@@ -1,0 +1,68 @@
+import { useState } from 'react'
+import { api } from '../../api/client'
+import { Ok, type MadeCompilation } from '../../api/schemas'
+import { useConfirm } from '../../components/Confirm'
+import { Tip } from '../../components/Tip'
+import { useToast } from '../../components/Toasts'
+import { fmtBytes } from '../../format'
+import { fmtTime } from '../exports/renderStatus'
+import { dayOf } from '../history/history'
+import { plural } from './draft'
+import { Pic } from './Pic'
+
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const title = (m: MadeCompilation) => m.name.replace(/\.mp4$/i, '')
+
+/** The compilations on this PC, newest first, and the one picked with its player. */
+export function Made({ list, loading, first, onChanged, onNew, onAgain }: {
+  list: MadeCompilation[]; loading: boolean; first: string; onChanged: () => void; onNew: () => void; onAgain: (moments: number[], name: string) => void
+}) {
+  const [name, setName] = useState(first)
+  const [bad, setBad] = useState('')
+  const toast = useToast()
+  const confirm = useConfirm()
+  const sel = list.find(m => m.name === name) ?? list[0]
+  const send = (path: string, body: object) => api(Ok, path, body).catch(e => { toast(err(e), 'err'); return null })
+  async function remove(m: MadeCompilation) {
+    if (!await confirm({ title: `Delete ${title(m)}?`, ok: 'Delete', danger: true, body: `Frees ${fmtBytes(m.bytes)}. It can't be undone. The clips it was made from are kept.` })) return
+    if (await send('/api/compilation/delete', { name: m.name })) toast(`Deleted ${title(m)}.`)
+    onChanged()
+  }
+  if (loading) return <p className="muted pad" role="status">Loading…</p>
+  if (!sel) {
+    return <div className="empty-state" data-testid="cp-made-empty"><h2>Nothing made yet</h2>
+      <p>The videos you make here are listed with their length and size, ready to watch or open in their folder.</p>
+      <button className="btn primary" onClick={onNew}>Pick clips</button></div>
+  }
+  return (
+    <div className="ex-split cp-split">
+      <div className="ex-items cp-items"><div className="cp-pick">
+        <ul className="cp-wall" aria-label="Your compilations">
+          {list.map(m => (
+            <li key={m.name} className={`ex-card${m === sel ? ' sel' : ''}`}>
+              <button className="ex-open" aria-pressed={m === sel} onClick={() => setName(m.name)} data-testid="cp-made">
+                <span className="ex-poster"><Pic src={`/api/compilation/cover/${encodeURIComponent(m.name)}?v=${Math.round(m.at)}`} />
+                  {m.duration > 0 && <span className="cp-len tnum">{fmtTime(m.duration)}</span>}</span>
+                <span className="t1">{title(m)}</span>
+              </button>
+              <span className="t2">{dayOf(m.at)}</span>
+            </li>))}
+        </ul>
+      </div></div>
+      <aside className="ex-detail cp-reel" aria-label={title(sel)}>
+        <div className="cp-through">
+          <h2>{title(sel)}</h2>
+          <video key={sel.name + sel.at} src={`/api/compilation/made/${encodeURIComponent(sel.name)}`} controls playsInline preload="metadata" onError={() => setBad(sel.name)} aria-label={title(sel)} />
+          {bad === sel.name && <p className="err-tx" role="alert">This can’t be played here. Show it in its folder and open it from there.</p>}
+        </div>
+        <p className="t2">{[sel.duration > 0 && fmtTime(sel.duration), sel.clips > 0 && plural(sel.clips, 'clip'), sel.shape && (sel.shape === 'vertical' ? 'Vertical' : 'Horizontal'), fmtBytes(sel.bytes)].filter(Boolean).join(' · ')}</p>
+        <div className="row wrap">
+          <button className="btn primary" onClick={() => void send('/api/open_folder', { folder: 'compilations', name: sel.name })}>Show in folder</button>
+          {sel.moments.length > 0 && <Tip text="Puts the same clips back in New, in this order, to change them and make another. This one stays.">
+            <button className="btn" onClick={() => onAgain(sel.moments, title(sel))} data-testid="cp-again">Change clips</button></Tip>}
+          <button className="btn ghost" onClick={() => void remove(sel)} data-testid="cp-delete">Delete</button>
+        </div>
+      </aside>
+    </div>
+  )
+}
