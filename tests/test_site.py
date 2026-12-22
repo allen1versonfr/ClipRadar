@@ -50,5 +50,18 @@ for name in PAGES:
     check(all('alt="' in img for img in re.findall(r"<img [^>]*>", html)), f"{name}: every picture has a description")
     check("\u2014" not in html, f"{name}: no em dashes")
 
+# Nothing private in what people read: the site, the plans and notes, and the Markdown files at the top.
+PRIVATE = {"an email address": r"[\w.+-]+@(?!users\.noreply\.)[\w-]+\.(?:com|net|org|me|co)\b",
+           "a user folder": r"(?i)(?:[a-z]:[\\/]+|/[a-z]/|/)users[\\/]+(?!me\b|you\b|name\b|twitch\b)[a-z]\w+",
+           "a key": r"ghp_\w{20}|github_pat_\w{20}|sk-[\w-]{20}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY"}
+found = []
+for path in [*ROOT.glob("*.md"), *(p for p in DOCS.rglob("*") if p.suffix in (".md", ".txt", ".html", ".js", ".css", ".svg"))]:
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    if not path.name.startswith("OFL"):
+        found += [f"{path.relative_to(ROOT)} has {what}" for what, rx in PRIVATE.items() if re.search(rx, text)]
+check(not found, f"nothing private in the site or the docs {found or ''}")
+check(re.search(PRIVATE["a user folder"], r"C:\Users\Somebody\code") and re.search(PRIVATE["an email address"], "a.b@example.com"),
+      "the private check catches a user folder and an email address")
+
 print("FAILED" if failed else "PASS")
 sys.exit(bool(failed))

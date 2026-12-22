@@ -7,6 +7,10 @@
   Then run `python scripts/site_data.py`, which puts the new version on the website's timeline (`docs/releases.js`;
   `tests/test_site.py` fails without it). The website is `docs/*.html`; a big change gets a line in `docs/timeline.html`
   and the README's Timeline, and a plan that ships leaves their What's next.
+- **"Make sure the GitHub is up to date" includes the website** (`docs/*.html`), not only the README and plans.
+- **Nothing private in the repo or on the website:** no real names, email addresses, user folders, the owner's
+  TikTok or YouTube accounts, or keys (their GitHub name is fine).
+  Commit with a `noreply` address.
 - **Always merge and release, without asking.** Once a pull request's CI is green and it has no conflicts, mark it
   ready, squash-merge it into `main` and let the release publish (the build workflow releases a new
   `src/version.py` version on its own). Then check the release job finished and the release is on the Releases page.
@@ -16,8 +20,8 @@
   carry on; the owner turns it on from the pull request's row.
 - **Running tests on the owner's PC.** A worktree has no `tools` folder, so put the main checkout's on the PATH before
   running tests that need FFmpeg, ffprobe, yt-dlp or TwitchDownloaderCLI: in PowerShell
-  `$env:PATH = "C:\Users\Aliiq\code\vodclipper\tools;$env:PATH"`, in Git Bash
-  `export PATH="/c/Users/Aliiq/code/vodclipper/tools:$PATH"`. The main Python (`python`) has Playwright 1.65.2 with
+  `$env:PATH = "$env:USERPROFILE\code\vodclipper\tools;$env:PATH"`, in Git Bash
+  `export PATH="$HOME/code/vodclipper/tools:$PATH"`. The main Python (`python`) has Playwright 1.65.2 with
   Chromium and `tzdata`, so browser tests (`tests/test_web_*.py`, after `cd web && npm run build`) and the schedule and
   poster tests run here; don't report them as skipped or failing for a missing tool.
 - **New code is Python by default.** Python decides what to do; native programs (FFmpeg, whisper.cpp, ONNX Runtime)
