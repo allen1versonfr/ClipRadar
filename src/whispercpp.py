@@ -56,6 +56,7 @@ MODELS = {   # Clip Radar's size -> (file, size in MB, SHA-256)
 }
 # What titles use on the card in place of a size (6.19.0): large-v3's encoder with a far smaller decoder, packed to 5 bits.
 # Captions never do, their words are read by everyone.
+# Beam 1: in a blind test of 60 live moments large-v3's titles won 40% against it, and 58% against beam 5.
 LIGHTER = {"large-v3": "large-v3-turbo"}
 FIRST_MODEL = "small"      # installed with the program; a bigger one comes when it's first asked for
 DOWNLOAD_MB = BIN_MB + MODELS[FIRST_MODEL][1]
@@ -213,8 +214,10 @@ def _write_wav(path: str, audio: np.ndarray) -> None:
 
 
 def command(size: str, language: str) -> list:
-    """The same choices as whisper._transcribe: beam 5, no carried-over text, the same silence and speech lengths."""
-    return [str(exe()), "-m", str(model_file(size)), "-f", "a.wav", "-of", "a", "-oj", "-l", language or "auto", "-bs", "5",
+    """The same choices as whisper._transcribe: beam 5 (1 for titles' lighter model), no carried-over text, the same silence
+    and speech lengths."""
+    return [str(exe()), "-m", str(model_file(size)), "-f", "a.wav", "-of", "a", "-oj", "-l", language or "auto",
+            "-bs", "1" if size in LIGHTER.values() else "5",
             "-mc", "0", "-ml", "1", "-sow", "-pp", "-t", str(max(1, min(4, (os.cpu_count() or 2) - 1))),
             "--vad", "-vm", str(folder() / VAD[0]), "-vsd", "400", "-vspd", "0", "-vp", "400"]
 

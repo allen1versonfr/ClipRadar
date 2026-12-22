@@ -2078,7 +2078,7 @@ from render_queue import (  # noqa: E402,F401
 import listening  # noqa: E402
 from listening import (  # noqa: E402,F401
     START_GUESS, note_start, start_seconds, _covered, _deep_model, deep_status, ensure_words, _load_transcripts, _save_transcripts, start_deep_scan,
-    start_listening, _tx, _tx_file, _update_gems, _video_sig, _vocab, _without,
+    start_listening, _heard, _tx, _tx_file, _update_gems, _video_sig, _vocab, _without,
     SCAN_STEP, SMALL_STEP, LISTEN_WAIT, STALL_AFTER, SAVE_EVERY, TOO_MUCH_BAD, GUESS, _where, _speed_file, speed,
     _remember, _left, fmt_left, WHO, waiting_text,
 )

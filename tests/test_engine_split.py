@@ -101,7 +101,7 @@ SERVER_MOVED = {
                      "apply_perf", "_workers", "background_priority", "_lowered", "_set_priority", "open_priority_gate", "hold_changed", "_priority_gate", "queue_eta", "queue_note", "MEM_RESERVE", "_mem_short", "queue_worker",
                      "youtube_opts"],
     "listening": ["START_GUESS", "note_start", "start_seconds", "_deep_model", "deep_status", "_covered", "_update_gems", "start_deep_scan", "_tx_file",
-                  "_video_sig", "_load_transcripts", "_save_transcripts", "_tx", "_vocab", "_without",
+                  "_video_sig", "_load_transcripts", "_save_transcripts", "_tx", "_heard", "_vocab", "_without",
                   "ensure_words", "start_listening",
                   # 5.21.0: Deep scan's speed, ETA and limits
                   "SCAN_STEP", "SMALL_STEP", "LISTEN_WAIT", "STALL_AFTER", "SAVE_EVERY", "TOO_MUCH_BAD", "GUESS",

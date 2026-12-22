@@ -295,6 +295,8 @@ try:
     engine.transcribe(np.zeros(16000, dtype=np.float32), "large-v3", "en", print, pick=gpu.choose("titles", "large-v3"))
     whispercpp.transcribe = fake
     check("and the card is given that model", sizes == ["large-v3-turbo"], sizes)
+    beam = {s: (lambda c: c[c.index("-bs") + 1])(real_command(s, "en")) for s in ("large-v3-turbo", "large-v3", "small")}
+    check("the lighter model listens at beam 1, the others at 5", beam == {"large-v3-turbo": "1", "large-v3": "5", "small": "5"}, beam)
     whispercpp.fetch_later = real_later
     whispercpp._strike("a test")
     whispercpp._strike("a test")
