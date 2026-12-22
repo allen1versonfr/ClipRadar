@@ -1,0 +1,271 @@
+"""
+Facecams that keep up by themselves (6.16.0): the box follows a camera that's moved and made bigger, at that moment, in
+the preview's answer and in the rendered file; a guest gets a box and a face in a watched video doesn't; corrections hold
+for the video and are learned from; picking who to follow; and nothing found leaves your boxes alone.
+
+  python tests/test_framecams.py        (the rendering part needs FFmpeg)
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+TMP = tempfile.mkdtemp(prefix="vc_test_")
+os.environ["CLIPRADAR_DATA"] = os.path.join(TMP, "data")
+os.environ["CLIPRADAR_WORK"] = os.path.join(TMP, "work")
+os.makedirs(os.environ["CLIPRADAR_DATA"])
+os.makedirs(os.environ["CLIPRADAR_WORK"])
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+import numpy as np  # noqa: E402
+
+import camlearn  # noqa: E402
+import engine  # noqa: E402
+import framecams as fc  # noqa: E402
+import framing  # noqa: E402
+import previews  # noqa: E402
+import render  # noqa: E402
+import server as S  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail != "" and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+def face(cx, cy, w=0.06, h=0.11, sc=0.95):
+    return (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, sc)
+
+
+def inside(box, f):
+    return box[0] <= f[0] <= box[0] + box[2] and box[1] <= f[1] <= box[1] + box[3]
+
+
+# ---------------------------------------------------------------- which faces are cameras
+ts = [2.0 * i for i in range(20)]
+A, B, G = (0.1, 0.8, 0.06, 0.11), (0.85, 0.2, 0.1, 0.18), (0.9, 0.8, 0.055, 0.1)
+F = lambda c: face(*c)  # noqa: E731
+places, on = fc.cameras(ts, [[F(A)] if i < 9 else [F(B)] for i in range(20)], [])
+check("a camera that moves is two places, one after the other", len(places) == 2 and on[8] != on[9] and all(len(c) == 1 for c in on), on)
+lean = [[face(0.1 + 0.02 * np.sin(i), 0.8 + 0.01 * np.cos(i), 0.06 + 0.008 * (i % 2))] for i in range(20)]
+check("someone leaning about is one camera", len(fc.cameras(ts, lean, [])[0]) == 1)
+duo = [[F(A), F(G)] for _ in range(20)]
+video_wide = [[A, G]] * 5 + [[A]] * 10
+check("a guest seen elsewhere in the video too gets a box", len(fc.cameras(ts, duo, video_wide)[1][5]) == 2)
+check("a face in a video being watched doesn't", len(fc.cameras(ts, duo, [[A]] * 15)[1][5]) == 1)
+gone = [[F(A)] if i % 3 else [] for i in range(20)]
+check("a face hidden now and then keeps its box", {tuple(c) for c in fc.cameras(ts, gone, [])[1]} == {(0,)})
+check("no faces, no cameras", fc.cameras(ts, [[] for _ in ts], [])[0] == [] and fc.cameras([], [], []) == ([], []))
+
+# ---------------------------------------------------------------- the boxes
+raw = {"cams": [{"face": list(A), "edges": None}, {"face": list(B), "edges": None}], "segs": [[100.0, [0]], [118.0, [1]]]}
+segs = fc.resolve(raw, 103.0, 140.0)
+check("the box changes when the camera does, in the clip's own time", [s["t"] for s in segs] == [0.0, 15.0]
+      and inside(segs[0]["rects"][0], A) and inside(segs[1]["rects"][0], B), segs)
+check("a clip after the move has only the new place", len(fc.resolve(raw, 125.0, 140.0)) == 1)
+mine = [0.02, 0.62, 0.2, 0.36]
+segs = fc.resolve(raw, 100.0, 140.0, [mine])
+check("a box you drew stays while the camera's in it, and is left once it moves", segs[0]["rects"] == [mine]
+      and segs[0]["src"] == ["yours"] and segs[1]["src"] == ["auto"], segs)
+check("nothing found: no boxes, so Layout's are used", fc.resolve({"cams": [], "segs": []}, 0, 30, [mine]) == [])
+both = {"cams": [{"face": [0.4, 0.5, 0.1, 0.2]}, {"face": [0.55, 0.5, 0.1, 0.2]}], "segs": [[0.0, [0, 1]]]}
+one = fc.resolve(both, 0, 30)[0]["rects"]
+check("two people in one camera share a box around both", len(one) == 1 and inside(one[0], (0.4, 0.5)) and inside(one[0], (0.55, 0.5)), one)
+edged = fc.auto_box(A, None, [0.03, 0.7, 0.17, None])
+check("held inside the camera's own border", edged[0] == 0.03 and edged[1] == 0.7 and abs(edged[0] + edged[2] - 0.17) < 1e-6, edged)
+hair = face(0.85, 0.12, 0.06, 0.05, 0.9)
+check("a 'face' in someone's hair isn't a second person", fc.people([F(B), hair]) == [F(B)] and len(fc.people([F(A), F(B), F(G)])) == 3)
+check("one camera found as two is one box", len(fc.resolve({"cams": [{"face": list(B)}, {"face": [0.86, 0.16, 0.08, 0.15]}], "segs": [[0.0, [0, 1]]]}, 0, 30, None,
+                                                        {"boxes": [{"face": list(B), "box": [0.7, 0, 0.3, 0.4]}], "added": []})[0]["rects"]) == 1)
+w_ = fc.widen([0.8, 0.1, 0.1, 0.2], [0.7, 0.0, 1.0, 0.4], 1.0)
+check("a box is widened to fill its place, inside the camera", w_ == [0.75, 0.1, 0.2, 0.2], w_)
+w_ = fc.widen([0.8, 0.1, 0.1, 0.2], [0.78, 0.0, None, 0.4], 1.0)
+check("never past the camera's border, or where it isn't known", w_ == [0.78, 0.1, 0.12, 0.2], w_)
+w_ = fc.widen([0.8, 0.1, 0.1, 0.2], [0.7, 0.05, 1.0, 0.4], 0.25)
+check("or made taller", w_[1] == 0.05 and w_[3] == 0.35 and w_[0] == 0.8, w_)
+check("the shapes are the render's", [round(render.cam_shape(render.RenderOpts(layout=k), n), 2) for k, n in (("split", 1), ("split", 2), ("cam", 1), ("cam", 2), ("square_cam", 2))]
+      == [1.7, 0.85, 0.56, 1.12, 2.0])
+sh = fc.shift(fc.resolve(raw, 100.0, 140.0), 16.0, 6.0)
+check("a stretch of the clip has its own times", [s["t"] for s in sh] == [0.0, 2.0], sh)
+
+# ---------------------------------------------------------------- corrections, and learning from them
+wd = os.path.join(TMP, "work", "vid1")
+wd2 = os.path.join(TMP, "work", "vid2")
+os.makedirs(wd)
+os.makedirs(wd2)
+wide = [0.0, 0.55, 0.3, 0.45]
+fc.fix(wd, "Kai", {"do": "move", "face": A, "box": wide})
+segs = fc.resolve(raw, 100.0, 140.0, [mine], fc.fixes(wd), "Kai")
+check("a corrected box wins, for every clip where the camera's there", segs[0]["rects"] == [wide] and segs[0]["src"] == ["fixed"], segs)
+check("the camera's next place is cut the same way", segs[1]["src"] == ["learned"]
+      and abs(segs[1]["rects"][0][2] - min(1, B[2] * wide[2] / A[2])) < 0.02, segs[1])
+check("another streamer isn't changed by one correction", camlearn.shape("someone") is None and camlearn.shape("@kai") is not None)
+fc.fix(wd, "Kai", {"do": "move", "face": A, "box": mine})
+check("moving it again is one correction, not two", len(camlearn._load()["shapes"]) == 1)
+fc.fix(wd, "Kai", {"do": "remove", "face": G})
+r2 = {"cams": [{"face": list(A)}, {"face": list(G)}], "segs": [[0.0, [0, 1]]]}
+check("a camera taken away is gone", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd), "Kai")[0]["rects"]) == 1)
+check("and stays away on their next video", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
+check("but not on another streamer's", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd2), "Other")[0]["rects"]) == 2)
+r3 = {"cams": [{"face": list(G)}], "segs": [[0.0, [0]]]}
+check("never nobody because of an older video", len(fc.resolve(r3, 0, 30, None, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
+fc.fix(wd, "Kai", {"do": "add", "box": [0.4, 0.4, 0.2, 0.2], "a": 100, "b": 118})
+segs = fc.resolve(raw, 100.0, 140.0, None, fc.fixes(wd), "Kai")
+check("an added box shows for its stretch", [len(s["rects"]) for s in segs] == [2, 1], segs)
+check("and works where no face is ever found", fc.resolve({"cams": [], "segs": []}, 100, 118, None, fc.fixes(wd), "Kai")[0]["src"] == ["added:0"])
+fc.fix(wd, "Kai", {"do": "reset", "what": "boxes"})
+check("Back to automatic: the corrections and what they taught are gone", fc.fixes(wd)["boxes"] == [] and fc.fixes(wd)["added"] == []
+      and camlearn.shape("kai") is None and not camlearn.skipped("kai", G))
+for bad in ({"do": "move", "face": A, "box": [0, 0, 0, 0]}, {"do": "move", "box": mine}, {"do": "drop", "i": 5}, {"do": "add", "box": mine},
+            {"do": "follow", "t": 1}, {"do": "x"}):
+    try:
+        fc.fix(wd, "Kai", bad)
+        check(f"refused: {bad}", False)
+    except ValueError:
+        pass
+with open(os.path.join(wd2, "cams.json"), "w") as fh:
+    fh.write('{"boxes": [3, {"face": "x"}], "added": {"a": 1}, "follow": [{"t": null}], "n": null}')
+check("a damaged corrections file is no corrections", fc.fixes(wd2) == {"boxes": [], "added": [], "follow": [], "n": 0})
+
+# ---------------------------------------------------------------- who to follow
+FPS = framing.SAMPLE_FPS
+L, R = face(0.2, 0.4, 0.1, 0.18), face(0.8, 0.4, 0.12, 0.2)
+two = [[L, R] for _ in range(int(20 * FPS))]
+end = lambda r: r["path"][-1][1]  # noqa: E731
+check("on its own: the biggest", abs(end(framing.follow(two, FPS)) - 0.8) < 0.03)
+r = framing.follow(two, FPS, picks=((10.0, 0.21, 0.4),))
+check("6.16.0: the person you click is followed from there on", abs(framing.path_at(r["path"], 5) - 0.8) < 0.05
+      and abs(end(r) - 0.2) < 0.05 and r["reason"].startswith("Following who you picked"), (r["path"][:3], end(r)))
+check("jumping to them, not sliding over the game", framing.path_at(r["path"], 9.9) > 0.75 and framing.path_at(r["path"], 10.05) < 0.25 and r["cuts"] == 0,
+      [p for p in r["path"] if 9 < p[0] < 12])
+away = [[L, R] if i < 40 else [R] for i in range(80)]
+check("and isn't swapped for someone else while they're hidden", max(x for _, x in framing.follow(away, FPS, picks=((0, 0.2, 0.4),))["path"]) < 0.55)
+check("a click where no face is seen holds there", framing.follow([[] for _ in range(40)], FPS, picks=((0, 0.7, 0.5),))["path"] != [])
+cut = framing.follow(two, FPS, picks=((0, 0.2, 0.4),), cuts=(10.0,))
+check("a new shot is framed on its own again", abs(framing.path_at(cut["path"], 5) - 0.2) < 0.05 and abs(end(cut) - 0.8) < 0.05)
+check("who you usually follow comes first when there are several", abs(end(framing.follow(two, FPS, prefer=(0.2, 0.4))) - 0.2) < 0.05)
+near = [[face(0.45, 0.3, 0.1, 0.18), face(0.45 + 0.1 * np.cos(i / 10), 0.7, 0.05, 0.09)] for i in range(80)]
+check("someone passing below doesn't take over", max(abs(x - 0.45) for _, x in framing.follow(near, FPS, crop_frac=0.3, target="point", point=(0.45, 0.3))["path"]) < 0.04)
+check("one click isn't a habit, two in the same place are", camlearn.prefer("ana") is None)
+fc.fix(wd, "Ana", {"do": "follow", "t": 5, "x": 0.2, "y": 0.4})
+fc.fix(wd2, "Ana", {"do": "follow", "t": 9, "x": 0.24, "y": 0.4})
+check("learned who to follow", camlearn.prefer("ana") is not None and abs(camlearn.prefer("ana")[0] - 0.22) < 0.01, camlearn.prefer("ana"))
+fc.fix(wd, "Ana", {"do": "unfollow", "t": 5})
+check("taking a pick back forgets it", camlearn.prefer("ana") is None and fc.fixes(wd)["follow"] == [])
+
+# ---------------------------------------------------------------- the filter
+info = {"width": 1280, "height": 720, "fps": 30, "duration": 40}
+one_seg = {"cams": [{"t": 0, "rects": [[0.7, 0.0, 0.3, 0.3]]}]}
+plain = render.build_filter(info, render.RenderOpts(layout="split", cam=(0.7, 0.0, 0.3, 0.3)))
+check("a camera that doesn't move renders exactly as a drawn box", render.build_filter(info, render.RenderOpts(layout="split"), None, one_seg) == plain)
+for lay in ("split", "cam", "square_cam", "full", "blur"):
+    o = render.RenderOpts(layout=lay)
+    if render.build_filter(info, o, None, {"cams": []}) != render.build_filter(info, o):
+        check(f"{lay}: nothing found changes nothing", False)
+two_seg = {"cams": [{"t": 0, "rects": [[0.7, 0, 0.3, 0.3]]}, {"t": 5, "rects": [[0, 0, 0.3, 0.3]]}]}
+same = {"cams": [{"t": 0, "rects": [[0, 0, 0.1, 0.1]]}, {"t": 0.01, "rects": [[0.7, 0.0, 0.3, 0.3]]}]}
+check("two changes on one frame are the later one", render.build_filter(info, render.RenderOpts(layout="split"), None, same) == plain)
+check("Whole frame has no boxes to follow", render.build_filter(info, render.RenderOpts(layout="full"), None, two_seg)
+      == render.build_filter(info, render.RenderOpts(layout="full")))
+
+# ---------------------------------------------------------------- a real video, looked at and rendered
+if not (shutil.which("ffmpeg") and framing.available()):
+    print("(no FFmpeg here: the rendering part is skipped)")
+else:
+    W, H, RATE, SECS, MOVE = 1280, 720, 15, 24, 13.4
+    img = np.load(os.path.join(HERE, "assets", "face96.npz"))["face"]
+    big = img.repeat(2, axis=0).repeat(2, axis=1)
+    rng = np.random.default_rng(4)
+    game = [rng.integers(30, 220, (H // 40, W // 40, 3), dtype=np.uint8).repeat(40, 0).repeat(40, 1) for _ in range(6)]
+
+    def cam(frame, x, y, w, h, f, tint):
+        frame[y:y + h, x:x + w] = tint
+        fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
+        frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
+
+    video = os.path.join(TMP, "stream.mp4")
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(RATE), "-i", "-",
+                          "-f", "lavfi", "-i", "sine=f=300:r=48000", "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-g", str(RATE * 2),
+                          "-pix_fmt", "yuv420p", "-c:a", "aac", video], stdin=subprocess.PIPE)
+    RED, BLUE = (200, 40, 40), (40, 60, 210)
+    for i in range(SECS * RATE):
+        t = i / RATE
+        fr = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1).copy()
+        if t < MOVE:
+            cam(fr, 0, 500, 220, 220, img, RED)              # small, bottom left
+        else:
+            cam(fr, 840, 0, 440, 400, big, BLUE)             # twice the size, top right
+        p.stdin.write(fr.tobytes())
+    p.stdin.close()
+    p.wait()
+    t0 = time.time()
+    raw = fc.looks(video, 0, SECS, SECS, os.path.join(TMP, "cache"))
+    took = time.time() - t0
+    segs = fc.resolve(raw, 0, SECS)
+    check("both places found, and when it moved (to a tenth of a second)", len(segs) == 2 and abs(segs[1]["t"] - MOVE) < 0.11, segs)
+    print(f"  looked at in {took:.1f} s")
+    t0 = time.time()
+    fc.looks(video, 1.2, SECS - 0.5, SECS, os.path.join(TMP, "cache"))
+    check("a trimmed clip doesn't look again", time.time() - t0 < 0.2, time.time() - t0)
+    a, b = segs[0]["rects"][0], segs[1]["rects"][0]
+    check("the boxes stay inside the camera's border", a[0] + a[2] <= 222 / W and a[1] >= 498 / H and b[0] >= 838 / W and b[1] + b[3] <= 402 / H, (a, b))
+
+    wdv = os.path.join(TMP, "work", "vid3")
+    os.makedirs(wdv)
+    pr = {"video": video, "info": dict(engine.probe(video)), "workdir": wdv, "streamer": "kai", "title": "t", "source": ""}
+    view = previews.cams_view(pr, 0, SECS, {"layout": "split"})
+    check("the preview gets the export's boxes", view["cams"] == previews._cams_for(pr, 0, SECS, S._ropts({"layout": "split", "cam_track": "auto"}))
+          and [s["t"] for s in view["cams"]] == [s["t"] for s in segs] and "change" in view["reason"], view)
+    check("off: your own boxes, nothing looked for", previews._framing_for(pr, 0, SECS, S._ropts({"layout": "split"})) is None)
+    check("on, in Whole frame: nothing to follow", previews.follows(S._ropts({"layout": "full", "cam_track": "auto", "track": "off"})) == "")
+    got = previews.fix_framing(pr, 0, SECS, {"do": "learn", "t": 5, "box": [0.0, 0.69, 0.17, 0.31]})
+    check("a box drawn with following off teaches too", got["learned"] and camlearn.shape("kai") is not None, got)
+    camlearn.forget("vid3")
+
+    def frame(path, t, w, h):
+        out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", path, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True).stdout
+        return np.frombuffer(out, np.uint8).reshape(h, w, 3)
+
+    def tint(px):
+        """Which camera's background is in the picture: the small one's red, or the big one's blue."""
+        r_, g_, b_ = (px[..., i].astype(int) for i in range(3))
+        red, blue = int(((r_ > 170) & (g_ < 80) & (b_ < 80)).sum()), int(((b_ > 170) & (r_ < 80) & (g_ < 100)).sum())
+        return "red" if red > 20 * blue + 200 else "blue" if blue > 20 * red + 200 else (red, blue)
+
+    start = 3.0
+    clip = previews._framing_for(pr, start, 20.0, S._ropts({"layout": "split", "cam_track": "auto"}))
+    cutat = clip["cams"][1]["t"]
+    for lay, extra in (("split", {}), ("split", {"punch": "strong", "punch_at": [4.0]}), ("cam", {}), ("square_cam", {})):
+        out, diag = os.path.join(TMP, f"{lay}{len(extra)}.mp4"), {}
+        o = render.RenderOpts(layout=lay, cam_track="auto", captions=False, hw_encode=False, speed="fast", **extra)
+        render.render_clip(video, start, 20.0, out, o, framing=clip, diag=diag)
+        inf = engine.probe(out)
+        w, h = inf["width"], inf["height"]
+        top, bottom = (0, h * 0.32) if lay == "split" else (h * 0.23, h * 0.77) if lay == "square_cam" else (0, h)
+        seen = [tint(frame(out, t, w, h)[int(top):int(bottom)]) for t in (0.0, cutat - 0.15, cutat + 0.15, 16.5)]
+        name = lay + (" with punch-in" if extra else "")
+        check(f"{name}: the camera before and after it moves, changing at that moment", seen == ["red", "red", "blue", "blue"], seen)
+        n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", out],
+                           capture_output=True, text=True).stdout.strip().strip(",")
+        check(f"{name}: every frame there, once", abs(int(n) - 17 * RATE) <= 1 and abs(inf["duration"] - 17) < 0.15, (n, inf["duration"]))
+        check(f"{name}: said in the export's details, with no fallback", "following the facecam" in diag["layout_used"]
+              and "failed" not in diag.get("fallback", ""), diag.get("layout_used"))
+
+shutil.rmtree(TMP, ignore_errors=True)
+print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
+sys.exit(1 if failures else 0)

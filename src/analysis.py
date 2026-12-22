@@ -488,6 +488,8 @@ class Analysis:
     comment_people: Optional[np.ndarray] = None
     captions: Optional[np.ndarray] = None  # 4.39: lines in YouTube's captions that land (no chat only), 0..1
     chapters: Optional[list] = None
+    # 6.16.0: how much the chat in the picture speeds up (screenchat: a reposted VOD, no chat of its own), 0..1
+    screen_chat: Optional[np.ndarray] = None
     # 4.45: Twitch VODs (twitchclips): how much viewers clipped each second 0..1, clips and their views there
     vclips: Optional[np.ndarray] = None
     # 4.45.1: chat's reaction per second (chat_rate, at chat_delay), kept so detect.enrich doesn't weigh every
@@ -582,9 +584,11 @@ class Analysis:
             # and its speeding up added counts for less, shown as a part of its own
             chatty = np.clip(parts["chat"], 0, None) + parts.get("surge", 0)
             parts["talk"] = (chatty * (_fit(self.talk, n, 1.0) - 1)).astype(np.float32)
+        import screenchat
         import ytextra
         for k, arr, gain in (("replay", self.replay, ytextra.REPLAY_GAIN), ("comments", self.comments, ytextra.COMMENT_GAIN),
-                             ("captions", self.captions, ytextra.CAPTION_GAIN)):
+                             ("captions", self.captions, ytextra.CAPTION_GAIN),
+                             ("screenchat", self.screen_chat, screenchat.GAIN)):
             if arr is not None:
                 parts[k] = float(w.get(k, 1.0)) * gain * _fit(arr, n)
         if self.vclips is not None:
@@ -624,6 +628,7 @@ class Analysis:
                        surge=cut(self.surge), emote_z=cut(self.emote_z), emote_rate=cut(self.emote_rate),
                        react=cut(self.react), noise=cut(self.noise), replay=cut(self.replay),
                        comments=cut(self.comments), comment_people=cut(self.comment_people), captions=cut(self.captions),
+                       screen_chat=cut(self.screen_chat),
                        chapters=self.chapters, vclips=cut(self.vclips), vclip_people=cut(self.vclip_people),
                        vclip_views=cut(self.vclip_views), chat_rate=cut(self.chat_rate),
                        said_rate=cut(self.said_rate), talk_rate=cut(self.talk_rate), talk=cut(self.talk),
@@ -790,6 +795,9 @@ def _finish(an: Analysis, chat: list, emote_set, weights: Optional[dict], chat_w
         ytextra.apply(an, ytextra.load(workdir))       # a YouTube video: Most replayed and comments
         import twitchclips
         twitchclips.apply(an, twitchclips.load(workdir))   # a Twitch VOD: the clips viewers made from it
+        if not an.has_chat:
+            import screenchat
+            screenchat.apply(an, screenchat.load(workdir))     # a repost: the chat still in the picture
     an._emotes = emote_set
     an.combine(chat_weight_pct, weights or detect.preset("any"))
     return an
@@ -1349,6 +1357,8 @@ def _reason(an: Analysis, i: int, chat: Optional[list], chat_t: list, delay: flo
             parts.append(f"{k} comments point here")
     if an.captions is not None and float(np.max(an.captions[max(0, i - 6):i + 4], initial=0)) > 0.5:
         parts.append("a line that lands")
+    if an.screen_chat is not None and float(np.max(an.screen_chat[max(0, i - 6):i + 4], initial=0)) > 0.4:
+        parts.append("chat on screen speeds up")
     import twitchclips
     vc = twitchclips.reason(an, i)
     if vc:

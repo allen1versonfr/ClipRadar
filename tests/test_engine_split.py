@@ -57,7 +57,7 @@ MOVED = {
                 "_whisper_said", "SCAN_BEAM",
                 # 5.23.1: whose turn it is on Whisper, so a job waiting for it says what for
                 "_holder", "WAIT_POLL", "turn", "busy_with", "Unneeded"],
-    "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "_even",
+    "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "CAM_LAYOUTS", "cam_shape", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
                "build_filter", "_ass_color", "_ass_time", "_ass_escape", "FONTS", "FONT_SCALE",
@@ -113,6 +113,7 @@ SERVER_MOVED = {
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "live_view",
                   "_session_ended"],
     "previews": ["preview_path", "start_preview", "_framing_dir", "_warm_framing", "_auto_layout",
+                 "_cams_for", "cams_view", "fix_framing", "faces_at", "follows",
                  "_framing_for", "PREVIEW_KEYS", "_preview_cache", "_preview_lock", "PREVIEW_CACHE_MAX",
                  "preview_extras", "_previews", "start_preview_render"],
 }

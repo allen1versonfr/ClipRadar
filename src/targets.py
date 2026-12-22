@@ -177,7 +177,7 @@ def alert(t: dict, stream: str, how: Optional[dict] = None, test: bool = False) 
     out: dict = {}
     if how["desktop"]:
         import notify
-        out["desktop"] = notify.desktop(title, body)
+        out["desktop"] = notify.desktop(title, body, link=str(t.get("source") or ""), button="Watch")
     if how["app"]:
         with _lock:
             recent.append({"id": f"{t.get('id', 'test')}:{stream or time.time()}", "target": t.get("id", ""), "name": name,

@@ -621,13 +621,14 @@ def _render_item(it: dict):
     if ro.punch != "off":                    # Layout › Punch-in: on this clip's own peaks
         ro.punch_at = render.punch_beats(pr.get("analysis"), it["start"], it["end"])
     fr = None
-    if render.effective_layout(ro) == "full" and ro.track == "auto":
-        set_stage(it, "preparing", "Finding the face")
+    following = previews.follows(ro)
+    if following:
+        set_stage(it, "preparing", "Finding the face" if following == "face" else "Finding the facecam")
         timer.mark("finding the face")
         fr = previews._framing_for(pr, it["start"], it["end"], ro)
         check()
         if fr is not None:
-            it["framing"] = {"followed": bool(fr.get("path")), "reason": fr.get("reason", ""), "confidence": fr.get("confidence", 0)}
+            it["framing"] = {"followed": bool(fr.get("path") or fr.get("cams")), "reason": fr.get("reason", ""), "confidence": fr.get("confidence", 0)}
     set_stage(it, "preparing", "Getting captions ready")
     timer.mark("captions and content check")
     words, title, post, spans, mode = _render_inputs(it, pr, ro, check, timer)
@@ -1070,7 +1071,7 @@ def queue_worker(idx: int = 0):
                 ledger.version_done(it)        # 6.1.0: returns at once, never raises
                 autopilot.render_done(it)      # sound, Discord, cleanup, latency: autopilot_steps
                 import notify
-                notify.export_ended("clip", it.get("name") or it.get("title") or "", True)        # 5.46.0
+                notify.export_ended("clip", it.get("name") or it.get("title") or "", True, path=it.get("path") or "")        # 5.46.0
             except engine.Cancelled:
                 outcome.log("render", "cancelled", live=bool(it.get("live")), closing=bool(S.SHUTTING_DOWN[0]))
                 with S.queue_lock:

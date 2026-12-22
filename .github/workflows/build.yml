@@ -124,6 +124,8 @@ jobs:
           tests/test_live.py
           tests/test_moment_finding.py
           tests/test_framing.py
+          tests/test_screenchat.py
+          tests/test_framecams.py
           tests/test_sources.py
           tests/test_locations.py
           tests/test_segfind.py
@@ -263,6 +265,8 @@ jobs:
           python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
           python tests/test_compilation.py      # 6.15.0: clips joined into one video (needs FFmpeg)
           python tests/test_finished_vod.py    # 6.13.0: a finished export takes its recording's place (needs FFmpeg)
+          python tests/test_framecams.py       # 6.16.0: facecam boxes that follow the camera, rendered (needs FFmpeg)
+          python tests/test_screenchat.py      # 6.16.0: the chat in the picture, read from a file (needs FFmpeg)
           python tests/test_quality.py
 
       - name: App, Studio and live tests with the bundled FFmpeg
@@ -276,6 +280,7 @@ jobs:
           python tests/test_web_home.py
           python tests/test_web_settings.py
           python tests/test_web_review.py
+          python tests/test_web_facecams.py    # 6.16.0: facecams that follow by themselves, and fixing them
           python tests/test_web_vodexport.py
           python tests/test_web_live_moments.py
           python tests/test_web_a11y.py

@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../../api/client'
+import { CamsView, FramingFixed, type CamSeg, type Clip } from '../../api/schemas'
+import type { RenderOpts } from '../../prefs'
+import { layoutOf } from './draw'
+
+// Layout › Facecam › Follow by itself (6.16.0): the boxes Clip Radar found over a clip (src/framecams.py), the same ones
+// the export uses, for the preview and the Layout tab, and your corrections to them.
+
+export const CAM_LAYOUTS = ['split', 'cam', 'square_cam']
+/** This clip's facecam boxes are found by Clip Radar, not only drawn (render.cam_track). */
+export const followsCams = (o: RenderOpts) => o.cam_track === 'auto' && CAM_LAYOUTS.includes(layoutOf(o))
+const picksFace = (o: RenderOpts) => layoutOf(o) === 'full' && o.track !== 'off'
+
+export type Fix = { do: 'move' | 'remove' | 'add' | 'change' | 'drop' | 'follow' | 'unfollow' | 'reset' | 'learn'; [k: string]: unknown }
+/** What was found, in the video's own seconds: a trim keeps showing it while the new one is worked out. */
+export interface Cams { segs: CamSeg[]; reason: string; fixed: number; follow: Array<{ t: number; x: number; y: number }>; available: boolean }
+
+/** The boxes at a second of the video: the last change before it. Null when nothing was found. */
+export function camsAt(segs: CamSeg[] | null | undefined, t: number): CamSeg | null {
+  if (!segs?.length) return null
+  let at = segs[0]!
+  for (const s of segs) { if (s.t <= t + 1e-3) at = s; else break }
+  return at
+}
+/** The most facecams at once: captions keep one place through the clip (render.build_filter). */
+export const mostCams = (segs: CamSeg[] | null | undefined) => Math.max(0, ...(segs ?? []).map(s => s.rects.length))
+/** The settings with these boxes in place of the drawn ones. */
+export const withCams = (o: RenderOpts, rects: number[][]): RenderOpts => (rects.length ? { ...o, cam: rects[0]!, cams: rects.slice(1) } : o)
+
+/** The correction that a box dragged in the picker is: of a box you added, or of the camera it's around. */
+export function moveFix(seg: CamSeg, i: number, box: number[]): Fix | null {
+  const added = /^added:(\d+)$/.exec(seg.src[i] ?? '')
+  if (added) return { do: 'change', i: Number(added[1]), box }
+  const face = seg.faces[i]
+  return face ? { do: 'move', face, box } : null
+}
+export function removeFix(seg: CamSeg, i: number): Fix | null {
+  const added = /^added:(\d+)$/.exec(seg.src[i] ?? '')
+  if (added) return { do: 'drop', i: Number(added[1]) }
+  const face = seg.faces[i]
+  return face ? { do: 'remove', face } : null
+}
+
+const clipKey = (c: Clip) => `${c.pid}|${c.id}`
+const keyFor = (c: Clip, o: RenderOpts, ver: number) => JSON.stringify([c.pid, c.start.toFixed(2), c.end.toFixed(2),
+  ...(followsCams(o) ? [layoutOf(o), o.cam, o.cams] : ['face']), ver])
+
+/** The boxes over the clip on screen. loading: being looked for; ver goes up with each correction. The clip after it is
+ *  looked at too once this one is done, so its boxes are there when you get to it. */
+export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOpts, onError: (m: string) => void) {
+  const [found, setFound] = useState<Record<string, { key: string; cams: Cams | null }>>({})
+  const [ver, setVer] = useState(0)
+  const busy = useRef(new Set<string>())
+  const wants = followsCams(o) || picksFace(o)
+  const key = c && wants ? keyFor(c, o, ver) : ''
+  const have = c ? found[clipKey(c)] : undefined
+  const done = !!key && have?.key === key
+  const nextKey = next && done && followsCams(o) ? keyFor(next, o, ver) : ''
+
+  const look = (x: Clip, k: string) => {
+    if (busy.current.has(k)) return
+    busy.current.add(k)
+    api(CamsView, '/api/framing/cams', { pid: x.pid, start: x.start, end: x.end, opts: o })
+      .then(r => ({ segs: r.cams.map(s => ({ ...s, t: s.t + x.start })), reason: r.reason, fixed: r.fixes.boxes, follow: r.fixes.follow, available: r.available }))
+      .catch(() => null)              // the drawn boxes are shown, as they'd be rendered
+      .then(cams => { busy.current.delete(k); setFound(m => ({ ...m, [clipKey(x)]: { key: k, cams } })) })
+  }
+  useEffect(() => {
+    if (!c || !key || done) return
+    const t = setTimeout(() => look(c, key), have ? 350 : 60)       // a trim or a drag still going: wait for it
+    return () => clearTimeout(t)
+  }, [key, done])
+  useEffect(() => {
+    if (!next || !nextKey || found[clipKey(next)]?.key === nextKey) return
+    const t = setTimeout(() => look(next, nextKey), 1200)
+    return () => clearTimeout(t)
+  }, [nextKey])
+
+  /** Send a correction. show: the boxes as they are after it, so nothing jumps while the clip is worked out again. */
+  async function fix(f: Fix, show?: (segs: CamSeg[]) => CamSeg[]) {
+    if (!c) return
+    const k = clipKey(c), was = found[k]
+    if (show && was?.cams) setFound(m => ({ ...m, [k]: { ...was, cams: { ...was.cams!, segs: show(was.cams!.segs) } } }))
+    try {
+      await api(FramingFixed, '/api/framing/fix', { pid: c.pid, start: c.start, end: c.end, fix: f })
+    } catch (e) {
+      if (was) setFound(m => ({ ...m, [k]: was }))
+      onError(e instanceof Error ? e.message : String(e))
+      return
+    }
+    if (f.do !== 'learn') setVer(v => v + 1)
+  }
+  return { cams: wants ? have?.cams ?? null : null, loading: !!key && !done, ver, fix }
+}

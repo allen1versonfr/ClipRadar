@@ -616,7 +616,9 @@ class Handler(BaseHTTPRequestHandler):
                 t = float(q.get("t", ["0"])[0])
             except ValueError:
                 t = 0.0
-            out = os.path.join(pr["workdir"], "thumbs", f"frame_{pr.get('thumb_prefix', '')}{int(t)}.jpg")
+            # 6.16.0: to a tenth of a second: Layout shows the moment you're paused at
+            t = round(min(max(t, 0.0), 1e7), 1) if math.isfinite(t) else 0.0
+            out = os.path.join(pr["workdir"], "thumbs", f"frame_{pr.get('thumb_prefix', '')}{t:.1f}.jpg")
             os.makedirs(os.path.dirname(out), exist_ok=True)
             if not os.path.exists(out):
                 try:
@@ -1891,6 +1893,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"path": [], "reason": "Follow face works with the Whole frame layout." if render.effective_layout(ro) != "full"
                                    else "Face finding isn't available in this copy.", "confidence": 0})
             return self._json(fr)
+
+        if p in ("/api/framing/cams", "/api/framing/fix", "/api/framing/faces"):
+            # Layout › Facecam and Follow face (6.16.0): where the boxes are over a clip, your corrections, and who's in the picture
+            pr = S.projects.get(body.get("pid"))
+            if not pr:
+                return self._err("This session expired. Press Find clips again.", 404)
+            try:
+                if p == "/api/framing/faces":
+                    return self._json({"faces": previews.faces_at(pr, float(body["t"]))})
+                a, b = float(body["start"]), float(body["end"])
+                if not (math.isfinite(a) and math.isfinite(b)) or b <= a:
+                    raise ValueError("Bad clip.")
+                if p == "/api/framing/fix":
+                    return self._json(previews.fix_framing(pr, a, b, dict(body.get("fix") or {})))
+            except (KeyError, TypeError, ValueError) as e:
+                return self._err(str(e) if isinstance(e, ValueError) and str(e).endswith(".") else "Bad clip.")
+            return self._json(previews.cams_view(pr, a, b, dict(body.get("opts") or {})))
 
         if p == "/api/preview/extras":
             # Review's live preview: the punch-in beats and the followed face for one clip (previews.preview_extras)

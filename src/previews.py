@@ -32,6 +32,8 @@ from typing import Optional  # noqa: E402
 import engine  # noqa: E402
 import render  # noqa: E402
 import checkflow  # noqa: E402
+import camlearn  # noqa: E402
+import framecams  # noqa: E402
 import framing  # noqa: E402
 import locations  # noqa: E402
 import render_queue  # noqa: E402
@@ -104,19 +106,89 @@ def _auto_layout(pr: dict) -> dict:
         return {}
     if not r.get("layout"):
         return {}
-    return {k: r[k] for k in ("layout", "cam", "track") if r.get(k)}
+    return dict({k: r[k] for k in ("layout", "cam", "track") if r.get(k)}, cam_track="auto")
+
+
+def follows(ro) -> str:
+    """What a render follows: "face" (Whole frame › Follow the streamer's face), "cams" (Facecam › Follow by itself), or ''."""
+    lay = render.effective_layout(ro)
+    if lay == "full":
+        return "face" if ro.track == "auto" else ""
+    return "cams" if lay in render.CAM_LAYOUTS and ro.cam_track == "auto" else ""
+
+
+def _cams_for(pr: dict, start: float, end: float, ro) -> list:
+    """The facecam boxes over a clip (framecams.resolve); [] when nothing was found."""
+    drawn = [list(ro.cam), *[list(c) for c in ro.cams]]
+    if len(drawn) == 1 and framing._is_default_cam(drawn[0]):
+        drawn = []                                   # the box nobody has moved
+    info = pr.get("info") or {}
+    raw = framecams.looks(pr["video"], start, end, float(info.get("duration") or 0), _framing_dir(pr))
+    sw, sh = float(info.get("width") or 16), float(info.get("height") or 9)
+    return framecams.resolve(raw, start, end, drawn, framecams.fixes(pr["workdir"]), S._streamer_name(pr),
+                             want=lambda n: render.cam_shape(ro, n) * sh / sw)
 
 
 def _framing_for(pr: dict, start: float, end: float, ro, log=None) -> Optional[dict]:
-    """Follow the face for a whole-frame crop (Layout › Follow face). None when it doesn't apply."""
+    """Follow the face for a whole-frame crop (Layout › Follow face), or the facecam boxes through the clip (6.16.0,
+    {"cams"}). None when neither applies."""
+    if follows(ro) == "cams" and framing.available():
+        try:
+            segs = _cams_for(pr, start, end, ro)
+        except engine.Cancelled:
+            raise
+        except Exception as e:
+            print(f"  Facecam following skipped: {str(e)[:160]}", flush=True)
+            return None
+        return {"cams": segs, "path": [], "reason": framecams.reason(segs), "confidence": 1.0 if segs else 0.0}
     if render.effective_layout(ro) != "full" or ro.track != "auto" or not framing.available():
         return None
     try:
-        return framing.track(pr["video"], start, end, pr["info"], ro, cache_dir=locations.temp_dir(os.path.basename(pr["workdir"]), "framing"),
-                             log=log or (lambda m: print("  " + m, flush=True)))
+        return framing.track(pr["video"], start, end, pr["info"], ro, cache_dir=_framing_dir(pr),
+                             log=log or (lambda m: print("  " + m, flush=True)),
+                             picks=tuple((f["t"], f["x"], f["y"]) for f in framecams.fixes(pr["workdir"])["follow"]),
+                             prefer=camlearn.prefer(S._streamer_name(pr)) if ro.track_target == "auto" else None)
+    except engine.Cancelled:
+        raise
     except Exception as e:
         print(f"  Framing skipped: {str(e)[:160]}", flush=True)
         return None
+
+
+def cams_view(pr: dict, start: float, end: float, opts: dict) -> dict:
+    """The facecam boxes over a clip, for the preview and Layout › Facecam: the same ones the export uses."""
+    ro = S._ropts(dict(opts, cam_track="auto"))
+    fix = framecams.fixes(pr["workdir"])
+    fixed = {"boxes": len(fix["boxes"]) + len(fix["added"]), "follow": [f for f in fix["follow"] if start - 0.5 <= f["t"] < end]}
+    if follows(ro) != "cams" or not framing.available():
+        return {"cams": [], "reason": "", "fixes": fixed, "available": framing.available()}
+    fr = _framing_for(pr, start, end, ro) or {"cams": [], "reason": "Couldn't look for the facecam in this clip"}
+    return {"cams": fr["cams"], "reason": fr["reason"], "fixes": fixed, "available": True}
+
+
+def fix_framing(pr: dict, start: float, end: float, act: dict) -> dict:
+    """One correction from Layout (framecams.fix). An added box holds for the clip, or the stretch of it you're on.
+    {"do": "learn", "t", "box"}: a box drawn with following off, only learned from."""
+    who, video = S._streamer_name(pr), os.path.basename(os.path.normpath(pr["workdir"]))
+    if act.get("do") == "learn":
+        box = framecams._box(act.get("box"))
+        faces = faces_at(pr, float(act["t"])) if box and framing.available() else []
+        near = [f for f in faces if camlearn.shape_of(f, box)]
+        if len(near) == 1:                  # nobody, or several people in one box: nothing to learn from
+            camlearn.learn_box(who, video, near[0], box)
+        return {"ok": True, "learned": len(near) == 1}
+    framecams.fix(pr["workdir"], who, dict(act, **({"a": act.get("a", start), "b": act.get("b", end)} if act.get("do") == "add" else {})))
+    return {"ok": True}
+
+
+def faces_at(pr: dict, t: float) -> list:
+    """Everyone in the picture at t: [[cx, cy, w, h]], shares of the picture."""
+    if not framing.available():
+        return []
+    f = framing._spread_frame(pr["video"], max(0.0, t), False)
+    if f is None:
+        return []
+    return [[round(float(v), 4) for v in framecams._c(x)] for x in framecams.people(framing.detect_fine(f[None])[0])]
 
 
 PREVIEW_KEYS = ("layout", "cam", "cams", "cam_height", "game_zoom", "game_x", "track", "track_target", "focus_y",
@@ -139,14 +211,15 @@ def preview_extras(pid: str, pr: dict, start: float, end: float, opts: dict) -> 
     follows the face, which is when a title that hasn't been moved keeps off it (render.title_top).
     Kept per clip and framing, so scrubbing or replaying asks nothing again."""
     o = {k: opts[k] for k in PREVIEW_KEYS if k in (opts or {})}
-    key = json.dumps([pid, round(start, 2), round(end, 2), id(pr.get("analysis")), o], sort_keys=True, default=str)
+    key = json.dumps([pid, round(start, 2), round(end, 2), id(pr.get("analysis")), o, framecams.fixes(pr["workdir"])["n"]
+                      if pr.get("workdir") else 0], sort_keys=True, default=str)
     with _preview_lock:
         hit = _preview_cache.get(key)
     if hit is not None:
         return hit
     ro = S._ropts(o)
     beats = render.punch_beats(pr.get("analysis"), start, end) if ro.punch in render.PUNCH_ZOOM else []
-    fr = _framing_for(pr, start, end, ro) if end - start >= 1 else None
+    fr = _framing_for(pr, start, end, ro) if end - start >= 1 and follows(ro) == "face" else None
     face_y = face_h = None
     if fr and fr.get("face_y") is not None and fr.get("face_h") is not None:
         face_y, face_h = round(float(fr["face_y"]), 4), round(float(fr["face_h"]), 4)
@@ -196,12 +269,14 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
         if not ro.captions:
             words = []
         fr = None
-        if render.effective_layout(ro) == "full" and ro.track == "auto":
-            job["step"] = "Finding the face"
+        if follows(ro):
+            job["step"] = "Finding the face" if follows(ro) == "face" else "Finding the facecam"
             # the whole clip's path (shared with the export, cached), shifted to this stretch
             fr = _framing_for(pr, float(c["start"]), float(c["end"]), ro)
             if fr and fr.get("path"):
                 fr = dict(fr, path=framing.shift(fr["path"], seg_a - float(c["start"]), seg_b - seg_a))
+            if fr and fr.get("cams"):
+                fr = dict(fr, cams=framecams.shift(fr["cams"], seg_a - float(c["start"]), seg_b - seg_a))
         if ro.punch != "off":                # the clip's beats, on this stretch of it
             ro.punch_at = [t - (seg_a - float(c["start"])) for t in render.punch_beats(pr.get("analysis"), float(c["start"]),
                                                                                    float(c["end"]))]

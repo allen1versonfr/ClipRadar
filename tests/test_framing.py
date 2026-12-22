@@ -319,7 +319,7 @@ if _ff and framing.available():
           (got.shape, len(fast_tries)))
     d = tempfile.mkdtemp(prefix="vc_suggest_")
     first = framing.suggest(vid, 60.0, cache_dir=d)
-    check("Auto-frame's look is saved (v2: with where the person is)", first.get("v") == 2 and first.get("layout") == "split"
+    check("Auto-frame's look is saved (v3: with where the person and other faces are)", first.get("v") == 3 and first.get("layout") == "split"
           and framing.suggest(vid, 60.0, cache_dir=d) == first, first)
 
 # ---------------------------------------------------------------- saved framings

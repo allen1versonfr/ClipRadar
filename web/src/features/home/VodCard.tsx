@@ -35,6 +35,10 @@ const optNum = (s: string) => (s === '' ? undefined : Number(s))
 const DEEP_HELP = 'Also transcribes the whole stream to find quiet funny lines that chat and volume miss. Takes longer '
   + '(Moments shows how long, and the time left); you can start reviewing right away.'
 
+const SCREEN_CHAT_HELP = "A reposted VOD has no chat to read, but the streamer's chat box is often still in the picture. Clip Radar finds it, "
+  + "follows it when it's moved or resized, and ranks moments higher where it suddenly speeds up. It measures speed, not words. "
+  + 'It looks at a picture every few seconds, while the sound is listened to, so it adds little time.'
+
 export function VodCard({ status, source, onSource, start = 0 }: { status: Status | undefined; source: string; onSource: (s: string) => void; start?: number }) {
   const toast = useToast()
   const [count, setCount] = usePref('count2', '0')
@@ -44,6 +48,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
   const [sens, setSens] = usePref('sens', 'normal')
   const [deep, setDeep] = usePref('deep', false)
   const [events, setEvents] = usePref('events', true)
+  const [screenChat, setScreenChat] = usePref('screenChat', true)
   const [deepModel, setDeepModel] = usePref('deepModel', 'auto')
   const [useEmotes, setUseEmotes] = usePref('useEmotes', true)
   const [delay, setDelay] = usePref('delay2', '')
@@ -92,7 +97,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
         source: src, chat_file: chatFile, count: Number(count), length: Number(length), chat_weight: Number(cw),
         detect: { preset, sensitivity: sens, min_len: optNum(minLen), max_len: optNum(maxLen), chat_delay: delay === '' ? 'auto' : Number(delay) },
         emotes: useEmotes, max_height: Number(getPref('maxh', '1080')), cookies: getPref('cookies', ''), events: events && !noLaughter,
-        deep_scan: deep && !noWhisper, deep_model: deepModel, language: renderOpts().language,
+        screen_chat: screenChat, deep_scan: deep && !noWhisper, deep_model: deepModel, language: renderOpts().language,
         whole: whole === 'yes' ? true : whole === 'no' ? false : 'auto',
       })
       setJobId(r.job)
@@ -172,6 +177,9 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
             <span>Recognise 7TV, BetterTTV and FrankerFaceZ emotes<small>Downloads the channel's emote names (cached for a day).</small></span></label>
           <label className="chk span2"><input type="checkbox" checked={events && !noLaughter} disabled={noLaughter} onChange={e => setEvents(e.target.checked)} />
             <span>Listen for laughter, screams and cheering<small>{noLaughter ? "The laughter detector isn't installed in this copy." : 'Adds about a minute per hour of video.'}</small></span></label>
+          <label className="chk span2"><input type="checkbox" data-testid="screen-chat" checked={screenChat} onChange={e => setScreenChat(e.target.checked)} />
+            <span><span className="chk-head">Use the chat in the picture<Help label="Use the chat in the picture" text={SCREEN_CHAT_HELP} /></span>
+              <small>For videos without chat, like VODs reposted to YouTube.</small></span></label>
         </div>
       </details>
       {jobId && (running || job?.status === 'done') && (

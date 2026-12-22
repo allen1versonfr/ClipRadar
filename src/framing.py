@@ -240,9 +240,11 @@ def _group(faces: list, crop_frac: float) -> Optional[tuple]:
     return (x1, min(f[1] for f in people), x2, max(f[3] for f in people), min(f[4] for f in people), "group")
 
 
-def _pick(faces: list, prev: Optional[float], target: str, point: tuple, crop_frac: float = 0.0) -> Optional[tuple]:
+def _pick(faces: list, prev: Optional[float], target: str, point: tuple, crop_frac: float = 0.0,
+          was: Optional[tuple] = None) -> Optional[tuple]:
     """The face to follow in one frame. In automatic mode, people sitting together (a duo stream,
-    a guest) are framed as a group when they fit in the crop."""
+    a guest) are framed as a group when they fit in the crop. was: the face followed last (6.16.0), so when two people
+    are close or pass each other it stays with the one of the same height and size."""
     if not faces:
         return None
     cx = lambda f: (f[0] + f[2]) / 2  # noqa: E731
@@ -252,7 +254,12 @@ def _pick(faces: list, prev: Optional[float], target: str, point: tuple, crop_fr
         if g is not None:
             return g
     if prev is not None and target in ("auto", "point"):
-        near = min(faces, key=lambda f: abs(cx(f) - prev))
+        if was is None or len(was) > 5:
+            near = min(faces, key=lambda f: abs(cx(f) - prev))
+        else:
+            close = [f for f in faces if abs(cx(f) - prev) < 0.12] or faces
+            near = min(close, key=lambda f: abs(cx(f) - prev) + 0.5 * abs(f[1] + f[3] - was[1] - was[3]) / 2
+                       + 0.5 * abs((f[2] - f[0]) - (was[2] - was[0])))
         if abs(cx(near) - prev) < 0.12:
             return near                          # keep following the same person
     if target == "left":
@@ -393,28 +400,52 @@ def _steady(x: np.ndarray, fps: float) -> np.ndarray:
 
 
 def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", point: tuple = (0.5, 0.4),
-           fallback: float = 0.5, crop_frac: float = 0.3164, cuts: tuple = ()) -> dict:
+           fallback: float = 0.5, crop_frac: float = 0.3164, cuts: tuple = (), picks: tuple = (),
+           prefer: Optional[tuple] = None) -> dict:
     """Turn per-frame faces into a smooth path for the crop's centre.
     crop_frac: crop width as a fraction of the source width (how much of the frame shows).
     cuts: seconds where a new shot starts. The crop jumps there, as the video does, instead of panning across
     (a face in the new shot was out of the crop for a second or two), and each shot is framed on its own.
+    picks: [(seconds, x, y)] people you clicked (6.16.0): that person is followed from there until the shot changes.
+    prefer: (x, y) where the one you follow usually is (camlearn): who automatic starts with when there are several.
     Returns {"path": [(t, x)], "confidence": 0-1, "coverage", "face_y", "face_h", "reason", "cuts"}."""
     n = len(detections)
     cx = lambda f: (f[0] + f[2]) / 2  # noqa: E731
     cuts = sorted({round(float(t), 3) for t in cuts if 0 < float(t) * fps < n - 0.5})
     first_of = {min(n - 1, max(1, int(np.ceil(t * fps - 1e-6)))): t for t in cuts}
-    starts = sorted({0, *first_of})
     raw = np.full(n, np.nan)
     ys, hs, ws = [], [], []
     prev = None
     away, switch, groups = 0, max(1, int(SWITCH_S * fps)), 0
+    was, held = None, False
+    # a pick in the clip's first second is from its start
+    chosen, chose_at = {}, {}
+    for t, x, y in sorted(picks) if n else ():
+        i = 0 if t < 1 else min(n - 1, int(round(t * fps)))
+        chosen[i], chose_at[i] = (x, y), float(t)
     for i, faces in enumerate(detections):
         if i in first_of:
-            prev, away = None, 0             # a new shot: whoever is in it, from its first frame
+            prev, away, was, held = None, 0, None, False     # a new shot: whoever is in it, from its first frame
+        if i in chosen:
+            if i and i not in first_of and prev is not None and abs(chosen[i][0] - prev) > crop_frac / 2:
+                first_of[i] = chose_at[i]        # someone out of the crop: it jumps to them, not slides over the game
+            prev, away, was, held = chosen[i][0], 0, None, True
         # a weak detection only keeps the face already followed (a turned head, a hand in front)
         faces = [f for f in faces if f[4] >= MIN_SCORE or (prev is not None and abs(cx(f) - prev) < 0.12)]
-        f = _pick(faces, prev, target, point, crop_frac)
-        if f is not None and prev is not None and abs(cx(f) - prev) >= 0.12:
+        if i in chosen:
+            f = min(faces, key=lambda f: abs(cx(f) - chosen[i][0]) + 0.5 * abs((f[1] + f[3]) / 2 - chosen[i][1]), default=None)
+            if f is None or abs(cx(f) - prev) >= 0.12:
+                raw[i], f = prev, None           # nobody seen where you clicked: there, until they are
+        elif held:
+            f = _pick(faces, prev, "point", (prev, was[1] if was else 0.4), 0.0, was)
+            f = f if f is not None and abs(cx(f) - prev) < 0.12 else None      # only the one you picked
+        elif prefer and prev is None and target == "auto" and len(faces) > 1:
+            big = max((g[2] - g[0]) * (g[3] - g[1]) for g in faces)
+            f = min((g for g in faces if (g[2] - g[0]) * (g[3] - g[1]) >= GROUP_SIZE * big),
+                    key=lambda g: abs(cx(g) - prefer[0]) + 0.5 * abs((g[1] + g[3]) / 2 - prefer[1]))
+        else:
+            f = _pick(faces, prev, target, point, 0.0 if prefer else crop_frac, was)
+        if f is not None and prev is not None and i not in chosen and abs(cx(f) - prev) >= 0.12:
             # someone else: only move over once the person followed has really gone (not when
             # they're missed for a moment while a second person is in view)
             away += 1
@@ -423,17 +454,19 @@ def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", poin
             away = 0
             groups += len(f) > 5
             raw[i] = prev = cx(f)
+            was = f
             ys.append((f[1] + f[3]) / 2)
             hs.append(f[3] - f[1])
             ws.append(f[2] - f[0])
+    starts = sorted({0, *first_of})
     have = ~np.isnan(raw)
     cov = float(have.mean()) if n else 0.0
     out = {"coverage": round(cov, 2), "face_y": round(float(np.median(ys)), 3) if ys else None,
-           "face_h": round(float(np.median(hs)), 3) if hs else None, "cuts": len(starts) - 1}
-    if n == 0 or cov < MIN_COVERAGE:
+           "face_h": round(float(np.median(hs)), 3) if hs else None, "cuts": len(cuts)}
+    if n == 0 or (cov < MIN_COVERAGE and not chosen) or not have.any():
         return dict(out, path=[], confidence=round(cov, 2),
                     reason="No face found" if cov == 0 else "Face only seen now and then, so the crop stays put")
-    if np.median(ws) < 0.07 and float(np.ptp(raw[have])) < 0.06:
+    if not chosen and np.median(ws) < 0.07 and float(np.ptp(raw[have])) < 0.06:
         # a small face that never moves is a facecam overlay: following it would crop to the corner
         return dict(out, path=[], confidence=round(cov, 2), reason="Only a facecam face, so the crop stays put")
     half = crop_frac / 2
@@ -472,9 +505,10 @@ def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", poin
                 path.append((t, round(float(cam[i - a]), 4)))
     jitter = float(np.median(jit)) if jit else 0.0
     conf = cov * float(np.clip(1 - jitter * 10, 0.5, 1.0))     # a face that jumps around is less certain
-    reason = "Keeping both people in frame" if groups > 0.5 * have.sum() else "Following the face"
-    if len(starts) > 1:
-        reason += f", cutting with the video ({len(starts) - 1} cut{'s' if len(starts) > 2 else ''})"
+    reason = ("Following who you picked" if chosen else "Keeping both people in frame" if groups > 0.5 * have.sum()
+              else "Following the face")
+    if cuts:
+        reason += f", cutting with the video ({len(cuts)} cut{'s' if len(cuts) > 1 else ''})"
     return dict(out, path=path, confidence=round(conf, 2), reason=reason)
 
 
@@ -566,21 +600,14 @@ def crop_frac(info: dict, o) -> float:
     return min(1.0, min(sw, sh * W / H) / max(1.0, float(getattr(o, "game_zoom", 1.0))) / sw)
 
 
-def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = "", log=lambda m: None) -> dict:
-    """Follow the face through start..end for a full-frame crop. Cached next to the video."""
-    if not available():
-        return {"path": [], "confidence": 0.0, "reason": "Face finding isn't available"}
-    target = getattr(o, "track_target", "auto")
-    point = (float(getattr(o, "game_x", 0.5)), float(getattr(o, "focus_y", 0.4)))
-    cf = crop_frac(info, o)
-    key = hashlib.sha1(json.dumps([os.path.basename(video), os.path.getsize(video) if os.path.exists(video) else 0,
-                                   round(start, 2), round(end, 2), target, point, round(cf, 3), 4]).encode()).hexdigest()[:16]
-    cpath = os.path.join(cache_dir, f"track_{key}.json") if cache_dir else ""
+def _faces_of(video: str, start: float, end: float, cpath: str = "") -> tuple:
+    """(the faces in each look at a clip, when its shots change, how it was looked at), kept in cpath."""
     if cpath and os.path.isfile(cpath):
         try:
             with open(cpath, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
+                d = json.load(f)
+            return [[tuple(x) for x in faces] for faces in d["faces"]], d["cuts"], d["looks"]
+        except (OSError, ValueError, KeyError, TypeError):
             pass
     dets, th = [], []
     for frames in stream_frames(video, start, end):
@@ -598,7 +625,38 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
             fine += detect_fine(big, KEEP_SCORE)
         if len(fine) == len(dets) and seen(fine) > seen(dets):
             dets, looks = fine, "looked again closer"
-    res = follow(dets, SAMPLE_FPS, target, point, fallback=point[0], crop_frac=cf, cuts=cuts)
+    if cpath and dets:
+        try:
+            os.makedirs(os.path.dirname(cpath), exist_ok=True)
+            from persist import write_json
+            write_json(cpath, {"faces": [[[round(float(v), 4) for v in f] for f in d] for d in dets], "cuts": list(cuts), "looks": looks})
+        except OSError:
+            pass
+    return dets, cuts, looks
+
+
+def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = "", log=lambda m: None,
+          picks: tuple = (), prefer: Optional[tuple] = None) -> dict:
+    """Follow the face through start..end for a full-frame crop. Cached next to the video, and so are the faces, so
+    picking someone else to follow (picks: [(second of the video, x, y)], prefer) doesn't look at the clip again."""
+    if not available():
+        return {"path": [], "confidence": 0.0, "reason": "Face finding isn't available"}
+    target = getattr(o, "track_target", "auto")
+    point = (float(getattr(o, "game_x", 0.5)), float(getattr(o, "focus_y", 0.4)))
+    cf = crop_frac(info, o)
+    picks = tuple((round(max(0.0, t - start), 2), x, y) for t, x, y in picks if start - 0.5 <= t < end)
+    clip = [os.path.basename(video), os.path.getsize(video) if os.path.exists(video) else 0, round(start, 2), round(end, 2)]
+    sha = lambda v: hashlib.sha1(json.dumps(v).encode()).hexdigest()[:16]  # noqa: E731
+    key = sha([*clip, target, point, round(cf, 3), 6, *([picks, prefer] if picks or prefer else [])])
+    cpath = os.path.join(cache_dir, f"track_{key}.json") if cache_dir else ""
+    if cpath and os.path.isfile(cpath):
+        try:
+            with open(cpath, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            pass
+    dets, cuts, looks = _faces_of(video, start, end, os.path.join(cache_dir, f"faces_{sha(clip)}.json") if cache_dir else "")
+    res = follow(dets, SAMPLE_FPS, target, point, fallback=point[0], crop_frac=cf, cuts=cuts, picks=picks, prefer=prefer)
     log(f"Framing: {res['reason'].lower()} ({int(res['coverage'] * 100)}% of frames, {looks})")
     if cpath:
         try:
@@ -655,29 +713,32 @@ def _suggest(video: str, duration: float, cpath: str) -> dict:
         try:
             with open(cpath, encoding="utf-8") as f:
                 d = json.load(f)
-            if d.get("v") == 2:
+            if d.get("v") == 3:
                 return d
         except (OSError, ValueError):
             pass
     if not available():
-        return {"v": 2, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
+        return {"v": 3, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
     dets = detect_fine(read_spread(video, duration))
     seen = sum(1 for d in dets if d) / max(1, len(dets))
     cam = find_facecam(dets)
     if cam:
-        res = {"v": 2, "layout": "split", "cam": cam["cam"], "track": "off", "confidence": cam["steady"],
+        res = {"v": 3, "layout": "split", "cam": cam["cam"], "track": "off", "confidence": cam["steady"],
                "reason": "Found a facecam: camera on top, gameplay below"}
     elif seen >= 0.5:
         big = [max(d, key=lambda f: (f[2] - f[0])) for d in dets if d]
-        res = {"v": 2, "layout": "full", "track": "auto", "confidence": round(seen, 2),
+        res = {"v": 3, "layout": "full", "track": "auto", "confidence": round(seen, 2),
                "face_w": round(float(np.median([f[2] - f[0] for f in big])), 3),
                "face_x": round(float(np.median([(f[0] + f[2]) / 2 for f in big])), 3),
                "face_y": round(float(np.median([(f[1] + f[3]) / 2 for f in big])), 3),
                "reason": "A person fills the frame: following their face"}
     else:
-        res = {"v": 2, "layout": "full", "track": "off", "confidence": round(1 - seen, 2),
+        res = {"v": 3, "layout": "full", "track": "off", "confidence": round(1 - seen, 2),
                "reason": "No face on screen: showing the middle of the frame"}
     res["faces_seen"] = round(seen, 2)
+    # 6.16.0: where faces were, look by look (centre and size): a guest's camera is told from a face in a video by it
+    res["faces"] = [[[round((f[0] + f[2]) / 2, 3), round((f[1] + f[3]) / 2, 3), round(f[2] - f[0], 3), round(f[3] - f[1], 3)]
+                     for f in d] for d in dets]
     if cpath:
         try:
             os.makedirs(os.path.dirname(cpath), exist_ok=True)

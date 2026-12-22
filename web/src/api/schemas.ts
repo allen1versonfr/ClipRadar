@@ -1016,6 +1016,23 @@ export const PreviewExtras = z.looseObject({
   face_y: z.number().nullish(), face_h: z.number().nullish(), followed: z.boolean().default(false),
 })
 
+/** Layout › Facecam › Follow by itself (6.16.0, /api/framing/cams): the boxes from each second they change at, whose
+ *  face each is around, and where it came from (auto, learned, yours, fixed, added:<n>). */
+export const CamSeg = z.looseObject({
+  t: z.number(), rects: z.array(z.array(z.number()).length(4)).default([]),
+  faces: z.array(z.array(z.number()).nullable()).default([]), src: z.array(z.string()).default([]),
+})
+export type CamSeg = z.infer<typeof CamSeg>
+export const CamsView = z.looseObject({
+  cams: z.array(CamSeg).default([]), reason: z.string().default(''), available: z.boolean().default(true),
+  fixes: z.looseObject({ boxes: z.number().default(0), follow: z.array(z.looseObject({ t: z.number(), x: z.number(), y: z.number() })).default([]) })
+    .default({ boxes: 0, follow: [] }),
+})
+/** /api/framing/fix: a correction, kept with the video and learned from. */
+export const FramingFixed = z.looseObject({ ok: z.boolean().default(true) })
+/** /api/framing/faces: everyone in the picture at a moment, [centre x, centre y, width, height]. */
+export const FacesAt = z.looseObject({ faces: z.array(z.array(z.number()).length(4)).default([]) })
+
 /** Layout › Auto-frame (/api/framing/<project>): the layout that fits, or why there's nothing to suggest. */
 export const FramingSuggest = z.looseObject({
   layout: z.string().default(''), cam: z.array(z.number()).length(4).optional(), track: z.string().optional(),
