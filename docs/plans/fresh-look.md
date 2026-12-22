@@ -142,15 +142,15 @@ Kept: dark only, one green accent, quiet motion, score colours, every setting ex
 
 ## 10. Phases
 
-Each is its own release, so the app always works and one can be undone without the others. The numbers assume nothing else
-ships first; if something does, a phase takes the next free one.
+Each is its own release, so the app always works and one can be undone without the others. Other
+updates ship in between, so a phase takes the next free version number when it's ready.
 
-| Phase | What | Release |
-|---|---|---|
-| 1 | Colours, lettering, buttons, menu, and Home | 6.19.0 |
-| 2 | Moments: big video, gates, bottom bar, Look pictures | 6.20.0 |
-| 3 | Exports wall and Schedule week | 6.21.0 |
-| 4 | Results, then a pass over the other screens and new README pictures | 6.22.0 |
+| Phase | What |
+|---|---|
+| 1 | Colours, lettering, buttons, menu, and Home |
+| 2 | Moments: big video, gates, bottom bar, Look pictures |
+| 3 | Exports wall and Schedule week |
+| 4 | Results, then a pass over the other screens and new README pictures |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
 as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
@@ -185,7 +185,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.18.2 on 2026-12-22.**
+**Checked up to 6.20.0 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -194,9 +194,11 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.15.0 | The running joke line on Moments (§2); History's new parts keep their layout (§7) |
 | 6.16.0 | Facecam boxes and Pick someone on the bigger video (§2); a new choice in Home's Advanced (§3) |
 | 6.17.0 | Looks, which §2 shows as pictures, and Save picture, which stays in the Clip tab |
-| 6.18.0 | Clips and titles wait for a game: Home's count (§3), Exports (§4) and the bar at the bottom (§7). It took the number phase 1 had |
+| 6.18.0 | Clips and titles wait for a game: Home's count (§3), Exports (§4) and the bar at the bottom (§7) |
 | 6.18.1 | The window stops drawing behind a game, and the new look must keep that (§9) |
 | 6.18.2 | Nothing: fixes to time estimates and song checks |
+| 6.19.0 | Nothing: titles use a lighter model |
+| 6.20.0 | **Make titles while I play** in Settings keeps its place and explanation (§7). Exports of whole VODs and segments wait for a game too; their screens keep their layout |
 
 **Being worked on:** the [gaming plan](background-clipping.md)'s benchmark
 ([#272](https://github.com/allen1versonfr/ClipRadar/pull/272)), which only measures and changes no screen.
