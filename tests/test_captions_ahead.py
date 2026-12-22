@@ -31,6 +31,7 @@ import engine  # noqa: E402
 import whisper  # noqa: E402
 import server  # noqa: E402
 import listening  # noqa: E402
+import gamehold  # noqa: E402
 import render_queue  # noqa: E402
 
 failures = []
@@ -84,9 +85,9 @@ check("with nothing rendering, nothing is heard ahead", server._prehear_one() is
 # 2. one rendering, two waiting: both heard, in queue order, then nothing more to do
 reset([item(1, "rendering"), item(2), item(3)])
 import render_queue  # noqa: E402
-render_queue._gaming_mode[0] = True
+gamehold.mode[0] = "gaming"
 check("Gaming mode holds prehearing while a render finishes", server._prehear_one() is False and not heard, heard)
-render_queue._gaming_mode[0] = False
+gamehold.mode[0] = "fast"
 r = [server._prehear_one(), server._prehear_one(), server._prehear_one()]
 check("the clips waiting behind a render are heard, in order", r == [True, True, False] and heard == [(20.0, 28.0), (30.0, 38.0)],
       (r, heard))

@@ -1974,6 +1974,8 @@ def start(port: int = PORT):
         remote.apply(make_server)              # server mode, when it's on (5.2): the network listener
         autopilot.app_started()          # the start-up cleanup sweep: autopilot_steps.cleanup_start
         render_queue.apply_perf()
+        import gamehold
+        gamehold.start(render_queue.hold_changed)     # heavy work waits while a game is in front
         updater.start_background(log=_say)
         hotkey.start(live_glue.on_hotkey)
         import targets
@@ -2063,12 +2065,12 @@ import render_queue  # noqa: E402
 from render_queue import (  # noqa: E402,F401
     _after_render, apply_perf, _attempt_end, _attempt_start, BrokenOutput, _CARD_WORDS, _check_output,
     _check_picture, _check_sound, _check_space, classify_render_error, _file_name, friendly_render_error,
-    HISTORY_KEEP, _gaming_mode, MAX_WORKERS, MB_PER_SECOND, MEM_RESERVE, _mem_short, _needs_captions, _picture_soon, play_sound,
+    HISTORY_KEEP, MAX_WORKERS, MB_PER_SECOND, MEM_RESERVE, _mem_short, _needs_captions, _picture_soon, play_sound,
     _prehear, _prehear_loop, _prehear_one, _prehear_started, _prehear_wake, queue_add, queue_busy, queue_eta, queue_note,
     queue_public, queue_summary, queue_worker, RAM_SHORT, redact, _render_inputs, _render_item, _render_project, _render_projects,
     _render_projects_lock, RETRYABLE, set_stage, SOUND_LOG, start_prehear, TEST_HOOKS, _UNMEASURED,
     _validate_render, _wait_prehear, _workers, youtube_opts, background_priority, _lowered, _set_priority,
-    open_priority_gate, _priority_gate, cancel_item, RENDER_CANCEL_GIVEUP, SCREEN_WAIT, _screen_done, _screen_jobs,
+    open_priority_gate, hold_changed, _priority_gate, cancel_item, RENDER_CANCEL_GIVEUP, SCREEN_WAIT, _screen_done, _screen_jobs,
 )
 
 

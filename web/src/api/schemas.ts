@@ -184,6 +184,10 @@ export const QueueCleared = z.looseObject({ removed: z.number().default(0), rend
 export const QueueSummary = z.object({
   active: z.number(),
   held: z.number(),
+  /** why clips are held: a game is in front, or Gaming mode is on */
+  why: z.enum(['', 'game', 'gaming']).catch(''),
+  /** live moments whose titles wait too */
+  titles: z.number().default(0),
   links_needed: z.number(),
 })
 export type QueueSummary = z.infer<typeof QueueSummary>

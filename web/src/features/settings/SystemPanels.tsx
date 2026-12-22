@@ -58,12 +58,12 @@ export function PerformancePanel() {
       </div>
       <div className="fld render-priority">While rendering
         <Seg label="While rendering" value={pr?.priority ?? 'responsive'} onChange={v => void save({ priority: v === 'gaming' ? 'gaming' : v === 'fast' ? 'fast' : 'responsive' })}
-             options={[['responsive', 'Keep the PC responsive', "Clip Radar's work runs below normal priority, so a game or the browser goes first. It still uses every core when nothing else needs them."],
-                       ['fast', 'Finish faster', "Everything at normal priority: done sooner, but the PC can stutter while it works."],
-                       ['gaming', 'Gaming mode', 'Hold queued clip exports and their caption prefetch. Live recording and moment detection continue.']]} />
-        <small className="muted" data-testid="perf-exports">{pr?.priority === 'gaming'
-          ? 'Clips already rendering finish. Live titles, VOD exports, and Segments still run.'
-          : 'Export VOD and Segments use every core either way. Keeping the PC responsive runs them below normal priority.'}</small>
+             options={[['responsive', 'Keep the PC responsive', "Work runs below normal priority, so your other programs go first. While a full-screen game is in front, new renders, titles, Deep scan, compilations and song erasing wait until a minute after you leave it."],
+                       ['fast', 'Finish faster', "Everything runs at normal priority, and nothing waits for a game. It's done sooner, but games and other programs can stutter."],
+                       ['gaming', 'Gaming mode', "New renders, titles, Deep scan, compilations and song erasing wait until you pick another option. Use it for a game Clip Radar doesn't notice, like one in a window."]]} />
+        <small className="muted" data-testid="perf-exports">{pr?.priority === 'fast'
+          ? 'Export VOD and Segments use every core.'
+          : 'While work waits, live streams are still recorded and their moments found, and clips already rendering finish. Export VOD and Segments still run, below normal priority.'}</small>
       </div>
       {p && (
         <p className="fine" data-testid="perf-info">

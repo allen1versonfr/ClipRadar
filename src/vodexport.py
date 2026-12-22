@@ -1335,7 +1335,8 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             # 5.23.0: the model takes one stretch at a time: the other one waiting says so
             doing = f"Erasing songs from {engine.fmt_ts(total)}" if eraser else f"Taking the music out of {engine.fmt_ts(total)} (voices stay)"
             wait_model = lambda on: step((("Waiting for the song eraser" if eraser else "Waiting for the music remover")   # noqa: E731
-                                          + ": another segment is using it, one at a time") if on else doing)
+                                          + ": another segment is using it, one at a time") if on is True
+                                         else f"Waiting for {on}" if on else doing)
             try:
                 if known_src:       # on top of the sound the named songs were already taken out of
                     got = fn(known_src, [rel(x, y) for x, y in voice], voice_src, start=0.0, length=0.0,

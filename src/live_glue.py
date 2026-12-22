@@ -33,6 +33,7 @@ import hotkey
 import detect
 import emotes
 import exports
+import gamehold
 import outcome
 import sources
 import learning
@@ -136,8 +137,9 @@ class PriorityGate:
     """Lets one job at a time through, the highest priority first (live moments waiting for Whisper:
     the moment you clipped yourself, then the strongest)."""
 
-    def __init__(self, slots: int = 1):
-        self.cv = threading.Condition()
+    def __init__(self, slots: int = 1, hold=lambda: False):
+        """hold(): nobody passes while it's true. They still queue in order, so the strongest is first afterwards."""
+        self.cv, self.hold = threading.Condition(), hold
         self.slots, self.busy, self.waiting, self.n = slots, 0, [], 0
 
     def acquire(self, prio: float, check=None):
@@ -146,7 +148,7 @@ class PriorityGate:
             key = (-float(prio), self.n)
             self.waiting.append(key)
             try:
-                while self.busy >= self.slots or min(self.waiting) != key:
+                while self.busy >= self.slots or min(self.waiting) != key or self.hold():
                     self.cv.wait(0.5)
                     if check:
                         check()
@@ -167,7 +169,7 @@ class PriorityGate:
             return len(self.waiting)
 
 
-live_gate = PriorityGate(1)
+live_gate = PriorityGate(1, hold=lambda: bool(gamehold.why()))
 
 
 def _live_prio(d: dict) -> float:

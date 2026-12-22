@@ -663,11 +663,12 @@ def _read(pipe, n: int) -> np.ndarray:
 
 
 def _erase_unlocked(video: str, spans: list, out_path: str, start: float = 0.0, length: float = 0.0,
-          progress=_noop, check=_noop, strength: float = STRENGTH) -> dict:
+          progress=_noop, check=_noop, strength: float = STRENGTH, waiting=None) -> dict:
     """The sound of `video` from `start` for `length` seconds (0 = to the end), written to out_path (FLAC,
     44.1 kHz stereo) with the songs erased inside spans [(start, end)] (seconds from `start`).
     Returns {"blocks": how many went through the model, "seconds": how much sound that was}."""
     import engine
+    import gamehold
     marks = sorted((int(max(0.0, a) * SR), int(b * SR)) for a, b in spans if b > a)
     cmd = [engine.ffmpeg(), "-v", "error", "-nostdin"]
     if start > 0:
@@ -715,6 +716,8 @@ def _erase_unlocked(video: str, spans: list, out_path: str, start: float = 0.0, 
                 tail = nxt[:, :CTX]
                 if n == GEN:
                     ctx[:, CTX + GEN:CTX + GEN + tail.shape[1]] = tail
+                if gamehold.wait(check, waiting or _noop) and waiting:       # between blocks: a game goes first
+                    waiting(False)
                 erased = erase_block(ctx, strength)[:, :n]
                 out = mix * erased + (1.0 - mix) * cur
                 ran += 1
@@ -757,13 +760,14 @@ def erase(*args, waiting=None, **kw) -> dict:
     stretches at once, and the model already uses every core and a few GB of memory, so a second one alongside would
     only add memory, not speed (measured: 40 s a block two at a time, 44 s one at a time). The other stretch's
     picture goes on being made meanwhile."""
-    return _one_at_a_time(_erase_unlocked, args, kw, waiting)
+    return _one_at_a_time(_erase_unlocked, args, dict(kw, waiting=waiting), waiting)
 
 
 def _one_at_a_time(fn, args, kw, waiting) -> dict:
     """5.23.0: waiting for the model, Stop still stops it, and the wait is said (waiting(), once): a Segments stretch
     waiting for the other one's songs sat with its bar still and nothing said, and Stop did nothing until it got
-    its turn, an hour later on a long stretch of song. waiting(True) when it starts waiting, (False) at its turn."""
+    its turn, an hour later on a long stretch of song. waiting(True) when it starts waiting, (False) at its turn, and
+    (what) while a game is in front (gamehold.SAYS)."""
     check = kw.get("check") or _noop
     said = False
     while not _run_lock.acquire(timeout=0.5):

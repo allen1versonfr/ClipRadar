@@ -65,9 +65,12 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
     works while waiting: it used to wait for the other job's whole stretch) and waiting(what they're doing) says so.
     still: asked once the turn is ours, after a wait; False raises Unneeded (5.32.0: Suggest segments and a Deep scan on the
     same video each waited for the other's stretch, then heard it again: every stretch twice, twice as long)."""
-    waited = False
     low = who.startswith(LOW_FIRST)
     caption = who.startswith("captions")
+    # while a game is in front everything but a render's captions waits: those have a time limit, and their render has
+    # begun (captions heard ahead are held in render_queue). No name: a test run from Settings, which someone is watching
+    import gamehold
+    waited = bool(who) and not caption and gamehold.wait(check, waiting or _noop)
     # 5.45.0: titles are heard clip by clip, and each clip took the next turn: a flagged-words check or Suggest segments
     # pressed on another video waited behind all 40 titles. Titles now let a job that's waiting go first.
     while low and _wanted.get(slot, 0) > 0:

@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.18.0] - 22/12/2026
+
+### Changed
+- **Heavy work waits while you play.** With **Keep the PC responsive** (the default), new renders, titles, Deep scan, Suggest
+  segments, compilations and song erasing wait while a full-screen game is in front, and go on a minute after you leave
+  it, live moments strongest first. Live streams are still recorded and their moments found, and a clip that's already
+  rendering finishes. A full-screen browser or video player doesn't count as a game.
+- **Gaming mode** holds all of that too, not only renders, until you pick another option. **Finish faster** never waits.
+- The bar at the bottom says how many clips and titles are waiting, and for what.
+- When a game starts, speech and song eraser models nobody is using give their memory back at once, not 10 minutes later.
+
 ## [6.17.0] - 22/12/2026
 
 ### Added
