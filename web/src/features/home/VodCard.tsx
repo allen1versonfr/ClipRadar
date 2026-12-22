@@ -108,18 +108,24 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
   }
 
   const err = startError || (job?.status === 'error' ? job.error ?? 'Something went wrong.' : '')
+  const [lo, hi] = lengthRange(Number(length), { min_len: optNum(minLen), max_len: optNum(maxLen) }, presetLengthRange(preset))
+  const setSummary = [PRESETS.find(p => p[0] === preset)?.[1], count === '0' ? 'automatic number of clips' : `${count} clips`, `${lo} to ${hi} s long`,
+    deep && !noWhisper && 'deep scan'].filter(Boolean).join(' · ')
   return (
-    <section className="panel source" aria-labelledby="vod-h">
+    <section className="panel source hero" aria-labelledby="vod-h">
       <header>
-        <h2 id="vod-h">Past broadcast or video</h2>
-        <p className="muted">Find the best moments in a Twitch VOD, a YouTube video or finished stream, an X video, or a recording on your PC.</p>
+        <h2 id="vod-h">Clip a stream or video</h2>
+        <p className="muted">Paste a link from Twitch, YouTube or X, or pick a file on your PC. Clip Radar finds the best moments.</p>
       </header>
       <div className="row">
         <input className="input grow" data-testid="source-input" aria-label="Video link or file" spellCheck={false} autoComplete="off"
                placeholder="Twitch, YouTube or X link, or a video file" value={source}
                onChange={e => onSource(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void findClips() }} />
         <button className="btn" onClick={() => browse('video')}>Browse…</button>
+        <button className="btn primary" data-testid="find-clips" disabled={starting} onClick={() => void findClips()}>{whole === 'yes' ? 'Open the clip' : 'Find clips'}</button>
       </div>
+      <details className="adv home-set">
+        <summary>Settings <span className="muted">{setSummary}</span></summary>
       <div className="form-grid">
         <label className="span2"><span className="th-help">The video is<Help label="The video is" text={WHOLE_HELP} /></span>
           <select className="input" data-testid="whole" value={whole} onChange={e => setWhole(e.target.value)}>
@@ -182,6 +188,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
               <small>For videos without chat, like VODs reposted to YouTube.</small></span></label>
         </div>
       </details>
+      </details>
       {jobId && (running || job?.status === 'done') && (
         <div className="job" data-testid="vod-job" role="status">
           <div className="job-top">
@@ -196,9 +203,6 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
         </div>
       )}
       {err && <p className="err-tx" role="alert" data-testid="vod-error">{err}</p>}
-      <footer>
-        <button className="btn primary" data-testid="find-clips" disabled={starting} onClick={() => void findClips()}>{whole === 'yes' ? 'Open the clip' : 'Find clips'}</button>
-      </footer>
     </section>
   )
 }

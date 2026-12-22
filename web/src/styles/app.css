@@ -193,11 +193,35 @@ h1 { font-family: "VC Inter", "Inter", sans-serif; font-size: 28px; font-weight:
 .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
 /* Past broadcast leads: the wider card, first; live clipping beside it */
 /* 5.35.0: the video card leads; Live stream is the narrower second column */
-@media (min-width: 1100px) { .sources { grid-template-columns: minmax(0, 7fr) minmax(340px, 4fr); } }
+@media (min-width: 1000px) { .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 6.18.0: one big box to paste into; its settings are one line until opened */
+.sources > :is(.hero, .src-dash) { grid-column: 1 / -1; }
+/* nothing running: one quiet line, not a box */
+.sources > .src-dash.idle { flex-flow: row wrap; align-items: baseline; gap: 4px 14px; padding: 0 4px; background: none; }
+.src-dash.idle h2 { font-size: 13px; }
+.src-dash.idle .hint { display: none; }
+.src-dash.idle p { margin: 0; }
+.src-dash.idle .src-done[open] { flex-basis: 100%; }
+.home .hero { padding: 36px 32px 24px; gap: 18px; }
+.home .hero h2 { font-family: "VC Inter", "Inter", sans-serif; font-weight: 400; font-size: 34px; line-height: 1.1; letter-spacing: -0.03em; }
+.home .hero > .row { gap: 10px; }
+.home .hero > .row > :is(.input, .btn) { min-height: 52px; font-size: 16px; border-radius: 12px; }
+.home .hero > .row > .input { padding-inline: 16px; }
+.home .hero > .row > .btn { padding-inline: 20px; }
+.home-set > summary { font-weight: 600; color: var(--tx0); }
+.home-set > summary .muted { font-weight: 400; margin-left: 6px; }
+.home-set[open] { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 620px) {
+  .home .hero { padding: 24px 18px 18px; }
+  .home .hero h2 { font-size: 27px; }
+  .home .hero > .row { flex-wrap: wrap; }
+  .home .hero > .row > .input { flex: 1 0 100%; }
+  .home .hero > .row > .btn { flex: 1; justify-content: center; }
+}
 .panel { background: var(--bg2); border-radius: var(--r-lg); padding: 20px; }
 .panel.source { display: flex; flex-direction: column; gap: 12px; }
 /* Targets (5.5): the third box, under Past broadcast and Live stream, across both */
-.sources > .targets { grid-column: 1 / -1; }
+@media (max-width: 999px) { .sources > .targets { grid-column: 1 / -1; } }
 /* the full stream being saved (5.5): a REC badge wherever the stream is shown */
 .rec-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px;
   border-radius: 999px; background: rgba(240, 90, 94, .14); color: var(--danger); white-space: nowrap; width: fit-content; }
@@ -273,7 +297,7 @@ h1 { font-family: "VC Inter", "Inter", sans-serif; font-size: 28px; font-weight:
 .fine a, .not-ported p a, :where(.main, .status-bar) a:not([class]) { color: var(--tx0); text-decoration: underline; text-underline-offset: 2px; }
 .fine a:hover, .not-ported p a:hover, :where(.main, .status-bar) a:not([class]):hover { color: var(--accent); }
 details.adv summary { cursor: pointer; color: var(--tx1); }
-details.adv[open] summary { margin-bottom: 10px; }
+details.adv[open] > summary { margin-bottom: 10px; }
 .seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg0); border-radius: var(--r); align-self: flex-start; }
 .seg button { border: 0; border-radius: 6px; background: transparent; padding: 5px 11px; color: var(--tx1); }
 .seg button:hover { color: var(--tx0); }
