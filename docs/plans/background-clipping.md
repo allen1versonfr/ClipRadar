@@ -14,7 +14,8 @@ where native code does earn its place. It builds on the [efficiency audit plan](
 [measured results](../audits/efficiency-audit-2026-11-08.md). Read [`README.md`](README.md) in this folder first.
 
 **Target machine:** the owner's PC. Ryzen 5 5600X (6 cores, 12 threads), RX 7600 XT (16 GB). Line numbers are
-from 6.12.1 and will drift; search for the function names.
+from 6.12.1 and will drift; search for the function names. **Checked against `main` at 6.17.0 on 2026-12-22**; what
+changed is under [Before phase 1](#checked-on-2026-12-22-6170).
 
 ## 1. Why not a full Rust and C++ rewrite
 
@@ -48,6 +49,8 @@ the language that starts them. §8 is the targeted version of the draft's idea.
 | Knowing a game is running | `gpu.game_up()` (6.1.1) |
 | Holding heavy work during a game | Gaming mode (6.6.0), `render_queue._gaming_mode` |
 | Fewer CPU threads with a game in front | 6.6.1, `RESPONSIVE_CPU_THREADS` in `render.py` |
+| The page not drawing while minimized or in the notification area | `window_vis.py` (6.12.3) |
+| A record of the card's load, and whether a game was in front | `diagnostics.py` (6.12.5): a sample every 30 s, the card's counters every 60 s. Too coarse for spikes (§3.2) |
 
 **Out of scope here:** macOS, Intel Quick Sync, VideoToolbox, lower-end PCs, 72-hour runs, and percentage targets
 ("25–50% less CPU") set without a baseline.
@@ -87,6 +90,44 @@ day, with the changes committed to this plan in its own small PR:
   `render_queue._gaming_mode`, `gpu.game_up`, `LiveSession._measure` and the others), so each still names real code.
 - If an update already did part of a phase, mark that part done instead of building it again.
 
+### Checked on 2026-12-22 (6.17.0)
+
+**Already done by an update:**
+
+- **The window, when minimized or closed to the notification area** (6.12.3, `window_vis.py`). Not covered: a window
+  left open behind a full-screen game. Phase 3's window step is now only about that.
+- **Most timers skip their work while the page is hidden** (`usePoll`, Schedule, most of Review). Still without that
+  check: Results every 2 s while links are being found, History every 4 s while folders are read, the live clock.
+
+**New work since 6.12.1:**
+
+- **On the card:** compilations (6.15.0) encode with the same encoder as renders and don't go through the render queue,
+  so Gaming mode doesn't hold them. The owner starts them by hand, so they're unlikely during a game.
+- **On the processor only:** facecams that follow (6.16.0), the chat in the picture (6.16.0), cutting cleaned VODs
+  (6.12.8, `smarttrim.py`) and Save picture (6.17.0). Looks (6.17.0) add a CPU filter to a render.
+- **Diagnostics** (6.12.5) starts `typeperf` once a minute, game or no game. One run took 1.6 s here, most of it
+  `typeperf`'s own one-second wait. `gpu.gpu_load` starts it too, before a title. Both get a row in §3.1.
+
+**Wrong or missing in this plan, now fixed below:**
+
+- Automatic sends the song eraser to the CPU when the card is busy, **except** when Clip Radar's own Whisper has the
+  card (`gpu.own_card_work`). Then it shares the card, even with a game in front.
+- `tests/live_replay.py` feeds the detector faster than real time and cuts nothing, so it can't be the benchmark's
+  stream. The app's own Replay can: `LiveSession(replay=1.0)` reads a file at real speed (`-readrate`).
+- `win32pdh` isn't installed on the owner's PC or shipped. `pdh.dll` through `ctypes` reads the same counters.
+
+**What the owner's PC has recorded so far** (`diagnostics/performance.jsonl`, 21 to 22 December, 1,718 samples):
+
+| With a full-screen program in front | Samples | Compute load on the card, median | Card memory in use, median |
+|---|---|---|---|
+| Everything | 485 | 15% | 6.8 GB |
+| A live session going | 31 | 0% | 4.0 GB |
+| Whisper on the card | 13 | 82% | 6.9 GB |
+
+It fits Whisper being the biggest suspect, and proves nothing yet: 13 samples, whole-PC numbers, card readings up to a
+minute old, no frame times, and "full screen" can be a video. No render ran in any sample. In the log, the last eight
+live titles spent 22 to 34 s each in Whisper on the card.
+
 ## 3. Phase 1: the gaming benchmark and the GPU spike hunt (one PR)
 
 Nothing has measured Clip Radar beside a game. #47's live budgets are both "not measured". This phase builds the
@@ -100,11 +141,13 @@ lasts, which engine of the card it uses, how much VRAM it takes, and the game's 
 | Source | Code | What it does to the card | Suspect because |
 |---|---|---|---|
 | **Whisper for titles** | `whispercpp.transcribe`: a new `whisper-cli.exe` per title (`subprocess.Popen`), `command()` with `-bs 5` | Loads the whole model (about 3 GB for `large-v3`) into VRAM, runs Vulkan compute flat out, frees it. Every title | The biggest suspect. Each title is a VRAM upload plus a compute burst on the queue the game draws with. 6.1.1 keeps titles on the card while a game is in front, and the changelog records titles taking up to 17 minutes beside a game |
-| **Song eraser** | `songerase.py`, DirectML (`DML`) when "runs on" picks the card | DirectX 12 compute: the same 3D/compute engine the game uses | Runs during exports, which Keep the PC responsive doesn't hold |
+| **Song eraser** | `songerase.py`, DirectML (`DML`) when "runs on" picks the card | DirectX 12 compute: the same 3D/compute engine the game uses | Runs during exports, which Keep the PC responsive doesn't hold. With Whisper already on the card it joins it there, game or not (`gpu.own_card_work`) |
 | **Render decode** | `HW_DECODE = ["-hwaccel", "auto"]` in `render.py` | Decodes on the video engine, then copies each frame back to system memory for the CPU filters (crop, scale, captions) | The copies go over the same memory bandwidth the game uses. Short, but once per frame |
 | **Render encode** | AMF (`h264_amf`) | The video encode engine, separate from the 3D engine | Probably cheap (OBS records the same way), but it shares VRAM and memory bandwidth with the game |
-| **The app window** | WebView2 (`app.py`, `webview.start`) | Draws the page on the card | Some timers keep re-drawing while the window is behind the game: Results every 2 s, History every 4 s, the Review and Segments timers, the live clock every 1 s (`LiveHead.tsx`). Progress bars animate |
-| **Encoder checks** | The encoder probe at the first render of a session (`render.py`) | A short AMF session | Once per session; check it doesn't land during a game |
+| **The app window**, left open behind the game | WebView2 (`app.py`, `webview.start`) | Draws the page on the card | Minimized or in the notification area it stops (6.12.3). Behind a game nothing tells the page it's hidden, unless WebView2 notices by itself: check that first. If it doesn't, every timer and animation keeps drawing, and Review and the timelines draw on every frame |
+| **Encoder checks** | The encoder probe at the first render of a session (`_probe_hw` in `render.py`) | A short AMF session | Once per session; check it doesn't land during a game |
+| **Compilations** (6.15.0) | `compilation.py`, `engine.video_encoder` | AMF, once per clip joined | Outside the render queue, so Gaming mode doesn't hold it. Started by hand |
+| **Reading the card's load** | `typeperf` from `diagnostics._gpu_metrics` (every 60 s, 6.12.5) and `gpu._read_gpu_load` (before a title) | No drawing. It lists every process's use of the card | A new process each time, on a steady beat, during games too. Probably cheap; run 5 decides |
 
 ### 3.2 How it's measured
 
@@ -115,14 +158,18 @@ Once-a-second counters hide spikes: a 150 ms burst reads as 15% for that second.
   needs admin rights or the "Performance Log Users" group; the script says so if it can't start it.
 - **The card's load per process and engine every 100 ms**: 3D, compute, copy, video encode and video decode, for the
   game, FFmpeg, whisper-cli and WebView2 separately, plus each one's dedicated VRAM. This uses the
-  `GPU Engine` and `GPU Process Memory` counters through `win32pdh` at 100 ms, not `Get-Counter` (1 s at best).
+  `GPU Engine` and `GPU Process Memory` counters through `pdh.dll` (`ctypes`, nothing to install) at 100 ms, not
+  `Get-Counter` or `typeperf` (1 s at best). First check that Windows really refreshes these counters that often; if it
+  doesn't, the GPU trace below is what times the spikes. The app's own once-a-minute reading is left on: it's part of
+  what's being measured.
 - **A GPU trace for the worst spikes.** For the three worst spikes of a run, a Windows Performance Recorder trace
   (`wpr` with the GPU profile), opened in Windows Performance Analyzer. It shows each process's work on each queue,
   to the millisecond. It answers whether the game waited behind Clip Radar's work or lost VRAM to it.
 - **Clip Radar's own steps** as `Timer` lines with times to the millisecond, so each spike can be named:
   "title 3, whisper-cli loading the model".
-- **A replayed live session** through `tests/live_replay.py` and `tests/fake_twitch.py`, at real speed, so moments
-  arrive at the same times in every run (#47's input D). 20 minutes, with at least 6 moments.
+- **A replayed live session** through the app's own Replay (`LiveSession(replay=1.0)`), which reads a recording at real
+  speed, with its chat, so moments arrive at the same times in every run (#47's input D). 20 minutes, with at least 6
+  moments. Not `tests/live_replay.py`: it runs faster than real time and cuts nothing.
 
 ### 3.3 Runs
 
@@ -136,7 +183,9 @@ Each run three times, median kept:
    eraser, the window open on Results, a post). This gives each source's own spike, without the others mixed in.
 
 Two games: one that loads the graphics card, one that loads the CPU. Each uses a repeatable scene or its own
-built-in benchmark, looped, so runs 1 to 4 need nobody playing and can run unattended (about 8 hours in all).
+built-in benchmark, looped, so runs 1 to 4 need nobody playing and can run unattended (about 8 hours in all). Of the
+games installed on the owner's PC, Cyberpunk 2077 has a built-in benchmark and loads the card. The second is still to be
+picked and checked: Assetto Corsa is the first to try for the CPU.
 
 **Output:** `docs/audits/gaming-<date>.md`. It fills in the §2 table, gives §3.1's table with real numbers, and
 lines up each frame-time spike against what Clip Radar was doing in that 100 ms. The ranking of fixes comes from
@@ -146,7 +195,7 @@ that report. A `gaming-audit` skill, like `speed-audit`, runs it on the owner's 
 
 **Today:** Gaming mode is a choice in Settings › Performance. It holds every queued render until the owner changes
 the mode back (`render_queue._gaming_mode`). Recording and detection carry on. Titles still run during a game, on
-the card.
+the card. Compilations don't go through the queue, so nothing holds them.
 
 **Change:** with the default setting (Keep the PC responsive), a game in front turns on a background policy by
 itself. It turns off once no game has been in front for 60 s. This takes most of §3.1 off the card at once, before
@@ -156,7 +205,7 @@ the finer fixes in §5.
 |---|---|---|
 | Always | Recording, sound measuring, laughter detection (CPU), chat and emotes, finding moments, cutting a moment's footage (stream copy, no card), saving, the ledger | Runs, as today |
 | If phase 1 shows it's free | Rendering with AMF, one at a time, layouts without face tracking | Runs only if its own run (§3.3, run 5) shows no frame-time cost |
-| Held | Whisper on the card or the CPU, the song eraser, face tracking, CPU renders | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
+| Held | Whisper on the card or the CPU, the song eraser, face tracking, CPU renders, compilations | Waits. Resumes strongest moment first (`live_gate`'s priority) once the game closes |
 
 - **Whisper lets go of its models when a game starts**, instead of after 10 minutes. The game gets the VRAM back.
 - The choice in Settings stays as three options: Keep the PC responsive (the policy above), Gaming mode (always
@@ -217,11 +266,17 @@ less has to be held. Each fix is measured with §3.3's run 5 for its source, bef
   Record the render time, CPU, the card's copy, 3D and decode load, VRAM, and the game's frame times (§3.3, run 5). The
   picture must match today's at SSIM 0.995 or better (#47 §5). The path that costs the game least wins, even if the
   render is slower. Check that the FFmpeg shipped in Setup has the same filters as the owner's copy.
-- **The window stops drawing while it's hidden.** Every timer stops while `document.hidden` and refreshes once when
-  the window comes back. Animations pause too. If WebView2 still draws on the card while hidden, test it with GPU
-  drawing off (`--disable-gpu` through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`). The UI is light enough for the CPU.
+- **The window stops drawing behind a game.** Minimized and in the notification area are done (6.12.3). Left: a window
+  still open behind a full-screen game. With a game in front, tell the page it's hidden the same way
+  (`window_vis.page_visible`) and show it again when the game goes, but not when Clip Radar is on a second monitor,
+  where the owner can see it. The timers that don't check `document.hidden` yet do then. If WebView2 still draws on the
+  card while hidden, test it with GPU drawing off (`--disable-gpu` through
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`). The UI is light enough for the CPU.
 - **The song eraser on the CPU during a game.** Its "runs on: Automatic" already moves it to the CPU when the card
-  is busy. Make a game in front count as busy, whatever the card's load reads.
+  is busy, but not when it's Clip Radar's own Whisper that has it. Make a game in front count as busy, whatever the
+  card's load reads and whoever has it.
+- **Reading the card's load without a new process.** If `typeperf` shows up in run 5, read `pdh.dll` directly, or skip
+  the once-a-minute reading while a game is in front.
 
 Not a gaming problem: nobody posts while they play. Posting's Chromium (`studio_auto.py`) is left out of the spike
 hunt. If `--disable-gpu` makes posting lighter at no cost, it can go in as a small extra.
