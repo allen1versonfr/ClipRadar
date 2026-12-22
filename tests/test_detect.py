@@ -292,5 +292,39 @@ check("a long stream's weak, spread-out chat delay is found", all(sure and 2 <= 
 fp = [detect.estimate_delay(*_sim(100 + s, n, couple=False), None)[1] for n in (1800, 7200, 21832) for s in range(8)]
 check("random data is never 'sure' of a delay, short or long", not any(fp), sum(fp))
 
+# ---------------------------------------------------------------- 6.15.0: a reaction that keeps going (analysis.HELD_S)
+import analysis  # noqa: E402
+
+
+def _held(sustain=True, music=False, lasting=40):
+    """An hour with a 5-second spike at 1000 and, at 2400, a reaction a bit weaker that lasts; a loud minute at 3200."""
+    n = 3600
+    chat_z, audio_z = np.zeros(n, dtype=np.float32), np.zeros(n, dtype=np.float32)
+    chat_z[998:1003] = 8.0
+    chat_z[2400 - lasting // 2:2400 + lasting // 2] = 6.5
+    if music:
+        audio_z[3170:3230] = 6.0
+    a = analysis.Analysis(float(n), chat_z, audio_z, True, True, said_rate=np.ones(n, dtype=np.float32), sustain=sustain)
+    a.combine(60, dict(detect.preset("any"), emotes=0, surge=0, react=0, agree=0))
+    return a
+
+
+h0, h1 = _held(False), _held()
+check("a short spike used to come before a reaction that keeps going", h0.score[1000] > h0.score[2400], (h0.score[1000], h0.score[2400]))
+check("a reaction that keeps going comes first now", h1.score[2400] > h1.score[1000], (h1.score[1000], h1.score[2400]))
+check("the parts still add up to the score", all(abs(sum(detect.breakdown(h1, t).values()) - h1.score[t]) < 0.1 for t in (1000, 2400)),
+      [(detect.breakdown(h1, t), float(h1.score[t])) for t in (1000, 2400)])
+lm0, lm1 = _held(False, True), _held(True, True)
+check("a loud minute (a song) gains nothing by lasting", lm1.score[3200] <= lm0.score[3200] + 0.01 and lm1.parts["held"][3200] == 0,
+      (lm0.score[3200], lm1.score[3200]))
+quiet = analysis.Analysis(600.0, np.full(600, 0.6, dtype=np.float32), np.zeros(600, dtype=np.float32), True, True,
+                          said_rate=np.ones(600, dtype=np.float32))
+quiet.combine(60, dict(detect.preset("any"), emotes=0, surge=0, react=0, agree=0))
+check("nor does a long murmur in chat", float(quiet.parts["held"].max()) == 0, float(quiet.parts["held"].max()))
+nochat = analysis.Analysis(600.0, np.zeros(600, dtype=np.float32), np.ones(600, dtype=np.float32), False, True)
+nochat.combine(60, detect.preset("any"))
+check("a video without chat is scored as before", "held" not in nochat.parts and abs(float(nochat.score[300]) - 1) < 0.01, float(nochat.score[300]))
+check("a live moment's own analysis follows its stream's: off", "held" not in h0.part(900, 1100).parts and "held" in h1.part(900, 1100).parts)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

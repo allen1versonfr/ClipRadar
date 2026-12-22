@@ -1191,6 +1191,7 @@ class LiveSession:
         an.noise = detect.noise_mult(an)
         an.talk = detect.talk_mult(an.said_rate, an.talk_rate, an.emote_rate if emo is not None and use_chat else None) \
             if an.has_chat else None
+        an.sustain = False          # the seconds after a moment aren't there yet: its score would change as they come in
         an.combine(cw, getattr(self, "weights", None) or detect.preset("any"))
         return an
 

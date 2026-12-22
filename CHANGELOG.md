@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   clips aren't changed. Settings › Storage shows how much space compilations take and can delete them.
 - Searching History for words "in quotes" finds them in a row.
 
+### Changed
+- **A reaction that keeps going counts for more than a quick spike.** On 15 real Twitch streams, the top 20 found 46% of the
+  moments viewers clipped (36% before), and Automatic suggested about 20 clips a stream (26 before). It applies to streams
+  with chat, not to live clipping. Details: `docs/audits/ranking-held-2026-12-22.md`.
+
 ## [6.14.0] - 22/12/2026
 
 ### Added
