@@ -18,6 +18,8 @@
 | GET | `/api/studio` |
 | GET | `/api/ping` |
 | GET | `/api/recent` |
+| GET | `/api/overview` |
+| GET | `/api/recent/thumb/{id}` |
 | GET | `/api/live/{id}` |
 | GET | `/api/twitch` |
 | GET | `/api/learning` |

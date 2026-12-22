@@ -58,10 +58,10 @@ export function Overview({ clips, curve, dur, cur, free, playhead, onClip, onPre
       }
       g.font = '600 10.5px Inter, system-ui, sans-serif'; g.textAlign = 'center'
       for (const { c, x, label } of markers(clips, cur, D, Wd, span, !!live)) {
-        g.fillStyle = keyOf(c) === cur && !free ? '#e9eaed' : c.state === 'kept' ? acc : c.state === 'skipped' ? '#4a4d56' : isGem(c) ? '#c9a7ff' : '#a3a6ae'
+        g.fillStyle = keyOf(c) === cur && !free ? '#f0f5f2' : c.state === 'kept' ? acc : c.state === 'skipped' ? '#4a4d56' : isGem(c) ? '#c9a7ff' : '#a3a6ae'
         g.fillText(label, x, Ht - 2)
       }
-      if (ph != null) { g.fillStyle = '#e9eaed'; g.fillRect(Math.round(ph / D * Wd) - 1, 0, 2, base) }
+      if (ph != null) { g.fillStyle = '#f0f5f2'; g.fillRect(Math.round(ph / D * Wd) - 1, 0, 2, base) }
       if (live?.recording) { g.fillStyle = '#f2484d'; g.fillRect(Wd - 2, 0, 2, base) }      // the live edge
     }
     let t = 0

@@ -42,6 +42,7 @@ import exports
 import framing
 import hashtags
 import history
+import home
 import hotkey
 import learning
 import ledger
@@ -357,8 +358,13 @@ class Handler(BaseHTTPRequestHandler):
             S.last_ping[0] = time.time()
             return self._json({"ok": True})
         if p == "/api/recent":
-            rec_ = [r_ for root in (locations.project_roots() or [S.WORKROOT]) for r_ in engine.recent_projects(root)]
-            return self._json(sorted(rec_, key=lambda x: -x["updated"])[:8])
+            return self._json(home.recent())
+        if p == "/api/overview":
+            return self._json(home.overview())          # 6.21.0: Home's counts
+        m = re.fullmatch(r"/api/recent/thumb/(\w+)", p)
+        if m:
+            pic = home.cover(m.group(1))
+            return self._send_file(pic, "image/jpeg", cache=True) if pic else self._err("No picture for that video.", 404)
         m = re.fullmatch(r"/api/live/(\w+)", p)
         if m:
             sess = S.live_sessions.get(m.group(1))

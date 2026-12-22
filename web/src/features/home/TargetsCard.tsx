@@ -38,10 +38,11 @@ const load = () => api(Targets, '/api/targets')
 /** Home › Targets (5.5): streamers Clip Radar starts clipping on its own as soon as they go live. */
 export function TargetsCard() {
   const toast = useToast()
-  const { data, refresh } = usePoll(useCallback(load, []), 10_000)
+  const { data, error: failed, refresh } = usePoll(useCallback(load, []), 10_000)
   const [src, setSrc] = useState('')
   const [error, setError] = useState('')
   const [open, setOpen] = useState('')
+  const [adding, setAdding] = useState(false)
   const list = data?.targets ?? []
   // a target clips with the render style and captions you use now
   useEffect(() => { void api(Targets, '/api/targets/update', { id: '*', params: liveParams() }).catch(() => {}) }, [])
@@ -64,45 +65,52 @@ export function TargetsCard() {
   }
 
   return (
-    <section className="panel source targets" aria-labelledby="targets-h" data-testid="targets">
+    <section className="targets" aria-labelledby="targets-h" data-testid="targets">
       <header>
-        <h2 id="targets-h">Targets</h2>
-        <p className="muted">Streamers Clip Radar watches for you. As soon as one goes live it starts clipping them on its own, with
-          their settings below, and starts again on their next stream. With Export the stream when it's saved on, each stream is also
-          exported on its own once it ends, its songs erased. Clip Radar has to be open.</p>
+        <h2 id="targets-h" className="display">Watching for</h2>
+        <Help label="Watching for" text="Streamers Clip Radar watches for you (Targets). As soon as one goes live it starts clipping them on its own, with their settings, and starts again on their next stream. With Export the stream when it's saved on, each stream is also exported on its own once it ends, its songs erased. Clip Radar has to be open." />
+        <button className="btn sm" aria-expanded={adding} onClick={() => setAdding(!adding)} data-testid="target-new">{adding ? 'Done' : 'Add'}</button>
       </header>
-      <div className="row">
-        <input className="input grow" aria-label="Streamer to add: a Twitch channel or a YouTube channel" data-testid="target-input"
-               placeholder="twitch.tv/name, or youtube.com/@name" spellCheck={false} autoComplete="off" value={src}
+      {adding && <div className="row">
+        <input className="input grow" aria-label="Streamer to add: a Twitch channel or a YouTube channel" data-testid="target-input" autoFocus
+               placeholder="twitch.tv/name or youtube.com/@name" spellCheck={false} autoComplete="off" value={src}
                onChange={e => setSrc(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add() }} />
         <button className="btn" onClick={() => void add()} disabled={!src.trim()} data-testid="target-add">Add</button>
-      </div>
+      </div>}
       {error && <p className="err-tx" role="alert">{error}</p>}
-      {data && <AlertsForm a={data.alerts} onSaved={refresh} />}
-      {list.length === 0
-        ? <p className="muted small" data-testid="targets-empty">No targets yet. Add a streamer and they're clipped every time they go live.</p>
-        : <ul className="targets-list" aria-label="Targets">
-          {list.map(t => (
-            <li key={t.id} className={`target${!t.on ? ' off' : !t.live && !t.session ? ' idle' : ''}`} data-testid="target">
-              <div className="target-row">
-                <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
-                <a className="ellipsis target-name name-link" href={`#streamers/${encodeURIComponent((t.name || t.channel).replace(/^@/, '').toLowerCase())}`}
-                   title={`${t.source}: open ${t.name || t.channel}'s page`} data-testid="target-page"><b>{t.name || t.channel}</b></a>
-                <span className="muted small">{t.platform === 'youtube' ? 'YouTube' : 'Twitch'}</span>
-                <span className="grow small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}{t.next ? ` ${t.next}` : ''}</span>
-                {t.session && <RecBadge vod={t.vod} active={t.recording} compact />}
-                {t.session && <a className="btn sm" href={liveUrl(t.session)}>Open</a>}
-                <label className="chk inline" title={t.on ? 'Watching: clipped when they go live' : 'Not watched'}>
-                  <input type="checkbox" checked={t.on} aria-label={`Watch ${t.name || t.channel}`} data-testid="target-on"
-                         onChange={e => void change(t, { on: e.target.checked })} /><span className="small">Watch</span></label>
-                <button className="btn sm ghost" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? '' : t.id)}
-                        data-testid="target-edit">Settings</button>
-                <button className="btn sm ghost" aria-label={`Remove ${t.name || t.channel}`} onClick={() => void remove(t)}>Remove</button>
-              </div>
-              {open === t.id && <TargetSettingsForm s={t.settings} name={t.name || t.channel} onChange={p => change(t, { settings: p })} />}
-            </li>
-          ))}
+      {!data ? <p className={failed ? 'err-tx small' : 'muted small'}>{failed ? `Couldn't list who you're watching for: ${failed}` : 'Loading…'}</p>
+        : list.length === 0
+        ? <p className="muted small" data-testid="targets-empty">Nobody yet. Add a streamer and they're clipped every time they go live.</p>
+        : <ul className="targets-list" aria-label="Watching for">
+          {list.map(t => {
+            const name = t.name || t.channel
+            return (
+              <li key={t.id} className={`target${!t.on ? ' off' : !t.live && !t.session ? ' idle' : ''}`} data-testid="target">
+                <div className="target-row">
+                  <span className={`dot ${!t.on ? 'off' : t.live ? 'live' : 'idle'}`} aria-hidden />
+                  <div className="target-main">
+                    <a className="ellipsis target-name name-link" href={`#streamers/${encodeURIComponent(name.replace(/^@/, '').toLowerCase())}`}
+                       title={`${t.source}: open ${name}'s page`} data-testid="target-page"><b>{name}</b></a>
+                    <span className="small target-note" data-testid="target-note">{t.note}{t.alert_error ? ` ${t.alert_error}` : ''}{t.next ? ` ${t.next}` : ''}</span>
+                    {t.session && <RecBadge vod={t.vod} active={t.recording} compact />}
+                  </div>
+                  {t.session && <a className="btn sm" href={liveUrl(t.session)}>Open</a>}
+                  <button className="btn sm ghost" aria-expanded={open === t.id} aria-label={`Settings for ${name}`} onClick={() => setOpen(open === t.id ? '' : t.id)}
+                          data-testid="target-edit">Settings</button>
+                </div>
+                {open === t.id && <div className="target-more">
+                  <div className="target-top">
+                    <label className="chk inline"><input type="checkbox" checked={t.on} aria-label={`Watch ${name}`} data-testid="target-on"
+                           onChange={e => void change(t, { on: e.target.checked })} /><span>Watch<small>{t.platform === 'youtube' ? 'YouTube' : 'Twitch'}. Off: not clipped when they go live.</small></span></label>
+                    <button className="btn sm ghost" aria-label={`Remove ${name}`} onClick={() => void remove(t)}>Remove</button>
+                  </div>
+                  <TargetSettingsForm s={t.settings} name={name} onChange={p => change(t, { settings: p })} />
+                </div>}
+              </li>
+            )
+          })}
         </ul>}
+      {data && <AlertsForm a={data.alerts} onSaved={refresh} />}
     </section>
   )
 }

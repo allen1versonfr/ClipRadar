@@ -10,7 +10,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { AUTO_DEFAULTS, AutoExportForm, type Choices } from './AutoExport'
 import { Help } from '../../components/Tip'
-import { PRESETS } from './VodCard'
+import { PRESETS, type Way } from './VodCard'
 
 // 6.0.0: hands-free is gone, so there's no mode to pick: moments wait for you in Moments
 // how many clips (live.py FREQUENCY: the score a moment needs, and the time between two)
@@ -21,10 +21,9 @@ export const FREQS: Array<[string, string, string]> = [
   ['lots', 'Lots', 'Anything that stands out, however close together. Expect many clips to skip.']]
 const loadTwitch = () => api(Twitch, '/api/twitch')
 
-export function LiveCard({ status }: { status: Status | undefined }) {
+export function useLive(status: Status | undefined): Way & { replay: boolean; setReplay: (on: boolean) => void } {
   const toast = useToast()
   const pref = <T,>(k: string, d: T) => getPref<T>(k, d)
-  const [src, setSrc] = useState(() => pref('liveSrc', ''))
   const [freq, setFreq] = useState(() => pref('liveFreq', 'normal'))
   const [preset, setPreset] = useState(() => pref('livePreset', 'any'))
   const [minQ, setMinQ] = useState(() => pref('liveMinQ', '0'))
@@ -38,14 +37,13 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   // 5.46.0: Replay: a video already on this PC, read as if it were live, to see what live clipping would clip
   const [replay, setReplay] = useState(() => pref('liveReplay', false))
   const [speed, setSpeed] = useState(() => pref('liveReplaySpeed', '4'))
-  const [replaySrc, setReplaySrc] = useState(() => pref('liveReplaySrc', ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const twitch = usePoll(loadTwitch, 60_000).data
   const save = <T,>(k: string, set: (v: T) => void) => (v: T) => { set(v); setPref(k, v) }
 
-  async function start() {
-    const source = (replay ? replaySrc : src).trim().replace(/^"(.*)"$/, '$1')
+  async function start(link: string) {
+    const source = link.trim().replace(/^"(.*)"$/, '$1')
     if (!source) return
     if (status?.ffmpeg === false) { toast('Download the missing tools first.', 'err'); return }
     setPref(replay ? 'liveReplaySrc' : 'liveSrc', source)
@@ -71,27 +69,12 @@ export function LiveCard({ status }: { status: Status | undefined }) {
   }
 
   const hk = status?.hotkey
-  return (
-    <section className="panel source" aria-labelledby="live-h">
-      <header>
-        <h2 id="live-h">Live stream</h2>
-        <p className="muted">Clip a stream that's on air now.<Help label="Live stream" text="Clip a Twitch or YouTube stream that's on air now, so you can just watch. You can clip more than one at once. To clip a streamer as soon as they go live, add them under Targets." /></p>
-      </header>
-      {replay
-        ? <input className="input" aria-label="Video to replay" placeholder="A video file, or a past broadcast you've opened before"
-                 spellCheck={false} autoComplete="off" value={replaySrc} onChange={e => save('liveReplaySrc', setReplaySrc)(e.target.value)}
-                 onKeyDown={e => { if (e.key === 'Enter') void start() }} data-testid="live-replay-src" />
-        : <input className="input" aria-label="Twitch channel or YouTube livestream" placeholder="twitch.tv/name, or a YouTube live link"
-                 spellCheck={false} autoComplete="off" value={src} onChange={e => save('liveSrc', setSrc)(e.target.value)}
-                 onKeyDown={e => { if (e.key === 'Enter') void start() }} />}
-      <div className="row wrap">
-        <label className="chk"><input type="checkbox" checked={replay} onChange={e => save('liveReplay', setReplay)(e.target.checked)} data-testid="live-replay" />
-          <span><span className="chk-head">Replay a saved video<Help label="Replay a saved video" text="Reads a video already on this PC as if it were live, with the settings below, to see what live clipping would have clipped. Use a video file or the link of a past broadcast you've opened before. Its saved chat is read along with it. The live page's times are real seconds: at 4×, a minute of the video goes by in 15 s." /></span></span></label>
-        {replay && <label>Speed
-          <select className="input" value={speed} onChange={e => save('liveReplaySpeed', setSpeed)(e.target.value)} data-testid="live-replay-speed">
-            <option value="1">1× (as live)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
-          </select></label>}
-      </div>
+  const [lo, hi] = lengthRange(Number(length), bounds)
+  return {
+    label: replay ? 'Start replay' : 'Start live clipping', busy, start, replay, setReplay: save('liveReplay', setReplay),
+    summary: [replay && `replay at ${speed}×`, PRESETS.find(p => p[0] === preset)?.[1], !replay && saveVod && 'saves the whole stream', `clips ${lo} to ${hi} s`]
+      .filter(Boolean).join(' · '),
+    settings: <>
       <div className="form-grid two">
         <div className="fld span2">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>
         <label>Stream type
@@ -121,6 +104,17 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           <small>{saveVod ? 'Songs named, ready to erase.' : 'Needs Save the whole stream.'}</small></span></label>
       <AutoExportForm c={auto} onChange={changeAuto} needsVod={!saveVod} testid="live-auto" />
       </>}
+      <div className="row wrap">
+        <label className="chk"><input type="checkbox" checked={replay} onChange={e => save('liveReplay', setReplay)(e.target.checked)} data-testid="live-replay" />
+          <span><span className="chk-head">Replay a saved video<Help label="Replay a saved video" text="Reads a video already on this PC as if it were live, with the settings below, to see what live clipping would have clipped. Use a video file or the link of a past broadcast you've opened before. Its saved chat is read along with it. The live page's times are real seconds: at 4×, a minute of the video goes by in 15 s." /></span></span></label>
+        {replay && <label>Speed
+          <select className="input" value={speed} onChange={e => save('liveReplaySpeed', setSpeed)(e.target.value)} data-testid="live-replay-speed">
+            <option value="1">1× (as live)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+          </select></label>}
+      </div>
+    </>,
+    below: <>
+      {error && <p className="err-tx" role="alert">{error}</p>}
       {!replay && <p className="fine">
         {twitch?.signed_in
           ? twitch.turbo ? <>Signed in to Twitch as <b>{twitch.login}</b> with Turbo: recordings come without ads.</>
@@ -128,8 +122,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           : <>Ad breaks are left out of recordings. <a href="#settings/twitch">Sign in to Twitch</a> with Turbo for an ad-free stream.</>}
       </p>}
       {!replay && (hk?.registered || !saveVod) && <p className="fine">{hk?.registered ? `Press ${hk.keys ?? ''} anywhere to clip the last 30 seconds. ` : ''}{saveVod ? '' : 'Only the last 15 minutes of the stream are kept on disk.'}</p>}
-      {error && <p className="err-tx" role="alert">{error}</p>}
-      <footer><button className="btn" disabled={busy} onClick={() => void start()}>{replay ? 'Start replay' : 'Start live clipping'}</button></footer>
-    </section>
-  )
+    </>,
+  }
 }

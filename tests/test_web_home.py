@@ -79,17 +79,26 @@ with sync_playwright() as pw:
 
     page.goto(url + "/next/")
     page.wait_for_selector("[data-testid=find-clips]", timeout=15000)
-    check("Home is the new UI's first screen", page.locator("h1", has_text="New project").count() == 1)
+    check("Home is the new UI's first screen", page.locator("h1", has_text="Drop a stream in").count() == 1)
     bg = page.evaluate("getComputedStyle(document.querySelector('[data-testid=find-clips]')).backgroundColor")
     check("Find clips is the accent green (DESIGN.md)", bg.replace(" ", "") == "rgb(47,227,111)", bg)
-    live_bg = page.evaluate("getComputedStyle([...document.querySelectorAll('button')]"
-                            ".find(b => b.textContent.includes('Start live clipping'))).backgroundColor")
-    check("Start live clipping is a secondary button, so Find clips is the one main action",
-          live_bg.replace(" ", "") != "rgb(47,227,111)", live_bg)
+    check("one main action on the screen", page.locator(".home .btn.primary").count() == 1)
+    # 6.21.0: one box for any link: the switch and the button follow it
+    page.fill("[data-testid=source-input]", "twitch.tv/nova")
+    check("a channel link turns to live clipping", page.inner_text("[data-testid=find-clips]") == "Start live clipping")
+    page.click("[data-testid=home-change]")
+    check("with the live settings under Change", page.get_by_role("group", name="Live clipping settings").count() == 1)
+    page.click("[data-testid=home-change]")
+    page.fill("[data-testid=source-input]", "https://www.twitch.tv/videos/1")
+    check("a past stream's link turns back to Find clips", page.inner_text("[data-testid=find-clips]") == "Find clips")
+    page.fill("[data-testid=source-input]", "")
+    check("a new install isn't shown a row of zeros", page.locator(".counts").count() == 0
+          and "Paste a link above" in page.inner_text("[data-testid=streams-empty]"))
     check("no tools banner when the tools are there", page.locator("[data-testid=tools-banner]").count() == 0)
 
     # choices made here are remembered
-    vodcard = page.get_by_role("region", name="Past broadcast or video")
+    page.click("[data-testid=home-change]")        # folded into one line until opened
+    vodcard = page.get_by_role("group", name="Finished video settings")
     vodcard.get_by_label("Clips to suggest").select_option("5")
     vodcard.get_by_label("Stream type").select_option("gaming")
     page.set_viewport_size({"width": 1536, "height": 830})  # 1080p desktop at 125% scaling, minus window chrome
@@ -151,25 +160,32 @@ with sync_playwright() as pw:
     # back in the new UI: Recent has it, and a click opens it again (no second download)
     page.goto(url + "/next/#home")
     page.wait_for_selector("[data-testid=recent-row]", timeout=15000)
-    check("Recent lists the video", "home_test" in page.locator("[data-testid=recent-table]").inner_text())
+    check("Your streams lists the video", "home_test" in page.locator("[data-testid=recent-table]").inner_text())
+    pic = page.locator("[data-testid=recent-row] img")
+    page.wait_for_function("document.querySelector('[data-testid=recent-row] img')?.naturalWidth > 0", timeout=15000)
+    check("with its picture and its signal", pic.count() == 1 and page.locator("[data-testid=recent-row] .sig.hot").get_attribute("d") != "")
+    todo = page.locator("[data-testid=count-todo] b").inner_text()
+    check("and the clips to go through are counted", todo == str(len(clips)), (todo, len(clips)))
     for width, height in ((1920, 1009), (1280, 650), (650, 510), (2400, 1250)):
         page.set_viewport_size({"width": width, "height": height})
         layout = page.evaluate("""() => {
           const main = document.querySelector('.main'), rail = document.querySelector('.rail');
           const bar = document.querySelector('.status-bar');
           main.scrollTop = main.scrollHeight;
-          const rect = bar.getBoundingClientRect();
+          const rect = bar.getBoundingClientRect(), box = document.querySelector('.app').getBoundingClientRect();
           return {x: document.documentElement.scrollWidth, y: document.documentElement.scrollHeight,
-                  rail: rail.getBoundingClientRect().top, bottom: rect.bottom};
+                  rail: rail.getBoundingClientRect().top, bottom: rect.bottom, app: box.bottom, barH: rect.height,
+                  menu: innerWidth > 720 ? rail.scrollHeight - rail.clientHeight : 0, side: main.scrollWidth - main.clientWidth};
         }""")
         check(f"Home shell stays in the viewport at {width}x{height}",
               layout["x"] == width and layout["y"] == height and abs(layout["rail"]) < 2
-              and abs(layout["bottom"] - height) < 2, layout)
+              and abs(layout["bottom"] - height) < 2 and layout["side"] == 0, layout)
+        check(f"the whole menu fits at {width}x{height}", layout["menu"] <= 1, layout)
     page.set_viewport_size({"width": 1280, "height": 800})
-    page.locator("[data-testid=recent-row]").first.click()
+    page.locator("[data-testid=recent-open]").first.click()
     page.wait_for_function("location.hash.startsWith('#review/')", timeout=60000)
     page.wait_for_selector("[data-testid=batch-bar]", state="visible", timeout=60000)
-    check("a Recent video opens again in Review", len(page.evaluate("ClipRadarTest.clips()")) >= 1)
+    check("one of Your streams opens again in Review", len(page.evaluate("ClipRadarTest.clips()")) >= 1)
     check("no errors in the page", not errors, errors[:5])
     browser.close()
 

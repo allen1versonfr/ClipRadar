@@ -263,6 +263,20 @@ def recent_projects(workroot: str, limit: int = 8) -> list:
         if not m.get("local") and not project_video(os.path.join(workroot, d)):
             continue
         out.append({"title": m.get("title", d), "source": src, "updated": m.get("updated", 0),
-                    "duration": m.get("duration", 0), "review": m.get("review")})
+                    "duration": m.get("duration", 0), "review": m.get("review"),
+                    # 6.21.0: Home › Your streams: how loud it was, and its picture (a video saved before has no signal)
+                    "signal": m.get("signal") or None, "cover": m.get("cover") or "", "workdir": os.path.join(workroot, d)})
     out.sort(key=lambda x: -x["updated"])
     return out[:limit]
+
+
+def cover_file(workdir: str, cover: str = "") -> str:
+    """A video's picture for Home: the thumbnail its notes name, else any clip's thumbnail (videos from before 6.21.0,
+    or whose named one was cleared). "" when it has none."""
+    folder = os.path.join(workdir, "thumbs")
+    if cover and cover == os.path.basename(cover) and os.path.isfile(os.path.join(folder, cover)):
+        return os.path.join(folder, cover)
+    try:
+        return next((os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.startswith("t_") and n.endswith(".jpg")), "")
+    except OSError:
+        return ""

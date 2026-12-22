@@ -138,7 +138,7 @@ with sync_playwright() as pw:
     try:
         page.goto(url + "/#home")
         page.get_by_test_id("nav-schedule").wait_for()
-        names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.firstChild.textContent)")
+        names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.querySelector('span').textContent)")
         check("Schedule is in the rail, between Exports and Results", names[2:5] == ["Exports", "Schedule", "Results"], names)
 
         # ---- empty

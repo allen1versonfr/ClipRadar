@@ -120,9 +120,9 @@ export const Timeline = forwardRef<TimelineHandle, {
         const na = clamp(now - gs * 0.1, 0, Math.max(0, props.current.dur - gs))
         go(na, na + gs, now < a || now > b + span * 0.5)      // a jump far off screen (a seek) isn't glided
       }
-      g.fillStyle = '#0e0f11'; g.fillRect(0, 0, w, H)
+      g.fillStyle = '#080c0a'; g.fillRect(0, 0, w, H)
       const st = rulerStep(span, w)                      // ruler
-      g.font = '10px Inter, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#90939c'; g.strokeStyle = '#26272c'; g.lineWidth = 1
+      g.font = '10px Inter, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#9aa89f'; g.strokeStyle = '#212c25'; g.lineWidth = 1
       for (let t = Math.ceil(a / st) * st; t <= b; t += st) {
         const px = Math.round(x(t)) + 0.5
         g.beginPath(); g.moveTo(px, 10); g.lineTo(px, H); g.stroke()
@@ -173,14 +173,14 @@ export const Timeline = forwardRef<TimelineHandle, {
       }
       // outside the clip dimmed, the clip framed, the cut Clip Radar found dashed
       const xs = x(c.start), xe = x(c.end)
-      g.fillStyle = 'rgba(14,15,17,.62)'; g.fillRect(0, 12, Math.max(0, xs), H); g.fillRect(xe, 12, Math.max(0, w - xe), H)
+      g.fillStyle = 'rgba(8,12,10,.62)'; g.fillRect(0, 12, Math.max(0, xs), H); g.fillRect(xe, 12, Math.max(0, w - xe), H)
       const orig = c.orig
       if (orig && (Math.abs(orig[0] - c.start) > 0.01 || Math.abs(orig[1] - c.end) > 0.01)) {
-        g.setLineDash([3, 3]); g.strokeStyle = '#90939c'
+        g.setLineDash([3, 3]); g.strokeStyle = '#9aa89f'
         for (const t of orig) { const px = Math.round(x(t)) + 0.5; g.beginPath(); g.moveTo(px, 14); g.lineTo(px, H); g.stroke() }
         g.setLineDash([])
       }
-      const acc = lk ? '#90939c' : accent
+      const acc = lk ? '#9aa89f' : accent
       g.strokeStyle = acc; g.lineWidth = 1.5; g.strokeRect(xs, 13, xe - xs, H - 14)
       for (const [px, which] of [[xs, 's'], [xe, 'e']] as const) {
         const hot = hover.current === which || drag.current?.which === which
@@ -189,7 +189,7 @@ export const Timeline = forwardRef<TimelineHandle, {
           const label = fmtA(which === 's' ? c.start : c.end)
           g.font = '600 10.5px Inter, sans-serif'
           const tw = g.measureText(label).width + 8, lx = clamp(px - tw / 2, 0, w - tw)
-          g.fillStyle = '#e9eaed'; g.fillRect(lx, 14, tw, 14); g.fillStyle = '#0e0f11'; g.textBaseline = 'middle'; g.fillText(label, lx + 4, 21)
+          g.fillStyle = '#f0f5f2'; g.fillRect(lx, 14, tw, 14); g.fillStyle = '#080c0a'; g.textBaseline = 'middle'; g.fillText(label, lx + 4, 21)
         }
       }
       const ph = x(now)                                  // the playhead

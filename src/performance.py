@@ -262,6 +262,12 @@ def set_takedown(key: str, verdict: str, why: str = "", how: str = "you") -> dic
     return out
 
 
+def posted_since(t: float) -> int:
+    """How many posts went up since t (Home's count, 6.21.0)."""
+    with _lock:
+        return sum(float(p.get("posted_at") or 0) >= t for p in _load()["posts"].values())
+
+
 def external_items() -> list:
     with _lock:
         return list(_load()["external"].values())

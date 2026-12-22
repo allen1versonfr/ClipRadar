@@ -150,6 +150,7 @@ jobs:
           tests/test_deepscan.py
           tests/test_cancel.py
           tests/test_running_now.py
+          tests/test_home.py
           tests/test_media_end.py
           tests/test_retry.py
           tests/test_chattitles.py

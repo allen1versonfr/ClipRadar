@@ -408,7 +408,7 @@ describe('Review', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'The video file is missing.' }), { status: 500 })))
     renderReview()
     expect((await screen.findByRole('alert')).textContent).toContain('The video file is missing')
-    expect(screen.getByRole('link', { name: 'Home › Recent' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Home › Your streams' })).toBeTruthy()
   })
 })
 
