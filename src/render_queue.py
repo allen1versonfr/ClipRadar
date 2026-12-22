@@ -969,7 +969,7 @@ def queue_note() -> dict:
         why = gamehold.why()
         if why:
             said = ("Gaming mode is holding queued clips. Change the mode in Settings › Performance to resume." if why == "gaming" else
-                    "A game is open, so queued clips wait until it's closed. Settings › Performance › Finish faster renders during games.")
+                    "Queued clips are waiting for the game to close. To render during games, pick Finish faster in Settings › Performance.")
             return {"note": "", "held": [said] if any(x["status"] == "queued" for x in items) else []}
     if not items:
         return {"note": "", "held": []}
