@@ -60,7 +60,7 @@ describe('Home', () => {
     await waitFor(() => expect(calls.some(c => c[0] === '/api/analyze')).toBe(true))
     const body = calls.find(c => c[0] === '/api/analyze')![1]
     expect(body).toEqual({
-      source: 'https://www.twitch.tv/videos/1', chat_file: '', count: 20, length: 0, chat_weight: 55,
+      screen_chat: true, source: 'https://www.twitch.tv/videos/1', chat_file: '', count: 20, length: 0, chat_weight: 55,
       detect: { preset: 'gaming', sensitivity: 'normal', chat_delay: 'auto' }, emotes: true, max_height: 720, cookies: '',
       events: true, deep_scan: false, deep_model: 'auto', language: 'en', whole: 'auto',
     })

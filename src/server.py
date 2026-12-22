@@ -68,6 +68,7 @@ import titlelearn
 import titles
 import hotkey
 import safety
+import screenchat
 import updater
 import chatsignal
 import chattitles
@@ -492,7 +493,7 @@ def _export_alert(job: dict, ok: bool) -> None:
     try:
         res = job.get("result") if isinstance(job.get("result"), dict) else {}
         name = job.get("name") or os.path.basename(str(res.get("path") or res.get("folder") or ""))
-        notify.export_ended(job["kind"], name, ok, str(job.get("error") or ""))
+        notify.export_ended(job["kind"], name, ok, str(job.get("error") or ""), path=str(res.get("path") or res.get("folder") or ""))
     except Exception:
         pass
 
@@ -1148,6 +1149,18 @@ def _precut(body: dict, s, an) -> bool:
     return (s.info or {}).get("platform") == "x" and an.duration <= PRECUT_AUTO_MAX and not s.chat
 
 
+def _whole_asked(body: dict) -> bool:
+    """Home › It's already a clip: Already a clip. There are no moments to find in it."""
+    return body.get("whole") is True or body.get("whole") == "yes"
+
+
+def _screen_chat_soon(workdir: str, video: str, log, check):
+    """screenchat.ensure() on a thread of its own, as part of this job (Cancel ends it)."""
+    import acquire
+    go = procjob.bind(lambda: screenchat.ensure(workdir, video, float(engine.probe(video)["duration"] or 0), log, check=check))
+    return acquire._Soon.start(("screenchat", workdir), lambda _s: go())
+
+
 # where each part of opening a video ends on its bar: the download (with joining it), then finding moments;
 # thumbnails take the rest. Measured on a 9-hour Twitch VOD: about 13 minutes downloading, 3 finding
 # moments (the sound is listened to during the download), 11 s of thumbnails.
@@ -1209,11 +1222,24 @@ def do_analyze(job, body: dict):
         step("Loading 7TV, BTTV and FFZ emotes")
         es = emotes.for_channel(engine._meta(s.workdir).get("streamer_id", ""), s.streamer, log)
         step("Finding the best moments")
+    # 6.16.0: no chat of its own (a VOD reposted to YouTube): the chat left in its picture, looked for while the sound is
+    # listened to. A video opened before keeps the ranking its clips were found with
+    onscreen = None
+    if not s.chat and not saved and body.get("screen_chat", True) and not _whole_asked(body):
+        onscreen = _screen_chat_soon(s.workdir, s.video, log, check)
     an = analysis.analyze_cached(s.workdir, s.video, s.chat, chat_delay=det["chat_delay"],
                                chat_weight_pct=float(body.get("chat_weight", detect.preset(det["preset"])["chat"])),
                                log=log, progress=job_progress(job, dl_share if downloading[0] else 0.0, an_end), check=check,
                                events=bool(body.get("events", True)), emote_set=es,
                                weights=detect.preset(det["preset"]), sound=s.sound)
+    if onscreen is not None:
+        if not onscreen.done():
+            step("Reading the chat in the picture")
+        found = onscreen.wait(check)
+        if found and found.get("found"):
+            step("Finding the best moments")
+            screenchat.apply(an, found)
+            an.combine(an.chat_weight_pct)
     delay = an.chat_delay
     pid = _pid_for(s.workdir)
     old = projects.get(pid)
@@ -1623,6 +1649,7 @@ def _ropts(o: dict, ex: Optional[dict] = None) -> render.RenderOpts:
         hw_encode=bool(o.get("hw_encode", True)),
         aspect=o.get("aspect") if o.get("aspect") in render.SHAPES else "9:16",
         track="off" if o.get("track") == "off" else "auto",
+        cam_track="auto" if o.get("cam_track") == "auto" else "off",
         track_target=o.get("track_target") if o.get("track_target") in framing.TARGETS else "auto",
         focus_y=_frac(o.get("focus_y"), 0.4),
         punch=o.get("punch") if o.get("punch") in render.PUNCH_ZOOM else "off",
@@ -2065,7 +2092,7 @@ from live_glue import (  # noqa: E402,F401
 # previews.py: re-exported, so server.<name> still works; code calls previews.<name>
 import previews  # noqa: E402
 from previews import (  # noqa: E402,F401
-    _auto_layout, _framing_dir, _framing_for, _preview_cache, PREVIEW_CACHE_MAX, preview_extras, PREVIEW_KEYS,
+    _auto_layout, _cams_for, cams_view, faces_at, fix_framing, follows, _framing_dir, _framing_for, _preview_cache, PREVIEW_CACHE_MAX, preview_extras, PREVIEW_KEYS,
     _preview_lock, preview_path, _previews, start_preview, start_preview_render, _warm_framing,
 )
 

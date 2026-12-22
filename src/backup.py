@@ -22,7 +22,7 @@ import persist
 KIND = "clipradar-settings"
 SETTINGS = ("export.json", "autoexport.json", "cleanup.json", "hashtags.json", "hotkey.json", "safety.json",
             "titles.json", "youtube.json", "studio.json", "update.json", "gpu.json", "targets.json")
-LEARNED = ("learning.json", "seglearn.json", "titlelearn.json")
+LEARNED = ("learning.json", "seglearn.json", "titlelearn.json", "camlearn.json")
 DROP = {"targets.json": ("alerted",)}          # which streams you were already told about: not a setting
 
 

@@ -69,7 +69,12 @@ USE
                      as Comments: "..."), chapters, and YouTube's own captions,
                      which title clips straight away without waiting for
                      Whisper. Each clip's reason says which of these it came
-                     from. A link with a start
+                     from. A stream reposted to YouTube often still has the
+                     streamer's chat box in the picture: Clip Radar finds it,
+                     follows it when it's moved or resized, and ranks moments
+                     higher where it suddenly speeds up (6.16.0; speed only, it
+                     doesn't read the words. Advanced > Use the chat in the
+                     picture turns it off). A link with a start
                      time (?t=1m30s) opens the preview there. Each clip has a
                      link back to that moment in the original (Clip tab, and
                      Copy source link in Exports) for crediting the source.
@@ -467,9 +472,21 @@ FRAMING
   or right-most person, or the one nearest a focus point you set. Captions in
   the automatic position move off the face. The preview moves the crop the
   same way, and the exact preview shows the real render.
-  Cam only fills the frame with the facecam. Two or more people on camera?
-  Add a facecam (up to four) and drag a box around each: in Cam + game they
-  sit side by side above the game, in Cam only one above the other. Saved
+  Following the wrong person? Pause there, press Pick someone and click who to
+  follow (6.16.0): the crop goes to them and stays with them until the picture
+  cuts. Pick the same spot in two videos and it's where that streamer's next
+  ones start.
+  Facecam (Cam + game, Cam only, Square blur cam only): Follow by itself
+  (6.16.0, the default) finds the camera in each clip and keeps the box on it
+  when it's moved, made bigger or a guest joins. Not right? Drag a new box
+  around the camera, or add or remove one: it holds for every clip of the
+  video where the camera is there, and Clip Radar cuts that streamer's camera
+  the same way next time. Back to automatic undoes that. Where no face is
+  found, the box you drew is used. Fixed keeps one box, exactly where you
+  draw it, in every clip.
+  Cam only fills the frame with the facecam. Two or more people on camera get
+  a box each (up to four; Add a facecam for one that's missed): in Cam + game
+  they sit side by side above the game, in Cam only one above the other. Saved
   framings keep a layout, the facecam boxes, focus, zoom and follow settings
   to reuse in one click.
 

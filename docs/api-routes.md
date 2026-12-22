@@ -172,6 +172,9 @@
 | POST | `/api/cleanup` |
 | POST | `/api/hashtags` |
 | POST | `/api/framing/track` |
+| POST | `/api/framing/cams` |
+| POST | `/api/framing/fix` |
+| POST | `/api/framing/faces` |
 | POST | `/api/preview/extras` |
 | POST | `/api/export` |
 | POST | `/api/streamer` |

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import type { CamSeg } from '../../api/schemas'
+import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
+import { camsAt, followsCams, mostCams, moveFix, removeFix, withCams } from './cams'
+import { drawLayout } from './draw'
+
+const A = [0, 0.7, 0.2, 0.3], B = [0.7, 0, 0.3, 0.4], fa = [0.1, 0.85, 0.05, 0.1], fb = [0.85, 0.2, 0.1, 0.18]
+const segs: CamSeg[] = [{ t: 100, rects: [A], faces: [fa], src: ['auto'] }, { t: 115, rects: [B, A], faces: [fb, null], src: ['fixed', 'added:2'] }]
+const o = (p: Record<string, unknown> = {}) => ({ ...RENDER_DEFAULTS, ...p }) as RenderOpts
+
+describe('facecams that follow by themselves (6.16.0)', () => {
+  it('uses the boxes from the last change before the moment shown', () => {
+    expect(camsAt(segs, 90)).toBe(segs[0])          // a clip trimmed to start earlier, until it's worked out again
+    expect(camsAt(segs, 114.9)).toBe(segs[0])
+    expect(camsAt(segs, 115)).toBe(segs[1])
+    expect(camsAt([], 5)).toBeNull()
+    expect(camsAt(null, 5)).toBeNull()
+  })
+  it('only for layouts with a facecam, and only when it is on', () => {
+    expect(followsCams(o())).toBe(true)
+    expect(followsCams(o({ layout: 'full' }))).toBe(false)
+    expect(followsCams(o({ aspect: '16:9' }))).toBe(false)          // Cam + game on a wide clip is the whole frame
+    expect(followsCams(o({ cam_track: 'off' }))).toBe(false)
+  })
+  it('sends a dragged box as a correction of what it was around', () => {
+    expect(moveFix(segs[0]!, 0, B)).toEqual({ do: 'move', face: fa, box: B })
+    expect(moveFix(segs[1]!, 1, B)).toEqual({ do: 'change', i: 2, box: B })
+    expect(removeFix(segs[1]!, 0)).toEqual({ do: 'remove', face: fb })
+    expect(removeFix(segs[1]!, 1)).toEqual({ do: 'drop', i: 2 })
+  })
+  it('draws them in place of the drawn box, with captions in one place through the clip', () => {
+    const drawn: number[][] = []
+    const g = new Proxy({}, { get: (_, k) => k === 'drawImage' ? (_s: unknown, ...a: number[]) => { drawn.push(a) } : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D
+    const cam = o({ layout: 'cam' }), src = {} as CanvasImageSource
+    const one = drawLayout(g, src, 1000, 1000, 540, 960, withCams(cam, segs[0]!.rects), null, null, 1, 0.4, mostCams(segs))
+    expect(drawn).toHaveLength(1)
+    const two = drawLayout(g, src, 1000, 1000, 540, 960, withCams(cam, segs[1]!.rects), null, null, 1, 0.4, mostCams(segs))
+    expect(drawn).toHaveLength(3)
+    expect([one, two]).toEqual([480, 480])
+    expect(withCams(cam, [])).toBe(cam)
+  })
+})

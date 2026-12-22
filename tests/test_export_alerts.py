@@ -72,5 +72,34 @@ finally:
     subprocess.Popen = real_popen
 check("5.46.0: not the app: no notification on the screen, no PowerShell started", shown is False and not started, started)
 
+# 6.16.0: the notification is Clip Radar's own: its name and icon, a picture, a button, and nothing a title can break
+import xml.dom.minidom as dom  # noqa: E402
+nasty = 'He said "no" </text><text>& <script>\x07 \U0001f602'
+xml = notify.toast_xml(nasty, "Ready in Exports.", picture=notify.icon_path(), wide=True, link="file:///C:/My%20clips?a=1&b=2",
+                       button="Open folder")
+doc = dom.parseString(xml.encode("utf-8"))
+texts = [t.firstChild.data for t in doc.getElementsByTagName("text")]
+check("6.16.0: a title with quotes, tags and a control character is only text", texts == [nasty.replace("\x07", ""), "Ready in Exports."], texts)
+act = doc.getElementsByTagName("action")[0]
+check("6.16.0: the button and a click open the folder", act.getAttribute("arguments") == "file:///C:/My%20clips?a=1&b=2"
+      == doc.documentElement.getAttribute("launch") and act.getAttribute("content") == "Open folder")
+check("6.16.0: a wide picture goes across the top, a tall one by the text", 'placement="hero"' in xml
+      and 'placement="appLogoOverride"' in notify.toast_xml("a", "b", picture=notify.icon_path()))
+check("6.16.0: no link, no button; no picture, no image", "<action" not in notify.toast_xml("a", "b", button="Watch")
+      and "<image" not in notify.toast_xml("a", "b"))
+check("6.16.0: the icon ships with the app", os.path.isfile(notify.icon_path()))
+check("6.16.0: a missing export has no picture", notify._picture("nothing.mp4") == ("", False))
+if sys.platform == "win32":
+    import winreg
+    check("6.16.0: Windows is told Clip Radar's name and icon", notify.register())
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\AppUserModelId\\" + notify.APP_ID) as k:
+        check("6.16.0: named Clip Radar", winreg.QueryValueEx(k, "DisplayName")[0] == "Clip Radar"
+              and os.path.isfile(winreg.QueryValueEx(k, "IconUri")[0]))
+    # Windows' own reader takes the notification (showing it needs a signed-in desktop, which a test runner hasn't)
+    ps = notify._PS.rsplit("[Windows.UI", 1)[0]
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=dict(os.environ, CR_TOAST=xml),
+                       capture_output=True, text=True, timeout=60)
+    check("6.16.0: Windows reads the notification", r.returncode == 0, r.stderr[-300:])
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

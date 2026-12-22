@@ -33,9 +33,11 @@ function pushIn(g: CanvasRenderingContext2D, x: number, y: number, w: number, h:
 
 /** The picture in the chosen layout; returns where captions sit by default (y in canvas px).
  *  zoom, focus: Layout › Punch-in right now (punch.ts), pushing in on what the render pushes in on: the facecam
- *  strip on Cam + game, the picture on Whole frame and Cam only, the finished frame on Blur fit and Square blur. */
+ *  strip on Cam + game, the picture on Whole frame and Cam only, the finished frame on Blur fit and Square blur.
+ *  most: the most facecams at once in this clip, so captions keep one place while cameras come and go. */
 export function drawLayout(g: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, Wd: number, Ht: number,
-  o: RenderOpts, follow: number | null, face: { y: number; h: number } | null, zoom = 1, focus = 0.4): number {
+  o: RenderOpts, follow: number | null, face: { y: number; h: number } | null, zoom = 1, focus = 0.4,
+  most = camRects(o).length): number {
   const z = Math.max(1, Number(o.game_zoom) || 1), lay = layoutOf(o), oh = outSize(o)[1], push = zoom > 1.0001
   const gameCrop = (ow: number, ohh: number): [number, number, number, number] => {
     const a = ow / ohh, cw = Math.min(sw, sh * a) / z, ch = cw / a
@@ -73,7 +75,7 @@ export function drawLayout(g: CanvasRenderingContext2D, src: CanvasImageSource, 
     if (push) pushIn(g, 0, 0, Wd, Ht, zoom, focus)
     rects.forEach((c, i) => camCell(c, 0, i * ch, Wd, ch))
     if (push) g.restore()
-    return rects.length > 1 ? ch : Ht * 0.78
+    return most > 1 ? Ht / most : Ht * 0.78
   }
   if (lay === 'split') {
     const th = Math.round(Ht * clamp(Number(o.cam_height), 0.2, 0.5))

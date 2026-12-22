@@ -30,6 +30,7 @@ import { SCORE_STEPS } from '../../components/ScoreSelect'
 import { ClipHappened } from '../autopilot/WhatHappened'
 import { setReviewTodo } from '../../shell'
 import { EmptyState } from '../../components/EmptyState'
+import { followsCams, useCams } from './cams'
 import { DeepBox, type Detect, DetectDialog, HeadFacts, HeadTools, TitleChoices } from './StreamTools'
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2]
@@ -400,9 +401,30 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     setExact(null)
   }
 
+  // Layout › Facecam › Follow by itself: the boxes over this clip, and your corrections (also who Follow face follows)
+  const upNext = c && !yt ? nextTodo(clips, c) : undefined
+  const camBox = useCams(c, upNext && upNext !== base ? upNext : undefined, eo, m => toast(m, 'err'))
+  // the Layout tab shows the moment you're paused at, else one well into the clip
+  const [pausedAt, setPausedAt] = useState<number | null>(null)
+  useEffect(() => { setPausedAt(null) }, [cur])
+  useEffect(() => {
+    if (tab !== 'layout') return
+    const t = setInterval(() => {
+      const v = getVideo()
+      if (v && v.paused && v.readyState >= 2 && c && v.currentTime > c.start + 0.2 && v.currentTime < c.end) setPausedAt(v.currentTime)
+    }, 300)
+    return () => clearInterval(t)
+  }, [tab, getVideo, c?.start, c?.end])
+
   // following the face (Layout › Follow the face): the crop's path for this clip, worked out by Clip Radar
   const trackFor = c
-  const tk = trackFor ? trackKey(trackFor, eo) : ''
+  // a correction (camBox.ver) asks again; the path from before it is shown until the new one is there
+  const tkOf = (x: Clip, ver = camBox.ver) => `${trackKey(x, eo)}|${ver}`, xkOf = (x: Clip, ver = camBox.ver) => `${extrasKey(x, eo)}|${ver}`
+  const latest = <T,>(m: Record<string, T | null>, of: (v: number) => string) => {
+    for (let v = camBox.ver; v >= 0; v--) { const got = m[of(v)]; if (got) return got }
+    return null
+  }
+  const tk = trackFor ? tkOf(trackFor) : ''
   useEffect(() => {
     if (!trackFor || !tk || tk in tracks || layoutOf(eo) !== 'full' || eo.track === 'off') return
     const t = setTimeout(() => {
@@ -411,10 +433,10 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
         .then(r => setTracks(m => ({ ...m, [tk]: r }))).catch(() => {})
     }, 500)
     return () => clearTimeout(t)
-  }, [tk]) // the key holds everything that changes the path
+  }, [tk, layoutOf(eo), eo.track]) // the key holds everything that changes the path; the layout says if it's wanted
 
   // punch-in's beats and the face the render follows, once per clip and framing (the preview draws them every frame)
-  const xk = trackFor && wantsExtras(eo) ? extrasKey(trackFor, eo) : ''
+  const xk = trackFor && wantsExtras(eo) ? xkOf(trackFor) : ''
   useEffect(() => {
     if (!trackFor || !xk || xk in extras) return
     const t = setTimeout(() => {
@@ -1036,8 +1058,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               <div className="rv-stagecol">
               <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end}>
                 <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
-                         track={tracks[trackKey(c, eo)] ?? null} guides={guides}
-                         extras={wantsExtras(eo) ? extras[extrasKey(c, eo)] ?? null : null}
+                         track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : null} guides={guides}
+                         extras={wantsExtras(eo) ? latest(extras, v => xkOf(c, v)) : null}
                          onOpts={(patch, persist) => setEo(patch, persist)}
                          onMark={(i, patch, persist) => {
                            const ms = (dragMarks ?? wmServer?.marks ?? []).map((m, j) => (j === i ? { ...m, ...patch } : m))
@@ -1194,8 +1216,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               {tab === 'text' && !yt && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
                                             guides={guides} onGuides={v => { setGuides(v); setPref('guides', v) }} onRelisten={relisten}
                                             onSavePresets={async l => { await savePresets('cap_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
-              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} frameAt={c.start + (c.end - c.start) * 0.6} wideOnly={yt}
-                                                framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[trackKey(c, eo)])}
+              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} frameAt={pausedAt ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
+                                                cams={camBox.cams} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
+                                                framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
               <div className="rv-details" data-testid="rv-details" hidden={tab !== 'clip'}>
                 <ContentCheck clip={c} safety={safety} flaggedTab={filter === 'flagged'} proposal={proposal}

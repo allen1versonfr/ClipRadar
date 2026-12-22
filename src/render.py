@@ -116,6 +116,7 @@ class RenderOpts:
     wm_marks: list = field(default_factory=list)
     # 3.9 framing
     track: str = "auto"             # auto: whole-frame crops follow the streamer's face | off
+    cam_track: str = "off"          # 6.16.0: auto: facecam boxes follow the camera through the clip (framecams) | off
     track_target: str = "auto"      # auto | largest | left | right | point (nearest to game_x, focus_y)
     focus_y: float = 0.4            # vertical focus point (for "point")
     # 4.45 punch-in: a short push toward the subject on the clip's big beats (Layout › Punch-in)
@@ -165,6 +166,15 @@ def audio_filter(o: "RenderOpts") -> str:
 def effective_layout(o: "RenderOpts") -> str:
     """Cam + game stacks the facecam over gameplay; in a wide frame that doesn't fit, so it uses the whole frame."""
     return "full" if o.layout == "split" and getattr(o, "aspect", "9:16") == "16:9" else o.layout
+
+
+def cam_shape(o: "RenderOpts", n: int) -> float:
+    """Width / height of the part of the frame each of n facecams fills (build_filter's cells)."""
+    w, h = SHAPES.get(o.aspect, SHAPES["9:16"])
+    lay = effective_layout(o)
+    if lay == "split":
+        return w / n / (h * _num(o.cam_height, 0.33, 0.2, 0.5))
+    return (1.0 if lay == "square_cam" else w / h) * n
 
 
 def _even(x: float) -> int:
@@ -299,7 +309,8 @@ def punch_filter(o: RenderOpts, w: int, h: int, focus_y: float = 0.45, fps: str 
 def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: Optional[dict] = None) -> tuple:
     """Return (filter_complex producing [v] in yuv420p, caption_center_y).
     path: [(t, centre x)] for a whole-frame crop that follows a face (3.9 framing).
-    face: {"face_y", "face_h"} so automatic captions don't cover the face."""
+    face: {"face_y", "face_h"} so automatic captions don't cover the face; {"cams"}: the facecam boxes over the clip
+    (framecams.resolve), for the layouts that show a facecam."""
     sw, sh = int(info["width"]), int(info["height"])
     if sw < 2 or sh < 2:
         raise RenderInputError("unsupported", f"This video's picture is {sw}x{sh} pixels, too small to make a clip from.")
@@ -353,6 +364,11 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         return f"{crop_filter(sw, sh, cw, ch, cx, cy)},scale={out_w}:{out_h}:flags=lanczos,setsar=1"
 
     rects = [o.cam] + list(getattr(o, "cams", None) or [])[:MAX_CAMS - 1]
+    timed = [(max(0.0, float(s["t"])), [tuple(r) for r in s["rects"]][:MAX_CAMS]) for s in (face or {}).get("cams") or [] if s.get("rects")]
+    # two changes on one frame: only the later is ever seen
+    timed = [x for x, nxt in zip(timed, [*timed[1:], None]) if nxt is None or round(nxt[0] * output_fps(info, o)) > round(x[0] * output_fps(info, o))]
+    if len(timed) == 1:
+        rects = timed[0][1]                         # the same boxes all through: as if you'd drawn them
 
     def cells(total: int, n: int) -> list:
         """n even sizes that add up to total (the last takes what's left)."""
@@ -376,7 +392,54 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         parts.append("".join(f"[k{i}]" for i in range(n)) + f"{stack}=inputs={n}[cam]")
         return ";".join(parts), "".join(f"[c{i}]" for i in range(n))
 
-    if layout == "split":
+    def cam_strips(cw_total: int, ch_total: int, side_by_side: bool) -> str:
+        """[cin] -> [cam]: the facecams in one strip, with other boxes for each stretch of the clip (timed). Each
+        stretch is cut out by frame number (the frames come in evenly spaced), laid out on its own, and put back in
+        turn, so no frame is lost, repeated or drawn twice."""
+        rate = output_fps(info, o)
+        at = [int(round(t * rate)) for t, _ in timed]
+        parts = [f"[cin]split={len(timed)}" + "".join(f"[t{k}]" for k in range(len(timed)))]
+        for k, (_, boxes) in enumerate(timed):
+            stop = f":end_frame={at[k + 1]}" if k + 1 < len(timed) else ""
+            sizes = cells(cw_total if side_by_side else ch_total, len(boxes))
+            cut = f"[t{k}]trim=start_frame={at[k] if k else 0}{stop},setpts=PTS-STARTPTS"
+            if len(boxes) == 1:
+                parts.append(f"{cut},{cam_cell(boxes[0], cw_total, ch_total)}[s{k}]")
+                continue
+            parts.append(f"{cut},split={len(boxes)}" + "".join(f"[t{k}c{i}]" for i in range(len(boxes))))
+            parts += [f"[t{k}c{i}]{cam_cell(r, z_, ch_total) if side_by_side else cam_cell(r, cw_total, z_)}[k{k}c{i}]"
+                      for i, (r, z_) in enumerate(zip(boxes, sizes))]
+            parts.append("".join(f"[k{k}c{i}]" for i in range(len(boxes)))
+                         + f"{'hstack' if side_by_side else 'vstack'}=inputs={len(boxes)},setsar=1[s{k}]")
+        parts.append("".join(f"[s{k}]" for k in range(len(timed))) + f"concat=n={len(timed)}:v=1:a=0[cam]")
+        return ";".join(parts)
+
+    if len(timed) > 1 and layout in ("split", "cam", "square_cam"):
+        most = max(len(b) for _, b in timed)
+        if layout == "split":
+            top_h = _even(H * _num(o.cam_height, 0.33, 0.2, 0.5))
+            bot_h = H - top_h
+            pc = punch_filter(o, W, top_h, 0.4, fr)
+            f = (f"[0:v]fps={fr},split=2[cin][b];{cam_strips(W, top_h, True)};[b]{game_crop(W, bot_h)}[game];"
+                 f"[cam]null{pc}[camp];[camp][game]vstack=inputs=2,fps={fr},format=yuv420p[v]")
+            cap_y = top_h
+        elif layout == "cam":
+            f = (f"[0:v]fps={fr}[cin];{cam_strips(W, H, False)};[cam]null{punch_filter(o, W, H, 0.4, fr)},"
+                 f"fps={fr},format=yuv420p[v]")
+            cap_y = H * 0.78 if most == 1 else cells(H, most)[0]
+        else:
+            side = min(W, H)
+            f = f"[0:v]fps={fr}[cin];{cam_strips(side, side, False)};"
+            if W == H:
+                f += "[cam]null"
+            else:
+                bw, bh = _even(W / 4), _even(H / 4)
+                f += (f"[cam]split=2[fg][a];[a]scale={bw}:{bh}:force_original_aspect_ratio=increase,"
+                      f"crop={bw}:{bh},boxblur=12:2,eq=brightness=-0.12,scale={W}:{H},setsar=1[bg];"
+                      "[bg][fg]overlay=(W-w)/2:(H-h)/2")
+            f += f"{punch_filter(o, W, H, 0.5, fr)},fps={fr},format=yuv420p[v]"
+            cap_y = min(H / 2 + side / 2 + 170, H * 0.8)
+    elif layout == "split":
         top_h = _even(H * _num(o.cam_height, 0.33, 0.2, 0.5))
         bot_h = H - top_h
         cams, labels = cam_row(W, top_h, True)
@@ -400,7 +463,7 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
     elif layout == "cam":
         # the facecam by itself, filling the frame; several, one above the other
         if len(rects) == 1:
-            f = (f"[0:v]{cam_crop(o.cam)},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f = (f"[0:v]{cam_crop(rects[0])},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
                  f"crop={W}:{H},setsar=1{punch_filter(o, W, H, 0.4, fr)},fps={fr},format=yuv420p[v]")
             cap_y = H * 0.78
         else:
@@ -1224,6 +1287,7 @@ def _graph_failed(err: str) -> bool:
         "[parsed_" in low and "failed to configure" in low)
 
 
+CAM_LAYOUTS = ("split", "cam", "square_cam")         # the ones with facecam boxes
 LAYOUT_NAMES = {"split": "Cam + game", "full": "Whole frame", "cam": "Facecam only", "blur": "Blur-fit",
                 "square": "Square blur", "square_cam": "Square blur cam only"}
 
@@ -1466,9 +1530,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 f.write(commands)
         af = ";" + graph
 
-    def filters(lo: RenderOpts, path: Optional[list]) -> str:
+    def filters(lo: RenderOpts, path: Optional[list], cams: bool = True) -> str:
         """The whole filter_complex for layout lo (captions, censoring, watermark, export size)."""
-        vf, cap_y = build_filter(info, lo, path, fr)
+        vf, cap_y = build_filter(info, lo, path, fr if cams else dict(fr, cams=None))
         if use_ass:
             with open(ass_path, "w", encoding="utf-8") as f:
                 # a followed face (whole frame): the title isn't put on it (title_top)
@@ -1666,7 +1730,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     hwdec = bool(o.hw_encode) and _encoder_cache.get("hwdec", True)
     layout = effective_layout(o)
     following = layout == "full" and "'clip(" in vf          # a crop that moves (framing.x_expr)
-    chosen = LAYOUT_NAMES.get(layout, layout) + (", following the face" if following else "")
+    moving = layout in CAM_LAYOUTS and len(fr.get("cams") or []) > 1
+    chosen = LAYOUT_NAMES.get(layout, layout) + (", following the face" if following else ", following the facecam" if moving else "")
     diag.update(encoder=enc_name, fallback=diag.get("fallback", ""), layout_used=chosen, hw_decode=hwdec)
     try:
         code, err = encode(enc_args, hwdec)
@@ -1715,6 +1780,10 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 tries.append((LAYOUT_NAMES["full"] + ", not following the face", lambda: filters(o, None),
                               "This clip couldn't follow the face, so it shows the middle of the picture (or your Focus "
                               "point). Exports › the clip › details has FFmpeg's reason."))
+            if moving:
+                tries.append((LAYOUT_NAMES[layout] + ", with the boxes you drew", lambda: filters(o, None, False),
+                              "This clip couldn't follow the facecam, so it uses the boxes in Layout. Exports › the clip › "
+                              "details has FFmpeg's reason."))
             tries.append((LAYOUT_NAMES["blur"], lambda: filters(replace(o, layout="blur", game_zoom=1.0), None),
                           f"This clip's layout ({LAYOUT_NAMES.get(layout, layout)}) couldn't be built from the video, so "
                           "it shows the whole picture on a blurred background. Exports › the clip › details has "

@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.16.0] - 22/12/2026
+
+### Added
+- **Facecams follow by themselves.** In Cam + game, Cam only and Square blur cam only, Clip Radar finds the camera in each
+  clip and keeps the box on it: when it's moved or made bigger partway through, the clip changes with it at that moment, in
+  the preview and the export. A guest's camera gets a box of its own, up to four. A face in a video being watched doesn't.
+  It's on for everyone. Layout › Facecam › **Fixed** goes back to one box, exactly where you draw it.
+- **Fix a box and it's remembered.** Drag a new box, or add or remove one, and it holds for every clip of that video where
+  the camera is there. Clip Radar learns how you cut that streamer's camera and does it on their next videos. **Back to
+  automatic** undoes it, and what was learned from it. A box you drew before is still used while the camera is in it.
+- **Pick who to follow.** Whole frame › **Pick someone** shows everyone in the picture: click a person and the crop follows
+  them from there until the picture cuts. Picking the same spot in two videos makes it the usual one for that streamer.
+- **The chat in the picture.** A VOD reposted to YouTube has no chat replay, but the streamer's chat box is often still on
+  screen. Clip Radar finds it, follows it when it's moved or resized, and ranks moments higher where it suddenly speeds
+  up. It measures speed and doesn't read the words. Chat too fast to measure is left alone, and videos with a real chat don't
+  use it. Home › Advanced › **Use the chat in the picture** turns it off. Tested on made-up streams, not yet on a set of real
+  reposted VODs.
+
+### Changed
+- **Notifications look like Clip Radar's.** They carry its name and icon in place of Windows PowerShell's. A finished
+  export shows a picture of the video and an **Open folder** button, and a streamer going live has a **Watch** button.
+- The picture in the Layout tab shows the moment you're paused at.
+
+### Fixed
+- Switching a clip to Whole frame starts following the face in the preview at once. It could wait for another change first.
+
 ## [6.15.0] - 22/12/2026
 
 ### Added
