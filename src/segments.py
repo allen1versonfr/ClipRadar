@@ -28,6 +28,7 @@ import uuid
 from typing import Optional
 
 import engine
+import gamehold
 import procjob
 
 import render
@@ -577,7 +578,7 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
         return path, r
 
     out, futs, made = [], {}, []
-    t_start = time.time()
+    t_start, held = time.time(), gamehold.held[0]
     pool = ThreadPoolExecutor(workers)
     nxt = 0
 
@@ -624,7 +625,8 @@ def _make_all(S, job: dict, pr: dict, o: dict, files: list, tmp: str) -> list:
                 render.write_srt(words, ro, srt, t)
             out.append({"path": f["path"], "name": os.path.basename(f["path"]), "srt": os.path.basename(srt) if srt else "",
                         "length": round(t, 1)})
-        exporteta.learn_seg(whole["seconds"] / whole["factor"], time.time() - t_start)    # 5.23.0: for the next estimate
+        if gamehold.held[0] == held:        # 6.18.2: not one that waited for a game
+            exporteta.learn_seg(whole["seconds"] / whole["factor"], time.time() - t_start)    # 5.23.0: for the next estimate
     finally:
         stop["v"] = True
         pool.shutdown(wait=True, cancel_futures=True)

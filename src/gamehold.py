@@ -1,8 +1,8 @@
 """
 Heavy work waits while a game is in front (docs/plans/background-clipping.md, phase 2), so the game doesn't stutter.
 
-What waits: queued renders, captions heard ahead, titles, Deep scan, Suggest segments' listening, the song eraser and
-compilations. What doesn't: recording, finding moments, cutting and saving their footage, and a clip that's already
+What waits: queued renders, captions heard ahead, titles, Deep scan, Suggest segments' listening, the song eraser, pulling
+music out to name a song or check it's gone, and compilations. What doesn't: recording, finding moments, cutting and saving their footage, and a clip that's already
 rendering, its captions included (they have a time limit, and a render left standing would fail on it).
 
 Settings › Performance › While rendering decides:
@@ -12,6 +12,8 @@ Settings › Performance › While rendering decides:
 
   why()             "game", "gaming" or "" (nothing waits)
   wait(check, say)  stand still while it isn't ""
+  held[0]           how many times something has stood still: a step it went up during took longer than its work does,
+                    so its speed isn't kept for the next time estimate
   start(changed)    look every few seconds; changed(why) when it starts or ends
 """
 
@@ -35,6 +37,7 @@ NOT_GAMES = {"chrome.exe", "firefox.exe", "msedge.exe", "brave.exe", "opera.exe"
 mode = ["responsive"]                  # render_queue.apply_perf sets it from Settings
 _seen = [None]                         # when a game was last in front (time.monotonic)
 _started = [False]
+held = [0]
 _noop = lambda *a: None  # noqa: E731
 
 
@@ -95,7 +98,9 @@ def wait(check: Callable[[], None] = _noop, say: Callable[[str], None] = _noop) 
     while what := says():
         check()
         say(what)
-        waited = True
+        if not waited:
+            waited = True
+            held[0] += 1
         time.sleep(0.5)
     return waited
 
