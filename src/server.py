@@ -1155,10 +1155,13 @@ def _whole_asked(body: dict) -> bool:
 
 
 def _screen_chat_soon(workdir: str, video: str, log, check):
-    """screenchat.ensure() on a thread of its own, as part of this job (Cancel ends it)."""
+    """screenchat.ensure() on a thread of its own, as part of this job (Cancel ends it). 6.20.0: never shared through
+    _Soon.start: a video resumed while the paused job's was still stopping took that one over, and was cancelled with it."""
     import acquire
     go = procjob.bind(lambda: screenchat.ensure(workdir, video, float(engine.probe(video)["duration"] or 0), log, check=check))
-    return acquire._Soon.start(("screenchat", workdir), lambda _s: go())
+    soon = acquire._Soon(lambda _s: go())
+    soon._t.start()
+    return soon
 
 
 # where each part of opening a video ends on its bar: the download (with joining it), then finding moments;

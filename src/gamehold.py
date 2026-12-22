@@ -2,15 +2,16 @@
 Heavy work waits while a game is in front (docs/plans/background-clipping.md, phase 2), so the game doesn't stutter.
 
 What waits: queued renders, captions heard ahead, titles, Deep scan, Suggest segments' listening, the song eraser, pulling
-music out to name a song or check it's gone, and compilations. What doesn't: recording, finding moments, cutting and saving their footage, and a clip that's already
-rendering, its captions included (they have a time limit, and a render left standing would fail on it).
+music out to name a song or check it's gone, compilations, and an Export VOD or the next stretch of a Segments export. What
+doesn't: recording, finding moments, cutting and saving their footage, and what's already rendering, its captions included
+(they have a time limit, and a render left standing would fail on it).
 
 Settings › Performance › While rendering decides:
   responsive (the default)   waits while a game is in front, and until none has been for AFTER seconds
   gaming                     always waits, for a game the check doesn't see (one in a window)
   fast                       never waits
 
-  why()             "game", "gaming" or "" (nothing waits)
+  why(task)         "game", "gaming" or "" (nothing waits). task "titles": "" too, with Make titles while I play on
   wait(check, say)  stand still while it isn't ""
   held[0]           how many times something has stood still: a step it went up during took longer than its work does,
                     so its speed isn't kept for the next time estimate
@@ -38,6 +39,7 @@ mode = ["responsive"]                  # render_queue.apply_perf sets it from Se
 _seen = [None]                         # when a game was last in front (time.monotonic)
 _started = [False]
 held = [0]
+titles_too = [False]                   # Settings › Performance › Make titles while I play (6.20.0)
 _noop = lambda *a: None  # noqa: E731
 
 
@@ -75,8 +77,10 @@ def game_in_front() -> bool:
     return gpu.game_up(0) and front_program() not in NOT_GAMES
 
 
-def why() -> str:
+def why(task: str = "") -> str:
     """What work is waiting for now: "game" (one is in front, or was a moment ago), "gaming" (the mode), "" (nothing)."""
+    if task == "titles" and titles_too[0]:
+        return ""
     if mode[0] == "gaming":
         return "gaming"
     if mode[0] != "responsive":
@@ -87,15 +91,15 @@ def why() -> str:
     return "game" if _seen[0] is not None and now - _seen[0] < AFTER else ""
 
 
-def says() -> str:
+def says(task: str = "") -> str:
     """What a waiting job is waiting for, after "Waiting for "."""
-    return SAYS.get(why(), "")
+    return SAYS.get(why(task), "")
 
 
-def wait(check: Callable[[], None] = _noop, say: Callable[[str], None] = _noop) -> bool:
+def wait(check: Callable[[], None] = _noop, say: Callable[[str], None] = _noop, task: str = "") -> bool:
     """Return once work may go on; True if it had to wait. check() is called meanwhile, so Stop and Cancel work."""
     waited = False
-    while what := says():
+    while what := says(task):
         check()
         say(what)
         if not waited:

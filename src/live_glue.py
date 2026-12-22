@@ -169,7 +169,7 @@ class PriorityGate:
             return len(self.waiting)
 
 
-live_gate = PriorityGate(1, hold=lambda: bool(gamehold.why()))
+live_gate = PriorityGate(1, hold=lambda: bool(gamehold.why("titles")))
 
 
 def _live_prio(d: dict) -> float:

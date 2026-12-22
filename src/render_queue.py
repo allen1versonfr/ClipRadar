@@ -76,7 +76,7 @@ def queue_summary() -> dict:
     why = gamehold.why()
     # "titles": live moments whose titles wait too, so the bar can say what's left for after the game
     return {"active": queued + rendering, "held": queued if why else 0, "why": why,
-            "titles": S.live_gate.queued() if why else 0, "links_needed": performance.count_links_needed(keys)}
+            "titles": S.live_gate.queued() if gamehold.why("titles") else 0, "links_needed": performance.count_links_needed(keys)}
 
 
 def queue_public(it: dict) -> dict:
@@ -885,7 +885,7 @@ def apply_perf(prefs: Optional[dict] = None):
     p = prefs or exports.load()
     with S.queue_lock:
         MAX_WORKERS[0] = p["renders"]
-    gamehold.mode[0] = p["priority"]
+    gamehold.mode[0], gamehold.titles_too[0] = p["priority"], bool(p.get("game_titles"))
     if p["priority"] in ("responsive", "gaming"):
         render.RENDER_PRIORITY[0] = 0x00004000 if sys.platform == "win32" else 0     # BELOW_NORMAL_PRIORITY_CLASS
         # leave one core for you; the lower priority (Windows) already lets what you're doing go first.
