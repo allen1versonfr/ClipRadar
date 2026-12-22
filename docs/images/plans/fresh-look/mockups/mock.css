@@ -1,0 +1,30 @@
+/* Mock-ups for docs/plans/fresh-look.md. Every number, name and picture in them is made up. */
+@font-face { font-family: Anton; src: url(../../../../../src/ui/fonts/captions/Anton-Regular.ttf); }
+@font-face { font-family: Inter; font-weight: 400; src: url(../../../../../src/ui/fonts/Inter-Regular.woff); }
+@font-face { font-family: Inter; font-weight: 500; src: url(../../../../../src/ui/fonts/Inter-Medium.woff); }
+@font-face { font-family: Inter; font-weight: 600; src: url(../../../../../src/ui/fonts/Inter-SemiBold.woff); }
+@font-face { font-family: Inter; font-weight: 700; src: url(../../../../../src/ui/fonts/Inter-Bold.woff); }
+:root { --bg0:#080c0a; --bg1:#0e1411; --bg2:#161e19; --bg3:#212c25; --bg4:#2e3c34; --line2:#3a4a41; --tx0:#f0f5f2; --tx1:#bdc8c1; --tx2:#9aa89f;
+  --ac:#2fe36f; --on:#06140b; --warn:#e3a33b; --bad:#fb8285; }
+* { box-sizing: border-box; margin: 0; }
+body { width: var(--w,1440px); height: var(--h,900px); overflow: hidden; background: var(--bg1); color: var(--tx0); font: 14px/1.4 Inter, sans-serif; display: grid; grid-template-columns: 76px minmax(0,1fr); }
+svg { display: block; }
+.big { font-family: Anton; font-weight: 400; text-transform: uppercase; line-height: 1; letter-spacing: .005em; }
+.mu { color: var(--tx1); } .di { color: var(--tx2); } .s { font-size: 12px; } .b { font-weight: 600; } .num { font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 8px; } .sp { flex: 1; } .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rail { background: var(--bg0); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; }
+.rail .logo { font: 400 17px/1 Anton; text-transform: uppercase; text-align: center; margin-bottom: 12px; }
+.rail a { width: 64px; padding: 8px 0 6px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--tx2); position: relative; }
+.rail a.gap { margin-top: 12px; } .rail a.on { background: var(--bg3); color: var(--tx0); font-weight: 600; } .rail a.on svg { color: var(--ac); }
+.rail a b { position: absolute; top: 2px; right: 1px; background: var(--ac); color: var(--on); font: 700 10px/16px Inter; min-width: 16px; text-align: center; border-radius: 8px; padding: 0 4px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 10px; background: var(--bg3); white-space: nowrap; font-weight: 500; }
+.btn.p { background: var(--ac); color: var(--on); font-weight: 700; } .btn.sm { padding: 5px 10px; font-size: 12px; } .btn.q { background: none; color: var(--tx1); }
+kbd { font: 600 11px/1 Inter; padding: 3px 6px; border-radius: 5px; background: rgba(0,0,0,.3); }
+.in { background: var(--bg0); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 12px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--bg0); } .seg span { padding: 6px 12px; border-radius: 8px; color: var(--tx1); } .seg .on { background: var(--bg4); color: var(--tx0); font-weight: 600; }
+.card { background: var(--bg2); border-radius: 18px; padding: 18px; }
+.sc { display: block; position: relative; overflow: hidden; background: #000; border-radius: 10px; } .sc > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.v { aspect-ratio: 9/16; } .h { aspect-ratio: 16/9; }
+.score { font: 400 17px/1 Anton; padding: 4px 7px 5px; border-radius: 6px; background: var(--bg4); color: var(--tx0); display: inline-block; } .score.hi { background: var(--ac); color: var(--on); } .score.mid { background: var(--warn); color: #1c1203; }
+.cap { position: absolute; left: 6%; right: 6%; text-align: center; font: 400 30px/1.1 Anton; text-transform: uppercase; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+.tag { position: fixed; left: 0; width: 76px; bottom: 10px; font-size: 10px; line-height: 1.3; text-align: center; color: var(--tx2); }
