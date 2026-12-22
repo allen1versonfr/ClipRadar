@@ -292,8 +292,8 @@ def decide(task: str, want: str, can: bool, cpu: float, busy: bool, game: bool =
 
 
 def choose(task: str, size: str, log: Callable[[str], None] = lambda m: None) -> dict:
-    """Where a Whisper task runs now: {"engine", "why"}, remembered for Settings."""
-    want = mode()
+    """Where a Whisper task runs now, and the model it takes there: {"engine", "why", "card_size"}, remembered for Settings."""
+    want, card_size = mode(), size
     if whisper_gpu_ok():
         pick = ("whisper", "faster-whisper uses your NVIDIA card")
     elif want == "cpu" or not vulkan_usable():
@@ -301,17 +301,17 @@ def choose(task: str, size: str, log: Callable[[str], None] = lambda m: None) ->
                 if whispercpp.installed() and whispercpp.turned_off() else "no GPU support installed")
     elif task == "captions" and want == "auto":
         pick = decide(task, want, True, 0.0, False)
-    elif not _fits(size):
-        pick = ("whisper", f"Whisper '{size}' doesn't fit on this card")
-    elif not whispercpp.has_model(size):
-        whispercpp.fetch_later(size, log)
-        pick = ("whisper", f"Whisper '{size}' is still downloading")
+    elif not _fits(card_size := whispercpp.for_task(task, size, log)):
+        pick = ("whisper", f"Whisper '{card_size}' doesn't fit on this card")
+    elif not whispercpp.has_model(card_size):
+        whispercpp.fetch_later(card_size, log)
+        pick = ("whisper", f"Whisper '{card_size}' is still downloading")
     else:
         import render
         renders_full = render._hw_slots._value == 0
         pick = decide(task, want, True, cpu_load(), renders_full or gpu_load() >= GPU_BUSY, game_up())
     _routes[task] = {"on": "gpu" if pick[0] == "vulkan" or whisper_gpu_ok() else "cpu", "why": pick[1]}
-    return {"engine": pick[0], "why": pick[1], "task": task}
+    return {"engine": pick[0], "why": pick[1], "task": task, "card_size": card_size}
 
 
 def can_rehear(size: str) -> bool:

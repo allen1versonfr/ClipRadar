@@ -77,6 +77,7 @@ DEFAULTS = {
     # downloads at once: 0 = no limit. downloads_v 2: saved since that became the default (before, every
     # copy saved 1 whether you chose it or not, so a saved 1 without it is the old default)
     "renders": 1, "downloads": 0, "downloads_v": 2, "priority": "responsive", "lives": 2,
+    "game_titles": False,          # 6.20.0: titles made while a game is in front, not after it
     # saved caption styles (Text tab) and framings (Layout tab)
     "cap_presets": [], "frame_presets": [],
     # a short sound when you queue a clip and when a render is ready
@@ -194,6 +195,7 @@ def clean(d: dict) -> dict:
     out["downloads"] = int(min(max(int(dl if dl is not None else 0), 0), 5))
     out["lives"] = int(min(max(int(d.get("lives") or 2), 1), 5))
     out["priority"] = d.get("priority") if d.get("priority") in ("responsive", "fast", "gaming") else "responsive"
+    out["game_titles"] = d.get("game_titles") is True
     presets = []
     for cp in (d.get("cap_presets") or [])[:30]:
         if isinstance(cp, dict) and str(cp.get("name") or "").strip() and isinstance(cp.get("opts"), dict):

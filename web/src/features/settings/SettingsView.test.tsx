@@ -67,6 +67,14 @@ const posted = (path: string) => calls.filter(([p, b]) => p === path && b !== un
 const panel = (id: string) => within(screen.getByTestId(id))
 
 describe('Settings', () => {
+  it('Make titles while I play is off until you turn it on', async () => {
+    renderSettings()
+    const box = await screen.findByRole('checkbox', { name: 'Make titles while I play' })
+    expect((box as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(box)
+    await waitFor(() => expect(posted('/api/export')).toContainEqual({ game_titles: true }))
+  })
+
   it('has every section, so nothing sends you to the current UI', async () => {
     renderSettings()
     const names = (await screen.findAllByRole('heading', { level: 2 })).map(h => h.textContent)

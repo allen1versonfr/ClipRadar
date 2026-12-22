@@ -570,6 +570,41 @@ check("... and the row says Cancelling meanwhile", it["step"] == "Cancelling", i
 
 # ---------------------------------------------------------------- 9. downloads: waiting for chat, the sound, YouTube's extras
 
+# 6.20.0: resumed while the paused job's look for a chat in the picture was still stopping: the new job took that one over
+# and was cancelled with it
+import screenchat  # noqa: E402
+real_ensure, looking, let_stop, stop_first = screenchat.ensure, threading.Event(), threading.Event(), [False]
+
+
+def look(workdir, video, duration, log, check=lambda: None):
+    if not looking.is_set():
+        looking.set()
+        let_stop.wait(10)       # deep in a step when Pause is pressed
+        check()
+    return {"found": False}
+
+
+def first_check():
+    if stop_first[0]:
+        raise engine.Cancelled()
+
+
+real_probe, engine.probe = engine.probe, lambda v: {"duration": 60.0}
+screenchat.ensure = look
+with procjob.scope("paused", lambda: stop_first[0]):
+    first = server._screen_chat_soon("same video", "x.mp4", print, first_check)
+looking.wait(5)
+stop_first[0] = True
+with procjob.scope("resumed", lambda: False):
+    second = server._screen_chat_soon("same video", "x.mp4", print, lambda: None)
+let_stop.set()
+try:
+    got = second.wait(lambda: None)
+except engine.Cancelled:
+    got = "cancelled with the paused one"
+check("a resumed video isn't cancelled by what the paused job left running", got == {"found": False}, got)
+screenchat.ensure, engine.probe = real_ensure, real_probe
+
 slow = acquire._Soon(lambda s: time.sleep(30))
 slow._t.start()
 job = job_running(lambda j: slow.wait())

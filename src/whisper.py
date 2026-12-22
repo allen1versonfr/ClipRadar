@@ -70,7 +70,7 @@ def turn(lock, slot: str, who: str = "", check: Callable[[], None] = lambda: Non
     # while a game is in front everything but a render's captions waits: those have a time limit, and their render has
     # begun (captions heard ahead are held in render_queue). No name: a test run from Settings, which someone is watching
     import gamehold
-    waited = bool(who) and not caption and gamehold.wait(check, waiting or _noop)
+    waited = bool(who) and not caption and gamehold.wait(check, waiting or _noop, "titles" if low else "")
     # 5.45.0: titles are heard clip by clip, and each clip took the next turn: a flagged-words check or Suggest segments
     # pressed on another video waited behind all 40 titles. Titles now let a job that's waiting go first.
     while low and _wanted.get(slot, 0) > 0:
@@ -258,8 +258,8 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     pick = pick or gpu.choose("captions", model_size, log)
     if pick["engine"] == "vulkan":
         try:
-            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting,
-                                         still=still)
+            return whispercpp.transcribe(audio, pick.get("card_size") or model_size, language, log, _HALLUCINATION, progress, check,
+                                         who, waiting, still=still)
         except whispercpp.Failed as e:
             log(f"Whisper on the graphics card stopped ({str(e)[:140]}); this one runs on the CPU.")
     with _busy_lock:

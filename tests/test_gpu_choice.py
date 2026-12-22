@@ -253,7 +253,8 @@ try:
     for _ in taken:
         engine._hw_slots.release()
     gpu.card = lambda: {"name": "Small card", "vendor": "amd", "vram_mb": 2048}
-    check("a model too big for the card stays on the CPU", gpu.choose("titles", "large-v3")["engine"] == "whisper")
+    check("a model too big for the card stays on the CPU", gpu.choose("scan", "large-v3")["engine"] == "whisper")
+    check("titles' lighter one fits even there (6.19.0)", gpu.choose("titles", "large-v3")["engine"] == "vulkan")
     check("a smaller one fits", gpu.choose("titles", "small")["engine"] == "vulkan")
     gpu.card = lambda: {"name": "AMD Radeon RX 7600 XT", "vendor": "amd", "vram_mb": 16368}
     asked = []
@@ -272,8 +273,31 @@ try:
     check("captions you put on the card still fetch their model", gpu.choose("captions", "large-v3")["engine"] == "whisper"
           and asked == ["large-v3"], asked)
     gpu.set_mode("auto")
-    whispercpp.fetch_later = real_later
+    # 6.19.0: titles take the lighter model on the card, everything else the size you picked
+    asked.clear()
+    whispercpp.has_model = lambda s: s == "large-v3"
+    pick = gpu.choose("titles", "large-v3")
+    check("the lighter model not here yet: titles go on with yours, and it's fetched", pick["engine"] == "vulkan"
+          and pick["card_size"] == "large-v3" and asked == ["large-v3-turbo"], (pick, asked))
+    asked.clear()
+    whispercpp.has_model = lambda s: False
+    pick = gpu.choose("titles", "large-v3")
+    check("neither here: only the small download", pick["engine"] == "whisper" and set(asked) == {"large-v3-turbo"}, asked)
     whispercpp.has_model = lambda s: True
+    check("both here: titles take the lighter one", gpu.choose("titles", "large-v3")["card_size"] == "large-v3-turbo")
+    check("Deep scan doesn't", gpu.choose("scan", "large-v3")["card_size"] == "large-v3")
+    check("nor do titles with a smaller size picked", gpu.choose("titles", "small")["card_size"] == "small")
+    gpu.set_mode("gpu")
+    check("nor captions, even put on the card", gpu.choose("captions", "large-v3")["card_size"] == "large-v3")
+    gpu.set_mode("auto")
+    sizes = []
+    fake, whispercpp.transcribe = whispercpp.transcribe, lambda audio, size, *a, **k: sizes.append(size) or []
+    engine.transcribe(np.zeros(16000, dtype=np.float32), "large-v3", "en", print, pick=gpu.choose("titles", "large-v3"))
+    whispercpp.transcribe = fake
+    check("and the card is given that model", sizes == ["large-v3-turbo"], sizes)
+    beam = {s: (lambda c: c[c.index("-bs") + 1])(real_command(s, "en")) for s in ("large-v3-turbo", "large-v3", "small")}
+    check("the lighter model listens at beam 1, the others at 5", beam == {"large-v3-turbo": "1", "large-v3": "5", "small": "5"}, beam)
+    whispercpp.fetch_later = real_later
     whispercpp._strike("a test")
     whispercpp._strike("a test")
     gpu.choose("titles", "small")
@@ -370,6 +394,33 @@ try:
     server.ensure_words(pr, 0, 30, "small", "en", task="captions")
     check("only the rough parts are heard again", ran == ["cpu", "cpu"] and server._without(tx["covered"], tx["rough"]) == [(0, 30)], (ran, tx))
     check("rough stretches split around what's cut out", server._without([(0, 10), (20, 30)], [(5, 25)]) == [(0, 5), (25, 30)])
+
+    # 6.19.0: with captions put on the card, they reuse the card's words, but not the lighter model's
+    gpu.set_mode("gpu")
+    sizes = []
+    whispercpp.transcribe = lambda audio, size, *a, **k: sizes.append(size) or [{"start": 2.0, "end": 2.5, "word": size}]
+    pr = {"tx_lock": threading.Lock(), "duration": 60.0, "video": "x.mp4"}
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="titles")
+    tx = pr["tx"]["large-v3|en"]
+    check("a title's words from the lighter model are marked", sizes == ["large-v3-turbo"] and tx["light"] == [(10, 20)], (sizes, tx))
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="titles")
+    check("another title reuses them", len(sizes) == 1, sizes)
+    words = server.ensure_words(pr, 10, 20, "large-v3", "en", task="captions")
+    check("a caption on the card hears it again with yours", sizes[1:] == ["large-v3"] and [w["word"] for w in words] == ["large-v3"]
+          and tx["light"] == [], (sizes, words, tx))
+    server.ensure_words(pr, 10, 20, "large-v3", "en", task="captions")
+    check("once", len(sizes) == 2, sizes)
+    server.ensure_words(pr, 30, 40, "large-v3", "en", task="titles")
+    with tempfile.TemporaryDirectory() as folder:
+        real_file, real_sig = listening._tx_file, listening._video_sig
+        listening._tx_file, listening._video_sig = lambda p: os.path.join(folder, "words.json"), lambda p: "x"
+        listening._save_transcripts(pr)
+        back = {}
+        listening._load_transcripts(back)
+        listening._tx_file, listening._video_sig = real_file, real_sig
+    check("the mark is saved with the words", back["tx"]["large-v3|en"]["light"] == [(30, 40)], back)
+    gpu.set_mode("auto")
+    whispercpp.transcribe = lambda *a, **k: ran.append("card") or [{"start": 2.0, "end": 2.5, "word": "card"}]
 
     # ------------------------------------------------------------ captions don't wait for titles
     hold, on_it = threading.Event(), threading.Event()
