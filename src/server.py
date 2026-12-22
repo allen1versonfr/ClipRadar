@@ -838,7 +838,29 @@ def set_title_prefs(body: dict) -> dict:
 
 
 def _streamer_name(pr: dict) -> str:
-    return pr.get("streamer_display") or pr.get("streamer") or ""
+    """Who this is, for titles, captions and hashtags: the name you typed, else the streamer. A YouTube channel of a
+    streamer Clip Radar knows is that streamer (6.13.0), so their videos get the same name and tags as their streams."""
+    return pr.get("streamer_display") or _channel_owner(pr) or pr.get("streamer") or ""
+
+
+def _channel_owner(pr: dict) -> str:
+    """The streamer whose YouTube channel this video is from, '' for any other video. Looked up once per video."""
+    source = str(pr.get("source") or "")
+    handle = str(pr.get("streamer") or "")
+    if "youtu" not in source.lower() and not handle.startswith("@"):
+        return ""
+    import streamers
+    had = pr.get("_owner")
+    if had and had[0] == streamers.VERSION[0]:
+        return had[1]
+    if not handle:                      # a stream clipped live from youtube.com/@name/live
+        m = re.search(r"youtube\.com/(@[\w.\-]+)", source, re.I)
+        handle = m.group(1) if m else ""
+    uploader = str(engine._meta(pr["workdir"]).get("uploader") or "") if pr.get("workdir") else ""
+    version = streamers.VERSION[0]
+    who = streamers.creator(handle, uploader, str(pr.get("title") or "")) if handle or uploader else ""
+    pr["_owner"] = (version, who)
+    return who
 
 
 def _viewer_titles(pr: dict, start: float, end: float) -> list:
@@ -1210,6 +1232,9 @@ def do_analyze(job, body: dict):
                      "book": {"next": 1, "moments": []}}
     pr = projects[pid]
     pr["streamer_display"] = engine._meta(s.workdir).get("streamer_display", "")
+    if s.streamer.startswith("@") and _channel_owner(pr):
+        import streamers
+        streamers.link_soon(s.streamer, str(engine._meta(s.workdir).get("uploader") or ""))     # one person on Streamers too
     pr["yt"] = ytextra.load(s.workdir)        # a YouTube video: Most replayed, comments, captions
     engine._save_meta(s.workdir, duration=an.duration)
     listening._load_transcripts(pr)
@@ -1910,6 +1935,8 @@ def start(port: int = PORT):
         poster.start(sys.modules[__name__])    # scheduled posting (5.11.0): missed posts first, then the worker
         _keeper.start()
         ledger.start()          # 6.1.0: the ledger's writer; the first import runs in the background, below normal
+        import streamers
+        streamers.link_soon(delay=45.0)        # 6.13.0: YouTube channels of streamers it knows, once start-up has settled
     return srv, f"http://127.0.0.1:{port}"
 
 

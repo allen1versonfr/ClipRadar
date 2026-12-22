@@ -115,9 +115,62 @@ def add(video: str, workdir: str, title: str, choices: dict, model: str = "small
 
 def for_video(workdir: str) -> Optional[dict]:
     """The newest one for this video's project folder, for Export VOD."""
-    wd = os.path.normcase(os.path.abspath(workdir or ""))
-    found = [e for e in load() if os.path.normcase(os.path.abspath(e.get("workdir") or "")) == wd]
+    wd = norm(workdir)
+    found = [e for e in load() if wd in (norm(e.get("workdir") or ""), norm(e.get("clean_workdir") or ""))]
     return found[-1] if found else None
+
+
+def norm(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path)) if path else ""
+
+
+def finished() -> set:
+    """The project folders of recordings whose export was made on its own and is still there (6.13.0)."""
+    return {norm(e.get("workdir") or "") for e in load() if e.get("state") == "done" and os.path.isfile(e.get("out") or "")}
+
+
+def replaced(workdir: str) -> bool:
+    """Whether this recording's export took its place on Export VOD's list."""
+    wd = norm(workdir)
+    return any(e.get("clean_workdir") and norm(e.get("workdir") or "") == wd and os.path.isfile(e.get("out") or "") for e in load())
+
+
+def swap(S, eid: str, pid: str, spans: Optional[list] = None) -> Optional[dict]:
+    """6.13.0: done with it, the untouched recording leaves Export VOD's list and the finished video takes its place.
+    It stays only when its export was made smaller than it and segments were suggested, so those are still cut from
+    the full-size picture; the list says it's the original then. Never fails the export."""
+    import vodexport
+    e = next((x for x in load() if x["id"] == eid), None)
+    if not e or e.get("state") != "done" or e.get("clean_workdir") or not e.get("out"):
+        return e
+    if (e.get("choices") or {}).get("size", "source") != "source" and e.get("parts"):
+        return e
+    try:
+        if spans is None:
+            spans = e["muted"] if "muted" in e else [] if (e.get("choices") or {}).get("words", "off") == "off" else None
+        new = vodexport.put_in_place(S, pid, e["out"], spans)
+    except Exception:       # noqa: BLE001  the list keeps the recording, as before
+        import errorlog
+        errorlog.exc("autoexport:swap")
+        return e
+    return _set(eid, clean_workdir=S.projects[new]["workdir"], pid=new) if new else e
+
+
+def tidy(S) -> int:
+    """At start, once the videos are open again: recordings exported before 6.13.0, or that were busy when theirs
+    finished, give their place up too. Returns how many did."""
+    n = 0
+    for e in load():
+        if e.get("state") == "done" and e.get("out") and not e.get("clean_workdir"):
+            pid = S._pid_for(e.get("workdir") or "")
+            if vodexport_listed(S, pid) and (swap(S, e["id"], pid) or {}).get("clean_workdir"):
+                n += 1
+    return n
+
+
+def vodexport_listed(S, pid: str) -> bool:
+    import vodexport
+    return vodexport.listed(S.projects.get(pid))
 
 
 def view_of(e: Optional[dict]) -> Optional[dict]:
@@ -235,7 +288,9 @@ def run(S, e: dict, stop: threading.Event) -> dict:
     if stop.is_set():
         return _set(eid, state="queued", step="")
     step("Exporting")
-    job = vodexport.start_export(S, pid, export_body(pr, e))
+    body = export_body(pr, e)
+    _set(eid, muted=body["word_spans"])             # for what was heard, when the export takes the recording's place
+    job = vodexport.start_export(S, pid, body)
     st = _wait_job(job, stop)
     if st != "done":
         return _end(S, eid, pr, "vodexport_job", st, "The export", notes)
@@ -305,7 +360,9 @@ def _loop(S, stop: threading.Event) -> None:
             _wake.clear()
             continue
         try:
-            run(S, e, stop)
+            r = run(S, e, stop)
+            if r and r.get("state") == "done" and r.get("pid"):
+                swap(S, r["id"], r["pid"])
         except Gone:
             pass
         except Exception as x:      # noqa: BLE001  said on the entry; the next one goes on

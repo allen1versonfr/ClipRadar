@@ -99,7 +99,7 @@ export function HashtagsPanel({ reloadKey = 0 }: { reloadKey?: number }) {
           <label className="chk"><input type="checkbox" checked={draft.fileOn} onChange={e => change({ fileOn: e.target.checked }, true)} /><span><b className="tag-head">In file names</b></span></label>
           {draft.fileOn && (
             <>
-              <label className="chk"><input type="checkbox" checked={draft.fileName} onChange={e => change({ fileName: e.target.checked }, true)} /><span>The streamer's name as a tag</span></label>
+              <label className="chk"><input type="checkbox" checked={draft.fileName} onChange={e => change({ fileName: e.target.checked }, true)} /><span>The streamer's name as a tag<small>A video from a streamer's YouTube channel gets the streamer's own tags, the same as their Twitch streams.</small></span></label>
               <label className="fld">General tags
                 <input className="input" placeholder="#TwitchClips #Gaming" spellCheck={false} value={draft.fileGeneral}
                        onChange={e => change({ fileGeneral: e.target.value })} />

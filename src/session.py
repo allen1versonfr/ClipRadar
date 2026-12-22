@@ -131,6 +131,11 @@ def restore(S, wait_job=None) -> dict:
         done["vods" if job["status"] == "done" else "failed"] += 1
         state["restoring"] -= 1
     state["restoring"] = 0
+    try:
+        import autoexport
+        autoexport.tidy(S)              # 6.13.0: recordings whose export is done give their place on the list to it
+    except Exception:       # noqa: BLE001
+        pass
     return done
 
 

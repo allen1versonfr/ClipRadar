@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.13.0] - 22/12/2026
+
+### Changed
+- **The untouched recording leaves the list once its stream is done.** When a target's stream is exported on its own, the
+  finished video takes the recording's place on Export VOD, with its suggested segments, streamer and date. The recording
+  isn't deleted: it's under On this PC, labelled as the original. Recordings already exported this way give their place up
+  the next time Clip Radar opens. The recording stays when its export was made at a smaller size and segments were
+  suggested, so segments keep the full-size picture.
+- **A streamer's YouTube channel is that streamer.** A video from @JasonTheWeenVODs gets jasontheween's name, hashtags and
+  per-streamer tags when jasontheween is one you clip on Twitch, and Streamers counts the two as one. Split takes a channel
+  back out for good. A clips or VODs channel named after nobody known goes by the one streamer its video's title names. A
+  channel that belongs to nobody known gets its own name as a hashtag.
+
+### Fixed
+- **Spelling knows names.** Yugi, Marlon, Jdab, Cinna, streamers you clip and the names in Settings › Caption words are no
+  longer "fixed" into other words. Typed in lower case, Fix spelling gives them their capital ("yugi's" → "Yugi's"). They're
+  also added to the app window's own dictionary when it opens, so it doesn't underline them; Windows' dictionary isn't changed.
+- A video with the YouTube watermark already on it doesn't get it a second time when segments are cut from it.
+
 ## [6.12.8] - 21/12/2026
 
 - Cutting a cleaned VOD now copies intact H.264 and HEVC picture groups and re-encodes short cut edges at high quality when the video's timing and format allow it. The app checks the joined frame count and playback and retains the existing exact-cut fallback.

@@ -189,6 +189,7 @@ jobs:
           tests/test_studio_batch.py
           tests/test_streamers.py
           tests/test_streamer_merge.py
+          tests/test_youtube_owner.py
           tests/test_history.py
           tests/test_views_learn.py
           tests/test_eval_views.py
@@ -258,6 +259,7 @@ jobs:
           python tests/test_filelocks.py
           python tests/test_rankmetrics.py
           python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
+          python tests/test_finished_vod.py    # 6.13.0: a finished export takes its recording's place (needs FFmpeg)
           python tests/test_quality.py
 
       - name: App, Studio and live tests with the bundled FFmpeg

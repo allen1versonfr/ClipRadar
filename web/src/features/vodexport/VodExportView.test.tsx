@@ -67,6 +67,21 @@ describe('Export VOD', () => {
     await waitFor(() => expect(calls).toContainEqual(['/api/autoexport/remove', { id: 'a1' }]))
   })
 
+  it('6.13.0: the finished video takes its recording\'s place: picked if the recording was, and each labelled', async () => {
+    const pref = await import('../../prefs')
+    pref.setPref('vodxVideo', 'rec')
+    vi.stubGlobal('fetch', server([], { ...VIEW, videos: [{ ...VIDEO, original: true }, { ...VIDEO, pid: 'fin', title: 'Saturday', cleaned: 'rec',
+      auto: { id: 'a1', state: 'done', step: '', note: '2 segments suggested.', out: 'x.mp4' } }],
+    library: [{ pid: 'rec', title: 'Saturday', duration: 3600, where: 'file', original: true }] }))
+    render(<ToastProvider><ConfirmProvider><VodExportView /></ConfirmProvider></ToastProvider>)
+    const rows = await screen.findAllByTestId('vodx-video')
+    expect(rows[0]!.textContent).toContain('original, already exported')
+    expect(rows[1]!.textContent).toContain('finished')
+    expect(rows[1]!.getAttribute('aria-current')).toBe('true')
+    expect(screen.getByTestId('vodx-auto').textContent).toMatch(/This is the finished video.*untouched recording is under On this PC. 2 segments suggested/)
+    expect(screen.getByTestId('vodx-library').textContent).toContain('Original recording, already exported')
+  })
+
   it('5.18.0: one exported on its own says so, and a failed one says why', async () => {
     vi.stubGlobal('fetch', server([], { ...VIEW, videos: [{ ...VIDEO, auto: { id: 'a1', state: 'failed', step: '', note: 'The export failed: No space left', out: '' } }] }))
     render(<ToastProvider><ConfirmProvider><VodExportView /></ConfirmProvider></ToastProvider>)

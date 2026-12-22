@@ -403,7 +403,13 @@ def ensure_open(S, e: dict) -> dict:
         with _lock:
             e["pid"] = pid
             _save()
-    return S.projects[pid]
+    pr = S.projects[pid]
+    import autoexport
+    if autoexport.replaced(pr.get("workdir") or ""):       # opened for this edit only: its export has its place on the list
+        pr["vodx_hidden"] = True
+        import session
+        session.forget_light([pr["workdir"]])
+    return pr
 
 
 # ---------------------------------------------------------------- jobs
@@ -641,7 +647,6 @@ def _rm(p: str) -> None:
 def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     """What an export of the edit makes: (mode, [(segment, [(segment, start, end)])], ids of the segments whose picture
     is copied, the export's options). snap: move copied stretches onto keyframes (the export; an estimate skips it)."""
-    dur = vodexport._duration(pr)
     one = str(body.get("segment") or "")
     mode = "join" if body.get("mode") == "join" and not one else "each"
     segs = [s for s in e["segments"] if (s["id"] == one if one else s.get("on", True))]
@@ -651,7 +656,7 @@ def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     groups = [(s, g) for s, g in groups if g]
     if not groups:
         raise RuntimeError("Nothing to export: tick at least one segment." if not one else "This segment is all cut out.")
-    o = vodexport.clean_options(body, dur)
+    o = vodexport.options_for(pr, body)
     # 5.1.1: with nothing drawn on the picture (no burned-in captions, the video's own size) each stretch's picture is
     # copied as it is and only the sound is made again: many times faster. A copied picture starts on a keyframe, so
     # a segment starts on the keyframe just before where you set it (a second or two more, nothing lost), and after a

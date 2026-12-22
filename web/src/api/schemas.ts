@@ -1080,6 +1080,9 @@ export const VodExportVideo = z.looseObject({
   height: z.number().default(0),
   copyable: z.boolean().default(false),
   light: z.boolean().default(false),
+  /** 6.13.0: exported on its own, in the place of its recording (that recording's pid, '' otherwise); marked: the YouTube
+   *  watermark is on it already; original: a recording still listed though its export was made */
+  cleaned: z.string().default(''), marked: z.boolean().default(false), original: z.boolean().default(false),
   scan: z.looseObject({ spans: z.array(MusicSpan).default([]), at: z.number().default(0), how: z.string().default(''),
     /** when the songs were recognised (0: not yet), and whether recognition is installed */
     named: z.number().default(0), recognise: z.boolean().default(false),
@@ -1107,6 +1110,7 @@ export const VodExportVideo = z.looseObject({
 export type VodExportVideo = z.infer<typeof VodExportVideo>
 export const VodLibraryItem = z.looseObject({
   pid: z.string(), title: z.string().default(''), duration: z.number().default(0), where: z.string().default('downloaded'),
+  original: z.boolean().default(false),
 })
 export const VodExport = z.looseObject({
   videos: z.array(VodExportVideo).default([]),

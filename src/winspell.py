@@ -163,7 +163,12 @@ def edits(a: str, b: str) -> int:
 
 
 def pick(word: str, offered: list) -> str:
-    """The fix to offer for word from Windows' suggestions: the first one close enough, '' when none is."""
+    """The fix to offer for word from Windows' suggestions: the first one close enough, '' when none is. 6.13.0: a
+    name Windows knows ("marlon", offered as "Marlon") is that name without its capital, not another word; letters it
+    only knows as capitals ("asap") are left as typed."""
+    for s in offered:
+        if s and s != word and s.lower() == word.lower():
+            return "" if s.isupper() else s
     for s in offered:
         if s and s.lower() != word.lower() and " " not in s and edits(word, s) <= MAX_EDITS:
             return s
@@ -172,16 +177,17 @@ def pick(word: str, offered: list) -> str:
 
 def _work():
     while True:
-        text, box, done = _jobs.get()
+        text, names, box, done = _jobs.get()
         try:
-            box.append(_fixes(text))
+            box.append(_fixes(text, names))
         except Exception:
             box.append({})
         done.set()
 
 
-def fixes(text: str, timeout: float = 5.0) -> dict:
+def fixes(text: str, names: Optional[dict] = None, timeout: float = 5.0) -> dict:
     """{word: fix} for the misspelt words in text Windows has a close fix for (lower-case words of 4+ letters only).
+    names ({"yugi": "Yugi"}): a marked word that's one of these gets the name, never a different word (6.13.0).
     Every call runs on one thread of its own: Windows' checker belongs to the thread that made it."""
     if not text or len(text) > 6000 or sys.platform != "win32":
         return {}
@@ -191,11 +197,11 @@ def fixes(text: str, timeout: float = 5.0) -> dict:
             _state["thread"].start()
     box: list = []
     done = threading.Event()
-    _jobs.put((text, box, done))
+    _jobs.put((text, names or {}, box, done))
     return box[0] if done.wait(timeout) and box else {}
 
 
-def _fixes(text: str) -> dict:
+def _fixes(text: str, names: dict) -> dict:
     checker = _checker()
     if not checker:
         return {}
@@ -206,6 +212,10 @@ def _fixes(text: str) -> dict:
     out: dict = {}
     for start, length, rep in marked:
         w = text[start:start + length]
+        base = w[:-2] if w[-2:].lower() in ("'s", "’s") else w
+        if base in names:
+            out[base] = names[base]
+            continue
         if w in out or w.lower() in KEEP or not _WORD.fullmatch(w):
             continue
         if start and text[start - 1] in "#@/":

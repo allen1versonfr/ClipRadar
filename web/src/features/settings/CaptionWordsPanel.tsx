@@ -43,7 +43,7 @@ export function CaptionWordsPanel() {
         <textarea className="input" rows={2} disabled={!pr} placeholder="Names, places, game words, inside jokes… separated by commas"
                   value={vocab ?? (pr?.vocab ?? []).join(', ')} onChange={e => setVocab(e.target.value)}
                   onBlur={() => { if (vocab !== undefined) void save({ vocab: parseVocab(vocab) }, () => setVocab(undefined)) }} />
-        <span className="hint">The streamer's name and the channel's emotes are added by themselves.</span>
+        <span className="hint">The streamer's name and the channel's emotes are added by themselves. Names here also count as spelled right in titles and captions; type one with its capitals and Fix spelling adds them for you.</span>
       </label>
     </section>
   )
