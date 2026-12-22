@@ -94,6 +94,7 @@ def main() -> int:
     p.add_argument("--moments", default="auto")
     p.add_argument("--render", action="store_true")
     p.add_argument("--model", default="large-v3")
+    p.add_argument("--titles-too", action="store_true", help="turn on Make titles while I play in the copy (6.20.0)")
     p.add_argument("--game", default="")
     p.add_argument("--presentmon", default="")
     p.add_argument("--src", default=str(SRC), help="the app version to run (default this checkout's)")
@@ -125,6 +126,7 @@ def main() -> int:
         threading.Thread(target=lambda: [log.write(x) for x in app.stdout], daemon=True).start()
         rec = subprocess.Popen([sys.executable, bg.__file__, "record", "--out", a.out, "--seconds", str(a.seconds), "--app-pid", str(app.pid),
                                 "--game", a.game, "--presentmon", a.presentmon])
+        call(url, "/api/export", {"game_titles": a.titles_too})
         # "none": nothing is found either, or its title would be in the steady cost
         body = {"source": a.video, "replay": 1, "model": a.model, "max_height": 1080}
         if a.moments == "none":
@@ -159,6 +161,8 @@ def main() -> int:
         with open(os.path.join(a.out, "replay.json"), "w", encoding="utf-8") as f:
             json.dump({"began": round(began, 1), "status": last.get("status"), "recorded": last.get("recorded"), "asked": asked,
                        "moments": list(seen.values()), "timings": call(url, "/api/timings").get("items", [])}, f, indent=1)
+        if not (Path(a.src) / "models" / "audio_events.onnx").is_file():
+            print("Laughter detection is off in this copy: src/models/audio_events.onnx is missing.")
         print(f"{len(seen)} moments, {sum(bool(m['titled']) for m in seen.values())} titled, "
               f"{sum(bool(m['rendered']) for m in seen.values())} rendered. {len(asked)} were asked for.")
     finally:
