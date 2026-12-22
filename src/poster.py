@@ -970,7 +970,8 @@ def view(S, since: float = 0.0) -> dict:
     out_posts.sort(key=lambda x: (x["at"], x["platform"] != "tiktok"))
     free = {plat: schedule.free_times(rules, plat, taken(S, plat), t, 6) for plat in schedule.PLATFORMS}
     # 6.23.0: every free time in Schedule's week
-    week = {plat: [x for x in schedule.free_times(rules, plat, taken(S, plat), t, 60) if x < t + 7 * 86400]
+    week = {plat: [x for x in schedule.free_times(rules, plat, taken(S, plat), t, 7 * len(rules["platforms"][plat]["times"]))
+                   if x < t + 7 * 86400]
             for plat in schedule.PLATFORMS}
     # 5.12.0: how far ahead the posts still to go reach, per platform
     reach = {}

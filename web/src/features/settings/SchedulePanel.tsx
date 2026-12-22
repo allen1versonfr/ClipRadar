@@ -17,11 +17,19 @@ export function SchedulePanel() {
   const [hook, setHook] = useState('')
   const [hookErr, setHookErr] = useState('')
   const seq = useRef(0)              // a change made after a read started wins over what that read brings back
+  const [lost, setLost] = useState('')
   const load = () => {
     const mine = seq.current
-    return api(Schedule, '/api/schedule').then(x => { if (mine === seq.current) { setD(x); setHook(x.rules.discord) } }).catch(e => toast(err(e), 'err'))
+    return api(Schedule, '/api/schedule').then(x => { if (mine === seq.current) { setD(x); setHook(x.rules.discord); setLost('') } })
+      .catch(e => { setLost(err(e)); toast(err(e), 'err') })
   }
   useEffect(() => { void load() }, [])         // eslint-disable-line react-hooks/exhaustive-deps
+  // 6.23.0: until there's an answer it asks again; one lost answer used to leave "Loading…" up for good
+  useEffect(() => {
+    if (d || !lost) return
+    const t = setInterval(() => { void api(Schedule, '/api/schedule').then(x => { setD(x); setHook(x.rules.discord); setLost('') }, e => setLost(err(e))) }, 2000)
+    return () => clearInterval(t)
+  }, [d, lost])
 
   async function save(patch: object) {
     const mine = ++seq.current
@@ -42,7 +50,7 @@ export function SchedulePanel() {
     return save({ platforms: { [p]: patch } })
   }
 
-  if (!d) return <section className="panel set" aria-labelledby="set-schedule"><header><h2 id="set-schedule">Posting schedule</h2></header><p className="muted">Loading…</p></section>
+  if (!d) return <section className="panel set" aria-labelledby="set-schedule"><header><h2 id="set-schedule">Posting schedule</h2></header>{lost ? <p className="err-tx" role="alert">{lost} Trying again…</p> : <p className="muted">Loading…</p>}</section>
   const r = d.rules
   return (
     <section className="panel set" aria-labelledby="set-schedule" data-testid="set-schedule">

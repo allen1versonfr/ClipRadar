@@ -108,7 +108,12 @@ with sync_playwright() as pw:
 
     # 5.26.1: no explanation is up before its setting is hovered. Open Clip Radar when Windows starts had its explanation
     # in a checkbox row, whose style for its text (.chk span) showed it all the time, in the window's top-left corner
-    page.wait_for_selector("[data-testid=sched-autostart]", timeout=15000)
+    try:
+        page.wait_for_selector("[data-testid=sched-autostart]", timeout=15000)
+    except Exception:          # what the page and its requests said, or a failure on CI can't be explained
+        print("Posting schedule didn't load:", errors, page.locator(".toast").all_text_contents(),
+              page.locator("section[aria-labelledby=set-schedule]").all_inner_texts(), flush=True)
+        raise
     page.wait_for_timeout(600)
     SHOWN = """() => [...document.querySelectorAll('.tip-bubble')].filter(b => getComputedStyle(b).display !== 'none'
         && getComputedStyle(b).visibility === 'visible').map(b => b.textContent.slice(0, 40))"""

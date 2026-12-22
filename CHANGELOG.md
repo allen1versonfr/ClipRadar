@@ -25,6 +25,9 @@ The third of four parts of [the new look](docs/plans/fresh-look.md): Exports and
 - On Schedule's week, what needs you is one line at the top with the button that fixes it.
 - Posters show a frame of the finished clip instead of the wide picture from the stream, taken again after the clip is rendered again.
 
+### Fixed
+- **Settings › Posting schedule** asks again when it can't load, and says why, instead of showing "Loading…" for good.
+
 ## [6.22.0] - 22/12/2026
 
 The second of four parts of [the new look](docs/plans/fresh-look.md): Moments. Clips are found and made as before, and every
