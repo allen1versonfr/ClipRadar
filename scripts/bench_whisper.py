@@ -6,8 +6,9 @@ loading the model, and the card memory it takes, for the same sound with each mo
 
 CLIPS is a folder with rendered clips in it (searched). Nothing in it is changed. It uses the installed Clip Radar's
 whisper-cli and large-v3, one run at a time, every setting on one clip before the next, and the order turned round from
-clip to clip, so a busy moment on the PC doesn't fall on one model. It waits while a full-screen program is in front or
-another whisper-cli runs. Run it again to go on where it stopped. "Differs" is how far the words are from large-v3 at
+clip to clip, so a busy moment on the PC doesn't fall on one model. It waits while a full-screen program is in front, or
+Clip Radar is live, rendering or listening, and does a run again when that started partway. Run it again to go on where
+it stopped. "Differs" is how far the words are from large-v3 at
 beam 5: that's agreement, not accuracy. Which titles are better is scripts/eval_titles.py's question.
 """
 
@@ -64,10 +65,18 @@ def differs(a: list, b: list) -> float:
     return row[-1] / max(1, len(a))
 
 
-def _free() -> None:
+def _taken() -> str:
     import gpu
-    while gpu.game_up() or any(n.lower() == "whisper-cli.exe" for _, n in bg.processes().values()):
-        print("  waiting: a full-screen program or Clip Radar's own Whisper is going", flush=True)
+    return "a full-screen program is in front" if gpu.game_up() else bg.installed_at_work()
+
+
+def _free() -> None:
+    """Wait until the card is nobody else's. On 2026-12-22 this test ran beside a live session and slowed its titles."""
+    said = ""
+    while why := _taken():
+        if why != said:
+            print(f"  waiting: {why}", flush=True)
+            said = why
         time.sleep(10)
 
 
@@ -141,8 +150,12 @@ def main() -> int:
         for m, b in RUNS[i % len(RUNS):] + RUNS[:i % len(RUNS)]:
             if (i, m, b) in have:
                 continue
-            _free()
-            r = {"clip": i, "model": m, "beam": b, "length": round(length, 1), **run(str(app / "whisper-cli.exe"), where[m], vad, wav, b, str(out / "words"))}
+            while True:
+                _free()
+                r = {"clip": i, "model": m, "beam": b, "length": round(length, 1),
+                     **run(str(app / "whisper-cli.exe"), where[m], vad, wav, b, str(out / "words"))}
+                if not _taken():
+                    break
             rows.append(r)
             with log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(r) + "\n")

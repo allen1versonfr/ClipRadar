@@ -42,6 +42,9 @@ check("Clip Radar's own programs", [who[p] for p in (10, 11, 12, 13, 14, 15)] ==
       ["clipradar", "ffmpeg", "window", "window", "whisper", "clipradar"], who)
 check("another program's FFmpeg and WebView2 aren't Clip Radar's", who[21] == who[22] == "other", who)
 check("the game", who[30] == "game", who)
+mine = bg.who_is({**procs, 50: (1, "python.exe"), 51: (50, "ffmpeg.exe")}, "game.exe", root=50)
+check("a copy of the app followed by its process: its programs only, not the installed one's",
+      [mine[p] for p in (50, 51, 10, 11, 30)] == ["clipradar", "ffmpeg", "other", "other", "game"], mine)
 check("two processes naming each other as parent: no endless loop", who[40] == who[41] == "other", who)
 
 E = "pid_{}_luid_0x0_0x1_phys_0_eng_{}_engtype_{}"
@@ -53,6 +56,11 @@ check("load over 100 ms", got.get((5, "3d")) == 50.0, got)
 check("the busiest engine of a kind", got.get((5, "compute 0")) == 75.0, got)
 check("a counter that went backwards, or wasn't there before, is left out", (6, "3d") not in got and (8, "3d") not in got, got)
 check("never over 100, and an engine without a name gets its number", got.get((7, "engine 3")) == 100.0, got)
+
+check("Clip Radar live, rendering or listening: a test waits", all((bg.at_work({"live": "ab12"}, {}, []),
+      bg.at_work({"live": ""}, {"items": [{"status": "queued"}]}, []), bg.at_work({"running": True}, {}, []), bg.at_work({}, {}, ["Whisper-CLI.exe"]))))
+check("Clip Radar open with nothing to do: a test may run",
+      bg.at_work({"live": ""}, {"items": [{"status": "done"}, {"status": "error"}]}, ["ClipRadar.exe", "ffmpeg.exe"]) == "")
 
 s = bg.frame_stats([10.0] * 198 + [60.0, 100.0])
 check("average FPS counts time, not frames", s["fps"] == round(1000 * 200 / 2140, 1), s)

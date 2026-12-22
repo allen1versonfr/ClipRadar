@@ -43,9 +43,12 @@ _MEMORY = re.compile(r"pid_(\d+)_luid_", re.I)
 
 # ---- working things out (no Windows needed: tests/test_bench_gaming.py) ------
 
-def who_is(procs: dict, game: str = "", app: str = APP) -> dict:
+def who_is(procs: dict, game: str = "", app: str = APP, root: int = 0) -> dict:
     """{pid: who} from {pid: (parent, name)}. FFmpeg, Whisper and WebView2 count as Clip Radar's only when Clip Radar
-    started them: OBS runs FFmpeg too, and half of Windows runs WebView2."""
+    started them: OBS runs FFmpeg too, and half of Windows runs WebView2. root: go by this process instead of the
+    name, for bench_replay.py's copy of the app (and the owner's own Clip Radar is then "other")."""
+    def is_app(pid):
+        return pid == root if root else procs[pid][1].lower() == app
     out = {}
     for pid, (_, name) in procs.items():
         n = name.lower()
@@ -53,10 +56,10 @@ def who_is(procs: dict, game: str = "", app: str = APP) -> dict:
             out[pid] = "game"
             continue
         at, seen = pid, set()
-        while at in procs and at not in seen and procs[at][1].lower() != app:
+        while at in procs and at not in seen and not is_app(at):
             seen.add(at)
             at = procs[at][0]
-        ours = at in procs and procs[at][1].lower() == app
+        ours = at in procs and is_app(at)
         out[pid] = KINDS.get(n, "clipradar") if ours else "other"
     return out
 
@@ -179,6 +182,35 @@ def processes() -> dict:
     return out
 
 
+def at_work(status: dict, queue: dict, names: list) -> str:
+    """What the installed Clip Radar is doing that a test would slow down, and that would spoil the test ('' for nothing)."""
+    if status.get("live"):
+        return "Clip Radar is clipping a live stream"
+    if any(i.get("status") in ("queued", "rendering") for i in queue.get("items") or []):
+        return "Clip Radar has clips to render"
+    if status.get("running"):
+        return "Clip Radar is downloading or working on a video"
+    return "Clip Radar's Whisper is running" if any(n.lower() in ("whisper-cli.exe", "whisper-server.exe") for n in names) else ""
+
+
+def installed_at_work() -> str:
+    """at_work() for the Clip Radar that's open now. It only reads. A copy that's open but doesn't answer counts as busy."""
+    import urllib.request
+    names = [n for _, n in processes().values()]
+    if not any(n.lower() == APP for n in names):
+        return at_work({}, {}, names)
+    try:
+        with open(os.path.join(os.environ["LOCALAPPDATA"], "ClipRadar", "instance.json"), encoding="utf-8") as f:
+            port = int(json.load(f)["port"])
+        got = []
+        for path in ("status", "queue"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/{path}", timeout=10) as r:
+                got.append(json.load(r))
+        return at_work(got[0], got[1], names)
+    except (OSError, ValueError, KeyError, TypeError):
+        return "Clip Radar is open and didn't say what it's doing"
+
+
 def _now() -> float:
     return time.perf_counter() * 1000       # QueryPerformanceCounter in ms: PresentMon's --qpc_time_ms
 
@@ -214,7 +246,7 @@ def record(a) -> int:
                 elif wait < -EVERY * 1000:
                     late += 1
                 now, at = engines.read(), _now()
-                who = who_is(processes(), a.game)
+                who = who_is(processes(), a.game, root=a.app_pid)
                 for pid, w in who.items():
                     if w in OURS or w == "game":
                         seen.setdefault((pid, w), [at, at])[1] = at
@@ -323,6 +355,7 @@ def main(argv=None) -> int:
     r.add_argument("--seconds", type=float, default=60)
     r.add_argument("--game", default="", help="the game's program, as in Cyberpunk2077.exe")
     r.add_argument("--presentmon", default="", help="PresentMon 2.x's console .exe")
+    r.add_argument("--app-pid", type=int, default=0, help="follow this copy of Clip Radar instead of the installed one")
     s = sub.add_parser("report")
     s.add_argument("run")
     s.add_argument("--alone", default="", help="the run of the game by itself, to compare with")
