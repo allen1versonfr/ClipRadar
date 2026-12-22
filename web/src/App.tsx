@@ -7,6 +7,7 @@ import { NavIcon } from './components/NavIcon'
 import { StatusBar } from './components/StatusBar'
 import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
+import { CompilationsView } from './features/compilations/CompilationsView'
 import { ExportsView } from './features/exports/ExportsView'
 import { HistoryView } from './features/history/HistoryView'
 import { HomeView } from './features/home/HomeView'
@@ -30,12 +31,13 @@ const VIEWS = [
   { id: 'results', label: 'Results' },   // 5.10.0: how posted clips did (docs/plans/learning-from-views.md)
   { id: 'streamers', label: 'Streamers' }, // 6.9.0: a page per streamer (docs/plans/clip-intelligence-primary.md, Phase 4)
   { id: 'history', label: 'History' },     // 6.11.0: every moment ever found, its versions and posts (same plan, Phase 5)
+  { id: 'compilations', label: 'Compilations' }, // 6.24.0: rendered clips joined into one video (was in History)
   { id: 'vod', label: 'Export VOD' },
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
 ] as const
-/** The menu in three groups, a gap before the second and third: make clips, post and look back, whole streams and settings. */
-const GROUP_STARTS = new Set<string>(['schedule', 'vod'])
+/** The menu in three groups, a gap before the second and third: make clips, post and look back, long videos and settings. */
+const GROUP_STARTS = new Set<string>(['schedule', 'compilations'])
 type ViewId = (typeof VIEWS)[number]['id']
 
 /** #review/<project id> is Review on that video, #review/live/<session id> on a live session */
@@ -138,7 +140,7 @@ export function App() {
         <img className="brand" src="/ui/icon.svg" alt="Clip Radar" width="44" height="44" />
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
-             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap'].filter(Boolean).join(' ')}>
+             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap', v.label.length > 11 && 'long'].filter(Boolean).join(' ')}>
             <NavIcon id={v.id} />
             <span>{v.label}</span>
             {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}
@@ -159,6 +161,7 @@ export function App() {
           : current.id === 'results' ? <ResultsView select={route.pid} />
           : current.id === 'streamers' ? <StreamersView name={route.pid} />
           : current.id === 'history' ? <HistoryView />
+          : current.id === 'compilations' ? <CompilationsView />
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />
           : current.id === 'settings' ? <SettingsView status={status.data} refreshStatus={status.refresh} section={route.pid} /> : null}

@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../../api/client'
+import { CompilationClips, CompilationPlan, JobStarted, type CompilationClip, type Job } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
+import { EmptyState } from '../../components/EmptyState'
+import { Seg } from '../../components/Seg'
+import { Tip } from '../../components/Tip'
+import { useToast } from '../../components/Toasts'
+import { fmtTime } from '../exports/renderStatus'
+import { useLoad } from '../history/useLoad'
+import { moved, plural, type Draft } from './draft'
+import { Pic } from './Pic'
+
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const PAGE = 60
+const BEST = 10
+const ORDERS: Array<[string, string, string]> = [
+  ['picked', 'Mine', 'The order you put them in: drag a clip, or use its arrows.'],
+  ['oldest', 'Oldest first', 'In the order they happened: good for a running joke or a story.'],
+  ['newest', 'Newest first', 'The latest stream first.'],
+  ['best', 'Best first', 'By Clip Radar’s score out of 100, the highest first.'],
+]
+const SHAPES: Array<[string, string, string]> = [
+  ['', 'Auto', 'The shape most of the clips have.'],
+  ['vertical', 'Vertical', '1080 × 1920, for TikTok and Shorts. Horizontal clips get bars above and below.'],
+  ['horizontal', 'Horizontal', '1920 × 1080, for a YouTube video. Vertical clips get bars at the sides.'],
+]
+const SORTS: Array<[string, string, string]> = [['newest', 'Newest', 'The clips rendered last come first.'], ['best', 'Best', 'By Clip Radar’s score out of 100, the highest first.']]
+
+/** Pick clips on the left; on the right, the video they'll make: its order, name and shape. */
+export function Maker({ draft, setDraft, max, job, running, onStarted, made, onSeeMade, onNew }: {
+  draft: Draft; setDraft: (p: (d: Draft) => Partial<Draft>) => void; max: number
+  job: Job | undefined; running: boolean; onStarted: (id: string) => void
+  /** the one just made, by its file's name */
+  made: string; onSeeMade: () => void; onNew: () => void
+}) {
+  const toast = useToast()
+  const [typed, setTyped] = useState('')
+  const [q, setQ] = useState('')
+  const [streamer, setStreamer] = useState('')
+  const [days, setDays] = useState('0')
+  const [sort, setSort] = useState('newest')
+  const [shown, setShown] = useState(PAGE)
+  const [busy, setBusy] = useState(false)
+  const [watching, setWatching] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 250); return () => clearTimeout(t) }, [typed])
+  useEffect(() => setShown(PAGE), [q, streamer, days, sort])
+  const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, days, sort, ...extra })}`)
+  // the server gives up to 200 at a time; "Show more" asks for a longer list
+  const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, days, sort, shown].join('|'))
+  const { moments, order } = draft
+  const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order }), `${moments.join()}|${order}`, moments.length > 0)
+  // what the server said, less what was taken out since it was asked
+  const picked = moments.length ? (plan.data?.clips ?? []).filter(c => moments.includes(c.moment_id)) : []
+  const gone = moments.length ? plan.data?.missing_ids ?? [] : []
+  const total = picked.reduce((a, c) => a + c.length, 0)
+  const full = moments.length >= max
+
+  const toggle = (id: number) => {
+    if (!moments.includes(id) && full) { toast(`A compilation holds up to ${max} clips. Take one out first.`, 'err'); return }
+    setDraft(d => ({ moments: d.moments.includes(id) ? d.moments.filter(x => x !== id) : [...d.moments, id] }))
+  }
+  const place = (from: number, to: number) => {
+    if (from !== to && to >= 0 && to < picked.length) setDraft(() => ({ moments: moved(picked.map(c => c.moment_id), from, to), order: 'picked' }))
+  }
+  async function addBest() {
+    try {
+      const best = await ask({ sort: 'best', limit: String(BEST + moments.length) })
+      setDraft(d => ({ moments: [...d.moments, ...best.clips.map(c => c.moment_id).filter(id => !d.moments.includes(id)).slice(0, BEST)].slice(0, max) }))
+    } catch (e) { toast(err(e), 'err') }
+  }
+  async function make() {
+    setBusy(true)
+    try {
+      onStarted((await api(JobStarted, '/api/compilation', { moments, name: draft.name, order, shape: draft.shape })).job)
+    } catch (e) { toast(err(e), 'err') } finally { setBusy(false) }
+  }
+
+  const d = clips.data
+  if (d && !d.any) {
+    return d.ledger === 'off' || d.ledger === 'broken'
+      ? <EmptyState title="Clip Radar's history is off" testId="cp-off">Compilations are made from the clips Clip Radar remembers making. Its history is switched off or couldn't be opened, so it doesn't know which those are.</EmptyState>
+      : <EmptyState title="No clips to join yet" testId="cp-empty" action={{ href: '#review', label: 'Go to Moments' }}>
+          Clips you keep and render show up here. Pick a few and they become one longer video.</EmptyState>
+  }
+  return (
+    <div className="ex-split cp-split">
+      <div className="ex-items cp-items">
+        <div className="cp-pick">
+          <div className="cp-bar" role="group" aria-label="Find clips">
+            <input className="input" type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Search titles and what was said"
+                   aria-label="Search your clips" spellCheck={false} data-testid="cp-search" />
+            <select className="input" aria-label="Streamer" value={streamer} onChange={e => setStreamer(e.target.value)} data-testid="cp-streamer">
+              <option value="">All streamers</option>
+              {streamer && !d?.streamers.some(s => s.name === streamer) && <option value={streamer}>{streamer}</option>}
+              {d?.streamers.map(s => <option key={s.name} value={s.name}>{s.name} ({s.clips})</option>)}
+            </select>
+            <select className="input" aria-label="Rendered in" value={days} onChange={e => setDays(e.target.value)} data-testid="cp-days">
+              <option value="0">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option>
+            </select>
+            <Seg label="Sort by" value={sort} options={SORTS} onChange={setSort} />
+            <Tip text={`Adds the ${BEST} highest scored clips that match what’s picked above and aren’t in the video yet.`}>
+              <button className="btn" onClick={() => void addBest()} disabled={full || !d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
+          </div>
+          {clips.state === 'error' && <p className="banner err" role="alert">{clips.error} <button className="btn sm" onClick={clips.reload}>Try again</button></p>}
+          {!d && clips.state === 'loading' && <p className="muted" role="status">Loading…</p>}
+          {d && !d.total && <p className="muted" role="status" data-testid="cp-nomatch">No clip matches. Clear the search, or pick another streamer or time.</p>}
+          {!!d?.clips.length && <ul className="cp-wall" aria-label="Your clips" aria-busy={clips.state === 'loading'}>
+            {d.clips.map(c => <Card key={c.moment_id} c={c} n={picked.findIndex(p => p.moment_id === c.moment_id) + 1} on={moments.includes(c.moment_id)} onToggle={() => toggle(c.moment_id)} />)}
+          </ul>}
+          {d && d.clips.length < d.total && shown < 200 && <button className="btn cp-more" onClick={() => setShown(200)}>Show more</button>}
+          {d && d.clips.length < d.total && shown >= 200 && <p className="t2">Showing 200 of {d.total.toLocaleString()}. Search or pick a streamer to find the rest.</p>}
+        </div>
+      </div>
+
+      <aside className="ex-detail cp-reel" aria-label="Your video">
+        {made && !running ? <Done name={made} onSee={onSeeMade} onNew={onNew} /> : <>
+          <div className="cp-sum">
+            <h2>Your video</h2>
+            <span className="tnum" role="status" data-testid="cp-count">{picked.length ? `${plural(picked.length, 'clip')} · ${fmtTime(total)}` : ''}</span>
+          </div>
+          {watching && picked.length > 0 && <Through clips={picked} onClose={() => setWatching(false)} />}
+          {!moments.length && <p className="cp-none">Click clips to add them. They play in the order you add them, and you can move them after.</p>}
+          {plan.state === 'error' && moments.length > 0 && <p className="err-tx" role="alert">{plan.error}</p>}
+          {gone.length > 0 && <p className="cp-gone">{plural(gone.length, 'clip')} left out: the file isn’t on this PC any more.
+            <button className="btn sm" onClick={() => setDraft(x => ({ moments: x.moments.filter(id => !gone.includes(id)) }))}>Take {gone.length === 1 ? 'it' : 'them'} out</button></p>}
+          {picked.length > 0 && <>
+            <Order clips={picked} onMove={place} onOut={toggle} disabled={running} />
+            <div className="row wrap">
+              <button className="btn sm" onClick={() => setWatching(!watching)} aria-pressed={watching} data-testid="cp-watch">{watching ? 'Stop watching' : 'Watch it through'}</button>
+              <button className="btn sm ghost" onClick={() => { setWatching(false); setDraft(() => ({ moments: [] })) }} disabled={running}>Take all out</button>
+            </div>
+            <div className="cp-set"><span>Order</span><Seg label="Order" value={order} options={ORDERS} onChange={v => setDraft(() => (v === 'picked' ? { order: v, moments: picked.map(c => c.moment_id) } : { order: v }))} /></div>
+            <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} /></div>
+            <label className="fld">Name
+              <input className="input" value={draft.name} onChange={e => setDraft(() => ({ name: e.target.value }))} maxLength={80} placeholder="Best of December" data-testid="cp-name" /></label>
+          </>}
+          {running
+            ? <div className="cp-making" role="status" data-testid="cp-progress">
+                <span>{job?.step || 'Starting'}</span><b className="tnum">{Math.round((job?.progress ?? 0) * 100)}%</b>
+                <span className="meter wide" role="progressbar" aria-label="Making the compilation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((job?.progress ?? 0) * 100)}>
+                  <i style={{ transform: `scaleX(${job?.progress ?? 0})` }} /></span>
+                {job && <CancelButton job={job} className="btn sm" />}
+              </div>
+            : picked.length > 0 && <div className="cp-go">
+                <button className="btn primary" disabled={busy || picked.length < 2 || plan.state === 'loading'} onClick={() => { setWatching(false); void make() }} data-testid="cp-make">Make the video</button>
+                {picked.length < 2 && <span className="t2">Add one more clip to join them.</span>}
+              </div>}
+        </>}
+      </aside>
+    </div>
+  )
+}
+
+function Card({ c, n, on, onToggle }: { c: CompilationClip; n: number; on: boolean; onToggle: () => void }) {
+  return (
+    <li className={`ex-card${on ? ' sel' : ''}`}>
+      <button className="ex-open" aria-pressed={on} onClick={onToggle} data-testid="cp-clip" data-id={c.moment_id}>
+        <span className="ex-poster"><Pic src={`/api/compilation/pic/${c.moment_id}`} />
+          {on && <b className="cp-n tnum">{n || ''}</b>}
+          {c.length > 0 && <span className="cp-len tnum">{fmtTime(c.length)}</span>}</span>
+        <span className="t1">{c.title}</span>
+      </button>
+      <span className="t2">{[c.streamer, c.score != null && `score ${c.score}`].filter(Boolean).join(' · ')}</span>
+    </li>
+  )
+}
+
+/** The clips in the order they'll play. Drag one, or use its arrows. */
+function Order({ clips, onMove, onOut, disabled }: {
+  clips: CompilationPlan['clips']; onMove: (from: number, to: number) => void; onOut: (id: number) => void; disabled: boolean
+}) {
+  const [drag, setDrag] = useState<number>()
+  const [over, setOver] = useState<number>()
+  const end = () => { setDrag(undefined); setOver(undefined) }
+  return (
+    <ol className="cp-order" aria-label="The clips in order" data-testid="cp-order">
+      {clips.map((c, i) => (
+        <li key={c.moment_id} data-testid="cp-item" data-id={c.moment_id} draggable={!disabled}
+            className={[drag === i && 'dragging', over === i && drag !== undefined && drag !== i && (drag < i ? 'after' : 'before')].filter(Boolean).join(' ')}
+            onDragStart={e => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.title) }}
+            onDragOver={e => { if (drag !== undefined) { e.preventDefault(); setOver(i) } }}
+            onDrop={e => { e.preventDefault(); if (drag !== undefined) onMove(drag, i); end() }} onDragEnd={end}>
+          <span className="cp-i tnum">{i + 1}</span>
+          <span className="vt"><Pic src={`/api/compilation/pic/${c.moment_id}`} /></span>
+          <span className="cp-t"><span className="t1">{c.title}</span>{c.length > 0 && <span className="t2 tnum">{fmtTime(c.length)}</span>}</span>
+          <button className="ibtn" aria-label={`Move ${c.title} up`} title="Earlier" disabled={disabled || i === 0} onClick={() => onMove(i, i - 1)}><Arrow /></button>
+          <button className="ibtn" aria-label={`Move ${c.title} down`} title="Later" disabled={disabled || i === clips.length - 1} onClick={() => onMove(i, i + 1)}><Arrow down /></button>
+          <button className="ibtn" aria-label={`Take out ${c.title}`} title="Take out" disabled={disabled} onClick={() => onOut(c.moment_id)}>×</button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+const Arrow = ({ down = false }: { down?: boolean }) => (
+  <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={down ? { transform: 'rotate(180deg)' } : undefined}><path d="M6 2 10.5 8h-9z" fill="currentColor" /></svg>
+)
+
+/** The clips played one after another from their own files, so you hear how they follow each other before making anything. */
+function Through({ clips, onClose }: { clips: CompilationPlan['clips']; onClose: () => void }) {
+  const [at, setAt] = useState(clips[0]!.moment_id)
+  const [bad, setBad] = useState(false)
+  const i = Math.max(0, clips.findIndex(c => c.moment_id === at))
+  const c = clips[i]!
+  const go = (n: number) => { setBad(false); const x = clips[n]; if (x) setAt(x.moment_id); else onClose() }
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }) }, [])
+  return (
+    <div className="cp-through" ref={box} data-testid="cp-through">
+      <video key={c.moment_id} src={`/api/compilation/clip/${c.moment_id}`} autoPlay controls playsInline onEnded={() => go(i + 1)} onError={() => setBad(true)} aria-label={c.title} />
+      {bad && <p className="err-tx" role="alert">This clip can’t be played here. It still goes in the video.</p>}
+      <div className="row"><span className="cp-t"><span className="t1">{c.title}</span><span className="t2 tnum">Clip {i + 1} of {clips.length}</span></span>
+        <button className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>Back</button>
+        <button className="btn sm" disabled={i === clips.length - 1} onClick={() => go(i + 1)}>Next</button></div>
+    </div>
+  )
+}
+
+function Done({ name, onSee, onNew }: { name: string; onSee: () => void; onNew: () => void }) {
+  return (
+    <div className="cp-through" role="status" data-testid="cp-done">
+      <h2>Saved {name.replace(/\.mp4$/i, '')}</h2>
+      <video src={`/api/compilation/made/${encodeURIComponent(name)}`} controls playsInline aria-label={name} />
+      <div className="row wrap"><button className="btn primary" onClick={onSee} data-testid="cp-see">See it in Made</button>
+        <button className="btn" onClick={onNew}>Start another</button></div>
+    </div>
+  )
+}

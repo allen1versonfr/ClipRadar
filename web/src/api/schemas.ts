@@ -1353,8 +1353,22 @@ export const MissedMoments = z.looseObject({ streams: z.number().default(0), cli
 export type MissedMoments = z.infer<typeof MissedMoments>
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
-  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default('') })).default([]), missing: z.array(z.string()).default([]) })
+  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0) })).default([]),
+  missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]) })
 export type CompilationPlan = z.infer<typeof CompilationPlan>
+/** GET /api/compilation/clips (compilation.clips, 6.24.0): rendered clips that are on this PC */
+export const CompilationClip = z.looseObject({ moment_id: z.number(), title: z.string().default(''), streamer: z.string().default(''),
+  score: z.number().nullish(), when: z.number().default(0), length: z.number().default(0) })
+export type CompilationClip = z.infer<typeof CompilationClip>
+export const CompilationClips = z.looseObject({ clips: z.array(CompilationClip).default([]), total: z.number().default(0),
+  streamers: z.array(z.looseObject({ name: z.string(), clips: z.number() })).default([]), any: z.boolean().default(false), ledger: z.string().default('') })
+export type CompilationClips = z.infer<typeof CompilationClips>
+/** GET /api/compilation (compilation.state): the ones made, and the job making one now */
+export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),
+  shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]) })
+export type MadeCompilation = z.infer<typeof MadeCompilation>
+export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default(''), max: z.number().default(60) })
+export type Compilations = z.infer<typeof Compilations>
 
 /** GET /api/history (history.query) */
 export const HistoryPage = z.looseObject({

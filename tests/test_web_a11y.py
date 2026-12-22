@@ -259,6 +259,8 @@ with sync_playwright() as pw:
         page.wait_for_timeout(400)
         axe(page, "History: To confirm")
         focus_shows(page, "History: To confirm")
+    CP = "[data-testid=cp-clip], [data-testid=cp-empty], [data-testid=cp-off]"
+    screen("#compilations", "Compilations", CP)
     screen("#settings", "Settings", "h1")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     axe(page, "Settings, every section open")
@@ -272,7 +274,7 @@ with sync_playwright() as pw:
                                 ("#exports", "Exports", "[data-testid=export-row]"), ("#vod", "Export VOD", "[data-testid=vodx-video]"),
                                 ("#schedule", "Schedule", "[data-testid=sched-needs]"),
                                 ("#results", "Results", "[data-testid=results-needed]"), ("#streamers", "Streamers", ST_LIST),
-                                ("#streamers/nova", "A streamer's page", ST_PAGE), ("#history", "History", HS),
+                                ("#streamers/nova", "A streamer's page", ST_PAGE), ("#history", "History", HS), ("#compilations", "Compilations", CP),
                                 ("#settings", "Settings", "h1")):
         tp.goto(url + "/next/" + hash_)
         tp.wait_for_selector(ready, timeout=30000)

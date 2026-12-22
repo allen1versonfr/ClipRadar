@@ -1,34 +1,47 @@
 """
-Compilations (6.15.0, F10 of docs/plans/clip-intelligence-future.md): the clips you picked in History, one after another
+Compilations (6.15.0, F10 of docs/plans/clip-intelligence-future.md): the clips you picked, one after another
 in one video. "Best of December", every time he rages, a running joke from its first stream to its last.
 
 It joins finished renders, with the captions, layout and title they already have; nothing is cut again. Each is brought to
 the same size, frame rate and sound first (a clip of another shape is fitted inside, with bars), then they're joined
 without encoding a second time. The result goes in VODs > Compilations and is its own file: the clips aren't touched.
+
+6.24.0: they have their own screen. clips() is what can go in one, made() what's been made. What went into each is kept in
+compilations.json in the data folder; one made before that is listed too, with its length read from the file.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
+import sqlite3
 import tempfile
 import threading
+import time
 
+import analysis
 import engine
 import exports
 import gamehold
 import history
 import locations
+import paths
+import persist
 
 MIN_CLIPS, MAX_CLIPS = 2, 60
 SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
-ORDERS = ("oldest", "newest", "best")
+ORDERS = ("oldest", "newest", "best", "picked")          # picked: the order they're given in
 FPS = 60
+PAGE = 60
 _making = threading.Lock()
+_job = [""]                                 # the one being made: the screen finds it again when you come back to it
+_notes_lock = threading.Lock()
+_pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its pictures at once; FFmpeg makes two at a time
 
 
 def _files(c, ids: list) -> dict:
-    """{moment id: its newest render still on the disk, on its own or a linked moment (live and VOD)}"""
+    """{moment id: (its newest render still on the disk, that render's length), on its own or a linked moment (live and VOD)}"""
     links: dict = {}
     marks = history._in(ids)
     for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN ({marks}) OR b IN ({marks})", ids + ids):
@@ -36,28 +49,32 @@ def _files(c, ids: list) -> dict:
         links.setdefault(b, set()).add(a)
     want = sorted(set(ids) | {x for m in ids for x in links.get(m, ())})
     by: dict = {}
-    for mid, path, plat in c.execute(f"SELECT moment_id, path, platform FROM versions WHERE moment_id IN ({history._in(want)}) "
-                                     "AND path <> '' ORDER BY rendered_at DESC", want):
-        by.setdefault(mid, []).append(path)
+    for mid, path, a, b in c.execute(f"""SELECT moment_id, path, start, "end" FROM versions WHERE moment_id IN ({history._in(want)})
+                                     AND path <> '' ORDER BY rendered_at DESC""", want):
+        by.setdefault(mid, []).append((path, _length(a, b)))
     out = {}
     for m in ids:
         for x in [m, *sorted(links.get(m, ()))]:
-            p = next((p for p in by.get(x, []) if os.path.isfile(p)), None)
+            p = next((p for p in by.get(x, []) if os.path.isfile(p[0])), None)
             if p:
                 out[m] = p
                 break
     return out
 
 
+def _length(a, b) -> float:
+    return round(b - a, 1) if a is not None and b is not None and b > a else 0.0
+
+
 def plan(ids, order: str = "oldest") -> dict:
-    """What a compilation of these moments would hold: {"clips": [{"moment_id", "title", "path"}] in order, "missing": [titles
-    with no render on this PC]}."""
+    """What a compilation of these moments would hold: {"clips": [{"moment_id", "title", "path", "length"}] in order,
+    "missing": [titles with no render on this PC], "missing_ids"}."""
     try:
         ids = list(dict.fromkeys(int(x) for x in ids or []))
     except (TypeError, ValueError):
         raise ValueError("That request isn't complete.")
     if order not in ORDERS:
-        raise ValueError("Pick an order: oldest first, newest first or best first.")
+        raise ValueError("Pick an order: yours, oldest first, newest first or best first.")
     if len(ids) > MAX_CLIPS:
         raise ValueError(f"A compilation holds up to {MAX_CLIPS} clips. Take some out.")
     c = history._conn()
@@ -71,12 +88,156 @@ def plan(ids, order: str = "oldest") -> dict:
     finally:
         c.close()
     got = [rows[i] for i in ids if i in rows]
-    if order == "best":
+    if order == "picked":
+        pass
+    elif order == "best":
         got.sort(key=lambda r: -(r[4] or 0))
     else:
         got.sort(key=lambda r: (r[2] or 0, r[3] or 0), reverse=order == "newest")
-    return {"clips": [{"moment_id": r[0], "title": r[1] or "Untitled moment", "path": files[r[0]]} for r in got if r[0] in files],
-            "missing": [r[1] or "Untitled moment" for r in got if r[0] not in files]}
+    return {"clips": [{"moment_id": r[0], "title": r[1] or "Untitled moment", "path": files[r[0]][0], "length": files[r[0]][1]}
+                      for r in got if r[0] in files],
+            "missing": [r[1] or "Untitled moment" for r in got if r[0] not in files],
+            "missing_ids": [r[0] for r in got if r[0] not in files]}
+
+
+def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", offset: int = 0, limit: int = PAGE) -> dict:
+    """The clips that can go in a compilation, those whose rendered file is on this PC: {"clips": [{"moment_id", "title",
+    "streamer", "score", "when", "length"}], "total", "streamers": [{"name", "clips"}], "any": whether there are any without
+    the filters, "ledger"}. q is History's search; days: rendered in the last so many days, 0 for any time."""
+    out = {"clips": [], "total": 0, "streamers": [], "any": False, "ledger": history._mode()}
+    c = history._conn()
+    if c is None:
+        return out
+    found = None
+    try:
+        if q.strip():
+            terms = history._fts(q.strip())
+            found = {r[0] for r in c.execute("SELECT rowid FROM moments_fts WHERE moments_fts MATCH ?", (terms,))} if terms else set()
+        rows = c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.rendered_at, m.title, {history._WHO}, m.quality
+                             FROM versions v JOIN moments m ON m.moment_id = v.moment_id LEFT JOIN streams s ON
+                             s.stream_id = m.stream_id WHERE v.path <> '' ORDER BY v.rendered_at DESC""").fetchall()
+    except sqlite3.OperationalError:            # a ledger from before moments had a score
+        return out
+    finally:
+        c.close()
+    got: dict = {}
+    for mid, path, a, b, at, title, who, score in rows:
+        if mid not in got and os.path.isfile(path):
+            got[mid] = {"moment_id": mid, "title": title or "Untitled moment", "streamer": who or "", "when": at,
+                        "score": round(score) if score is not None else None, "length": _length(a, b)}
+    since = time.time() - days * 86400 if days > 0 else 0
+    fit = [x for x in got.values() if x["when"] >= since and (found is None or x["moment_id"] in found)]
+    names: dict = {}
+    for x in fit:
+        if x["streamer"]:
+            names[x["streamer"]] = names.get(x["streamer"], 0) + 1
+    if streamer:
+        fit = [x for x in fit if x["streamer"] == streamer]
+    if sort == "best":
+        fit.sort(key=lambda x: (-(x["score"] or 0), -x["when"]))
+    offset, limit = max(0, offset), max(1, min(200, limit))
+    out.update(clips=fit[offset:offset + limit], total=len(fit), any=bool(got),
+               streamers=[{"name": n, "clips": k} for n, k in sorted(names.items(), key=lambda x: (-x[1], x[0]))])
+    return out
+
+
+def clip_path(moment_id) -> str:
+    """The rendered file of one clip, "" when it isn't on this PC."""
+    try:
+        got = plan([moment_id])["clips"]
+    except ValueError:
+        return ""
+    return got[0]["path"] if got else ""
+
+
+# ---------------------------------------------------------------- the ones made
+
+def _notes_file() -> str:
+    return os.path.join(str(paths.DATA_DIR), "compilations.json")
+
+
+def _notes() -> dict:
+    d = persist.read_json(_notes_file())
+    return {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+
+
+def _note(name: str, what: dict | None):
+    with _notes_lock:
+        d = _notes()
+        if what is None:
+            d.pop(name, None)
+        else:
+            d[name] = what
+        persist.write_json(_notes_file(), d)
+
+
+def made_path(name: str) -> str:
+    """The file of a compilation by its name, "" when there's none: only what's in the folder itself."""
+    if not name or name != os.path.basename(name) or "\\" in name or not name.lower().endswith(".mp4"):
+        return ""
+    p = os.path.join(locations.folder("compilations"), name)
+    return p if os.path.isfile(p) else ""
+
+
+def made() -> list:
+    """The compilations on this PC, newest first: [{"name", "bytes", "at", "duration", "shape", "clips", "moments"}]. clips is 0
+    and moments empty for one Clip Radar has no note of (made before 6.24.0, or put there by you)."""
+    folder = locations.folder("compilations")
+    notes, out = _notes(), []
+    try:
+        names = [e for e in os.scandir(folder) if e.name.lower().endswith(".mp4") and e.is_file()]
+    except OSError:
+        return []
+    for e in names:
+        try:
+            st = e.stat()
+        except OSError:
+            continue
+        n = notes.get(e.name)
+        if not n or n.get("bytes") != st.st_size:
+            try:
+                i = engine.probe(e.path)
+                n = {"bytes": st.st_size, "duration": round(float(i["duration"]), 1), "shape": _shape([i])}
+                _note(e.name, n)
+            except Exception:       # noqa: BLE001  not a video, or still being copied there: listed, and asked again next time
+                n = {}
+        out.append({"name": e.name, "bytes": st.st_size, "at": st.st_mtime, "duration": n.get("duration") or 0,
+                    "shape": n.get("shape") or "", "clips": n.get("clips") or 0, "moments": n.get("moments") or []})
+    return sorted(out, key=lambda x: -x["at"])
+
+
+def delete(name: str):
+    """Deletes one compilation. The clips it was made from are kept."""
+    p = made_path(name)
+    if not p:
+        raise ValueError("That compilation isn't there any more.")
+    try:
+        os.remove(p)
+    except OSError:
+        raise ValueError("Windows wouldn't delete it: another program has it open. Close it there and try again.")
+    _note(name, None)
+
+
+def pic(src: str) -> str:
+    """A small picture of a video, made once and again when the file changes."""
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(src)).encode()).hexdigest()[:20]
+    out = os.path.join(str(paths.DATA_DIR), "compilation_thumbs", f"{key}.jpg")
+    fresh = lambda: os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src)      # noqa: E731
+    if not fresh():
+        with _pics:
+            if not fresh():
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                try:
+                    analysis.make_thumb(src, 1.0, out, width=320)
+                except Exception:       # noqa: BLE001  shorter than that: its first frame
+                    analysis.make_thumb(src, 0, out, width=320)
+    return out
+
+
+def state(S) -> dict:
+    """GET /api/compilation: the ones made, and the job making one now."""
+    j = S.jobs.get(_job[0]) if _job[0] else None
+    return {"made": made(), "job": _job[0] if j and j["status"] == "running" else "", "max": MAX_CLIPS}
 
 
 def _shape(infos: list) -> str:
@@ -156,9 +317,20 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
         os.replace(whole, out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    _note(os.path.basename(out), {"bytes": os.path.getsize(out), "duration": round(got["duration"], 1), "shape": shape,
+                                  "clips": len(clips), "moments": [x["moment_id"] for x in clips]})
     log(f"Saved {os.path.basename(out)}: {len(clips)} clips, {total:.0f} s.")
     return {"name": os.path.basename(out), "folder": folder, "clips": len(clips), "duration": round(total, 1), "shape": shape,
             "missing": p["missing"]}
+
+
+def _sweep():
+    """Half-made parts left by a Clip Radar that was closed or crashed while making one. Only while none is being made."""
+    folder = locations.folder("compilations")
+    if os.path.isdir(folder):
+        for e in os.scandir(folder):
+            if e.is_dir() and e.name.startswith(".making_"):
+                shutil.rmtree(e.path, ignore_errors=True)
 
 
 def start(S, body: dict) -> dict:
@@ -172,11 +344,13 @@ def start(S, body: dict) -> dict:
 
     def go():
         try:
+            _sweep()
             return make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job))
         finally:
             _making.release()
     try:
         job = S.new_job("compilation")
+        _job[0] = job["id"]
         S.run_job(job, go)
     except BaseException:
         _making.release()

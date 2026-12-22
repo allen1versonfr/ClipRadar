@@ -119,7 +119,7 @@ The posting rules are checked as for Move. In a narrow window the days go one un
 
 Streamers, History, Export VOD, Segments and Settings get the new colours, lettering, buttons and menu, and keep their layout.
 Settings keeps its search and every "?" explanation. That covers what History gained in 6.14.0 and 6.15.0: skip reasons,
-Running jokes, Make a compilation and What it missed.
+Running jokes, Pick for a compilation and What it missed. Compilations (6.24.0) was built in the new look from the start.
 
 **The bar at the bottom stays**, though the mock-ups leave it out. It's where the app says what's recording, rendering, posting or
 waiting for a game (6.18.0), and that there's an update. It shows on every screen while there's something to say and is gone
@@ -195,7 +195,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.23.1 on 2026-12-22.**
+**Checked up to 6.24.0 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -213,5 +213,6 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.22.0 | Phase 2 of this plan, and the capital lettering taken out |
 | 6.23.0 | Phase 3 of this plan |
 | 6.23.1 | Nothing: a fix to captions that timed out |
+| 6.24.0 | Compilations, a screen of its own in the new look, with Exports' posters. The menu has eleven screens (§7) |
 
 **Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

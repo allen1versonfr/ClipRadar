@@ -491,10 +491,7 @@ afterEach(async () => { await act(async () => { await new Promise(r => setTimeou
 describe('History: running jokes and compilations (6.15.0)', () => {
   const answers: Handler = p => p.startsWith('/api/history/running') ? { body: { streams: 9, phrases: [{ phrase: 'barrel monster', streams: 3, moments: 3, first: 1_790_000_000, last: 1_796_000_000 }] } }
     : p.startsWith('/api/history/callbacks') ? { body: { links: [{ phrase: 'barrel monster', count: 1, moments: [{ moment_id: 9, title: 'The kitchen', when: 1_790_000_000, start: 500, link: 'https://www.twitch.tv/videos/9?t=0h8m20s' }] }] } }
-      : p === '/api/compilation/plan' ? { body: { clips: [{ moment_id: 1, title: 'He jumped' }, { moment_id: 2, title: 'Moment 2' }], missing: ['Old one'] } }
-        : p === '/api/compilation' ? { body: { job: 'j1' } }
-          : p === '/api/job/j1' ? { body: { id: 'j1', kind: 'compilation', status: 'done', progress: 1, result: { name: 'Best.mp4', folder: 'D:\\VODs\\Compilations', clips: 2 } } }
-            : p === '/api/open_folder' ? { body: { ok: true } } : undefined
+      : undefined
   it('running jokes need a streamer; a click searches the phrase in quotes', async () => {
     const calls = serve(answers)
     show()
@@ -529,24 +526,18 @@ describe('History: running jokes and compilations (6.15.0)', () => {
     expect(c.textContent).toContain('“barrel monster” was also said in another moment')
     expect(within(c).getByRole('link').getAttribute('href')).toBe('https://www.twitch.tv/videos/9?t=0h8m20s')
   })
-  it('a compilation: tick rendered clips, make it, open it', async () => {
+  it('6.24.0: ticked clips go in the video on Compilations, and stay when the filters change', async () => {
     const page = { ...PAGE, rows: [POSTED, row(2, { versions: POSTED.versions }), PAGE.rows[2]] }
-    const calls = serve((p, b) => (/^\/api\/history(\?|$)/.test(p) ? { body: page } : answers(p, b)))
+    serve((p, b) => (/^\/api\/history(\?|$)/.test(p) ? { body: page } : answers(p, b)))
     show()
     await screen.findAllByTestId('history-row', undefined, { timeout: 5000 })
     fireEvent.click(screen.getByTestId('history-compile'))
     const ticks = screen.getAllByTestId<HTMLInputElement>('history-pick')
     expect(ticks.map(t => t.disabled)).toEqual([false, false, true])        // the last was never rendered
-    fireEvent.click(ticks[0]!)
     fireEvent.click(ticks[1]!)
-    await waitFor(() => expect(screen.getByTestId('compilation-count').textContent).toContain('2 clips picked'))
-    expect(screen.getByTestId('compilation-count').textContent).toContain('1 left out')
-    fireEvent.change(screen.getByTestId('compilation-name'), { target: { value: 'Best' } })
-    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>('compilation-make').disabled).toBe(false))
-    fireEvent.click(screen.getByTestId('compilation-make'))
-    const done = await screen.findByTestId('compilation-done')
-    expect(calls.find(([p]) => p === '/api/compilation')![1]).toEqual({ moments: [1, 2], name: 'Best', order: 'oldest', shape: '' })
-    fireEvent.click(within(done).getByRole('button', { name: 'Show in folder' }))
-    await waitFor(() => expect(calls.find(([p]) => p === '/api/open_folder')![1]).toEqual({ folder: 'compilations', name: 'Best.mp4' }))
+    fireEvent.click(ticks[0]!)
+    expect(screen.getByTestId('history-picking').textContent).toContain('2 clips in your compilation')
+    expect(JSON.parse(localStorage.getItem('vc_compilationDraft')!).moments).toEqual([2, 1])
+    expect(screen.getByTestId('history-to-compilations').getAttribute('href')).toBe('#compilations')
   })
 })
