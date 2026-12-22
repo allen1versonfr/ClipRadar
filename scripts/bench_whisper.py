@@ -65,9 +65,9 @@ def differs(a: list, b: list) -> float:
     return row[-1] / max(1, len(a))
 
 
-def _taken() -> str:
+def _taken(mine: int = 0) -> str:
     import gpu
-    return "a full-screen program is in front" if gpu.game_up() else bg.installed_at_work()
+    return "a full-screen program is in front" if gpu.game_up() else bg.installed_at_work(mine)
 
 
 def _free() -> None:

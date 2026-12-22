@@ -21,7 +21,10 @@ import json
 import os
 import random
 import re
+import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import bench_whisper as bw
@@ -30,6 +33,7 @@ import eval_titles as et           # a throwaway data folder, before anything of
 BASE = ("large-v3", 5)
 CANDIDATES = [("turbo-q5", 5), ("turbo-q5", 1)]
 LIMIT = 0.60
+BATCH = 7                             # clips to one start of whisper-cli
 
 
 def pick(root: str, n: int) -> list:
@@ -55,25 +59,62 @@ def pick(root: str, n: int) -> list:
     return out
 
 
-def hear(video: str, m: dict, model: str, beam: int, where: dict, app: Path) -> list:
-    """The moment's words with one model, times in the moment's video, as listening.ensure_words asks for them."""
+def sound(video: str, m: dict) -> tuple:
+    """(where it starts, the moment's sound), as listening.ensure_words asks for it."""
+    import whisper
+    a = max(0.0, float(m["start"]) - 9.0)              # server.TX_MARGIN and a second of overlap
+    return a, whisper.extract_audio(video, a, float(m["end"]) + 9.0 - a)
+
+
+def hear(clips: list, model: str, beam: int, where: dict, app: Path):
+    """Yields (id, words) for clips [(id, video, moment)]. One start of whisper-cli hears them all, one after another: the
+    model loads once, not once a clip. It stops when a game or the app wants the card, and what's done is kept."""
     import whisper
     import whispercpp
-    a = max(0.0, float(m["start"]) - 9.0)              # server.TX_MARGIN and a second of overlap
-    audio = whisper.extract_audio(video, a, float(m["end"]) + 9.0 - a)
-    if audio is None or audio.size < 1600:
-        return []
-
-    def command(size, language):
-        c = [str(app / whispercpp.BIN_NAME), "-m", where[model], *whispercpp_command(size, language)[3:]]
-        c[c.index("-bs") + 1] = str(beam)
-        c[c.index("-vm") + 1] = str(app / whispercpp.VAD[0])
-        return c
-    whispercpp_command = hear.command
-    whispercpp.command = command
-    whispercpp.forget()
-    got = whispercpp.transcribe(audio, "large-v3", "en", print, whisper._HALLUCINATION)
-    return [{"start": round(w["start"] + a, 3), "end": round(w["end"] + a, 3), "word": w["word"]} for w in got]
+    with tempfile.TemporaryDirectory(prefix="titles_") as work:
+        begins, files = {}, []
+        for n, (cid, video, m) in enumerate(clips):
+            a, audio = sound(video, m)
+            if audio is None or audio.size < 1600:
+                yield cid, []
+                continue
+            whispercpp._write_wav(os.path.join(work, f"{n}.wav"), audio)
+            begins[n] = (cid, a)
+            files += ["-f", f"{n}.wav", "-of", str(n)]
+        if not begins:
+            return
+        c = whispercpp.command("large-v3", "en")
+        c[0], c[c.index("-m") + 1] = str(app / whispercpp.BIN_NAME), where[model]
+        c[c.index("-bs") + 1], c[c.index("-vm") + 1] = str(beam), str(app / whispercpp.VAD[0])
+        k = c.index("-f")
+        c[k:k + 4] = files
+        with open(os.path.join(work, "log.txt"), "w+", encoding="utf-8", errors="replace") as log:
+            p = subprocess.Popen(c, cwd=work, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            stopped = ""
+            try:
+                while p.poll() is None and not stopped:
+                    time.sleep(1)
+                    stopped = bw._taken(p.pid)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
+            log.seek(0)
+            said = log.read()
+        if stopped:
+            print(f"  stopped: {stopped}", flush=True)
+        elif p.returncode or "using Vulkan" not in said:
+            raise RuntimeError(f"whisper-cli didn't finish on the card (code {p.returncode}): {said[-300:]}")
+        for n, (cid, a) in begins.items():
+            try:
+                with open(os.path.join(work, f"{n}.json"), encoding="utf-8") as f:
+                    got = whispercpp._words(json.load(f), whisper._HALLUCINATION)
+            except (OSError, ValueError):
+                if stopped:
+                    continue                           # not heard yet, or cut off while it was being written
+                raise
+            yield cid, [{"start": round(w["start"] + a, 3), "end": round(w["end"] + a, 3), "word": w["word"]} for w in got]
 
 
 def title(words: list, m: dict, streamer: str, stream: str) -> str:
@@ -106,8 +147,6 @@ def main() -> int:
         return 0
     if not a.folder or not a.models:
         p.error("SESSIONS and --models are needed")
-    import whispercpp
-    hear.command = whispercpp.command
     app = Path(os.environ["LOCALAPPDATA"]) / "ClipRadar" / "whisper-vulkan"
     where = {m: str(((app if m == "large-v3" else Path(a.models)) / f).resolve()) for m, f in bw.MODELS.items()}
     out = Path(a.out)
@@ -118,15 +157,14 @@ def main() -> int:
         r = json.loads(x)
         have[r["id"], r["model"], r["beam"]] = r["words"]
     clips, runs = pick(a.folder, a.clips), [BASE, *CANDIDATES]
-    for i, (cid, video, m, _who, _stream) in enumerate(clips):
-        for model, beam in runs[i % len(runs):] + runs[:i % len(runs)]:
-            if (cid, model, beam) in have:
-                continue
-            bw._free()
-            words = have[cid, model, beam] = hear(video, m, model, beam, where, app)
+    while left := [(r, c[:3]) for r in runs for c in clips if (c[0], *r) not in have]:
+        bw._free()
+        model, beam = left[0][0]
+        for cid, words in hear([c for r, c in left if r == left[0][0]][:BATCH], model, beam, where, app):
+            have[cid, model, beam] = words
             with log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"id": cid, "model": model, "beam": beam, "words": words}) + "\n")
-        print(f"moment {i + 1} of {len(clips)}", flush=True)
+        print(f"{len(have)} of {len(clips) * len(runs)} listens", flush=True)
     for model, beam in CANDIDATES:
         pairs = []
         for n, (cid, _v, m, who, stream) in enumerate(clips, 1):

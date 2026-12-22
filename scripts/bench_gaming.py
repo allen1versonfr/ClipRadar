@@ -194,10 +194,11 @@ def at_work(status: dict, queue: dict, names: list) -> str:
     return "Clip Radar's Whisper is running" if any(n.lower() in ("whisper-cli.exe", "whisper-server.exe") for n in names) else ""
 
 
-def installed_at_work() -> str:
-    """at_work() for the Clip Radar that's open now. It only reads. A copy that's open but doesn't answer counts as busy."""
+def installed_at_work(mine: int = 0) -> str:
+    """at_work() for the Clip Radar that's open now. It only reads. A copy that's open but doesn't answer counts as busy.
+    mine: the caller's own whisper-cli, which isn't Clip Radar's."""
     import urllib.request
-    names = [n for _, n in processes().values()]
+    names = [n for pid, (_, n) in processes().items() if pid != mine]
     if not any(n.lower() == APP for n in names):
         return at_work({}, {}, names)
     try:
