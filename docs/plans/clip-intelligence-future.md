@@ -67,6 +67,10 @@ scored by how unusual they are across all their history (a TF-IDF style score), 
 **Why:** a callback is content a single-moment detector can't see, and it's a ready-made title hook ("part 2").
 **Limit:** only finds what was transcribed (F1).
 
+**Status:** shipped in 6.15.0 from the words of moments already in the ledger (`src/callbacks.py`): History › Running
+jokes, a History row's "Connects to", and Review's "Callback". Not done: chat lines like "remember when", single words
+(a nickname on its own), and passing mentions that never became a moment (F1).
+
 ## F5. Storylines
 
 **What:** follow a recurring thread (a feud, a challenge, "Day 12 of the subathon"). Its page lists every moment in
@@ -129,6 +133,9 @@ needed part of a stream whose VOD was deleted locally, to repost or make a 16:9 
 keeps the metadata either way and says when the source is unavailable. Check whether `acquire.py` can already download
 one section.
 
+**Status:** compilations shipped in 6.15.0 (`src/compilation.py`): rendered clips picked in History, joined in one video.
+"Make again" isn't built.
+
 ## F11. Controlled A/B posts
 
 **What:** post two versions of one moment that differ in one thing (caption style, framing, length), recorded as an
@@ -144,6 +151,11 @@ conclusion, under the same certainty rules as learning-from-views §7.3.
 signed in, in Clip Radar's own window.
 **Why:** the best signal of whether an edit works. Views alone don't show it.
 **When:** only if views alone prove too noisy to learn from. More selectors on pages that change make it fragile.
+
+**Status (2026-12-22):** the owner wants it, later. The 2026-12-17 views baseline (46% against a coin toss's 50%, on 51
+posts) points the same way as "too noisy", but 51 posts can't settle it. First step when it starts: check by hand, signed
+in, which watch-time numbers each site's Studio page shows for one post, and after how long. Then store them as readings of
+their own, never mixed with views, and use them in learning only once they beat views on the same held-out posts.
 
 ## F13. Knowledge graph and Obsidian export
 

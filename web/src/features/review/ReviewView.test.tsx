@@ -67,6 +67,18 @@ describe('Review', () => {
     expect(said.querySelector('[data-help="Posted before"]')).toBeTruthy()
   })
 
+  it('6.15.0: a clip with a running joke says where it was said before', async () => {
+    const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => path === '/api/history/callbacks?pid=p1'
+      ? new Response(JSON.stringify({ 'hype:1': [{ phrase: 'barrel monster', count: 1, moments: [{ moment_id: 9, title: 'x', when: 1_790_000_000, start: 5, link: 'https://www.twitch.tv/videos/9?t=0h0m5s' }] }] }))
+      : base(path, init)))
+    renderReview()
+    const said = await screen.findByTestId('rv-callback')
+    expect(said.textContent).toContain('Callback: “barrel monster”, also said on ')
+    expect(said.querySelector('a')!.getAttribute('href')).toBe('https://www.twitch.tv/videos/9?t=0h0m5s')
+    expect(said.querySelector('[data-help="Callback"]')).toBeTruthy()
+  })
+
   it('6.11.0: History not answering leaves Review as it was', async () => {
     renderReview()
     await screen.findAllByTestId('rv-row')

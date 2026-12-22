@@ -38,7 +38,7 @@ LABELS = {"projects": "Projects", "downloads": "Downloaded videos", "clips": "Re
 # the exports). Inside it, one folder for each kind (SUBFOLDERS). What's in the old folder stays where it is: a recorded
 # stream's project, its music scan and its segments are found by the file's path, so moving it would lose them.
 OWN_FOLDER = {"vods": "VODs", "segments": "Segments"}
-SUBFOLDERS = {"recorded": "Recorded streams", "exported": "Exported VODs"}
+SUBFOLDERS = {"recorded": "Recorded streams", "exported": "Exported VODs", "compilations": "Compilations"}
 LOW_SPACE = 5 * 1024 ** 3          # warn under 5 GB free
 _lock = threading.Lock()
 _FILE = lambda: os.path.join(str(paths.DATA_DIR), "locations.json")  # noqa: E731
@@ -297,7 +297,7 @@ def segments_dir() -> str:
 def folder(key: str) -> str:
     """The folder a location names, with the ones that default to a place of their own worked out."""
     if key in SUBFOLDERS:
-        return recorded_dir() if key == "recorded" else exported_dir()
+        return os.path.join(vods_dir(), SUBFOLDERS[key])
     return vods_dir() if key == "vods" else segments_dir() if key == "segments" else path(key)
 
 

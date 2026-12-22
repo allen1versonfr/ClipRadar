@@ -512,6 +512,7 @@ export const StorageUse = z.looseObject({
   /** 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach */
   recorded: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   exported: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
+  compilations: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   segments: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
@@ -1295,6 +1296,24 @@ export const HistoryRow = z.looseObject({
   when: z.number().nullish(), link: z.string().default(''),
 })
 export type HistoryRow = z.infer<typeof HistoryRow>
+
+/** GET /api/history/callbacks (callbacks.py, 6.15.0): a running joke in a moment, and where else it was said */
+export const Callback = z.looseObject({ phrase: z.string(), count: z.number().default(1),
+  moments: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), when: z.number().nullish(),
+    start: z.number().nullish(), link: z.string().default('') })).default([]) })
+export type Callback = z.infer<typeof Callback>
+export const MomentCallbacks = z.looseObject({ links: z.array(Callback).default([]) })
+/** ... for Review's open video, by "<kind>:<clip id>" */
+export const Callbacks = z.record(z.string(), z.array(Callback))
+export type Callbacks = z.infer<typeof Callbacks>
+/** GET /api/history/running?streamer= */
+export const RunningJokes = z.looseObject({ streams: z.number().default(0), phrases: z.array(z.looseObject({
+  phrase: z.string(), streams: z.number(), moments: z.number(), first: z.number().nullish(), last: z.number().nullish() })).default([]) })
+export type RunningJokes = z.infer<typeof RunningJokes>
+/** POST /api/compilation/plan (compilation.plan) */
+export const CompilationPlan = z.looseObject({
+  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default('') })).default([]), missing: z.array(z.string()).default([]) })
+export type CompilationPlan = z.infer<typeof CompilationPlan>
 
 /** GET /api/history (history.query) */
 export const HistoryPage = z.looseObject({

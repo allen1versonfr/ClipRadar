@@ -36,6 +36,8 @@
 | GET | `/api/history/facets` |
 | GET | `/api/history/analytics` |
 | GET | `/api/history/confirm` |
+| GET | `/api/history/running` |
+| GET | `/api/history/callbacks` |
 | GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |
 | GET | `/api/schedule` |
@@ -94,6 +96,8 @@
 | POST | `/api/history/label` |
 | POST | `/api/history/question` |
 | POST | `/api/history/question/remove` |
+| POST | `/api/compilation/plan` |
+| POST | `/api/compilation` |
 | POST | `/api/performance/forget` |
 | POST | `/api/performance/stop` |
 | POST | `/api/performance/relink` |

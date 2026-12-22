@@ -1,20 +1,24 @@
 import { useId, useState } from 'react'
 import { api } from '../../api/client'
-import { HistoryLabels, type HistoryLabel, type HistoryRow } from '../../api/schemas'
+import { HistoryLabels, MomentCallbacks, type HistoryLabel, type HistoryRow } from '../../api/schemas'
 import { SrcStrip } from '../../components/SrcStrip'
 import { useToast } from '../../components/Toasts'
 import { qClass } from '../review/model'
 import { fmtCount } from '../exports/postViews'
+import { useLoad } from './useLoad'
 import { STAGE_WORD, SITE_WORD, bestWords, clock, dayOf, familyWords, sourceWords } from './history'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** One moment in History: its title (opens its family), who and where, its labels, its stage, and its best number. */
-export function MomentRow({ r, open, onToggle, accounts, labels, onLabels }: {
+export function MomentRow({ r, open, onToggle, accounts, labels, onLabels, picked, onPick }: {
   r: HistoryRow; open: boolean; onToggle: () => void; accounts: Record<string, string>; labels: string[]
   onLabels: (id: number, labels: HistoryLabel[]) => void
+  /** picking clips for a compilation: ticked or not; undefined when not picking */
+  picked?: boolean | undefined; onPick?: () => void
 }) {
   const id = useId()
+  const hasFile = r.versions.some(v => v.file === 'present')
   const b = bestWords(r.best)
   const fam = familyWords(r)
   const where = [r.game, r.stream.started_at ? dayOf(r.stream.started_at) : r.when ? dayOf(r.when) : '',
@@ -23,6 +27,9 @@ export function MomentRow({ r, open, onToggle, accounts, labels, onLabels }: {
     <li className={`hs-item${open ? ' open' : ''}`} data-testid="history-row" data-moment={r.moment_id}>
       <div className="hs-row">
         <div className="hs-main">
+          {picked !== undefined && <label className="hs-tick">
+            <input type="checkbox" checked={picked} disabled={!hasFile && !picked} onChange={onPick} data-testid="history-pick" />
+            <span className="t2">{picked ? 'In the compilation' : hasFile ? 'Add to the compilation' : 'Not rendered, so it can’t be added'}</span></label>}
           <button className="hs-open" aria-expanded={open} aria-controls={`${id}-d`} onClick={onToggle} data-testid="history-open">
             <span className="t1">{r.title || 'Untitled moment'}</span>
           </button>
@@ -56,6 +63,7 @@ function Family({ r, id, accounts, labels, onLabels }: {
       {r.reason && <p className="t2 hs-reason">{r.reason}</p>}
       {(r.skip_why || r.found_by) && <p className="t2" data-testid="history-picked">
         {[r.skip_why && `You skipped it: ${r.skip_why.toLowerCase()}`, r.found_by && `Found by Clip Radar ${r.found_by}`].filter(Boolean).join(' · ')}</p>}
+      <Connects id={r.moment_id} />
       <div className="hs-fam-cols">
         <section aria-label="Versions">
           <h3>Versions</h3>
@@ -84,6 +92,23 @@ function Family({ r, id, accounts, labels, onLabels }: {
       </div>
       <LabelEditor r={r} labels={labels} onLabels={onLabels} />
     </div>
+  )
+}
+
+/** 6.15.0: the running jokes in this moment, and where else they were said (callbacks.of_moment). Nothing when none. */
+function Connects({ id }: { id: number }) {
+  const d = useLoad(() => api(MomentCallbacks, `/api/history/callbacks?moment=${id}`), String(id))
+  if (!d.data?.links.length) return null
+  return (
+    <section aria-label="Connects to" data-testid="history-connects">
+      <h3>Connects to</h3>
+      {d.data.links.map(l => <div key={l.phrase}>
+        <p className="t2 hs-reason">“{l.phrase}” was also said in {l.count === 1 ? 'another moment' : `${l.count} other moments`}:</p>
+        <ul className="hs-list">{l.moments.map(m => <li key={m.moment_id}>
+          {m.link ? <a className="name-link" href={m.link} target="_blank" rel="noreferrer">{m.title || 'Untitled moment'}</a> : m.title || 'Untitled moment'}
+          <span className="t2"> · {dayOf(m.when)}{m.start != null ? ` at ${clock(m.start)}` : ''}</span></li>)}</ul>
+      </div>)}
+    </section>
   )
 }
 

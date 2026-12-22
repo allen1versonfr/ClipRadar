@@ -179,6 +179,8 @@ def _fts(text: str) -> str:
     words = re.findall(r"\w+", text)
     if not words:
         return ""
+    if len(text) > 2 and text[0] == text[-1] == '"':        # 6.15.0: "in quotes", the words in a row (a running joke's search)
+        return '"' + " ".join(words) + '"'
     return " ".join('"' + w.replace('"', '""') + '"' for w in words[:-1]) + ' "' + words[-1].replace('"', '""') + '"*'
 
 
@@ -514,7 +516,7 @@ def query(raw: Optional[dict] = None, offset: int = 0, limit: int = PAGE) -> dic
     return out
 
 
-def _source_link(source: str, t) -> str:
+def source_link(source: str, t) -> str:
     if not source or t is None:
         return ""
     try:
@@ -595,7 +597,7 @@ def _rows(c, page: list, best: dict, fam: dict, nums: dict) -> list:
                     "stream": {"title": stitle or "", "platform": plat or "", "source": src or "", "duration": dur,
                                "started_at": started, "file": sfile or "", "kind": skind or ""},
                     "when": started or first,
-                    "link": _source_link(src or "", at)})
+                    "link": source_link(src or "", at)})
     return out
 
 

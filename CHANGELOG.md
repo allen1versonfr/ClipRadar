@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.15.0] - 22/12/2026
+
+### Added
+- **Running jokes.** In History, pick a streamer and open **Running jokes**: unusual phrases they came back to on different
+  streams that no other streamer you clip says. Click one to see its moments. Greetings and habits said on nearly every
+  stream are left out. It counts words, with no AI, and only knows moments whose words Clip Radar has.
+- **Callbacks.** When a clip has one of those phrases, Review says so, with the date it was said before and a link to that
+  moment. A moment opened in History shows what it **connects to**.
+- **Compilations.** In History, **Make a compilation** lets you tick rendered clips and join them into one video, oldest,
+  newest or best first, vertical or horizontal. Your ticks stay while you search. It's saved in VODs › Compilations, and the
+  clips aren't changed. Settings › Storage shows how much space compilations take and can delete them.
+- Searching History for words "in quotes" finds them in a row.
+
 ## [6.14.0] - 22/12/2026
 
 ### Added
