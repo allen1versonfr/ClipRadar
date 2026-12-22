@@ -7,6 +7,8 @@ run 5). Beside a game it gives that one thing's own spikes, without the others m
   title     Whisper on the card for 30 s of sound, a new whisper-cli each time (--model, large-v3 by default)
   render    a 30 s clip, decoded and encoded on the card, with a title and no captions
   cpudecode the same clip decoded on the processor (the plan's FFmpeg test, way 2)
+  paced     the same clip as render, FFmpeg reading it at --pace times real time instead of as fast as it can
+  cpuencode the same clip made without the card at all
   eraser    the song eraser on the card, one 10 s block after another
   reading   typeperf, as diagnostics and gpu.py start it
   probe     the encoder check of a session's first render
@@ -32,7 +34,7 @@ import bench_gaming as bg
 import bench_replay
 
 SRC = Path(__file__).resolve().parent.parent / "src"
-SOURCES = ("title", "render", "cpudecode", "eraser", "reading", "probe")
+SOURCES = ("title", "render", "cpudecode", "paced", "cpuencode", "eraser", "reading", "probe")
 LENGTH = 30.0
 
 
@@ -61,11 +63,13 @@ def make(source: str, a, work: Path):
             sys.exit(f"Whisper '{a.model}' for the card isn't here.")
         heard = [_sound(engine, a.video, t, 16000, 1, LENGTH) for t in at]
         return lambda i: whispercpp.transcribe(heard[i], a.model, "en", print)
-    if source in ("render", "cpudecode"):
+    if source in ("render", "cpudecode", "paced", "cpuencode"):
         if source == "cpudecode":
             render.HW_DECODE = []
-        opts = render.RenderOpts(layout="full", captions=False)
-        if render.video_encoder(opts)[0] == "libx264":
+        if source == "paced":
+            render.HW_DECODE = [*render.HW_DECODE, "-readrate", str(a.pace)]
+        opts = render.RenderOpts(layout="full", captions=False, hw_encode=source != "cpuencode")
+        if source != "cpuencode" and render.video_encoder(opts)[0] == "libx264":
             sys.exit("The card's encoder doesn't work here, so this would measure the processor.")
         return lambda i: render.render_clip(a.video, at[i], at[i] + LENGTH, str(work / f"{i}.mp4"), opts, title="Test", words=[])
     if source == "eraser":
@@ -97,6 +101,7 @@ def main() -> int:
     p.add_argument("--times", type=int, default=10)
     p.add_argument("--gap", type=float, default=10, help="seconds between goes")
     p.add_argument("--model", default="large-v3")
+    p.add_argument("--pace", type=float, default=1.5, help="paced: how many times real time")
     p.add_argument("--game", default="")
     p.add_argument("--presentmon", default="")
     p.add_argument("--src", default=str(SRC), help="the app version to run (default this checkout's)")
