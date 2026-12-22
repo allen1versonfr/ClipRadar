@@ -33,6 +33,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
+import gamehold
 import songref
 
 SR = songref.SR
@@ -170,7 +171,7 @@ def windows(a: float, b: float, n: int = TRIES) -> list:
 
 
 def identify(get: Callable, a: float, b: float, check: Callable = _noop, separate: bool = True,
-             tick: Callable = _noop, plain: bool = True) -> Optional[dict]:
+             tick: Callable = _noop, plain: bool = True, waiting: Callable = _noop) -> Optional[dict]:
     """The song in a stretch, or None. get(t, seconds) -> sound [2, n] of the video from t. tick() after each request.
     5.7.2: the sample as it is is asked first, and the music only pulled out of it (a slow pass through the song eraser
     model) when that isn't recognised. 5.8.2: plain=False skips the samples as they are (name_spans asked them all
@@ -189,6 +190,8 @@ def identify(get: Callable, a: float, b: float, check: Callable = _noop, separat
             if got:
                 return got
         if model:
+            if gamehold.wait(check, waiting):        # 6.18.2: the model is heavy work, so a game goes first
+                waiting("")
             try:
                 y = pull_window(x)
             except Exception:       # noqa: BLE001  the model failed: the plain sound was tried
@@ -273,7 +276,7 @@ def find_recording(song: dict, sound: np.ndarray, folder: str, check: Callable =
 
 
 def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop, check: Callable = _noop,
-               log: Callable = _noop) -> int:
+               log: Callable = _noop, waiting: Callable = _noop) -> int:
     """Fill in spans[i]["song"] = {"title", "artist", "url"} for each stretch whose song is recognised and whose
     recording is found ("url" "" when only the name is known). Returns how many were named.
     5.7.2: the stretches are recognised AT_ONCE at a time, and the bar moves with each request, not only after a
@@ -305,7 +308,7 @@ def name_spans(video: str, spans: list, folder: str, progress: Callable = _noop,
     def one(i, plain=True):
         s = spans[i]
         return identify(lambda t, n: songref.read(video, t, n), float(s["start"]), float(s["end"]), check=check,
-                        tick=tick, separate=not plain, plain=plain)
+                        tick=tick, separate=not plain, plain=plain, waiting=waiting)
     # 5.8.2: in two rounds. First every stretch's samples as they are, AT_ONCE at a time: Shazam only, so most songs are
     # named in minutes. Then the music pulled out (the song eraser model, one run at a time) only for the stretches not
     # recognised, MODEL_TRIES samples each. Before, a stretch's model runs came between its own requests, and held the
@@ -400,7 +403,7 @@ def scan_everywhere(video: str, duration: float, skip: list, folder: str, progre
 # ---------------------------------------------------------------- would YouTube still catch it? (5.7)
 
 def still_heard(get: Callable, stretches: list, check: Callable = _noop, progress: Callable = _noop,
-                separate: bool = True) -> list:
+                separate: bool = True, waiting: Callable = _noop) -> list:
     """The parts of the erased stretches a song is still recognised in: [(start, end, "Artist - Title")].
     get(t, seconds) -> the erased sound from t. Each stretch heard in back-to-back WINDOW-second samples, as it is and,
     when the song eraser model is there, with what's left of the music pulled out from under the talking (YouTube's
@@ -449,7 +452,7 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         # for Shazam to answer them all. At most RUN pulled-out samples wait for an answer (two minutes of sound).
         from concurrent.futures import ThreadPoolExecutor
         pool = ThreadPoolExecutor(AT_ONCE)
-        waiting: list = []                            # [(sample, Shazam's answer to come)], oldest first
+        asked: list = []                            # [(sample, Shazam's answer to come)], oldest first
 
         def answered(w, g):
             if g:
@@ -460,12 +463,12 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         def bar():
             progress(share + (1 - share) * len(tried) / max(1, len(tried) + len(todo), -(-len(left) // PROBE)))
         try:
-            while todo or waiting:
+            while todo or asked:
                 check()
                 # the oldest answers first: all of them when there's nothing left to pull out (an answer can add more),
                 # else only the ones in, or the oldest when RUN are waiting
-                while waiting and (not todo or len(waiting) >= RUN or waiting[0][1].done()):
-                    w, f = waiting.pop(0)
+                while asked and (not todo or len(asked) >= RUN or asked[0][1].done()):
+                    w, f = asked.pop(0)
                     while True:
                         check()
                         try:
@@ -478,11 +481,13 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
                     continue
                 w = todo.pop(0)
                 tried.add(w)
+                if gamehold.wait(check, waiting):        # 6.18.2: as in identify
+                    waiting("")
                 try:
                     y = pull_window(get(w[0], max(WINDOW, w[1] - w[0])))
                 except Exception:       # noqa: BLE001  the model failed: the plain sound was asked
                     continue
-                waiting.append((w, pool.submit(_ask_gap, y)))
+                asked.append((w, pool.submit(_ask_gap, y)))
                 bar()
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
