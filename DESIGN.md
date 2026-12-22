@@ -72,6 +72,12 @@ Set by the owner on 2026-12-04 (5.35.0):
   live blur). Skip is on its left and Keep on its right, outside the picture so a drag never presses them, and they don't move from
   clip to clip or when "why?" shows. Everything about time is in the bar along the bottom, the clip's settings on the right.
   Messages come up over the clip list. What's used now and then is behind ⋯.
+- **Exports** (6.23.0): a wall of 9:16 posters, grouped by what happens to each clip next. The picture leads; the title and one small
+  line go under it. Words over a picture sit on a dark box. A clip being made is grey and fills with colour from the bottom, only
+  while there's a real percentage. The panel leads with one main button.
+- **Schedule** (6.23.0): seven columns from today, today's lighter. Free times are dashed: the one use of a dashed outline. The panel is
+  there only while a post is picked. Anything that can be dragged can be done from the keyboard too.
+- **Both keep a List**, for going through many at once, and the app remembers the choice.
 - **The bar at the bottom** is there only when it has something to say.
 - **The signal** (`Signal.tsx`) is the app's own mark: how loud a stream was from start to end, clips in green.
 

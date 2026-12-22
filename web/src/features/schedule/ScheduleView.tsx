@@ -8,7 +8,10 @@ import { POSTED_TIP } from '../exports/AlreadyPosted'
 import { useToast } from '../../components/Toasts'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, setPref } from '../../prefs'
+import { ClipPic } from '../../components/ClipPic'
+import { Seg } from '../../components/Seg'
 import { MoveDialog } from './MoveDialog'
+import { Week, type Slot } from './Week'
 import { SrcStrip } from '../../components/SrcStrip'
 import { DAYS, PENDING, PLAT_NAME, PLAT_SHORT, byDay, clock, dayHeading, localOf, stateText, timeOf, whenLabel } from './schedule'
 
@@ -39,6 +42,10 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
   const [moving, setMoving] = useState<SchedPost>()
   const [showPast, setShowPast] = useState(false)
   const [later, setLater] = useState(false)
+  // 6.23.0: the next seven days as columns, or every post in a list
+  const [view, setView] = useState<'week' | 'list'>(() => getPref('scheduleView', 'week'))
+  const week = view === 'week'
+  const pickView = (v: 'week' | 'list') => { setView(v); setPref('scheduleView', v) }
   useEffect(() => { if (select) setSelId(select) }, [select])
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -50,17 +57,20 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
   const past = all.filter(p => p.state === 'posted' && p.local.slice(0, 10) < todayKey)
   const upcoming = all.filter(p => p.state !== 'needs' && !past.includes(p))
   const horizon = localOf(now + 7 * 86400).slice(0, 10)
-  const shown = later ? upcoming : upcoming.filter(p => p.local.slice(0, 10) < horizon)
+  const shown = later && !week ? upcoming : upcoming.filter(p => p.local.slice(0, 10) < horizon)
   const hiddenLater = upcoming.length - shown.length
   const nextId = upcoming.find(p => PENDING.includes(p.state) && p.state !== 'posting')?.id
-  const order = [...needs, ...shown, ...(showPast ? past : [])]
-  const sel = order.find(p => p.id === selId) ?? needs[0] ?? shown.find(p => p.id === nextId) ?? shown[0]
+  const order = [...needs, ...shown, ...(showPast && !week ? past : [])]
+  const sel = order.find(p => p.id === selId) ?? (week ? undefined : needs[0] ?? shown.find(p => p.id === nextId) ?? shown[0])
   const pending = all.filter(p => PENDING.includes(p.state)).length
   const nextP = upcoming.find(p => PENDING.includes(p.state))
 
   // the free posting times of the next two days, shown as dashed rows where Schedule all would put clips
   const freeRows = d ? (['tiktok', 'shorts'] as const).filter(p => !plat || plat === p)
     .flatMap(p => d.free[p].filter(t => t < now + 2 * 86400).map(t => ({ platform: p, local: localOf(t), at: t }))) : []
+
+  const weekFree: Slot[] = d && week ? (['tiktok', 'shorts'] as const).filter(p => !plat || plat === p)
+    .flatMap(p => (d.free_week ?? d.free)[p].map(t => ({ platform: p, local: localOf(t) }))) : []
 
   const act = useCallback(async (path: string, body: object, done?: string) => {
     try {
@@ -78,6 +88,16 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
           .then(() => poll.refresh(), e => toast(err(e), 'err'))
       } }])
     } catch (e) { toast(err(e), 'err') }
+    await poll.refresh()
+  }
+  /** 6.23.0: dropped on another time in the week. The rules are checked as Move does; Undo puts it back where it was */
+  async function drop(p: SchedPost, local: string) {
+    try {
+      await api(Ok, '/api/schedule/move', { post: p.id, at: local, force: false })
+      toast(`Moved to ${whenLabel(local, today)}.`, '', [{ label: 'Undo', fn: () => {
+        void api(Ok, '/api/schedule/move', { post: p.id, at: p.local, force: true }).then(() => poll.refresh(), e => toast(err(e), 'err'))
+      } }])
+    } catch (e) { toast(`Not moved to ${whenLabel(local, today)}. ${err(e)}`, 'err', [{ label: 'Pick a time', fn: () => setMoving(p) }]) }
     await poll.refresh()
   }
   /** 5.13.0: a post handed to the platform's own schedule: forgotten here, after saying it stays there */
@@ -101,7 +121,13 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('input, textarea, select')) return
     const i = sel ? order.indexOf(sel) : -1
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'Escape' && week && sel) { e.preventDefault(); setSelId(undefined) }
+    else if (week && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {      // the day before or after with a post in it
+      e.preventDefault()
+      const day = sel?.local.slice(0, 10) ?? '', right = e.key === 'ArrowRight'
+      const n = right ? shown.find(p => p.local.slice(0, 10) > day) : [...shown].reverse().find(p => p.local.slice(0, 10) < day)
+      if (n) setSelId(n.id)
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const n = order[Math.max(0, Math.min(order.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]
       if (n) setSelId(n.id)
@@ -161,6 +187,8 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
             </select>
           </label>
         )}
+        {d && d.posts.length > 0 && <Seg label="View" value={view} onChange={v => pickView(v as 'week' | 'list')}
+          options={[['week', 'Week', 'The next seven days side by side. Drag a clip to a free time to move it.'], ['list', 'List', 'Every post by day, with its state in full, the ones further ahead and the last 7 days.']]} />}
         {d && (
           <Tip text={d.paused ? 'Scheduled posts go out again at their times. Posts whose time passed while paused stay under Needs you.'
             : 'Stops every scheduled post until you resume. Posts whose time passes while paused go to Needs you, so nothing goes out late on its own.'}>
@@ -202,15 +230,35 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       )}
       {d && !d.posts.length && <Empty rules={d.rules} />}
       {d && d.posts.length > 0 && (
-        <div className="sched-split">
+        <div className={`sched-split${week ? ' week' : ''}${sel ? ' open' : ''}`}>
           <div className="sched-body" role="group" aria-label="Scheduled posts: arrow keys move, P posts now, M moves, Delete unschedules" tabIndex={0} ref={listRef} onKeyDown={onKey} data-testid="sched-list">
-            {needs.length > 0 && (
+            {week && <>
+              {needs.length > 0 && (
+                <section className="needs line" aria-labelledby="needs-h" data-testid="sched-needs">
+                  <h2 id="needs-h">Needs you</h2>
+                  <ul>{needs.map(p => {
+                    const out = /signed out/i.test(p.why ?? '')
+                    return <li key={p.id}>
+                      <button className="link" onClick={() => setSelId(p.id)}>{p.title}</button>
+                      <span>{PLAT_SHORT[p.platform]}, due {whenLabel(p.local, today)}. {p.why}</span>
+                      <button className="btn sm" onClick={() => out ? void signIn(p) : setMoving(p)}>{out ? `Sign in to ${p.platform === 'tiktok' ? 'TikTok' : 'YouTube'}` : 'Move…'}</button></li>
+                  })}</ul>
+                </section>
+              )}
+              <Week now={now} posts={shown} free={weekFree} sel={sel?.id} nextId={nextId} onSelect={setSelId} onDrop={(p, local) => void drop(p, local)} />
+              {(hiddenLater > 0 || past.length > 0) && (
+                <p className="row wrap muted small">
+                  {hiddenLater > 0 && <button className="link" onClick={() => { pickView('list'); setLater(true) }}>{hiddenLater} more after this week</button>}
+                  {past.length > 0 && <button className="link" onClick={() => { pickView('list'); setShowPast(true) }}>{past.length} posted in the last 7 days</button>}
+                </p>)}
+            </>}
+            {!week && needs.length > 0 && (
               <section className="needs" aria-labelledby="needs-h" data-testid="sched-needs">
                 <h2 id="needs-h">Needs you</h2>
                 <div role="listbox" aria-labelledby="needs-h">{needs.map(p => row(p, true))}</div>
               </section>
             )}
-            {byDay([...shown, ...freeRows.map(f => ({ ...f, free: true }) as unknown as SchedPost)].sort((a, b) => a.local.localeCompare(b.local)))
+            {!week && byDay([...shown, ...freeRows.map(f => ({ ...f, free: true }) as unknown as SchedPost)].sort((a, b) => a.local.localeCompare(b.local)))
               .map(g => {
                 const [h, sub] = dayHeading(g.posts[0]!.local, today)
                 return (
@@ -226,8 +274,8 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
                   </div>
                 )
               })}
-            {hiddenLater > 0 && <button className="btn ghost sm" onClick={() => setLater(true)}>Show later posts ({hiddenLater})</button>}
-            {past.length > 0 && (
+            {!week && hiddenLater > 0 && <button className="btn ghost sm" onClick={() => setLater(true)}>Show later posts ({hiddenLater})</button>}
+            {!week && past.length > 0 && (
               <details className="adv" open={showPast} onToggle={e => setShowPast(e.currentTarget.open)}>
                 <summary>Posted in the last 7 days ({past.length})</summary>
                 {showPast && byDay(past).map(g => {
@@ -237,7 +285,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
               </details>
             )}
           </div>
-          {sel && <Detail p={sel} now={now} today={today} sibling={all.find(x => x.item === sel.item && x.id !== sel.id)}
+          {sel && <Detail p={sel} {...(week ? { onClose: () => setSelId(undefined) } : {})} now={now} today={today} sibling={all.find(x => x.item === sel.item && x.id !== sel.id)}
                           onSelect={setSelId} onPostNow={() => void postNow(sel)} onMove={() => setMoving(sel)}
                           onRemove={() => void unschedule(sel)} onSignIn={() => void signIn(sel)} onForget={() => void forget(sel)}
                           nativeOn={d.rules.platforms[sel.platform].who === 'native'} />}
@@ -273,8 +321,10 @@ function Empty({ rules }: { rules: Schedule['rules'] }) {
   )
 }
 
-function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove, onSignIn, onForget, nativeOn }: {
-  p: SchedPost; now: number; today: Date; sibling: SchedPost | undefined; onSelect: (id: string) => void
+function Detail({ p, onClose, now, today, sibling, onSelect, onPostNow, onMove, onRemove, onSignIn, onForget, nativeOn }: {
+  p: SchedPost; now: number; today: Date
+  /** the week shows this panel only while a post is picked */
+  onClose?: () => void; sibling: SchedPost | undefined; onSelect: (id: string) => void
   onPostNow: () => void; onMove: () => void; onRemove: () => void; onSignIn: () => void; onForget: () => void
   /** 5.13.0: Who posts it is the platform, for this post's platform */
   nativeOn: boolean
@@ -286,7 +336,8 @@ function Detail({ p, now, today, sibling, onSelect, onPostNow, onMove, onRemove,
   const toPlatform = nativeOn && !p.native_why && p.state === 'scheduled'
   return (
     <aside className="ex-detail sched-detail" aria-label="Selected post" data-testid="sched-detail">
-      <div className="phone">{p.thumb ? <img src={p.thumb} alt="" /> : <span className="phone-empty">No preview</span>}</div>
+      {onClose && <button className="ibtn sched-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>}
+      <div className="phone">{p.thumb || p.item_status === 'done' ? <ClipPic key={p.item} item={p.item} rendered={p.item_status === 'done'} thumb={p.thumb} /> : <span className="phone-empty">No preview</span>}</div>
       <h2>{p.title}</h2>
       <dl className="sched-facts">
         <dt>Where</dt><dd>{PLAT_NAME[p.platform]}</dd>

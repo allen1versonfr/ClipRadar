@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.23.0] - 22/12/2026
+
+The third of four parts of [the new look](docs/plans/fresh-look.md): Exports and Schedule. Clips are made and posted as before.
+
+### Added
+- **Exports is a wall of posters**, in groups: being made, ready to post, scheduled and posted. A clip being made fills with colour
+  from the bottom as it renders. One held back by a game says so.
+- **Schedule is a week:** seven days side by side, with each clip's picture at its time and your free times dashed. **Drag a clip**
+  to a free time or another day to move it, with Undo. From the keyboard, the arrows go by post and by day, and `M` still moves.
+- **Wall | List** on Exports and **Week | List** on Schedule. List is the view from before, and the app remembers which you use.
+
+### Changed
+- The Schedule button says when: **Schedule for 9:15 PM**. It's the main button on a finished clip while a platform it can go to
+  has posting times.
+- The panel beside Exports is narrower, with TikTok and YouTube Shorts behind two tabs. What you've typed in one stays while
+  you look at the other.
+- **Schedule all** and **Retry failed** sit on the group they act on in the wall.
+- On Schedule's week, what needs you is one line at the top with the button that fixes it.
+- Posters show a frame of the finished clip instead of the wide picture from the stream, taken again after the clip is rendered again.
+
 ## [6.22.0] - 22/12/2026
 
 The second of four parts of [the new look](docs/plans/fresh-look.md): Moments. Clips are found and made as before, and every

@@ -969,13 +969,16 @@ def view(S, since: float = 0.0) -> dict:
                               "retry_why": ""})
     out_posts.sort(key=lambda x: (x["at"], x["platform"] != "tiktok"))
     free = {plat: schedule.free_times(rules, plat, taken(S, plat), t, 6) for plat in schedule.PLATFORMS}
+    # 6.23.0: every free time in Schedule's week
+    week = {plat: [x for x in schedule.free_times(rules, plat, taken(S, plat), t, 60) if x < t + 7 * 86400]
+            for plat in schedule.PLATFORMS}
     # 5.12.0: how far ahead the posts still to go reach, per platform
     reach = {}
     for x in out_posts:
         if x["state"] in PENDING and x["at"] > reach.get(x["platform"], (0, ""))[0]:
             reach[x["platform"]] = (x["at"], x["local"])
     import autostart
-    return {"rules": rules, "posts": out_posts, "free": free, "now": t,
+    return {"rules": rules, "posts": out_posts, "free": free, "free_week": week, "now": t,
             "reach": {k: v[1] for k, v in reach.items()},
             "autostart": {"can": autostart.can(), "on": autostart.enabled()},
             "missed": {k: missed_note[k] for k in ("count", "from", "to")} if missed_note.get("count") else None,

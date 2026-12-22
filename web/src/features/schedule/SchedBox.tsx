@@ -74,6 +74,10 @@ export function SchedBox({ q, sched, onChanged, posted }: {
   // 6.7.2: the moment is on the account a chosen platform would post to: said, and the button says so (never blocked)
   const again = posted?.state === 'done' ? plats.map(pl => posted.data[pl]?.text && !posted.data[pl]!.this_clip ? `${PLAT_SHORT[pl]}: ${posted.data[pl]!.text}` : '').filter(Boolean) : []
 
+  // 6.23.0: the button says what it will do: "Schedule for 6:40 PM", "Schedule for tomorrow 6:40 PM"
+  const at0 = plats.length === 1 && !offFor.length ? freeFor(plats[0]!) : undefined
+  const sayWhen = plats.length === 2 ? 'Schedule both' : at0 ? `Schedule for ${whenLabel(localOf(at0), today).replace(/^today /, '')}` : 'Schedule'
+
   async function add(at?: string, force = false) {
     const r = await addPosts({ item: q.id, where: plats.length === 2 ? 'both' : plats[0], ...(at ? { at, force } : {}) }, confirm,
       sched!.autostart.can && !sched!.autostart.on)
@@ -118,8 +122,8 @@ export function SchedBox({ q, sched, onChanged, posted }: {
         {warn && <p className="hint warn-tx">{warn}</p>}
         {again.map(t => <p key={t} className="hint warn-tx" data-testid="sched-posted">{t}</p>)}
         <div className="row wrap">
-          <button className="btn" disabled={!plats.length || offFor.length > 0} onClick={() => void add().catch(e => toast(err(e), 'err'))} data-testid="sched-add">
-            {warn || again.length ? 'Schedule anyway' : 'Schedule'}</button>
+          <button className="btn primary" disabled={!plats.length || offFor.length > 0} onClick={() => void add().catch(e => toast(err(e), 'err'))} data-testid="sched-add">
+            {warn || again.length ? 'Schedule anyway' : sayWhen}</button>
           <button className="btn ghost" disabled={plats.length !== 1} title={plats.length !== 1 ? 'Pick TikTok or Shorts to choose a time' : undefined}
                   onPointerEnter={askBest} onFocus={askBest}
                   onClick={() => { askBest(); setPicking(true) }} data-testid="sched-pick">Pick a time…</button>

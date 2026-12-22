@@ -94,7 +94,7 @@ describe('Exports: already posted (6.7.2)', () => {
     fireEvent.click(await screen.findByTestId('export-row'))
     await waitFor(() => expect(screen.queryByTestId('posted-tiktok-loading')).toBeNull())
     expect(screen.queryByTestId('posted-tiktok')).toBeNull()
-    await waitFor(() => expect(screen.getByTestId('sched-add').textContent).toBe('Schedule'))
+    await waitFor(() => expect(screen.getByTestId('sched-add').textContent).toMatch(/^Schedule for /))
   })
   it("the check failing says so quietly, and the post buttons stay", async () => {
     vi.stubGlobal('fetch', server(() => new Response(JSON.stringify({ error: "That clip isn't in Exports any more." }), { status: 404 })))

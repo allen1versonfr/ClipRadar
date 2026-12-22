@@ -5,7 +5,7 @@ gives it a look of its own, built from what the app works with: tall clips, loud
 
 On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
 a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
-same day**. Phase 1 is in 6.21.0 and phase 2, Moments, in 6.22.0. Next is phase 3, Exports and Schedule. **The capital lettering in the
+same day**. Phase 1 is in 6.21.0, phase 2 (Moments) in 6.22.0 and phase 3 (Exports and Schedule) in 6.23.0. Next is phase 4, Results and the rest. **The capital lettering in the
 pictures was dropped** at the owner's request once they'd used it: everything is in Inter. The pictures below are mock-ups. Every name,
 number and drawing in them is made up.
 
@@ -93,6 +93,9 @@ The counts come from the queue, the schedule and Results, in one new `/api/overv
 - The panel on the right leads with one button that says what will happen: **Schedule for 6:40 pm**.
 - **List** keeps today's table for ticking many at once. The app remembers which you use.
 
+**As built in 6.23.0**, with these differences: scheduled and posted clips have groups of their own, so Ready to post holds only
+what's left to do. TikTok and YouTube Shorts are two tabs in the panel. Uploading now is the TikTok tab's own buttons, as before.
+
 ## 5. Schedule
 
 ![Schedule as a week](../images/plans/fresh-look/schedule.png)
@@ -101,6 +104,9 @@ The counts come from the queue, the schedule and Results, in one new `/api/overv
   keyboard as today (`M` moves, `P` posts now, `Delete` unschedules).
 - What needs you is one line at the top with the button that fixes it.
 - **List** keeps today's view.
+
+**As built in 6.23.0**, with these differences: a post can also be dropped on a day, where it keeps its time, and every move has Undo.
+The posting rules are checked as for Move. In a narrow window the days go one under the other.
 
 ## 6. Results
 
@@ -154,8 +160,8 @@ updates ship in between, so a phase takes the next free version number when it's
 |---|---|---|
 | 1 | Colours, lettering, buttons, menu, and Home | **Done, 6.21.0** |
 | 2 | Moments: big video, gates, bottom bar, Look pictures, and the logo in the menu | **Done, 6.22.0** |
-| 3 | Exports wall and Schedule week | Next |
-| 4 | Results, then a pass over the other screens and new README pictures | |
+| 3 | Exports wall and Schedule week | **Done, 6.23.0** |
+| 4 | Results, then a pass over the other screens and new README pictures | Next |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
 as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
@@ -189,7 +195,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.22.0 on 2026-12-22.**
+**Checked up to 6.23.0 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -205,5 +211,6 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.20.0 | **Make titles while I play** in Settings keeps its place and explanation (§7). Exports of whole VODs and segments wait for a game too; their screens keep their layout |
 | 6.21.0 | Phase 1 of this plan |
 | 6.22.0 | Phase 2 of this plan, and the capital lettering taken out |
+| 6.23.0 | Phase 3 of this plan |
 
 **Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

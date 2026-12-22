@@ -486,6 +486,7 @@ class Handler(BaseHTTPRequestHandler):
             # (they used to appear a moment after the list, and "Open TikTok Studio" got pressed in their place)
             why = render_queue.queue_note()        # 5.7.4: what the time left rests on, and what's holding it back
             return self._json({"items": items, "eta": render_queue.queue_eta(), "eta_note": why["note"], "held": why["held"],
+                               "why": render_queue.gamehold.why(),     # 6.23.0: said on each waiting clip
                                "workers": render_queue.MAX_WORKERS[0],
                                "uploads": _uploads_now()})
         if p == "/api/export":
@@ -609,7 +610,8 @@ class Handler(BaseHTTPRequestHandler):
             if not made or not os.path.isfile(made):
                 return self._err("not found", 404)
             out = os.path.join(str(paths.DATA_DIR), "export_thumbs", f"{m.group(1)}.jpg")
-            if not os.path.isfile(out):
+            # 6.23.0: made again when the clip has been rendered again since
+            if not os.path.isfile(out) or os.path.getmtime(out) < os.path.getmtime(made):
                 os.makedirs(os.path.dirname(out), exist_ok=True)
                 try:
                     analysis.make_thumb(made, 1.0, out, width=320)        # exact: a clip may have one keyframe, at 0 s

@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { ScheduleView } from './ScheduleView'
 
+// these are about the list; the picture views have their own tests
+beforeEach(() => localStorage.setItem('vc_scheduleView', '"list"'))
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const NOW = new Date('2026-11-30T12:00:00').getTime() / 1000

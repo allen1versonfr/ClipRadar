@@ -1,4 +1,4 @@
-import type { QueueItem, SchedPost } from '../../api/schemas'
+import type { QueueItem, SchedPost, Schedule } from '../../api/schemas'
 
 // Scheduled posting (5.11.0): what the Schedule screen and Exports say about a post. Pure, for the tests.
 
@@ -120,13 +120,19 @@ export function schedCells(q: QueueItem, now: Date): Array<{ text: string; tone:
 /** How many of a clip's posts are still to go out or need you. */
 export const pendingPosts = (q: QueueItem) => Object.values(q.sched ?? {}).filter(p => PENDING.includes(p.state) || p.state === 'needs' || p.state === 'handed').length
 
+/** Already posted somewhere, as far as Clip Radar knows. */
+export const wentOut = (q: QueueItem) => q.handoff?.auto === 'posted' || q.yt?.auto === 'published' ||
+  (q.tiktok?.state === 'done' && q.tiktok.mode !== 'draft') ||
+  Object.values(q.sched ?? {}).some(p => p.state === 'posted') ||
+  (q.views ?? []).some(post => post.link === 'found' && !!post.url)
+
+/** Whether Schedule can take this clip now, on a platform with posting times: it's then the panel's main button (6.23.0). */
+export const canSchedule = (q: QueueItem, sched: Schedule | undefined) => !!sched && (['tiktok', 'shorts'] as const).some(pl =>
+  sched.rules.platforms[pl].on && sched.rules.platforms[pl].times.length > 0 && schedulable(q, pl))
+
 /** Schedule all skips clips that have already gone out anywhere. */
 export function eligibleForScheduleAll(q: QueueItem, where: 'tiktok' | 'shorts' | 'both'): boolean {
-  return schedulable(q, where) &&
-    q.handoff?.auto !== 'posted' && q.yt?.auto !== 'published' &&
-    !(q.tiktok?.state === 'done' && q.tiktok.mode !== 'draft') &&
-    !Object.values(q.sched ?? {}).some(p => p.state === 'posted') &&
-    !(q.views ?? []).some(post => post.link === 'found' && !!post.url)
+  return schedulable(q, where) && !wentOut(q)
 }
 
 /** A clip a platform can schedule: rendered, the TikTok version, not yet scheduled or posted on the platforms asked. */

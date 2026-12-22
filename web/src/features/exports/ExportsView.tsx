@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Job, JobStarted, Ok, Queue, QueueCleared, type QueueItem, Schedule, YtHandoff } from '../../api/schemas'
 import { postedCells } from './postStatus'
@@ -13,10 +13,12 @@ import { useToast } from '../../components/Toasts'
 import { attemptLine, statusText, summary } from './renderStatus'
 import { fmtTime } from './renderStatus'
 import { getPref, setPref } from '../../prefs'
+import { Seg } from '../../components/Seg'
 import { Tip } from '../../components/Tip'
+import { Wall, groupOf } from './Wall'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
 import { AlreadyPosted, usePostedBefore } from './AlreadyPosted'
-import { PLAT_NAME, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
+import { PLAT_NAME, canSchedule, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
 import { EmptyState } from '../../components/EmptyState'
 import { fill } from '../../format'
 
@@ -101,7 +103,11 @@ export function ExportsView() {
 
   const tick = (id: string, on: boolean) => setTicked(cur => { const n = new Set(cur); if (on) n.add(id); else n.delete(id); return n })
   const allTicked = rows.length > 0 && rows.every(q => ticked.has(q.id))
-  const sel = rows.find(q => q.id === selId) ?? rows[0]
+  // 6.23.0: a wall of posters, or the table for working through many at once
+  const [view, setView] = useState<'wall' | 'list'>(() => getPref('exportsView', 'wall'))
+  const sel = rows.find(q => q.id === selId) ?? (view === 'wall' ? rows.find(q => groupOf(q) === 'ready') : undefined) ?? rows[0]
+  // the clip picked for you stays picked: another finishing its render mustn't take the caption box from under you
+  useEffect(() => { if (view === 'wall' && sel?.status === 'done' && sel.id !== selId) setSelId(sel.id) }, [view, sel, selId])
   const failed = items.filter(q => q.status === 'error').length
   // 5.11.0: scheduled posting, for the Schedule box, Schedule all and the Posted column
   const sched = usePoll(useCallback(() => api(Schedule, '/api/schedule'), []), 5000, all.length > 0)
@@ -199,21 +205,26 @@ export function ExportsView() {
     await queue.refresh()
   }
 
+  const scheduleBtn = toSchedule.length > 0 && sched.data && (
+          <Tip wide text={`Schedules eligible clips for ${where === 'both' ? 'TikTok and Shorts' : PLAT_NAME[where]}, oldest first. Clips with a confirmed post are skipped. Change posting times in Settings › Posting schedule.`}>
+            <button className="btn" data-testid="schedule-all" onClick={() => void scheduleAll()}>Schedule all ({toSchedule.length})</button>
+          </Tip>
+        )
+  const retryBtn = failed > 0 && (
+          <button className="btn" data-testid="retry-all" onClick={() => act('/api/queue/retry', src ? { id: 'all', pid: src } : { id: 'all' }, 'Rendering again…')}>
+            {failed > 1 ? `Retry ${failed} failed` : 'Retry failed'}
+          </button>
+        )
+  // on the wall each button sits on the heading it acts on; without that heading, or in the list, at the top
+  const onHeads = new Set(view === 'wall' ? items.map(groupOf) : [])
+
   return (
     <section className="exports" aria-labelledby="ex-title">
       <header className="view-head">
         <h1 id="ex-title">Exports</h1>
         <span className="muted" data-testid="exports-summary">{summary(items, queue.data?.eta ?? null)}</span>
-        {toSchedule.length > 0 && sched.data && (
-          <Tip wide text={`Schedules eligible clips for ${where === 'both' ? 'TikTok and Shorts' : PLAT_NAME[where]}, oldest first. Clips with a confirmed post are skipped. Change posting times in Settings › Posting schedule.`}>
-            <button className="btn" data-testid="schedule-all" onClick={() => void scheduleAll()}>Schedule all ({toSchedule.length})</button>
-          </Tip>
-        )}
-        {failed > 0 && (
-          <button className="btn" data-testid="retry-all" onClick={() => act('/api/queue/retry', src ? { id: 'all', pid: src } : { id: 'all' }, 'Rendering again…')}>
-            {failed > 1 ? `Retry ${failed} failed` : 'Retry failed'}
-          </button>
-        )}
+        {!onHeads.has('ready') && scheduleBtn}
+        {!onHeads.has('making') && retryBtn}
         <label className="ex-source">Platform
           <select className="input" data-testid="exports-platform" value={plat}
                   onChange={e => { const v = e.target.value as '' | 'tiktok' | 'youtube'; setPlat(v); setPref('exportsPlatform', v); setSelId(undefined) }}>
@@ -231,6 +242,8 @@ export function ExportsView() {
             </select>
           </label>
         )}
+        {all.length > 0 && <Seg label="View" value={view} onChange={v => { setView(v as 'wall' | 'list'); setPref('exportsView', v) }}
+          options={[['wall', 'Wall', 'Your clips as posters, grouped by what happens to them next.'], ['list', 'List', 'A row per clip, with its length, status and posts side by side. Quicker for going through many.']]} />}
         {items.length > 0 && <button className="btn ghost" data-testid="clear-queue" onClick={() => void clearQueue()}>Clear queue</button>}
         <button className="btn ghost" onClick={() => act('/api/open_folder', { folder: 'root' })}>Open clips folder</button>
       </header>
@@ -271,7 +284,10 @@ export function ExportsView() {
         </div>)}
       {items.length > 0 && (
         <div className="ex-split">
-          <div className="table-scroll">
+          <div className="ex-items" data-testid="exports-items">
+          {view === 'wall' ? <Wall items={items} now={now} hold={queue.data?.why} sel={sel?.id} onSelect={setSelId} ticked={ticked} onTick={tick} showSource={srcs.length > 1 && !src} actions={{ ready: scheduleBtn, making: retryBtn }}
+                                   onRetry={id => void act('/api/queue/retry', { id }, 'Rendering again…')} />
+          : <div className="table-scroll">
             <table className="ex-table" data-testid="exports-table">
               <thead>
                 {/* 5.14.0: views are on the Results screen now, not here */}
@@ -289,6 +305,7 @@ export function ExportsView() {
                 ))}
               </tbody>
             </table>
+          </div>}
           </div>
           {sel && <Detail q={sel} onChanged={queue.refresh} uploads={queue.data?.uploads}
                           onRetry={() => act('/api/queue/retry', { id: sel.id }, 'Rendering again…')}
@@ -392,24 +409,36 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
   // a clip that came out with a warning (a layout that fell back): what failed first, for a bug report
   const ff = q.history.at(-1)?.first_failure
   const firstFailure = ff ? `${ff.layout} failed, exit ${ff.exit}:\n${ff.reason}\n\nFilter graph:\n${ff.filter}` : ''
-  const body = (
-    <>
-      {q.platform === 'tiktok' && q.status === 'done' && <SchedBox q={q} sched={sched} onChanged={onSched ?? onChanged} posted={posted} />}
+  const quiet = canSchedule(q, sched)
+  const [tab, setTab] = useState<'tiktok' | 'youtube'>(() => getPref('exportsTab', 'tiktok'))
+  const buttons = (
+    <div className="row wrap">
+      {q.status === 'done' && <button className="btn sm" onClick={onShow}>Show in folder</button>}
+      {/* a finished clip's is in the TikTok panel, with the caption as edited there (this one copied it unedited) */}
+      {q.status !== 'done' && (q.post || q.title) && <button className="btn sm" onClick={() => void copy(q.post || q.title)}>Copy caption</button>}
+      {q.link && <button className="btn sm" title="A link to the original video at this moment, to credit the source"
+                         onClick={() => void copy(q.link!, 'Source link')}>Copy source link</button>}
+      <button className="btn sm ghost" onClick={onRemove}>{q.status === 'done' ? 'Remove from list' : q.status === 'error' ? 'Remove' : 'Cancel'}</button>
+    </div>
+  )
+  const top = (
+    <div className={`ex-top${q.platform === 'youtube' ? ' wide' : ''}`} data-testid="ex-col-preview">
       <div className="phone">
         {q.status === 'done' && q.url
           ? <video key={q.url} src={q.url} controls preload="metadata" data-testid="ex-video" ref={atPreviewLevel}
                    onVolumeChange={e => { setPref('volume', e.currentTarget.volume); setPref('muted', e.currentTarget.muted) }} />
           : <div className="phone-empty">{q.status === 'error' ? 'Not rendered' : q.status === 'queued' ? 'Waiting to render' : 'Rendering…'}</div>}
       </div>
-      <div className="file">{q.name ?? ''}</div>
-      <div className="row wrap">
-        {q.status === 'done' && <button className="btn sm" onClick={onShow}>Show in folder</button>}
-        {/* a finished clip's is in the TikTok panel, with the caption as edited there (this one copied it unedited) */}
-        {q.status !== 'done' && (q.post || q.title) && <button className="btn sm" onClick={() => void copy(q.post || q.title)}>Copy caption</button>}
-        {q.link && <button className="btn sm" title="A link to the original video at this moment, to credit the source"
-                           onClick={() => void copy(q.link!, 'Source link')}>Copy source link</button>}
-        <button className="btn sm ghost" onClick={onRemove}>{q.status === 'done' ? 'Remove from list' : q.status === 'error' ? 'Remove' : 'Cancel'}</button>
+      <div className="ex-about">
+        <h2>{q.title || `Clip ${q.rank ?? ''}`.trim()}</h2>
+        <span className="muted small">{fmtTime(q.duration)}{q.source_title ? ` from ${q.source_title}` : ''}</span>
+        {q.name && <span className="file small" title={q.name}>{q.name}</span>}
+        {buttons}
       </div>
+    </div>
+  )
+  const trouble = (
+    <>
       {q.status === 'done' && q.warning && firstFailure && (
         <div className="row">
           <button className="btn ghost" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide details' : 'Details'}</button>
@@ -427,36 +456,42 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
           {more && <pre className="details" data-testid="export-details">{details}</pre>}
         </div>
       )}
-      <WhatHappened entries={q.auto_log} />
-      {q.platform === 'youtube' && <PostLinks q={q} onChanged={onChanged} />}
     </>
   )
-  // not rendered yet: the one column, as before
   if (q.status !== 'done') {
-    return <aside className="ex-detail" data-testid="export-detail" aria-label="Selected clip">{body}</aside>
+    return <aside className="ex-detail" data-testid="export-detail" aria-label="Selected clip">{top}{trouble}<WhatHappened entries={q.auto_log} /></aside>
   }
-  // 5.33.0: a rendered clip in columns: the one preview, then TikTok and YouTube each in a column of their own (they were
-  // one under the other, the YouTube box far down below the TikTok caption)
-  const preview = <div className="ex-col ex-col-preview" data-testid="ex-col-preview">{body}</div>
+  // 6.23.0: one column, led by Schedule, with TikTok and YouTube behind tabs. (5.33.0 had them side by side, so YouTube wasn't
+  // far down the page: tabs keep it one click away and leave the wall its room.) Both stay on the page, so what you've typed
+  // in one is there when you come back to it.
   return (
-    <aside className={`ex-detail ex-cols${q.platform === 'youtube' ? ' two' : ''}`} data-testid="export-detail" aria-label="Selected clip">
-      {preview}
+    <aside className="ex-detail" data-testid="export-detail" aria-label="Selected clip">
+      {top}
+      {trouble}
+      {q.platform === 'tiktok' && <SchedBox q={q} sched={sched} onChanged={onSched ?? onChanged} posted={posted} />}
       {q.platform === 'youtube'
-        ? <div className="ex-col" data-testid="ex-col-youtube"><div className="ex-col-h">YouTube</div>
+        ? <div className="ex-col" data-testid="ex-col-youtube">
             <AlreadyPosted st={posted} platform="shorts" />
-            <YouTubePanel q={q} onChanged={onChanged} uploads={uploads} /></div>
+            <YouTubePanel q={q} onChanged={onChanged} uploads={uploads} />
+            <PostLinks q={q} onChanged={onChanged} /></div>
         : <>
-            <div className="ex-col" data-testid="ex-col-tiktok"><div className="ex-col-h">TikTok</div>
+            <div className="seg ex-tabs" role="tablist" aria-label="Where to post it">
+              {([['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts']] as const).map(([v, l]) => (
+                <button key={v} role="tab" id={`ex-tab-${v}`} aria-controls={`ex-pane-${v}`} aria-selected={tab === v} className={tab === v ? 'on' : ''}
+                        onClick={() => { setTab(v); setPref('exportsTab', v) }} data-testid={`ex-tab-${v}`}>{l}</button>))}
+            </div>
+            <div className="ex-col" role="tabpanel" id="ex-pane-tiktok" aria-labelledby="ex-tab-tiktok" hidden={tab !== 'tiktok'} data-testid="ex-col-tiktok">
               <AlreadyPosted st={posted} platform="tiktok" />
-              <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} />
+              <TikTokPanel q={q} onChanged={onChanged} uploads={uploads} beforeUpload={beforeUpload} quiet={quiet} />
               <PostLinks q={q} onChanged={onChanged} /></div>
             {/* 5.1.3: a TikTok clip can go to YouTube too, as a Short */}
-            <div className="ex-col" data-testid="ex-col-youtube">
+            <div className="ex-col" role="tabpanel" id="ex-pane-youtube" aria-labelledby="ex-tab-youtube" hidden={tab !== 'youtube'} data-testid="ex-col-youtube">
               <AlreadyPosted st={posted} platform="shorts" />
-              <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''}
+              <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} quiet={quiet}
                           state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
                           send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
           </>}
+      <WhatHappened entries={q.auto_log} />
     </aside>
   )
 }

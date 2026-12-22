@@ -25,7 +25,9 @@ let lastStudio: Studio = { available: false, press_post: false }
 
 /** TikTok: Open TikTok Studio (the caption copied, the file shown, the upload page opened), or Upload to TikTok
  *  (Clip Radar's own browser window puts the video in and types the caption; Press Post for me presses Post). */
-export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
+export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload , quiet}: {
+  /** Schedule is the panel's main button, so Upload is a plain one (6.23.0) */
+  quiet?: boolean | undefined
   q: QueueItem; onChanged: () => Promise<void>; children?: ReactNode
   /** 5.11.0: asked first (a clip scheduled for TikTok: upload it now and take it off the schedule?) */
   beforeUpload?: () => Promise<boolean>
@@ -120,7 +122,7 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload }: {
     <section className="post-panel tt-top" aria-labelledby={`tt-${q.id}`} data-testid="tt-panel">
       <h3 id={`tt-${q.id}`} className="sr-only">TikTok</h3>
       <div className="row wrap">
-        {studio.available && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="tt-auto">Upload to TikTok</button>}
+        {studio.available && <button className={`btn${quiet ? '' : ' primary'}`} disabled={!!step || saving} onClick={() => void upload()} data-testid="tt-auto">Upload to TikTok</button>}
         <button className={`btn${studio.available ? '' : ' primary'}`} onClick={() => void openStudio()} disabled={!!step} data-testid="tt-studio"
                 title="Copies the caption, selects the video in File Explorer and opens TikTok Studio's upload page in your browser">Open TikTok Studio</button>
         <button className="btn ghost" onClick={() => void copy(caption)}>Copy caption</button>
@@ -188,7 +190,9 @@ function YtPressPost({ publish, id, saving, setSaving }: {
 /** YouTube (5.1), for a clip's YouTube edit: Open YouTube Studio (the pass-through: title and description copied, the
  *  file shown, YouTube's upload page opened), or Upload to YouTube (Clip Radar's own browser window puts it in and fills
  *  in Settings › YouTube's choices; Publish is pressed only when Press Post for me is on). */
-export function YouTubePanel({ q, onChanged, children, uploads }: {
+export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
+  /** Schedule is the panel's main button, so Upload is a plain one (6.23.0) */
+  quiet?: boolean | undefined
   q: QueueItem; onChanged: () => Promise<void>; children?: ReactNode
   uploads?: { youtube: boolean; publish: boolean } | undefined
 }) {
@@ -255,7 +259,7 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
   const actions = (
     <section className="post-panel tt-top" aria-label="YouTube" data-testid="yt-panel">
       <div className="row wrap">
-        {can && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="yt-auto">Upload to YouTube</button>}
+        {can && <button className={`btn${quiet ? '' : ' primary'}`} disabled={!!step || saving} onClick={() => void upload()} data-testid="yt-auto">Upload to YouTube</button>}
         <button className={`btn${can ? '' : ' primary'}`} onClick={() => void openStudio()} disabled={!!step} data-testid="yt-studio"
                 title="Copies the title and description, selects the video in File Explorer and opens YouTube's upload page in your browser">Open YouTube Studio</button>
         <button className="btn ghost" onClick={() => void copy(title, 'Title')}>Copy title</button>
@@ -291,7 +295,9 @@ export function YouTubePanel({ q, onChanged, children, uploads }: {
  *  Radar's own browser window, with Settings › YouTube's choices) or Open YouTube Studio (title and description copied,
  *  the file shown, the upload page opened). `send` asks the server; it returns a job to follow for an upload. Used for a
  *  TikTok clip in Exports (it goes up as a Short) and for each exported segment. */
-export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' }: {
+export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet}: {
+  /** Schedule is the panel's main button, so Upload is a plain one (6.23.0) */
+  quiet?: boolean | undefined
   id: string; title0: string; desc0: string
   state?: { auto?: string | undefined; error?: string | undefined; left?: string | undefined; url?: string | undefined } | null | undefined
   can: boolean; publish: boolean
@@ -359,7 +365,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
       <label className="fld">Description<textarea className="input" rows={3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
         <SpellHint text={desc} onFix={setDesc} /></label>
       <div className="row wrap">
-        {can && <button className="btn primary" disabled={!!step || saving} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
+        {can && <button className={`btn${quiet ? '' : ' primary'}`} disabled={!!step || saving} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
         <button className={`btn${can ? '' : ' primary'}`} onClick={() => void open()} disabled={!!step} data-testid="ytb-studio">Open YouTube Studio</button>
       </div>
       {error && <p className="err-tx" role="alert">{error}</p>}
