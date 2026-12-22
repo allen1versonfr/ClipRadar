@@ -1,0 +1,128 @@
+"""
+Moments it missed (6.15.0, F13 of docs/plans/clip-intelligence-future.md): what viewers clipped on Twitch, or you added
+by hand, that Clip Radar hadn't suggested. Kept in the ledger (`viewer_moments`, written by ledger._import_dir each time a
+project folder is read), so it's still there once the VOD is deleted. History shows it.
+
+Viewers' clips are grouped into moments as scripts/rankmetrics.py groups them. A moment counts when two or more clips
+were made of it, or it has 500+ views: one clip nobody watched says little. (The app's list doesn't say who made a clip,
+so unlike the ranking test, one person clipping twice counts too.)
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+JOIN_S = 20.0           # clips that end this close together are of the same moment (scripts/rankmetrics.py)
+PAYOFF_S = 10.0         # the end of the most viewed clip: where the moment itself is
+MIN_CLIPS, MIN_VIEWS = 2, 500
+LIST = 30               # how many missed moments the panel lists
+
+
+def group(clips: list, duration: Optional[float] = None) -> list:
+    """Viewers' clips as moments that count, in time order: {start, end, payoff: (a, b), clips, views, title}."""
+    cs = []
+    for c in clips or []:
+        try:
+            a, b, v = float(c["start"]), float(c["end"]), int(c.get("views") or 0)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if b > a and (not duration or a < duration):
+            cs.append((a, b, v, str(c.get("title") or "")))
+    parent = list(range(len(cs)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i, (a1, b1, _v, _t) in enumerate(cs):
+        for j in range(i + 1, len(cs)):
+            a2, b2 = cs[j][:2]
+            if (a1 < b2 and a2 < b1) or abs(b1 - b2) <= JOIN_S:
+                parent[root(j)] = root(i)
+    groups: dict = {}
+    for i, c in enumerate(cs):
+        groups.setdefault(root(i), []).append(c)
+    out = []
+    for g in groups.values():
+        top = max(g, key=lambda c: (c[2], c[1], c[0]))
+        views = sum(c[2] for c in g)
+        if len(g) >= MIN_CLIPS or views >= MIN_VIEWS:
+            out.append({"start": min(c[0] for c in g), "end": max(c[1] for c in g),
+                        "payoff": (max(top[0], top[1] - PAYOFF_S), top[1]), "clips": len(g), "views": views,
+                        "title": top[3][:140]})
+    return sorted(out, key=lambda m: (m["start"], m["end"]))
+
+
+def _over(d: dict, a: float, b: float) -> bool:
+    try:
+        return min(float(d["end"]), b) - max(float(d["start"]), a) > 0
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def of_project(proj: dict, viewers: dict, duration: Optional[float] = None) -> Optional[list]:
+    """The ledger's rows for one project: (start, end, title, views, clips, found, added). found: Clip Radar suggested
+    it. added: you made a clip of it by hand. clips is 0 for one only you added. None when it says nothing about what
+    Clip Radar misses: you asked for a set number of clips, or the video was already a clip."""
+    st = proj.get("settings") if isinstance(proj.get("settings"), dict) else {}
+    clips = [d for d in proj.get("clips") or [] if isinstance(d, dict)]
+    if st.get("count") or any(d.get("whole") for d in clips):
+        return None
+    mine = [d for d in clips if d.get("manual")]
+    found = [d for k in ("clips", "gems", "removed") for d in proj.get(k) or [] if isinstance(d, dict) and not d.get("manual")]
+    rows, taken = [], set()
+    for m in group((viewers or {}).get("clips") or [], duration):
+        a, b = m["payoff"]
+        by_me = [i for i, d in enumerate(mine) if _over(d, a, b)]
+        taken.update(by_me)
+        rows.append((m["start"], m["end"], m["title"], m["views"], m["clips"], int(any(_over(d, a, b) for d in found)),
+                     int(bool(by_me))))
+    for i, d in enumerate(mine):
+        try:
+            a, b = float(d["start"]), float(d["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if i not in taken and not any(_over(f, a, b) for f in found):
+            rows.append((a, b, str(d.get("title") or "")[:140], 0, 0, 0, 1))
+    return rows
+
+
+def store(c, sid: str, rows: Optional[list]):
+    """On the ledger's writer: this stream's rows, in place of the ones it had."""
+    c.execute("DELETE FROM viewer_moments WHERE stream_id=?", (sid,))
+    c.executemany('INSERT INTO viewer_moments(stream_id, start, "end", title, views, clips, found, added) '
+                  "VALUES (?,?,?,?,?,?,?,?)", [(sid, *r) for r in rows or []])
+
+
+def summary(streamer: str = "") -> dict:
+    """History's "What it missed", for one streamer or all: how many of the moments viewers clipped Clip Radar suggested,
+    and the missed ones, most viewed first, then the ones only you added."""
+    import history
+    out: dict = {"streams": 0, "clipped": 0, "found": 0, "added": 0, "missed": []}
+    c = history._conn()
+    if c is None:
+        return out
+    try:
+        fam, _best = history._family_sets(c, history._numbers())
+        merged = fam.get("merged") or {}
+        where, args = "", []
+        if streamer:
+            names = history._group(streamer, merged)
+            where, args = f" WHERE lower(s.streamer) IN ({history._in(names)})", list(names)
+        frm = f" FROM viewer_moments v JOIN streams s ON s.stream_id = v.stream_id{where}"
+        n = c.execute("SELECT count(DISTINCT CASE WHEN v.clips > 0 THEN v.stream_id END), sum(v.clips > 0), sum(v.clips > 0 AND v.found), "
+                      f"sum(v.clips = 0){frm}", args).fetchone()
+        out.update(streams=n[0] or 0, clipped=n[1] or 0, found=n[2] or 0, added=n[3] or 0)
+        for a, b, title, views, clips, added, who, src, stitle, when in c.execute(
+                'SELECT v.start, v."end", v.title, v.views, v.clips, v.added, lower(s.streamer), s.source, s.title, '
+                f"coalesce(s.started_at, s.first_seen){frm}{' AND' if where else ' WHERE'} v.found = 0 "
+                "ORDER BY v.clips = 0, v.views DESC, v.clips DESC, v.start LIMIT ?", args + [LIST]):
+            out["missed"].append({"start": a, "end": b, "title": title, "views": views, "clips": clips, "added": bool(added),
+                                  "streamer": history._shown(who or "", merged), "stream": stitle or "", "when": when,
+                                  "link": history.source_link(src or "", a)})
+    except Exception:       # noqa: BLE001  a ledger from before 6.15.0, opened read-only
+        return {"streams": 0, "clipped": 0, "found": 0, "added": 0, "missed": []}
+    finally:
+        c.close()
+    return out

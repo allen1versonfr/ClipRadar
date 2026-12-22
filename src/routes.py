@@ -53,6 +53,7 @@ import posting
 import poster
 import schedule
 import paths
+import missed
 import persist
 import safety
 import spelling
@@ -437,6 +438,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(history.to_confirm())
                 if p == "/api/history/running":
                     return self._json(callbacks.running(one("streamer")))
+                if p == "/api/history/missed":
+                    return self._json(missed.summary(one("streamer")))
                 if p == "/api/history/callbacks":
                     # 6.15.0: what a moment connects to (a History row), or Review's callbacks for the open video
                     if one("moment").isdigit():

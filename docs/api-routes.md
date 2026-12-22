@@ -37,6 +37,7 @@
 | GET | `/api/history/analytics` |
 | GET | `/api/history/confirm` |
 | GET | `/api/history/running` |
+| GET | `/api/history/missed` |
 | GET | `/api/history/callbacks` |
 | GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |

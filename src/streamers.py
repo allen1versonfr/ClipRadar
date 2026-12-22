@@ -822,6 +822,7 @@ def _forget(c, name: str, history: bool) -> dict:
     c.execute("UPDATE posts SET streamer='' WHERE streamer=?", (name,))
     for s in streams:
         c.execute("DELETE FROM stream_aliases WHERE stream_id=?", (s,))
+        c.execute("DELETE FROM viewer_moments WHERE stream_id=?", (s,))
         c.execute("UPDATE posts SET stream_id=NULL WHERE stream_id=?", (s,))
         out["streams"] += c.execute("DELETE FROM streams WHERE stream_id=?", (s,)).rowcount
     c.execute("DELETE FROM streamers WHERE name=?", (name,))

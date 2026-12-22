@@ -1316,6 +1316,8 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .hs-analytics { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg2); border-radius: var(--r-lg); }
 .hs-jokes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .hs-jokes > li { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.hs-missed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hs-missed > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13px; overflow-wrap: anywhere; }
 .hs-analytics h2 { margin: 0; font-size: 15px; }
 .hs-tick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; }
 @media (pointer: coarse) { .hs-tick { min-height: 44px; } }

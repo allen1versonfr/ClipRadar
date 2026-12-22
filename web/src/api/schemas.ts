@@ -1310,6 +1310,13 @@ export type Callbacks = z.infer<typeof Callbacks>
 export const RunningJokes = z.looseObject({ streams: z.number().default(0), phrases: z.array(z.looseObject({
   phrase: z.string(), streams: z.number(), moments: z.number(), first: z.number().nullish(), last: z.number().nullish() })).default([]) })
 export type RunningJokes = z.infer<typeof RunningJokes>
+/** GET /api/history/missed (missed.summary) */
+export const MissedMoments = z.looseObject({ streams: z.number().default(0), clipped: z.number().default(0), found: z.number().default(0),
+  added: z.number().default(0), missed: z.array(z.looseObject({
+    start: z.number(), end: z.number(), title: z.string().default(''), views: z.number().default(0), clips: z.number().default(0),
+    added: z.boolean().default(false), streamer: z.string().default(''), stream: z.string().default(''), when: z.number().nullish(),
+    link: z.string().default('') })).default([]) })
+export type MissedMoments = z.infer<typeof MissedMoments>
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
   clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default('') })).default([]), missing: z.array(z.string()).default([]) })

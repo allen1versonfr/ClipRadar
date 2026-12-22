@@ -10,6 +10,7 @@ import { Analytics, AnalyticsHelp } from './Analytics'
 import { EMPTY, SORTS, STAGES, coverageLine, isEmpty, queryString, sameFilters, withFilters } from './history'
 import { CompilationBar } from './Compilation'
 import { MomentRow } from './MomentRow'
+import { Missed } from './Missed'
 import { RunningJokes } from './RunningJokes'
 import { ToConfirm } from './ToConfirm'
 import { useLoad } from './useLoad'
@@ -112,6 +113,7 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
   const page = useLoad(() => api(HistoryPage, withFilters('/api/history', f)), key)
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [jokes, setJokes] = useState(false)
+  const [missed, setMissed] = useState(false)
   // picking clips for a compilation: the ticks stay while the filters change
   const [picked, setPicked] = useState<number[] | null>(null)
   const [patched, setPatched] = useState<Record<number, HistoryLabel[]>>({})
@@ -173,10 +175,14 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
         <Tip text={f.streamer ? 'Unusual phrases they keep coming back to on different streams.' : 'Pick a streamer above first: running jokes are one streamer’s own.'}>
           <button className="btn sm ghost" aria-expanded={jokes && !!f.streamer} disabled={!f.streamer} onClick={() => setJokes(!jokes)} data-testid="history-jokes-toggle">
             {jokes && f.streamer ? 'Hide running jokes' : 'Running jokes'}</button></Tip>
+        <Tip text="Moments viewers clipped, or you added yourself, that Clip Radar hadn’t suggested.">
+          <button className="btn sm ghost" aria-expanded={missed} onClick={() => setMissed(!missed)} data-testid="history-missed-toggle">
+            {missed ? 'Hide what it missed' : 'What it missed'}</button></Tip>
         <Tip text="Join clips you’ve rendered into one longer video, like a best of the month. The clips themselves aren’t changed.">
           <button className="btn sm ghost" aria-expanded={!!picked} disabled={!!picked} onClick={() => setPicked([])} data-testid="history-compile">Make a compilation</button></Tip>
       </div>
       <Analytics filters={f} open={showAnalytics} />
+      {missed && <Missed streamer={f.streamer} />}
       {jokes && f.streamer && <RunningJokes streamer={f.streamer} onPick={p => setF({ ...EMPTY, streamer: f.streamer, q: `"${p}"` })} />}
       {picked && <CompilationBar picked={picked} onClear={() => setPicked([])} onClose={() => setPicked(null)} />}
 

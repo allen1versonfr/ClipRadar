@@ -507,6 +507,20 @@ describe('History: running jokes and compilations (6.15.0)', () => {
     fireEvent.click(joke)
     await waitFor(() => expect(listCalls(calls).at(-1)).toContain(new URLSearchParams({ q: '"barrel monster"' }).toString()))
   })
+  it('what it missed: the share it suggested, and links to the rest', async () => {
+    const calls = serve(p => p.startsWith('/api/history/missed') ? { body: { streams: 2, clipped: 40, found: 28, added: 1, missed: [
+      { start: 500, end: 530, title: 'big miss', views: 900, clips: 1, added: false, streamer: 'jason', when: 1_790_000_000, link: 'https://www.twitch.tv/videos/9?t=0h8m20s' },
+      { start: 10, end: 30, title: '', views: 0, clips: 0, added: true, streamer: 'jason', link: '' }] } } : undefined)
+    show()
+    fireEvent.click(await screen.findByTestId('history-missed-toggle', undefined, { timeout: 5000 }))
+    expect((await screen.findByTestId('history-missed-share')).textContent).toBe('Suggested 28 of 40 moments viewers clipped, on 2 streams')
+    const rows = screen.getAllByTestId('history-missed-row')
+    expect(rows[0]!.textContent).toContain('1 clip, 900 views')
+    expect(within(rows[0]!).getByRole('link').getAttribute('href')).toContain('t=0h8m20s')
+    expect(rows[1]!.textContent).toContain('you added it')
+    fireEvent.change(screen.getByTestId('history-streamer'), { target: { value: 'jason' } })
+    await waitFor(() => expect(calls.some(c => JSON.stringify(c).includes('/api/history/missed?streamer=jason'))).toBe(true))
+  })
   it('an open row says what it connects to, with a link', async () => {
     serve(answers)
     show()

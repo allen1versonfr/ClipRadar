@@ -423,6 +423,9 @@ HOW CLIPS ARE PICKED
     the unusual phrases they came back to on different streams. Review says
     Callback on a clip that has one, with a link to the earlier moment. Clip
     Radar only knows moments whose words it has, so it can miss some.
+    What it missed (in History) lists the moments viewers clipped on Twitch, or
+    you added yourself, that Clip Radar hadn't suggested. VODs where you asked
+    for a set number of clips are left out.
     Make a compilation (in History) joins clips you've rendered into one
     video. Tick them, pick the order and shape, and it's saved in VODs >
     Compilations. The clips themselves aren't changed.

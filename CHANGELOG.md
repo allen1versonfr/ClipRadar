@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Compilations.** In History, **Make a compilation** lets you tick rendered clips and join them into one video, oldest,
   newest or best first, vertical or horizontal. Your ticks stay while you search. It's saved in VODs › Compilations, and the
   clips aren't changed. Settings › Storage shows how much space compilations take and can delete them.
+- **What it missed.** In History, the moments viewers clipped on Twitch, or you added yourself, that Clip Radar hadn't
+  suggested, with a link to each on Twitch, and how many of the viewers' moments it did suggest. It fills in from the VODs
+  you still have, and stays after a VOD is deleted. VODs where you asked for a set number of clips are left out.
 - Searching History for words "in quotes" finds them in a row.
 
 ### Changed

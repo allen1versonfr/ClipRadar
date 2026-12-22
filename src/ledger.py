@@ -273,11 +273,17 @@ def _m5(c: sqlite3.Connection):
     """Version 5 (6.14.0): why you skipped a moment (`skip_why`, a key of learning.REASONS; '' when you didn't say, or
     when it isn't skipped any more) and the Clip Radar version that found it (`found_by`; '' for one found before
     6.14.0, or that you added yourself). The index holds what History's "Your picks" counts, so it reads no moment's
-    full row."""
+    full row. `viewer_moments` (6.15.0, missed.py): what viewers clipped and you added by hand, and whether Clip Radar
+    had suggested it."""
     _script(c, """
     ALTER TABLE moments ADD COLUMN skip_why TEXT NOT NULL DEFAULT '';
     ALTER TABLE moments ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
     CREATE INDEX moments_picks ON moments(decision, found_by, skip_why);
+    CREATE TABLE viewer_moments(
+        stream_id TEXT NOT NULL, start REAL NOT NULL, "end" REAL NOT NULL, title TEXT NOT NULL DEFAULT '',
+        views INTEGER NOT NULL DEFAULT 0, clips INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0,
+        added INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX viewer_moments_stream ON viewer_moments(stream_id);
     """, 5)
 
 
@@ -1165,7 +1171,7 @@ def _sig(paths_: list) -> str:
     return "|".join(out)
 
 
-_FOLDER_FILES = ("meta.json", "project.json", "moments.json")
+_FOLDER_FILES = ("meta.json", "project.json", "moments.json", "twitch_clips.json")
 
 
 def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> bool:
@@ -1211,6 +1217,11 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
                     c.execute("INSERT INTO moment_aliases(alias, moment_id, origin, at) VALUES (?,?,?,?) ON CONFLICT"
                               "(alias) DO NOTHING", (f"lm:{_norm_path(str(meta['live_dir']))}|{d['live_moment']}",
                                                      mid, origin, time.time()))
+            import missed
+            import twitchclips
+            dur = meta.get("duration")
+            missed.store(c, sid, missed.of_project(proj, twitchclips.load(workdir),
+                                                   float(dur) if isinstance(dur, (int, float)) else None))
     c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,?) ON CONFLICT(what) DO UPDATE SET "
               "sig=excluded.sig, at=excluded.at", (what, sig, time.time(), "dir"))
     return True
