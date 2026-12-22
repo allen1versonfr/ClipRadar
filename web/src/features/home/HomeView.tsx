@@ -32,10 +32,10 @@ export function HomeView({ status, refreshStatus }: { status: Status | undefined
   return (
     <section className="home" aria-labelledby="home-h">
       <ToolsBanner status={status} refreshStatus={refreshStatus} />
-      <h1 id="home-h" className="sr-only">Home</h1>
+      <RunningNow />
+      <h1 id="home-h">New project</h1>
       <div className="sources">
         <VodCard status={status} source={source} onSource={setSource} start={reopen} />
-        <RunningNow />
         <LiveCard status={status} />
         <TargetsCard />
       </div>

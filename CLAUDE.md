@@ -4,6 +4,9 @@
   (`Seg` option hints, `<Help>`, `<Tip>` in `web/src/components/Tip.tsx`); add or update one whenever a setting is added
   or changed.
 - Each update bumps `src/version.py`, the README badge and `CHANGELOG.md` (Keep a Changelog), with tests for what changed.
+  Then run `python scripts/site_data.py`, which puts the new version on the website's timeline (`docs/releases.js`;
+  `tests/test_site.py` fails without it). The website is `docs/*.html`; a big change gets a line in `docs/timeline.html`
+  and the README's Timeline, and a plan that ships leaves their What's next.
 - **Always merge and release, without asking.** Once a pull request's CI is green and it has no conflicts, mark it
   ready, squash-merge it into `main` and let the release publish (the build workflow releases a new
   `src/version.py` version on its own). Then check the release job finished and the release is on the Releases page.

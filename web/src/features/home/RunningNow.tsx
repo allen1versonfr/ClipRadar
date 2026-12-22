@@ -52,7 +52,7 @@ export function RunningNow() {
 
   const lim = poll.data?.limits
   return (
-    <section className={`panel src-dash${active.length ? '' : ' idle'}`} aria-labelledby="run-h" data-testid="running-now">
+    <section className="panel src-dash" aria-labelledby="run-h" data-testid="running-now">
       <header>
         <h2 id="run-h">Running now</h2>
         {lim && <span className="hint">{lim.downloads ? `Up to ${plural(lim.downloads, 'download')}` : 'Any number of downloads'} and {plural(lim.lives, 'live stream')} at once (Settings › Performance)</span>}

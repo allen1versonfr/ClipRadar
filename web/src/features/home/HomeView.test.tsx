@@ -115,7 +115,7 @@ describe('Home', () => {
 
   it('a stream type moves Rank by, as in the original page', () => {
     renderHome()
-    const vod = screen.getByRole('region', { name: 'Clip a stream or video' })
+    const vod = screen.getByRole('region', { name: 'Past broadcast or video' })
     fireEvent.change(within(vod).getByDisplayValue('Any stream'), { target: { value: 'podcasts' } })
     expect(localStorage.getItem('vc_cw')).toBe('45')
   })
@@ -130,7 +130,7 @@ describe('Home', () => {
 
   it('Rank by explains on hover that a small chat counts for less (5.29.0)', () => {
     renderHome()
-    const vod = screen.getByRole('region', { name: 'Clip a stream or video' })
+    const vod = screen.getByRole('region', { name: 'Past broadcast or video' })
     const slider = within(vod).getByLabelText('Chat versus audio')
     expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent)
       .toMatch(/few messages a minute.*up to half/)

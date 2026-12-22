@@ -92,8 +92,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
             <option value="1">1× (as live)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
           </select></label>}
       </div>
-      <details className="adv home-set">
-        <summary>Settings <span className="muted">{[PRESETS.find(p => p[0] === preset)?.[1], !replay && saveVod && 'saves the whole stream'].filter(Boolean).join(' · ')}</span></summary>
       <div className="form-grid two">
         <div className="fld span2">How many clips<Seg label="How many clips" value={freq} options={FREQS} onChange={save('liveFreq', setFreq)} /></div>
         <label>Stream type
@@ -123,7 +121,6 @@ export function LiveCard({ status }: { status: Status | undefined }) {
           <small>{saveVod ? 'Songs named, ready to erase.' : 'Needs Save the whole stream.'}</small></span></label>
       <AutoExportForm c={auto} onChange={changeAuto} needsVod={!saveVod} testid="live-auto" />
       </>}
-      </details>
       {!replay && <p className="fine">
         {twitch?.signed_in
           ? twitch.turbo ? <>Signed in to Twitch as <b>{twitch.login}</b> with Turbo: recordings come without ads.</>

@@ -4,13 +4,14 @@
 gives it a look of its own, built from what the app works with: tall clips, loud moments and caption lettering.
 
 On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
-a new Home and a rearranged Moments), asking for something more creative. The pictures below are mock-ups. Every name,
+a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
+same day**, so it's ready to build, starting with phase 1. The pictures below are mock-ups. Every name,
 number and drawing in them is made up.
 
 **Contents:** [1 The ideas](#1-the-ideas) · [2 Moments](#2-moments) · [3 Home](#3-home) · [4 Exports](#4-exports) ·
 [5 Schedule](#5-schedule) · [6 Results](#6-results) · [7 The other screens](#7-the-other-screens) ·
 [8 Rules that change](#8-rules-that-change-in-designmd) · [9 Speed](#9-speed-nothing-gets-slower) · [10 Phases](#10-phases) ·
-[11 Tests](#11-tests) · [12 Risks](#12-risks) · [13 Questions](#13-questions-for-the-owner)
+[11 Tests](#11-tests) · [12 Risks](#12-risks) · [13 Decisions](#13-decisions)
 
 ---
 
@@ -73,6 +74,7 @@ The counts come from the queue, the schedule and Results, in one new `/api/overv
 ![Exports as a wall of posters](../images/plans/fresh-look/exports.png)
 
 - A clip being made **fills with colour from the bottom** as it renders, with the percentage on it.
+  The number sits on a dark box: over real footage (a chess board) it couldn't be read without one.
 - A failed clip stays with the ones being made, marked in red with **Try again**.
 - The panel on the right leads with one button that says what will happen: **Schedule for 6:40 pm**.
 - **List** keeps today's table for ticking many at once. The app remembers which you use.
@@ -133,7 +135,8 @@ Each is its own release, so the app always works and one can be undone without t
 | 3 | Exports wall and Schedule week | 6.20.0 |
 | 4 | Results, then a pass over the other screens and new README pictures | 6.21.0 |
 
-Early samples of phase 1 are on this plan's pull request.
+An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
+as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
 
 ## 11. Tests
 
@@ -153,8 +156,10 @@ Early samples of phase 1 are on this plan's pull request.
 | A crop hides the face in a poster | Use the clip's own framing when it's known, the middle when it isn't |
 | Gates get pressed by accident | Undo works as today, and Skip can always be moved back to review |
 
-## 13. Questions for the owner
+## 13. Decisions
 
-1. Do the mock-ups feel right, or should anything be calmer or louder?
-2. Skip on the left and Keep on the right: happy with that?
-3. Should Exports open on the wall or the list the first time? The plan says wall.
+Settled when the owner approved the plan on 2026-12-22:
+
+1. Build it as the mock-ups show it.
+2. Skip is on the left and Keep on the right.
+3. Exports opens on the wall the first time, then on whichever view was used last.
