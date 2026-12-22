@@ -66,26 +66,29 @@ Set by the owner on 2026-12-04 (5.35.0):
 - **A source in a list is one word** (`sourceWord`: Twitch, YouTube, File...), the full link or path on hover.
 - **Long work says how far it's got in real units** (GB written, time left) when there's a real number to give.
 
-- **The menu** is 76 px wide: an icon with its name under it, in three groups (clips, posting, whole videos). The current
+- **The menu** is 76 px wide, with the app's logo at the top: an icon with its name under it, in three groups (clips, posting, whole videos). The current
   screen's icon is green, on a lighter block. The names always show, so nobody has to learn the icons.
+- **Moments** (6.22.0): the video is as tall as the window allows, on a soft blur of its own picture (drawn once per clip, never a
+  live blur). Skip is on its left and Keep on its right, outside the picture so a drag never presses them, and they don't move from
+  clip to clip or when "why?" shows. Everything about time is in the bar along the bottom, the clip's settings on the right.
+  Messages come up over the clip list. What's used now and then is behind ⋯.
 - **The bar at the bottom** is there only when it has something to say.
 - **The signal** (`Signal.tsx`) is the app's own mark: how loud a stream was from start to end, clips in green.
 
 ## Type
 
-- **Anton**, in capitals, for screen names, headings on Home and big numbers. It's one of the caption fonts, so the app speaks
-  the way the clips do. Never under 17 px, and never for something you read or press.
-- **Inter** for everything else (bundled in `src/ui/fonts/`; chosen for legibility of numbers and small labels in a dense
-  tool). The open stream's name on Moments is Inter too: people's titles can be long.
-- Scale (*chosen by the agent*): body 14px; screen names 30px Anton (Home's is larger); section titles 15px / 650; primary
-  buttons 600 weight.
+- **Inter** for everything (bundled in `src/ui/fonts/`; chosen for legibility of numbers and small labels in a dense tool).
+  Screen names and big numbers stand out by size and weight, in sentence case. The owner tried capital Anton for them in 6.21.0
+  and dropped it the same day: caption fonts are for clips, not for the app.
+- Scale (*chosen by the agent*): body 14px; screen names 24px / 700 (Home's 36px, the open stream's on Moments 17px); headings on
+  Home 18px / 700; big numbers 30px / 700; section titles 15px / 650; primary buttons 600 weight.
 
 ## Dials
 
 `Dial: ENERGY 3 / RHYTHM 2 / MOTION 2`
 
-- ENERGY 3 (2 until 2026-12-22): big capital lettering, solid blocks and one loud accent. Still a work tool: the volume is in
-  names and numbers, never in the controls.
+- ENERGY 3 (2 until 2026-12-22): a very big video, solid blocks and one loud accent. Still a work tool: the volume is in the
+  clip and the choice about it, not in the small controls.
 - RHYTHM 2: screens share one structure (list + detail, cards for inputs) with deliberate breaks where
   the content needs them (the clip preview, the timeline).
 - MOTION 2: 120-180 ms transitions on screen and panel changes; progress animates; no ambient motion.

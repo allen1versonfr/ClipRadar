@@ -7,7 +7,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-height: 1.1; letter-spacing: .005em; text-transform: uppercase; margin: 0; }
+h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; margin: 0; }
+.display { font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
 .muted { color: var(--tx1); }
 .small { font-size: 12px; }
 .pad { padding: var(--gap); }
@@ -19,7 +20,7 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
    screen has its height back for the video */
 /* 6.21.0: a picture with its name under it, in three groups */
 .app { display: grid; height: 100%; grid-template: "rail main" minmax(0, 1fr) "bar bar" auto / 76px minmax(0, 1fr); }
-.brand { font: 400 17px/1 var(--big); text-transform: uppercase; text-align: center; padding: 2px 0 10px; }
+.brand { display: block; flex: none; width: 44px; height: 44px; margin: 0 0 8px; border-radius: 10px; }
 .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; background: var(--bg0); }
 .rail a { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 64px; padding: 8px 0 6px; border-radius: 12px;
   color: var(--tx2); font-size: 11px; line-height: 1.3; text-decoration: none; white-space: nowrap; }
@@ -40,7 +41,7 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
   .app { grid-template: "rail" auto "main" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
   .rail { flex-direction: row; overflow-x: auto; padding: 6px; }
   .rail a.gap { margin: 0 0 0 10px; }
-  .brand { padding: 0 8px 0 4px; }
+  .brand { width: 36px; height: 36px; margin: 0 8px 0 4px; }
   .rail .rail-foot { margin: 0 0 0 auto; padding: 0; }
 }
 
@@ -77,6 +78,8 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
 /* toasts */
 .toasts { position: fixed; right: 16px; bottom: 36px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
 .toast { background: var(--bg3); border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 9px 14px; max-width: 360px; }
+/* Moments with a clip open: over the foot of the clip list, never over the trim buttons or the clip's settings */
+@media (min-width: 1001px) { #root:has(.keep-alive:not([hidden]) > .review.has-clip) .toasts { right: auto; left: 92px; bottom: 236px; width: 232px; } }
 .toast.err { border-color: var(--danger); }
 
 /* screens not in the new UI yet */
@@ -196,7 +199,7 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
 .home h2 { font-size: 15px; font-weight: 650; margin: 0; }
 /* 6.21.0: one box for any link leads; then your clips at each step, your streams, and who's watched for */
 .hero { display: flex; flex-direction: column; gap: 12px; }
-.hero h1 { font-size: clamp(38px, 5.4vw / var(--z), 76px); line-height: 1; margin-bottom: 6px; }
+.hero h1 { font-size: 36px; letter-spacing: -.03em; line-height: 1.1; margin-bottom: 2px; }
 .hero-box { display: flex; gap: 10px; }
 .hero-box > .input { flex: 1; font-size: 19px; padding: 15px 20px; border-radius: 16px; }
 .hero-box > .btn { font-size: 16px; padding-inline: 24px; border-radius: 16px; justify-content: center; }
@@ -214,7 +217,7 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
 .counts { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 4px; }
 .count { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 18px; border: 0; background: var(--bg2); color: var(--tx1); text-align: left; text-decoration: none; transition: background-color 120ms; }
 .count:hover { background: var(--bg3); }
-.count b { font: 400 38px/1 var(--big); color: var(--tx0); }
+.count b { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--tx0); }
 .count small { display: block; color: var(--warn); font-size: 12px; }
 .count.none b { color: var(--tx2); }
 .count.lead { background: var(--bg4); color: var(--tx0); font-weight: 600; border-radius: 16px 0 0 16px; }
@@ -228,7 +231,6 @@ h1, .display { font-family: var(--big); font-size: 30px; font-weight: 400; line-
 }
 .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 22px 32px; align-items: start; }
 @media (max-width: 1000px) { .home-cols { grid-template-columns: minmax(0, 1fr); } }
-.home .display { font-size: 24px; font-weight: 400; }
 .streams > p { margin: 8px 0 0; }
 .stream-list { list-style: none; margin: 6px 0 0; padding: 0; }
 .stream { display: grid; grid-template-columns: 168px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 12px 0; }
@@ -541,39 +543,51 @@ p.notice { margin: 0; }
 /* Review */
 .review { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 24px; min-width: 0; }
 .rv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; }
-.rv-head h1 { margin: 0; font: 600 18px/1.3 "Inter", sans-serif; text-transform: none; letter-spacing: 0; max-width: 100%; }
+.rv-head h1, .rv-name h1 { font-size: 17px; line-height: 1.3; letter-spacing: -.01em; max-width: 100%; }
 .rv-grid { display: grid; grid-template-columns: clamp(250px, 23vw, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
-/* a clip open: the stage (player, timeline, trims) and, on its right, the inspector (Keep / Skip, tabs, title),
-   as in the previous UI. The inspector scrolls on its own, so Keep and the tabs stay in reach. */
-.rv-main.has-insp { display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px); gap: 16px; align-items: start; }
+/* 6.22.0: a clip open. The clips on the left, the video as tall as the window allows between Skip and Keep, the clip's
+   settings on the right, and everything about time (playing, trimming, the whole stream) along the bottom. */
 .rv-stagecol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .rv-insp { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.rv-acts { display: flex; flex-direction: column; gap: 8px; }
-/* Skip and a bigger Keep side by side, as in the previous UI: the decision in one place */
-.rv-decide { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
-.rv-decide .btn { justify-content: center; min-height: 44px; }
-/* beside the inspector, a shorter preview leaves the timeline in view */
-.rv-main.has-insp .rv-phone { height: min(46 * var(--vh), 520px); }
-/* 5.15.1: with a clip open, the screen is the window's height and each column scrolls by itself, so the preview
-   stays in view while you scroll through the inspector's settings (and the other way round). Only the title row
-   above them stays put. */
+.rv-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rv-name p { margin: 0; }
+.rv-name-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rv-name-top h1 { flex: 1; min-width: 0; }
+.rv-more { position: relative; flex: none; }
+.rv-more-panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; width: min(340px, calc(100vw / var(--z) - 32px)); display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 14px; border-radius: 14px; background: var(--bg3); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+.rv-more-panel[hidden] { display: none; }
+.rv-more-panel .rv-facts-head { flex-direction: column; gap: 4px; }
+.rv-more-panel .rv-tools { margin: 0; }
+.rv-more-panel .btn { background: var(--bg4); border-color: transparent; }
+.rv-insp-top { display: flex; align-items: center; gap: 6px; }
+.rv-clips-btn { display: none; }
 @media (min-width: 1001px) {
-  .keep-alive:has(> .review .rv-main.has-insp) { height: 100%; }   /* Moments' wrapper in App.tsx */
-  .review:has(.rv-main.has-insp) { height: 100%; padding-bottom: 12px; }
-  .review:has(.rv-main.has-insp) > .rv-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-  .rv-grid > .rv-main.has-insp { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-  .rv-main.has-insp > .rv-stagecol, .rv-main.has-insp > .rv-insp {
-    max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable;
-  }
-  .rv-main.has-insp > .rv-stagecol > *, .rv-main.has-insp > .rv-insp > * { flex-shrink: 0; }
-  /* 5.30.1: the clip list fits the same height and its rows scroll inside it. It used to keep its own height
-     guess (the window less 260px), so a long list ran out under the whole-stream overview and past it. */
-  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list { max-height: 100%; min-height: 0; }
-  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list > * { flex-shrink: 0; }
-  .review:has(.rv-main.has-insp) > .rv-grid > .rv-list > .rv-rows { flex: 0 1 auto; min-height: 0; max-height: none; }
+  .keep-alive:has(> .review.has-clip) { height: 100%; }   /* Moments' wrapper in App.tsx */
+  /* the wrappers step aside, so the video, the settings and the bottom bar are laid out together */
+  .review.has-clip { height: 100%; display: grid; gap: 0 16px; padding: 12px 0 0; grid-template: "head head head" auto "list stage insp" minmax(0, 1fr) "dock dock dock" auto "over over over" auto / 248px minmax(0, 1fr) 340px; }
+  .has-clip > .rv-grid, .has-clip .rv-main, .has-clip .rv-stagecol, .has-clip .rv-player { display: contents; }
+  .has-clip > .rv-head { grid-area: head; padding: 0 16px 10px; }
+  .has-clip .rv-list { grid-area: list; min-height: 0; padding-left: 16px; }
+  .has-clip .rv-list > * { flex-shrink: 0; }
+  .has-clip .rv-list > .rv-rows { flex: 0 1 auto; min-height: 0; max-height: none; }
+  .has-clip .rv-stage { grid-area: stage; height: auto; min-height: 0; }
+  .has-clip .rv-insp { grid-area: insp; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 12px 0; scrollbar-gutter: stable; }
+  .has-clip .rv-insp > * { flex-shrink: 0; }
+  .has-clip .rv-editor { grid-area: dock; margin-top: 12px; padding: 10px 16px 8px; background: var(--bg0); }
+  .has-clip > .rv-overview { grid-area: over; position: static; padding: 0 16px 8px; background: var(--bg0); }
 }
+/* a small window: the clips slide out over the video, so the video and the settings keep their room */
+@media (min-width: 1001px) and (max-width: 1200px) {
+  .review.has-clip { grid-template: "head head" auto "stage insp" minmax(0, 1fr) "dock dock" auto "over over" auto / minmax(0, 1fr) 310px; position: relative; }
+  .has-clip .rv-stage { margin-left: 16px; }
+  .rv-clips-btn { display: inline-flex; }
+  .has-clip .rv-list { grid-area: stage; z-index: 6; width: 290px; padding: 12px; background: var(--bg2); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+  .has-clip .rv-list:not(.open) { display: none; }
+}
+@media (min-width: 1500px) and (min-height: 760px) { .review.has-clip { grid-template-columns: 280px minmax(0, 1fr) 372px; } }
 @media (max-width: 1000px) {
-  .rv-main.has-insp { grid-template-columns: minmax(0, 1fr); }
+  .has-clip .rv-list > .rv-rows { max-height: calc(30 * var(--vh)); }
 }
 .rv-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rv-list .seg { align-self: stretch; }
@@ -586,10 +600,11 @@ p.notice { margin: 0; }
 .rv-bulk[open] > summary { margin-bottom: 6px; }
 .rv-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); }
 .rv-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: calc(100 * var(--vh) - 260px); overflow-y: auto; }
-.rv-row { width: 100%; display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--tx0); text-align: left; }
+.rv-row { width: 100%; display: flex; gap: 10px; align-items: center; padding: 6px; border: 0; border-radius: 12px; background: none; color: var(--tx0); text-align: left; }
 .rv-row:hover { background: var(--bg3); }
-.rv-row.on { border-color: var(--accent); background: var(--bg3); }
-.rv-row img { width: 72px; height: 41px; object-fit: cover; border-radius: 6px; flex: none; background: var(--bg3); }
+.rv-row.on { background: var(--bg3); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.rv-row.on .rv-row-t { font-weight: 600; }
+.rv-row img { width: 46px; height: 74px; object-fit: cover; border-radius: 8px; flex: none; background: var(--bg3); }
 .rv-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* a title gets two lines before it's cut, so most read in full */
 .rv-row-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -635,34 +650,81 @@ p.notice { margin: 0; }
 .rv-zoom-controls { display: inline-flex; gap: 6px; margin-left: auto; }
 .rv-edbar select.input { width: auto; }
 .rv-timeline { width: 100%; height: 92px; display: block; border-radius: var(--r); border: 1px solid var(--line); touch-action: none; }
-.rv-trim { display: flex; flex-direction: column; gap: 6px; }
-.rv-trim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.rv-trim-l { width: 36px; color: var(--tx1); }
-.rv-trim-row .tnum { min-width: 72px; }
+.rv-trim { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-left: auto; }
+.rv-trim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rv-lenbox { display: inline-flex; align-items: center; gap: 8px; }
+.rv-trim-l { color: var(--tx1); }
+.rv-trim-row .tnum { min-width: 58px; font-weight: 600; }
 .rv-trim-btns { display: flex; flex-wrap: wrap; gap: 4px; }
-.rv-stage { position: relative; display: flex; justify-content: center; background: #000; border-radius: var(--r-lg); padding: 8px; }
-.rv-phone { position: relative; height: min(62 * var(--vh), 640px); max-width: 100%; }
-.rv-phone.wide, .rv-main.has-insp .rv-phone.wide { height: auto; width: min(100%, calc(62 * var(--vh) * 16 / 9), 1040px); }   /* a wide picture (the YouTube edit) by its width, never squeezed */
+/* the stage is measured (container units), so the video is as big as fits beside Skip and Keep, whatever its shape */
+.rv-stage { --side: 128px; --under: 0px; position: relative; isolation: isolate; container-type: size; height: min(72 * var(--vh), 760px); overflow: hidden; border-radius: var(--r-lg); background: var(--bg0);
+  display: grid; grid-template: "skip phone keep" minmax(0, 1fr) / var(--side) auto var(--side); justify-content: center; align-items: center; justify-items: center; }
+.rv-room { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: .42; }
+.rv-phone { grid-area: phone; position: relative; height: auto; width: min(calc(100cqw - 2 * var(--side)), calc((100cqh - 20px - var(--under)) * var(--ar))); }
+/* the same place for every clip, with room for "why?" under Skip: a button pressed over and over mustn't move */
+.rv-side { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 0; height: 100%; padding-top: max(10px, min(50cqh - 100px, 100cqh - 400px)); }
+.rv-side.skip { grid-area: skip; }
+.rv-side.keep { grid-area: keep; }
+.rv-side > .tip { display: flex; flex: 0 1 200px; min-height: 84px; }
+.rv-looks > .tip { display: block; }
+.rv-gate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 0 1 200px; min-height: 84px; width: 92px; padding: 8px; border: 0; border-radius: 24px;
+  background: rgba(46, 60, 52, .92); color: var(--tx0); font-size: 17px; font-weight: 700; line-height: 1.2; text-align: center; transition: background 120ms; }
+.rv-gate:hover:not(:disabled) { background: var(--line2); }
+.rv-gate.keep { background: var(--accent); color: var(--on-accent); }
+.rv-gate.keep:hover:not(:disabled) { background: var(--accent-2); }
+.rv-gate:disabled, .rv-gate.keep:disabled { opacity: 1; background: rgba(22, 30, 25, .92); color: var(--tx1); font-size: 14px; }
+.rv-gate:focus-visible { outline: 3px solid var(--tx0); outline-offset: 2px; }
+.rv-gate kbd { padding: 1px 8px; border-radius: 6px; background: rgba(255, 255, 255, .14); font: 600 11px/1.6 "Inter", sans-serif; }
+.rv-gate.keep kbd { background: rgba(6, 20, 11, .16); }
+.rv-why { display: flex; flex-direction: column; gap: 4px; width: 116px; padding: 8px; border-radius: 14px; background: rgba(8, 12, 10, .88); }
+.rv-why small { color: var(--tx1); text-align: center; }
+.rv-why button { min-height: 26px; padding: 3px 6px; border: 0; border-radius: 8px; background: var(--bg3); color: var(--tx0); font-size: 12px; }
+.rv-why button:hover { background: var(--bg4); }
+/* a wide video, or a narrow window: Skip and Keep go under it */
+.rv-stage:has(.rv-phone.wide) { --side: 10px; --under: 72px; grid-template: "phone phone" minmax(0, 1fr) "skip keep" 48px / 1fr 1fr; justify-content: stretch; gap: 0 12px; padding: 0 10px 10px; }
+.rv-stage:has(.rv-phone.wide) .rv-side { padding: 0; position: relative; width: 100%; max-width: 260px; }
+.rv-stage:has(.rv-phone.wide) .rv-side.skip { justify-self: end; }
+.rv-stage:has(.rv-phone.wide) .rv-side.keep { justify-self: start; }
+.rv-stage:has(.rv-phone.wide) .rv-gate { flex: none; flex-direction: row; width: 100%; min-height: 48px; border-radius: 16px; }
+.rv-stage:has(.rv-phone.wide) .rv-why { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 2; width: 220px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.rv-stage:has(.rv-phone.wide) .rv-why small { width: 100%; }
+@media (max-width: 720px) {
+  .rv-stage { --side: 10px; --under: 72px; grid-template: "phone phone" minmax(0, 1fr) "skip keep" 48px / 1fr 1fr; justify-content: stretch; gap: 0 12px; padding: 0 10px 10px; }
+  .rv-side { padding: 0; position: relative; width: 100%; }
+  .rv-gate { flex: none; flex-direction: row; width: 100%; min-height: 48px; border-radius: 16px; }
+  .rv-why { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 2; width: 220px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  .rv-why small { width: 100%; }
+}
+.rv-phone canvas { width: 100%; height: 100%; display: block; border-radius: 14px; cursor: pointer; touch-action: none; }
+/* the bottom bar: playing on the left, trimming on the right, the timeline the full width under them */
+.rv-dock-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.rv-dock-top .rv-edbar { gap: 4px; }
+.rv-dock-top .btn.sm { padding-inline: 8px; border-color: transparent; }
+.rv-dock-top .rv-zoom-controls { margin-left: 0; gap: 4px; }
+.rv-dock-top .rv-vol { width: 74px; }
+.rv-dock-top .rv-volbox { display: inline-flex; align-items: center; gap: 4px; }
+.rv-dock-top select.input { padding-block: 3px; font-size: 12px; }
 .rv-edition { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
 .rv-phone canvas { width: 100%; height: 100%; display: block; border-radius: var(--r); cursor: pointer; touch-action: none; }
-@media (max-width: 560px) { .rv-phone { height: auto; width: 100%; } }
 .rv-tabs { align-self: flex-start; }
 .rv-insp .seg { max-width: 100%; flex-wrap: wrap; }
 .rv-insp .seg button { flex: 1 1 auto; padding-inline: 8px; }
 .rv-insp .seg[aria-label="Layout"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 /* Look: six choices as two rows of three */
-.rv-insp .seg[aria-label="Look"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+.rv-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.rv-looks button { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: var(--tx1); font-size: 12px; text-align: left; }
+.rv-looks button:hover, .rv-looks button.on { color: var(--tx0); }
+.rv-looks button.on { font-weight: 600; }
+.rv-look-pic { display: block; aspect-ratio: 16 / 11; border-radius: 10px; overflow: hidden; background: var(--bg3); }
+.rv-look-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rv-looks button.on .rv-look-pic { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Leave room for the timeline when the Windows taskbar and display scaling reduce usable height. */
 @media (min-width: 1001px) and (max-height: 1050px) {
-  .rv-main.has-insp { --preview-height: clamp(180px, 100 * var(--vh) - 490px, 440px); }
-  .rv-main.has-insp .rv-phone:not(.wide) { height: var(--preview-height); }
-  .rv-main.has-insp .rv-phone.wide { width: min(100%, calc(var(--preview-height) * 16 / 9)); }
-  .rv-stagecol, .rv-insp, .rv-pane, .rv-main.has-insp, .rv-grid { gap: 8px; }
+  .rv-insp, .rv-pane { gap: 8px; }
 }
 @media (min-width: 1001px) and (max-width: 1400px) {
   .rv-grid { grid-template-columns: 230px minmax(0, 1fr); }
-  .rv-main.has-insp { grid-template-columns: minmax(0, 1fr) 300px; }
 }
 @media (min-width: 721px) {
   .rail { min-height: 0; overflow-y: auto; scrollbar-width: none; }
@@ -672,7 +734,7 @@ p.notice { margin: 0; }
   .rail { padding-block: 8px; gap: 0; }
   .rail a { padding: 5px 0 3px; gap: 2px; }
   .rail a.gap { margin-top: 6px; }
-  .brand { padding-bottom: 6px; }
+  .brand { width: 36px; height: 36px; margin-bottom: 4px; }
 }
 .rv-pane { display: flex; flex-direction: column; gap: 12px; }
 .rv-sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -744,11 +806,9 @@ p.notice { margin: 0; }
 .rv-deep { display: inline-flex; align-items: center; gap: 8px; }
 /* the stream's tools on the right of the header: what ranking learned, detection settings, deep scan */
 .rv-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-left: auto; }
-.rv-overview { position: relative; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
-.rv-ov-ruler { display: flex; justify-content: space-between; gap: 12px; }
-.rv-ov-ruler span:nth-child(2) { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rv-overview canvas { width: 100%; height: 64px; display: block; cursor: pointer; border-radius: var(--r); background: var(--bg0); }
-.rv-ov-tag { position: absolute; bottom: 70px; padding: 2px 6px; border-radius: 4px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.rv-overview { position: relative; display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+.rv-overview canvas { flex: 1; min-width: 0; width: 0; height: 40px; display: block; cursor: pointer; border-radius: var(--r); background: var(--bg0); }
+.rv-ov-tag { position: absolute; bottom: 52px; padding: 2px 6px; border-radius: 4px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .rv-free { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px dashed var(--line2); border-radius: var(--r-lg); }
 .rv-free p { margin: 0; }
 .topts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1286,12 +1346,11 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .chk span.chk-head { flex-direction: row; align-items: center; gap: 4px; }
 
 @media (min-width: 1001px) and (max-height: 900px) and (pointer: fine) {
-  .review:has(.rv-main.has-insp) { padding: 8px 12px; gap: 6px; }
-  .rv-overview canvas { height: 40px; }
-  .rv-ov-tag { bottom: 46px; }
-  .rv-stage { padding: 4px; }
-  .rv-stagecol, .rv-insp, .rv-acts, .rv-trim { gap: 4px; }
-  .rv-stagecol .btn.sm { padding-inline: 6px; }
+  .review.has-clip { padding-top: 8px; }
+  .has-clip .rv-editor { margin-top: 8px; padding-block: 6px; gap: 6px; }
+  .rv-overview canvas { height: 36px; }
+  .rv-ov-tag { bottom: 48px; }
+  .rv-insp { gap: 6px; }
 }
 
 /* 6.9.0 (Phase 4): Streamers. The list is Results' table; a page is Results' numbers (one big tile: your posts of

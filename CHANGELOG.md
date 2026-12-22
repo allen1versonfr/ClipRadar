@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.22.0] - 22/12/2026
+
+The second of four parts of [the new look](docs/plans/fresh-look.md): Moments. Clips are found and made as before, and every
+keyboard shortcut is the same.
+
+### Changed
+- **The video on Moments is much bigger:** about 60% taller in a 1440 × 900 window, and more than twice as tall on a small laptop.
+  Behind it is a soft blur of the clip instead of black. It plays as smoothly as before.
+- **Skip and Keep are tall buttons either side of the video**, or under it when the video is wide. They stay in the same place
+  from clip to clip.
+- **Everything about time is in one bar along the bottom:** playing, volume, trimming, the timeline and the whole stream, the full
+  width of the window.
+- **Look is picked from six small pictures of your clip** instead of six words.
+- **After a skip, "why?" is asked under Skip** for a few seconds, instead of in a message in the corner. Still optional.
+- The clip list shows taller pictures. In a small window it's behind **Clips**, so the video keeps its room.
+- Messages on Moments come up over the clip list, so they don't cover the trim buttons.
+- **The app's logo is at the top of the menu** instead of its name.
+- Some buttons on Moments moved. **Detection settings**, the deep scan and the stream's details are behind **⋯** beside the
+  stream's name. **Previous**, **Next** and **YouTube too** are at the top of the panel on the right. **No captions** is beside
+  **Remove watermark**, and **Clip volume** is in the **Clip** tab.
+
+### Removed
+- The capital lettering that came with 6.21.0. Screen names and big numbers use the app's normal lettering again.
+
 ## [6.21.0] - 22/12/2026
 
 The first of four parts of [the new look](docs/plans/fresh-look.md). Only how the app looks: clips are found and made as before.

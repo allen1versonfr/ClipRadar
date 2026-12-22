@@ -219,6 +219,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(400)
         axe(page, "Review: Flagged tab")
         page.get_by_role("tab", name="To review").click()
+    page.get_by_test_id("rv-more").click()
     page.get_by_test_id("rv-detect-open").click()
     page.get_by_role("dialog").wait_for()
     page.wait_for_timeout(400)                # dialogs fade in: colours are only final after that

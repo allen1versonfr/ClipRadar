@@ -5,7 +5,8 @@ gives it a look of its own, built from what the app works with: tall clips, loud
 
 On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
 a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
-same day**, and phase 1 is in 6.21.0. Next is phase 2, Moments. The pictures below are mock-ups. Every name,
+same day**. Phase 1 is in 6.21.0 and phase 2, Moments, in 6.22.0. Next is phase 3, Exports and Schedule. **The capital lettering in the
+pictures was dropped** at the owner's request once they'd used it: everything is in Inter. The pictures below are mock-ups. Every name,
 number and drawing in them is made up.
 
 **Contents:** [1 The ideas](#1-the-ideas) · [2 Moments](#2-moments) · [3 Home](#3-home) · [4 Exports](#4-exports) ·
@@ -23,7 +24,6 @@ number and drawing in them is made up.
 | **The video is the star** | On Moments the clip is about 70% taller, with everything else around it | You judge a clip by watching it, and today it plays in a small box with black at both sides |
 | **Skip and Keep are gates** | Two tall buttons either side of the video: Skip on the left, Keep on the right | It's the choice you make hundreds of times, so it sits next to what you're judging, like a swipe |
 | **The room takes the clip's colour** | The space behind the video is a soft blur of that clip | Each clip feels different, and the black box goes. Only on Moments |
-| **It talks like your captions** | Screen names, big numbers and scores use Anton, one of the caption fonts already in the app | The app looks like the clips it makes. No new download |
 | **Clips look like clips** | Lists of clips become tall posters | You recognise a clip by its picture, not its file name |
 | **The signal** | The loudness line, with green where clips were found, runs through Home and Moments | It's what the app really does, shown the same way everywhere |
 
@@ -55,9 +55,13 @@ Green stays the one accent: the main button, what's selected, progress and good 
 
 ![Moments in a small window](../images/plans/fresh-look/moments-small.png)
 
+**As built in 6.22.0**, with these differences: the −1f, +1f and Set buttons stay in the bottom bar at every size, "several at once"
+stays on the clip list and the shortcuts stay in the Clip tab, where they were easy to reach. The Look pictures come from the
+clip's thumbnail. Pop-up messages moved over the clip list, off the trim buttons.
+
 **In the code:** `ReviewView.tsx` moves `rv-editor` and `Overview` into a new dock, and `rv-decide` into the stage. The state,
 the shortcuts and the saving don't change. Posters are cropped from the wide thumbnails the app already makes, until a clip is
-rendered and has its own. The Look pictures are drawn once from the paused frame with `lookFilter`, not on every frame.
+rendered and has its own.
 
 ## 3. Home
 
@@ -120,8 +124,8 @@ when there isn't, so the big video gets that height back. On Moments it sits und
 | Rule today | New rule |
 |---|---|
 | Greys: graphite, unchanged | Greys with a slight green tint |
-| Inter for everything | Anton for screen names, big numbers and scores. Inter for everything you read or press, and never Anton under 17 px |
-| A text menu, 160 px wide | Icon with its name under it, 76 px wide, in three groups |
+| Inter for everything | Unchanged: Anton for big names was tried in 6.21.0 and dropped in 6.22.0 |
+| A text menu, 160 px wide | The logo, then an icon with its name under it, 76 px wide, in three groups |
 | The menu's current screen is green | Its icon is green, on a lighter block |
 | Panels and buttons have thin outlines | Solid shapes. Outlines only on boxes you type in |
 | Danger `#f05a5e` | `#fb8285`, readable on the new surfaces (at least 4.5:1) |
@@ -149,8 +153,8 @@ updates ship in between, so a phase takes the next free version number when it's
 | Phase | What | State |
 |---|---|---|
 | 1 | Colours, lettering, buttons, menu, and Home | **Done, 6.21.0** |
-| 2 | Moments: big video, gates, bottom bar, Look pictures | Next |
-| 3 | Exports wall and Schedule week | |
+| 2 | Moments: big video, gates, bottom bar, Look pictures, and the logo in the menu | **Done, 6.22.0** |
+| 3 | Exports wall and Schedule week | Next |
 | 4 | Results, then a pass over the other screens and new README pictures | |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
@@ -170,7 +174,6 @@ as a starting point. It came before the mock-ups, so the mock-ups win where they
 |---|---|
 | You reach for a button that moved | Shortcuts don't change, and the release notes show old and new places |
 | Something used often ends up behind ⋯ | Phase 2 ships alone, so it's quick to move back |
-| Capital Anton is hard to read | Only short names and numbers. Your clip and stream titles stay in Inter, except the open stream's name |
 | A crop hides the face in a poster | Use the clip's own framing when it's known, the middle when it isn't |
 | Gates get pressed by accident | Undo works as today, and Skip can always be moved back to review |
 
@@ -186,7 +189,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.21.0 on 2026-12-22.**
+**Checked up to 6.22.0 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -201,5 +204,6 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.19.0 | Nothing: titles use a lighter model |
 | 6.20.0 | **Make titles while I play** in Settings keeps its place and explanation (§7). Exports of whole VODs and segments wait for a game too; their screens keep their layout |
 | 6.21.0 | Phase 1 of this plan |
+| 6.22.0 | Phase 2 of this plan, and the capital lettering taken out |
 
 **Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

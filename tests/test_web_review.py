@@ -223,7 +223,7 @@ with sync_playwright() as pw:
     cur_id = next(d["id"] for d in pr["clips"] if (d.get("title") or "Untitled") == cur_title and d.get("state", "todo") == "todo")
     page.keyboard.press("x")
     check("X skips the clip", wait_until(lambda: server_clip(cur_id).get("state") == "skipped"), server_clip(cur_id).get("state"))
-    page.get_by_test_id("toasts").get_by_role("button", name="Bad cut").click()
+    page.get_by_test_id("rv-why").get_by_role("button", name="Bad cut").click()
     check("and why can be told", True)
 
     # Skip in bulk asks first (more than 3), and Undo brings them back
@@ -286,6 +286,26 @@ with sync_playwright() as pw:
     page.get_by_role("radio", name="Blur fit").click()
     check("the Layout tab sets the layout", vc_opts().get("layout") == "blur", vc_opts().get("layout"))
     page.get_by_role("tab", name="Clip", exact=True).click()
+
+    # 6.22.0: the video takes the height the window has, Skip and Keep beside it, and nothing is cut off or overlaps
+    was = page.viewport_size
+    for w, h, tall in ((1920, 1040, 700), (1440, 900, 600), (1366, 680, 380), (1100, 700, 400), (390, 844, 450)):
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_timeout(300)
+        m = page.evaluate("""() => {
+          const r = s => document.querySelector(s).getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+          const p = r('.rv-phone'), s = r('[data-testid=rv-skip]'), k = r('[data-testid=rv-keep]'), main = document.querySelector('.main')
+          return { high: p.height, apart: !hit(p, s) && !hit(p, k) && !hit(s, k), over: main.scrollWidth - main.clientWidth,
+                   scrolls: main.scrollHeight - main.clientHeight }
+        }""")
+        check(f"{w}x{h}: a big video with Skip and Keep beside it, nothing cut off", m["high"] >= tall and m["apart"] and m["over"] <= 0
+              and (w <= 1000 or m["scrolls"] <= 0), m)
+    page.set_viewport_size({"width": 1100, "height": 700})
+    page.get_by_test_id("rv-clips").click()
+    check("a small window: Clips slides the clip list out", page.get_by_test_id("rv-row").first.is_visible())
+    page.get_by_test_id("rv-row").first.click()
+    check("and picking a clip puts it away", wait_until(lambda: not page.get_by_test_id("rv-row").first.is_visible(), 5))
+    page.set_viewport_size(was)
 
     # 5.4: YouTube too on, the YouTube edit is worked on the same way: a 16:9 preview, its own layout and title
     page.get_by_test_id("rv-yt-too").check()
@@ -439,6 +459,7 @@ with sync_playwright() as pw:
     check("Save picture saves one JPG", len([f for f in os.listdir(folder) if f.endswith(".jpg")]) == 1, os.listdir(folder))
 
     # detection settings: Try compares, Apply re-ranks, and your clip stays
+    page.get_by_test_id("rv-more").click()
     page.get_by_test_id("rv-detect-open").click()
     dlg = page.get_by_role("dialog")
     dlg.get_by_test_id("rv-det-preset").select_option("gaming")

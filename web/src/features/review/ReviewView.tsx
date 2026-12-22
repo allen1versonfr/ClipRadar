@@ -22,7 +22,10 @@ import { SpellHint } from '../spelling/SpellHint'
 import { applied, fixSpans, flaggedList, flagsOf, isFlagged, previewPlan, FIX_LABEL } from './checks'
 import { ContentCheck, type Proposal } from './ContentCheck'
 import { Timeline, type TimelineHandle } from './Timeline'
+import { Gates, SKIP_REASONS } from './Gates'
+import { MorePanel } from './MorePanel'
 import { Overview } from './Overview'
+import { Room } from './Room'
 import { filterFor, type Span } from './streamMap'
 import { LiveHead } from './LiveHead'
 import { LIVE_LABEL, LIVE_ON } from './live'
@@ -125,6 +128,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const span: Span = x => { const o = offs.current.get(keyOf(x)) ?? 0; return [x.start + o, x.end + o] }
   const [tab, setTab] = useState<'clip' | 'captions' | 'text' | 'layout'>('clip')
   const [now, setNow] = useState(0)
+  const [dock, setDock] = useState<HTMLElement | null>(null)     // the bar along the bottom, where the player's controls sit (6.22.0)
+  const [listOpen, setListOpen] = useState(false)                // a small window: the clip list slid out over the video
+  const [why, setWhy] = useState<Clip | null>(null)              // just skipped: why? (optional)
   const [flagFilter, setFlagFilter] = useState('all')
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [free, setFree] = useState<number | null>(null)       // previewing any moment of the stream, not a clip
@@ -465,7 +471,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
 
   useEffect(() => { setReviewTodo(counts.todo) }, [counts.todo])     // the badge on Review in the menu
   useEffect(() => () => setReviewTodo(0), [])
-  function select(x: Clip | undefined) { setFree(null); setCur(x && keyOf(x)) }
+  function select(x: Clip | undefined) { setListOpen(false); setFree(null); setCur(x && keyOf(x)) }
   function step(dir: 1 | -1) {
     const i = list.findIndex(x => keyOf(x) === cur)
     select(i < 0 ? list[0] : list[i + dir] ?? list[i])
@@ -691,12 +697,12 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     feedback(x, 'skip')
     after(x)
     if (!x.manual) {
-      const why = (reason: string) => () => feedback(x, 'reason', { reason })
-      toast('Skipped. Why? (optional)', '', [{ label: 'Not interesting', fn: why('boring') }, { label: 'Bad cut', fn: why('cut') },
-        { label: 'Needs context', fn: why('context') },
-        { label: 'Duplicate', fn: why('duplicate') }, { label: 'Just noise', fn: why('noise') }])
+      // 6.22.0: asked under the Skip button; with no clip left to show it beside, in a message
+      if (nextTodo(clipsRef.current, x)) setWhy(x)
+      else toast('Skipped. Why? (optional)', '', SKIP_REASONS.map(([reason, label]) => ({ label, fn: () => feedback(x, 'reason', { reason }) })))
     }
   }
+  const noWhy = useCallback(() => setWhy(null), [])
   function nextTitle() {
     if (!c || c.state === 'kept' || c.titles.length < 2) return
     const i = c.titles.indexOf(c.title)
@@ -946,7 +952,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   // to get it back, with the button to do it. Anything else that went wrong is still shown as an error.
   if (failed && /expired/i.test(failed)) return (
     <section className="rv-pick"><h1>Moments</h1>
-      <EmptyState title="This session has ended" role="status" testId="rv-ended" action={{ href: '#home', label: 'Open it from Recent' }}>
+      <EmptyState title="This session has ended" role="status" testId="rv-ended" action={{ href: '#home', label: 'Open it from Your streams' }}>
         Open the video again from Home › Your streams. Your keeps, skips and edits come back with it.</EmptyState></section>
   )
   if (failed) return (
@@ -965,24 +971,35 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const kept = c?.state === 'kept'
   const keepLabel = !c ? '' : kept ? (!q ? 'Render again' : q.status === 'error' ? 'Retry render' : q.status === 'done' ? 'Rendered' : 'In render queue') : 'Keep and render'
   const done = clips.filter(x => x.state === 'kept').length
+  const open = !!c && free == null
+  const name = <h1 id="rv-title" className="ellipsis" title={meta.title}>{meta.title}</h1>
+  const titling = listening && clips.some(x => !x.listened) && <span className="muted small" data-testid="rv-listening">Writing titles ({clips.filter(x => x.listened).length} of {clips.length})</span>
+  const deepBox = <DeepBox deep={deep} gems={counts.gems} onStart={() => void startDeep()} onStop={() => void stopDeep()} />
   return (
-    <section className="review" aria-labelledby="rv-title" data-testid="review">
-      <header className="rv-head">
-        <h1 id="rv-title" className="ellipsis" title={meta.title}>{meta.title}</h1>
-        {live ? <LiveHead live={live} moments={clips.length} onSettings={b => void liveSettings(b)} onClip={() => void clipNow()} onStop={() => void stopLive()} />
-          : <>
-            <HeadFacts meta={meta} />
-            <span className="rv-tools">
-              {listening && clips.some(x => !x.listened) && <span className="muted small" data-testid="rv-listening">Writing titles ({clips.filter(x => x.listened).length} of {clips.length})</span>}
-              <HeadTools meta={meta} onDetect={() => setDetOpen(true)} />
-              <DeepBox deep={deep} gems={counts.gems} onStart={() => void startDeep()} onStop={() => void stopDeep()} />
-            </span>
-          </>}
-        {live && listening && clips.some(x => !x.listened) && <span className="muted small" data-testid="rv-listening">Writing titles ({clips.filter(x => x.listened).length} of {clips.length})</span>}
-      </header>
+    <section className={`review${open ? ' has-clip' : ''}`} aria-labelledby="rv-title" data-testid="review">
+      {/* a live session keeps its own row; a finished video's name heads the clip list, so the video gets the height (6.22.0) */}
+      {live && <header className="rv-head">
+        {name}
+        <LiveHead live={live} moments={clips.length} onSettings={b => void liveSettings(b)} onClip={() => void clipNow()} onStop={() => void stopLive()} />
+        {titling}
+      </header>}
 
       <div className="rv-grid">
-        <aside className="rv-list" aria-label="Clips">
+        <aside className={`rv-list${listOpen ? ' open' : ''}`} id="rv-list" aria-label="Clips">
+          {!live && <header className="rv-name">
+            <div className="rv-name-top">{name}
+              <MorePanel label="About this video">
+                {close => <>
+                  <HeadFacts meta={meta} />
+                  <span className="rv-tools"><HeadTools meta={meta} onDetect={() => { close(); setDetOpen(true) }} /></span>
+                  {deep?.state !== 'running' && deepBox}
+                </>}
+              </MorePanel>
+            </div>
+            <p className="muted small" data-testid="rv-progress">{counts.todo ? `${counts.todo} to go through` : 'All done'}{done ? `, ${done} kept` : ''}</p>
+            {titling}
+            {deep?.state === 'running' && deepBox}
+          </header>}
           <div className="seg" role="tablist" aria-label="Which clips">
             {([['todo', 'To review', counts.todo], ['skipped', 'Skipped', counts.skipped], ['all', 'All', counts.all],
               ...(counts.gems ? [['gems', 'Gems', counts.gems]] : []),
@@ -1057,7 +1074,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
           )}
         </aside>
 
-        <div className={`rv-main${c && free == null ? ' has-insp' : ''}`}>
+        <div className="rv-main">
           {free != null ? (
             <>
               <Player ref={player} src={meta.vod} pid={pid} clipKey={`free:${free}`} start={free} end={meta.duration} />
@@ -1072,7 +1089,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
           ) : c ? (
             <>
               <div className="rv-stagecol">
-              <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end}>
+              <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end} dock={dock}>
+                <Room thumb={c.thumb} />
                 <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
                          track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : null} guides={guides}
                          extras={wantsExtras(eo) ? latest(extras, v => xkOf(c, v)) : null}
@@ -1091,9 +1109,13 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     </div>
                   )}
                 </Preview>
+                <Gates kept={kept} skipped={c.state === 'skipped'} queued={!!q} status={q?.status} onSkip={() => void skip()} onKeep={() => void keep()}
+                       why={why} onWhy={reason => { if (why) feedback(why, 'reason', { reason }) }} onWhyDone={noWhy} />
               </Player>
 
               <div className="rv-editor" data-testid="rv-editor">
+                <div className="rv-dock-top">
+                <span ref={setDock} />
                 <div className="row wrap rv-edbar">
                   <button className="btn sm" disabled={!hist.undo.length} onClick={() => undoRedo(false)}
                           title={hist.undo.length ? `Undo ${hist.undo.at(-1)!.label} (Ctrl+Z)` : 'Nothing to undo'}>Undo</button>
@@ -1104,10 +1126,6 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   <select className="input" aria-label="Playback speed" title="Playback speed (< and >)" value={speed} onChange={e => changeSpeed(Number(e.target.value))}>
                     {SPEEDS.map(v => <option key={v} value={v}>{v}×</option>)}
                   </select>
-                  {/* this clip without captions or without the watermark (5.6): the preview shows it at once, Keep renders it */}
-                  {!yt && <button className={`btn sm${c.noCaptions ? ' on' : ''}`} aria-pressed={!!c.noCaptions} disabled={kept} data-testid="rv-no-captions"
-                          title={c.noCaptions ? 'This clip has no captions. Press to put them back.' : 'Render this clip without captions'}
-                          onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>}
                   <button className="btn sm" disabled={!!exactStep} onClick={() => void exactPreview(c)} data-testid="rv-exact-btn"
                           title="Render a few seconds around the playhead exactly like the export">{exactStep || 'Exact preview'}</button>
                   <span className="rv-zoom-controls">
@@ -1115,6 +1133,28 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     <button className="btn sm ghost" onClick={() => timeline.current?.zoom(0.5)} aria-label="Zoom in (+)">+</button>
                     <button className="btn sm ghost" onClick={() => timeline.current?.fit()} title="The whole clip (0)">Fit</button>
                   </span>
+                </div>
+                <div className="rv-trim" aria-label="Trim">
+                  {(['s', 'e'] as const).map(w => (
+                    <div key={w} className="rv-trim-row">
+                      <span className="rv-trim-l">{w === 's' ? 'Start' : 'End'}</span>
+                      <span className="tnum" data-testid={w === 's' ? 'rv-start' : 'rv-end'}>{fmtA(w === 's' ? c.start : c.end)}</span>
+                      <span className="rv-trim-btns">
+                        {([['-1', '−1s', '1 second earlier'], ['-f', '−1f', '1 frame earlier'], ['f', '+1f', '1 frame later'], ['1', '+1s', '1 second later'],
+                          ['now', 'Set', `${w === 's' ? 'Start' : 'End'} where the playhead is (${w === 's' ? 'I' : 'O'})`]] as const).map(([v, l, t]) => (
+                          <button key={v} className="btn sm" disabled={kept} title={t} aria-label={`${w === 's' ? 'Start' : 'End'}: ${t}`}
+                                  onClick={() => nudge(w, v === 'now' || v === 'f' || v === '-f' ? v : Number(v))}>{l}</button>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                  <span className="rv-lenbox muted small">
+                    <span data-testid="rv-len">{(c.end - c.start).toFixed(2)} s{c.orig && (Math.abs(c.orig[0] - c.start) > 0.01 || Math.abs(c.orig[1] - c.end) > 0.01)
+                      ? ` · found as ${(c.orig[1] - c.orig[0]).toFixed(1)} s` : ''}</span>
+                    {!kept && c.orig && (Math.abs(c.orig[0] - c.start) > 0.01 || Math.abs(c.orig[1] - c.end) > 0.01) &&
+                      <button className="link" onClick={() => restore(c)} title="Go back to the cut Clip Radar found">Restore original cut</button>}
+                  </span>
+                </div>
                 </div>
                 <Timeline ref={timeline} clip={c} dur={isLive ? getVideo()?.duration || c.end + 30 : meta.duration} video={getVideo} locked={kept}
                           onDrag={(start, end) => {
@@ -1130,39 +1170,16 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                             save(x)
                             afterTrim(x)
                           }} />
-                <div className="rv-trim" aria-label="Trim">
-                  {(['s', 'e'] as const).map(w => (
-                    <div key={w} className="rv-trim-row">
-                      <span className="rv-trim-l">{w === 's' ? 'Start' : 'End'}</span>
-                      <span className="tnum" data-testid={w === 's' ? 'rv-start' : 'rv-end'}>{fmtA(w === 's' ? c.start : c.end)}</span>
-                      <span className="rv-trim-btns">
-                        {([['-1', '−1s', '1 second earlier'], ['-f', '−1f', '1 frame earlier'], ['f', '+1f', '1 frame later'], ['1', '+1s', '1 second later'],
-                          ['now', 'Set', `${w === 's' ? 'Start' : 'End'} where the playhead is (${w === 's' ? 'I' : 'O'})`]] as const).map(([v, l, t]) => (
-                          <button key={v} className="btn sm" disabled={kept} title={t} aria-label={`${w === 's' ? 'Start' : 'End'}: ${t}`}
-                                  onClick={() => nudge(w, v === 'now' || v === 'f' || v === '-f' ? v : Number(v))}>{l}</button>
-                        ))}
-                      </span>
-                    </div>
-                  ))}
-                  <div className="row wrap muted small">
-                    <span data-testid="rv-len">{(c.end - c.start).toFixed(2)} s{c.orig && (Math.abs(c.orig[0] - c.start) > 0.01 || Math.abs(c.orig[1] - c.end) > 0.01)
-                      ? ` · found as ${(c.orig[1] - c.orig[0]).toFixed(1)} s` : ''}</span>
-                    {!kept && c.orig && (Math.abs(c.orig[0] - c.start) > 0.01 || Math.abs(c.orig[1] - c.end) > 0.01) &&
-                      <button className="link" onClick={() => restore(c)} title="Go back to the cut Clip Radar found">Restore original cut</button>}
-                    <span className="grow" />
-                    <label className="fld inline" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Volume
-                      <select className="input" value={c.gain} disabled={kept} data-testid="rv-gain"
-                              onChange={e => update(keyOf(c), y => ({ ...y, gain: Number(e.target.value) }))}>
-                        {([[-9, 'Much quieter'], [-6, 'Quieter'], [-3, 'A bit quieter'], [0, 'As is'], [3, 'A bit louder'], [6, 'Louder']] as const)
-                          .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    </label>
-                  </div>
-                </div>
               </div>
               </div>
               {/* the inspector, on the right as in the previous UI: decide, then change what's needed, without scrolling past the player */}
               <aside className="rv-insp" aria-label="This clip" data-testid="rv-insp">
+              <div className="rv-insp-top">
+                <button className="btn sm rv-clips-btn" aria-expanded={listOpen} aria-controls="rv-list" onClick={() => setListOpen(o => !o)} data-testid="rv-clips">Clips</button>
+                <span className="grow" />
+                <button className="btn sm" onClick={() => step(-1)} title="Previous clip (Up)" aria-label="Previous clip (Up)">Previous</button>
+                <button className="btn sm" onClick={() => step(1)} title="Next clip (Down)" aria-label="Next clip (Down)">Next</button>
+              </div>
               <div className="row wrap rv-facts">
                   <b>{isGem(c) ? `Quiet gem #${c.id}` : `Clip #${c.id}`}</b>
                   <span className="muted">{fmtA(c.start)} to {fmtA(c.end)} ({(c.end - c.start).toFixed(1)}s)</span>
@@ -1175,25 +1192,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     <Help label="Callback" text={CALLBACK_TIP} /></span>}
                   {st && st !== 'clean' && st !== 'off' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
                 </div>
-              <div className="rv-acts">
-                  <div className="row">
-                    <button className="btn ghost" onClick={() => step(-1)} aria-label="Previous clip (Up)">Previous</button>
-                    <button className="btn ghost" onClick={() => step(1)} aria-label="Next clip (Down)">Next</button>
-                  </div>
-                  <label className="chk rv-dual" title="Keep makes two edits of the moment: this one for TikTok, and a 16:9 one for YouTube">
+              <label className="chk rv-dual" title="Keep makes two edits of the moment: this one for TikTok, and a 16:9 one for YouTube">
                     <input type="checkbox" checked={ytToo} onChange={e => { setYtToo(e.target.checked); setPref('ytToo', e.target.checked) }} data-testid="rv-yt-too" />
                     <span>YouTube too<small>Also a 16:9 YouTube edit</small></span></label>
-                  <div className="rv-decide">
-                    <button className="btn" onClick={() => void skip()} disabled={kept && q?.status === 'done'} data-testid="rv-skip">
-                      {kept && q ? 'Remove from queue' : kept || c.state === 'skipped' ? 'Move back to review' : 'Skip'}
-                    </button>
-                    {kept && !q
-                      ? <Tip text="You kept this clip and it was taken off Exports since. Renders it again, with the settings you have now.">
-                          <button className="btn primary" onClick={() => void keep()} data-testid="rv-keep">{keepLabel}</button>
-                        </Tip>
-                      : <button className="btn primary" onClick={() => void keep()} disabled={kept && q?.status !== 'error'} data-testid="rv-keep">{keepLabel}</button>}
-                  </div>
-                </div>
               {ytToo && (
                 <div className="rv-edition" data-testid="rv-edition">
                   <span className="muted small">Editing</span>
@@ -1212,6 +1213,10 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   <button className={`btn sm${c.noWatermark ? ' on' : ''}`} aria-pressed={!!c.noWatermark} disabled={kept} data-testid="rv-no-watermark"
                           onClick={() => edit(c, c.noWatermark ? 'watermark back' : 'no watermark', { noWatermark: !c.noWatermark })}>
                     {c.noWatermark ? 'Put watermark back' : 'Remove watermark'}</button></Tip>
+                {/* this clip without captions (5.6): the preview shows it at once, Keep renders it */}
+                {!yt && <button className={`btn sm${c.noCaptions ? ' on' : ''}`} aria-pressed={!!c.noCaptions} disabled={kept} data-testid="rv-no-captions"
+                        title={c.noCaptions ? 'This clip has no captions. Press to put them back.' : 'Render this clip without captions'}
+                        onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>}
                 {c.noWatermark && <small className="muted" data-testid="rv-wm-removed">No watermark on {editName(false)}.</small>}
               </div>
               <div className="seg rv-tabs" role="tablist" aria-label="Clip, text or layout">
@@ -1232,7 +1237,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               {tab === 'text' && !yt && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
                                             guides={guides} onGuides={v => { setGuides(v); setPref('guides', v) }} onRelisten={relisten}
                                             onSavePresets={async l => { await savePresets('cap_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
-              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} frameAt={pausedAt ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
+              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameAt={pausedAt ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
                                                 cams={camBox.cams} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
@@ -1275,6 +1280,13 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                             onChange={e => edit(c, 'post caption change', { userPost: true, postText: e.target.value }, 'post')} />
                 </label>}
                 <SpellHint text={yt ? c.postText : postFor(c, hashtagsOn)} disabled={kept} onFix={t => edit(c, 'spelling fix', { userPost: true, postText: t })} />
+                <label className="fld inline" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Clip volume
+                      <select className="input" value={c.gain} disabled={kept} data-testid="rv-gain"
+                              onChange={e => update(keyOf(c), y => ({ ...y, gain: Number(e.target.value) }))}>
+                        {([[-9, 'Much quieter'], [-6, 'Quieter'], [-3, 'A bit quieter'], [0, 'As is'], [3, 'A bit louder'], [6, 'Louder']] as const)
+                          .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
                 <div className="row wrap">
                   <label className="fld inline" title="Add hashtags to post captions (all clips)">
                     <input type="checkbox" checked={hashtagsOn} data-testid="rv-tags-on" onChange={async e => {

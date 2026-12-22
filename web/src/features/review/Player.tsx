@@ -1,4 +1,5 @@
 import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../../api/client'
 import { Job, PreviewCopy } from '../../api/schemas'
 import { reportError } from '../../errors'
@@ -30,8 +31,10 @@ const reported = new Set<string>()                    // videos whose media erro
  *  vc_muted). A video the window can't play switches to Clip Radar's 480p copy (/api/preview). */
 export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipKey: string; start: number; end: number; autoPlay?: boolean
     /** drawn instead of the plain video (the clip preview), which then only plays the sound and frames */
-    children?: ReactNode }>(
-  function Player({ src, pid, clipKey, start, end, autoPlay = true, children }, ref) {
+    children?: ReactNode
+    /** where the controls go instead of under the video (Moments' bottom bar, 6.22.0); null until that's on the page */
+    dock?: HTMLElement | null }>(
+  function Player({ src, pid, clipKey, start, end, autoPlay = true, children, dock }, ref) {
     const v = useRef<HTMLVideoElement>(null)
     const [t, setT] = useState(start)
     const [paused, setPaused] = useState(true)
@@ -72,7 +75,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
       }
       el.addEventListener('wheel', wheel, { passive: false })
       return () => el.removeEventListener('wheel', wheel)
-    }, [])
+    }, [dock])
 
     const startRef = useRef(start)
     startRef.current = start
@@ -186,25 +189,17 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     }
     const len = Math.max(0.1, end - start)
     const level = muted ? 0 : vol
-    return (
-      <div className="rv-player">
-        <div className={children ? 'rv-stage' : 'rv-video'}>
-          {children}
-          <video ref={v} src={url} playsInline preload="auto" data-testid="rv-video" style={children ? { display: 'none' } : undefined}
-                 onTimeUpdate={onTime} onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
-                 onLoadedData={onLoaded} onError={onError} onEnded={onEnded}
-                 onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }} />
-          {progress !== undefined && <p className="rv-making">This video needs a copy the window can play. Making it… {Math.round(progress * 100)}%</p>}
-          {(copy === 'failed' || copy === 'unplayable') && <p className="rv-making">This video can't be previewed here. Renders still use the original.</p>}
-        </div>
+    const docked = dock !== undefined
+    const controls = (
         <div className="rv-controls">
           <button className="btn sm" aria-label={paused ? 'Play' : 'Pause'} onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }}>
             {paused ? '▶' : '❚❚'}
           </button>
-          <input type="range" className="grow" aria-label="Position in the clip" min={0} max={len} step={0.05}
+          {/* the timeline beside it does this in the bottom bar */}
+          {!docked && <input type="range" className="grow" aria-label="Position in the clip" min={0} max={len} step={0.05}
                  value={Math.min(len, Math.max(0, t - start))}
                  aria-valuetext={`${fmt(t - start)} of ${fmt(len)}`}
-                 onChange={e => { const el = v.current; if (el) el.currentTime = start + Number(e.target.value) }} />
+                 onChange={e => { const el = v.current; if (el) el.currentTime = start + Number(e.target.value) }} />}
           <span className="tnum muted small">{fmt(t - start)} / {fmt(len)}</span>
           <span className="rv-volbox" data-testid="vol-box" ref={volBox}>
             <button className="btn sm ghost" aria-label={level === 0 ? 'Unmute' : 'Mute'} title={`${level === 0 ? 'Unmute' : 'Mute'} (M)`} data-testid="mute-btn"
@@ -217,6 +212,19 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
                    onChange={e => { const n = Number(e.target.value) / 100; setVol(n); setMuted(n === 0 ? muted : false) }} />
           </span>
         </div>
+    )
+    return (
+      <div className="rv-player">
+        <div className={children ? 'rv-stage' : 'rv-video'}>
+          {children}
+          <video ref={v} src={url} playsInline preload="auto" data-testid="rv-video" style={children ? { display: 'none' } : undefined}
+                 onTimeUpdate={onTime} onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
+                 onLoadedData={onLoaded} onError={onError} onEnded={onEnded}
+                 onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }} />
+          {progress !== undefined && <p className="rv-making">This video needs a copy the window can play. Making it… {Math.round(progress * 100)}%</p>}
+          {(copy === 'failed' || copy === 'unplayable') && <p className="rv-making">This video can't be previewed here. Renders still use the original.</p>}
+        </div>
+        {!docked ? controls : dock && createPortal(controls, dock)}
       </div>
     )
   })
