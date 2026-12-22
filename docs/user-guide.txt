@@ -121,10 +121,11 @@ USE
     preview that moment and make a clip there.
       Keep and render (Enter)   renders it in the background
       Skip (X)                  sets it aside (Skipped tab)
-    The ... button beside the stream's name shows how many strong moments the stream has (for example
-    "about 21 strong moments in this 7-hour stream"). What you keep, skip and
-    post teaches Clip Radar what you like for each streamer; after about eight
-    decisions it also says "Tuned to your picks" (Settings > Clip ranking).
+    The ... button beside the stream's name shows how many strong moments the
+    stream has (for example "about 21 strong moments in this 7-hour stream").
+    What you keep, skip and post teaches Clip Radar what you like for each
+    streamer; after about eight decisions it also says "Tuned to your picks"
+    (Settings > Clip ranking).
     Gems tab (after a Deep scan): quiet gems, lines that landed (the streamer
     laughed after, chat reacted, the voice changed, a punchline) even though
     chat and volume stayed calm. Deep scan can also be started from
