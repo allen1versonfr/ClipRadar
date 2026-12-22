@@ -70,8 +70,7 @@ rendered and has its own. The Look pictures are drawn once from the paused frame
 - **Where your clips are:** to go through, rendering, ready to post, scheduled, posted this week. Each opens its screen.
 - **Your streams** show a picture and the signal. **Carry on** opens one where you left off.
 - **Watching for** is today's Targets, with their settings opening from the row.
-- **Room for one waiting line** beside the counts: the [gaming plan](background-clipping.md) wants Home to say "6 clips will be
-  finished when the game closes". Whichever ships second uses the other's.
+- **Clips waiting for a game** (6.18.0) aren't rendering, so that count says "3 waiting" beside it, like the badge on Exports.
 
 **In the code:** `VodCard` and `LiveCard` keep their settings and requests, and share one box. A Twitch channel link is live and
 `/videos/` is finished. A YouTube link can be either, so it starts on Finished video. New: `/api/recent` sends a small curve
@@ -84,6 +83,7 @@ The counts come from the queue, the schedule and Results, in one new `/api/overv
 
 - A clip being made **fills with colour from the bottom** as it renders, with the percentage on it.
   The number sits on a dark box: over real footage (a chess board) it couldn't be read without one.
+- A clip held back by a game (6.18.0) stays grey and says **Waiting for the game to close**, or for Gaming mode to be turned off.
 - A failed clip stays with the ones being made, marked in red with **Try again**.
 - The panel on the right leads with one button that says what will happen: **Schedule for 6:40 pm**.
 - **List** keeps today's table for ticking many at once. The app remembers which you use.
@@ -110,6 +110,10 @@ Streamers, History, Export VOD, Segments and Settings get the new colours, lette
 Settings keeps its search and every "?" explanation. That covers what History gained in 6.14.0 and 6.15.0: skip reasons,
 Running jokes, Make a compilation and What it missed.
 
+**The bar at the bottom stays**, though the mock-ups leave it out. It's where the app says what's recording, rendering, posting or
+waiting for a game (6.18.0), and that there's an update. It shows on every screen while there's something to say and is gone
+when there isn't, so the big video gets that height back. On Moments it sits under the trimming bar.
+
 ## 8. Rules that change in `DESIGN.md`
 
 | Rule today | New rule |
@@ -133,8 +137,8 @@ Kept: dark only, one green accent, quiet motion, score colours, every setting ex
 - **The bigger preview** must hold the frame rate it has today, measured before and after with a Look on. If it can't, the
   preview keeps drawing at today's size and is only shown larger.
 - **Posters** load as they scroll into view.
-- **Beside a game:** nothing new draws while the window is minimized or hidden, and nothing moves by itself while it's only
-  open behind something. The gaming plan is taking work off the graphics card, and this must not add any.
+- **Beside a game:** since 6.18.1 the window stops drawing behind a full-screen game. The new look must keep that, so nothing new
+  gets a timer or animation of its own that runs while the window is hidden or behind a game.
 
 ## 10. Phases
 
@@ -143,10 +147,10 @@ ships first; if something does, a phase takes the next free one.
 
 | Phase | What | Release |
 |---|---|---|
-| 1 | Colours, lettering, buttons, menu, and Home | 6.18.0 |
-| 2 | Moments: big video, gates, bottom bar, Look pictures | 6.19.0 |
-| 3 | Exports wall and Schedule week | 6.20.0 |
-| 4 | Results, then a pass over the other screens and new README pictures | 6.21.0 |
+| 1 | Colours, lettering, buttons, menu, and Home | 6.19.0 |
+| 2 | Moments: big video, gates, bottom bar, Look pictures | 6.20.0 |
+| 3 | Exports wall and Schedule week | 6.21.0 |
+| 4 | Results, then a pass over the other screens and new README pictures | 6.22.0 |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
 as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
@@ -181,7 +185,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.17.0 on 2026-12-22.**
+**Checked up to 6.18.2 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -190,7 +194,9 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.15.0 | The running joke line on Moments (§2); History's new parts keep their layout (§7) |
 | 6.16.0 | Facecam boxes and Pick someone on the bigger video (§2); a new choice in Home's Advanced (§3) |
 | 6.17.0 | Looks, which §2 shows as pictures, and Save picture, which stays in the Clip tab |
+| 6.18.0 | Clips and titles wait for a game: Home's count (§3), Exports (§4) and the bar at the bottom (§7). It took the number phase 1 had |
+| 6.18.1 | The window stops drawing behind a game, and the new look must keep that (§9) |
+| 6.18.2 | Nothing: fixes to time estimates and song checks |
 
-**Being worked on:** the [gaming plan](background-clipping.md)
-([#271](https://github.com/allen1versonfr/ClipRadar/pull/271), [#272](https://github.com/allen1versonfr/ClipRadar/pull/272)).
-So far it only measures and changes no screen. Later it adds the waiting line on Home (§3).
+**Being worked on:** the [gaming plan](background-clipping.md)'s benchmark
+([#272](https://github.com/allen1versonfr/ClipRadar/pull/272)), which only measures and changes no screen.
