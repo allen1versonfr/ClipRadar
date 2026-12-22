@@ -15,8 +15,6 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/allen1versonfr/ClipRadar_macOs"><b>macOS port and downloads</b></a>
   &nbsp;·&nbsp;
-  <a href="https://allen1versonfr.github.io/ClipRadar/"><b>Website</b></a>
-  &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
   <a href="#timeline">Timeline</a>
@@ -106,7 +104,7 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
 
 ## Timeline
 
-222 versions in Clip Radar's first 72 days. The [website's timeline](https://allen1versonfr.github.io/ClipRadar/timeline.html) shows every day of it, and [CHANGELOG.md](CHANGELOG.md) lists every change.
+222 versions in Clip Radar's first 72 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 | When (2026) | Versions | What happened |
 | --- | --- | --- |
@@ -260,7 +258,7 @@ src/
 scripts/          install, run and build scripts
 installer/        Inno Setup script
 tests/            unit tests, and end-to-end tests with a fake Twitch chat and mock Twitch and GitHub APIs
-docs/             the website, user guide, plans and images
+docs/             user guide, plans and images
 ```
 
 ### Tests
@@ -285,8 +283,6 @@ python tests/e2e.py --app "python src/app.py" --ffmpeg ffmpeg
 Versions follow [Semantic Versioning](https://semver.org/), and changes are recorded in [CHANGELOG.md](CHANGELOG.md). To release, bump `src/version.py`, add a section for that version to the changelog, and push to `main`. CI builds and tests the app, then publishes `vX.Y.Z` with the installer, the portable zip and that version's notes.
 
 ## Credits
-
-Everything Clip Radar is built with is on the [thank you page](https://allen1versonfr.github.io/ClipRadar/thanks.html).
 
 Clip Radar was built and tested on these creators' streams and videos. Thank you to every one of them.
 

@@ -4,11 +4,8 @@
   (`Seg` option hints, `<Help>`, `<Tip>` in `web/src/components/Tip.tsx`); add or update one whenever a setting is added
   or changed.
 - Each update bumps `src/version.py`, the README badge and `CHANGELOG.md` (Keep a Changelog), with tests for what changed.
-  Then run `python scripts/site_data.py`, which puts the new version on the website's timeline (`docs/releases.js`;
-  `tests/test_site.py` fails without it). The website is `docs/*.html`; a big change gets a line in `docs/timeline.html`
-  and the README's Timeline, and a plan that ships leaves their What's next.
-- **"Make sure the GitHub is up to date" includes the website** (`docs/*.html`), not only the README and plans.
-- **Nothing private in the repo or on the website:** no real names, email addresses, user folders, the owner's
+  A big change also gets a line in the README's Timeline, and a plan that ships leaves its What's next.
+- **Nothing private in the repo:** no real names, email addresses, user folders, the owner's
   TikTok or YouTube accounts, or keys (their GitHub name is fine).
   Commit with a `noreply` address.
 - **Always merge and release, without asking.** Once a pull request's CI is green and it has no conflicts, mark it
