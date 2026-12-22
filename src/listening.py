@@ -556,7 +556,7 @@ def start_listening(pid: str, order: list, model: str, lang: str):
                 gated = bool(pr.get("live"))
                 try:
                     if gated:
-                        what = gamehold.says()
+                        what = gamehold.says("titles")
                         job["step"] = f"Waiting for {what}" if what else "Waiting for other moments to be listened to" if live_glue.live_gate.queued() or live_glue.live_gate.busy else job["step"]
                         t0 = time.time()
                         live_glue.live_gate.acquire(live_glue._live_prio(d), check)

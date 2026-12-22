@@ -64,6 +64,12 @@ export function PerformancePanel() {
         <small className="muted" data-testid="perf-exports">{pr?.priority === 'fast'
           ? 'Export VOD and Segments use every core.'
           : 'While work waits, live streams are still recorded and their moments found, and what\'s already rendering finishes. A Segments export waits before its next stretch.'}</small>
+        {pr && pr.priority !== 'fast' && (
+          <div className="row">
+            <label className="chk"><input type="checkbox" checked={pr.game_titles} onChange={e => void save({ game_titles: e.target.checked })} /><span>Make titles while I play</span></label>
+            <Help label="Make titles while I play" text="Titles are made during the game, not after it. The game can freeze for moments at a time while each one is made, usually a few seconds. Everything else still waits." />
+          </div>
+        )}
       </div>
       {p && (
         <p className="fine" data-testid="perf-info">

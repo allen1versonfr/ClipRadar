@@ -570,7 +570,7 @@ check("... and the row says Cancelling meanwhile", it["step"] == "Cancelling", i
 
 # ---------------------------------------------------------------- 9. downloads: waiting for chat, the sound, YouTube's extras
 
-# 6.19.1: resumed while the paused job's look for a chat in the picture was still stopping: the new job took that one over
+# 6.20.0: resumed while the paused job's look for a chat in the picture was still stopping: the new job took that one over
 # and was cancelled with it
 import screenchat  # noqa: E402
 real_ensure, looking, let_stop, stop_first = screenchat.ensure, threading.Event(), threading.Event(), [False]

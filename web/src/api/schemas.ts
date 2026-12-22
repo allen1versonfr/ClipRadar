@@ -485,6 +485,8 @@ export const ExportPerf = z.looseObject({
     downloads: z.number().default(0),
     lives: z.number().default(2),
     priority: z.enum(['responsive', 'fast', 'gaming']).catch('responsive'),
+    /** 6.20.0: titles are made while a game is in front, not after it */
+    game_titles: z.boolean().default(false),
   }),
 })
 export type ExportPerf = z.infer<typeof ExportPerf>

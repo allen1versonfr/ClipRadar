@@ -5,7 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.19.1] - 22/12/2026
+## [6.20.0] - 22/12/2026
+
+### Added
+- **Settings › Performance › Make titles while I play.** Off, titles wait until you've left the game. On, they're made during
+  it, and the game can freeze for moments at a time while each one is made. Everything else still waits.
 
 ### Fixed
 - **Full exports wait for a game too.** An Export VOD that makes the picture again now waits to start while a full-screen game

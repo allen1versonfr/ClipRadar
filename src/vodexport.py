@@ -1222,7 +1222,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
     claim = bool((voice or known) and (whole or part) and o.get("claim_check", True) and _can_recognise())
     words = [w for w in (words or []) if a <= w["start"] < b] if given and o["captions"] != "off" else []
     if (whole or part) and (need_words or not copying):
-        # 6.19.1: like a queued clip, before it starts (each stretch of a Segments export). Copying a picture isn't heavy work.
+        # 6.20.0: like a queued clip, before it starts (each stretch of a Segments export). Copying a picture isn't heavy work.
         gamehold.wait(check, lambda what: step(f"Waiting for {what}"))
     if need_words:
         if not whisper.whisper_available() and not (pr.get("yt") or {}).get("words"):
