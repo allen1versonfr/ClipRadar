@@ -210,12 +210,19 @@ class LiveSession:
                  warmup: float = 90, buffer_minutes: float = 15, wait_for_live: bool = False,
                  events: bool = True, on_moment: Callable = None, log: Callable = None, min_quality: int = 0,
                  on_end: Callable = None, save_vod: bool = False, save_vod_note: str = "", prep_songs: bool = False,
-                 replay: float = 0, replay_chat: Optional[list] = None, resume: Optional[dict] = None):
+                 replay: float = 0, replay_chat: Optional[list] = None, resume: Optional[dict] = None,
+                 on_keep: Optional[Callable] = None):
         self.id = sid
         self.broadcast_id = ""
         self.resume_id = (resume or {}).get("broadcast_id", "")
         self.pause_for_restart = False
         self.restart_saved = False
+        # 6.23.1: on_keep(self, over) writes down where the session is (live_glue.keep_place), every KEEP_EVERY seconds and
+        # after each moment, so a crash or a forced close picks up from there. over: it ended, but its saved stream isn't
+        # made yet; resumed, it only makes that
+        self.on_keep = on_keep or (lambda *a, **k: None)
+        self._kept_at, self._kept_n = 0.0, -1
+        self.resume_over = str((resume or {}).get("over") or "")
         self._resume_seq = (resume or {}).get("seq")
         self._last_recorded_seq = self._resume_seq
         self.restart_ready = threading.Event()
@@ -718,6 +725,25 @@ class LiveSession:
             raise NotLive(f"Couldn't find a Twitch channel called {self.channel}.", kind="missing")
         raise RuntimeError(engine._clean_ytdlp_error(err) if err else "couldn't get the stream address")
 
+    KEEP_EVERY = 60.0
+
+    @property
+    def recording_of(self) -> str:
+        """The broadcast its recorded pieces are from: until a resumed one has reached the stream again, the one before."""
+        return self.resume_id or self.broadcast_id
+
+    def _keep_place(self, over: str = ""):
+        if self.replay or not self.segments or not self.recording_of:
+            return
+        if not over and self._kept_n == self._moment_n and time.monotonic() - self._kept_at < self.KEEP_EVERY:
+            return
+        self._kept_at, self._kept_n = time.monotonic(), self._moment_n
+        try:
+            self.on_keep(self, over)
+        except Exception:       # noqa: BLE001  a full disk: never stops the recording
+            import errorlog
+            errorlog.exc("live:keep", channel=self.channel or self.source)
+
     def _safe_detect(self, final: bool = False):
         """Finding moments must never stop the recording: log what went wrong and carry on."""
         try:
@@ -729,6 +755,8 @@ class LiveSession:
             import errorlog
             errorlog.exc("live:detect", channel=self.channel or self.source)
             self.log(f"Moment detection hit a problem ({str(e)[:120]}); still recording")
+        if not final:
+            self._keep_place()
 
     @staticmethod
     def _keep_pc_awake(on: bool):
@@ -762,7 +790,10 @@ class LiveSession:
         backoff = 3
         use_ffmpeg = False
         awake = False
-        while not self.stop_flag.is_set():
+        if self.resume_over:
+            self.log("This stream was over when Clip Radar closed. Saving what was recorded.")
+            self._set_status(self.resume_over)
+        while not self.stop_flag.is_set() and not self.resume_over:
             try:
                 hls = self._resolve()
             except NotLive as e:
@@ -836,10 +867,12 @@ class LiveSession:
             self.stop_flag.wait(2)
         if self.status not in ("ended", "error"):
             self._set_status("stopped")
+        if self.save_vod and not self.pause_for_restart and not self.resume_over:
+            self._keep_place(over="stopped" if self.status == "stopped" else "ended")
         self.in_ad = False
         self._ingest_new(final=True)  # pick up the final segment (ffmpeg mode)
         self._safe_detect(final=True)
-        if not (self.pause_for_restart and self.broadcast_id):
+        if not (self.pause_for_restart and self.recording_of):
             self._finish_recording()
         if not self.pause_for_restart:
             self.release_memory()
@@ -1646,7 +1679,7 @@ class LiveSession:
                 saved = self._save_vod()
             except Exception:
                 saved = False
-        if saved or not self.save_vod:
+        if saved or not self.save_vod or self.resume_over:       # over and failed twice: not tried at every start
             try:
                 os.remove(os.path.join(self.dir, "resume-live.json"))
             except FileNotFoundError:

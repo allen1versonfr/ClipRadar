@@ -165,7 +165,18 @@ MODE = {"window": False}          # True when shown in Clip Radar's own app wind
 last_ping = [time.time()]
 
 
+_shutdown_lock = threading.Lock()
+
+
 def shutdown_all(wait: float = 6.0):
+    """_shutdown, once. 6.23.1: Quit in the app closes the window, and the closed window shuts down as well: two at a time,
+    and the second found the live recordings already stopping, didn't wait for them, and ended the process before the first
+    had saved them. Now it waits for the first, which ends the process."""
+    with _shutdown_lock:
+        _shutdown(wait)
+
+
+def _shutdown(wait: float):
     """Cancel running jobs (stops ffmpeg/downloads cleanly), save what's open, then exit the process.
     Renders that didn't finish stay in the queue and start again next time."""
     SHUTTING_DOWN[0] = True
@@ -174,7 +185,7 @@ def shutdown_all(wait: float = 6.0):
             cancel_job(j)
     recordings = [sess for sess in list(live_sessions.values()) if not sess._finished and not sess.stop_flag.is_set()]
     for sess in recordings:
-        sess.pause_for_restart = not sess.replay and bool(sess.broadcast_id)
+        sess.pause_for_restart = not sess.replay and bool(sess.recording_of)
         threading.Thread(target=sess.stop, daemon=True).start()
     for sess in recordings:
         sess.restart_ready.wait(20)
@@ -1862,7 +1873,7 @@ def _install_update():
         if back and recordings:
             # an older version may not know how to pick a saved recording up again
             raise RuntimeError("Finish the live recording, then go back.")
-        if any(sess.replay or not sess.broadcast_id or sess.stop_flag.is_set() for sess in recordings):
+        if any(sess.replay or not sess.recording_of or sess.stop_flag.is_set() for sess in recordings):
             raise RuntimeError("Wait for the live broadcast to connect, or finish the recording before updating.")
         if back:
             if path.lower().endswith(".zip"):
@@ -2117,7 +2128,7 @@ import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
     REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
-    _known_title, _titles, sources_view, start_live_session, restore_recordings,
+    _known_title, _titles, sources_view, start_live_session, restore_recordings, keep_place, _newer_edits,
 )
 
 

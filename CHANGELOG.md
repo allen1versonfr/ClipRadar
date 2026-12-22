@@ -12,6 +12,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   times the clip's length), and waiting for another job's turn and loading the speech model counted too. Now a clip only stops
   when the speech model shows no progress for 15 minutes, or the job it's waiting for sits on one part for 45.
 - Captions that do get stuck are tried once more on their own, and the message says what to do.
+- **A live stream's clips could be forgotten when Clip Radar closed.** It now writes down where each live recording is every
+  minute and after every clip. After a crash or a forced close it carries on from there if the stream is still live, instead
+  of starting over or going back to an old place. What you kept, skipped or renamed comes back too.
+- Quitting could end the app before live recordings were saved, because it shut down twice at the same time.
+- Closing Clip Radar just after opening it no longer ends a recording it was picking up again.
+- A stream that was being saved as one video when Clip Radar closed is saved the next time it opens.
 - Captions being heard ahead of a clip's turn can no longer get stuck and hold the clip back.
 
 ## [6.23.0] - 22/12/2026

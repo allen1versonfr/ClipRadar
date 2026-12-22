@@ -110,7 +110,7 @@ SERVER_MOVED = {
                   "WHO", "waiting_text"],
     "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "live_on_moment", "_live_delay",
-                  "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "live_view",
+                  "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "keep_place", "_newer_edits", "live_view",
                   "_session_ended"],
     "previews": ["preview_path", "start_preview", "_framing_dir", "_warm_framing", "_auto_layout",
                  "_cams_for", "cams_view", "fix_framing", "faces_at", "follows",
