@@ -1,5 +1,8 @@
 # Clipping in the background while gaming: plan
 
+**Closed on 2026-12-22, shipped in 6.18.0 to 6.20.0.** What was measured, built and left out is in
+[the report](../audits/gaming-2026-12-22.md).
+
 The goal: Clip Radar clips a live stream while the owner plays a game on the same PC, and the game doesn't notice.
 Moments are still found and saved, and the clips are finished, either during the game where that costs the game
 nothing, or right after it.
