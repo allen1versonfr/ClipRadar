@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.18.2] - 22/12/2026
+
+### Fixed
+- **Time estimates after a game.** An export that waited for a game counted the wait as its own work, so the next ones were
+  estimated far too long. A step that waited is no longer used for estimates.
+- Recognising songs, and checking that YouTube won't still hear them, now wait for a game like the song eraser does.
+
 ## [6.18.1] - 22/12/2026
 
 ### Fixed

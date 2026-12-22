@@ -158,5 +158,28 @@ gamehold.let_go()
 check("but not one that's hearing something", bool(whisper._whisper_cache))
 whisper._whisper_busy[0] = 0
 
+# ---- 6.18.2: the YouTube check pulls music out with the eraser's model, so it waits too
+import numpy as np  # noqa: E402
+import songid  # noqa: E402
+songid.GAP, songid._ask = 0.0, lambda sound: None
+pulled, told, left = [], [], []
+songid.pull_window = lambda x: pulled.append(1) or x * 0.5
+sound = np.full((2, 24 * songid.SR), 0.5, dtype=np.float32)
+up[0], before = True, gamehold.held[0]
+t = threading.Thread(target=lambda: left.append(songid.still_heard(
+    lambda a, n: sound[:, int(a * songid.SR):int((a + n) * songid.SR)], [(0.0, 24.0)], waiting=told.append)), daemon=True)
+t.start()
+for _ in range(100):
+    if told:
+        break
+    real_time.sleep(0.05)
+check("the YouTube check waits for a game, and says so", not pulled and told[:1] == [gamehold.SAYS["game"]], (pulled, told[:2]))
+check("a wait is counted once, however long, so its step isn't used for estimates", gamehold.held[0] == before + 1)
+closed()
+t.join(10)
+check("then it goes on, and stops saying it waits", bool(pulled) and left == [[]] and told[-1] == "", (pulled, left, told[-1:]))
+gamehold.wait()
+check("nothing to wait for isn't counted", gamehold.held[0] == before + 1)
+
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)
