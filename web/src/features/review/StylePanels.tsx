@@ -8,6 +8,7 @@ import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
 import { FONTS, fontCss } from '../watermark/geometry'
 import { type Cams, camsAt, type Fix, followsCams, moveFix, removeFix } from './cams'
 import { camRects, layoutOf, MAX_CAMS, MAX_TEXT_SIZE } from './draw'
+import { LOOK_OPTIONS, LOOKS } from './look'
 import { PickFace } from './PickFace'
 
 // Review's Text and Layout tabs (the original page's #pane-text and #pane-layout): your render style,
@@ -392,6 +393,12 @@ export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, 
         <span className="hint" data-testid="rv-punch-note">
           {lay === 'split' ? 'Pushes in on the facecam' : 'Pushes in on the picture'} on the clip's biggest moments (up to 4), then eases back out. Shows in the preview as it plays, and in the export.
         </span>
+      </div>
+      <div className="fld" data-testid="rv-look">Look
+        <Seg label="Look" value={LOOKS[String(opts.look)] ? String(opts.look) : 'none'} options={LOOK_OPTIONS} onChange={v => set({ look: v })} />
+        {!!LOOKS[String(opts.look)] && <Range label="Strength" value={Number(opts.look_amount ?? 100)} min={10} max={100} step={5}
+                                              out={pct(opts.look_amount ?? 100)} onChange={v => set({ look_amount: v })} />}
+        <span className="hint">Changes the picture's colours, never the title, captions or watermark.</span>
       </div>
       <div className="fld">Saved framings
         <Presets list={framePresets} onUse={p => { set(p.opts); toast(`Using "${p.name}".`) }}

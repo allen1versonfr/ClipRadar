@@ -122,6 +122,9 @@ class RenderOpts:
     # 4.45 punch-in: a short push toward the subject on the clip's big beats (Layout › Punch-in)
     punch: str = "off"              # off | subtle | strong
     punch_at: list = field(default_factory=list)   # seconds into the clip (punch_beats), filled in at render time
+    # 6.17.0 the picture's colours (Layout › Look): never the title, captions or watermark
+    look: str = "none"              # none | key of LOOKS
+    look_amount: int = 100          # how much of it, percent
 
 
 W, H = 1080, 1920
@@ -304,6 +307,36 @@ def punch_filter(o: RenderOpts, w: int, h: int, focus_y: float = 0.45, fps: str 
     rate = fps.split(":")[0]
     return (f",fps={fps},zoompan=z='1+{amt}*{e}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)*{fy:.3f}'"
             f":d=1:s={w}x{h}:fps={rate},setsar=1")
+
+
+# Layout › Look: brightness, contrast and saturation (1 = as it is). The live preview uses the same numbers as canvas
+# filters (web/src/features/review/look.ts, and the tests compare the two), so change them there too.
+LOOKS = {"bright": (1.22, 0.92, 1.15), "vivid": (1.02, 1.08, 1.3), "punchy": (1.03, 1.2, 1.1),
+         "soft": (1.03, 0.9, 0.85), "bw": (1.0, 1.08, 0.0)}
+
+
+def look_values(o: "RenderOpts") -> Optional[tuple]:
+    """(brightness, contrast, saturation) of the look at its strength, or None when nothing changes."""
+    full = LOOKS.get(str(getattr(o, "look", "none")))
+    k = _num(getattr(o, "look_amount", 100), 100, 0, 100) / 100
+    return tuple(1 + (v - 1) * k for v in full) if full and k > 0 else None
+
+
+def look_filter(o: "RenderOpts") -> str:
+    """The look as FFmpeg filters ending in a comma, or "" when it's off (the graph is then what it always was).
+    The preview's contrast, then brightness, and saturation, on RGB come to one straight line on the luma and one on
+    the chroma, which is what eq does, with fast code of its own (lookup tables, lutyuv, gave the same picture at
+    twice the cost). The range is set first, so a full-range recording reads the same."""
+    v = look_values(o)
+    if not v:
+        return ""
+    b, c, s = v
+    k = b * c
+    # what to add to k * y, on the stored 16-235. eq works in whole numbers and keeps brightness to a hundredth, so take
+    # the hundredth that comes out nearest once its own rounding is done (it rounds down, half a step on average)
+    want = 16 - 16 * k + 219 * b * (0.5 - 0.5 * c)
+    lift = min(range(-50, 51), key=lambda n: abs((n + 100) * 511 // 200 - 128 - int(k * 4096) // 32 - 0.5 - want)) / 100 + 0.001
+    return f"scale=out_range=tv,format=yuv420p,eq=contrast={k:.4f}:brightness={lift:.3f}:saturation={k * s:.4f},"
 
 
 def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: Optional[dict] = None) -> tuple:
@@ -514,6 +547,10 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
     # (a live recording crossing a Twitch ad break) would otherwise fail the crop and lose the whole render.
     # Frames already that size pass straight through.
     f = f.replace("[0:v]", f"[0:v]scale={sw}:{sh},", 1)
+    # the look goes on the finished picture, once, before render_clip adds the title, captions and watermark
+    look, end = look_filter(o), "format=yuv420p[v]"
+    if look:
+        f = f[:f.rindex(end)] + look + end
 
     if o.caption_pos == "custom":
         return f, min(max(o.cap_y * H, 120), H - 120)

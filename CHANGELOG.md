@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.17.0] - 22/12/2026
+
+### Added
+- **Looks.** Layout › **Look** changes a clip's colours: **Brighter** lifts dark games and dim rooms, **Vivid** and **Punchy**
+  make the picture stronger, **Soft** calms it, and **No colour** is black and white, each with a strength. The title,
+  captions and watermark keep their own colours. It shows in the preview at once and applies to clips you keep from then
+  on. It's off until you pick one, and off costs nothing; with one on, an export took about 4% longer in a test on
+  the processor.
+- **Save picture.** Clip › **Save picture** saves the moment on screen as a JPG at the video's full size, for a thumbnail or a
+  post, without the title, captions or watermark. Pictures go in a Pictures folder next to your projects, so Delete VODs
+  and Delete all clips leave them alone.
+- Results and History compare how clips did by their look, like the other edit settings.
+
+### Changed
+- The "very dark" warning on a finished clip says where to make it brighter.
+
 ## [6.16.0] - 22/12/2026
 
 ### Added

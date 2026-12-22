@@ -1653,6 +1653,8 @@ def _ropts(o: dict, ex: Optional[dict] = None) -> render.RenderOpts:
         track_target=o.get("track_target") if o.get("track_target") in framing.TARGETS else "auto",
         focus_y=_frac(o.get("focus_y"), 0.4),
         punch=o.get("punch") if o.get("punch") in render.PUNCH_ZOOM else "off",
+        look=o.get("look") if o.get("look") in render.LOOKS else "none",
+        look_amount=_int_in(o.get("look_amount"), 100, 0, 100),
     )
 
 

@@ -74,6 +74,7 @@ EDIT_SETTINGS = {
     "title_style": ("Title style", {}),
     "track": ("Follow the face", {"auto": "On", "off": "Off"}),
     "punch": ("Punch-in", {"off": "Off"}),
+    "look": ("Look", {"none": "Off", "bright": "Brighter", "bw": "No colour"}),
 }
 LENGTHS = ((20, "Under 20 s"), (40, "20 to 40 s"), (60, "40 to 60 s"), (1e9, "Over a minute"))
 

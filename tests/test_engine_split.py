@@ -71,7 +71,7 @@ MOVED = {
                "_HW", "_HW_HEVC", "CPU_ENCODERS", "HW_SLOTS", "HW_SLOT_WAIT", "_hw_slots", "_hw_fails", "_HW_BUSY", "HW_DECODE",
                "hw_failed", "hw_worked", "_rate_args", "video_encoder", "_probe_hw", "_with_rate", "write_srt",
                "DARK_LUMA", "SEEN_LUMA", "SEEN_SHARE", "BLUR_SHARP", "picture_check", "audio_peak",
-               "read_through", "_crop_failed", "_graph_failed", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
+               "read_through", "_crop_failed", "_graph_failed", "LOOKS", "look_filter", "look_values", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
                "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph",
                "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM"],
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",

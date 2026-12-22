@@ -168,6 +168,7 @@
 | POST | `/api/vodexport/hear` |
 | POST | `/api/vodexport/preview` |
 | POST | `/api/preview_render` |
+| POST | `/api/still` |
 | POST | `/api/titles` |
 | POST | `/api/cleanup` |
 | POST | `/api/hashtags` |

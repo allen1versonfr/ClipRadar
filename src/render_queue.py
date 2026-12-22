@@ -742,6 +742,8 @@ def _check_picture(it: dict, pr: dict, measured=None):
         return
     if pc["dark"] >= 0.6:
         it["warning"] = "Most of this clip is very dark: it may be hard to see on a phone."
+        if (it.get("opts") or {}).get("look") in (None, "", "none"):
+            it["warning"] += " Layout › Look › Brighter lifts it."
     elif pc["blurry"] >= 0.6:
         it["warning"] = "Most of this clip is blurry (fast movement or out of focus): check it before posting."
 

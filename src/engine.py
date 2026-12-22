@@ -331,7 +331,7 @@ from render import (  # noqa: E402,F401
     final_size, _first_reason, FIT_FLOOR, FIT_MIN, fit_text, _font, FONT_GLYPH, FONT_SCALE, FONTS, fonts_dir, fonts_for,
     _frame_luma, _graph_failed, _HW, _HW_BUSY, HW_DECODE, hw_failed, _hw_fails, _HW_HEVC, HW_SLOTS, HW_SLOT_WAIT, _hw_slots,
     hw_worked, _join_lines, LAYOUT_NAMES, _line_cost, LINE_LEADS, LINE_LEADS_SOFT, mark_anchor, _mark_dialogue,
-    _mark_fs, mark_window, marks_of, MAX_CAMS, MAX_FPS, MAX_TEXT_SIZE, MAX_ZOOM, MIN_CAM_PX, motion_of, _mpos,
+    _mark_fs, mark_window, LOOKS, look_filter, look_values, marks_of, MAX_CAMS, MAX_FPS, MAX_TEXT_SIZE, MAX_ZOOM, MIN_CAM_PX, motion_of, _mpos,
     mute_commands, mute_graph, _num, out_size, output_fps, picture_check, _probe_hw, punch_beats, PUNCH_EDGE,
     punch_filter, PUNCH_GAP, PUNCH_MAX, PUNCH_ZOOM, _rate_args, read_through, render_clip, RENDER_PRIORITY, ENDING_MAX, STALL_MAX,
     RENDER_THREADS, RESPONSIVE_CPU_THREADS, RenderOpts, SEEN_LUMA, SEEN_SHARE, SHAPES, _shifted, SPANS_INLINE, SPEEDS, _start_lumas,

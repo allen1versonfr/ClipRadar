@@ -1,5 +1,6 @@
 import type { Clip, Mark, Safety } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
+import { lookFilter } from './look'
 import { fontCss, fontOf, imageBox, markAnchor, textSize, wmUrl } from '../watermark/geometry'
 
 // The clip preview, drawn the way the export renders it (engine.build_filter and build_ass), ported
@@ -38,6 +39,20 @@ function pushIn(g: CanvasRenderingContext2D, x: number, y: number, w: number, h:
 export function drawLayout(g: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, Wd: number, Ht: number,
   o: RenderOpts, follow: number | null, face: { y: number; h: number } | null, zoom = 1, focus = 0.4,
   most = camRects(o).length): number {
+  const capY = drawPicture(g, src, sw, sh, Wd, Ht, o, follow, face, zoom, focus, most), look = lookFilter(o)
+  if (look) {
+    // the finished picture through the look, in one go however many cameras there are, before the title, captions and
+    // watermark are drawn: where the render puts it
+    g.save()
+    g.filter = look; g.globalCompositeOperation = 'copy'
+    g.drawImage(g.canvas, 0, 0)
+    g.restore()
+  }
+  return capY
+}
+
+function drawPicture(g: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, Wd: number, Ht: number,
+  o: RenderOpts, follow: number | null, face: { y: number; h: number } | null, zoom: number, focus: number, most: number): number {
   const z = Math.max(1, Number(o.game_zoom) || 1), lay = layoutOf(o), oh = outSize(o)[1], push = zoom > 1.0001
   const gameCrop = (ow: number, ohh: number): [number, number, number, number] => {
     const a = ow / ohh, cw = Math.min(sw, sh * a) / z, ch = cw / a
