@@ -385,9 +385,54 @@ def t_quality_kept():
     v = c.execute("PRAGMA user_version").fetchone()[0]
     c.close()
     ledger.stop(10)
-    check("schema 4", v == 4 == ledger.SCHEMA, v)
+    check("the current schema", v == ledger.SCHEMA, v)
     check("a moment's score out of 100 is kept", q == [(73.0,)], q)
     check("a moment is labelled as it's written", lb == [("Funny", "auto")], lb)
+
+
+def t_picks():
+    """6.14.0: why a clip was skipped and the version that found it, from the clip's own file and from the hook."""
+    import learning
+    data = tempfile.mkdtemp(prefix="vc_hist_")
+    root = os.path.join(data, "projects")
+    wd = os.path.join(root, "v1")
+    os.makedirs(wd)
+    json.dump({"source": SRC, "title": "t", "streamer": "jason", "local": False, "platform": "twitch", "kind": "vod"},
+              open(os.path.join(wd, "meta.json"), "w", encoding="utf-8"))
+    clips = [{"id": i, "start": i * 100 - 10, "end": i * 100 + 10, "peak": i * 100, "kind": "hype", "title": f"c{i}",
+              "score": 4, "quality": 60, "feat": {"laugh": 0.9}, "words": [], "foundBy": "6.14.0",
+              "state": "kept" if i <= 15 else "skipped"} for i in range(1, 21)]
+    clips[19]["skipWhy"] = "context"
+    clips.append(dict(clips[0], id=30, peak=9000, start=8990, end=9010, manual=True, state="kept"))
+    clips.append(dict(clips[0], id=31, peak=9500, start=9490, end=9510, foundBy="6.15.0"))
+
+    def save():
+        json.dump({"v": 1, "video": "sig", "source": SRC, "title": "t", "streamer": "jason", "clips": clips, "gems": [],
+                   "removed": [], "book": {}}, open(os.path.join(wd, "project.json"), "w", encoding="utf-8"))
+    save()
+    start(data, [root])
+    p = history.analytics({})["picks"]
+    check("picks: a reason is counted, and skips without one", p["reasons"] == [{"label": "Needs context", "n": 1}]
+          and p["unsaid"] == 4, p)
+    check("picks: a version with 20 decisions gets a share; one with fewer, and clips you added, don't",
+          p["versions"] == [{"name": "6.14.0", "decided": 20, "kept": 75}] and p["few"] == [{"name": "6.15.0", "decided": 1}], p)
+    check("picks: follow the filters, but not the stage", history.analytics({"streamer": "nobody"})["picks"]["versions"] == []
+          and history.analytics({"stages": "skipped"})["picks"]["versions"] == p["versions"])
+    row = next(r for r in history.query({"stages": "skipped"})["rows"] if r["title"] == "c20")
+    check("a row says why it was skipped and what found it", row["skip_why"] == "Needs context" and row["found_by"] == "6.14.0", row)
+    pr = {"workdir": wd, "source": SRC, "streamer": "jason"}
+    ledger.decision(pr, dict(clips[16], skipWhy="cut"), "why")
+    ledger.flush(10)
+    rows = lambda: {r["title"]: r["skip_why"] for r in history.query({})["rows"]}        # noqa: E731
+    check("a reason given after the skip is added to it", rows()["c17"] == learning.REASONS["cut"], rows()["c17"])
+    ledger.decision(pr, dict(clips[16]), "undo")
+    ledger.flush(10)
+    check("... and goes when the clip is back to review", rows()["c17"] == "")
+    ledger.decision(pr, dict(clips[16], skipWhy="cut", state="todo"), "why")
+    ledger.flush(10)
+    r17 = next(r for r in history.query({})["rows"] if r["title"] == "c17")
+    check("a reason tapped after undoing the skip changes nothing", r17["skip_why"] == "" and r17["stage"] == "found", r17)
+    ledger.stop(10)
 
 
 def t_migrate_from_3():
@@ -411,11 +456,11 @@ def t_migrate_from_3():
     lb = c.execute("SELECT label FROM labels").fetchall()
     c.close()
     ledger.stop(10)
-    check("3 to 4 keeps the moments", v == 4 and kept == [("kept me", None)], (v, kept))
+    check("3 to the current one keeps the moments", v == ledger.SCHEMA and kept == [("kept me", None)], (v, kept))
     check("... reads the folders again", sig == "", sig)
     check("... and labels what was there", lb == [("Rage",)], lb)
     import updater
-    check("the rollback table knows schema 4", updater.ledger_schema(updater.VERSION) == ledger.SCHEMA)
+    check("the rollback table knows the current schema", updater.ledger_schema(updater.VERSION) == ledger.SCHEMA)
 
 
 def t_status_line():
@@ -543,6 +588,7 @@ def main():
         ledger.stop(10)
     t_off()
     t_quality_kept()
+    t_picks()
     t_migrate_from_3()
     t_speed()
     print("PASSED" if not failures else f"FAILED ({len(failures)}): {failures}")

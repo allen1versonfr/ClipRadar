@@ -412,9 +412,13 @@ HOW CLIPS ARE PICKED
     it to change them: Try shows how many clips would be new, dropped or the
     same before you apply anything, and clips you kept, skipped, trimmed or
     added stay either way. The settings are saved with the VOD.
-    After you skip a clip, you can say why (not interesting, bad cut,
-    duplicate, just noise). Settings > Clip ranking shows how many suggestions
-    you keep, why you skip, and how many moments you had to add by hand.
+    After you skip a clip, you can say why (not interesting, bad cut, needs
+    context, duplicate, just noise). The reason is kept with the clip: open it
+    in History to see it. A clip skipped as a bad cut or a duplicate isn't
+    learned from, since that says nothing against that kind of moment.
+    Settings > Clip ranking shows how many suggestions you keep, why you skip,
+    and how many moments you had to add by hand. History > How they did shows
+    why you skipped, and how much you kept of what each version found.
     What it learned (per streamer) shows exactly what's stored, how the clips
     you kept differed from the ones you skipped, what ranking moves up or down
     because of it, and the rules every clip is scored on. The learning is a

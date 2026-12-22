@@ -54,6 +54,8 @@ function Family({ r, id, accounts, labels, onLabels }: {
   return (
     <div className="hs-family" id={id} data-testid="history-family">
       {r.reason && <p className="t2 hs-reason">{r.reason}</p>}
+      {(r.skip_why || r.found_by) && <p className="t2" data-testid="history-picked">
+        {[r.skip_why && `You skipped it: ${r.skip_why.toLowerCase()}`, r.found_by && `Found by Clip Radar ${r.found_by}`].filter(Boolean).join(' · ')}</p>}
       <div className="hs-fam-cols">
         <section aria-label="Versions">
           <h3>Versions</h3>

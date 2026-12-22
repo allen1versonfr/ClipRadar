@@ -111,6 +111,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import ledger  # noqa: E402
 import paths  # noqa: E402
 import updater  # noqa: E402
+import version  # noqa: E402
 
 failures = []
 
@@ -146,7 +147,7 @@ check("the list says the copy can go back", v["can_go_back"] and not v["portable
 check("6.9.0 and 6.10.0 (layout 3) can't add to a layout 4 History", by["6.10.0"]["can_go_back"]
       and all("won't add to it" in by[x]["history"] for x in ("6.9.0", "6.10.0")), by["6.10.0"]["history"])
 real_table = updater.LEDGER_SCHEMAS
-updater.LEDGER_SCHEMAS = (((6, 10, 0), 4),) + real_table[1:]        # as if 6.10.0 had written this layout
+updater.LEDGER_SCHEMAS = (((6, 10, 0), ledger.SCHEMA),) + real_table[1:]        # as if 6.10.0 had written this layout
 check("same History layout: no note", updater.history_note("6.10.0") == "")
 updater.LEDGER_SCHEMAS = real_table
 check("6.8.x (layout 2): History is shown, not added to", "won't add to it" in by["6.8.0"]["history"], by["6.8.0"]["history"])
@@ -155,8 +156,8 @@ check("before the ledger: History doesn't change", "doesn't keep a History" in b
 check("the layout each version writes", (updater.ledger_schema("6.0.0"), updater.ledger_schema("6.1.0"), updater.ledger_schema("6.6.9"),
                                           updater.ledger_schema("6.7.0"), updater.ledger_schema("6.8.5"),
                                           updater.ledger_schema("6.9.0"), updater.ledger_schema("6.10.0"),
-                                          updater.ledger_schema("6.11.0")) == (0, 1, 1, 2, 2, 3, 3, 4))
-check("the table matches the ledger this copy writes", updater.ledger_schema(updater.VERSION) == ledger.SCHEMA)
+                                          updater.ledger_schema("6.11.0"), updater.ledger_schema("6.14.0")) == (0, 1, 1, 2, 2, 3, 3, 4, 5))
+check("the table matches the ledger this copy writes", updater.ledger_schema(version.VERSION) == ledger.SCHEMA)
 lists = HITS["list"]
 updater.versions(**quiet)
 check("the list is cached (no extra trips to GitHub)", HITS["list"] == lists)

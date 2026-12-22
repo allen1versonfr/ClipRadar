@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.14.0] - 22/12/2026
+
+### Added
+- **Why you skipped a clip is kept with the clip.** The buttons after a skip were only counted before; now the reason
+  is saved with the clip and shown in History when you open its row. There's a new one, **Needs context**.
+- **Which version found each clip.** Every clip found from now on remembers the Clip Radar version that found it.
+- History › How they did shows **Why you skipped**, and **Kept, by version**: the share you kept of what each version
+  found, once it has 20 picks. Clips found before this version, and ones you added yourself, have no version.
+
+### Changed
+- A clip skipped as a **bad cut** or a **duplicate** is no longer learned from: that says nothing against that kind of
+  moment. Those skips used to push similar moments down. Reasons given before this version weren't tied to a clip, so
+  those skips still count.
+- History's file moves to layout 5. Going back to an older version still shows History, but doesn't add to it.
+
 ## [6.13.0] - 22/12/2026
 
 ### Changed

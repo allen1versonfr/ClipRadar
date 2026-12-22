@@ -368,6 +368,21 @@ describe('History: how they did (§7)', () => {
     expect(within(a).getByTestId('history-settings-need').textContent).toContain('Pick one streamer')
     expect(screen.getByTestId('history-analytics-toggle').getAttribute('aria-expanded')).toBe('true')
   })
+  it('6.14.0: why you skipped, and how much was kept of what each version found; a row says both', async () => {
+    const picks = { reasons: [{ label: 'Needs context', n: 7 }], unsaid: 12, min: 20,
+      versions: [{ name: '6.14.0', decided: 40, kept: 55 }], few: [{ name: '6.15.0', decided: 3 }] }
+    serve(p => (p.startsWith('/api/history/analytics') ? { body: { posts: 0, splits: [], picks } }
+      : p === '/api/history' ? { body: { ...PAGE, rows: [row(2, { skip_why: 'Needs context', found_by: '6.14.0' })] } } : undefined))
+    show()
+    fireEvent.click(await screen.findByTestId('history-open'))
+    expect(screen.getByTestId('history-picked').textContent).toBe('You skipped it: needs context · Found by Clip Radar 6.14.0')
+    fireEvent.click(screen.getByTestId('history-analytics-toggle'))
+    const t = (await screen.findByTestId('history-picks')).textContent
+    expect(t).toContain('Needs context7')
+    expect(t).toContain('12 more skipped without a reason.')
+    expect(t).toContain('6.14.055%40')
+    expect(t).toContain('Not enough picks yet (under 20): 6.15.0 (3)')
+  })
   it('no numbers yet: says so; an error: says what went wrong', async () => {
     let reply: Reply = { body: { posts: 0, splits: [] } }
     serve(p => (p.startsWith('/api/history/analytics') ? reply : undefined))

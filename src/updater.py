@@ -49,7 +49,7 @@ DOWNLOADS = paths.DATA_DIR / "updates"
 BACKUPS = paths.DATA_DIR / "rollback-backups"
 KEEP_BACKUPS = 3
 # what each version does with ledger.db: the newest SCHEMA it knows (versions before 6.1.0 don't open it)
-LEDGER_SCHEMAS = (((6, 11, 0), 4), ((6, 9, 0), 3), ((6, 7, 0), 2), ((6, 1, 0), 1))
+LEDGER_SCHEMAS = (((6, 14, 0), 5), ((6, 11, 0), 4), ((6, 9, 0), 3), ((6, 7, 0), 2), ((6, 1, 0), 1))
 
 _lock = threading.Lock()
 state = {

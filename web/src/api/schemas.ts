@@ -1284,7 +1284,7 @@ export const HistoryRow = z.looseObject({
   moment_id: z.number(), title: z.string().default(''), reason: z.string().default(''),
   start: z.number().nullish(), end: z.number().nullish(), peak: z.number().nullish(),
   stage: z.string().default('found'), game: z.string().default(''), streamer: z.string().default(''),
-  labels: z.array(HistoryLabel).default([]),
+  labels: z.array(HistoryLabel).default([]), skip_why: z.string().default(''), found_by: z.string().default(''),
   best: z.looseObject({ by: z.string().default('score'), pct: z.number().nullish(), views: z.number().nullish(),
     score: z.number().nullish(), post_id: z.string().optional() }),
   versions: z.array(z.looseObject({ version_id: z.string(), platform: z.string().default(''), rendered_at: z.number().nullish(),
@@ -1313,6 +1313,12 @@ export type HistorySplit = z.infer<typeof HistorySplit>
 export const HistoryAnalytics = z.looseObject({
   posts: z.number().default(0), median: z.number().nullish(), splits: z.array(HistorySplit).default([]),
   settings_need_streamer: z.boolean().default(false), min: z.number().default(8), gap: z.number().default(10),
+  /** 6.14.0: why you skipped, and the share kept of what each version found */
+  picks: z.looseObject({
+    reasons: z.array(z.looseObject({ label: z.string(), n: z.number() })).default([]), unsaid: z.number().default(0),
+    versions: z.array(z.looseObject({ name: z.string(), decided: z.number(), kept: z.number() })).default([]),
+    few: z.array(z.looseObject({ name: z.string(), decided: z.number() })).default([]), min: z.number().default(20),
+  }).default({ reasons: [], unsaid: 0, versions: [], few: [], min: 20 }),
 })
 export type HistoryAnalytics = z.infer<typeof HistoryAnalytics>
 

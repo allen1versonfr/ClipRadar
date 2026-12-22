@@ -85,8 +85,8 @@ describe('Review', () => {
     expect(posted('/api/clip_state')).toContainEqual(expect.objectContaining({ id: 1, state: 'kept' }))
     fireEvent.keyDown(window, { key: 'x' })
     await waitFor(() => expect(posted('/api/clip_state')).toContainEqual(expect.objectContaining({ id: 2, state: 'skipped' })))
-    fireEvent.click(within(screen.getByTestId('toasts')).getByRole('button', { name: 'Duplicate' }))
-    expect(posted('/api/feedback')).toContainEqual({ pid: 'p1', clip: 2, action: 'reason', reason: 'duplicate' })
+    fireEvent.click(within(screen.getByTestId('toasts')).getByRole('button', { name: 'Needs context' }))
+    expect(posted('/api/feedback')).toContainEqual({ pid: 'p1', clip: 2, action: 'reason', reason: 'context' })
   })
 
   it('a kept clip taken off Exports stays kept, and can be rendered again (5.29.1)', async () => {

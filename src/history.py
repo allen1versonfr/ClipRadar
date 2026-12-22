@@ -44,6 +44,7 @@ SPECIAL = ("", "did_well")
 PAGE = 100
 MAX_PAGE = 500
 ABOVE_USUAL = 75            # Results' "Above usual": better than 75% of your earlier posts (results.ts bandWord)
+MIN_PICKS = 20              # keeps and skips a version needs before the share you kept is shown
 MIN_SPLIT = 8               # §7: a group needs at least this many posts to be shown
 MIN_GAP = 10                # §7: ... and a median this many points from an ordinary post (50) to be said to differ
 ALPHA = 0.05                # §7: Holm-corrected across the groups shown
@@ -564,6 +565,12 @@ def _rows(c, page: list, best: dict, fam: dict, nums: dict) -> list:
         for m in {mid} | fam["links"].get(mid, set()):
             if m in det:
                 posts.setdefault(m, []).append(p)
+    picked = {}
+    try:
+        picked = {m: (w, v) for m, w, v in c.execute(
+            f"SELECT moment_id, skip_why, found_by FROM moments WHERE moment_id IN ({_in(ids)})", ids)}
+    except sqlite3.OperationalError:        # a ledger from before 6.14.0 (opened read-only)
+        pass
     out = []
     for mid0, _st in page:
         d = det.get(mid0)
@@ -582,6 +589,7 @@ def _rows(c, page: list, best: dict, fam: dict, nums: dict) -> list:
         out.append({"moment_id": mid, "stream_id": sid, "title": title, "reason": reason, "start": s0, "end": e0,
                     "peak": peak, "stage": stage[mid], "decision": decision, "game": game,
                     "streamer": _shown(who or "", fam.get("merged") or {}),
+                    "skip_why": _why_word(picked.get(mid, ("", ""))[0]), "found_by": picked.get(mid, ("", ""))[1],
                     "labels": labels.get(mid, []), "best": bst, "versions": versions.get(mid, []),
                     "posts": posts.get(mid, []),
                     "stream": {"title": stitle or "", "platform": plat or "", "source": src or "", "duration": dur,
@@ -589,6 +597,11 @@ def _rows(c, page: list, best: dict, fam: dict, nums: dict) -> list:
                     "when": started or first,
                     "link": _source_link(src or "", at)})
     return out
+
+
+def _why_word(key: str) -> str:
+    import learning
+    return learning.REASONS.get(key, "") if key else ""
 
 
 # ------------------------------------------------------------------------------------------------- facets
@@ -717,6 +730,47 @@ def _split(groups: dict, kind: str, title: str) -> dict:
     return {"kind": kind, "title": title, "groups": shown, "few": few}
 
 
+def _version_key(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+def _picks(c, f: dict, fam: dict, best: dict) -> dict:
+    """What you did with the filtered moments (6.14.0): why you skipped, and the share you kept of what each Clip Radar
+    version found. The stage filter is left out: with only Skipped ticked, every version would say 0% kept. A version
+    needs MIN_PICKS decisions to get a share. {"reasons": [{label, n}], "unsaid": n, "versions": [{name, decided,
+    kept}], "few": [{name, decided}]}."""
+    out: dict = {"reasons": [], "unsaid": 0, "versions": [], "few": [], "min": MIN_PICKS}
+    w = _where(dict(f, stages=[]), fam, best)
+    if w is None:
+        return out
+    cond = (w[0] + " AND " if w[0] else " WHERE ") + "m.decision IN ('kept', 'skipped')"
+    frm = _FROM if w[0] else " FROM moments m INDEXED BY moments_picks"
+    try:
+        rows = c.execute(f"SELECT m.decision, m.found_by, m.skip_why, count(*){frm}{cond} GROUP BY 1, 2, 3", w[1]).fetchall()
+    except sqlite3.OperationalError:        # a ledger from before 6.14.0 (opened read-only)
+        return out
+    why: dict = {}
+    by: dict = {}
+    for dec, ver, reason, n in rows:
+        if dec == "skipped":
+            if _why_word(reason):
+                why[_why_word(reason)] = why.get(_why_word(reason), 0) + n
+            else:
+                out["unsaid"] += n
+        if ver:
+            t = by.setdefault(ver, [0, 0])
+            t[0] += n
+            t[1] += n if dec == "kept" else 0
+    out["reasons"] = [{"label": k, "n": n} for k, n in sorted(why.items(), key=lambda x: (-x[1], x[0]))]
+    for ver in sorted(by, key=_version_key, reverse=True):
+        n, kept = by[ver]
+        if n >= MIN_PICKS:
+            out["versions"].append({"name": ver, "decided": n, "kept": round(100 * kept / n)})
+        else:
+            out["few"].append({"name": ver, "decided": n})
+    return out
+
+
 def analytics(raw: Optional[dict] = None) -> dict:
     """The analytics panel on History's filtered set: the median "better than N%" of the posts of those moments, per
     label, streamer, game and edit setting, each with its post count (§7). Only Shorts with a number count; VOD and
@@ -725,13 +779,15 @@ def analytics(raw: Optional[dict] = None) -> dict:
     t0 = time.perf_counter()
     f = norm_filters(raw)
     out = {"ledger": _mode(), "posts": 0, "median": None, "splits": [], "settings_need_streamer": False,
-           "min": MIN_SPLIT, "gap": MIN_GAP}
+           "min": MIN_SPLIT, "gap": MIN_GAP,
+           "picks": {"reasons": [], "unsaid": 0, "versions": [], "few": [], "min": MIN_PICKS}}
     c = _conn()
     if c is None:
         return out
     nums = _numbers()
     try:
         fam, best = _family_sets(c, nums)
+        out["picks"] = _picks(c, f, fam, best)
         posts = [(pid, mid, vid) for pid, mid, vid in c.execute(
             "SELECT post_id, moment_id, version_id FROM posts WHERE kind='short' AND moment_id IS NOT NULL")
                  if (nums.get(pid) or {}).get("pct") is not None]

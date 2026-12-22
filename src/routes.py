@@ -2060,8 +2060,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/feedback":
             action = str(body.get("action") or "")
             if action == "reason":
-                pr = S.projects.get(body.get("pid")) or {}
-                learning.record_reason(pr.get("streamer", ""), str(body.get("reason") or ""))
+                S.record_skip_reason(body.get("pid"), body.get("clip"), str(body.get("reason") or ""))
                 return self._json({"ok": True})
             S.record_feedback(body.get("pid"), body.get("clip"), action)
             return self._json({"ok": True})

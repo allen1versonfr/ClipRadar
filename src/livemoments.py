@@ -31,7 +31,7 @@ MIN_LEFT = 5.0     # seconds: a moment cut short by the end of the saved stream,
 # moment's own video (words, captions edits, marks) doesn't
 CARRY = ("state", "title", "titles", "description", "hashtags", "emoji", "post", "postText", "reason", "quality",
          "vibe", "manual", "userTrim", "userTitle", "userPost", "title_a", "title_b", "title_b_named", "gain",
-         "noCaptions", "noWatermark", "score", "feat", "parts", "kind")
+         "noCaptions", "noWatermark", "score", "feat", "parts", "kind", "skipWhy", "foundBy")
 
 
 def save(live_dir: str, clips: list):

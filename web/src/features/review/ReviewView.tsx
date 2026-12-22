@@ -653,6 +653,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     if (!x.manual) {
       const why = (reason: string) => () => feedback(x, 'reason', { reason })
       toast('Skipped. Why? (optional)', '', [{ label: 'Not interesting', fn: why('boring') }, { label: 'Bad cut', fn: why('cut') },
+        { label: 'Needs context', fn: why('context') },
         { label: 'Duplicate', fn: why('duplicate') }, { label: 'Just noise', fn: why('noise') }])
     }
   }
