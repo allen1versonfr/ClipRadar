@@ -647,7 +647,6 @@ def _rm(p: str) -> None:
 def _prepare(S, e: dict, pr: dict, body: dict, snap: bool = True) -> tuple:
     """What an export of the edit makes: (mode, [(segment, [(segment, start, end)])], ids of the segments whose picture
     is copied, the export's options). snap: move copied stretches onto keyframes (the export; an estimate skips it)."""
-    dur = vodexport._duration(pr)
     one = str(body.get("segment") or "")
     mode = "join" if body.get("mode") == "join" and not one else "each"
     segs = [s for s in e["segments"] if (s["id"] == one if one else s.get("on", True))]
