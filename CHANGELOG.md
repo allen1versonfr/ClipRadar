@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Full exports wait for a game too.** An Export VOD that makes the picture again now waits to start while a full-screen game
   is in front, and a Segments export waits before its next stretch. What's already rendering finishes, and an export that
   only copies the picture doesn't wait.
+- **A video you paused and resumed right away could end up cancelled.** The resumed one took over a step the paused one was
+  still stopping. It now starts its own.
 
 ## [6.19.0] - 22/12/2026
 
