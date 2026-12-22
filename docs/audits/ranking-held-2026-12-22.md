@@ -30,7 +30,7 @@ which were scored once, after the settings were final. The held-out gain is smal
 | Weighted recall@10, chatting | 0.248 → 0.283 (10 VODs) | 0.286 → 0.319 (5 VODs) |
 | Weighted recall@10, variety | 0.392 → 0.551 (3 VODs) | not judged (1 VOD) |
 
-Per VOD, weighted recall@10 went up on 16 of the 23, stayed on 5 and dropped on 2 (by 0.04 and 0.08).
+Per VOD, weighted recall@10 went up on 15 of the 23, stayed on 6 and dropped on 2 (by 0.04 and 0.08).
 
 ## What was tried
 
