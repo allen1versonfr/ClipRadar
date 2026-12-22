@@ -68,7 +68,8 @@ def front_program() -> str:
 
 def game_in_front() -> bool:
     import gpu
-    return gpu.game_up() and front_program() not in NOT_GAMES
+    # asked afresh: a reading from before the game closed, matched with the program in front now, took that for a game
+    return gpu.game_up(0) and front_program() not in NOT_GAMES
 
 
 def why() -> str:

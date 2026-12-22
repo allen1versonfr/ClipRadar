@@ -27,7 +27,7 @@ import whisper  # noqa: E402
 
 failures = []
 up, front, clock = [False], ["game.exe"], [1000.0]
-gpu.game_up = lambda: up[0]
+gpu.game_up = lambda max_age=5: up[0]
 gamehold.front_program = lambda: front[0]
 real_time = gamehold.time
 

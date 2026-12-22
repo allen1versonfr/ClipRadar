@@ -106,6 +106,50 @@ w.events.minimized.fire()
 w.events.maximized.fire()
 check("back from minimized into maximized: the page shown", steps(log) == ["control hidden", "control shown"], log)
 
+# a game over the window (6.18.1): each reason to hide the page is kept apart
+log.clear()
+window_vis._because(w, "game", True)
+check("a game over the window: the page hidden", steps(log) == ["control hidden"], log)
+window_vis._because(w, "game", True)
+w.events.minimized.fire()
+check("minimized as well: nothing more to tell it", steps(log) == ["control hidden"], log)
+window_vis._because(w, "game", False)
+check("the game goes, the window still minimized: the page stays hidden", steps(log) == ["control hidden"], log)
+w.events.restored.fire()
+check("restored: shown", steps(log) == ["control hidden", "control shown"], log)
+log.clear()
+window_vis._because(w, "game", True)
+window_vis.show(w)
+check("opened from the notification area or a second start: shown, whatever hid it", steps(log)
+      == ["control hidden", "window shown", "control shown"] and not window_vis._hidden, log)
+
+# picked at the moment the look decided to hide it: the last word is what's true when the window's thread gets to it
+log.clear()
+invoke = w.native.Invoke
+w.native.Invoke = lambda fn: (window_vis._hidden.discard("game"), invoke(fn))
+window_vis._because(w, "game", True)
+w.native.Invoke = invoke
+check("picked while it was being hidden: not left blank", steps(log) == ["control shown"], log)
+
+# the look itself: it hides and shows as the game comes and goes, and stops with the window
+import time  # noqa: E402
+over, there, picked = [False], [True], Event()
+w.native.Handle = types.SimpleNamespace(ToInt64=lambda: 5)
+w.native.Activated = picked
+window_vis.covered, window_vis.LOOK = (lambda handle: there[0]), 0.01
+log.clear()
+window_vis.follow_game(w, lambda: over[0])
+time.sleep(0.2)
+there[0] = False
+time.sleep(0.2)
+over[0] = True
+check("a game comes and goes: hidden, then shown, once each", steps(log) == ["control hidden", "control shown"], log)
+time.sleep(0.05)
+log.clear()
+window_vis._because(w, "game", True)
+w.native.Activated.items[-1]()
+check("the window picked: shown at once", steps(log) == ["control hidden", "control shown"], log)
+
 log.clear()
 w = Window(log, control=False)
 check("no control: page_visible says so", window_vis.page_visible(w, False) is False)

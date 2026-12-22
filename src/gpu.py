@@ -220,12 +220,12 @@ def gpu_load(wait: bool = True) -> float:
     return _load.get("gpu", 0.0)
 
 
-def game_up() -> bool:
+def game_up(max_age: float = LOAD_FOR) -> bool:
     """6.1.1: a full-screen program is in front, a game mostly (a full-screen video counts too). The CPU's load can't
     tell: on a 6-core Ryzen a game runs at 40 to 50%, under CPU_ROOM, so titles went to the CPU beside it and Whisper
     on every core made the game stutter (measured: 25.7 s of title, the PC at 84 to 99%, the game hitching throughout)."""
     now = time.time()
-    if now - _load.get("game_at", 0) < LOAD_FOR:
+    if now - _load.get("game_at", 0) < max_age:
         return _load["game"]
     up = False
     if sys.platform == "win32":
