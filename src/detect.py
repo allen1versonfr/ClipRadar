@@ -582,7 +582,7 @@ def breakdown(an, peak: float, tuned: float = 0.0) -> dict:
     p = int(min(max(0, peak), n - 1))
     a, b = max(0, p - 2), min(n, p + 3)
     out = {k: round(float(np.mean(v[a:b])), 2) for k, v in parts.items()}
-    total = sum(out.values())
+    total = sum(v for k, v in out.items() if k != "held")       # held is worked out after noise already counted
     mult = float(np.mean(an.noise[a:b])) if getattr(an, "noise", None) is not None else 1.0
     if mult < 0.999:
         out["noise"] = round(total * (mult - 1), 2)

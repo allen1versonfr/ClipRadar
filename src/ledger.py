@@ -52,7 +52,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-SCHEMA = 4
+SCHEMA = 5
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
@@ -269,9 +269,27 @@ def _m4(c: sqlite3.Connection):
     """, 4)
 
 
+def _m5(c: sqlite3.Connection):
+    """Version 5 (6.14.0): why you skipped a moment (`skip_why`, a key of learning.REASONS; '' when you didn't say, or
+    when it isn't skipped any more) and the Clip Radar version that found it (`found_by`; '' for one found before
+    6.14.0, or that you added yourself). The index holds what History's "Your picks" counts, so it reads no moment's
+    full row. `viewer_moments` (6.15.0, missed.py): what viewers clipped and you added by hand, and whether Clip Radar
+    had suggested it."""
+    _script(c, """
+    ALTER TABLE moments ADD COLUMN skip_why TEXT NOT NULL DEFAULT '';
+    ALTER TABLE moments ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
+    CREATE INDEX moments_picks ON moments(decision, found_by, skip_why);
+    CREATE TABLE viewer_moments(
+        stream_id TEXT NOT NULL, start REAL NOT NULL, "end" REAL NOT NULL, title TEXT NOT NULL DEFAULT '',
+        views INTEGER NOT NULL DEFAULT 0, clips INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0,
+        added INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX viewer_moments_stream ON viewer_moments(stream_id);
+    """, 5)
+
+
 # MIGRATIONS[i] takes a ledger at version i to version i + 1. Forward only; one function each, each tested from every
 # earlier version (tests/test_ledger.py).
-MIGRATIONS = [_m1, _m2, _m3, _m4]
+MIGRATIONS = [_m1, _m2, _m3, _m4, _m5]
 
 
 def migrate(c: sqlite3.Connection) -> int:
@@ -642,7 +660,7 @@ def _guard(step: str, fn: Callable, default=None):
 
 
 _CLIP_FIELDS = ("id", "kind", "start", "end", "peak", "at", "abs_start", "abs_end", "moment", "title", "reason",
-                "score", "state", "created", "post", "quality")
+                "score", "state", "created", "post", "quality", "skipWhy", "foundBy", "manual")
 
 
 def _copy(d: dict, fields) -> dict:
@@ -655,7 +673,8 @@ def _copy(d: dict, fields) -> dict:
 
 
 def decision(pr: dict, d: dict, action: str):
-    """Keep, skip, post or undo on clip d of project pr (server.record_feedback). Returns at once."""
+    """Keep, skip, post or undo on clip d of project pr (server.record_feedback), or why it was skipped ("why",
+    server.record_skip_reason). Returns at once."""
     if not _writable():
         return
 
@@ -957,11 +976,14 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
     score = d.get("score") if isinstance(d.get("score"), (int, float)) else None
     quality = d.get("quality") if isinstance(d.get("quality"), (int, float)) and d.get("quality") > 0 else None
     first = float(d.get("created") or now) if live else now
+    found_by = "" if d.get("manual") else str(d.get("foundBy") or "")[:20]
+    skip_why = str(d.get("skipWhy") or "")[:20] if d.get("state") == "skipped" else ""
     if mid is None:
         cur = c.execute("""INSERT INTO moments(stream_id, kind, start, "end", peak, streamer, game, title, reason, words,
-                           score, feat, first_seen, origin, post, quality) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           score, feat, first_seen, origin, post, quality, found_by, skip_why)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (sid, kind, start, end, peak, streamer, game, title, reason, words or "", score, feat, first,
-                         origin, post, quality))
+                         origin, post, quality, found_by, skip_why))
         mid = cur.lastrowid
         _event(c, f"m:{mid}", "found", origin, first)
     else:
@@ -975,9 +997,12 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
                        game = CASE WHEN game = '' AND ?5 <> '' THEN ?5 ELSE game END,
                        score = COALESCE(?6, score), feat = CASE WHEN ?7 <> '' THEN ?7 ELSE feat END,
                        post = CASE WHEN ?9 <> '' AND post <> ?9 THEN ?9 ELSE post END,
-                       quality = COALESCE(?10, quality)
+                       quality = COALESCE(?10, quality),
+                       found_by = CASE WHEN found_by = '' THEN ?11 ELSE found_by END,
+                       skip_why = CASE WHEN ?12 <> '' THEN ?12 ELSE skip_why END
                      WHERE moment_id = ?8""",
-                  (title, reason, words, streamer, game, score, feat, mid, post, quality))
+                  (title, reason, words, streamer, game, score, feat, mid, post, quality,
+                   found_by, skip_why))
     for alias in (("k:" + key) if key else "", num_alias):
         if alias:
             c.execute("INSERT INTO moment_aliases(alias, moment_id, origin, at) VALUES (?,?,?,?) "
@@ -1106,13 +1131,15 @@ def _decide(c: sqlite3.Connection, mid: int, kind: str, origin: str, at: float, 
             return False
     added = _event(c, f"m:{mid}", kind, origin, at, by, detail)
     if added:
-        c.execute("UPDATE moments SET decision=? WHERE moment_id=?", ("" if kind == "undone" else kind, mid))
+        # why it was skipped goes with the skip: kept after all, or back to review, it no longer applies
+        c.execute("UPDATE moments SET decision=?1, skip_why=CASE WHEN ?1='skipped' THEN skip_why ELSE '' END "
+                  "WHERE moment_id=?2", ("" if kind == "undone" else kind, mid))
     return added
 
 
 def _do_decision(c: sqlite3.Connection, snap: dict, action: str, at: float):
     kind = _DECIDE.get(action)
-    if not kind:
+    if not kind and action != "why":
         return
     wd = snap.get("workdir") or ""
     live = bool(snap.get("live"))
@@ -1124,6 +1151,10 @@ def _do_decision(c: sqlite3.Connection, snap: dict, action: str, at: float):
         return              # nothing to hang it on; catch_up reads the folder once it's saved
     d = dict(snap.get("clip") or {}, feat=snap.get("feat"))
     mid = _moment(c, sid, wd, d, snap["key"], live, (snap.get("streamer") or "").lower(), meta or {}, "project")
+    if action == "why":         # 6.14.0: the reason, given after the skip
+        c.execute("UPDATE moments SET skip_why=? WHERE moment_id=? AND decision='skipped'",
+                  (str(d.get("skipWhy") or "")[:20], mid))
+        return
     _decide(c, mid, kind, "you", at, "you", wd)
 
 
@@ -1140,7 +1171,7 @@ def _sig(paths_: list) -> str:
     return "|".join(out)
 
 
-_FOLDER_FILES = ("meta.json", "project.json", "moments.json")
+_FOLDER_FILES = ("meta.json", "project.json", "moments.json", "twitch_clips.json")
 
 
 def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> bool:
@@ -1186,6 +1217,11 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
                     c.execute("INSERT INTO moment_aliases(alias, moment_id, origin, at) VALUES (?,?,?,?) ON CONFLICT"
                               "(alias) DO NOTHING", (f"lm:{_norm_path(str(meta['live_dir']))}|{d['live_moment']}",
                                                      mid, origin, time.time()))
+            import missed
+            import twitchclips
+            dur = meta.get("duration")
+            missed.store(c, sid, missed.of_project(proj, twitchclips.load(workdir),
+                                                   float(dur) if isinstance(dur, (int, float)) else None))
     c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,?) ON CONFLICT(what) DO UPDATE SET "
               "sig=excluded.sig, at=excluded.at", (what, sig, time.time(), "dir"))
     return True

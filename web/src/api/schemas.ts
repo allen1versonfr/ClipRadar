@@ -512,6 +512,7 @@ export const StorageUse = z.looseObject({
   /** 5.45.0: VODs › Recorded streams and Exported VODs, which Delete VODs doesn't reach */
   recorded: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   exported: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
+  compilations: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   segments: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
@@ -1284,7 +1285,7 @@ export const HistoryRow = z.looseObject({
   moment_id: z.number(), title: z.string().default(''), reason: z.string().default(''),
   start: z.number().nullish(), end: z.number().nullish(), peak: z.number().nullish(),
   stage: z.string().default('found'), game: z.string().default(''), streamer: z.string().default(''),
-  labels: z.array(HistoryLabel).default([]),
+  labels: z.array(HistoryLabel).default([]), skip_why: z.string().default(''), found_by: z.string().default(''),
   best: z.looseObject({ by: z.string().default('score'), pct: z.number().nullish(), views: z.number().nullish(),
     score: z.number().nullish(), post_id: z.string().optional() }),
   versions: z.array(z.looseObject({ version_id: z.string(), platform: z.string().default(''), rendered_at: z.number().nullish(),
@@ -1295,6 +1296,31 @@ export const HistoryRow = z.looseObject({
   when: z.number().nullish(), link: z.string().default(''),
 })
 export type HistoryRow = z.infer<typeof HistoryRow>
+
+/** GET /api/history/callbacks (callbacks.py, 6.15.0): a running joke in a moment, and where else it was said */
+export const Callback = z.looseObject({ phrase: z.string(), count: z.number().default(1),
+  moments: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), when: z.number().nullish(),
+    start: z.number().nullish(), link: z.string().default('') })).default([]) })
+export type Callback = z.infer<typeof Callback>
+export const MomentCallbacks = z.looseObject({ links: z.array(Callback).default([]) })
+/** ... for Review's open video, by "<kind>:<clip id>" */
+export const Callbacks = z.record(z.string(), z.array(Callback))
+export type Callbacks = z.infer<typeof Callbacks>
+/** GET /api/history/running?streamer= */
+export const RunningJokes = z.looseObject({ streams: z.number().default(0), phrases: z.array(z.looseObject({
+  phrase: z.string(), streams: z.number(), moments: z.number(), first: z.number().nullish(), last: z.number().nullish() })).default([]) })
+export type RunningJokes = z.infer<typeof RunningJokes>
+/** GET /api/history/missed (missed.summary) */
+export const MissedMoments = z.looseObject({ streams: z.number().default(0), clipped: z.number().default(0), found: z.number().default(0),
+  added: z.number().default(0), missed: z.array(z.looseObject({
+    start: z.number(), end: z.number(), title: z.string().default(''), views: z.number().default(0), clips: z.number().default(0),
+    added: z.boolean().default(false), streamer: z.string().default(''), stream: z.string().default(''), when: z.number().nullish(),
+    link: z.string().default('') })).default([]) })
+export type MissedMoments = z.infer<typeof MissedMoments>
+/** POST /api/compilation/plan (compilation.plan) */
+export const CompilationPlan = z.looseObject({
+  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default('') })).default([]), missing: z.array(z.string()).default([]) })
+export type CompilationPlan = z.infer<typeof CompilationPlan>
 
 /** GET /api/history (history.query) */
 export const HistoryPage = z.looseObject({
@@ -1313,6 +1339,12 @@ export type HistorySplit = z.infer<typeof HistorySplit>
 export const HistoryAnalytics = z.looseObject({
   posts: z.number().default(0), median: z.number().nullish(), splits: z.array(HistorySplit).default([]),
   settings_need_streamer: z.boolean().default(false), min: z.number().default(8), gap: z.number().default(10),
+  /** 6.14.0: why you skipped, and the share kept of what each version found */
+  picks: z.looseObject({
+    reasons: z.array(z.looseObject({ label: z.string(), n: z.number() })).default([]), unsaid: z.number().default(0),
+    versions: z.array(z.looseObject({ name: z.string(), decided: z.number(), kept: z.number() })).default([]),
+    few: z.array(z.looseObject({ name: z.string(), decided: z.number() })).default([]), min: z.number().default(20),
+  }).default({ reasons: [], unsaid: 0, versions: [], few: [], min: 20 }),
 })
 export type HistoryAnalytics = z.infer<typeof HistoryAnalytics>
 

@@ -5,6 +5,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.15.0] - 22/12/2026
+
+### Added
+- **Running jokes.** In History, pick a streamer and open **Running jokes**: unusual phrases they came back to on different
+  streams that no other streamer you clip says. Click one to see its moments. Greetings and habits said on nearly every
+  stream are left out. It counts words, with no AI, and only knows moments whose words Clip Radar has.
+- **Callbacks.** When a clip has one of those phrases, Review says so, with the date it was said before and a link to that
+  moment. A moment opened in History shows what it **connects to**.
+- **Compilations.** In History, **Make a compilation** lets you tick rendered clips and join them into one video, oldest,
+  newest or best first, vertical or horizontal. Your ticks stay while you search. It's saved in VODs › Compilations, and the
+  clips aren't changed. Settings › Storage shows how much space compilations take and can delete them.
+- **What it missed.** In History, the moments viewers clipped on Twitch, or you added yourself, that Clip Radar hadn't
+  suggested, with a link to each on Twitch, and how many of the viewers' moments it did suggest. It fills in from the VODs
+  you still have, and stays after a VOD is deleted. VODs where you asked for a set number of clips are left out.
+- Searching History for words "in quotes" finds them in a row.
+
+### Changed
+- **A reaction that keeps going counts for more than a quick spike.** On 8 Twitch streams kept aside for the test, the top 20
+  found 41% of the moments viewers clipped (33% before), and Automatic suggested about 22 clips a stream (25 before). It
+  applies to streams with chat, not to live clipping. Details: `docs/audits/ranking-held-2026-12-22.md`.
+
+## [6.14.0] - 22/12/2026
+
+### Added
+- **Why you skipped a clip is kept with the clip.** The buttons after a skip were only counted before; now the reason
+  is saved with the clip and shown in History when you open its row. There's a new one, **Needs context**.
+- **Which version found each clip.** Every clip found from now on remembers the Clip Radar version that found it.
+- History › How they did shows **Why you skipped**, and **Kept, by version**: the share you kept of what each version
+  found, once it has 20 picks. Clips found before this version, and ones you added yourself, have no version.
+
+### Changed
+- A clip skipped as a **bad cut** or a **duplicate** is no longer learned from: that says nothing against that kind of
+  moment. Those skips used to push similar moments down. Reasons given before this version weren't tied to a clip, so
+  those skips still count.
+- History's file moves to layout 5. Going back to an older version still shows History, but doesn't add to it.
+
 ## [6.13.0] - 22/12/2026
 
 ### Changed

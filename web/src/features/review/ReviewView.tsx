@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { dayOf } from '../history/history'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -56,6 +57,9 @@ const feedback = (c: Clip, action: string, extra: object = {}) => { api(Ok, '/ap
 /** Review: #review lists the videos open now; #review/<project> reviews one, #review/live/<session> a live session. */
 const POSTED_BEFORE_TIP = 'Clip Radar found this moment among your posts: a post made from it, an older post matched to it since, '
   + 'or a post of the same moment from another upload of this stream (the same words said). It never stops you keeping or posting it.'
+
+const CALLBACK_TIP = 'This streamer said the same unusual phrase on an earlier stream, and no other streamer you clip says it, so it may be '
+  + 'a running joke. It could make a part 2. Clip Radar only knows what was said in moments it has the words of, so it can miss some.'
 
 export function ReviewView({ pid, live = false, active = true, whisper = true }: { pid: string | undefined; live?: boolean; active?: boolean; whisper?: boolean }) {
   return pid ? <Workspace key={`${live}:${pid}`} pid={pid} live={live} active={active} whisper={whisper} /> : <Picker />
@@ -204,6 +208,19 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     const t = setInterval(() => { if (!document.hidden) void ask() }, 120_000)
     return () => { on = false; clearInterval(t) }
   }, [pid, live])
+  // 6.15.0: "Callback": a running joke of this streamer in the clip, said on an earlier stream
+  const [callbacks, setCallbacks] = useState<Callbacks>({})
+  useEffect(() => {
+    setCallbacks({})
+    if (!pid || live) return
+    let on = true
+    const ask = () => api(Callbacks, `/api/history/callbacks?pid=${encodeURIComponent(pid)}`)
+      .then(v => { if (on) setCallbacks(v) }).catch(() => {})
+    void ask()
+    const t = setInterval(() => { if (!document.hidden) void ask() }, 120_000)
+    return () => { on = false; clearInterval(t) }
+  }, [pid, live])
+  const callbackOf = (x: Clip) => callbacks[`${isGem(x) ? 'gem' : 'hype'}:${x.id}`]?.[0]
   const postedOf = (x: Clip) => postedIn[`${isGem(x) ? 'gem' : 'hype'}:${x.id}`]
   const titlesPoll = usePoll(useCallback(() => api(TitlePrefs, '/api/titles'), []), 60_000)
   const titles = titlesPoll.data
@@ -653,6 +670,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     if (!x.manual) {
       const why = (reason: string) => () => feedback(x, 'reason', { reason })
       toast('Skipped. Why? (optional)', '', [{ label: 'Not interesting', fn: why('boring') }, { label: 'Bad cut', fn: why('cut') },
+        { label: 'Needs context', fn: why('context') },
         { label: 'Duplicate', fn: why('duplicate') }, { label: 'Just noise', fn: why('noise') }])
     }
   }
@@ -1114,6 +1132,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   {c.live_moment != null && <span className="muted" title={liveTip(c.live_moment)}>Found live</span>}
                   {postedOf(c) && <span className="muted" data-testid="rv-posted-text">{postedOf(c)!.text}
                     <Help label="Posted before" text={POSTED_BEFORE_TIP} /></span>}
+                  {callbackOf(c) && <span className="muted" data-testid="rv-callback">Callback: “{callbackOf(c)!.phrase}”, also said {callbackOf(c)!.moments[0]?.when ? `on ${dayOf(callbackOf(c)!.moments[0]!.when!)}` : 'on an earlier stream'}
+                    {callbackOf(c)!.moments[0]?.link && <> · <a href={callbackOf(c)!.moments[0]!.link} target="_blank" rel="noreferrer">Watch that moment</a></>}
+                    <Help label="Callback" text={CALLBACK_TIP} /></span>}
                   {st && st !== 'clean' && st !== 'off' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
                 </div>
               <div className="rv-acts">

@@ -98,6 +98,11 @@ def record(streamer: str, key: str, feat: Optional[dict], action: str):
         _save(d)
 
 
+def _taste(samples: list) -> list:
+    """The decisions that say what you like: all but skips for a NOT_TASTE reason."""
+    return [s for s in samples if s.get("why") not in NOT_TASTE]
+
+
 def _fit(samples: list, lam: float = 1.0) -> Optional[dict]:
     """A small L2 logistic regression. lam: smoothing; 1.0 keeps a handful of decisions from swinging things wildly."""
     ys = np.array([s["y"] for s in samples], dtype=np.float64)
@@ -130,7 +135,7 @@ def _model(streamer: str) -> tuple:
         if not p:
             continue
         if "model" not in p:
-            p["model"] = _fit(p["samples"])
+            p["model"] = _fit(_taste(p["samples"]))
         if p["model"]:
             return p["model"], prof
     return None, ""
@@ -331,8 +336,11 @@ def _views_explain() -> dict:
             "text": text}
 
 
-REASONS = {"boring": "Not interesting", "cut": "Bad start or end", "duplicate": "Same as another clip",
-           "noise": "Just a loud noise", "other": "Something else"}
+REASONS = {"boring": "Not interesting", "cut": "Bad start or end", "context": "Needs context",
+           "duplicate": "Same as another clip", "noise": "Just a loud noise", "other": "Something else"}
+# 6.14.0: these say nothing against the kind of moment it was (it was cut badly, or you had it already), so a skip for
+# one of them isn't learned from. It still counts as a skip everywhere else.
+NOT_TASTE = ("cut", "duplicate")
 TRIM_MIN = 5          # trims needed before clips start shifting
 TRIM_MAX_SHIFT = 6.0  # seconds
 
@@ -341,15 +349,25 @@ def _stats(p: dict) -> dict:
     return p.setdefault("stats", {"reasons": {}, "added": 0, "trims": []})
 
 
-def record_reason(streamer: str, reason: str):
-    """Why you skipped a clip (optional, from the buttons after Skip)."""
-    if reason not in REASONS:
+def record_reason(streamer: str, reason: str, key: str = "", was: str = ""):
+    """Why you skipped a clip (optional, from the buttons after Skip). key: the clip's moment (6.14.0), so a skip for a
+    NOT_TASTE reason is left out of what's learned. was: the reason it had, when you change your mind."""
+    if reason not in REASONS or reason == was:
         return
     with _lock:
         d = _load()
         for prof in {_name(streamer), ALL}:
             st = _stats(d["profiles"].setdefault(prof, {"samples": [], "updated": 0}))
             st["reasons"][reason] = st["reasons"].get(reason, 0) + 1
+            if st["reasons"].get(was):
+                st["reasons"][was] -= 1
+                if not st["reasons"][was]:
+                    del st["reasons"][was]
+            p = d["profiles"][prof]
+            for s in p["samples"]:
+                if key and s.get("k") == key and s["y"] == 0:
+                    s["why"] = reason
+                    p.pop("model", None)
         _save(d)
 
 

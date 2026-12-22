@@ -986,6 +986,7 @@ def clip_dicts(pid: str, clips: list, kind: str = "hype", progress=None) -> list
         d.setdefault("words", [])
         d.setdefault("listened", False)
         d.setdefault("kind", kind)
+        d.setdefault("foundBy", VERSION)        # 6.14.0: which version found it, for History › How they did
         d.setdefault("orig", [d["start"], d["end"]])       # the cut as found, for "Restore original cut"
         d["fps"] = pr["info"].get("fps", 30.0)
         # quick first title from chat alone; replaced once the clip has been listened to
@@ -1374,6 +1375,8 @@ def _media_end(pr: dict) -> Optional[float]:
 def _apply_clip_state(pr: dict, d: dict, b: dict):
     if b.get("state") in ("todo", "kept", "skipped"):
         d["state"] = b["state"]
+        if d["state"] != "skipped":
+            d.pop("skipWhy", None)
     if "start" in b and "end" in b:
         st, en = float(b["start"]), float(b["end"])
         dur = _media_end(pr)
@@ -1477,11 +1480,26 @@ def record_feedback(pid, cid, action: str):
     d = _find_clip(pr, cid)
     if not d:
         return
+    d.pop("skipWhy", None)                  # a new skip gets its own reason
     ledger.decision(pr, d, action)          # 6.1.0: kept in the ledger; returns at once, never raises
     if not d.get("feat"):
         return
     learning.record(pr.get("streamer", ""), ledger.moment_key(pr, d), d["feat"], action)
     _refresh_live_learning()
+
+
+def record_skip_reason(pid, cid, reason: str):
+    """Why you skipped a clip, from the buttons after Skip (6.14.0: kept with the clip and in History, not only
+    counted)."""
+    pr = projects.get(pid)
+    d = _find_clip(pr, cid) if pr else None
+    if not d or reason not in learning.REASONS:
+        return
+    was, d["skipWhy"] = str(d.get("skipWhy") or ""), reason
+    learning.record_reason(pr.get("streamer", ""), reason, ledger.moment_key(pr, d), was)
+    ledger.decision(pr, d, "why")           # added to a skip; a clip that isn't skipped any more stays as it is
+    _refresh_live_learning()
+    save_project_soon(pid)
 
 
 def _refresh_live_learning():

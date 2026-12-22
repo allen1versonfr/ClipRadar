@@ -450,6 +450,12 @@ def _fit(a, n: int, fill: float = 0.0) -> np.ndarray:
 
 # how much a clear laugh / scream / cheer adds to a second's score (scores are roughly z-scores)
 EVENT_WEIGHTS = {"laugh": 4.0, "scream": 3.0, "cheer": 2.0}
+# A moment people keep reacting to is more often one viewers clipped than a spike that's over in a few seconds, so the
+# average reaction of the HELD_S around a second is added to its own score (docs/audits/ranking-held-2026-12-22.md).
+HELD_S = 45
+HELD_FROM = 0.5            # a reaction weaker than this isn't one: a long murmur doesn't add up to a moment
+HELD_WEIGHT = 1.3
+HELD_SCALE = 1.4           # what it adds to a stream's best moments, taken off again, so 0-100 scores mean what they did
 AGREE_WEIGHT = 0.5      # chat and the stream's sound both reacting (detect.agreement), when a preset doesn't say
 
 
@@ -496,6 +502,8 @@ class Analysis:
     talk: Optional[np.ndarray] = None
     # 5.29: chat's share of its weight (detect.chat_share), fixed; None: worked out from said_rate
     pace: Optional[float] = None
+    # 6.15.0: a reaction that keeps going counts for more (held). Off for live clipping, which can't see what comes next
+    sustain: bool = True
 
     @property
     def has_events(self) -> bool:
@@ -585,11 +593,24 @@ class Analysis:
         ag = float(w.get("agree", AGREE_WEIGHT))
         if ag > 0 and self.has_chat and self.has_audio and 0 < wc < 1:
             parts["agree"] = ag * detect.agreement(self)
-        s = sum(parts.values())
-        if self.noise is not None:
-            s = np.where(s > 0, s * _fit(self.noise, n, 1.0), s)
+        mult = _fit(self.noise, n, 1.0) if self.noise is not None else None
+
+        def total(ps) -> np.ndarray:
+            s = sum(ps, np.zeros(n, dtype=np.float32))
+            return _rolling(s if mult is None else np.where(s > 0, s * mult, s), 5, "mean")
+        if self.sustain and self.has_chat:
+            # how strongly people kept reacting around each second. Not plain loudness, or a loud song would count for
+            # lasting; nor the viewers' clips, which say where a moment is and not how long it went on
+            going = total([v for k, v in parts.items() if k not in ("audio", "game", "ambient", "viewers")])
+            held = _rolling(np.clip(going - HELD_FROM, 0, None), HELD_S, "mean") * HELD_WEIGHT
+            for k in parts:
+                if k != "viewers":
+                    parts[k] = parts[k] / HELD_SCALE
+            self.score = (total(list(parts.values())) + held / HELD_SCALE).astype(np.float32)
+            parts["held"] = held / HELD_SCALE
+        else:
+            self.score = total(list(parts.values()))
         self.parts = parts
-        self.score = _rolling(s, 5, "mean")
         self.chat_weight_pct = chat_weight_pct
         return self.score
 
@@ -606,7 +627,7 @@ class Analysis:
                        chapters=self.chapters, vclips=cut(self.vclips), vclip_people=cut(self.vclip_people),
                        vclip_views=cut(self.vclip_views), chat_rate=cut(self.chat_rate),
                        said_rate=cut(self.said_rate), talk_rate=cut(self.talk_rate), talk=cut(self.talk),
-                       pace=getattr(self, "_share", self.pace))
+                       pace=getattr(self, "_share", self.pace), sustain=self.sustain)
         sub.combine(self.chat_weight_pct)
         return sub
 

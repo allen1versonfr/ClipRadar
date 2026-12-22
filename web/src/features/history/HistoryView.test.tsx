@@ -368,6 +368,21 @@ describe('History: how they did (§7)', () => {
     expect(within(a).getByTestId('history-settings-need').textContent).toContain('Pick one streamer')
     expect(screen.getByTestId('history-analytics-toggle').getAttribute('aria-expanded')).toBe('true')
   })
+  it('6.14.0: why you skipped, and how much was kept of what each version found; a row says both', async () => {
+    const picks = { reasons: [{ label: 'Needs context', n: 7 }], unsaid: 12, min: 20,
+      versions: [{ name: '6.14.0', decided: 40, kept: 55 }], few: [{ name: '6.15.0', decided: 3 }] }
+    serve(p => (p.startsWith('/api/history/analytics') ? { body: { posts: 0, splits: [], picks } }
+      : p === '/api/history' ? { body: { ...PAGE, rows: [row(2, { skip_why: 'Needs context', found_by: '6.14.0' })] } } : undefined))
+    show()
+    fireEvent.click(await screen.findByTestId('history-open'))
+    expect(screen.getByTestId('history-picked').textContent).toBe('You skipped it: needs context · Found by Clip Radar 6.14.0')
+    fireEvent.click(screen.getByTestId('history-analytics-toggle'))
+    const t = (await screen.findByTestId('history-picks')).textContent
+    expect(t).toContain('Needs context7')
+    expect(t).toContain('12 more skipped without a reason.')
+    expect(t).toContain('6.14.055%40')
+    expect(t).toContain('Not enough picks yet (under 20): 6.15.0 (3)')
+  })
   it('no numbers yet: says so; an error: says what went wrong', async () => {
     let reply: Reply = { body: { posts: 0, splits: [] } }
     serve(p => (p.startsWith('/api/history/analytics') ? reply : undefined))
@@ -472,3 +487,66 @@ describe('History: contrast', () => {
 
 // a stray timer from the search box mustn't run into the next test
 afterEach(async () => { await act(async () => { await new Promise(r => setTimeout(r, 0)) }) })
+
+describe('History: running jokes and compilations (6.15.0)', () => {
+  const answers: Handler = p => p.startsWith('/api/history/running') ? { body: { streams: 9, phrases: [{ phrase: 'barrel monster', streams: 3, moments: 3, first: 1_790_000_000, last: 1_796_000_000 }] } }
+    : p.startsWith('/api/history/callbacks') ? { body: { links: [{ phrase: 'barrel monster', count: 1, moments: [{ moment_id: 9, title: 'The kitchen', when: 1_790_000_000, start: 500, link: 'https://www.twitch.tv/videos/9?t=0h8m20s' }] }] } }
+      : p === '/api/compilation/plan' ? { body: { clips: [{ moment_id: 1, title: 'He jumped' }, { moment_id: 2, title: 'Moment 2' }], missing: ['Old one'] } }
+        : p === '/api/compilation' ? { body: { job: 'j1' } }
+          : p === '/api/job/j1' ? { body: { id: 'j1', kind: 'compilation', status: 'done', progress: 1, result: { name: 'Best.mp4', folder: 'D:\\VODs\\Compilations', clips: 2 } } }
+            : p === '/api/open_folder' ? { body: { ok: true } } : undefined
+  it('running jokes need a streamer; a click searches the phrase in quotes', async () => {
+    const calls = serve(answers)
+    show()
+    const btn = await screen.findByTestId('history-jokes-toggle', undefined, { timeout: 5000 })
+    expect((btn as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByTestId('history-streamer'), { target: { value: 'jason' } })
+    fireEvent.click(screen.getByTestId('history-jokes-toggle'))
+    const joke = await screen.findByTestId('history-joke')
+    expect(joke.textContent).toContain('3 streams')
+    fireEvent.click(joke)
+    await waitFor(() => expect(listCalls(calls).at(-1)).toContain(new URLSearchParams({ q: '"barrel monster"' }).toString()))
+  })
+  it('what it missed: the share it suggested, and links to the rest', async () => {
+    const calls = serve(p => p.startsWith('/api/history/missed') ? { body: { streams: 2, clipped: 40, found: 28, added: 1, missed: [
+      { start: 500, end: 530, title: 'big miss', views: 900, clips: 1, added: false, streamer: 'jason', when: 1_790_000_000, link: 'https://www.twitch.tv/videos/9?t=0h8m20s' },
+      { start: 10, end: 30, title: '', views: 0, clips: 0, added: true, streamer: 'jason', link: '' }] } } : undefined)
+    show()
+    fireEvent.click(await screen.findByTestId('history-missed-toggle', undefined, { timeout: 5000 }))
+    expect((await screen.findByTestId('history-missed-share')).textContent).toBe('Suggested 28 of 40 moments viewers clipped, on 2 streams')
+    const rows = screen.getAllByTestId('history-missed-row')
+    expect(rows[0]!.textContent).toContain('1 clip, 900 views')
+    expect(within(rows[0]!).getByRole('link').getAttribute('href')).toContain('t=0h8m20s')
+    expect(rows[1]!.textContent).toContain('you added it')
+    fireEvent.change(screen.getByTestId('history-streamer'), { target: { value: 'jason' } })
+    await waitFor(() => expect(calls.some(c => JSON.stringify(c).includes('/api/history/missed?streamer=jason'))).toBe(true))
+  })
+  it('an open row says what it connects to, with a link', async () => {
+    serve(answers)
+    show()
+    fireEvent.click((await screen.findAllByTestId('history-open', undefined, { timeout: 5000 }))[0]!)
+    const c = await screen.findByTestId('history-connects')
+    expect(c.textContent).toContain('“barrel monster” was also said in another moment')
+    expect(within(c).getByRole('link').getAttribute('href')).toBe('https://www.twitch.tv/videos/9?t=0h8m20s')
+  })
+  it('a compilation: tick rendered clips, make it, open it', async () => {
+    const page = { ...PAGE, rows: [POSTED, row(2, { versions: POSTED.versions }), PAGE.rows[2]] }
+    const calls = serve((p, b) => (/^\/api\/history(\?|$)/.test(p) ? { body: page } : answers(p, b)))
+    show()
+    await screen.findAllByTestId('history-row', undefined, { timeout: 5000 })
+    fireEvent.click(screen.getByTestId('history-compile'))
+    const ticks = screen.getAllByTestId<HTMLInputElement>('history-pick')
+    expect(ticks.map(t => t.disabled)).toEqual([false, false, true])        // the last was never rendered
+    fireEvent.click(ticks[0]!)
+    fireEvent.click(ticks[1]!)
+    await waitFor(() => expect(screen.getByTestId('compilation-count').textContent).toContain('2 clips picked'))
+    expect(screen.getByTestId('compilation-count').textContent).toContain('1 left out')
+    fireEvent.change(screen.getByTestId('compilation-name'), { target: { value: 'Best' } })
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>('compilation-make').disabled).toBe(false))
+    fireEvent.click(screen.getByTestId('compilation-make'))
+    const done = await screen.findByTestId('compilation-done')
+    expect(calls.find(([p]) => p === '/api/compilation')![1]).toEqual({ moments: [1, 2], name: 'Best', order: 'oldest', shape: '' })
+    fireEvent.click(within(done).getByRole('button', { name: 'Show in folder' }))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/open_folder')![1]).toEqual({ folder: 'compilations', name: 'Best.mp4' }))
+  })
+})

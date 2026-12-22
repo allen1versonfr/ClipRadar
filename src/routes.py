@@ -27,7 +27,9 @@ from urllib.parse import parse_qs, unquote, urlparse
 from version import VERSION
 import audio_events
 import checkflow
+import callbacks
 import cleanup
+import compilation
 import errorlog
 import diagnostics
 import detect
@@ -51,6 +53,7 @@ import posting
 import poster
 import schedule
 import paths
+import missed
 import persist
 import safety
 import spelling
@@ -433,6 +436,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(history.analytics(filters))
                 if p == "/api/history/confirm":
                     return self._json(history.to_confirm())
+                if p == "/api/history/running":
+                    return self._json(callbacks.running(one("streamer")))
+                if p == "/api/history/missed":
+                    return self._json(missed.summary(one("streamer")))
+                if p == "/api/history/callbacks":
+                    # 6.15.0: what a moment connects to (a History row), or Review's callbacks for the open video
+                    if one("moment").isdigit():
+                        return self._json(callbacks.of_moment(int(one("moment"))))
+                    pr = S.projects.get(one("pid"))
+                    return self._json(callbacks.in_project(pr) if pr is not None else {})
                 if p == "/api/history/posted-in":
                     # Review's "Posted before": the open video's moments already posted
                     # a video that isn't among the open projects (a live recording's, one being closed) has
@@ -1084,6 +1097,17 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError) as e:
                 return self._err(str(e) if isinstance(e, ValueError) and str(e) and not str(e).startswith("invalid literal")
                                  else "That request isn't complete.")
+        if p == "/api/compilation/plan":
+            try:
+                r = compilation.plan(body.get("moments"), str(body.get("order") or "oldest"))
+            except ValueError as e:
+                return self._err(str(e))
+            return self._json({"clips": [{"moment_id": x["moment_id"], "title": x["title"]} for x in r["clips"]], "missing": r["missing"]})
+        if p == "/api/compilation":
+            try:
+                return self._json({"job": compilation.start(S, body)["id"]})
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/forget":
             return self._json(performance.forget(str(body.get("account") or "")))
         if p == "/api/performance/stop":
@@ -2060,8 +2084,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/feedback":
             action = str(body.get("action") or "")
             if action == "reason":
-                pr = S.projects.get(body.get("pid")) or {}
-                learning.record_reason(pr.get("streamer", ""), str(body.get("reason") or ""))
+                S.record_skip_reason(body.get("pid"), body.get("clip"), str(body.get("reason") or ""))
                 return self._json({"ok": True})
             S.record_feedback(body.get("pid"), body.get("clip"), action)
             return self._json({"ok": True})

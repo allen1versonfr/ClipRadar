@@ -192,6 +192,19 @@ up, down = adj([dict(feats[1][0]), dict(feats[0][0])]) if adj else (0, 0)
 check("learning moves laughter up for a streamer who keeps laughs", adj is not None and up > 0.5 and down < -0.5, (up, down))
 other = learning.describe("someone_else")
 check("other streamers fall back to all your picks", other["active"] and other["using"] == "all your picks", other)
+# 6.14.0: a skip for a bad cut or a duplicate says nothing against that kind of moment
+before = learning.adjuster("streamer_a")([{"laugh": 1.0}])[0]
+for i in range(20):
+    learning.record("streamer_a", f"cut|{i}", {"laugh": 1.0}, "skip")
+hurt = learning.adjuster("streamer_a")([{"laugh": 1.0}])[0]
+for i in range(20):
+    learning.record_reason("streamer_a", "cut", f"cut|{i}")
+again = learning.adjuster("streamer_a")([{"laugh": 1.0}])[0]
+check("skips without a reason count against a kind of moment, bad cuts don't", hurt < before and abs(again - before) < 1e-6,
+      (before, hurt, again))
+learning.record_reason("streamer_a", "context", "cut|0", "cut")
+why = {r["key"]: r["n"] for p in learning.summary()["profiles"] if p["streamer"] == "streamer_a" for r in p["reasons"]}
+check("changing your mind about why moves the count", why == {"cut": 19, "context": 1}, why)
 learning.forget("streamer_a")
 check("forgetting a streamer", learning.describe("streamer_a")["decisions"] == 0)
 

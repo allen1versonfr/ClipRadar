@@ -31,6 +31,7 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | F15. Smaller ideas | Varies | Varies |
 | F16. Analytics exports and posting windows | Account-day import shipped in v6.6.4 | Continue per-post matching after Primary Phase 2 |
 | F17. Results data coverage | Daily estimate counts shipped in v6.6.3 | Continue once Ledger can report post and measurement states |
+| F18. Moments it missed | F1-F3 | Shipped in 6.15.0 |
 
 ---
 
@@ -66,6 +67,10 @@ scored by how unusual they are across all their history (a TF-IDF style score), 
 "remember when". Link today's moment to the earlier one: "This connects to a moment from 18 Nov."
 **Why:** a callback is content a single-moment detector can't see, and it's a ready-made title hook ("part 2").
 **Limit:** only finds what was transcribed (F1).
+
+**Status:** shipped in 6.15.0 from the words of moments already in the ledger (`src/callbacks.py`): History › Running
+jokes, a History row's "Connects to", and Review's "Callback". Not done: chat lines like "remember when", single words
+(a nickname on its own), and passing mentions that never became a moment (F1).
 
 ## F5. Storylines
 
@@ -129,6 +134,9 @@ needed part of a stream whose VOD was deleted locally, to repost or make a 16:9 
 keeps the metadata either way and says when the source is unavailable. Check whether `acquire.py` can already download
 one section.
 
+**Status:** compilations shipped in 6.15.0 (`src/compilation.py`): rendered clips picked in History, joined in one video.
+"Make again" isn't built.
+
 ## F11. Controlled A/B posts
 
 **What:** post two versions of one moment that differ in one thing (caption style, framing, length), recorded as an
@@ -144,6 +152,18 @@ conclusion, under the same certainty rules as learning-from-views §7.3.
 signed in, in Clip Radar's own window.
 **Why:** the best signal of whether an edit works. Views alone don't show it.
 **When:** only if views alone prove too noisy to learn from. More selectors on pages that change make it fragile.
+
+**Status (2026-12-22):** the owner wants it, later. The 2026-12-17 views baseline (46% against a coin toss's 50%, on 51
+posts) points the same way as "too noisy", but 51 posts can't settle it. First step when it starts: check by hand, signed
+in, which watch-time numbers each site's Studio page shows for one post, and after how long. Then store them as readings of
+their own, never mixed with views, and use them in learning only once they beat views on the same held-out posts.
+
+## F18. Moments it missed
+
+**Shipped in 6.15.0** (`src/missed.py`, History › What it missed). The ledger keeps the moments viewers clipped on Twitch
+and the ones you added by hand, and whether Clip Radar had suggested each. **Next, only if it proves useful:** what the
+missed ones have in common (quiet chat, a game, a time of the stream), as leads for ranking changes. It's a list to look
+through, not a training set: viewers' clips already feed the ranking, and they aren't the owner's taste.
 
 ## F13. Knowledge graph and Obsidian export
 

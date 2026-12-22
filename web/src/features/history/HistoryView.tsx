@@ -8,7 +8,10 @@ import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { Analytics, AnalyticsHelp } from './Analytics'
 import { EMPTY, SORTS, STAGES, coverageLine, isEmpty, queryString, sameFilters, withFilters } from './history'
+import { CompilationBar } from './Compilation'
 import { MomentRow } from './MomentRow'
+import { Missed } from './Missed'
+import { RunningJokes } from './RunningJokes'
 import { ToConfirm } from './ToConfirm'
 import { useLoad } from './useLoad'
 
@@ -109,6 +112,10 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
   const key = `${qs}|${count}`
   const page = useLoad(() => api(HistoryPage, withFilters('/api/history', f)), key)
   const [open, setOpen] = useState<Set<number>>(new Set())
+  const [jokes, setJokes] = useState(false)
+  const [missed, setMissed] = useState(false)
+  // picking clips for a compilation: the ticks stay while the filters change
+  const [picked, setPicked] = useState<number[] | null>(null)
   const [patched, setPatched] = useState<Record<number, HistoryLabel[]>>({})
   useEffect(() => { setExtra([]); setMore('idle'); setOpen(new Set()); setPatched({}) }, [key])
   const accounts = useMemo(() => Object.fromEntries(facets.accounts.map(a => [a.account, a.name || a.account])), [facets.accounts])
@@ -165,8 +172,19 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
         <button className="btn sm ghost" aria-expanded={showAnalytics} onClick={() => setShowAnalytics(!showAnalytics)} data-testid="history-analytics-toggle">
           {showAnalytics ? 'Hide how they did' : 'How they did'}</button>
         <AnalyticsHelp />
+        <Tip text={f.streamer ? 'Unusual phrases they keep coming back to on different streams.' : 'Pick a streamer above first: running jokes are one streamer’s own.'}>
+          <button className="btn sm ghost" aria-expanded={jokes && !!f.streamer} disabled={!f.streamer} onClick={() => setJokes(!jokes)} data-testid="history-jokes-toggle">
+            {jokes && f.streamer ? 'Hide running jokes' : 'Running jokes'}</button></Tip>
+        <Tip text="Moments viewers clipped, or you added yourself, that Clip Radar hadn’t suggested.">
+          <button className="btn sm ghost" aria-expanded={missed} onClick={() => setMissed(!missed)} data-testid="history-missed-toggle">
+            {missed ? 'Hide what it missed' : 'What it missed'}</button></Tip>
+        <Tip text="Join clips you’ve rendered into one longer video, like a best of the month. The clips themselves aren’t changed.">
+          <button className="btn sm ghost" aria-expanded={!!picked} disabled={!!picked} onClick={() => setPicked([])} data-testid="history-compile">Make a compilation</button></Tip>
       </div>
       <Analytics filters={f} open={showAnalytics} />
+      {missed && <Missed streamer={f.streamer} />}
+      {jokes && f.streamer && <RunningJokes streamer={f.streamer} onPick={p => setF({ ...EMPTY, streamer: f.streamer, q: `"${p}"` })} />}
+      {picked && <CompilationBar picked={picked} onClear={() => setPicked([])} onClose={() => setPicked(null)} />}
 
       {page.state === 'error' && <p className="banner err" role="alert" data-testid="history-list-error">{page.error}
         <button className="btn sm hs-retry" onClick={page.reload}>Try again</button></p>}
@@ -177,6 +195,8 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
       )}
       {!!rows.length && <ul className="hs-rows" aria-label="Moments" aria-busy={page.state === 'loading'} data-testid="history-rows">
         {rows.map(r => <MomentRow key={r.moment_id} r={r} open={open.has(r.moment_id)} accounts={accounts} labels={labelNames}
+          picked={picked ? picked.includes(r.moment_id) : undefined}
+          onPick={() => setPicked(p => p && (p.includes(r.moment_id) ? p.filter(x => x !== r.moment_id) : [...p, r.moment_id]))}
           onToggle={() => setOpen(s => { const n = new Set(s); if (n.has(r.moment_id)) n.delete(r.moment_id); else n.add(r.moment_id); return n })}
           onLabels={(id, ls) => { setPatched(p => ({ ...p, [id]: ls })); reloadFacets() }} />)}
       </ul>}
