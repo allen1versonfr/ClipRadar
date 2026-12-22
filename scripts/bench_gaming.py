@@ -28,6 +28,7 @@ import re
 import statistics
 import subprocess
 import sys
+import threading
 import time
 
 EVERY = 0.1                # seconds between readings
@@ -229,7 +230,9 @@ def record(a) -> int:
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     else:
         note = "no frame times: --game and --presentmon weren't both given"
-    late, seen, reads = 0, {}, 0
+    late, seen, reads, over = 0, {}, 0, threading.Event()
+    if a.until_closed:                      # bench_sources.py doesn't know beforehand how long its goes take
+        threading.Thread(target=lambda: (sys.stdin.read(), over.set()), daemon=True).start()
     with open(os.path.join(a.out, "gpu.csv"), "w", newline="", encoding="utf-8") as g, \
             open(os.path.join(a.out, "vram.csv"), "w", newline="", encoding="utf-8") as v:
         gw, vw = csv.writer(g), csv.writer(v)
@@ -238,7 +241,7 @@ def record(a) -> int:
         before, was = engines.read(), _now()
         began = was
         try:
-            while _now() - began < a.seconds * 1000:
+            while _now() - began < a.seconds * 1000 and not over.is_set():
                 reads += 1
                 wait = began + reads * EVERY * 1000 - _now()
                 if wait > 0:
@@ -272,6 +275,9 @@ def record(a) -> int:
             if pm:
                 pm.terminate()
     if pm:
+        if over.is_set():                   # asked to stop, so its file is finished properly
+            subprocess.run([a.presentmon, "--terminate_existing_session", "--session_name", "ClipRadarBench"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=15)
         try:
             said = pm.communicate(timeout=15)[0]
         except subprocess.TimeoutExpired:
@@ -356,6 +362,7 @@ def main(argv=None) -> int:
     r.add_argument("--game", default="", help="the game's program, as in Cyberpunk2077.exe")
     r.add_argument("--presentmon", default="", help="PresentMon 2.x's console .exe")
     r.add_argument("--app-pid", type=int, default=0, help="follow this copy of Clip Radar instead of the installed one")
+    r.add_argument("--until-closed", action="store_true", help="stop when stdin closes, if that's before --seconds")
     s = sub.add_parser("report")
     s.add_argument("run")
     s.add_argument("--alone", default="", help="the run of the game by itself, to compare with")
