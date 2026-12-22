@@ -346,7 +346,7 @@ check("edits: a swap counts as one", winspell.edits("teh", "the") == 1 and winsp
 check("pick: the first close suggestion", winspell.pick("yesteday", ["yesterday", "yesterdays"]) == "yesterday")
 check("... never a far-off guess, or two words", winspell.pick("zxqvk", ["quick"]) == "" and winspell.pick("alot", ["a lot"]) == "")
 real = winspell.fixes
-winspell.fixes = lambda text: {"yesteday": "yesterday", "teh": "the"}
+winspell.fixes = lambda text, names=None: {"yesteday": "yesterday", "teh": "the"}
 got = spelling.check("teh stream yesteday")
 check("spelling.check: Windows' finds, without the ones the list already fixes", got == {"yesteday": "yesterday"}, got)
 winspell.fixes = real

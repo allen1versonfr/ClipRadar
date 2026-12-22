@@ -37,6 +37,8 @@ const cased = (src: string, fix: string) =>
 
 /** [text with the fixes made, [was, now] pairs]: spelling.fix in src/spelling.py. */
 export function fixSpelling(text: string, fixes: Fixes): [string, Array<[string, string]>] {
+  // 6.13.0: a name keeps its 's ("yugi's" → "Yugi's"); a contraction never does ("dont's" isn't a word to fix)
+  const name = (w: string) => { const f = fixes[w.toLowerCase()]; return !!f && f.toLowerCase() === w.toLowerCase() }
   const changes: Array<[string, string]> = []
   if (!text) return [text, changes]
   const one = (w: string) => {
@@ -44,12 +46,14 @@ export function fixSpelling(text: string, fixes: Fixes): [string, Array<[string,
     if (k === 'i') { if (w === 'i') { changes.push([w, 'I']); return 'I' } return w }
     const rep = fixes[k]
     if (!rep) return w
-    const now = cased(w, rep)
+    // only a name typed all in lower case gets its capitals: "KAI" and "Kaicenat" are how you meant them
+    const now = name(w) ? (w === k ? rep : w) : cased(w, rep)
     if (now !== w) changes.push([w, now])
     return now
   }
   const out = text.split(/(https?:\/\/\S+|www\.\S+)/).map((p, i) => (i % 2 ? p
-    : p.replace(/(?<![\w#@/.'’])([A-Za-z]+)(?![\w'’]|\.\w)/g, (_m, w: string) => one(w)))).join('')
+    : p.replace(/(?<![\w#@/.'’])([A-Za-z]+)(['’]s\b)?(?![\w'’]|\.\w)/g,
+      (m, w: string, s?: string) => (s ? (name(w) ? one(w) + s : m) : one(w))))).join('')
   const fixedI = out.replace(/(?<![\w#@])i(?=['’][a-z])['’][a-z]+/g, m => { changes.push([m, 'I' + m.slice(1)]); return 'I' + m.slice(1) })
   return [fixedI, changes]
 }

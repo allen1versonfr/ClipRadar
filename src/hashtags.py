@@ -82,7 +82,15 @@ def _streamer_map(raw) -> dict:
 
 def _for(streamers: dict, streamer: str) -> list:
     key = streamer_key(streamer)
-    return next((v for k, v in streamers.items() if streamer_key(k) == key), []) if key else []
+    if not key:
+        return []
+    same = next((v for k, v in streamers.items() if streamer_key(k) == key), None)
+    if same is not None:
+        return same
+    # 6.13.0: tags typed for the streamer's other channel ("jasontheweenvods") are theirs too
+    from streamers import stem
+    st = stem(key)
+    return next((v for k, v in streamers.items() if len(st) >= 4 and stem(streamer_key(k)) == st), [])
 
 
 def clean(d: dict) -> dict:

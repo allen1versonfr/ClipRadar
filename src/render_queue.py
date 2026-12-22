@@ -166,7 +166,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         if platform != "youtube":
             # 5.23.0: the title and caption you kept, next to the ones written for it (titlelearn.py)
             try:
-                titlelearn.record(it["streamer"], it["learn_key"], dict(d, shown_title=d.get("auto_title") or d.get("title_a", "")),
+                titlelearn.record(S._channel_owner(pr) or it["streamer"], it["learn_key"], dict(d, shown_title=d.get("auto_title") or d.get("title_a", "")),
                                   it["title"], it["post"])
             except Exception:       # noqa: BLE001  learning never stops a clip being kept
                 pass
@@ -198,7 +198,8 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
         # Moments › No captions (5.6): this clip without burned-in captions (bleeping and muting still hear the words)
         it["opts"]["captions"] = False
     it["export"] = ex
-    it["name_fields"] = exports.fields_for(dict(d or {}, title=it["title"]), pr, ex["preset"], number=it["clip_id"])
+    it["name_fields"] = exports.fields_for(dict(d or {}, title=it["title"]), dict(pr, streamer_display=S._streamer_name(pr)),
+                                           ex["preset"], number=it["clip_id"])
     it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it["title"], it["opts"], ex], sort_keys=True,
                            default=str)
     mx = exports.PRESETS[ex["preset"]].get("max_len")

@@ -91,7 +91,7 @@ function StreamerListView() {
     <section className="streamers" aria-labelledby="st-title">{head}
       {r.same.length > 0 && (
         <div className="panel st-panel st-same pad-x" role="region" aria-labelledby="st-same-h" data-testid="streamers-same">
-          <h2 id="st-same-h" className="th-help">Possibly the same streamer<Help label="Possibly the same streamer" text="Names that look like one streamer's channels: the same name with clips, VOD, live, TV or news added, or posts of one that are of the other's streams. Nothing is merged until you say so; Not the same keeps them apart for good." /></h2>
+          <h2 id="st-same-h" className="th-help">Possibly the same streamer<Help label="Possibly the same streamer" text="Names that look like one streamer's channels: the same name with clips, VOD, live, TV or news added, or posts of one that are of the other's streams. A YouTube channel named after one streamer you clip on Twitch is merged into them on its own (Split on their page undoes it for good). Nothing else is merged until you say so; Not the same keeps them apart for good." /></h2>
           <ul className="st-same-list">
             {r.same.map(g => (
               <li key={g.names.join('|')} data-testid="streamers-same-group">

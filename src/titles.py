@@ -646,7 +646,7 @@ def hashtags(vibe: Optional[str], streamer: str = "", game: str = "", platform: 
              topic_word: str = "", category: str = "", seed: int = 0) -> list:
     """Use the known creator, actual game or stream category and source platform."""
     tags = []
-    n = re.sub(r"[^\w]", "", _name(streamer)).lower()
+    n = re.sub(r"[^\w]", "", _name(str(streamer or "").lstrip("@"))).lower()      # a YouTube channel is its @handle
     if n:
         tags.append("#" + n)
     gt = game_tag(game) if game else CATEGORY_TAGS.get((category or "").strip().lower(), "")
@@ -656,7 +656,7 @@ def hashtags(vibe: Optional[str], streamer: str = "", game: str = "", platform: 
             tags.append("#" + topic_word)
     elif is_game(game, category):
         tags.append("#gaming")
-    if n and not gt:
+    if n and not gt and not n.endswith("clips"):
         tags.append("#" + n + "clips")
     tags += PLATFORM_TAGS.get(platform, BASE_TAGS)
     return list(dict.fromkeys(t for t in tags if t))[:MAX_TAGS]
@@ -826,7 +826,7 @@ def generate(words: list, chat_msgs: list, peak_rel: Optional[float] = None,
             alts.append(t)
 
     emoji = VIBES[vibe]["emoji"] if vibe else "👀"
-    tags = hashtags(vibe, name, game, platform, t_word if t_word in title.lower().split() else "", category, seed)
+    tags = hashtags(vibe, streamer, game, platform, t_word if t_word in title.lower().split() else "", category, seed)
     # the description says something the title on the video doesn't: the reaction when the title is the quote, or
     # (no reaction to go on) the next best line said. It repeated the title in quotes before 4.41.
     # titles-v2: the caption leads with something specific the title on the video doesn't say: a line said on stream,

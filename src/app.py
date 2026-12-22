@@ -266,6 +266,11 @@ def run_window(url: str) -> bool:
         if sys.platform == "win32":
             kwargs["gui"] = "edgechromium"
         try:
+            import spelling
+            spelling.window_dictionary(kwargs["storage_path"])     # streamers' names aren't underlined (6.13.0)
+        except Exception as e:      # noqa: BLE001  the window opens with or without it
+            print(f"  Names weren't added to the window's dictionary ({e}).", flush=True)
+        try:
             webview.start(**kwargs)
         except TypeError:  # older pywebview without these options
             webview.start()

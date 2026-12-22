@@ -354,6 +354,7 @@ _library: dict = {}       # pid -> (workdir, video, title): what library() last 
 def library(S) -> list:
     """VODs Clip Radar downloaded before, and files opened before, that aren't open now and are still on disk."""
     out = []
+    done = autoexport.finished()
     for root in (locations.project_roots() or [S.WORKROOT]):
         try:
             names = os.listdir(root)
@@ -373,7 +374,8 @@ def library(S) -> list:
             title = str(meta.get("title") or d)
             _library[pid] = (wd, video, title)
             out.append({"pid": pid, "title": title, "duration": round(float(meta.get("duration") or 0), 1),
-                        "updated": float(meta.get("updated") or 0), "where": "file" if meta.get("local") else "downloaded"})
+                        "updated": float(meta.get("updated") or 0), "where": "file" if meta.get("local") else "downloaded",
+                        "original": autoexport.norm(wd) in done})
     out.sort(key=lambda x: -x["updated"])
     return out[:LIBRARY_MAX]
 
@@ -476,6 +478,10 @@ def open_known(S, wd: str, video: str, title: str, remember: bool = True) -> str
     os.makedirs(wd, exist_ok=True)
     pr = {"video": video, "workdir": wd, "title": title, "info": info, "duration": info["duration"],
           "tx_lock": threading.Lock(), "live": "", "light": True, "clips": [], "gems": []}
+    had = engine._meta(wd)
+    if had.get("cleaned_from"):         # an export that took its recording's place on the list (put_in_place)
+        pr["cleaned"], pr["marked"] = S._pid_for(str(had["cleaned_from"])), bool(had.get("marked"))
+        pr["streamer"], pr["streamer_display"] = str(had.get("streamer") or ""), str(had.get("streamer_display") or "")
     listening._load_transcripts(pr)
     S.projects[pid] = pr
     if not engine._meta(wd) and os.path.normcase(os.path.abspath(wd)) == os.path.normcase(os.path.abspath(
@@ -487,6 +493,77 @@ def open_known(S, wd: str, video: str, title: str, remember: bool = True) -> str
     if remember:
         session.remember_light(wd, video, title)      # open again next time Clip Radar starts (5.0.2)
     return pid
+
+
+def put_in_place(S, pid: str, out: str, spans: Optional[list] = None) -> str:
+    """6.13.0: a recording exported on its own (autoexport.py) leaves the list, and its export takes its place: the
+    finished video, with the segments suggested on the recording (the export is the same length, start to end), what
+    was heard, its streamer, games and date. Nothing is deleted: the recording is under On this PC. spans: the flagged
+    words muted in the export, masked in what was heard too (None: not known, so what was heard isn't carried over).
+    Returns the export's project id, or '' when the recording has to stay: something is running on it, it was taken
+    off the list, or the export is another length."""
+    import segments
+    import seglearn
+    import segscan
+    pr = S.projects.get(pid)
+    if not listed(pr) or busy(S, pid, pr) or not os.path.isfile(out or ""):
+        return ""
+    video, wd = pr["video"], engine.local_workdir(S.WORKROOT, out)
+    if os.path.normcase(os.path.abspath(video)) == os.path.normcase(os.path.abspath(out)):
+        return ""
+    if S._pid_for(wd) == pid:
+        return ""
+    dur = float(engine.probe(out).get("duration") or 0)
+    if abs(dur - _duration(pr)) > max(3.0, dur * 0.01):
+        return ""
+    meta = engine._meta(pr["workdir"])
+    keep = {k: meta[k] for k in ("streamer", "streamer_id", "streamer_display", "game", "games", "category", "started_at",
+                                 "uploaded") if meta.get(k)}
+    if not keep.get("started_at") and not keep.get("uploaded"):
+        # the stream's date came from when the recording was written; the export's file is newer
+        m = re.fullmatch(r"(\d+)\D(\d+)\D(\d{4})", segments.stream_date(pr))
+        if m:
+            keep["uploaded"] = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}"
+    os.makedirs(wd, exist_ok=True)
+    engine._save_meta(wd, source=out, local=True, title=pr.get("title") or "", duration=round(dur, 1),
+                      cleaned_from=pr["workdir"], marked=bool(exports.long_watermark()), **keep)
+    new = {"video": out, "workdir": wd}
+    sig = _sig(new)
+    found = load_found(pr)
+    if found:
+        _write_json(_segfind_file(new), dict(found, video=sig))
+    ev = seglearn.load_evidence(pr["workdir"], _sig(pr))
+    if ev is not None:                      # so the segments made on it are learned from, without reading it again
+        seglearn.save_evidence(wd, sig, ev)
+    frames = segscan.load(pr["workdir"], _sig(pr))
+    if frames is not None:
+        segscan.save(wd, sig, frames)
+    if spans is not None and pr.get("tx"):
+        with pr["tx_lock"]:
+            tx = {k: dict(v, words=mask_spoken(list(v["words"]), spans)) for k, v in pr["tx"].items()}
+        listening._save_transcripts(dict(new, tx=tx, tx_lock=threading.Lock()))
+    npid = open_known(S, wd, out, pr.get("title") or "")
+    np_ = S.projects[npid]
+    np_["cleaned"], np_["marked"] = S._pid_for(pr["workdir"]), bool(exports.long_watermark())
+    np_["vod_out"], np_["vod_out_duration"] = out, dur
+    for k in ("vod_yt", "vod_yt_job", "vodexport_job"):
+        if pr.get(k):
+            np_[k] = pr[k]
+    take_off(S, pid)
+    return npid
+
+
+def take_off(S, pid: str) -> None:
+    """One video off the list, as Clear list does it: closed when it was only open here, else left open in Moments."""
+    pr = S.projects.get(pid)
+    if not pr:
+        return
+    if pr.get("light"):
+        S.projects.pop(pid, None)
+        session.forget_light([pr.get("workdir") or ""])
+    else:
+        pr["vodx_hidden"] = True
+        session.hide_vodx([pr.get("workdir") or ""])
 
 
 # ---------------------------------------------------------------- export settings
@@ -531,6 +608,14 @@ def _songs(rows, duration: float) -> list:
         if m == "voice" and src:
             out.append((a, b, src))
     return out
+
+
+def options_for(pr: dict, body: dict) -> dict:
+    """clean_options for this video. An export that has the YouTube watermark on it already doesn't get it twice."""
+    o = clean_options(body, _duration(pr))
+    if o["marks"] and (pr.get("marked") or engine._meta(pr.get("workdir") or "").get("marked")):
+        o["marks"] = []
+    return o
 
 
 def clean_options(body: dict, duration: float) -> dict:
@@ -1933,7 +2018,8 @@ def your_segments(pr: dict) -> list:
     import segments
     out = []
     for e in segments._load():
-        if os.path.normcase(os.path.abspath(e.get("video") or "")) == os.path.normcase(os.path.abspath(pr["video"])):
+        if (os.path.normcase(os.path.abspath(e.get("video") or "")) == os.path.normcase(os.path.abspath(pr["video"]))
+                or (pr.get("cleaned") and e.get("pid") == pr["cleaned"])):
             out += [{"start": s["start"], "end": s["end"], "name": s.get("name") or ""} for s in e.get("segments") or []]
     return out
 
@@ -2299,19 +2385,19 @@ def estimate_export(S, pid: str, body: dict) -> dict:
     dur = _duration(pr)
     if dur <= 0 or not os.path.isfile(pr["video"]):
         return {"seconds": None, "note": "", "held": []}
-    return exporteta.summary(estimate(S, pr, clean_options(body, dur), 0.0, dur))
+    return exporteta.summary(estimate(S, pr, options_for(pr, body), 0.0, dur))
 
 
 def start_export(S, pid: str, body: dict) -> dict:
     if _busy(S, S.projects[pid], "vod_trim_job"):
         raise RuntimeError("Wait for the video cuts to finish before exporting again.")
-    o = clean_options(body, _duration(S.projects[pid]))
+    o = options_for(S.projects[pid], body)
     return _start(S, pid, "vodexport_job", "vodexport", lambda job: run_export(S, job, pid, o))
 
 
 def start_preview(S, pid: str, body: dict) -> dict:
     pr = S.projects[pid]
-    o = clean_options(body, _duration(pr))
+    o = options_for(pr, body)
     try:
         at = float(body.get("at") or 0)
     except (TypeError, ValueError):
@@ -2339,6 +2425,7 @@ def view(S) -> dict:
     copyright scan and flagged words, the jobs running or last run on it, and the videos on disk that could
     be opened."""
     vids = []
+    done = autoexport.finished()
     for pid, pr in list(S.projects.items()):
         if not listed(pr):
             continue
@@ -2351,6 +2438,10 @@ def view(S) -> dict:
             "has_audio": bool(info.get("has_audio", True)),
             "has_yt_words": bool((pr.get("yt") or {}).get("words")),
             "width": int(info.get("width") or 0), "height": int(info.get("height") or 0),
+            # 6.13.0: an export made on its own, in its recording's place (that recording's pid); the YouTube watermark
+            # is on it already; or the recording itself, still here after its export was made
+            "cleaned": pr.get("cleaned") or "", "marked": bool(pr.get("marked")),
+            "original": autoexport.norm(pr.get("workdir") or "") in done,
             "copyable": info.get("vcodec") in COPY_CODECS, "light": bool(pr.get("light")),
             "scan": _scan_view(load_scan(pr)), "scan_job": job("copyright_job"), "music": load_music(pr),
             "found": load_found(pr), "found_job": job("vod_found_job"),
@@ -2402,7 +2493,7 @@ def chapters(pr: dict, pid: str = "") -> Optional[dict]:
     import segments
     video = os.path.normcase(os.path.abspath(str(pr.get("video") or "")))
     edits = [e for e in segments._load() if any(s.get("on", True) for s in e.get("segments") or [])
-             and ((pid and e.get("pid") == pid)
+             and ((pid and e.get("pid") in (pid, pr.get("cleaned") or pid))      # made on the recording: the same times
                   or (e.get("video") and os.path.normcase(os.path.abspath(str(e["video"]))) == video))]
     if not edits:
         return None
@@ -2441,11 +2532,12 @@ def chapters(pr: dict, pid: str = "") -> Optional[dict]:
 def yt_text(pr: dict) -> dict:
     """5.41.0: the title and description Export VOD's YouTube Studio box starts with: Settings › YouTube's templates
     filled in for the whole video, as Segments and Exports do for theirs."""
+    import server
     import ytclips
     title = pr.get("title") or os.path.splitext(os.path.basename(pr.get("video") or ""))[0]
     try:
         return ytclips.texts({"title": title, "platform": "youtube", "link": pr.get("source") or "",
-                              "name_fields": {"streamer": pr.get("streamer_display") or pr.get("streamer") or ""}})
+                              "name_fields": {"streamer": server._streamer_name(pr)}})
     except Exception:       # noqa: BLE001  the box still opens, with the video's name
         return {"title": title, "description": ""}
 

@@ -30,7 +30,7 @@ export function AutoExportForm({ c, onChange, needsVod, name, testid = 'auto-exp
       <label className="chk"><input type="checkbox" checked={on} disabled={needsVod} data-testid={`${testid}-on`}
                                     onChange={e => onChange({ on: e.target.checked })} />
         <span>Export the stream when it's saved<small>{needsVod ? 'Needs Save the whole stream.'
-          : "As soon as the stream ends and is saved, it's exported on its own with the choices below, the way Export VOD would: songs found while recording are erased or muted, and the file goes in VODs › Exported VODs. Export VOD shows it as it goes, and you can cancel it there."}</small></span></label>
+          : "As soon as the stream ends and is saved, it's exported on its own with the choices below, the way Export VOD would: songs found while recording are erased or muted, and the file goes in VODs › Exported VODs. Export VOD shows it as it goes, and you can cancel it there. Once it's done, the finished video takes the recording's place on Export VOD's list; the recording stays on this PC."}</small></span></label>
       {on && <div className="auto-export-set" data-testid={`${testid}-set`}>
         <div className="fld">Music<Seg label={`Music${of}`} value={c.music} options={MUSIC} onChange={v => onChange({ music: v as Choices['music'] })} /></div>
         {c.music !== 'off' && <>

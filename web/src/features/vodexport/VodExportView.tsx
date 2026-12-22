@@ -45,7 +45,8 @@ export function VodExportView() {
   const [pick, setPick] = useState<string>(() => getPref('vodxVideo', ''))
   const [opening, setOpening] = useState('')
   const [parts, setParts] = useState<string[] | null>(null)
-  const sel = vids.find(v => v.pid === pick) ?? vids[0]
+  // 6.13.0: the recording you had picked, once its finished export has taken its place
+  const sel = vids.find(v => v.pid === pick) ?? vids.find(v => !!pick && v.cleaned === pick) ?? vids[0]
   const choose = (pid: string) => { setPick(pid); setPref('vodxVideo', pid) }
 
   async function open(body: { pid?: string; path?: string }, label: string) {
@@ -124,7 +125,8 @@ export function VodExportView() {
                   <li key={v.pid}>
                     <button className={`vodx-vid${v.pid === sel?.pid ? ' on' : ''}`} aria-current={v.pid === sel?.pid} data-testid="vodx-video" onClick={() => choose(v.pid)}>
                       <span className="t1">{v.title || 'Untitled video'}</span>
-                      <span className="t2 tnum">{fmtTime(v.duration)}{v.export_job?.status === 'running' ? ' · exporting' : ''}</span>
+                      <span className="t2 tnum">{fmtTime(v.duration)}{v.export_job?.status === 'running' ? ' · exporting'
+                        : v.cleaned ? ' · finished' : v.original ? ' · original, already exported' : ''}</span>
                     </button>
                   </li>
                 ))}
@@ -162,7 +164,7 @@ export function VodExportView() {
                     <li key={l.pid}>
                       <button className="vodx-vid" disabled={!!opening} onClick={() => void open({ pid: l.pid }, l.pid)}>
                         <span className="t1">{opening === l.pid ? 'Opening…' : l.title}</span>
-                        <span className="t2 tnum">{l.duration ? fmtTime(l.duration) + ' · ' : ''}{l.where === 'file' ? 'File' : 'Downloaded by Clip Radar'}</span>
+                        <span className="t2 tnum">{l.duration ? fmtTime(l.duration) + ' · ' : ''}{l.original ? 'Original recording, already exported' : l.where === 'file' ? 'File' : 'Downloaded by Clip Radar'}</span>
                       </button>
                     </li>
                   ))}
@@ -243,7 +245,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   const exporting = v.export_job?.status === 'running'
   const trimming = v.trim_job?.status === 'running'
   // 5.1.2: no captions (YouTube makes its own), so the picture is copied whenever the size is the video's own
-  const fast = v.copyable && c.size === 'source' && !view.watermark
+  const fast = v.copyable && c.size === 'source' && (!view.watermark || v.marked)
 
   // the player: where you are, so the exact preview starts there
   const vid = useRef<HTMLVideoElement>(null)
@@ -276,7 +278,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   return (
     <div className="vodx-body vodx-two">
       {!v.exists && <p className="banner err vodx-wide" role="alert">This video's file was deleted, so it can't be exported.</p>}
-      {v.auto && <AutoBanner a={v.auto} refresh={refresh} />}
+      {v.auto && <AutoBanner a={v.auto} cleaned={!!v.cleaned} refresh={refresh} />}
 
       <div className="vodx-stagecol">
         <PreviewPanel v={v} vid={vid} now={now} setNow={setNow} seek={seek} songs={songs} setSongs={setSongs} addSong={addSong}
@@ -422,7 +424,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
         <p className="hint" data-testid="vodx-speed">{fast
           ? 'The picture is copied as it is and only the sound is made again, so this is quick: a few minutes for a long stream.'
           : !v.copyable ? "This video's picture can't be copied into an .mp4 as it is, so every frame is made again."
-          : view.watermark && c.size === 'source' ? 'Your YouTube watermark goes on it (Settings › Watermark), so every frame is made again. That takes much longer than copying the picture.'
+          : view.watermark && !v.marked && c.size === 'source' ? 'Your YouTube watermark goes on it (Settings › Watermark), so every frame is made again. That takes much longer than copying the picture.'
           : 'A new size means every frame is made again. Original skips that.'} Saved in VODs › Exported VODs
           (<a href="#settings/storage">Settings › Storage</a>), apart from your clips and the streams recorded live.</p>
       </section>
@@ -602,8 +604,8 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const [sent, setSent] = useState<SentPart[]>([])
   const loadEdits = useCallback(() => api(Segments, '/api/segments').then(r => {
     setSegEdits(r.edits.filter(e => e.pid === v.pid).map(e => ({ id: e.id, name: e.name })))
-    setSent(sentParts(r.edits, v.pid))
-  }).catch(() => {}), [v.pid])
+    setSent([...sentParts(r.edits, v.pid), ...(v.cleaned ? sentParts(r.edits, v.cleaned) : [])])   // the recording's: the same times
+  }).catch(() => {}), [v.pid, v.cleaned])
   useEffect(() => { void loadEdits() }, [loadEdits])
 
   async function makePlayable() {
@@ -976,7 +978,7 @@ function ExportResult({ job }: { job: NonNullable<VodExportVideo['export_job']> 
 }
 
 /** Export when saved (5.18.0): this saved live stream is being exported on its own, or was. */
-function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; refresh: () => Promise<void> }) {
+function AutoBanner({ a, cleaned, refresh }: { a: NonNullable<VodExportVideo['auto']>; cleaned: boolean; refresh: () => Promise<void> }) {
   const waiting = a.state === 'waiting' || a.state === 'queued' || a.state === 'working'
   const dontExport = () => api(Ok, '/api/autoexport/remove', { id: a.id }).then(refresh).catch(() => {})
   if (waiting && a.exported) {
@@ -996,7 +998,8 @@ function AutoBanner({ a, refresh }: { a: NonNullable<VodExportVideo['auto']>; re
         <Tip text="It isn't exported on its own. Anything already running on it (a scan, the export) carries on: stop that below."><button className="btn sm ghost" onClick={() => void dontExport()}>Don't export it</button></Tip>
       </p>)
   }
-  const what = a.state === 'done' ? 'Exported on its own when the stream was saved.' : a.state === 'cancelled' ? '' : "Couldn't export it on its own when the stream was saved."
+  const what = a.state === 'done' ? (cleaned ? 'This is the finished video, exported on its own when the stream was saved. The untouched recording is under On this PC.'
+    : 'Exported on its own when the stream was saved.') : a.state === 'cancelled' ? '' : "Couldn't export it on its own when the stream was saved."
   return (
     <p className={`banner vodx-wide${a.state === 'failed' ? ' err' : ''}`} data-testid="vodx-auto">{[what, a.note].filter(Boolean).join(' ')}</p>
   )

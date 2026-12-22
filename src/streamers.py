@@ -14,6 +14,8 @@ you: it changes nothing about posting.
   forget(name, history)        Forget a streamer (§9)
   merge(names, keep)           several streamers (a VOD or clips channel, a YouTube handle) counted as one
   split(name)                  a merged streamer back on its own
+  creator(handle, uploader, title)  whose YouTube video it is: the streamer Clip Radar already knows by that name (6.13.0)
+  link_channels()              YouTube channels of streamers it knows, merged into them on their own (6.13.0)
   not_same(names)              "Possibly the same streamer" suggestions you turned down, remembered
 
 Merges are kept as names pointing at the streamer you kept (ledger.merged), never by rewriting rows: every count
@@ -289,6 +291,178 @@ def suggestions(c, names: list, mg: dict) -> list:
 
 
 # ------------------------------------------------------------------------------------------------- the list and a page
+
+# ------------------------------------------------------------------------------------------------- YouTube channels
+#
+# 6.13.0: a streamer's YouTube channel (@JasonTheWeenVODs) is the streamer (jasontheween), not somebody else. A channel
+# is matched by its name only: the same stem as exactly one streamer known from Twitch or your targets, or one you
+# merged it into. Not the same and Split are your word: neither is ever undone here.
+
+VERSION = [0]           # goes up when merges change, so names worked out before are worked out again
+
+
+def _twitch_people(c, mg: dict) -> dict:
+    """{stem: {streamer it counts as: True when it's a target}} for everyone known from Twitch or a Twitch target."""
+    out: dict = {}
+
+    def add(name, who, target=False):
+        st, who = stem(name), norm(who)
+        if len(st) >= 3 and who:
+            people = out.setdefault(st, {})
+            people[who] = people.get(who, False) or target
+    for (who,) in c.execute("SELECT DISTINCT streamer FROM streams WHERE platform='twitch' AND streamer<>''"):
+        add(who, who)
+    for t in _targets():
+        if t.get("platform") == "twitch":
+            add(t.get("channel"), t.get("channel"), True)
+    return out
+
+
+def _kept_apart(c, name: str) -> set:
+    """The streamers you said this name isn't: Not the same, or Split from them."""
+    out = {b if a == name else a for a, b in _not_same(c) if name in (a, b)}
+    for (detail,) in c.execute("SELECT detail FROM events WHERE subject=? AND kind='split'", (f"s:{name}",)):
+        try:
+            out.add(norm(json.loads(detail or "{}").get("from")))
+        except (ValueError, AttributeError):
+            pass
+    return out
+
+
+def _match(c, mg: dict, people: dict, handle: str, uploader: str = "") -> str:
+    """The Twitch streamer a YouTube channel belongs to, '' when none or more than one fits."""
+    name = norm(handle)
+    apart = _kept_apart(c, name) if name else set()
+    if name in mg:                                  # you (or Clip Radar) merged it already
+        return _login(mg, people, mg[name])
+    if name and name in mg.values() and _login(mg, people, name) != name:     # you kept the YouTube name
+        return _login(mg, people, name)
+    for text in (name, uploader):
+        st = stem(text)
+        # a short name ("kai") is only trusted for a streamer you target
+        fits = {w for w, target in people.get(st, {}).items() if len(st) >= 4 or target}
+        fits = {w for w in fits if w not in apart and mg.get(w, w) not in apart}
+        whos = {mg.get(w, w) for w in fits}
+        if len(whos) > 1 and st in fits:             # jason and jasontv both stream: "Jason VODs" is jason's
+            fits, whos = {st}, {mg.get(st, st)}
+        if len(whos) == 1:
+            return st if st in fits else sorted(fits, key=lambda w: (len(w), w))[0]
+    return ""
+
+
+def _login(mg: dict, people: dict, kept: str) -> str:
+    """A merged streamer's Twitch name, which is what they're known by; the name you kept when there's none."""
+    twitch = {w for group in people.values() for w in group}
+    if kept in twitch:
+        return kept
+    return next((w for w in sorted(twitch, key=lambda w: (len(w), w)) if mg.get(w, w) == kept), kept)
+
+
+_ARCHIVE = re.compile(r"(clips?|vods?|archives?|highlights|news)\b", re.I)
+
+
+def _titled(people: dict, title: str) -> str:
+    """The one streamer a video's title names ("Yugi2x reacts to..."), '' when it names none or several."""
+    words = re.findall(r"[a-z0-9_]+", str(title or "").lower())
+    said = {"".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)}
+    hits = {w for group in people.values() for w in group if len(w) >= 4 and w in said}
+    return hits.pop() if len(hits) == 1 else ""
+
+
+def creator(handle: str, uploader: str = "", title: str = "") -> str:
+    """Whose YouTube video this is, by its channel's @handle and name: the streamer Clip Radar knows ("jasontheween"
+    for @JasonTheWeenVODs), or '' when it isn't one it knows. A clips or VODs channel named after nobody it knows
+    goes by the one streamer the video's title names. Never raises."""
+    c = _conn()
+    if c is None:
+        return ""
+    try:
+        mg = ledger.merged(c)
+        people = _twitch_people(c, mg)
+        who = _match(c, mg, people, handle, uploader)
+        if not who and (_ARCHIVE.search(norm(handle)) or _ARCHIVE.search(uploader or "")):
+            who = _titled(people, title)
+            who = "" if who in _kept_apart(c, norm(handle)) else who
+        return who
+    except Exception:       # noqa: BLE001  not knowing whose it is never stops a video
+        return ""
+    finally:
+        c.close()
+
+
+def link_channels(handle: str = "", uploader: str = "") -> int:
+    """Merge YouTube channels into the streamer they belong to, so Streamers, History and Results count them as one:
+    the one given, or every one in the history. Split takes one back out, for good. Returns how many were merged."""
+    c = _conn()
+    if c is None:
+        return 0
+    try:
+        mg = ledger.merged(c)
+        people = _twitch_people(c, mg)
+        twitch = {w for group in people.values() for w in group}
+        if handle:
+            names = {norm(handle)}
+        else:
+            names = {norm(w) for (w,) in c.execute("SELECT DISTINCT streamer FROM streams WHERE platform='youtube'")}
+            names |= {norm(t.get("channel")) for t in _targets() if t.get("platform") == "youtube"}
+        found = []
+        for n in sorted(names):
+            if not NAME.match(n) or n in twitch or n in mg or n in mg.values():
+                continue
+            who = _match(c, mg, people, n, uploader)
+            if who and mg.get(who, who) != n:
+                found.append((n, who))
+    finally:
+        c.close()
+    if not found:
+        return 0
+    now = time.time()
+
+    def go(c):
+        done = 0
+        for n, who in found:
+            now_mg = ledger.merged(c)
+            k = now_mg.get(who, who)
+            if n in now_mg or n == k:
+                continue
+            c.execute("INSERT INTO streamer_merges(name, kept, at) VALUES (?,?,?) ON CONFLICT(name) DO NOTHING", (n, k, now))
+            ledger._event(c, f"s:{n}", "merged", "auto", now, "auto", {"into": k})
+            done += 1
+        return done
+    n = ledger.write(go)
+    if n:
+        VERSION[0] += 1
+        _log("linked", n=n)
+        ledger.match_posts()
+    return n
+
+
+def link_soon(handle: str = "", uploader: str = "", delay: float = 0.0) -> None:
+    """link_channels in the background: nothing waits for it, and a history that can't be written is left for next time."""
+    def go():
+        try:
+            link_channels(handle, uploader)
+        except Exception:       # noqa: BLE001
+            pass
+    t = threading.Timer(delay, go)
+    t.daemon, t.name = True, "streamer-link"
+    t.start()
+
+
+def known_names() -> list:
+    """Every streamer's name Clip Radar has seen, for the spell check: targets, streams, and names you merged."""
+    out = [str(t.get(k) or "") for t in _targets() for k in ("name", "channel")]
+    c = _conn()
+    if c is not None:
+        try:
+            out += [str(x or "") for r in c.execute("SELECT name, display FROM streamers") for x in r]
+            out += [str(w or "") for (w,) in c.execute("SELECT DISTINCT streamer FROM streams")]
+        except Exception:       # noqa: BLE001
+            pass
+        finally:
+            c.close()
+    return sorted({n.strip().lstrip("@") for n in out if n.strip().lstrip("@")})
+
 
 def streamer_list(now: Optional[float] = None) -> dict:
     """Every streamer Clip Radar knows of: anyone with moments, posts, a target, or something you filled in; names you
@@ -699,6 +873,7 @@ def merge(names: list, keep: str) -> dict:
             ledger._event(c, f"s:{o}", "merged", "you", now, "you", {"into": k})
         return k
     k = ledger.write(go)
+    VERSION[0] += 1
     _log("merged", n=len(set(picked) | {keep}))
     ledger.match_posts()
     return page(k)
@@ -717,6 +892,7 @@ def split(name: str) -> dict:
         ledger._event(c, f"s:{name}", "split", "you", time.time(), "you", {"from": r[0]})
         return ledger.merged(c).get(r[0], r[0])
     kept = ledger.write(go)
+    VERSION[0] += 1
     _log("split")
     ledger.match_posts()
     return page(kept)
@@ -732,6 +908,7 @@ def not_same(names: list) -> dict:
     ledger.write(lambda c: c.executemany(
         "INSERT INTO streamer_not_same(a, b, at) VALUES (?,?,?) ON CONFLICT(a, b) DO NOTHING",
         [(a, b, now) for a, b in pairs]))
+    VERSION[0] += 1
     return streamer_list()
 
 
