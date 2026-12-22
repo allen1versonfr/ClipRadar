@@ -124,7 +124,7 @@ export function App() {
   const reviewing = view === 'review' && route.pid ? { pid: route.pid, live: route.live } : lastReview
   const reviewHref = lastReview ? `#review/${lastReview.live ? 'live/' : ''}${lastReview.pid}` : '#review'
   if (stopped) return <div className="stopped" role="status">Clip Radar has stopped. You can close this window.</div>
-  const rendering = queue.data?.active ?? 0
+  const rendering = queue.data?.active ?? 0, held = queue.data?.held ?? 0
   const linksNeeded = queue.data?.links_needed ?? 0
   const needsYou = status.data?.needs_you ?? 0                    // 5.11.0: scheduled posts that need you
   const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : id === 'schedule' ? needsYou : 0)
@@ -139,7 +139,8 @@ export function App() {
             {v.label}
             {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}
               aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed`
-                : v.id === 'schedule' ? `${badge(v.id)} post${badge(v.id) === 1 ? ' needs' : 's need'} you` : `${badge(v.id)} rendering`}>{badge(v.id)}</b>}
+                : v.id === 'schedule' ? `${badge(v.id)} post${badge(v.id) === 1 ? ' needs' : 's need'} you`
+                : [rendering > held && `${rendering - held} rendering`, held && `${held} waiting`].filter(Boolean).join(', ')}>{badge(v.id)}</b>}
           </a>
         ))}
         {/* from another device (server mode) Quit would stop Clip Radar on the PC: it's only offered there */}

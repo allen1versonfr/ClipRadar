@@ -63,7 +63,7 @@ export function PerformancePanel() {
                        ['gaming', 'Gaming mode', "New renders, titles, Deep scan, compilations and song erasing wait until you pick another option. Use it for a game Clip Radar doesn't notice, like one in a window."]]} />
         <small className="muted" data-testid="perf-exports">{pr?.priority === 'fast'
           ? 'Export VOD and Segments use every core.'
-          : 'Live streams are still recorded and their moments found. Clips already rendering finish. Export VOD and Segments still run, below normal priority.'}</small>
+          : 'While work waits, live streams are still recorded and their moments found, and clips already rendering finish. Export VOD and Segments still run, below normal priority.'}</small>
       </div>
       {p && (
         <p className="fine" data-testid="perf-info">
