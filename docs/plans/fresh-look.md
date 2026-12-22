@@ -11,7 +11,8 @@ number and drawing in them is made up.
 **Contents:** [1 The ideas](#1-the-ideas) · [2 Moments](#2-moments) · [3 Home](#3-home) · [4 Exports](#4-exports) ·
 [5 Schedule](#5-schedule) · [6 Results](#6-results) · [7 The other screens](#7-the-other-screens) ·
 [8 Rules that change](#8-rules-that-change-in-designmd) · [9 Speed](#9-speed-nothing-gets-slower) · [10 Phases](#10-phases) ·
-[11 Tests](#11-tests) · [12 Risks](#12-risks) · [13 Decisions](#13-decisions)
+[11 Tests](#11-tests) · [12 Risks](#12-risks) · [13 Decisions](#13-decisions) ·
+[14 Kept in step with releases](#14-kept-in-step-with-releases)
 
 ---
 
@@ -41,6 +42,11 @@ Green stays the one accent: the main button, what's selected, progress and good 
 - **Behind ⋯:** what's used now and then: detection settings, deep scan, several at once, keyboard shortcuts. The −1f and +1f
   buttons and Set stay in the bottom bar on a wide window, and move to ⋯ on a small one.
 
+- **After a skip**, the "why did you skip it" buttons (6.14.0) show for a moment under the Skip gate, where your eyes already are.
+- **A running joke** in the clip (6.15.0) keeps its line and link, under the title on the right.
+- **Drawing on the video**: dragging a facecam box and **Pick someone** (6.16.0) work on the big video. The gates sit outside
+  the picture, so a drag never presses one.
+
 **A wide YouTube edit** fills the width, and the gates move underneath:
 
 ![Moments with a wide YouTube edit](../images/plans/fresh-look/moments-wide.png)
@@ -59,10 +65,13 @@ rendered and has its own. The Look pictures are drawn once from the paused frame
 
 - **One box for everything.** Today a finished video and a live stream have a card each. Here you paste any link, the switch
   under it moves to **Finished video** or **Live right now**, and the button's words follow. You can flip it yourself.
-- **Settings are one line** with **Change** beside it. Everything that's there today is still there.
+- **Settings are one line** with **Change** beside it. Everything that's there today is still there, Advanced and its **Use the
+  chat in the picture** (6.16.0) included.
 - **Where your clips are:** to go through, rendering, ready to post, scheduled, posted this week. Each opens its screen.
 - **Your streams** show a picture and the signal. **Carry on** opens one where you left off.
 - **Watching for** is today's Targets, with their settings opening from the row.
+- **Room for one waiting line** beside the counts: the [gaming plan](background-clipping.md) wants Home to say "6 clips will be
+  finished when the game closes". Whichever ships second uses the other's.
 
 **In the code:** `VodCard` and `LiveCard` keep their settings and requests, and share one box. A Twitch channel link is live and
 `/videos/` is finished. A YouTube link can be either, so it starts on Finished video. New: `/api/recent` sends a small curve
@@ -98,7 +107,8 @@ The counts come from the queue, the schedule and Results, in one new `/api/overv
 ## 7. The other screens
 
 Streamers, History, Export VOD, Segments and Settings get the new colours, lettering, buttons and menu, and keep their layout.
-Settings keeps its search and every "?" explanation.
+Settings keeps its search and every "?" explanation. That covers what History gained in 6.14.0 and 6.15.0: skip reasons,
+Running jokes, Make a compilation and What it missed.
 
 ## 8. Rules that change in `DESIGN.md`
 
@@ -123,10 +133,13 @@ Kept: dark only, one green accent, quiet motion, score colours, every setting ex
 - **The bigger preview** must hold the frame rate it has today, measured before and after with a Look on. If it can't, the
   preview keeps drawing at today's size and is only shown larger.
 - **Posters** load as they scroll into view.
+- **Beside a game:** nothing new draws while the window is minimized or hidden, and nothing moves by itself while it's only
+  open behind something. The gaming plan is taking work off the graphics card, and this must not add any.
 
 ## 10. Phases
 
-Each is its own release, so the app always works and one can be undone without the others.
+Each is its own release, so the app always works and one can be undone without the others. The numbers assume nothing else
+ships first; if something does, a phase takes the next free one.
 
 | Phase | What | Release |
 |---|---|---|
@@ -163,3 +176,21 @@ Settled when the owner approved the plan on 2026-12-22:
 1. Build it as the mock-ups show it.
 2. Skip is on the left and Keep on the right.
 3. Exports opens on the wall the first time, then on whichever view was used last.
+
+## 14. Kept in step with releases
+
+Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
+
+**Checked up to 6.17.0 on 2026-12-22.**
+
+| Version | What it means here |
+|---|---|
+| 6.13.0 | Nothing: Export VOD keeps its layout |
+| 6.14.0 | The skip reasons need a place beside the Skip gate (§2) |
+| 6.15.0 | The running joke line on Moments (§2); History's new parts keep their layout (§7) |
+| 6.16.0 | Facecam boxes and Pick someone on the bigger video (§2); a new choice in Home's Advanced (§3) |
+| 6.17.0 | Looks, which §2 shows as pictures, and Save picture, which stays in the Clip tab |
+
+**Being worked on:** the [gaming plan](background-clipping.md)
+([#271](https://github.com/allen1versonfr/ClipRadar/pull/271), [#272](https://github.com/allen1versonfr/ClipRadar/pull/272)).
+So far it only measures and changes no screen. Later it adds the waiting line on Home (§3).
