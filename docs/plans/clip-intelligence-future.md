@@ -26,12 +26,12 @@ Most items depend on history piling up, so they're listed roughly in the order t
 | F10. Compilations and "Make again" | Primary Phase 5, F5 or F6 helps | Primary Phase 5 |
 | F11. Controlled A/B posts | Primary Phase 6 | Primary Phase 6 |
 | F12. Watch time from Studio analytics | Primary Phase 6 | Views alone prove too noisy |
-| F13. Moments it missed | F1-F3 | Shipped in 6.15.0 |
 | F13. Knowledge graph and Obsidian export | Primary Phase 5 | Any time after |
 | F14. Questions in plain English | Primary Phase 5 saved questions | After F13 or alone |
 | F15. Smaller ideas | Varies | Varies |
 | F16. Analytics exports and posting windows | Account-day import shipped in v6.6.4 | Continue per-post matching after Primary Phase 2 |
 | F17. Results data coverage | Daily estimate counts shipped in v6.6.3 | Continue once Ledger can report post and measurement states |
+| F18. Moments it missed | F1-F3 | Shipped in 6.15.0 |
 
 ---
 
@@ -158,7 +158,7 @@ posts) points the same way as "too noisy", but 51 posts can't settle it. First s
 in, which watch-time numbers each site's Studio page shows for one post, and after how long. Then store them as readings of
 their own, never mixed with views, and use them in learning only once they beat views on the same held-out posts.
 
-## F13. Moments it missed
+## F18. Moments it missed
 
 **Shipped in 6.15.0** (`src/missed.py`, History › What it missed). The ledger keeps the moments viewers clipped on Twitch
 and the ones you added by hand, and whether Clip Radar had suggested each. **Next, only if it proves useful:** what the

@@ -1,5 +1,5 @@
 """
-Moments it missed (6.15.0, F13 of docs/plans/clip-intelligence-future.md): what viewers clipped on Twitch, or you added
+Moments it missed (6.15.0, F18 of docs/plans/clip-intelligence-future.md): what viewers clipped on Twitch, or you added
 by hand, that Clip Radar hadn't suggested. Kept in the ledger (`viewer_moments`, written by ledger._import_dir each time a
 project folder is read), so it's still there once the VOD is deleted. History shows it.
 
