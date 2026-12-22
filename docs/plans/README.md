@@ -16,7 +16,7 @@ tests, and the risks.
 | [Scheduled posting to TikTok and YouTube Shorts](scheduled-posting.md) | — | A0 + A1 built (5.11.0), A2 (5.12.0), B (5.13.0) |
 | [Clip Intelligence, part 1: memory, streamers, history, learning from views](clip-intelligence-primary.md) | — | Phases 0–2 shipped in v6.0.0, v6.1.0 and v6.7.0. Phases 3–6 (Studio data and YouTube uploads, streamer pages, History, learning from views) have no date. |
 | [Clip Intelligence, part 2: later](clip-intelligence-future.md) | — | Roadmap with shipped daily Results coverage and Studio report import marked through v6.6.4 |
-| [Clipping in the background while gaming](background-clipping.md) | — | Planned. GPU spikes first; native code only where §8 says. Replaces the Rust/C++ draft of December 2026 |
+| [Clipping in the background while gaming](background-clipping.md) | — | Planned. GPU spikes first, starting with a lighter Whisper model for titles; native code only where §8 says. Replaces the Rust/C++ draft of December 2026 |
 
 **Clip Intelligence** is split in two on purpose. Part 1 tracks the shipped ledger foundation and the planned matching, streamer pages, History tab, and learning from views. Its phase 5 carries out phases 3–5 of
 [learning-from-views.md](learning-from-views.md), using that plan's thresholds. Part 2 keeps the larger ideas
