@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.19.1] - 22/12/2026
+
+### Fixed
+- **Full exports wait for a game too.** An Export VOD that makes the picture again now waits to start while a full-screen game
+  is in front, and a Segments export waits before its next stretch. What's already rendering finishes, and an export that
+  only copies the picture doesn't wait.
+
 ## [6.19.0] - 22/12/2026
 
 ### Changed

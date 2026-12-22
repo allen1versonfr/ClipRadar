@@ -58,12 +58,12 @@ export function PerformancePanel() {
       </div>
       <div className="fld render-priority">While rendering
         <Seg label="While rendering" value={pr?.priority ?? 'responsive'} onChange={v => void save({ priority: v === 'gaming' ? 'gaming' : v === 'fast' ? 'fast' : 'responsive' })}
-             options={[['responsive', 'Keep the PC responsive', "Work runs below normal priority, so your other programs go first. While a full-screen game is in front, new renders, titles, Deep scan, compilations and song erasing wait until a minute after you leave it."],
+             options={[['responsive', 'Keep the PC responsive', "Work runs below normal priority, so your other programs go first. While a full-screen game is in front, new renders, full exports, titles, Deep scan, compilations and song erasing wait until a minute after you leave it."],
                        ['fast', 'Finish faster', "Everything runs at normal priority, and nothing waits for a game. It's done sooner, but games and other programs can stutter."],
-                       ['gaming', 'Gaming mode', "New renders, titles, Deep scan, compilations and song erasing wait until you pick another option. Use it for a game Clip Radar doesn't notice, like one in a window."]]} />
+                       ['gaming', 'Gaming mode', "New renders, full exports, titles, Deep scan, compilations and song erasing wait until you pick another option. Use it for a game Clip Radar doesn't notice, like one in a window."]]} />
         <small className="muted" data-testid="perf-exports">{pr?.priority === 'fast'
           ? 'Export VOD and Segments use every core.'
-          : 'While work waits, live streams are still recorded and their moments found, and clips already rendering finish. Export VOD and Segments still run, below normal priority.'}</small>
+          : 'While work waits, live streams are still recorded and their moments found, and what\'s already rendering finishes. A Segments export waits before its next stretch.'}</small>
       </div>
       {p && (
         <p className="fine" data-testid="perf-info">

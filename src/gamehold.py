@@ -2,8 +2,9 @@
 Heavy work waits while a game is in front (docs/plans/background-clipping.md, phase 2), so the game doesn't stutter.
 
 What waits: queued renders, captions heard ahead, titles, Deep scan, Suggest segments' listening, the song eraser, pulling
-music out to name a song or check it's gone, and compilations. What doesn't: recording, finding moments, cutting and saving their footage, and a clip that's already
-rendering, its captions included (they have a time limit, and a render left standing would fail on it).
+music out to name a song or check it's gone, compilations, and an Export VOD or the next stretch of a Segments export. What
+doesn't: recording, finding moments, cutting and saving their footage, and what's already rendering, its captions included
+(they have a time limit, and a render left standing would fail on it).
 
 Settings › Performance › While rendering decides:
   responsive (the default)   waits while a game is in front, and until none has been for AFTER seconds

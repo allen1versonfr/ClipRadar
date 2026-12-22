@@ -181,5 +181,53 @@ check("then it goes on, and stops saying it waits", bool(pulled) and left == [[]
 gamehold.wait()
 check("nothing to wait for isn't counted", gamehold.held[0] == before + 1)
 
+# ---- 6.19.1: a full export waits before it starts; one that only copies the picture, and a preview, don't
+import types  # noqa: E402
+import vodexport  # noqa: E402
+
+
+class WentOn(Exception):
+    pass
+
+
+def went_on(*a):
+    raise WentOn
+
+
+steps, ended = [], []
+fake = types.SimpleNamespace(job_logger=lambda j: print, job_check=lambda j: lambda: None, job_step=lambda j: steps.append,
+                             job_progress=lambda j, lo, hi: lambda f: None)
+kept = vodexport.engine.probe, vodexport.can_copy, vodexport.locations.temp_dir, vodexport.render_opts
+vodexport.render_opts = lambda S, o, info: vodexport.engine.RenderOpts()
+vodexport.engine.probe = lambda v: {"has_audio": False, "width": 1920, "height": 1080, "fps": 30.0, "duration": 60.0, "vcodec": "h264"}
+vodexport.locations.temp_dir = went_on                       # the first thing it does after the wait
+
+
+def export(copies, **k):
+    vodexport.can_copy = lambda o, info: copies
+    try:
+        vodexport.render_range(fake, {"id": "j"}, {"video": "x.mp4", "workdir": "w"}, vodexport.clean_options({}, 60.0), 0.0, 60.0, "o.mp4", **k)
+    except WentOn:
+        ended.append(1)
+
+
+up[0] = True
+export(True, whole=True)
+check("an export that copies the picture doesn't wait for a game", ended == [1] and not steps, (ended, steps))
+export(False, whole=False)
+check("nor does a preview", ended == [1, 1] and not steps, (ended, steps))
+t = threading.Thread(target=export, args=(False,), kwargs={"whole": True, "part": True, "label": "Part 2 of 5: "}, daemon=True)
+t.start()
+for _ in range(100):
+    if steps:
+        break
+    real_time.sleep(0.05)
+check("a Segments stretch that's rendered waits, and says so", steps[:1] == ["Part 2 of 5: Waiting for the game to close"]
+      and len(ended) == 2, (steps[:2], ended))
+closed()
+t.join(10)
+check("and goes on once the game is closed", len(ended) == 3, ended)
+vodexport.engine.probe, vodexport.can_copy, vodexport.locations.temp_dir, vodexport.render_opts = kept
+
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)
