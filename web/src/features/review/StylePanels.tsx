@@ -8,7 +8,8 @@ import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
 import { FONTS, fontCss } from '../watermark/geometry'
 import { type Cams, camsAt, type Fix, followsCams, moveFix, removeFix } from './cams'
 import { camRects, layoutOf, MAX_CAMS, MAX_TEXT_SIZE } from './draw'
-import { LOOK_OPTIONS, LOOKS } from './look'
+import { LOOKS } from './look'
+import { LookPicker } from './LookPicker'
 import { PickFace } from './PickFace'
 
 // Review's Text and Layout tabs (the original page's #pane-text and #pane-layout): your render style,
@@ -229,8 +230,10 @@ const CAM_TRACK: Array<[string, string, string]> = [
     + 'Fix a box by dragging: Clip Radar remembers how you cut it for this streamer. Where no face is found, the box you drew is used.'],
   ['off', 'Fixed', 'The box stays exactly where you draw it, in every clip.']]
 
-export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, camsBusy = false, onFix }: {
-  opts: RenderOpts; set: SetOpts; pid: string; frameAt: number; framePresets: Preset[]; trackNote: string
+export function LayoutPanel({ opts, set, pid, thumb = '', frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, camsBusy = false, onFix }: {
+  opts: RenderOpts; set: SetOpts; pid: string; frameAt: number
+  /** a picture of the clip, for the Look choices */
+  thumb?: string; framePresets: Preset[]; trackNote: string
   onSavePresets: (list: Preset[]) => Promise<void>
   /** what Clip Radar found over this clip (cams.ts), whether it's still looking, and sending it a correction */
   cams?: Cams | null; camsBusy?: boolean; onFix?: (f: Fix, show?: (segs: CamSeg[]) => CamSeg[]) => void
@@ -395,7 +398,7 @@ export function LayoutPanel({ opts, set, pid, frameAt, framePresets, trackNote, 
         </span>
       </div>
       <div className="fld" data-testid="rv-look">Look
-        <Seg label="Look" value={LOOKS[String(opts.look)] ? String(opts.look) : 'none'} options={LOOK_OPTIONS} onChange={v => set({ look: v })} />
+        <LookPicker value={LOOKS[String(opts.look)] ? String(opts.look) : 'none'} thumb={thumb} onChange={v => set({ look: v })} />
         {!!LOOKS[String(opts.look)] && <Range label="Strength" value={Number(opts.look_amount ?? 100)} min={10} max={100} step={5}
                                               out={pct(opts.look_amount ?? 100)} onChange={v => set({ look_amount: v })} />}
         <span className="hint">Changes the picture's colours, never the title, captions or watermark.</span>

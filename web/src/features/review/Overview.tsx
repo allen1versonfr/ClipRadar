@@ -53,12 +53,12 @@ export function Overview({ clips, curve, dur, cur, free, playhead, onClip, onPre
       const hi = Math.max(3, ...curve), bw = Wd / Math.max(1, n)
       for (let i = 0; i < n; i++) {
         const v = Math.max(0, curve[i]! / hi), h = Math.max(1, v * (base - 8)), lv = heatLevel(v)
-        g.fillStyle = lv === 2 ? '#c4c7ce' : lv === 1 ? '#5a6274' : '#363a44'
+        g.fillStyle = lv === 2 ? '#c3cfc8' : lv === 1 ? '#5f7268' : '#34423a'
         g.fillRect(i * bw, base - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h)
       }
       g.font = '600 10.5px Inter, system-ui, sans-serif'; g.textAlign = 'center'
       for (const { c, x, label } of markers(clips, cur, D, Wd, span, !!live)) {
-        g.fillStyle = keyOf(c) === cur && !free ? '#f0f5f2' : c.state === 'kept' ? acc : c.state === 'skipped' ? '#4a4d56' : isGem(c) ? '#c9a7ff' : '#a3a6ae'
+        g.fillStyle = keyOf(c) === cur && !free ? '#f0f5f2' : c.state === 'kept' ? acc : c.state === 'skipped' ? '#4a584f' : isGem(c) ? '#c9a7ff' : '#9aa89f'
         g.fillText(label, x, Ht - 2)
       }
       if (ph != null) { g.fillStyle = '#f0f5f2'; g.fillRect(Math.round(ph / D * Wd) - 1, 0, 2, base) }
@@ -78,11 +78,13 @@ export function Overview({ clips, curve, dur, cur, free, playhead, onClip, onPre
   }
   return (
     <div className="rv-overview" data-testid="rv-overview">
-      <div className="rv-ov-ruler tnum muted small"><span>0:00</span><span>{live ? 'Whole stream so far. Click a moment to review it.' : 'Click a highlighted range to review it, or anywhere else to preview.'}</span><span>{fmt(dur)}</span></div>
+      <span className="tnum muted small">0:00</span>
       <canvas ref={ref} aria-label="Hype across the stream" data-testid="rv-heat"
+              title={live ? 'Whole stream so far. Click a moment to review it.' : 'The whole stream. Click a highlighted range to review it, or anywhere else to preview.'}
               onClick={e => { const { t } = at(e), hit = clipAt(clips, t, span); if (hit) onClip(hit); else onPreview(t) }}
-              onMouseMove={e => { const { x, w, t } = at(e), hit = clipAt(clips, t, span); setHover({ x, w, text: hit ? `${fmt(t)}  ${hit.title || 'clip'}` : fmt(t) }) }}
+              onMouseMove={e => { const { x, w, t } = at(e), hit = clipAt(clips, t, span); setHover({ x: x + e.currentTarget.offsetLeft, w: w + 2 * e.currentTarget.offsetLeft, text: hit ? `${fmt(t)}  ${hit.title || 'clip'}` : fmt(t) }) }}
               onMouseLeave={() => setHover(null)} />
+      <span className="tnum muted small">{fmt(dur)}</span>
       {hover && <div className="rv-ov-tag tnum" style={{ left: hover.x, transform: `translateX(${tagShift(hover.x, hover.w)})` }}>{hover.text}</div>}
     </div>
   )

@@ -8,7 +8,7 @@ type Call = [string, Record<string, any> | undefined]
 let calls: Call[]
 let queue: Array<Record<string, unknown>>
 const CLIPS = [1, 2, 3].map(id => ({ id, pid: 'p1', start: id * 20, end: id * 20 + 15, title: `Clip ${id}`, quality: 90 - id * 20,
-  vod: '/vod/p1', thumb: '', listened: true, titles: [`Clip ${id}`, `Other ${id}`], ...(id === 2 ? { live_moment: 4 } : {}) }))
+  vod: '/vod/p1', thumb: '/thumb.jpg', listened: true, titles: [`Clip ${id}`, `Other ${id}`], ...(id === 2 ? { live_moment: 4 } : {}) }))
 
 beforeEach(() => {
   calls = []
@@ -97,8 +97,38 @@ describe('Review', () => {
     expect(posted('/api/clip_state')).toContainEqual(expect.objectContaining({ id: 1, state: 'kept' }))
     fireEvent.keyDown(window, { key: 'x' })
     await waitFor(() => expect(posted('/api/clip_state')).toContainEqual(expect.objectContaining({ id: 2, state: 'skipped' })))
-    fireEvent.click(within(screen.getByTestId('toasts')).getByRole('button', { name: 'Needs context' }))
+    fireEvent.click(within(screen.getByTestId('rv-why')).getByRole('button', { name: 'Needs context' }))
     expect(posted('/api/feedback')).toContainEqual({ pid: 'p1', clip: 2, action: 'reason', reason: 'context' })
+    expect(screen.queryByTestId('rv-why')).toBeNull()
+  })
+
+  it('6.22.0: Skip and Keep sit either side of the video, the player in the bar along the bottom, and the rest behind ⋯', async () => {
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    const stage = document.querySelector('.rv-stage')!, dock = document.querySelector('.rv-editor')!
+    expect(stage.contains(screen.getByTestId('rv-skip')) && stage.contains(screen.getByTestId('rv-keep'))).toBe(true)
+    expect(document.querySelector('.rv-phone')!.contains(screen.getByTestId('rv-keep'))).toBe(false)   // never pressed by dragging on the picture
+    await waitFor(() => expect(dock.contains(screen.getByTestId('mute-btn'))).toBe(true))
+    expect(screen.getAllByTestId('mute-btn')).toHaveLength(1)
+    const more = screen.getByTestId('rv-more')
+    expect(screen.getByTestId('rv-detect-open').closest('[hidden]')).not.toBeNull()
+    fireEvent.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByTestId('rv-detect-open').closest('[hidden]')).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('6.22.0: Look is picked from pictures of the clip, each in its own colours', async () => {
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    fireEvent.click(screen.getByRole('tab', { name: 'Layout' }))
+    const looks = within(screen.getByRole('radiogroup', { name: 'Look' })).getAllByRole('radio')
+    expect(looks.map(b => b.textContent)).toEqual(['Off', 'Brighter', 'Vivid', 'Punchy', 'Soft', 'No colour'])
+    expect(looks[0]!.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(looks[5]!)
+    expect(looks[5]!.getAttribute('aria-checked')).toBe('true')
+    expect(looks[5]!.querySelector('img')!.style.filter).toContain('saturate(0')
   })
 
   it('a kept clip taken off Exports stays kept, and can be rendered again (5.29.1)', async () => {
@@ -401,7 +431,7 @@ describe('Review', () => {
     // 5.35.0: an ended session is said calmly, with the button to open it again (not a red error)
     expect((await screen.findByTestId('rv-ended')).textContent).toContain('This session has ended')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Open it from Recent' }).getAttribute('href')).toBe('#home')
+    expect(screen.getByRole('link', { name: 'Open it from Your streams' }).getAttribute('href')).toBe('#home')
   })
 
   it('anything else that went wrong opening a video is still an error', async () => {

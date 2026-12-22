@@ -25,7 +25,6 @@
   --danger: #fb8285;
   --r: 10px;
   --r-lg: 18px;
-  --big: "VC Anton", "Inter", sans-serif;   /* screen names and big numbers; never under 17px (DESIGN.md) */
   --gap: 12px;
   color-scheme: dark;
   font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;

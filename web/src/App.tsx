@@ -133,9 +133,9 @@ export function App() {
   const badge = (id: ViewId) => (id === 'review' ? todo : id === 'exports' ? rendering : id === 'results' ? linksNeeded : id === 'schedule' ? needsYou : 0)
   return (
     <div className="app">
-      {/* 5.35.0: no top bar: the name heads the menu and Quit sits at its foot */}
+      {/* 5.35.0: no top bar: the logo heads the menu and Quit sits at its foot */}
       <nav className="rail" aria-label="Screens">
-        <span className="brand">Clip Radar</span>
+        <img className="brand" src="/ui/icon.svg" alt="Clip Radar" width="44" height="44" />
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
              className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap'].filter(Boolean).join(' ')}>

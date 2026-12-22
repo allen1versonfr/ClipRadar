@@ -12,7 +12,7 @@ describe('5.30.1: Moments layout glitches', () => {
   it('with a clip open, the clip list fits above the whole-stream bar and scrolls inside', () => {
     const css = readFileSync('src/styles/app.css', 'utf8')   // vitest runs from web/
     const wide = css.slice(css.indexOf('@media (min-width: 1001px)'))
-    expect(wide).toContain('.review:has(.rv-main.has-insp) > .rv-grid > .rv-list { max-height: 100%; min-height: 0; }')
+    expect(wide).toMatch(/\.has-clip \.rv-list \{[^}]*min-height: 0;/)
     expect(wide).toMatch(/\.rv-list > \.rv-rows \{[^}]*min-height: 0;[^}]*max-height: none;/)
   })
 })
