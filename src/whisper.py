@@ -258,8 +258,8 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     pick = pick or gpu.choose("captions", model_size, log)
     if pick["engine"] == "vulkan":
         try:
-            return whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting,
-                                         still=still)
+            return whispercpp.transcribe(audio, pick.get("card_size") or model_size, language, log, _HALLUCINATION, progress, check,
+                                         who, waiting, still=still)
         except whispercpp.Failed as e:
             log(f"Whisper on the graphics card stopped ({str(e)[:140]}); this one runs on the CPU.")
     with _busy_lock:

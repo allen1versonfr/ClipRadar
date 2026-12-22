@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.19.0] - 22/12/2026
+
+### Changed
+- **Titles need far less of the graphics card.** With the **Best** Whisper size, titles made on the card now use a lighter
+  model: about 4 seconds each instead of 16, and 0.65 GB of the card's memory instead of 3.6 GB (measured on a Radeon RX
+  7600 XT). It's downloaded once, in the background (574 MB); until it's here, titles go on with the full one.
+- Captions and Deep scan keep the size you picked. A caption never reuses words the lighter model heard for a title.
+
 ## [6.18.2] - 22/12/2026
 
 ### Fixed
