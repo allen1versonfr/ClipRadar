@@ -17,7 +17,7 @@
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
-  <a href="#then-and-now">Then and now</a>
+  <a href="#timeline">Timeline</a>
   &nbsp;·&nbsp;
   <a href="#posting-to-tiktok">Posting to TikTok</a>
   &nbsp;·&nbsp;
@@ -102,9 +102,35 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
   </tr>
 </table>
 
+## Timeline
+
+222 versions in Clip Radar's first 72 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
+
+| When (2026) | Versions | What happened |
+| --- | --- | --- |
+| 12 Oct | 1.0 to 3.0 | Day one, as **VodClipper**: finding moments, the Windows app, live clipping, editing, automatic updates |
+| 13 Oct | 3.0 to 3.8 | A score out of 100 on every clip, live clips without ads, a real trimming timeline |
+| 14 Oct | 3.9 to 4.1 | Renamed **Clip Radar**. YouTube and X, and framing that follows the face |
+| 21 to 29 Oct | 4.2 to 4.27 | The first big real-world tests, uploading to TikTok Studio, every screen rebuilt |
+| 30 Oct to 9 Nov | 4.28 to 4.49 | Fewer and better clips, viewers' own clips as a signal, better titles, AMD and Intel cards |
+| 11 to 18 Nov | 4.50 to 4.53 | Export VOD and Segments |
+| 19 to 29 Nov | 5.0 to 5.8 | **Clip Radar 5**: Erase song, YouTube edits, Targets, use it from your phone |
+| 30 Nov to 9 Dec | 5.9 to 5.40 | Scheduled posting, Results, learning from takedowns |
+| 10 to 21 Dec | 6.0 to 6.12 | **Clip Radar 6**: a lasting history, streamer pages, What's working, going back a version |
+| 22 Dec | 6.13 to 6.17 | Facecams that follow by themselves, running jokes, missed moments, Looks |
+
+### What's next
+
+1. **[A new look](docs/plans/fresh-look.md)**, approved and drawn, in four updates: colours, menu and Home; Moments; Exports and Schedule; Results and the rest.
+2. **[Clipping in the background while gaming](docs/plans/background-clipping.md)** without the game stuttering.
+3. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+4. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
+
+None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
+
 ## Then and now
 
-Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks and over 500 changes later, on a real stream.
+Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks later, on a real stream. A [new look](docs/plans/fresh-look.md) is next.
 
 <table>
   <tr>
@@ -113,16 +139,17 @@ Clip Radar's first screenshots were taken on 12 October 2026, its first day, as 
   </tr>
 </table>
 
-| | Then (2.0.0) | Now (5.36.0) |
+| | Then (2.0.0) | Now (6.17.0) |
 | --- | --- | --- |
-| Finding moments | Chat surges and audio spikes | Chat read for what it means (by chatters, 7TV emotes, laughter in many languages), a laughter, scream and cheer detector, viewers' own clips, YouTube's Most replayed, and Deep scan for quiet lines |
+| Finding moments | Chat surges and audio spikes | Chat read for what it means (by chatters, 7TV emotes, laughter in many languages), a laughter, scream and cheer detector, viewers' own clips, YouTube's Most replayed, Deep scan for quiet lines, and a look back at the moments it missed |
 | Each clip | 24 seconds each, no score | Its own length (15 s to 2 min), a score out of 100 in green, yellow or red, and the reason it was picked |
 | Titles and captions | A Whisper title and word-by-word captions | Two titles to pick from, captions you fix by typing or drag anywhere, 5 caption styles and 8 fonts |
-| Framing | Three vertical layouts | Auto-frame, following the face, punch-in, 9:16, 1:1 or 16:9, and a YouTube edit of every clip |
+| Framing | Three vertical layouts | Auto-frame, facecams followed as they move, punch-in, Looks (colours), 9:16, 1:1 or 16:9, and a YouTube edit of every clip |
 | Safety | None | A content check for what TikTok takes down: flag, hide, mute or bleep |
-| Live | Moments sent to you to review while the stream is on | Targets that start when a streamer goes live, ad breaks left out |
+| Live | Moments sent to you to review while the stream is on | Targets that start when a streamer goes live, ad breaks left out, and a recording that picks up again after a restart |
 | After the clip | Render, then post to TikTok | TikTok and YouTube uploads, a posting schedule, and Results with your views |
 | Whole VODs | None | Export VOD with songs found and erased, and Segments |
+| Memory | None | A history of every moment, a page for each streamer, running jokes, and what your best posts have in common |
 
 
 ## Install
@@ -173,6 +200,8 @@ scripts\build_exe.bat    &rem build dist\ClipRadar\ClipRadar.exe with PyInstalle
 The installer is built from `installer/clipradar.iss` with [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ### Project layout
+
+The main files (each one in `src/` starts with a line saying what it's for):
 
 ```
 src/
@@ -229,7 +258,7 @@ src/
 scripts/          install, run and build scripts
 installer/        Inno Setup script
 tests/            unit tests, and end-to-end tests with a fake Twitch chat and mock Twitch and GitHub APIs
-docs/             user guide and images
+docs/             user guide, plans and images
 ```
 
 ### Tests
@@ -262,6 +291,10 @@ Clip Radar was built and tested on these creators' streams and videos. Thank you
 - **[angeloDNC](https://www.twitch.tv/angelodnc)**: the Twitch stream of 9 November 2024 (the [Internet Archive's copy](https://archive.org/details/dnc241109)), used to check Find segments on a real stream (5.22.0).
 - **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.
 - **The ranking tests** ([scripts/ranking_corpus.txt](scripts/ranking_corpus.txt)), public Twitch VODs from [stableronaldo](https://www.twitch.tv/stableronaldo), [hasanabi](https://www.twitch.tv/hasanabi), [plaqueboymax](https://www.twitch.tv/plaqueboymax), [jinnytty](https://www.twitch.tv/jinnytty), [realkatieb](https://www.twitch.tv/realkatieb), [e11ysa](https://www.twitch.tv/e11ysa), [itskreas](https://www.twitch.tv/itskreas), [mirssadvm](https://www.twitch.tv/mirssadvm), [peereira7](https://www.twitch.tv/peereira7), [bisteconee](https://www.twitch.tv/bisteconee), [papaplatte](https://www.twitch.tv/papaplatte), [coachlim](https://www.twitch.tv/coachlim), [indoorscream](https://www.twitch.tv/indoorscream), [ster](https://www.twitch.tv/ster), [paache_](https://www.twitch.tv/paache_), [agaamuza](https://www.twitch.tv/agaamuza), [ariathome](https://www.twitch.tv/ariathome), [tarik](https://www.twitch.tv/tarik) and [BLAST Premier](https://www.twitch.tv/blastpremier), with the clips their viewers made.
+
+**Tools and models:** [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [TwitchDownloader](https://github.com/lay295/TwitchDownloader), [Whisper](https://github.com/openai/whisper) through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [EfficientAT](https://github.com/fschmid56/EfficientAT) (laughs, screams and cheers), [TIGER](https://github.com/JusperLee/TIGER) and [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (songs), [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) (faces), [ShazamIO](https://github.com/shazamio/ShazamIO), React, pywebview, Inno Setup and PyInstaller. Fonts under the Open Font License and Apache License: Inter, Anton, Montserrat, Poppins, Bebas Neue, Bangers and Luckiest Guy.
+
+**Ideas** (never code) came from [CapCut](https://www.capcut.com/), YouTube Studio's Erase song, [Concat](https://github.com/jub0t/concat) and [PhotoCraft](https://github.com/storytold/photocraft).
 
 Gaming Mode testing included **Assetto Corsa** and **The Witcher 3: Wild Hunt** on a Windows 11 PC with an AMD Ryzen 5 5600X, AMD Radeon RX 7600 XT (16 GB VRAM), and 16 GB RAM.
 

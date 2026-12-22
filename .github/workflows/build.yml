@@ -108,6 +108,7 @@ jobs:
           tests/test_live_floor.py
           tests/test_takedowns.py
           tests/test_shot_scores.py
+          tests/test_docs_private.py
           tests/test_screen.py
           tests/test_live_delay.py
           tests/test_signals.py
