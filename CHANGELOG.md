@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.18.2] - 22/12/2026
+
+### Fixed
+- **Time estimates after a game.** An export that waited for a game counted the wait as its own work, so the next ones were
+  estimated far too long. A step that waited is no longer used for estimates.
+- Recognising songs, and checking that YouTube won't still hear them, now wait for a game like the song eraser does.
+
+## [6.18.1] - 22/12/2026
+
+### Fixed
+- **Clip Radar's window stops drawing behind a game.** Left open behind a full-screen game, it went on drawing up to 180 times
+  a second that nobody could see. It now stops, and is back as soon as you pick it or the game goes. On another screen
+  than the game's it keeps drawing, since you can see it there.
+- Closing a game could make Clip Radar take the program behind it for a game for a few seconds.
+
+## [6.18.0] - 22/12/2026
+
+### Changed
+- **Heavy work waits while you play.** With **Keep the PC responsive** (the default), new renders, titles, Deep scan, Suggest
+  segments, compilations and song erasing wait while a full-screen game is in front, and go on a minute after you leave
+  it, live moments strongest first. Live streams are still recorded and their moments found, and a clip that's already
+  rendering finishes. A full-screen browser or video player doesn't count as a game.
+- **Gaming mode** holds all of that too, not only renders, until you pick another option. **Finish faster** never waits.
+- The bar at the bottom says how many clips and titles are waiting, and for what.
+- When a game starts, speech and song eraser models nobody is using give their memory back at once, not 10 minutes later.
+
 ## [6.17.0] - 22/12/2026
 
 ### Added

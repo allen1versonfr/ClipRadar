@@ -105,7 +105,7 @@ RISKY = ["oh", "no", "pineapple", "that", "was", "wild", "chat"]
 SAY = {"words": WORDS}
 
 
-def fake_words(pr, a, b, model, lang, check=lambda: None, stats=None, task="captions", timer=None):
+def fake_words(pr, a, b, model, lang, check=lambda: None, stats=None, task="captions", timer=None, waiting=None):
     EVENTS.append(("whisper", task))
     t = max(0.0, a + 8.5)
     return [{"start": round(t + i * 0.4, 2), "end": round(t + i * 0.4 + 0.35, 2), "word": w} for i, w in enumerate(SAY["words"])]

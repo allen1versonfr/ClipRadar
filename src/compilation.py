@@ -16,6 +16,7 @@ import threading
 
 import engine
 import exports
+import gamehold
 import history
 import locations
 
@@ -129,6 +130,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
         parts = []
         for i, (x, info) in enumerate(zip(clips, infos)):
             check()
+            gamehold.wait(check, lambda what: step(f"Waiting for {what}"))
             step(f"Getting clip {i + 1} of {len(clips)} ready")
             part = os.path.join(tmp, f"{i:03d}.mp4")
             _one(x["path"], info, part, SHAPES[shape], check)

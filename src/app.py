@@ -185,6 +185,7 @@ def run_window(url: str) -> bool:
     if hasattr(window, "get_cookies"):
         twitchauth.login_impl[0] = twitch_login
     quitting = {"ok": False}
+    closed_for_good = threading.Event()
 
     def to_tray() -> bool:
         """5.11.0: posts scheduled, so closing the window hides Clip Radar in the notification area and it keeps
@@ -232,6 +233,8 @@ def run_window(url: str) -> bool:
     window.events.closing += on_closing
     server.shutdown_hook[0] = really_quit
     window_vis.follow_minimize(window)
+    window.events.shown += lambda *a: window_vis.follow_game(window, closed_for_good.is_set)
+    window.events.closed += lambda *a: closed_for_good.set()
 
     def show_front():
         """5.41.0: Clip Radar opened again while running: this window comes back, in front."""
@@ -243,7 +246,7 @@ def run_window(url: str) -> bool:
         try:
             window.show()
             window.restore()
-            window_vis.page_visible(window, True)
+            window_vis.show(window)
             window.on_top = True        # Windows won't let another process take the focus; a moment on top will do
             time.sleep(0.3)
             window.on_top = False

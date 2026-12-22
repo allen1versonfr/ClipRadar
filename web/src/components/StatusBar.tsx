@@ -20,7 +20,9 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
   const held = queue?.held ?? 0
   const active = (queue?.active ?? 0) - held
   if (active) tasks.push({ text: `Rendering ${plural(active, 'clip')}`, href: '#exports' })
-  if (held) tasks.push({ text: `Gaming mode · ${plural(held, 'clip')} waiting`, href: '#exports' })
+  const waiting = [held && plural(held, 'clip'), queue?.titles && plural(queue.titles, 'title')].filter(Boolean).join(' and ')
+  if (waiting) tasks.push({ text: `${waiting} waiting for ${queue?.why === 'game' ? 'the game to close' : 'Gaming mode to be turned off'}`,
+                            href: queue?.why === 'game' ? '#exports' : '#settings/perf' })
   // 5.11.0: scheduled posting
   if (status?.posting) tasks.push({ text: `Posting to ${status.posting.platform === 'tiktok' ? 'TikTok' : 'YouTube Shorts'}: ${status.posting.title || 'a clip'}`, href: '#schedule' })
   if (status?.needs_you) tasks.push({ text: `${plural(status.needs_you, 'post')} ${status.needs_you === 1 ? 'needs' : 'need'} you`, href: '#schedule', err: true })

@@ -37,6 +37,7 @@ import numpy as np
 import audio_events
 import autoexport
 import engine
+import gamehold
 import render
 import whisper
 import exports
@@ -1304,7 +1305,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             eraser = songerase.available()
             step(f"Erasing songs from {engine.fmt_ts(total)}" if eraser else f"Taking the music out of {engine.fmt_ts(total)} (voices stay)")
             voice_src = os.path.join(tmpdir, f"voice_{uuid.uuid4().hex[:8]}.flac")
-            t0 = time.time()
+            t0, held = time.time(), gamehold.held[0]
             fn = songerase.erase if eraser else voicekeep.keep_voice
             # it may have grown: parts the recording wasn't heard in (5.7.8: grow, not set on the plan alone, which failed
             # the eraser's first move; and at the card's speed when it runs there)
@@ -1335,7 +1336,8 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             # 5.23.0: the model takes one stretch at a time: the other one waiting says so
             doing = f"Erasing songs from {engine.fmt_ts(total)}" if eraser else f"Taking the music out of {engine.fmt_ts(total)} (voices stay)"
             wait_model = lambda on: step((("Waiting for the song eraser" if eraser else "Waiting for the music remover")   # noqa: E731
-                                          + ": another segment is using it, one at a time") if on else doing)
+                                          + ": another segment is using it, one at a time") if on is True
+                                         else f"Waiting for {on}" if on else doing)
             try:
                 if known_src:       # on top of the sound the named songs were already taken out of
                     got = fn(known_src, [rel(x, y) for x, y in voice], voice_src, start=0.0, length=0.0,
@@ -1362,7 +1364,9 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                 erased_voice = True
                 if eraser:
                     where = songerase.status()
-                    if where.get("where") == "cpu":         # the graphics card's speed is kept by songerase itself
+                    if gamehold.held[0] != held:            # 6.18.2: it waited for a game, so this isn't its speed
+                        pass
+                    elif where.get("where") == "cpu":       # the graphics card's speed is kept by songerase itself
                         exporteta.learn("voderase", "", total, time.time() - t0)
                     elif where.get("where") == "gpu":       # and on real exports (5.45.0)
                         exporteta.learn("voderase", "gpu", total, time.time() - t0)
@@ -1381,15 +1385,18 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             step("Checking YouTube won't still hear the songs")
             erased = sorted(([rel(x, y) for x, y in voice] if erased_voice else []) + [rel(x, y) for x, y, _ in known])
             src_ = audio_src
-            t_claim = time.time()
+            t_claim, held = time.time(), gamehold.held[0]
+            checking = "Checking YouTube won't still hear the songs"
             # 5.8.4: said when it starts (issue 139: an export on 11/23 logged nothing for its check at all, so whether it
             # ran couldn't be told afterwards)
             log(f"Checking YouTube won't still hear the songs in {engine.fmt_ts(sum(q - p for p, q in erased))} of erased sound...")
             try:
                 sep = can_erase() and songerase.available()
-                left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep)
-                exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep), sum(q - p for p, q in erased),
-                                time.time() - t_claim)
+                left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep,
+                                          waiting=lambda what: step(f"Waiting for {what}" if what else checking))
+                if gamehold.held[0] == held:
+                    exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep), sum(q - p for p, q in erased),
+                                    time.time() - t_claim)
             except engine.Cancelled:
                 raise
             except Exception as e:      # noqa: BLE001  5.7.1: the check is a safety net; it failing isn't a failed export
@@ -1855,7 +1862,7 @@ def _start(S, pid: str, key: str, kind: str, fn) -> dict:
     return job
 
 
-def name_songs(pr: dict, progress=lambda x: None, check=lambda: None, log=lambda m: None) -> dict:
+def name_songs(pr: dict, progress=lambda x: None, check=lambda: None, log=lambda m: None, waiting=lambda what: None) -> dict:
     """Which song each music stretch is (5.3, songid.py): recognised with Shazam, its recording found on YouTube, so
     Erase song takes that exact recording out, the way YouTube Studio's does. Kept with the scan."""
     import songid
@@ -1865,7 +1872,7 @@ def name_songs(pr: dict, progress=lambda x: None, check=lambda: None, log=lambda
     if not songid.available():
         log("Song recognition isn't installed (shazamio): Erase song uses the eraser model.")
         return scan
-    n = songid.name_spans(pr["video"], scan["spans"], locations.temp_dir("songs"), lambda f: progress(f * 0.6), check, log)
+    n = songid.name_spans(pr["video"], scan["spans"], locations.temp_dir("songs"), lambda f: progress(f * 0.6), check, log, waiting)
     spread_songs(pr, scan, lambda f: progress(0.6 + f * 0.4), check, log)
     scan["named"] = time.time()
     _write_json(_scan_file(pr), dict(scan, video=_sig(pr)))
@@ -1968,7 +1975,8 @@ def start_scan(S, pid: str, recognise_only: bool = False, everywhere: bool = Fal
         step("Recognising the songs")
         whole_too = not recognise_only and _can_recognise()
         try:
-            name_songs(pr, S.job_progress(job, 0 if recognise_only else 0.3, 0.6 if whole_too else 1), check, log)
+            name_songs(pr, S.job_progress(job, 0 if recognise_only else 0.3, 0.6 if whole_too else 1), check, log,
+                       lambda what: step(f"Waiting for {what}" if what else "Recognising the songs"))
         except engine.Cancelled:
             raise
         except Exception as e:          # noqa: BLE001  the scan itself is done: recognising is a bonus

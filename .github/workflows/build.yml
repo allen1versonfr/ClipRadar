@@ -104,6 +104,7 @@ jobs:
           tests/test_bench_replay.py
           tests/test_bench_sources.py
           tests/test_eval_title_models.py
+          tests/test_gamehold.py
           tests/test_instance.py
           tests/test_show_file.py
           tests/test_live_floor.py

@@ -101,7 +101,7 @@ held = call("/api/queue")
 check("Gaming mode keeps the clip queued and reports why",
       held["items"][-1]["status"] == "queued" and held["eta"] is None and "Gaming mode" in held["held"][0])
 summary = call("/api/queue/summary")
-check("the compact queue response reports held clips", summary == {"active": 1, "held": 1, "links_needed": 0}, summary)
+check("the compact queue response reports held clips", summary == {"active": 1, "held": 1, "why": "gaming", "titles": 0, "links_needed": 0}, summary)
 call("/api/export", {"priority": "responsive"})
 deadline = time.time() + 180
 while time.time() < deadline:

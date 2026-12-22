@@ -14,6 +14,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('StatusBar while work is held for a game', () => {
+  const bar = (queue: object) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...BASE, available: false }), { status: 200 })))
+    render(<StatusBar status={undefined} error={undefined} queue={{ active: 0, held: 0, why: '', titles: 0, links_needed: 0, ...queue }} />)
+    return screen.queryAllByRole('link').map(a => [a.textContent, a.getAttribute('href')])
+  }
+  it('says what waits for the game', () => {
+    expect(bar({ active: 4, held: 3, why: 'game', titles: 1 })).toEqual([['Rendering 1 clip', '#exports'],
+      ['3 clips and 1 title waiting for the game to close', '#exports']])
+  })
+  it('says so with only titles waiting', () => {
+    expect(bar({ why: 'game', titles: 2 })).toEqual([['2 titles waiting for the game to close', '#exports']])
+  })
+  it('leads to the setting when Gaming mode holds them', () => {
+    expect(bar({ active: 1, held: 1, why: 'gaming' })).toEqual([['1 clip waiting for Gaming mode to be turned off', '#settings/perf']])
+  })
+  it('says nothing when nothing waits', () => {
+    expect(bar({ why: 'game' })).toEqual([])
+  })
+})
+
 describe('StatusBar update link (6.10.0, going back)', () => {
   it('offers a newer version', async () => {
     serve(BASE)
