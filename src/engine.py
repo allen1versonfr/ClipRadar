@@ -276,7 +276,7 @@ def _save_meta(workdir: str, **kv):
 from storage import (  # noqa: E402,F401
     _clip_files, _dir_size, _has_vod, _project_dirs, _prune, _remove, _size, _vod_files,
     delete_clips, delete_vods, recent_projects, storage_summary, VIDEO_EXT, _folder_files, delete_folder, folder_use,
-    hide_recent, _keep_history,
+    cover_file, hide_recent, _keep_history,
 )
 
 

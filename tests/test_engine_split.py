@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 # the sections moved out of engine.py so far: module -> the names it took
 MOVED = {
-    "storage": ["VIDEO_EXT", "_keep_history", "_folder_files", "delete_folder", "folder_use", "hide_recent", "storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
+    "storage": ["VIDEO_EXT", "_keep_history", "_folder_files", "delete_folder", "folder_use", "cover_file", "hide_recent", "storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
                 "_has_vod", "_clip_files", "_size", "_dir_size", "_remove", "_prune"],
     "acquire": ["Source", "started_at", "local_workdir", "_meta", "acquire", "LOW_HEIGHT", "low_quality", "_video_format",
                 "_write_info", "_sound_part", "_size_of", "_Soon", "_check_download_space", "probe_url",

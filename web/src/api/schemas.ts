@@ -354,7 +354,12 @@ export const RecentItem = z.looseObject({
   duration: z.number().default(0),
   review: z.looseObject({ kept: z.number().default(0), skipped: z.number().default(0), todo: z.number().default(0) })
     .nullable().optional(),
+  /** 6.21.0: its picture, and how loud it was (levels 0-100, and which of them hold a found clip) */
+  thumb: z.string().default(''),
+  signal: z.looseObject({ v: z.array(z.number()).default([]), clips: z.array(z.number()).default([]) }).nullable().optional(),
 })
+/** Home's counts (6.21.0): finished clips not posted yet, posts due, and posts in the last 7 days. */
+export const Overview = z.looseObject({ ready: z.number().default(0), scheduled: z.number().default(0), posted: z.number().default(0) })
 export const Recent = z.array(RecentItem)
 export type RecentItem = z.infer<typeof RecentItem>
 

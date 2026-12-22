@@ -42,6 +42,7 @@ describe('Targets', () => {
     expect(within(rows[0]!).getByTestId('rec-badge').textContent).toBe('REC · full stream')     // its full stream is being saved
     expect(within(rows[1]!).queryByRole('link', { name: 'Open' })).toBeNull()
     expect(within(rows[1]!).queryByTestId('rec-badge')).toBeNull()
+    fireEvent.click(within(rows[1]!).getByTestId('target-edit'))
     expect((within(rows[1]!).getByTestId('target-on') as HTMLInputElement).checked).toBe(false)
   })
 
@@ -63,6 +64,7 @@ describe('Targets', () => {
     localStorage.setItem('vc_livePrepSongs', JSON.stringify(false))
     show()
     await screen.findAllByTestId('target')
+    fireEvent.click(screen.getByTestId('target-new'))
     fireEvent.change(screen.getByTestId('target-input'), { target: { value: 'twitch.tv/pokimane' } })
     fireEvent.click(screen.getByTestId('target-add'))
     await waitFor(() => expect(sent('/api/targets/add')).toHaveLength(1))
@@ -77,6 +79,7 @@ describe('Targets', () => {
   it("a channel it can't watch says what to type", async () => {
     show()
     await screen.findAllByTestId('target')
+    fireEvent.click(screen.getByTestId('target-new'))
     fireEvent.change(screen.getByTestId('target-input'), { target: { value: 'nope!' } })
     fireEvent.click(screen.getByTestId('target-add'))
     expect((await screen.findByRole('alert')).textContent).toMatch(/Twitch channel/)
@@ -85,9 +88,9 @@ describe('Targets', () => {
   it('switches one off and changes its settings, saving the whole stream included', async () => {
     show()
     const rows = await screen.findAllByTestId('target')
+    fireEvent.click(within(rows[0]!).getByTestId('target-edit'))
     fireEvent.click(within(rows[0]!).getByTestId('target-on'))
     await waitFor(() => expect(sent('/api/targets/update')).toContainEqual({ id: 't1', on: false }))
-    fireEvent.click(within(rows[0]!).getByTestId('target-edit'))
     const form = await screen.findByTestId('target-settings')
     expect(within(form).queryByRole('radio', { name: 'Review each clip' })).toBeNull()   // 6.0.0: no mode to pick
     expect(form.textContent).not.toMatch(/hands-free/i)

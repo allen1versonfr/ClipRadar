@@ -531,6 +531,29 @@ def curve_preview(score, points: int = 1400) -> list:
     return [round(float(s[a:b].max()), 2) for a, b in zip(edges[:-1], edges[1:])]
 
 
+SIGNAL_POINTS = 120
+
+
+def home_signal(score, duration: float, clips: list) -> dict:
+    """6.21.0: how loud a video was from start to end, small enough to keep in its meta.json for Home › Your streams:
+    {"v": 120 levels 0-100, "clips": which of them hold a found clip that wasn't skipped}. {} when there's nothing to draw."""
+    levels = curve_preview(np.nan_to_num(np.asarray(score, dtype=np.float32), posinf=0.0, neginf=0.0), SIGNAL_POINTS)
+    if len(levels) < 2 or duration <= 0:
+        return {}
+    low, high = float(np.percentile(levels, 5)), max(levels)
+    span = max(high - low, 1e-6)
+    at = {min(len(levels) - 1, max(0, int((c["start"] + c["end"]) / 2 / duration * len(levels))))
+          for c in clips if c.get("kind", "hype") != "gem" and c.get("state") != "skipped" and "start" in c and "end" in c}
+    return {"v": [int(round(100 * min(1.0, max(0.0, (x - low) / span)))) for x in levels], "clips": sorted(at)}
+
+
+def home_cover(clips: list) -> str:
+    """The thumbnail that stands for the video on Home: its best clip's, by file name."""
+    named = [(float(c.get("quality") or 0), m.group(1)) for c in clips
+             if (m := re.match(r"^/files/\w+/thumbs/([\w.-]+\.jpg)$", c.get("thumb") or ""))]
+    return max(named)[1] if named else ""
+
+
 # ---- saving: your review of each VOD (project.json) and the render queue (queue.json)
 
 QUEUE_FILE = str(paths.DATA_DIR / "queue.json")
@@ -561,7 +584,9 @@ def save_project(pid: str):
         return
     try:
         persist.write_json(os.path.join(pr["workdir"], "project.json"), data)
-        engine._save_meta(pr["workdir"], review=persist.summary(data["clips"]))
+        an = pr["analysis"]
+        engine._save_meta(pr["workdir"], review=persist.summary(data["clips"]), cover=home_cover(data["clips"]),
+                          signal=home_signal(an.score, an.duration, data["clips"]))
     except OSError as e:
         print(f"  Couldn't save the project: {e}", flush=True)
         return

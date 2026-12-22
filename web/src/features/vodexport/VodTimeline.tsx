@@ -157,9 +157,9 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       // follow the playhead while it plays, a page at a time; a jump far off screen isn't glided
       const gl = goal.current, gs = gl.b - gl.a
       if (vid && !vid.paused && !drag.current && (now > gl.b - gs * 0.02 || now < gl.a)) go(now - gs * 0.1, now + gs * 0.9, now < a || now > b + span * 0.5)
-      g.fillStyle = '#0e0f11'; g.fillRect(0, 0, w, H)
+      g.fillStyle = '#080c0a'; g.fillRect(0, 0, w, H)
       const step = rulerStep(span, w)
-      g.font = '10px Inter, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#90939c'; g.strokeStyle = '#26272c'; g.lineWidth = 1
+      g.font = '10px Inter, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#9aa89f'; g.strokeStyle = '#212c25'; g.lineWidth = 1
       for (let t = Math.ceil(a / step) * step; t <= b; t += step) {
         const px = Math.round(x(t)) + 0.5
         g.beginPath(); g.moveTo(px, ROW.ruler - 4); g.lineTo(px, H); g.stroke()
@@ -209,19 +209,19 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
           const seam = part && x(bx.end) - x(bx.start) > 8 ? 1.5 : 0
           const x0 = x(bx.start) + seam, x1 = Math.max(x0 + 2, x(bx.end) - seam), on = bx.id === sel
           const fill = { voice: css.accent, mute: css.warn, keep: '', seg: alt.has(bx.id) ? '#4d5260' : '#363943', off: '', cut: css.danger,
-            pick: '#e9eaed', sent: alt.has(bx.id) ? '#383a43' : '#26272d' }[bx.kind]
+            pick: '#f0f5f2', sent: alt.has(bx.id) ? '#383a43' : '#26272d' }[bx.kind]
           g.globalAlpha = bx.kind === 'pick' ? 0.14 : bx.kind === 'cut' ? 0.35 : bx.kind === 'seg' || bx.kind === 'sent' ? 1 : 0.5
           if (fill) { g.fillStyle = fill; g.fillRect(x0, y0, x1 - x0, y1 - y0) }
           g.globalAlpha = 1
-          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#e9eaed' : bx.kind === 'sent' ? '#b4b7bf' : bx.kind === 'keep' || bx.kind === 'off' ? '#90939c'
-            : bx.kind === 'seg' ? '#7d8190' : fill || '#90939c'
+          g.strokeStyle = on ? css.accent : bx.kind === 'pick' ? '#f0f5f2' : bx.kind === 'sent' ? '#bdc8c1' : bx.kind === 'keep' || bx.kind === 'off' ? '#9aa89f'
+            : bx.kind === 'seg' ? '#7d8190' : fill || '#9aa89f'
           g.lineWidth = on ? 2 : 1
           if (bx.kind === 'off' || bx.kind === 'keep') g.setLineDash([4, 3])
           g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
           g.setLineDash([])
           if (bx.label && x1 - x0 > 30) {
             g.save(); g.beginPath(); g.rect(x0 + 3, y0, x1 - x0 - 6, y1 - y0); g.clip()
-            g.font = '11px Inter, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#e9eaed'
+            g.font = '11px Inter, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#f0f5f2'
             g.fillText(bx.label, Math.max(x0, 0) + 5, (y0 + y1) / 2); g.restore()
           }
           if (bx.edit) for (const [px, part] of [[x0, 's'], [x1, 'e']] as const) {     // grips
@@ -233,13 +233,13 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
               const lbl = fmtA(part === 's' ? bx.start : bx.end)
               g.font = '600 10.5px Inter, sans-serif'
               const tw = g.measureText(lbl).width + 8, lx = clamp(px - tw / 2, 0, w - tw)
-              g.fillStyle = '#e9eaed'; g.fillRect(lx, ROW.wave[0], tw, 14); g.fillStyle = '#0e0f11'; g.textBaseline = 'middle'; g.fillText(lbl, lx + 4, ROW.wave[0] + 7)
+              g.fillStyle = '#f0f5f2'; g.fillRect(lx, ROW.wave[0], tw, 14); g.fillStyle = '#080c0a'; g.textBaseline = 'middle'; g.fillText(lbl, lx + 4, ROW.wave[0] + 7)
             }
           }
         }
         for (const t of joins(inLane)) {                               // 5.25.0: where one segment ends and the next starts
           if (t < a || t > b) continue
-          g.fillStyle = '#e9eaed'
+          g.fillStyle = '#f0f5f2'
           g.fillRect(Math.round(x(t)) - 1, y0 - 2, 2, y1 - y0 + 4)
         }
       }
@@ -249,7 +249,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       if (dr?.kind === 'new' && dr.from != null && dr.to != null) {   // the stretch being marked
         const x0 = x(Math.min(dr.from, dr.to)), x1 = x(Math.max(dr.from, dr.to)), [y0, y1] = dr.lane === 2 ? ROW.lane2 : ROW.lane0
         g.fillStyle = 'rgba(233,234,237,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0)
-        g.strokeStyle = '#e9eaed'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
+        g.strokeStyle = '#f0f5f2'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
       }
       const ph = x(now)                                                // the playhead
       if (ph >= 0 && ph <= w) {
@@ -257,8 +257,8 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
         g.beginPath(); g.moveTo(ph - 5, ROW.ruler - 4); g.lineTo(ph + 5, ROW.ruler - 4); g.lineTo(ph, ROW.ruler + 2); g.fill()
       }
       if (dur > 0) {                                                    // where this is in the whole video
-        g.fillStyle = '#26272c'; g.fillRect(0, H - 2, w, 2)
-        g.fillStyle = '#90939c'; g.fillRect(a / dur * w, H - 2, Math.max(2, span / dur * w), 2)
+        g.fillStyle = '#212c25'; g.fillRect(0, H - 2, w, 2)
+        g.fillStyle = '#9aa89f'; g.fillRect(a / dur * w, H - 2, Math.max(2, span / dur * w), 2)
       }
     }
     raf = requestAnimationFrame(draw)

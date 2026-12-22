@@ -5,7 +5,7 @@ gives it a look of its own, built from what the app works with: tall clips, loud
 
 On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
 a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
-same day**, so it's ready to build, starting with phase 1. The pictures below are mock-ups. Every name,
+same day**, and phase 1 is in 6.21.0. Next is phase 2, Moments. The pictures below are mock-ups. Every name,
 number and drawing in them is made up.
 
 **Contents:** [1 The ideas](#1-the-ideas) · [2 Moments](#2-moments) · [3 Home](#3-home) · [4 Exports](#4-exports) ·
@@ -67,7 +67,8 @@ rendered and has its own. The Look pictures are drawn once from the paused frame
   under it moves to **Finished video** or **Live right now**, and the button's words follow. You can flip it yourself.
 - **Settings are one line** with **Change** beside it. Everything that's there today is still there, Advanced and its **Use the
   chat in the picture** (6.16.0) included.
-- **Where your clips are:** to go through, rendering, ready to post, scheduled, posted this week. Each opens its screen.
+- **Where your clips are:** to go through, rendering, ready to post, scheduled, posted in the last 7 days. Each opens its screen; the first opens the
+  newest video with clips left to go through.
 - **Your streams** show a picture and the signal. **Carry on** opens one where you left off.
 - **Watching for** is today's Targets, with their settings opening from the row.
 - **Clips waiting for a game** (6.18.0) aren't rendering, so that count says "3 waiting" beside it, like the badge on Exports.
@@ -145,12 +146,12 @@ Kept: dark only, one green accent, quiet motion, score colours, every setting ex
 Each is its own release, so the app always works and one can be undone without the others. Other
 updates ship in between, so a phase takes the next free version number when it's ready.
 
-| Phase | What |
-|---|---|
-| 1 | Colours, lettering, buttons, menu, and Home |
-| 2 | Moments: big video, gates, bottom bar, Look pictures |
-| 3 | Exports wall and Schedule week |
-| 4 | Results, then a pass over the other screens and new README pictures |
+| Phase | What | State |
+|---|---|---|
+| 1 | Colours, lettering, buttons, menu, and Home | **Done, 6.21.0** |
+| 2 | Moments: big video, gates, bottom bar, Look pictures | Next |
+| 3 | Exports wall and Schedule week | |
+| 4 | Results, then a pass over the other screens and new README pictures | |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
 as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
@@ -185,7 +186,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.20.0 on 2026-12-22.**
+**Checked up to 6.21.0 on 2026-12-22.**
 
 | Version | What it means here |
 |---|---|
@@ -199,6 +200,6 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.18.2 | Nothing: fixes to time estimates and song checks |
 | 6.19.0 | Nothing: titles use a lighter model |
 | 6.20.0 | **Make titles while I play** in Settings keeps its place and explanation (§7). Exports of whole VODs and segments wait for a game too; their screens keep their layout |
+| 6.21.0 | Phase 1 of this plan |
 
-**Being worked on:** the [gaming plan](background-clipping.md)'s benchmark
-([#272](https://github.com/allen1versonfr/ClipRadar/pull/272)), which only measures and changes no screen.
+**Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

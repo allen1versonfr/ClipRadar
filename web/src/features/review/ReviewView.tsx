@@ -947,11 +947,11 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   if (failed && /expired/i.test(failed)) return (
     <section className="rv-pick"><h1>Moments</h1>
       <EmptyState title="This session has ended" role="status" testId="rv-ended" action={{ href: '#home', label: 'Open it from Recent' }}>
-        Open the video again from Home › Recent. Your keeps, skips and edits come back with it.</EmptyState></section>
+        Open the video again from Home › Your streams. Your keeps, skips and edits come back with it.</EmptyState></section>
   )
   if (failed) return (
     <section className="rv-pick"><h1>Moments</h1><p className="banner err" role="alert">{failed}</p>
-      <p className="muted">Open the video again from <a href="#home">Home › Recent</a>: your keeps, skips and edits come back with it.</p></section>
+      <p className="muted">Open the video again from <a href="#home">Home › Your streams</a>: your keeps, skips and edits come back with it.</p></section>
   )
   if (!meta) return <section className="rv-pick"><h1>Moments</h1><p className="muted" data-testid="rv-opening">
     {reopening ? 'Opening this video again where you left off…' : 'Opening…'}</p></section>

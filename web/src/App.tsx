@@ -3,6 +3,7 @@ import { api } from './api/client'
 import { Ok, QueueSummary, Status } from './api/schemas'
 import { useConfirm } from './components/Confirm'
 import { getPref, setPref } from './prefs'
+import { NavIcon } from './components/NavIcon'
 import { StatusBar } from './components/StatusBar'
 import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
@@ -33,6 +34,8 @@ const VIEWS = [
   { id: 'segments', label: 'Segments' },
   { id: 'settings', label: 'Settings' },
 ] as const
+/** The menu in three groups, a gap before the second and third: make clips, post and look back, whole streams and settings. */
+const GROUP_STARTS = new Set<string>(['schedule', 'vod'])
 type ViewId = (typeof VIEWS)[number]['id']
 
 /** #review/<project id> is Review on that video, #review/live/<session id> on a live session */
@@ -135,8 +138,9 @@ export function App() {
         <span className="brand">Clip Radar</span>
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
-             className={v.id === view ? 'on' : ''}>
-            {v.label}
+             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap'].filter(Boolean).join(' ')}>
+            <NavIcon id={v.id} />
+            <span>{v.label}</span>
             {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}
               aria-label={v.id === 'review' ? `${badge(v.id)} moments to go through` : v.id === 'results' ? `${badge(v.id)} links needed`
                 : v.id === 'schedule' ? `${badge(v.id)} post${badge(v.id) === 1 ? ' needs' : 's need'} you`
@@ -148,7 +152,7 @@ export function App() {
           <button className="btn ghost sm" onClick={() => void quit(busy.current)} data-testid="quit">Quit</button></div>}
       </nav>
       <main className="main">
-        {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} />
+        {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} queue={queue.data} />
           : current.id === 'review' && !route.pid ? <ReviewView pid={undefined} />
           : current.id === 'exports' ? <ExportsView />
           : current.id === 'schedule' ? <ScheduleView select={route.pid} />

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.20.0" src="https://img.shields.io/badge/version-6.20.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.21.0" src="https://img.shields.io/badge/version-6.21.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -104,7 +104,7 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
 
 ## Timeline
 
-222 versions in Clip Radar's first 72 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
+228 versions in Clip Radar's first 72 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 | When (2026) | Versions | What happened |
 | --- | --- | --- |
@@ -117,20 +117,20 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
 | 19 to 29 Nov | 5.0 to 5.8 | **Clip Radar 5**: Erase song, YouTube edits, Targets, use it from your phone |
 | 30 Nov to 9 Dec | 5.9 to 5.40 | Scheduled posting, Results, learning from takedowns |
 | 10 to 21 Dec | 6.0 to 6.12 | **Clip Radar 6**: a lasting history, streamer pages, What's working, going back a version |
-| 22 Dec | 6.13 to 6.17 | Facecams that follow by themselves, running jokes, missed moments, Looks |
+| 22 Dec | 6.13 to 6.20 | Facecams that follow by themselves, running jokes, missed moments, Looks, and staying out of a game's way |
+| 22 Dec | 6.21 | **A new look**, first of four parts: colours, lettering, menu and Home |
 
 ### What's next
 
-1. **[A new look](docs/plans/fresh-look.md)**, approved and drawn, in four updates: colours, menu and Home; Moments; Exports and Schedule; Results and the rest.
-2. **[Clipping in the background while gaming](docs/plans/background-clipping.md)** without the game stuttering.
-3. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
-4. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
+1. **[A new look](docs/plans/fresh-look.md)**, in four updates. The first, colours, menu and Home, is out (6.21.0). Next: Moments, then Exports and Schedule, then Results and the rest.
+2. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+3. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
 
 None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
 
 ## Then and now
 
-Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks later, on a real stream. A [new look](docs/plans/fresh-look.md) is next.
+Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks later, on a real stream. A [new look](docs/plans/fresh-look.md) is on its way in, starting with 6.21.0.
 
 <table>
   <tr>
@@ -139,7 +139,7 @@ Clip Radar's first screenshots were taken on 12 October 2026, its first day, as 
   </tr>
 </table>
 
-| | Then (2.0.0) | Now (6.20.0) |
+| | Then (2.0.0) | Now (6.21.0) |
 | --- | --- | --- |
 | Finding moments | Chat surges and audio spikes | Chat read for what it means (by chatters, 7TV emotes, laughter in many languages), a laughter, scream and cheer detector, viewers' own clips, YouTube's Most replayed, Deep scan for quiet lines, and a look back at the moments it missed |
 | Each clip | 24 seconds each, no score | Its own length (15 s to 2 min), a score out of 100 in green, yellow or red, and the reason it was picked |

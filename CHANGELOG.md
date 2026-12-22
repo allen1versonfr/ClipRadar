@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.21.0] - 22/12/2026
+
+The first of four parts of [the new look](docs/plans/fresh-look.md). Only how the app looks: clips are found and made as before.
+
+### Added
+- **Home shows where your clips are:** how many are left to go through, rendering, ready to post, scheduled, and posted in the
+  last 7 days. Click one to go there. Clips waiting for a game to close are counted apart.
+- **Your streams on Home have a picture and a signal:** how loud the stream was from start to end, with its clips in green.
+  Videos from before this update get a picture where there is one, and the signal once you open them again.
+
+### Changed
+- **One box on Home for any link.** Paste a link, a channel or a file: it works out whether it's a finished video or a live
+  stream, and you can switch it yourself. The settings for each are behind **Change**, and none are gone.
+- **Recent** is now **Your streams**, and **Targets** on Home is now **Watching for**. **Add** adds someone; turning a target off or
+  removing it is in its **Settings**.
+- **A new menu:** an icon with its name under it, half as wide, so every screen has more room.
+- **New colours and lettering:** a slight green tint instead of plain grey, solid shapes instead of thin outlines, and screen names
+  in one of the caption fonts. Red text is easier to read.
+- The bar at the bottom only shows when it has something to say.
+
 ## [6.20.0] - 22/12/2026
 
 ### Added

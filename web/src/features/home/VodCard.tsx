@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { JobStarted, Ok, Picked, Ref, type Status } from '../../api/schemas'
 import { ClipLengthRange, lengthRange, presetLengthRange } from '../../components/ClipLengthRange'
@@ -24,6 +24,19 @@ const PRESET_CHAT: Record<string, number> = { any: 60, gaming: 55, irl: 65, reac
 const WHOLE_HELP = 'Automatic: an X video under 3 minutes is taken as a clip; anything else is searched for clips. ' +
   'A stream or long video: find the clips in it. Already a clip: just add captions and crop it.'
 
+/** What Home's one link box needs from either way of clipping (6.21.0): Finished video (useVod) and Live right now (useLive). */
+export interface Way {
+  /** the main button's words */
+  label: string
+  busy: boolean
+  start: (source: string) => Promise<void>
+  /** the settings as one line, and all of them */
+  summary: string
+  settings: ReactNode
+  /** under the box: progress, what went wrong */
+  below: ReactNode
+}
+
 /** A setting kept under its vc_ key, so it's there next time. */
 function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => getPref(key, fallback))
@@ -39,7 +52,7 @@ const SCREEN_CHAT_HELP = "A reposted VOD has no chat to read, but the streamer's
   + "follows it when it's moved or resized, and ranks moments higher where it suddenly speeds up. It measures speed, not words. "
   + 'It looks at a picture every few seconds, while the sound is listened to, so it adds little time.'
 
-export function VodCard({ status, source, onSource, start = 0 }: { status: Status | undefined; source: string; onSource: (s: string) => void; start?: number }) {
+export function useVod(status: Status | undefined, onPicked: (path: string) => void): Way & { browse: () => void } {
   const toast = useToast()
   const [count, setCount] = usePref('count2', '0')
   const [length, setLength] = usePref('length2', '0')
@@ -69,23 +82,18 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
     if (job.status === 'done') {
       const p = Ref.safeParse(job.result)
       if (p.success && p.data.pid) go(reviewUrl(p.data.pid))
-      else toast('The video is ready. Open it from Recent.')
+      else toast('The video is ready. Open it from Your streams.')
     }
   }, [job, jobId, toast])
-
-  // the parent asks for a start (a Recent row was picked): find clips in what's now in the box
-  useEffect(() => {
-    if (start > 0) void findClips()
-  }, [start])
 
   async function browse(kind: 'video' | 'chat') {
     try {
       const r = await api(Picked, '/api/pick_file', { kind })
-      if (r.path) kind === 'video' ? onSource(r.path) : setChatFile(r.path)
+      if (r.path) kind === 'video' ? onPicked(r.path) : setChatFile(r.path)
     } catch { /* the picker was closed */ }
   }
 
-  async function findClips() {
+  async function findClips(source: string) {
     const src = source.trim().replace(/^"(.*)"$/, '$1')
     if (!src) return
     if (status?.ffmpeg === false) { toast('Download the missing tools first.', 'err'); return }
@@ -108,18 +116,12 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
   }
 
   const err = startError || (job?.status === 'error' ? job.error ?? 'Something went wrong.' : '')
-  return (
-    <section className="panel source" aria-labelledby="vod-h">
-      <header>
-        <h2 id="vod-h">Past broadcast or video</h2>
-        <p className="muted">Find the best moments in a Twitch VOD, a YouTube video or finished stream, an X video, or a recording on your PC.</p>
-      </header>
-      <div className="row">
-        <input className="input grow" data-testid="source-input" aria-label="Video link or file" spellCheck={false} autoComplete="off"
-               placeholder="Twitch, YouTube or X link, or a video file" value={source}
-               onChange={e => onSource(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void findClips() }} />
-        <button className="btn" onClick={() => browse('video')}>Browse…</button>
-      </div>
+  const [lo, hi] = lengthRange(Number(length), { min_len: optNum(minLen), max_len: optNum(maxLen) }, presetLengthRange(preset))
+  const setSummary = [PRESETS.find(p => p[0] === preset)?.[1], count === '0' ? 'automatic number of clips' : `${count} clips`, `${lo} to ${hi} s long`,
+    deep && !noWhisper && 'deep scan'].filter(Boolean).join(' · ')
+  return {
+    label: whole === 'yes' ? 'Open the clip' : 'Find clips', busy: starting, start: findClips, summary: setSummary, browse: () => void browse('video'),
+    settings: <>
       <div className="form-grid">
         <label className="span2"><span className="th-help">The video is<Help label="The video is" text={WHOLE_HELP} /></span>
           <select className="input" data-testid="whole" value={whole} onChange={e => setWhole(e.target.value)}>
@@ -141,7 +143,7 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
             <Tip text={RANK_BY_TIP}><input type="range" min={0} max={100} step={5} value={cw} aria-label="Chat versus audio" onChange={e => setCw(Number(e.target.value))} /></Tip>
             <span className="tiny">Chat</span></span>
         </label>
-        <label>Stream type <Help text={STREAM_TYPE_TIP} label="Stream type" />
+        <label><span className="th-help">Stream type<Help text={STREAM_TYPE_TIP} label="Stream type" /></span>
           <select className="input" value={preset} onChange={e => { setPreset(e.target.value); setCw(PRESET_CHAT[e.target.value] ?? 60) }}>
             {PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
@@ -182,6 +184,8 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
               <small>For videos without chat, like VODs reposted to YouTube.</small></span></label>
         </div>
       </details>
+    </>,
+    below: <>
       {jobId && (running || job?.status === 'done') && (
         <div className="job" data-testid="vod-job" role="status">
           <div className="job-top">
@@ -196,9 +200,6 @@ export function VodCard({ status, source, onSource, start = 0 }: { status: Statu
         </div>
       )}
       {err && <p className="err-tx" role="alert" data-testid="vod-error">{err}</p>}
-      <footer>
-        <button className="btn primary" data-testid="find-clips" disabled={starting} onClick={() => void findClips()}>{whole === 'yes' ? 'Open the clip' : 'Find clips'}</button>
-      </footer>
-    </section>
-  )
+    </>,
+  }
 }

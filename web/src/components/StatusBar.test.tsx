@@ -32,6 +32,7 @@ describe('StatusBar while work is held for a game', () => {
   })
   it('says nothing when nothing waits', () => {
     expect(bar({ why: 'game' })).toEqual([])
+    expect(screen.getByTestId('status-bar').className).toContain('empty')       // 6.21.0: no height with nothing to say
   })
 })
 

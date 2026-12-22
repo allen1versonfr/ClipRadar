@@ -3,6 +3,10 @@
 Set by the product owner on 2026-10-23 (answers to four questions). Applies to the app's UI (`web/`). Values marked *chosen by the agent* were
 picked to carry out the owner's answers and can be changed here.
 
+On 2026-12-22 the owner asked for a change and approved [a new look](docs/plans/fresh-look.md), which replaces some of these
+rules. It ships in four updates. The first (6.21.0) brought the colours, lettering, menu and Home described here; the
+screens it hasn't reached yet keep their old layout in the new colours.
+
 ## Identity
 
 - **Personality: energetic creator app.** Punchy and confident: bigger type, more contrast, feels fast.
@@ -23,13 +27,15 @@ picked to carry out the owner's answers and can be changed here.
   - `--accent-2: #22c75d` (hover / pressed)
   - `--accent-soft: rgba(47, 227, 111, .12)` (selected rows, active tab backgrounds)
   - `--on-accent: #06140b` (text on green)
-- **Greys: graphite, unchanged** (`--bg0 #0e0f11` to `--bg4 #2a2b31`, lines `#26272c` / `#33353c`).
-- **Text:** `--tx0 #e9eaed`; `--tx1 #b4b7bf` (raised from `#a3a6ae` for the "more contrast" answer,
-  *chosen by the agent*); `--tx2 #90939c`, the dimmest grey that still meets WCAG AA (4.5:1) on every
-  surface, `--bg0` to `--bg4` (the old `#6d7079` was 3.5:1 on panels, below the minimum).
-- **Measured contrast:** accent on surfaces 10.1-11.3:1; text on green 11.1:1 (8.4:1 on hover);
-  `--tx1` 8.6-9.1:1; `--tx2` 4.6:1 at worst.
-- **Status colours keep their meaning:** danger `#f05a5e`, warning `#e3a33b`, live recording `#f2484d`.
+- **Greys have a slight green tint** (2026-12-22; graphite before): `--bg0 #080c0a`, `--bg1 #0e1411`, `--bg2 #161e19`,
+  `--bg3 #212c25`, `--bg4 #2e3c34`, lines `#212c25` / `#3a4a41`.
+- **Solid shapes, few outlines.** A panel or a main button is a block of colour. Outlines are for boxes you type in, and
+  small secondary buttons.
+- **Text:** `--tx0 #f0f5f2`, `--tx1 #bdc8c1`, and `--tx2 #9aa89f`, the dimmest, which still meets WCAG AA (4.5:1) on every
+  surface, `--bg0` to `--bg4`. Something switched off is drawn in `--tx2`, never made see-through.
+- **Measured contrast**, worst to best over `--bg4` to `--bg0`: accent 6.8 to 11.6:1, `--tx1` 6.7 to 11.4:1, `--tx2` 4.7 to 7.9:1, danger
+  4.8 to 8.1:1; text on green 11.1:1 (8.4:1 on hover).
+- **Status colours keep their meaning:** danger `#fb8285`, warning `#e3a33b`, live recording `#f2484d`.
   Success / ready uses the accent where it's news (a toast, an update that's ready), but in a list of
   clips the usual state is plain and only what needs you is coloured: warning yellow for something
   waiting on you (press Post or Publish in Studio), danger red for what failed.
@@ -44,7 +50,7 @@ picked to carry out the owner's answers and can be changed here.
 Set by the owner on 2026-12-04 (5.35.0):
 
 - **No top bar.** The menu on the left holds the name at its top and Quit at its foot; the screen gets the height.
-- **One focal point per screen.** Where a screen has several numbers or cards, one leads (Home's video card,
+- **One focal point per screen.** Where a screen has several numbers or cards, one leads (Home's link box,
   Results' Total views) and the rest are smaller.
 - **Empty screens give the next step.** What the screen is for in a heading and one line, and one button to where
   it starts (`EmptyState` in `web/src/components/EmptyState.tsx`). An ended session is said calmly, not as an error.
@@ -60,18 +66,26 @@ Set by the owner on 2026-12-04 (5.35.0):
 - **A source in a list is one word** (`sourceWord`: Twitch, YouTube, File...), the full link or path on hover.
 - **Long work says how far it's got in real units** (GB written, time left) when there's a real number to give.
 
+- **The menu** is 76 px wide: an icon with its name under it, in three groups (clips, posting, whole videos). The current
+  screen's icon is green, on a lighter block. The names always show, so nobody has to learn the icons.
+- **The bar at the bottom** is there only when it has something to say.
+- **The signal** (`Signal.tsx`) is the app's own mark: how loud a stream was from start to end, clips in green.
+
 ## Type
 
-- **Inter**, as now (already bundled in `src/ui/fonts/`; chosen for legibility of numbers and small
-  labels in a dense tool).
-- Scale (*chosen by the agent* for "bigger type"): body 14px; screen titles 22px / 700 with
-  -0.01em tracking; section titles 15px / 650; primary buttons 600 weight.
+- **Anton**, in capitals, for screen names, headings on Home and big numbers. It's one of the caption fonts, so the app speaks
+  the way the clips do. Never under 17 px, and never for something you read or press.
+- **Inter** for everything else (bundled in `src/ui/fonts/`; chosen for legibility of numbers and small labels in a dense
+  tool). The open stream's name on Moments is Inter too: people's titles can be long.
+- Scale (*chosen by the agent*): body 14px; screen names 30px Anton (Home's is larger); section titles 15px / 650; primary
+  buttons 600 weight.
 
 ## Dials
 
-`Dial: ENERGY 2 / RHYTHM 2 / MOTION 2`
+`Dial: ENERGY 3 / RHYTHM 2 / MOTION 2`
 
-- ENERGY 2: confident, high contrast, one loud accent, but a work tool, not a showcase page.
+- ENERGY 3 (2 until 2026-12-22): big capital lettering, solid blocks and one loud accent. Still a work tool: the volume is in
+  names and numbers, never in the controls.
 - RHYTHM 2: screens share one structure (list + detail, cards for inputs) with deliberate breaks where
   the content needs them (the clip preview, the timeline).
 - MOTION 2: 120-180 ms transitions on screen and panel changes; progress animates; no ambient motion.
