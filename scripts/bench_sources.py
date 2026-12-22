@@ -99,6 +99,7 @@ def main() -> int:
     p.add_argument("--model", default="large-v3")
     p.add_argument("--game", default="")
     p.add_argument("--presentmon", default="")
+    p.add_argument("--src", default=str(SRC), help="the app version to run (default this checkout's)")
     a = p.parse_args()
     if not os.path.isfile(a.video):
         sys.exit("That video isn't there.")
@@ -111,7 +112,7 @@ def main() -> int:
     data = audit_speed.fresh_data(tmp)
     (tmp / "work").mkdir()
     os.environ.update(CLIPRADAR_DATA=data["data"], CLIPRADAR_WORK=str(tmp / "work"), CLIPRADAR_NO_BROWSER="1")
-    sys.path.insert(0, str(SRC))
+    sys.path.insert(0, os.path.abspath(a.src))
     rec, goes = None, []
     try:
         go = make(a.source, a, tmp / "work")

@@ -96,6 +96,7 @@ def main() -> int:
     p.add_argument("--model", default="large-v3")
     p.add_argument("--game", default="")
     p.add_argument("--presentmon", default="")
+    p.add_argument("--src", default=str(SRC), help="the app version to run (default this checkout's)")
     a = p.parse_args()
     if not os.path.isfile(a.video):
         sys.exit("That video isn't there.")
@@ -110,7 +111,7 @@ def main() -> int:
     env = dict(os.environ, CLIPRADAR_DATA=data["data"], CLIPRADAR_WORK=str(tmp / "work"), CLIPRADAR_NO_BROWSER="1", CLIPRADAR_FAKE_NOTIFY="1",
                CLIPRADAR_FAKE_DISCORD="1", PYTHONUNBUFFERED="1", CLIPRADAR_UPDATE_API="http://127.0.0.1:9/none")
     log, rec = open(os.path.join(a.out, "app.log"), "w", encoding="utf-8"), None
-    app = subprocess.Popen([sys.executable, "-c", CHILD, str(SRC), str(_port())], env=env, cwd=str(tmp), stdin=subprocess.PIPE,
+    app = subprocess.Popen([sys.executable, "-c", CHILD, os.path.abspath(a.src), str(_port())], env=env, cwd=str(tmp), stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         url = ""
