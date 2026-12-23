@@ -197,6 +197,7 @@ jobs:
           tests/test_studio_reports.py
           tests/test_studio_phase3.py
           tests/test_studio_batch.py
+          tests/test_studio_window.py
           tests/test_streamers.py
           tests/test_streamer_merge.py
           tests/test_youtube_owner.py

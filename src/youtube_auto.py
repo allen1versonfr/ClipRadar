@@ -670,6 +670,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                         f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5))
 
                 page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
+                studio_auto.show_window(page)
                 break
             except (cdp.CDPError, OSError) as e:
                 # 6.6.5: three tries (it was two), each in a new tab: nothing was sent yet, so none can make a second draft

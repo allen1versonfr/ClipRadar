@@ -181,7 +181,7 @@ def prepare_upload(S, it: dict, job: dict, publish: Optional[bool] = None, how: 
     if publish is not None:
         cfg = dict(cfg, publish=bool(publish))
     if how == "scheduled":
-        cfg.update(visibility="public", kids=False)     # what you agreed to for scheduled posts, whatever is set here
+        cfg.update(visibility="public", kids=False, background=True)     # what you agreed to for scheduled posts, whatever is set here
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
     performance.track(it, "youtube", how=how)
@@ -204,10 +204,11 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         opts["schedule_at"] = schedule_at
     try:
         import posting
-        r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
-                                        posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box", "Publishing": "publish",
-                                                                                 "Pressing Schedule": "publish"}),
-                                        S.job_check(job), opts=opts)
+        with studio_auto.in_background(bool(cfg.get("background"))):
+            r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
+                                            posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box",
+                                                                                 "Publishing": "publish", "Pressing Schedule": "publish"}),
+                                            S.job_check(job), opts=opts)
     except studio_auto.ScheduleRefused as e:
         # 5.13.0: YouTube's own schedule wasn't set (nothing final pressed): the caller falls back to publishing it itself
         outcome.log("upload", "failed", site="youtube", step="schedule box", scheduled="native")

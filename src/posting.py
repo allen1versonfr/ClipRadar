@@ -60,9 +60,10 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
 
     def go():
         try:
-            r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
-                                   press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job),
-                                   **({"schedule_at": schedule_at} if schedule_at else {}))
+            with studio_auto.in_background(how == "scheduled"):
+                r = studio_auto.upload(it.get("path", ""), studio.caption(it.get("title", ""), it.get("post", "")),
+                                       press_post, studio.STUDIO_URL, kept_step(S, job, it, "handoff", studio_auto.STEP_OF), S.job_check(job),
+                                       **({"schedule_at": schedule_at} if schedule_at else {}))
         except studio_auto.ScheduleRefused as e:
             # 5.13.0: TikTok's own schedule wasn't set (nothing final pressed): the caller falls back to posting it itself
             outcome.log("upload", "failed", site="tiktok", step="schedule box", scheduled="native")

@@ -228,5 +228,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.29.0 | Right-click menus on Segments' and Export VOD's timelines and lists, to split a segment, and a Split button. In the new look |
 | 6.30.0 | In Segments, green moves from Export to Upload all to YouTube once there's a set to upload: one main action, as the plan has it |
 | 6.31.0 | Uploads finish by themselves on one YouTube page: only wording and a progress line changed on screen, in the plan's plain text |
-| 6.31.1 | YouTube uploads get past its "still checking" question: nothing on screen changed |
+| 6.31.1 | YouTube uploads get past its "still checking" question, and the upload window always shows: nothing on screen changed |
 
