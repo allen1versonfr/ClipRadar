@@ -117,7 +117,7 @@ check("posts scheduled on their own before the update are kept as they were", po
       and po2["local"] == "2026-11-30T21:00", (po, po2))
 run(6 * 60 + 40)                    # to 18:40
 check("at its time: posted, with Post pressed", po["state"] == "posted" and log["uploads"][0] == ("Clutch #fyp", True), log)
-check("Settings › TikTok's Press Post for me is still off", studio_auto.load_settings()["press_post"] is False)
+check("Settings › TikTok's Press Post for me is as it was", studio_auto.load_settings()["press_post"] is True)
 old2["safety"] = {"level": "high", "flags": [SLUR]}
 n_up = len(log["uploads"])
 run(2 * 60 + 30)                    # past 21:00

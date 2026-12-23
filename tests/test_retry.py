@@ -203,8 +203,8 @@ listening.ensure_words = unreadable
 try:
     server._render_inputs({"start": 10.0, "end": 20.0, "title": "T", "post": ""}, prw, ro, lambda: None)
     check("partially unreadable audio isn't mistaken for a completed content check", False)
-except RuntimeError as e:
-    check("partially unreadable audio isn't mistaken for a completed content check", "could not be read" in str(e), str(e))
+except server.engine.RenderInputError as e:      # 6.31.0: said as what it is, and can be retried
+    check("partially unreadable audio isn't mistaken for a completed content check", e.kind == "audio_unreadable" and "couldn't be read" in str(e), str(e))
 
 listening.ensure_words = lambda *a, **k: []
 silent = {"start": 10.0, "end": 20.0, "title": "T", "post": ""}
