@@ -191,10 +191,10 @@ with sync_playwright() as pw:
                                       timeout=15000) as answer:
                 action()
             return {"status": answer.value.status, "press_post": studio_auto.load_settings()["press_post"]}
+        got = saved_press_post(page.get_by_test_id("set-press-post").uncheck)        # on to begin with (6.31.0)
+        check("Press Post for me is turned off from Settings", got == {"status": 200, "press_post": False}, got)
         got = saved_press_post(page.get_by_test_id("set-press-post").check)
-        check("Press Post for me is saved from Settings", got == {"status": 200, "press_post": True}, got)
-        got = saved_press_post(page.get_by_test_id("set-press-post").uncheck)
-        check("and turned off again", got == {"status": 200, "press_post": False}, got)
+        check("and turned on again", got == {"status": 200, "press_post": True}, got)
     else:
         check("without Edge or Chrome, TikTok says how posting works", "Open TikTok Studio" in page.get_by_test_id("set-tiktok").inner_text())
     page.goto(url + "/next/#settings")

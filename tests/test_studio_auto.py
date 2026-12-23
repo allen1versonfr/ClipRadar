@@ -434,10 +434,10 @@ try:
     check("so is a missing or changed hashtag", W("Wait #gaming #fyp") != W("Wait #gaming") and W("#fyp") != W("#fypage"))
     check("an accent typed two ways is the same", W("Pok\u00e9mon") == W("Poke\u0301mon"))
 
-    # settings: Press Post for me is off until you turn it on, and it's remembered
-    check("Press Post for me is off by default", studio_auto.load_settings() == {"press_post": False})
-    studio_auto.save_settings(True)
-    check("and remembered when turned on", studio_auto.load_settings() == {"press_post": True})
+    # settings: Press Post for me is on until you turn it off (6.31.0), and it's remembered
+    check("Press Post for me is on by default", studio_auto.load_settings() == {"press_post": True})
+    studio_auto.save_settings(False)
+    check("and remembered when turned off", studio_auto.load_settings() == {"press_post": False})
 finally:
     p = studio_auto._state.get("proc")
     if p:
