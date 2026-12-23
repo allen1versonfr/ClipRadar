@@ -27,6 +27,7 @@ The last of four parts of [the new look](docs/plans/fresh-look.md): Results, and
 ### Fixed
 - Settings: the "?" for **Tell me when exports end** and the three **at once** choices sat on a line of their own.
 - Export VOD: the "?" for the timeline's rows dropped onto a line of its own.
+- Compilations: after deleting the video you had just made, **New** still said it was saved, with a player that couldn't play it.
 
 ## [6.24.0] - 22/12/2026
 
