@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PerfResults } from '../../api/schemas'
 import { ToastProvider } from '../../components/Toasts'
 import { ResultsView, Thumb } from './ResultsView'
 import { monthYear, studioResult } from './results'
 
+beforeEach(() => localStorage.setItem('vc_resultsViewSpan', '"0"'))      // the sample posts are older than a month
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()

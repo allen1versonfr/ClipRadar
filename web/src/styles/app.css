@@ -119,6 +119,7 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 /* 5.24.0: a post with no cover: a picture outline on a panel grey, not a black box */
 .no-cover { background: var(--bg3); color: var(--tx2); border: 1px solid var(--line2); display: grid; place-items: center; align-content: center; gap: 6px; }
 .vt.no-cover svg { width: 16px; height: 16px; }
+.phone.rs-phone.no-cover { background: var(--bg3); }
 .rs-phone.no-cover svg { width: 36px; height: 36px; }
 .rs-phone.no-cover span { font-size: 12px; }
 .t1 { font-weight: 500; }
@@ -401,6 +402,8 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .clip-length[aria-disabled="true"] .clip-length-slider { opacity: .45; cursor: default; }
 .clip-length-values { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-variant-numeric: tabular-nums; }
 .range-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 6.25.0: every tick, dot and slider is green, never the browser's own blue */
+input[type=checkbox], input[type=radio], input[type=range], progress { accent-color: var(--accent); }
 .range-row input { flex: 1; min-width: 0; width: 100%; accent-color: var(--accent); }
 .tiny { font-size: 11px; color: var(--tx2); }
 .chk { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
@@ -418,6 +421,7 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .fine a:hover, .not-ported p a:hover, :where(.main, .status-bar) a:not([class]):hover { color: var(--accent); }
 details.adv summary { cursor: pointer; color: var(--tx1); }
 details.adv[open] > summary { margin-bottom: 10px; }
+details.adv > .fine + .row { margin-top: 8px; }
 .seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg0); border-radius: var(--r); align-self: flex-start; }
 .seg button { border: 0; border-radius: 6px; background: transparent; padding: 5px 11px; color: var(--tx1); }
 .seg button:hover { color: var(--tx0); }
@@ -461,9 +465,9 @@ details.adv[open] > summary { margin-bottom: 10px; }
 .set-nav-group { display: flex; flex-direction: column; gap: 1px; }
 .set-nav-label, .set-group-label { color: var(--tx2); font-size: 12px; font-weight: 650; }   /* weight and grey carry the level, not capitals */
 .set-nav-label { padding: 4px 10px 2px; }
-.set-nav a { color: var(--tx1); text-decoration: none; padding: 3px 10px; border-radius: var(--r); border-left: 2px solid transparent; }
+.set-nav a { color: var(--tx1); text-decoration: none; padding: 3px 10px; border-radius: var(--r); }
 .set-nav a:hover { background: var(--bg3); color: var(--tx0); }
-.set-nav a.on { color: var(--tx0); background: var(--bg2); border-left-color: var(--accent); }
+.set-nav a.on { color: var(--accent); background: var(--bg3); font-weight: 600; }   /* 6.25.0: a block, as in the menu */
 .set-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 .set-group { display: flex; flex-direction: column; gap: 16px; }
 .set-group-label { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -475,7 +479,7 @@ details.adv[open] > summary { margin-bottom: 10px; }
   .set-nav-group { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
   .set-nav-label { width: 100%; }
   .set-nav a { border: 1px solid var(--line2); padding: 4px 12px; }
-  .set-nav a.on { border-color: var(--line2); background: none; color: var(--tx1); }   /* the menu scrolls away here: no "you are here" */
+  .set-nav a.on { border-color: var(--line2); background: none; color: var(--tx1); font-weight: 400; }   /* the menu scrolls away here: no "you are here" */
 }
 .settings h2 { font-size: 15px; font-weight: 650; margin: 0; }
 .panel.set { display: flex; flex-direction: column; gap: 12px; }
@@ -946,6 +950,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 
 /* Export VOD: the open videos beside the export's settings */
 .vodx-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; }
+.vodx-split > .vodx-side, .vodx-split > .vodx-list { align-self: stretch; }   /* 6.25.0: the line beside the list goes all the way down */
 @media (max-width: 900px) { .vodx-split { grid-template-columns: 1fr; } }
 .vodx-list { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); min-width: 0; }
 @media (max-width: 900px) { .vodx-list { border-right: 0; border-bottom: 1px solid var(--line); } }
@@ -974,7 +979,10 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 @media (max-width: 900px) { .vodx-side { border-right: 0; border-bottom: 1px solid var(--line); } }
 .vodx-side .vodx-list { border: 0; }
 .vodx-add { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
-.vodx-add > .btn { justify-content: center; }
+.vodx-add .btn { justify-content: center; }
+.vodx-add > * { align-self: stretch; }
+.vodx-add > .tip > .btn { width: 100%; }
+.vodx-marks { gap: 2px; align-items: center; flex-wrap: nowrap; }
 .vodx-sub { font-size: 12px; font-weight: 600; color: var(--tx2); margin: 8px 2px 0; }
 .vodx-add .vodx-list { padding: 0; }
 /* the preview: the video, the caption drawn over it, and a timeline of what the export changes */
@@ -1023,7 +1031,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 
 /* Export VOD › the part picked to send to Segments, marked on the timeline as a plain outline (the green stays for actions) */
 .vodx-strip i.sent { top: 3px; bottom: 3px; background: var(--bg4); box-shadow: inset 0 0 0 1px var(--tx1); }
-.vodx-strip i.pick { top: 1px; bottom: 1px; box-shadow: inset 0 0 0 2px var(--tx0); background: rgba(233, 234, 237, .12); }
+.vodx-strip i.pick { top: 1px; bottom: 1px; box-shadow: inset 0 0 0 2px var(--tx0); background: rgba(240, 245, 242, .12); }
 .vodx-send { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); }
 .vodx-send .row { align-items: center; }
 
@@ -1152,14 +1160,68 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 /* 5.10.0: Results (docs/plans/learning-from-views.md, phase 2). Data in greys; green only for progress and the main
    action; the warning yellow for a link that's needed or a post that couldn't be read. */
 .results { display: flex; flex-direction: column; }
-.rs-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
-@media (max-width: 900px) { .rs-body { grid-template-columns: 1fr; } }
-.rs-main { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
+.rs-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 8px; padding-right: 16px; }
+@media (min-width: 1700px) { .rs-body { grid-template-columns: minmax(0, 1fr) 420px; } }
+@media (max-width: 900px) { .rs-body { grid-template-columns: minmax(0, 1fr); padding-right: 0; } }
+.rs-main { display: flex; flex-direction: column; gap: 22px; padding: 16px; min-width: 0; container-type: inline-size; }
+.rs-main > .notice { margin: 0; }
+/* 6.25.0: one very big number, then posts from best to worst (docs/plans/fresh-look.md §6) */
+.rs-top { display: flex; flex-direction: column; gap: 14px; }
+.rs-top .seg { flex-wrap: wrap; }
+.rs-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 32px; }
+.rs-total { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 20px; }
+.rs-total .v { font-size: clamp(64px, 13cqw, 136px); font-weight: 700; line-height: .86; letter-spacing: -.055em; padding-right: .04em; margin-left: -.05em; }
+.rs-total .w { display: flex; flex-direction: column; gap: 2px; color: var(--tx1); font-size: 13px; }
+.rs-total .w b { color: var(--tx0); font-size: 17px; font-weight: 650; }
+.rs-side { display: flex; flex-wrap: wrap; gap: 10px; }
+.rs-side .rs-tile { background: none; padding: 0; max-width: 220px; }
+.rs-side .rs-tile + .rs-tile { margin-left: 14px; }
+@container (max-width: 560px) { .rs-side .rs-tile + .rs-tile { margin-left: 0; } .rs-side { gap: 14px 24px; } }
+.rs-posts { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rs-posts > p { margin: 0; align-items: center; gap: 10px; }
+.rs-posts-head { align-items: center; gap: 8px 14px; }
+.rs-posts-head .input { width: 200px; }
+.rs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rs-row { display: grid; grid-template-columns: 24px 26px 44px minmax(0, 1fr) 190px 140px; gap: 14px; align-items: center;
+  padding: 8px 12px 8px 8px; border-radius: var(--r); cursor: pointer; transition: background-color 120ms; }
+.rs-row:hover { background: var(--bg2); }
+.rs-row.sel { background: var(--bg3); }
+.rs-row .n { font-size: 20px; font-weight: 700; color: var(--tx2); text-align: center; letter-spacing: -.02em; }
+.rs-row.first .n { color: var(--tx0); }
+.rs-row .vt { width: 44px; border-radius: 7px; }
+.rs-what { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rs-what .t1 { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+.rs-name { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-share { height: 8px; border-radius: 3px; background: var(--bg3); overflow: hidden; margin-top: 4px; }
+.rs-row.sel .rs-share { background: var(--bg4); }
+.rs-share i { display: block; height: 100%; border-radius: 3px; background: var(--tx2); transform-origin: left; }
+.rs-row.first .rs-share i { background: var(--accent); }
+.rs-pvs { text-align: right; }
+.rs-pvs b { font-size: 15px; font-weight: 650; }
+.rs-pvs .t2 { white-space: nowrap; }
+.rs-day { padding: 14px 8px 4px; font-weight: 600; font-size: 12px; }
+.rs-showmore { align-self: flex-start; }
+.rs-more { display: flex; flex-direction: column; gap: 10px; }
+.rs-more p { margin: 0; }
+.rs-ch { align-items: center; justify-content: space-between; gap: 8px 16px; }
+@container (max-width: 760px) {
+  .rs-row { grid-template-columns: 24px 26px 44px minmax(0, 1fr) auto; }
+  .rs-row { row-gap: 4px; }
+  .rs-row > :nth-child(5) { grid-area: 2 / 4 / 3 / 6; }
+  .rs-row .track { display: none; }
+  .rs-row .rs-against { min-height: 0; margin-top: 0; }
+}
+@container (max-width: 440px) {
+  .rs-row { grid-template-columns: 24px 44px minmax(0, 1fr) auto; gap: 10px; padding-right: 6px; }
+  .rs-row .n { display: none; }
+  .rs-row > :nth-child(5) { grid-area: 2 / 3 / 3 / 5; }
+  .rs-posts-head .input { width: 100%; }
+}
 .rs-main h2, .rs-detail h2, .rs-panel h2 { font-size: 15px; font-weight: 650; margin: 0; }
 .rs-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .rs-empty p { margin: 0; max-width: 520px; }
 .rs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-.rs-tile { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.rs-tile { background: var(--bg2); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .rs-tile .k { color: var(--tx1); font-size: 12px; display: flex; gap: 2px; align-items: center; }
 .rs-tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .rs-tile .s { color: var(--tx2); font-size: 12px; }
@@ -1176,8 +1238,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-prog .meter { width: 100%; height: 6px; border-radius: 3px; }
 .rs-box { margin: 0; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); color: var(--tx1); font-size: 12px; }
 .nowrap { white-space: nowrap; }
-.rs-table .views { font-variant-numeric: tabular-nums; }
-.rs-table tr.rs-day td { padding-top: 12px; font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--line, #2a2a2a); cursor: default; }
 .rs-vs { display: flex; flex-direction: column; gap: 3px; }
 /* 5.14.0: a clip posted on both platforms: a line for each in Views and in Against your usual, side by side */
 .rs-pv, .rs-against { min-height: 36px; display: flex; align-items: flex-start; }
@@ -1197,9 +1257,12 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-band.hi { color: var(--ok); }
 .rs-span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--tx1); }
 .rs-vs span:last-child { font-size: 12px; }
-.rs-detail { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-@media (max-width: 900px) { .rs-detail { border-left: 0; border-top: 1px solid var(--line); } }
-.rs-phone { width: 150px; align-self: center; }
+.rs-detail { background: var(--bg2); border-radius: var(--r-lg); margin: 16px 0; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  position: sticky; top: 16px; max-height: calc(100 * var(--vh) - 76px); overflow-y: auto; overscroll-behavior: contain; }
+.rs-detail > * { flex-shrink: 0; }
+@media (max-width: 900px) { .rs-detail { position: static; max-height: none; overflow: visible; margin: 0 16px 16px; } }
+.rs-phone { width: 190px; align-self: center; border-radius: 14px; }
+@media (max-height: 760px) { .rs-phone { width: 130px; } }
 .rs-phone img { width: 100%; height: 100%; object-fit: cover; }
 .rs-fig { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .rs-chart { display: block; width: 100%; height: auto; }
@@ -1220,7 +1283,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-cand { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rs-cand li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg1); }
 .rs-cand .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-table th.r { text-align: right; }
 
 /* Schedule (5.11.0, docs/plans/scheduled-posting.md): posts by day and time, Needs you, the Exports box, the settings */
 .rail .badge.err { background: var(--danger); color: #1a0506; }

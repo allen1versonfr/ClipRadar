@@ -1,4 +1,4 @@
-import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost, type StudioFigures } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
@@ -12,7 +12,7 @@ import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { StudioReportImport } from './StudioReportImport'
 import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
-import { MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { bestFirst, beforeLine, groupViews, inSpan, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -29,14 +29,16 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const confirm = useConfirm()
   const [platform, setPlatform] = useState(() => getPref<string>('resultsPlatform', ''))
   const [account, setAccount] = useState('')
-  // 5.20.0: everything by default (it was the last 90 days, which left your older posts from Studio out of sight)
+  // 5.20.0: everything by default (it was the last 90 days, which left your older posts from Studio out of sight).
+  // 6.25.0: for the charts and What's working only; the number at the top and the list have their own (viewSpan)
   const [days, setDays] = useState(() => getPref<string>('resultsDays', '0'))
   // 5.26.0: which of your posts your usual is from (a month unless picked)
   const [span, setSpan] = useState(() => getPref<string>('resultsSpan', '30'))
   // 5.32.0: which posts Total views and Views a day on average add up (worked out here: it doesn't ask the server again)
   const [viewSpan, setViewSpan] = useState(() => getPref<string>('resultsViewSpan', '30'))
   const [through, setThrough] = useState('')
-  const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=${days}&span=${span}${through ? `&through=${through}` : ''}`
+  const [order, setOrder] = useState(() => getPref<string>('resultsOrder', 'best'))
+  const q = `platform=${platform}&account=${encodeURIComponent(account)}&days=0&patterns=${days}&span=${span}${through ? `&through=${through}` : ''}`
   const poll = usePoll(() => api(PerfResults, `/api/performance/results?${q}`), 30_000)
   const [sel, setSel] = useState<string | undefined>(select)
   useEffect(() => { void poll.refresh() }, [q])            // eslint-disable-line react-hooks/exhaustive-deps
@@ -48,6 +50,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
     void poll.refresh()
   }
   const groups = useMemo(() => groupPosts(r?.items ?? []), [r?.items])
+  const setSpanTo = (v: string) => { setViewSpan(v); setPref('resultsViewSpan', v) }
   // 5.16.0: while Find links in Studio is going, its step and result are shown as they come
   const finding = Object.values(r?.studio ?? {}).some(x => x.running)
   useEffect(() => {
@@ -106,11 +109,6 @@ export function ResultsView({ select }: { select?: string | undefined }) {
         </label>
       )}
       <Seg label="Platform" value={platform} options={PLATFORMS} onChange={v => { setPlatform(v); setPref('resultsPlatform', v) }} />
-      <label className="ex-source">Posted in
-        <select className="input" value={days} onChange={e => { setDays(e.target.value); setPref('resultsDays', e.target.value) }} data-testid="results-days">
-          {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </label>
       <span className="grow" />
       {r?.enabled && (
         <Tip text="Reads the numbers for posts that are due a check now, instead of waiting. Posts checked in the last 15 minutes are skipped, so it can't flood TikTok or YouTube with requests.">
@@ -150,10 +148,13 @@ export function ResultsView({ select }: { select?: string | undefined }) {
 
   const selPost = r.items.find(p => p.key === sel)
   const selNeed = r.needed.find(n => needKey(n) === sel)
-  // what the panel shows: what you picked, else the newest post (5.29.1: it opened on "paste the link" every time while
+  // what the panel shows: what you picked, else a post (5.29.1: it opened on "paste the link" every time while
   // any link was needed, so Results always seemed to be asking for links; the notice above says so and has Show)
   const need = selNeed ?? (selPost || r.items.length ? undefined : r.needed[0])
-  const post = need ? undefined : selPost ?? r.items[0]
+  // 6.25.0: the list is best first, so the panel starts on the best one of the time picked
+  const shownIn = groupPosts(inSpan(r.items, Number(viewSpan)))
+  const lead = (order === 'new' ? shownIn : bestFirst(shownIn))[0]?.posts[0] ?? r.items[0]
+  const post = need ? undefined : selPost ?? lead
   const shownKey = need ? needKey(need) : post?.key ?? ''
   const tt = usualFor(r, 'tiktok', account)
   const yt = usualFor(r, 'youtube', account)
@@ -165,6 +166,8 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   const perDay = postsPerDay(r), today = perDay.get(dayOf(Date.now() / 1000)) ?? 0
   const yesterday = perDay.get(dayOf(Date.now() / 1000 - 86400)) ?? 0
   const views = viewTotals(r.items, Number(viewSpan))
+  const before = beforeLine(r.items, Number(viewSpan))
+  const charted = inSpan(r.items, Number(days))
   const dailyToday = (r.current_days ?? r.daily).at(-1)
   const dailyYesterday = (r.current_days ?? r.daily).at(-2)
   const hasReport = !!dailyToday?.reported.length
@@ -180,29 +183,44 @@ export function ResultsView({ select }: { select?: string | undefined }) {
           {r.needed.length > 0 && (
             <div className="notice" role="status" data-testid="results-needed">
               <span>{r.needed.length === 1 ? '1 posted clip has no link, so its views can’t be checked.'
-                : `${r.needed.length} posted clips have no link, so their views can’t be checked.`} Pick the post, paste its link, or let Clip Radar find it in Studio (below).</span>
+                : `${r.needed.length} posted clips have no link, so their views can’t be checked.`} Pick the post, paste its link, or let Clip Radar find it in Studio (under your posts).</span>
               <button className="btn sm" onClick={() => pick(needKey(r.needed[0]!))}>Show</button>
             </div>
           )}
-          {notEnough && <NotEnough r={r} />}
-          <StudioFind r={r} onFind={(p, videos) => void findInStudio(p, videos)} />
-          <StudioReportImport accounts={r.accounts} onImported={reportImported} />
-          {/* 5.35.0: Total views leads the page; your usual and the counts follow */}
-          <div className="rs-span" data-testid="results-view-span">
-            <span className="th-help">Views from<Help label="Views from" text="Which posts Total views and Views a day on average add up (Views today is always today): the ones that went up in the last week, 2 weeks, 3 weeks or month, or all of them. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." /></span>
-            <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={v => { setViewSpan(v); setPref('resultsViewSpan', v) }} />
-          </div>
-          <div className="rs-tiles lead" data-testid="results-view-tiles">
-            <Tile big k="Total views" v={fmtCount(views.total)}
-                  s={`${fmtCount(views.tiktok)} TikTok · ${fmtCount(views.youtube)} YouTube Shorts · from ${views.posts} ${views.posts === 1 ? 'post' : 'posts'}`}
-                  tip={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above, under Views from). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} />
+          {/* 6.25.0: one very big number leads (docs/plans/fresh-look.md §6), then your posts from best to worst;
+              everything else follows under them */}
+          <section className="rs-top" aria-label="Total views" data-testid="results-view-tiles">
+            <div className="rs-span" data-testid="results-view-span">
+              <Seg label="Views from" value={viewSpan} options={VIEW_SPANS} onChange={setSpanTo} />
+              <Help label="Views from" text="Which posts the big number and Views a day on average add up, and which ones Your posts lists: the ones that went up in the last week, month or year, or all of them. Views today is always today. Each post counts with the views it has now, both platforms together (and only the platform and account picked at the top)." />
+            </div>
+            <div className="rs-hero">
+              <div className="rs-total" data-testid="results-total">
+                <span className="v tnum">{fmtCount(views.total)}</span>
+                <span className="w"><b>views from {views.posts} {views.posts === 1 ? 'post' : 'posts'}<Help label="Total views" text={`All the views ${Number(viewSpan) ? `the posts that went up in ${spanWords(Number(viewSpan))}` : 'all your posts'} have now, added up (pick the time above). A post keeps getting views after it goes up, so this grows even on days you don't post. Posts whose link is still needed aren't counted: their views can't be read.`} /></b>
+                  {before && <span data-testid="results-before">{before}<Help label="Than before" text="The views all these posts have now, against the ones that went up in the same length of time just before. The earlier posts have had longer to be watched, so a week that's only just ended often looks smaller than it will be." /></span>}
+                  {!platform && <span>{fmtCount(views.tiktok)} TikTok · {fmtCount(views.youtube)} YouTube Shorts</span>}</span>
+              </div>
+              <div className="rs-side">
             <Tile k="Views a day on average" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
                   tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
             <Tile k={hasReport ? 'Views today' : 'Estimated views today'} v={dailyToday?.views == null ? '—' : fmtCount(dailyToday.views)}
                   s={dailyToday?.views == null ? 'No readings cover today yet'
                     : `${hasReport ? 'Includes Studio reports' : `From ${dailyToday.sampled} measured ${dailyToday.sampled === 1 ? 'post' : 'posts'}`}${hasReport && dailyToday.sampled ? ' and estimates' : ''}${dailyYesterday?.views == null ? '' : ` · ${fmtCount(dailyYesterday.views)} yesterday`}`}
                   tip="Studio reports use the reporting date for the selected account. Without a report, Clip Radar estimates views since midnight on this PC from public readings. Views outside those readings or on untracked posts may be missing." />
-          </div>
+              </div>
+            </div>
+          </section>
+          <PostList groups={shownIn} all={groups} needed={r.needed} span={r.span} when={spanWords(Number(viewSpan))} perDay={perDay} groupDay={groupDay}
+                    shownKey={shownKey} ticked={ticked} order={order} setOrder={setOrder} pick={pick} tick={tick} onAll={() => setSpanTo('0')}
+                    onStop={() => void stopTicked()} onUntick={() => setTicked(new Set())} />
+          {notEnough && <NotEnough r={r} />}
+          <section className="rs-more" aria-labelledby="rs-more-h">
+            <h2 id="rs-more-h">Posts missing?</h2>
+            <p className="muted">Clip Radar can read your posts and their numbers from TikTok Studio and YouTube Studio.</p>
+            <StudioFind r={r} onFind={(p, videos) => void findInStudio(p, videos)} />
+            <StudioReportImport accounts={r.accounts} onImported={reportImported} />
+          </section>
           <div className="rs-span" data-testid="results-span">
             <span className="th-help">Your usual from<Help label="Your usual from" text="Which of your posts count as your usual: only the recent ones, or all of them. Your usual is shown as a range: where the middle half of those posts landed at 7 days old (a quarter did better, a quarter worse). Each post's Better than N% is against your posts in the same stretch of time before it went up. It doesn't change as time passes, but it does change when you pick another range here, since that changes which posts it's compared with." /></span>
             <Seg label="Your usual from" value={span} options={SPANS} onChange={v => { setSpan(v); setPref('resultsSpan', v) }} />
@@ -218,19 +236,24 @@ export function ResultsView({ select }: { select?: string | undefined }) {
               : <Tile k="With a week of views" v={String(r.progress.week)} s={`${r.progress.collecting} more still in their first week`} />}
             <Tile k="Ranking uses views" v={rank.v} s={rank.s} tip={rankingTip(r.ranking)} />
           </div>
+          <div className="row wrap rs-ch">
+            <h2>Charts and patterns</h2>
+            <label className="ex-source">Posted in
+              <select className="input" value={days} onChange={e => { setDays(e.target.value); setPref('resultsDays', e.target.value) }} data-testid="results-days">
+                {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+          </div>
           {!notEnough && <WhatsWorking ins={r.insights} />}
           <div className="rs-charts">
             <DailyActivity days={r.daily} through={through} onThrough={setThrough} />
             {r.studio_figures.length > 0 && <StudioFiguresPanel figures={r.studio_figures} />}
-            <ViewsByPeriod items={r.items} />
-            <ViewsByDay r={r} account={account} onPick={pick} />
-            <BuildUp items={r.items} />
-            <WhatWorked items={r.items} />
+            <ViewsByPeriod items={charted} />
+            <ViewsByDay r={Number(days) ? { ...r, items: charted } : r} account={account} onPick={pick} />
+            <BuildUp items={charted} />
+            <WhatWorked items={charted} />
             {!notEnough && <BestTimesPanel times={r.best_times} />}
           </div>
-          <PostTable groups={groups} needed={r.needed} span={r.span} perDay={perDay} groupDay={groupDay}
-                     shownKey={shownKey} ticked={ticked} pick={pick} tick={tick}
-                     onStop={() => void stopTicked()} onUntick={() => setTicked(new Set())} />
         </div>
         {need
           ? <NeededDetail n={need} accountName={r.accounts.find(a => a.platform === need.platform)?.name ?? ''}
@@ -246,22 +269,38 @@ export function ResultsView({ select }: { select?: string | undefined }) {
   )
 }
 
-function PostTable({ groups, needed, span, perDay, groupDay, shownKey, ticked, pick, tick, onStop, onUntick }: {
-  groups: PostGroup[]; needed: PerfNeeded[]; span: number; perDay: ReturnType<typeof postsPerDay>
-  groupDay: (g: PostGroup) => ReturnType<typeof dayOf>; shownKey: string; ticked: Set<string>
+const PAGE = 10, MORE = 50
+
+/** 6.25.0: your posts from best to worst, each with its picture and a bar as long as its share of the best one's views
+ *  (it was a table under the charts, newest first; Newest first still puts them by day). Ten at first: the charts are
+ *  under it, and drawing 1,200 rows at once is slow. */
+function PostList({ groups, all, needed, span, when, perDay, groupDay, shownKey, ticked, order, setOrder, pick, tick, onAll, onStop, onUntick }: {
+  groups: PostGroup[]; all: PostGroup[]; needed: PerfNeeded[]; span: number; when: string; perDay: ReturnType<typeof postsPerDay>
+  groupDay: (g: PostGroup) => ReturnType<typeof dayOf>; shownKey: string; ticked: Set<string>; order: string; setOrder: (v: string) => void
   pick: (key: string) => void; tick: (keys: string[], on: boolean) => void
-  onStop: () => void; onUntick: () => void
+  onAll: () => void; onStop: () => void; onUntick: () => void
 }) {
   const [postSearch, setPostSearch] = useState('')
+  const [most, setMost] = useState(PAGE)
   const query = useDeferredValue(postSearch.trim().toLowerCase())
   const matches = (p: PerfPost | PerfNeeded) =>
     [p.title, p.streamer, SITE[p.platform]].some(value => value?.toLowerCase().includes(query))
-  const visibleGroups = query ? groups.filter(g => g.posts.some(matches)) : groups
+  const best = order !== 'new'
+  const sorted = useMemo(() => (best ? bestFirst(groups) : groups), [groups, best])
+  const place = useMemo(() => new Map(sorted.map((g, i) => [g.key, i + 1])), [sorted])
+  const found = query ? sorted.filter(g => g.posts.some(matches)) : sorted
   const visibleNeeded = query ? needed.filter(matches) : needed
+  const shown = found.slice(0, most)
+  const top = Math.max(1, ...groups.map(g => groupViews(g) ?? 0))
   return (
-    <>
-      <div className="row wrap">
-        <h2>Your posts</h2>
+    <section className="rs-posts" aria-labelledby="rs-posts-h">
+      <div className="row wrap rs-posts-head">
+        <h2 id="rs-posts-h">Your posts</h2>
+        <Seg label="Order" value={best ? 'best' : 'new'} onChange={v => { setOrder(v); setPref('resultsOrder', v); setMost(PAGE) }}
+             options={[['best', 'Best first', 'The most views now at the top. A clip posted on TikTok and YouTube counts both.'], ['new', 'Newest first', 'By the day they went up.']]} />
+        <span className="muted small" data-testid="results-shown">{shown.length < found.length ? `${shown.length} of ${found.length} clips` : ''}</span>
+        <span className="grow" />
+        <span className="muted small th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span>
         <input type="search" className="input" aria-label="Search your posts" placeholder="Search your posts"
                value={postSearch} onChange={event => setPostSearch(event.target.value)} />
       </div>
@@ -271,39 +310,43 @@ function PostTable({ groups, needed, span, perDay, groupDay, shownKey, ticked, p
           <button className="btn sm ghost" onClick={onStop} data-testid="results-bulk-stop">Stop tracking</button>
           <button className="btn sm ghost" onClick={onUntick}>Untick all</button>
         </div>)}
-      <div className="table-scroll">
-        <table className="ex-table rs-table" data-testid="results-table">
-          <thead><tr>
-            <th className="tick" aria-label="Tick" /><th aria-label="Thumbnail" /><th>Clip</th><th>Posted</th><th className="r">Views</th>
-            <th><span className="th-help">Against your usual<Help label="Against your usual" text={`Better than 91%: this post had more views at 7 days than 91% of the ${spanBefore(span)} on the same platform (pick which above, under Your usual from). 50% is an ordinary post for you. Above usual: better than 75% of them, past the middle half. Below usual: worse than 75% of them. It needs 5 posts with a week of views to compare with.`} /></span></th>
-          </tr></thead>
-          <tbody>
-            {!visibleGroups.length && !visibleNeeded.length && (
-              <tr><td colSpan={6} className="muted" role="status">No posts match your search.</td></tr>
-            )}
-            {visibleNeeded.map(n => (
-              <tr key={needKey(n)} className={needKey(n) === shownKey ? 'sel' : ''} onClick={() => pick(needKey(n))}
-                  data-testid="results-row" data-key={needKey(n)} aria-selected={needKey(n) === shownKey}>
-                <td className="tick" /><td><Thumb src={n.thumb} /></td>
-                <td><div className="t1">{n.title || 'Clip'}<span className={`plat ${n.platform}`}>{SITE[n.platform]}</span></div><div className="t2">{n.streamer}</div></td>
-                <td className="t2 nowrap">{postedAt(n.at)}</td>
-                <td className="r views">—</td>
-                <td><span className="warn-tx small">Link needed</span></td>
-              </tr>
-            ))}
-            {visibleGroups.map((g, i) => {
-              const day = groupDay(g), first = !!day && (i === 0 || groupDay(visibleGroups[i - 1]!) !== day)
-              return <Fragment key={g.key}>
-                {first && <tr className="rs-day" data-testid="results-day"><td colSpan={6}>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></td></tr>}
-                <PostRow g={g} span={span} selected={g.posts.some(p => p.key === shownKey)}
-                         ticked={g.posts.every(p => ticked.has(p.key))} onTick={on => tick(g.posts.map(p => p.key), on)}
-                         onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
-              </Fragment>
-            })}
-          </tbody>
-        </table>
-      </div>
-    </>
+      {!found.length && !visibleNeeded.length && (query
+        ? <p className="muted" role="status">No posts match your search.</p>
+        : <p className="muted row wrap" role="status" data-testid="results-none-in-span">No posts went up in {when}.
+            {all.length > 0 && <button className="btn sm" onClick={onAll}>Show all time</button>}</p>)}
+      <ol className="rs-list" data-testid="results-table">
+        {visibleNeeded.map(n => (
+          <li key={needKey(n)} className={`rs-row${needKey(n) === shownKey ? ' sel' : ''}`} onClick={() => pick(needKey(n))}
+              data-testid="results-row" data-key={needKey(n)}>
+            <span /><span className="n" /><Thumb src={n.thumb} />
+            <div className="rs-what"><RowTitle title={n.title} on={needKey(n) === shownKey} onPick={() => pick(needKey(n))} platforms={[n.platform]} />
+              <div className="t2">{[n.streamer, postedAt(n.at)].filter(Boolean).join(' · ')}</div></div>
+            <div><span className="warn-tx small">Link needed</span></div><div className="rs-pvs">—</div>
+          </li>
+        ))}
+        {shown.map((g, i) => {
+          const day = best ? '' : groupDay(g), first = !!day && (i === 0 || groupDay(shown[i - 1]!) !== day)
+          return (
+            <PostRow key={g.key} g={g} span={span} place={best ? place.get(g.key)! : 0} share={(groupViews(g) ?? 0) / top}
+                     day={first ? <>{dayLabel(day)} <span className="muted">· {perDay.get(day) ?? 0} {perDay.get(day) === 1 ? 'post' : 'posts'}</span></> : null}
+                     selected={g.posts.some(p => p.key === shownKey)}
+                     ticked={g.posts.every(p => ticked.has(p.key))} onTick={on => tick(g.posts.map(p => p.key), on)}
+                     onSelect={() => { if (!g.posts.some(p => p.key === shownKey)) pick(g.posts[0]!.key) }} />
+          )
+        })}
+      </ol>
+      {shown.length < found.length && (
+        <button className="btn rs-showmore" onClick={() => setMost(most + MORE)} data-testid="results-more">
+          Show {Math.min(MORE, found.length - shown.length)} more</button>)}
+    </section>
+  )
+}
+
+/** A post's name in the list: a button, so the row can be picked from the keyboard. */
+function RowTitle({ title, on, onPick, platforms }: { title: string; on: boolean; onPick: () => void; platforms: string[] }) {
+  return (
+    <div className="t1"><button className="rs-name" aria-current={on || undefined} onClick={e => { e.stopPropagation(); onPick() }}>{title || 'Clip'}</button>
+      {platforms.map(x => <span key={x} className={`plat ${x}`}>{SITE[x]}</span>)}</div>
   )
 }
 
@@ -400,9 +443,9 @@ export function oldWaiting(n: number, platform: string): string {
   return `${n} older ${SHORTS[platform]} ${n === 1 ? 'post is' : 'posts are'} waiting for ${n === 1 ? 'its' : 'their'} views: they're read together from ${where} while Clip Radar is open, after the newer posts' checks.`
 }
 
-function Tile({ k, v, s, help, tip, big }: { k: string; v: string; s: string; help?: boolean; tip?: string; big?: boolean }) {
+function Tile({ k, v, s, help, tip }: { k: string; v: string; s: string; help?: boolean; tip?: string }) {
   return (
-    <div className={big ? 'rs-tile big' : 'rs-tile'}>
+    <div className="rs-tile">
       <span className="k">{k}{tip && <Help label={k} text={tip} />}{help && <Help label={k} text="Where the middle half of your posts on this platform landed by their 7th day: a quarter got more views than the higher number, a quarter fewer than the lower one. Middle is the one in the very middle. Only the posts from the time picked under Your usual from count. Each post is compared with your own posts, not with other accounts: your audience is what matters, and it changes as you grow." />}</span>
       <span className="v tnum">{v}</span>
       <span className="s">{s}</span>
@@ -447,28 +490,35 @@ function NotEnough({ r }: { r: PerfResults }) {
   )
 }
 
-function PostRow({ g, span, selected, onSelect, ticked, onTick }: { g: PostGroup; span: number; selected: boolean; onSelect: () => void
-  ticked: boolean; onTick: (on: boolean) => void }) {
+function PostRow({ g, span, place, share, day, selected, onSelect, ticked, onTick }: { g: PostGroup; span: number; place: number; share: number
+  day: ReactNode; selected: boolean; onSelect: () => void; ticked: boolean; onTick: (on: boolean) => void }) {
   const p = g.posts[0]!
   const two = g.posts.length > 1
+  const at = g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null)
   return (
-    <tr className={selected ? 'sel' : ''} onClick={onSelect} data-testid="results-row" data-key={p.key} aria-selected={selected}>
-      <td className="tick" onClick={e => e.stopPropagation()}>
-        <label className="cell-chk"><input type="checkbox" aria-label={`Tick ${p.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="results-tick" /></label></td>
-      <td><Thumb src={p.thumb} /></td>
-      <td><div className="t1">{p.title || 'Clip'}{g.posts.map(x => <span key={x.platform} className={`plat ${x.platform}`}>{SITE[x.platform]}</span>)}</div>
-        <div className="t2">{p.streamer}</div></td>
-      <td className="t2 nowrap">{postedAt(g.posts.reduce<number | null>((t, x) => (x.posted_at && (!t || x.posted_at < t) ? x.posted_at : t), null))}</td>
-      <td className="r views tnum">
-        {g.posts.map(x => (
-          <div key={x.platform} className="rs-pv" data-testid="results-views" data-platform={x.platform}>
-            {two && <span className={`plat ${x.platform}`}>{SITE[x.platform]}</span>}
-            <span>{x.views != null ? fmtCount(x.views) : '—'}<div className="t2">{basis(x)}</div></span>
-          </div>
-        ))}
-      </td>
-      <td>{g.posts.map(x => <Against key={x.platform} p={x} span={span} />)}</td>
-    </tr>
+    <>
+      {day && <li className="rs-day" data-testid="results-day">{day}</li>}
+      <li className={`rs-row${selected ? ' sel' : ''}${place === 1 ? ' first' : ''}`} onClick={onSelect} data-testid="results-row" data-key={p.key}>
+        <label className="cell-chk" onClick={e => e.stopPropagation()}>
+          <input type="checkbox" aria-label={`Tick ${p.title || 'clip'}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="results-tick" /></label>
+        <span className="n tnum">{place || ''}</span>
+        <Thumb src={p.thumb} />
+        <div className="rs-what">
+          <RowTitle title={p.title} on={selected} onPick={onSelect} platforms={two ? [] : [p.platform]} />
+          <div className="t2">{[p.streamer, at ? postedAt(at) : ''].filter(Boolean).join(' · ')}</div>
+          <span className="rs-share" aria-hidden="true"><i style={fill(share)} /></span>
+        </div>
+        <div className="rs-ags">{g.posts.map(x => <Against key={x.platform} p={x} span={span} />)}</div>
+        <div className="rs-pvs tnum">
+          {g.posts.map(x => (
+            <div key={x.platform} className="rs-pv" data-testid="results-views" data-platform={x.platform}>
+              {two && <span className={`plat ${x.platform}`}>{SITE[x.platform]}</span>}
+              <span><b>{x.views != null ? fmtCount(x.views) : '—'}</b><div className="t2">{basis(x)}</div></span>
+            </div>
+          ))}
+        </div>
+      </li>
+    </>
   )
 }
 

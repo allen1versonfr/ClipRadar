@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
+import { SPANS, against, beforeLine, bestFirst, groupViews, inSpan, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -147,9 +147,33 @@ describe('Total views and Views a day on average (5.32.0)', () => {
     expect(viewTotals([], 7, now)).toMatchObject({ total: 0, posts: 0, perDay: null })
     expect(daysLine(viewTotals([], 7, now), 7)).toBe('no post dates yet')
   })
-  it('offers 1 wk, 2 wks, 3 wks, 1 month and all time, each explained', () => {
-    expect(VIEW_SPANS.map(([v, l]) => [v, l])).toEqual([['7', '1 wk'], ['14', '2 wks'], ['21', '3 wks'], ['30', '1 month'], ['0', 'All time']])
+  it('offers 1 wk to 1 year and all time, each explained', () => {
+    expect(VIEW_SPANS.map(([v, l]) => [v, l])).toEqual([['7', '1 wk'], ['14', '2 wks'], ['21', '3 wks'], ['30', '1 month'], ['90', '3 months'],
+      ['365', '1 year'], ['0', 'All time']])
     expect(VIEW_SPANS.every(([, , hint]) => hint.length > 20)).toBe(true)
+  })
+})
+
+describe('best first, and against the time before (6.25.0)', () => {
+  const now = 1_800_000_000, D = 86400
+  const p = (key: string, ago: number | null, views: number | null, o = {}) => post({ key, views, posted_at: ago == null ? null : now - ago * D, ...o })
+  it('keeps the posts from the time picked; all time keeps the ones with no date', () => {
+    const ps = [p('a', 1, 5), p('b', 8, 5), p('c', null, 5)]
+    expect(inSpan(ps, 7, now).map(x => x.key)).toEqual(['a'])
+    expect(inSpan(ps, 0, now)).toHaveLength(3)
+  })
+  it('compares with the same length of time before, only when your posts cover all of it', () => {
+    const ps = [p('a', 1, 5000), p('b', 8, 3000), p('c', 30, 100)]
+    expect(beforeLine(ps, 7, now)).toBe('2k more than the posts from the week before')
+    expect(beforeLine([p('a', 1, 1000), ...ps.slice(1)], 7, now)).toBe('2k fewer than the posts from the week before')
+    expect(beforeLine([p('a', 1, 3000), ...ps.slice(1)], 7, now)).toBe('The same as the posts from the week before')
+    expect(beforeLine(ps, 0, now)).toBeNull()                       // all time has no before
+    expect(beforeLine(ps, 30, now)).toBeNull()                      // the first post is only 30 days old
+    expect(beforeLine([ps[0]!, ps[2]!], 7, now)).toBeNull()         // nothing went up in the week before
+  })
+  it('puts the most views first, both platforms together, and the unread last', () => {
+    const gs = groupPosts([p('n', 0, null), p('a', 1, 500, { item: 'x' }), p('b', 1, 600), p('youtube:a', 1, 200, { item: 'x', platform: 'youtube' })])
+    expect(bestFirst(gs).map(g => [g.posts[0]!.key, groupViews(g)])).toEqual([['a', 700], ['b', 600], ['n', null]])
   })
 })
 

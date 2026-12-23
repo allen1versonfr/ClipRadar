@@ -5,7 +5,7 @@ gives it a look of its own, built from what the app works with: tall clips, loud
 
 On 2026-12-22 the owner asked for a change, was happy to change old rules, kept green, and picked **option 3** (fresh colours,
 a new Home and a rearranged Moments), asking for something more creative. **They approved this plan and its mock-ups the
-same day**. Phase 1 is in 6.21.0, phase 2 (Moments) in 6.22.0 and phase 3 (Exports and Schedule) in 6.23.0. Next is phase 4, Results and the rest. **The capital lettering in the
+same day**. Phase 1 is in 6.21.0, phase 2 (Moments) in 6.22.0 phase 3 (Exports and Schedule) in 6.23.0 and phase 4 (Results and the rest) in 6.25.0. **The plan is finished.** **The capital lettering in the
 pictures was dropped** at the owner's request once they'd used it: everything is in Inter. The pictures below are mock-ups. Every name,
 number and drawing in them is made up.
 
@@ -115,11 +115,18 @@ The posting rules are checked as for Move. In a narrow window the days go one un
 - One very big number, what it's compared with, then posts from best to worst with their pictures.
 - The charts, reports and "Not enough posts yet" stay, under the list.
 
+**As built (6.25.0):** the time picked at the top (1 wk to All time, the last month to start with) sets both the number and the list.
+It's compared with the same length of time before, only when your posts go back that far. **Newest first** keeps the old order by day.
+The list shows ten at a time. A clip on both sites is one row, ranked by its views together.
+
 ## 7. The other screens
 
 Streamers, History, Export VOD, Segments and Settings get the new colours, lettering, buttons and menu, and keep their layout.
 Settings keeps its search and every "?" explanation. That covers what History gained in 6.14.0 and 6.15.0: skip reasons,
 Running jokes, Pick for a compilation and What it missed. Compilations (6.24.0) was built in the new look from the start.
+
+**As built (6.25.0):** the last old greys and blues went from the timelines, ticks are green everywhere, stray "?" buttons sit beside
+their label, and Settings marks where you are with a block, like the menu.
 
 **The bar at the bottom stays**, though the mock-ups leave it out. It's where the app says what's recording, rendering, posting or
 waiting for a game (6.18.0), and that there's an update. It shows on every screen while there's something to say and is gone
@@ -161,7 +168,7 @@ updates ship in between, so a phase takes the next free version number when it's
 | 1 | Colours, lettering, buttons, menu, and Home | **Done, 6.21.0** |
 | 2 | Moments: big video, gates, bottom bar, Look pictures, and the logo in the menu | **Done, 6.22.0** |
 | 3 | Exports wall and Schedule week | **Done, 6.23.0** |
-| 4 | Results, then a pass over the other screens and new README pictures | Next |
+| 4 | Results, then a pass over the other screens and new README pictures | **Done, 6.25.0** |
 
 An early sample of phase 1 in the real app is kept in [commit 4e0e447](https://github.com/allen1versonfr/ClipRadar/commit/4e0e447)
 as a starting point. It came before the mock-ups, so the mock-ups win where they differ.
@@ -195,7 +202,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.24.0 on 2026-12-22.**
+**Checked up to 6.25.0 on 2026-12-23, when the last part shipped.** Nothing more needs checking against this plan.
 
 | Version | What it means here |
 |---|---|
@@ -214,5 +221,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.23.0 | Phase 3 of this plan |
 | 6.23.1 | Nothing: a fix to captions that timed out |
 | 6.24.0 | Compilations, a screen of its own in the new look, with Exports' posters. The menu has eleven screens (§7) |
+| 6.25.0 | Phase 4 of this plan, the last |
 
-**Being worked on:** nothing else is open. The [gaming plan](background-clipping.md) is finished.

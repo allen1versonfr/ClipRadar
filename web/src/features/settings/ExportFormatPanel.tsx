@@ -70,7 +70,7 @@ export function ExportFormatPanel() {
         <span>Play a sound when a clip is queued and when it's ready</span>
       </label>
       {/* 5.46.0 */}
-      <label className="fld">Tell me when exports end
+      <label className="fld"><span className="th-help">Tell me when exports end<Help label="Tell me when exports end" text="A Windows notification in the corner of the screen when an export is ready or fails, even with Clip Radar minimised. Clips made during a live stream finish all the time, so by default only the long exports say when they're ready." /></span>
         <select className="input" value={pr.export_alerts} data-testid="ex-alerts"
                 onChange={e => setPref({ export_alerts: e.target.value as typeof pr.export_alerts })}>
           <option value="long">Export VOD and Segments, and failures</option>
@@ -78,7 +78,6 @@ export function ExportFormatPanel() {
           <option value="failed">Only when one fails</option>
           <option value="off">Never</option>
         </select>
-        <Help label="Tell me when exports end" text="A Windows notification in the corner of the screen when an export is ready or fails, even with Clip Radar minimised. Clips made during a live stream finish all the time, so by default only the long exports say when they're ready." />
       </label>
       <div className="fld">Made for
         <Seg label="Made for" value={pr.preset} options={v.presets.map(p => [p.key, p.label])} onChange={k => setPref({ preset: k })} />

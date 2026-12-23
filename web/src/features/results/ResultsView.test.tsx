@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import { ResultsView } from './ResultsView'
 
+// the sample posts are from September: all time, so the list has them
+beforeEach(() => localStorage.setItem('vc_resultsViewSpan', '"0"'))
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -110,6 +112,7 @@ describe('Results (5.10.0)', () => {
     vi.stubGlobal('fetch', server([], { ...base, items }))
     show()
     await screen.findAllByTestId('results-row')
+    fireEvent.click(screen.getByRole('radio', { name: 'Newest first' }))
     const tile = screen.getByText('Posted today').closest('.rs-tile') as HTMLElement
     expect(within(tile).getByText('2')).toBeTruthy()
     expect(within(tile).getByRole('tooltip').textContent).toContain('counts as 2')       // explained on hover
@@ -124,6 +127,7 @@ describe('Results (5.10.0)', () => {
     const items = [{ ...posts[0]!, key: 'tiktok:a', views: 7000, posted_at: now - 3600 },
       { ...posts[1]!, key: 'youtube:c', views: 2100, posted_at: now - 10 * 86400 },
       { ...posts[0]!, key: 'tiktok:d', views: 90000, posted_at: now - 60 * 86400 }]
+    localStorage.removeItem('vc_resultsViewSpan')
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls, { ...base, items }))
     show()
@@ -131,28 +135,72 @@ describe('Results (5.10.0)', () => {
     const tiles = screen.getByTestId('results-view-tiles')
     const tile = (k: string) => within(tiles).getByText(k).closest('.rs-tile') as HTMLElement
     const value = (k: string) => tile(k).querySelector('.v')!.textContent
-    expect(value('Total views')).toBe('9.1k')                              // 1 month by default: 7,000 + 2,100
-    expect(tile('Total views').textContent).toContain('7k TikTok · 2.1k YouTube Shorts · from 2 posts')
+    const total = () => screen.getByTestId('results-total')
+    expect(total().querySelector('.v')!.textContent).toBe('9.1k')                              // 1 month by default: 7,000 + 2,100
+    expect(total().textContent).toContain('views from 2 posts')
+    expect(total().textContent).toContain('7k TikTok · 2.1k YouTube Shorts')
     expect(value('Views a day on average')).toBe('303')                               // 9,100 over 30 days
     const pickr = within(screen.getByTestId('results-view-span'))
     const asked = calls.length
     fireEvent.click(pickr.getByRole('radio', { name: '1 wk' }))
-    expect(value('Total views')).toBe('7k')
+    expect(total().querySelector('.v')!.textContent).toBe('7k')
+    expect(screen.getAllByTestId('results-row')).toHaveLength(1)                     // the list is the same posts (6.25.0)
     expect(value('Views a day on average')).toBe('1k')                                // 7,000 over 7 days
     expect(tile('Views a day on average').textContent).toContain('over 7 days')
     fireEvent.click(pickr.getByRole('radio', { name: 'All time' }))
-    expect(value('Total views')).toBe('99.1k')
+    expect(total().querySelector('.v')!.textContent).toBe('99.1k')
     expect(tile('Views a day on average').textContent).toContain('over 60 days, since your first post')
     expect(calls.length).toBe(asked)                                       // worked out here, the server isn't asked again
-    expect(pickr.getAllByRole('radio').map(b => b.textContent)).toEqual(['1 wk', '2 wks', '3 wks', '1 month', 'All time'])
+    expect(pickr.getAllByRole('radio').map(b => b.textContent)).toEqual(['1 wk', '2 wks', '3 wks', '1 month', '3 months', '1 year', 'All time'])
     const tips = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby')!)?.textContent ?? ''
     expect(tips(pickr.getByRole('radio', { name: '2 wks' }))).toMatch(/last 2 weeks/)                     // explained on hover
-    expect(within(tile('Total views')).getByRole('tooltip').textContent).toMatch(/keeps getting views/)
+    expect(within(total()).getAllByRole('tooltip')[0]!.textContent).toMatch(/keeps getting views/)
     expect(within(tile('Views a day on average')).getByRole('tooltip').textContent).toMatch(/divided by the number of days/)
     cleanup()
     show()
     await screen.findAllByTestId('results-row')
     expect(within(screen.getByTestId('results-view-span')).getByRole('radio', { name: 'All time' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('6.25.0: best first with a place and a bar, newest first by day, both kept; ten at a time', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const items = Array.from({ length: 14 }, (_, i) => ({ ...posts[0]!, key: `tiktok:n${i}`, title: `Post ${i}`, views: (i + 1) * 100, posted_at: now - (i + 1) * 3600 }))
+    vi.stubGlobal('fetch', server([], { ...base, items, needed }))
+    show()
+    const keys = () => screen.getAllByTestId('results-row').map(r => r.dataset.key)
+    await screen.findAllByTestId('results-row')
+    expect(keys()).toEqual(['need:q1:tiktok', ...Array.from({ length: 10 }, (_, i) => `tiktok:n${13 - i}`)])
+    const rows = screen.getAllByTestId('results-row')
+    expect(rows[1]!.querySelector('.n')!.textContent).toBe('1')
+    expect((rows[1]!.querySelector('.rs-share i') as HTMLElement).style.transform).toBe('scaleX(1)')
+    expect((rows[8]!.querySelector('.rs-share i') as HTMLElement).style.transform).toBe('scaleX(0.5)')
+    expect(within(screen.getByTestId('results-detail')).getByText('Post 13')).toBeTruthy()       // the panel starts on the best one
+    expect(screen.getByTestId('results-shown').textContent).toBe('10 of 14 clips')
+    fireEvent.click(screen.getByTestId('results-more'))
+    expect(keys()).toHaveLength(15)
+    expect(screen.queryByTestId('results-more')).toBeNull()
+    // a search keeps each post's place
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search your posts' }), { target: { value: 'post 0' } })
+    await waitFor(() => expect(keys()).toEqual(['tiktok:n0']))
+    expect(screen.getByTestId('results-row').querySelector('.n')!.textContent).toBe('14')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search your posts' }), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Newest first' }))
+    await waitFor(() => expect(keys()[1]).toBe('tiktok:n0'))
+    expect(localStorage.getItem('vc_resultsOrder')).toBe('"new"')
+    // the row's name is a button, so it can be picked from the keyboard
+    fireEvent.click(screen.getByRole('button', { name: 'Post 3' }))
+    expect(location.hash).toBe('#results/tiktok:n3')
+    expect(screen.getByRole('button', { name: 'Post 3' }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('6.25.0: no posts in the time picked: says so, with one press to see them all', async () => {
+    localStorage.removeItem('vc_resultsViewSpan')
+    vi.stubGlobal('fetch', server([]))
+    show()
+    const said = await screen.findByTestId('results-none-in-span')
+    expect(said.textContent).toContain('No posts went up in the last month.')
+    fireEvent.click(within(said).getByRole('button', { name: 'Show all time' }))
+    expect(screen.getAllByTestId('results-row')).toHaveLength(2)
   })
 
   it('shows the same sampled daily views in the tile and the combined chart', async () => {
@@ -292,7 +340,7 @@ describe('Results (5.10.0)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'YouTube Shorts' }))
     await waitFor(() => expect(calls.some(([p]) => p.includes('platform=youtube'))).toBe(true))
     fireEvent.change(screen.getByTestId('results-days'), { target: { value: '30' } })
-    await waitFor(() => expect(calls.some(([p]) => p.includes('days=30'))).toBe(true))
+    await waitFor(() => expect(calls.some(([p]) => p.includes('patterns=30'))).toBe(true))
   })
   it('5.14.0: a clip posted on TikTok and YouTube is one row with both counts, and the panel switches between them', async () => {
     const both = [{ ...posts[0]!, item: 'c1' },

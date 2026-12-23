@@ -51,7 +51,7 @@ Set by the owner on 2026-12-04 (5.35.0):
 
 - **No top bar.** The menu on the left holds the name at its top and Quit at its foot; the screen gets the height.
 - **One focal point per screen.** Where a screen has several numbers or cards, one leads (Home's link box,
-  Results' Total views) and the rest are smaller.
+  Results' views, set very big) and the rest are smaller.
 - **Empty screens give the next step.** What the screen is for in a heading and one line, and one button to where
   it starts (`EmptyState` in `web/src/components/EmptyState.tsx`). An ended session is said calmly, not as an error.
 - **Long explanations go behind a "?"** (`<Help>`); a panel or card shows a one-line summary. A note that warns about a

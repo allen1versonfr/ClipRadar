@@ -1,8 +1,9 @@
 """
 Retakes the README screenshots (docs/images/*.png, not the banner) from the real app: the real server and
 UI, in a real browser, on a real VOD you have permission to show (--video, with its chat replay as --chat),
-or else on a generated sample video that says it's a sample. Nothing is staged in the page: the clips,
-titles, flags and renders are what Clip Radar made of that video.
+or else on a sample stream drawn for it: the mock-ups' cartoon scenes (docs/images/plans/fresh-look/mockups/mock.js),
+with a made-up chat. Nothing is staged in the page: the clips, titles, flags and renders are what Clip Radar made
+of that video. Results is the one screen that needs posts, so its posts and numbers are made up (results_sample).
 
 Whisper isn't run (no model download): the clips are marked as listened to, as they are once Whisper has
 found no speech, and the captions are typed in on the Captions tab, as a user would. Live clipping isn't
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -58,7 +60,7 @@ import listening  # noqa: E402
 from browser import launch  # noqa: E402
 
 VIEW = {"width": 1440, "height": 900}
-safety.save_config({"custom": ["watch"]})          # the title "Watch till the end" gets a flag to show
+safety.save_config({"custom": ["door"]})         # one of the sample chat's words gets a flag to show
 
 
 def _no_whisper(pid, order, model, lang):
@@ -70,21 +72,84 @@ def _no_whisper(pid, order, model, lang):
 listening.start_listening = _no_whisper
 
 
-def sample_video(path: str, seconds: int) -> None:
-    """A slow colour gradient labelled SAMPLE STREAM, with crowd-like noise that gets loud a few times."""
-    work = os.path.dirname(path)
-    shutil.copy(os.path.join(ROOT, "src", "ui", "fonts", "captions", "Anton-Regular.ttf"), os.path.join(work, "font.ttf"))
-    loud = "+".join(f"between(t,{t},{t + 3})" for t in range(25, seconds - 10, 37))
-    vf = (f"gradients=s=1280x720:r=30:d={seconds}:c0=0x1d1147:c1=0x3a2a8c:c2=0x0f3a4a:c3=0x12161d:n=4:speed=0.012,"
-          # stacked and narrow, so it reads inside the 9:16 crop too
-          "drawtext=fontfile=font.ttf:text='SAMPLE':fontsize=120:fontcolor=white@0.92:x=(w-tw)/2:y=(h/2)-130,"
-          "drawtext=fontfile=font.ttf:text='STREAM':fontsize=120:fontcolor=white@0.92:x=(w-tw)/2:y=(h/2)-5,"
-          "drawtext=fontfile=font.ttf:text='for screenshots':fontsize=30:fontcolor=white@0.6:x=(w-tw)/2:y=(h/2)+130")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", vf,
-                    "-f", "lavfi", "-i", f"anoisesrc=d={seconds}:c=pink:a=0.03:seed=3",
-                    "-af", f"volume='if({loud},30,1)':eval=frame", "-shortest",
-                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", path],
-                   check=True, cwd=work)
+MOCK = os.path.join(ROOT, "docs", "images", "plans", "fresh-look", "mockups", "mock.js")
+SCENE = 45                                            # seconds of each scene in the sample stream
+SAID = [("that sunset drift", "the timing is insane"), ("ONE TAP", "across the whole map"), ("diamonds on the last block", "CLIP THAT"),
+        ("he dropped the turkey", "LMAOOO"), ("the whole city heard that", "KEKW"), ("RUN RUN RUN", "do not open that door")]
+
+
+def scenes(page, folder: str, kind: str, w: int, h: int) -> list:
+    """The mock-ups' six cartoon scenes as pictures: "h" a stream with its facecam, "v" a finished clip."""
+    with open(MOCK, encoding="utf-8") as fh:
+        js = fh.read()
+    page.set_viewport_size({"width": w, "height": h})
+    page.set_content(f"<style>*{{margin:0}}body>svg{{display:block;width:{w}px;height:{h}px}}</style><body></body>")
+    page.add_script_tag(content=js + ";window.drawScene = scene")
+    out = []
+    for k in range(6):
+        page.evaluate("([i, k]) => { document.body.innerHTML = drawScene(i, k) }", [k, kind])
+        out.append(os.path.join(folder, f"{kind}{k}.jpg"))
+        page.screenshot(path=out[-1], type="jpeg", quality=92)
+    return out
+
+
+def sample_stream(page, folder: str) -> tuple:
+    """(video, chat file): the scenes one after another, a slow push in on each, a loud moment and a burst of chat in each."""
+    pics = scenes(page, folder, "h", 1280, 720)
+    order = [3, 0, 5, 2, 4, 1]
+    loud = [k * SCENE + 24 for k in range(len(order))]
+    parts = []
+    for k, pic in enumerate(pics):
+        parts.append(os.path.join(folder, f"part{k}.mp4"))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", "30", "-t", str(SCENE), "-i", pic,
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-g", "60", "-pix_fmt", "yuv420p", parts[-1]], check=True)
+    listed = os.path.join(folder, "parts.txt")
+    with open(listed, "w", encoding="utf-8") as fh:
+        fh.writelines(f"file '{parts[k]}'\n" for k in order)
+    secs = SCENE * len(order)
+    vod = os.path.join(folder, "Sample stream.mp4")
+    gain = "+".join(f"between(t,{t},{t + 4})*{34 - 4 * k}" for k, t in enumerate(loud))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", listed,
+                    "-f", "lavfi", "-i", f"anoisesrc=d={secs}:c=pink:a=0.03:seed=3",
+                    "-af", f"volume='1+{gain}':eval=frame", "-shortest", "-c:v", "copy", "-c:a", "aac", vod], check=True)
+    says = [(t, "hello") for t in range(3, secs, 9)]
+    for k, t in enumerate(loud):
+        says += [(t + 1 + n * 0.25, SAID[order[k]][n % 2 if n % 3 else 0]) for n in range(34 - 5 * k)]
+    chat = os.path.join(folder, "chat.json")
+    with open(chat, "w", encoding="utf-8") as fh:
+        json.dump({"streamer": {"name": "nova_plays", "id": 1}, "video": {"title": "Sample stream", "length": secs},
+                   "comments": [{"content_offset_seconds": t, "commenter": {"display_name": f"viewer{n % 23}"},
+                                 "message": {"body": b, "fragments": [{"text": b}]}} for n, (t, b) in enumerate(sorted(says))]}, fh)
+    return vod, chat
+
+
+def results_sample(page) -> None:
+    """Made-up posts for the Results picture: names, titles and numbers alike."""
+    import performance
+    performance.READER = lambda key, url: (None, "no network")
+    os.makedirs(performance.thumb_dir(), exist_ok=True)
+    scenes(page, performance.thumb_dir(), "v", 180, 320)
+    titles = [["That sunset drift", "He took the long way home"], ["One tap across the map", "He never saw it coming"],
+              ["Diamonds on the last block", "He dug straight down"], ["He dropped the turkey", "Dinner did not go to plan"],
+              ["The whole city heard that", "Lights out at midnight"], ["Do not open that door", "RUN RUN RUN"]]      # one pair a scene
+    now, day, rnd = time.time(), 86400, random.Random(4)
+    d = performance._load()
+    d["accounts"]["tiktok:A"] = {"platform": "tiktok", "ids": ["A"], "handles": ["sample"], "name": "@sample", "first": now - 90 * day}
+    d["accounts"]["youtube:B"] = {"platform": "youtube", "ids": ["B"], "handles": ["S"], "name": "Sample", "first": now - 90 * day}
+    for i in range(46):
+        views, age = int(1500 * 2.718 ** rnd.gauss(1.1, 1.1)), 1.5 + i * 1.5
+        for pl, acc, share in (("tiktok", "tiktok:A", 1.0), ("youtube", "youtube:B", 0.33)):
+            if pl == "youtube" and i % 3:
+                continue
+            vid = f"771400000000000{i:04d}" if pl == "tiktok" else f"Qx81abc{i:04d}"
+            snaps = [{"m": m, "age_h": h, "views": int(views * share * f), "likes": int(views * share * f) // 11,
+                      "comments": int(views * share * f) // 260, "t": now}
+                     for m, h, f in (("1h", 1, 0.08), ("1d", 24, 0.5), ("3d", 72, 0.85), ("7d", 168, 1.0)) if h / 24 <= age]
+            d["posts"][f"{pl}:{vid}"] = {
+                "platform": pl, "video_id": vid, "url": "https://example.com/" + vid, "account": acc, "item": f"it{i}",
+                "posted_at": now - age * day, "state": "done" if age > 7 else "collecting", "missed": [], "how": "studio", "snaps": snaps,
+                "clip": {"title": titles[i % 6][i // 6 % 2], "streamer": ["nova_plays", "jessjams", "rhinogg"][i % 3], "length": 27, "title_from": "said",
+                         "score": 60 + i % 38, "feat": {"chat": 2.0, "laugh": 0.9}, "thumb": f"/files/_views/v{i % 6}.jpg"}}
 
 
 def call(url, path, body=None):
@@ -111,8 +176,10 @@ def main() -> None:
     if ARGS.video:
         vod = os.path.abspath(ARGS.video)
     else:
-        vod = os.path.join(tmp, "Sample stream.mp4")
-        sample_video(vod, 300)
+        with sync_playwright() as pw:
+            drawer = launch(pw)
+            vod, ARGS.chat = sample_stream(drawer.new_page(), tmp)
+            drawer.close()
     srv, url = server.start(7989)
     try:
         body = {"source": vod, "count": ARGS.count}
@@ -136,7 +203,7 @@ def main() -> None:
 
         with sync_playwright() as pw:
             browser = launch(pw)
-            page = browser.new_page(viewport=VIEW)
+            page = browser.new_page(viewport=VIEW, device_scale_factor=2)      # sharp on any screen
 
             def shot(name: str, top: bool = True) -> None:
                 # passing notices ("Auto-frame: no face on screen") would cover the picture: they're cleared,
@@ -194,8 +261,15 @@ def main() -> None:
             shot("captions.png")
 
             page.get_by_role("tab", name="Clip", exact=True).click()
-            page.get_by_role("button", name="Keep and render").last.click()
-            wait(lambda: any(q.get("status") == "done" for q in server.queue), 240)
+            for n in range(1, 5):                # keeping one opens the next
+                page.get_by_role("button", name="Keep and render").last.click()
+                wait(lambda: len(server.queue) >= n, 30)
+                page.wait_for_timeout(600)
+                if n == 1:                       # nothing was heard in the others: no captions on them
+                    page.get_by_role("tab", name="Text", exact=True).click()
+                    page.get_by_label("Captions on the video").uncheck()
+                    page.wait_for_timeout(400)
+            wait(lambda: sum(q.get("status") == "done" for q in server.queue) >= 4, 300)
             page.goto(url + "/#exports")
             page.wait_for_selector("[data-testid=export-row]")
             page.locator("[data-testid=export-row]").first.click()
@@ -211,10 +285,18 @@ def main() -> None:
 
             page.goto(url + f"/#review/{pid}")
             page.wait_for_selector("[data-testid=rv-row]")
-            page.locator("[data-testid=rv-row]").nth(1).click()
+            page.locator("[data-testid=rv-row]").first.click()
             page.get_by_role("tab", name="Layout", exact=True).click()
             page.wait_for_timeout(1200)
             shot("layout.png")
+
+            drawer = browser.new_page()
+            results_sample(drawer)
+            drawer.close()
+            page.goto(url + "/#results")
+            page.wait_for_selector("[data-testid=results-row]")
+            page.wait_for_timeout(1000)
+            shot("results.png")
             browser.close()
     finally:
         server.SHUTTING_DOWN[0] = True

@@ -27,7 +27,7 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop, wide = 
     const g = cv.current?.getContext('2d')
     if (!g) return
     g.clearRect(0, 0, W, H)
-    g.fillStyle = '#26282d'
+    g.fillStyle = '#212c25'
     g.fillRect(0, 0, W, H)
     if (!wide) {
       g.fillStyle = 'rgba(255,255,255,.04)'        // TikTok's top bar and caption area, roughly

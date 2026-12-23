@@ -404,6 +404,10 @@ class Handler(BaseHTTPRequestHandler):
                 span = int((q.get("span") or [str(performance.USUAL_SPAN)])[0])
             except ValueError:
                 span = performance.USUAL_SPAN
+            try:        # 6.25.0: days of posts What's working looks at, apart from the list's
+                patterns = int(q["patterns"][0]) if q.get("patterns") else None
+            except ValueError:
+                patterns = None
             from datetime import date
             try:
                 through = date.fromisoformat((q.get("through") or [""])[0])
@@ -414,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
             with S.queue_lock:
                 items = list(S.queue)
             return self._json(performance.results(items, (q.get("account") or [""])[0], (q.get("platform") or [""])[0], days,
-                                                  span=span, through=through))
+                                                  span=span, through=through, patterns=patterns))
         if p == "/api/titles":
             return self._json(dict(S.title_prefs(), learned=titlelearn.summary()))
         if p == "/api/hashtags":
