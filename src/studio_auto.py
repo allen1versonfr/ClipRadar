@@ -242,7 +242,9 @@ def _start_browser(exe: str, url: str, recovering: bool = False) -> int:
     port = _free_port()
     args = [exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
             f"--user-data-dir={_profile_dir()}", "--no-first-run", "--no-default-browser-check",
-            "--new-window", url]
+            # 6.31.0: videos go on being sent, and pages go on working, while the window is behind a game or minimised
+            "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows", "--new-window", url]
     if os.environ.get("CLIPRADAR_STUDIO_HEADLESS") == "1":          # tests only
         args[1:1] = ["--headless=new", "--no-sandbox"]
     # not tied to Clip Radar (procjob): closing Clip Radar mustn't cut off an upload in progress
@@ -383,12 +385,26 @@ def _fresh_page(page: cdp.Page, url: str, check: Callable) -> bool:
     return got in ("file", "login")
 
 
+_left_for_you: set = set()           # tabs with a video in and Post left to you (Press Post for me off)
+
+
 def _tab(port: int, url: str) -> cdp.Page:
-    """Do not navigate away from a YouTube upload when no TikTok tab exists."""
+    """Do not navigate away from a YouTube upload when no TikTok tab exists. 6.31.0: nor from a clip that's waiting for
+    you to press Post: opening the upload page there threw it away."""
     prefix = url.split("/tiktokstudio")[0]
     for t in cdp.targets(port):
         if t.get("type") == "page" and t.get("webSocketDebuggerUrl") and t.get("url", "").startswith(prefix):
-            return cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+            page = cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+            if page.id in _left_for_you:
+                try:
+                    if page.eval(SHOWN_CAPTION, timeout=5):
+                        page.close()
+                        continue
+                except cdp.CDPError:
+                    page.close()
+                    continue
+                _left_for_you.discard(page.id)
+            return page
     t = cdp.new_tab(port, url)
     return cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
 
@@ -756,6 +772,33 @@ def post_link(page: cdp.Page, caption: str, check: Callable[[], None], seconds: 
 _one_at_a_time = threading.Lock()
 
 
+class Watch:
+    """6.31.0: how long each step of an upload takes, wrapped around its step function. took() is Clip Radar's own
+    time: waiting for the video to be sent, for you to sign in or for the upload before it isn't in it."""
+    OUT = ("Uploading the video", "Waiting for", "Sign in", "YouTube is still receiving")
+
+    def __init__(self, step: Callable[[str], None]):
+        self.step, self.steps, self.at = step, [], None
+
+    def __call__(self, text: str):
+        self._end()
+        self.at = (text, time.monotonic())
+        self.step(text)
+
+    def _end(self):
+        if self.at:
+            self.steps.append((self.at[0], time.monotonic() - self.at[1]))
+            self.at = None
+
+    def took(self, site: str) -> float:
+        self._end()
+        own = sum(s for t, s in self.steps if not t.startswith(self.OUT))
+        rest = sum(s for t, s in self.steps) - own
+        print(f"  {site} upload: {own:.1f} s, and {rest:.1f} s waiting for the video to be sent or for you ("
+              + ", ".join(f"{t.split('.')[0]} {s:.1f}" for t, s in self.steps) + ")", flush=True)
+        return round(own, 1)
+
+
 def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[str], None],
            check: Callable[[], None] = lambda: None, schedule_at: str = "") -> dict:
     """Drive TikTok Studio's upload page. Returns {"posted": bool, "pressed": bool, "url": the new post's link or ''};
@@ -764,8 +807,11 @@ def upload(path: str, caption: str, press_post: bool, url: str, step: Callable[[
     selecting the file, it starts again once; after selection or a refused step, it never uploads a duplicate.
     A failure is recorded in the error log with what the page looked like (fingerprint)."""
     at: dict = {}
+    watch = Watch(step)
     try:
-        return _upload(path, caption, press_post, url, step, check, at, schedule_at)
+        r = _upload(path, caption, press_post, url, watch, check, at, schedule_at)
+        took = watch.took("TikTok")
+        return dict(r, took=took) if watch.steps else r
     except StudioError as e:
         _record_failure("tiktok", e, at.get("fingerprint"))
         raise
@@ -828,6 +874,31 @@ STEP_WORDS = {"browser": "opening it", "file box": "putting the video in", "capt
               "upload": "TikTok was taking the video in", "schedule box": "setting TikTok's schedule", "post": "pressing Post"}
 
 
+# 6.31.0: what TikTok puts over the page that isn't about this post: a tour's "Got it", an offer to turn its checks on
+# ("Cancel" there only), its cookie notice. Never a button that posts, discards or changes anything.
+_PUT_AWAY = r"""(() => {
+  const shown = e => e.getClientRects().length > 0, says = e => (e.innerText || '').replace(/\s+/g, ' ').trim();
+  let n = 0;
+  for (const d of document.querySelectorAll('[role=dialog], [class*=modal i], [class*=joyride i], [class*=tour i], [class*=tooltip i], tiktok-cookie-banner')) {
+    const bs = [...(d.shadowRoot || d).querySelectorAll('button')].filter(shown);
+    const b = bs.find(b => /^(got it|not now|skip|maybe later|decline optional cookies)$/i.test(says(b)))
+      || (/turn on|automatic(ally)? (content )?check/i.test(says(d)) && !/post now|discard|leave/i.test(says(d)) && bs.find(b => /^cancel$/i.test(says(b))));
+    if (b && b.isConnected) { b.click(); n++; }
+  }
+  return n;
+})()"""
+
+
+def _put_away(page: cdp.Page) -> None:
+    """Pop-ups over TikTok's page closed: one kept the caption box from being typed in."""
+    try:
+        if page.eval(_PUT_AWAY, timeout=5):
+            time.sleep(0.4)
+    except cdp.CDPError as e:
+        if not str(e).startswith(PAGE_SCRIPT):
+            raise
+
+
 def _upload_refused(page: cdp.Page) -> None:
     said = ""
     try:
@@ -864,6 +935,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         _set_file(page, path, check)
 
         step("Typing the caption")
+        _put_away(page)
         if caption:
             # TikTok can replace the editor with an upload error while the file is being processed.
             # Inspect that state before trying to type rather than issuing a script to a removed editor.
@@ -880,6 +952,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         got = _first(page, {"ready": ready, "error": SELECTORS["upload_error"]}, UPLOAD_WAIT, check, every=0.5)
         if got == "error":
             _upload_refused(page)
+        _put_away(page)
         if got != "ready":
             raise StudioError("upload", "TikTok didn't finish taking the video in time. Check the window.")
         if caption and not _caption_ok(page, _caption_words(caption)):
@@ -903,6 +976,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
             return {"scheduled": bool(done), "posted": False, "pressed": True, "at": shown, "url": ""}
         if not press_post:
             page.call("Page.bringToFront")
+            _left_for_you.add(page.id)
             return {"posted": False, "pressed": False}
 
         step("Pressing Post")
@@ -1177,7 +1251,9 @@ def load_settings() -> dict:
             time.sleep(0.05 * (i + 1))
         except (OSError, ValueError):
             break
-    return {"press_post": bool(d.get("press_post", False))}
+    # 6.31.0: uploads go all the way by themselves: Post is pressed unless you turn that off. A file saved before (no
+    # "v") had it off without anyone choosing so
+    return {"press_post": bool(d.get("press_post", True)) if d.get("v") else True}
 
 
 def save_settings(press_post: Optional[bool] = None) -> dict:
@@ -1189,7 +1265,7 @@ def save_settings(press_post: Optional[bool] = None) -> dict:
         d = load_settings()
         if press_post is not None:
             d["press_post"] = bool(press_post)
-        persist.write_json(settings_path(), d)
+        persist.write_json(settings_path(), dict(d, v=2))
     return d
 
 
@@ -1199,5 +1275,7 @@ from youtube_auto import (  # noqa: E402,F401
     upload_youtube, youtube_title, YT, _yt_put, _yt_tab, _upload_picker, _dialog_control, _radio_control, YT_TITLE_MAX, VISIBILITY, _click, _finish, YT_DIALOG, _picked, _pick,
     YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY, TITLE_BOX, TITLE_SETTLE, _keep_title,
     YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS, _submit, _set_english,
-    SENDING_BPS, SENDING_MARGIN, _sending, OPEN_TRIES, LANGUAGE_TRIES, _still_sending, _mark_sending,
+    SENDING_BPS, SENDING_MARGIN, _sending, OPEN_TRIES, LANGUAGE_WAIT, _still_sending, _mark_sending,
+    DESC_BOX, DETAILS_TRIES, PICKER, SENT_QUIET, SENT_STALL, _ANY_SHOWN, _CLOSE, _CREATE, _LIMIT, _OVER, _PROBLEM, _SENDING,
+    _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
 )

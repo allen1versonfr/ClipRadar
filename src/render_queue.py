@@ -548,7 +548,14 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
             # has them; otherwise the clip renders without captions and says so. Censoring needs the
             # words, so with censoring on the render stops rather than skip the bleeps.
             abs_words = ytextra.words_in(pr.get("yt") or {}, it["start"], it["end"])
-            if censoring and (not abs_words or stats.get("unreadable")):
+            if censoring and stats.get("unreadable"):
+                # 6.31.0: said as what it is, and tried once more on its own (it was "Check your speech model", for good)
+                raise engine.RenderInputError(
+                    "audio_unreadable",
+                    "Part of this clip's sound couldn't be read from the video, so its words couldn't be censored and the "
+                    "clip wasn't exported. Press Retry. If it happens again, check that the video plays with sound there "
+                    "and that its drive is connected.") from e
+            if censoring and not abs_words:
                 raise RuntimeError(f"Couldn't transcribe the clip to censor it ({str(e)[:120]}). "
                                    "Check the source audio and speech model, then retry. The clip was not exported.")
             if not abs_words:
@@ -827,7 +834,7 @@ def _check_picture(it: dict, pr: dict, measured=None):
 # Why a render failed, as (kind, retryable). Retryable kinds can come right on a second try with nothing
 # changed (a stall, a file another program had open); the rest need something fixed first, so they're
 # never retried automatically and the message says what to change.
-RETRYABLE = {"caption_timeout", "stalled", "broken_output", "file_locked", "memory", "gpu_memory", "ffmpeg_memory", "interrupted"}
+RETRYABLE = {"caption_timeout", "audio_unreadable", "stalled", "broken_output", "file_locked", "memory", "gpu_memory", "ffmpeg_memory", "interrupted"}
 
 
 RAM_SHORT = 0.75 * 1024 ** 3        # free memory under this when something failed for memory: the PC really was short
@@ -1174,7 +1181,7 @@ def queue_worker(idx: int = 0):
                 _attempt_end(it, "error", kind=kind, error=msg, diag=diag)
                 it["attempts"] = it.get("attempts", 0) + 1
                 fails = [a for a in it.get("history", []) if a.get("outcome") == "error"]
-                if kind in ("stalled", "caption_timeout") and len(fails) == 1 and not it.get("cancel"):
+                if kind in ("stalled", "caption_timeout", "audio_unreadable") and len(fails) == 1 and not it.get("cancel"):
                     # a stall is the one failure a second try usually gets past by itself: once
                     # (6.23.1: stuck captions too, which was meant to happen since 6.12.6)
                     print(f"  Render stalled; trying once more ({detail[-200:]})", flush=True)

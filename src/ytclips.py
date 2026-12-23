@@ -30,8 +30,11 @@ DEFAULTS = {
     "title": "{title}",
     "description": "{caption}\n\nFrom {streamer}'s stream: {source}",
     "tags": "",                      # comma-separated
-    "publish": False,                # press Publish for me (off: you check it in YouTube Studio and press it)
+    "publish": True,                 # press Publish for me (off: you check it in YouTube Studio and press it)
 }
+# 6.31.0: uploads go all the way by themselves, so Publish is pressed unless you turn that off. Settings saved before
+# (no "v") had it off without anyone choosing so: it's turned on in them once.
+VERSION = 2
 TOKENS = ("title", "caption", "streamer", "source", "hashtags")
 _lock = threading.Lock()
 
@@ -42,6 +45,10 @@ def _file() -> str:
 
 def load() -> dict:
     d = persist.read_json(_file(), {}) or {}
+    if d and not d.get("v"):
+        if d.get("publish") is True:            # it published as public, not made for kids, whatever was set: still so
+            d.update(visibility="public", kids=False)
+        d["publish"] = True
     return clean(dict(DEFAULTS, **{k: v for k, v in d.items() if k in DEFAULTS}))
 
 
@@ -62,7 +69,7 @@ def save(patch: dict) -> dict:
         cur.update({k: v for k, v in (patch or {}).items() if k in DEFAULTS})
         cur = clean(cur)
         os.makedirs(str(paths.DATA_DIR), exist_ok=True)
-        persist.write_json(_file(), cur)
+        persist.write_json(_file(), dict(cur, v=VERSION))
         return cur
 
 
@@ -117,6 +124,12 @@ def texts(it: dict, cfg: Optional[dict] = None) -> dict:
     return {"title": youtube_auto.youtube_title(title or it.get("title") or "Clip"), "description": desc[:5000]}
 
 
+def may_be_out(rec: dict) -> bool:
+    """6.31.0: an upload that stopped once Post or Publish was pressed: it may have gone out, so nothing that uploads
+    several clips by itself uploads that one again."""
+    return (rec or {}).get("auto") in ("failed", "working") and (rec or {}).get("step") in ("post", "publish")
+
+
 def pass_through(it: dict) -> dict:
     """Open YouTube Studio: the video shown in File Explorer and YouTube's upload page opened in your browser.
     The page copies the title and description to the clipboard. 'Posted' is never claimed."""
@@ -134,12 +147,9 @@ def pass_through(it: dict) -> dict:
 
 def upload_opts(cfg: dict) -> dict:
     """5.8.2: what Upload to YouTube chooses in YouTube Studio's dialog, from Settings › YouTube (cfg, as load() gives
-    it): {"kids": bool, "tags": str, "visibility": "public" | "unlisted" | "private", "publish": bool}. With Press Post
-    for me on ("publish"), the video is to go out for everyone to see, as a video not made for kids, never a draft."""
-    opts = {k: cfg[k] for k in ("kids", "tags", "visibility", "publish")}
-    if opts["publish"]:
-        opts.update(kids=False, visibility="public")
-    return opts
+    it): {"kids": bool, "tags": str, "visibility": "public" | "unlisted" | "private", "publish": bool}. 6.31.0: who can
+    see it is what you chose with Press Post for me on too (it was always public then)."""
+    return {k: cfg[k] for k in ("kids", "tags", "visibility", "publish")}
 
 
 def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = False, how: str = "by_hand",
@@ -170,6 +180,8 @@ def prepare_upload(S, it: dict, job: dict, publish: Optional[bool] = None, how: 
     cfg = load()
     if publish is not None:
         cfg = dict(cfg, publish=bool(publish))
+    if how == "scheduled":
+        cfg.update(visibility="public", kids=False)     # what you agreed to for scheduled posts, whatever is set here
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL, "auto": "working", "job": job["id"]}
     import performance
     performance.track(it, "youtube", how=how)
@@ -179,7 +191,7 @@ def prepare_upload(S, it: dict, job: dict, publish: Optional[bool] = None, how: 
 
 def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_at: str = "") -> dict:
     """One upload in YouTube Studio, run in job (6.8.0: Segments' Upload all runs several in one job, one after
-    another, each in a Studio tab of its own). quiet: a failure opens nothing and raises RuntimeError with why."""
+    another; 6.31.0: on one Studio page). quiet: a failure opens nothing and raises RuntimeError with why."""
     import engine
     import outcome
     import studio
@@ -188,8 +200,6 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
     import performance
     t = texts(it, cfg)
     opts = upload_opts(cfg)
-    if it.get("result_kind") == "segment":
-        opts["require_english"] = True
     if schedule_at:
         opts["schedule_at"] = schedule_at
     try:
@@ -229,7 +239,7 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         _save_item(S, it)
         raise
     outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
-    it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""),
+    it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""), took=r.get("took", 0),
                     **({"for": r.get("at", "")} if r.get("scheduled") else {}))
     if r.get("url"):
         performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog

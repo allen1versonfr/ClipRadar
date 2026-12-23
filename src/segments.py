@@ -829,12 +829,13 @@ def _default_title(name: str) -> str:
 
 
 def upload_all(S, eid: str, body: dict) -> dict:
-    """Segments › Upload all to YouTube (6.8.0, Phase 3): every exported segment of the edit, one after another, each
-    in a YouTube Studio tab of its own, with Settings › YouTube's choices. A segment already in YouTube Studio is
+    """Segments › Upload all to YouTube (6.8.0, Phase 3): every exported segment of the edit, one after another, all
+    on one YouTube Studio page (6.31.0; each had a tab of its own), with Settings › YouTube's choices. A segment already in YouTube Studio is
     skipped; one that fails doesn't stop the rest. body: {"items": [{file, title, description}]}, what each
     segment's YouTube box says (else its file's name and no description)."""
     import engine
     import studio_auto
+    import youtube_auto
     import ytclips
     e = _find(eid)
     old = _job(S, eid, "youtube_all")
@@ -853,7 +854,7 @@ def upload_all(S, eid: str, body: dict) -> dict:
     for f in files:
         path = os.path.abspath(f["path"])
         mine = asked.get(os.path.normcase(path)) or {}
-        done = (states.get(path) or {}).get("auto") in UPLOADED
+        done = (states.get(path) or {}).get("auto") in UPLOADED or ytclips.may_be_out(states.get(path) or {})
         rows.append({"path": path, "name": f.get("name") or os.path.basename(path),
                      "title": str(mine.get("title") or "").strip() or _default_title(f.get("name") or os.path.basename(path)),
                      "description": str(mine.get("description") or ""),
@@ -866,7 +867,8 @@ def upload_all(S, eid: str, body: dict) -> dict:
         _upload_all[eid] = state
         check = S.job_check(job)
         todo = [r for r in rows if r["state"] == "waiting"]
-        for k, row in enumerate(todo):
+        first = len(todo)
+        for k, row in enumerate(todo):              # grows: see "again" below
             try:
                 check()
             except engine.Cancelled:
@@ -874,12 +876,13 @@ def upload_all(S, eid: str, body: dict) -> dict:
                     r.update(state="failed", error="Upload all was stopped before this one.")
                 raise
             row["state"] = "uploading"
-            S.job_step(job)(f"Uploading {row['name']} ({k + 1} of {len(todo)})")
+            S.job_step(job)(f"Uploading {row['name']} ({min(k + 1, first)} of {first})")
+            it: dict = {}
             try:
                 it = _segment_item(S, e, row["path"], row["title"], row["description"])
                 r = ytclips.upload_now(S, job, it, ytclips.prepare_upload(S, it, job), quiet=True)
                 row["state"] = "published" if r.get("published") else "ready"
-                row["left"] = str(r.get("left") or "")
+                row.update(left=str(r.get("left") or ""), error="", took=r.get("took") or 0)
             except engine.Cancelled:
                 row.update(state="failed", error="Stopped while uploading.")
                 for r in todo[k + 1:]:
@@ -887,8 +890,22 @@ def upload_all(S, eid: str, body: dict) -> dict:
                 raise
             except Exception as ex:          # noqa: BLE001  one failure doesn't stop the rest
                 row.update(state="failed", error=str(ex)[:300] or type(ex).__name__)
+                at = (it.get("yt") or {}).get("step")
+                if at == "limit":
+                    for r in todo[k + 1:]:
+                        r.update(state="failed", error=row["error"])
+                    break
+                # 6.31.0: again, once, after the others, when it stopped before YouTube was given the file
+                if at in ("browser", "file box") and k < first:
+                    todo.append(row)
+        sent = True
+        if any(r["state"] == "published" for r in todo):
+            try:
+                sent = youtube_auto.wait_sent(ytclips.UPLOAD_URL, S.job_step(job), check)
+            except engine.Cancelled:
+                sent = False                    # they're published: Studio goes on sending them in its window
         n = {s_: sum(1 for r in rows if r["state"] == s_) for s_ in ("ready", "published", "failed", "skipped")}
-        return dict(n, files=len(rows))
+        return dict(n, files=len(rows), sent=sent)
 
     _upload_all[eid] = state
     return {"job": _start(S, eid, "youtube_all", "segupload", go)["id"]}
@@ -994,7 +1011,7 @@ def view(S) -> dict:
                         date=date, add_date=bool(e.get("add_date")),
                         open=vodexport.usable(pr), exists=os.path.isfile(e.get("video") or ""),
                         export_job=export_job, hear_job=job("hear"), upload_job=job("youtube_all"),
-                        upload_all=[{k: r.get(k, "") for k in ("path", "name", "state", "error", "left")}
+                        upload_all=[{**{k: r.get(k, "") for k in ("path", "name", "state", "error", "left")}, "took": r.get("took") or 0}
                                     for r in up["files"]] if up else []))
     # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
     return {"edits": out, "youtube": youtube_states(), "watermark": bool(exports.long_watermark())}

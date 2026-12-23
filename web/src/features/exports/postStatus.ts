@@ -15,6 +15,9 @@ const dateTime = new Intl.DateTimeFormat('en-US', {
 })
 const scheduledDate = (local: string) => local.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$2/$3/$1 ')
 
+/** 6.31.0: how long Clip Radar's own steps took, without the time the video took to be sent. */
+export const tookText = (took: number | undefined) => (took ? ` Took ${Math.max(1, Math.round(took))} s, not counting the upload itself.` : '')
+
 /** The TikTok column in the list. */
 /** a Posted line's colour: ok and err as usual; todo (5.34.0) is waiting on you, such as pressing Post in Studio */
 export type CellTone = '' | 'ok' | 'err' | 'todo'
@@ -45,7 +48,7 @@ export function handoffStatus(q: QueueItem, step: string | undefined): { text: s
   if (!h) return null
   const at = time(h.at)
   switch (h.auto) {
-    case 'posted': return { text: `Posted at ${at}. TikTok confirmed it in Clip Radar's TikTok window.`, more: '', tone: 'ok' }
+    case 'posted': return { text: `Posted at ${at}. TikTok confirmed it in Clip Radar's TikTok window.${tookText(h.took)}`, more: '', tone: 'ok' }
     case 'ready': return { text: `The video and caption are in TikTok Studio (${at}).`, more: "Check them in Clip Radar's TikTok window and press Post there.", tone: 'ok' }
     case 'scheduled': return { text: `Scheduled in TikTok Studio (${at}): TikTok posts it at its time, so your PC can be off.`, more: '', tone: 'ok' }
     case 'pressed': return { text: `Clip Radar pressed Post at ${at}, but TikTok hadn't confirmed it yet.`, more: "Look in Clip Radar's TikTok window to see whether it went through.", tone: '' }

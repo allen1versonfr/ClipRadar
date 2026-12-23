@@ -202,7 +202,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.30.0 on 2026-12-23.** The last part shipped in 6.25.0. Nothing more needs checking against this plan.
+**Checked up to 6.31.0 on 2026-12-23.** The last part shipped in 6.25.0. Nothing more needs checking against this plan.
 
 | Version | What it means here |
 |---|---|
@@ -227,4 +227,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.28.0 | A fifth tab, Sounds, on Moments (§2), who says each line in its Captions tab, and one more tick under Targets' Alerts (§3). The preview's text is the finished video's size. All in the new look |
 | 6.29.0 | Right-click menus on Segments' and Export VOD's timelines and lists, to split a segment, and a Split button. In the new look |
 | 6.30.0 | In Segments, green moves from Export to Upload all to YouTube once there's a set to upload: one main action, as the plan has it |
+| 6.31.0 | Uploads finish by themselves on one YouTube page: only wording and a progress line changed on screen, in the plan's plain text |
 

@@ -168,7 +168,7 @@ check("Leave it: no scan, no music changed", [w for w, _ in started] == ["open",
 answers["scan"] = {"spans": SPANS, "named": 1.0, "everywhere": 1.0}
 yt_calls.clear()
 e = go({"on": True, "youtube": True})
-check("then put in YouTube Studio by Clip Radar's window, titled", yt_calls == [{"auto": True, "title": "shroud stream"}], yt_calls)
+check("then put in YouTube Studio by Clip Radar's window, titled", yt_calls == [{"auto": True, "publish": False, "title": "shroud stream"}], yt_calls)
 check("and it says Publish is yours", "publish it there" in e["note"], e["note"])
 
 # 5.33.0: then suggest segments, in the background (clips first), on the saved stream once it's exported

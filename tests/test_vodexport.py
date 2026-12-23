@@ -785,9 +785,9 @@ if shutil.which("ffmpeg"):
           patch.object(vodexport.youtube_auto, "upload_youtube",
                        return_value={"language": "en", "published": True, "url": "https://studio.youtube.com/video/BGQWPY4IigY/edit"}) as upload):
         job = wait(server.jobs[vodexport.to_youtube(server, PID, {"auto": True})["job"]])
-        check("VOD upload uses the publishing preference and requires English",
+        check("VOD upload uses the publishing preference, and a missing language list can't stop it (6.31.0)",
               job["status"] == "done" and upload.call_args.kwargs["opts"]["publish"]
-              and upload.call_args.kwargs["opts"]["require_english"]
+              and "require_english" not in upload.call_args.kwargs["opts"]
               and server.projects[PID]["vod_yt"]["state"] == "published")
         import performance
         check("VOD upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"

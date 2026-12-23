@@ -443,6 +443,44 @@ with patch.object(render_queue, "_render_item", always_stuck):
 check("stuck captions get one more try by themselves", tries == ["stuckcap"] * 2, tries)
 check("then say so, with Retry", got and got["status"] == "error" and got["error_kind"] == "caption_timeout" and got["retryable"], got)
 
+# 6.31.0: a clip whose sound couldn't be read for a moment is read again, then the clip tried once more; it never goes out
+# uncensored, and the message says what it was
+import procjob  # noqa: E402
+import whisper  # noqa: E402
+
+real_run, runs = procjob.run, []
+
+
+def busy_once(cmd, **k):
+    runs.append(1)
+    return subprocess.CompletedProcess(cmd, 1, b"", b"Resource temporarily unavailable") if len(runs) == 1 else real_run(cmd, **k)
+
+
+with patch.object(procjob, "run", busy_once):
+    heard = whisper.extract_audio(good, 0.0, 1.0)
+check("sound that couldn't be read is read again", heard is not None and heard.size > 8000 and len(runs) == 2, (runs, heard is None))
+with patch.object(procjob, "run", side_effect=lambda cmd, **k: subprocess.CompletedProcess(cmd, 1, b"\0" * 16000 * 4, b"bad packet")):
+    check("all of it came out before FFmpeg's error: used", whisper.extract_audio(good, 0.0, 1.0).size == 16000)
+runs = []
+with patch.object(procjob, "run", side_effect=lambda cmd, **k: runs.append(1) or subprocess.CompletedProcess(cmd, 1, b"", b"gone")):
+    check("a video that's gone isn't waited for", whisper.extract_audio(good + ".gone", 0.0, 1.0) is None and len(runs) == 1, runs)
+
+
+def no_sound(*a, **k):
+    k["stats"]["unreadable"] = 1
+    return []
+
+
+with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, censor="bleep")), \
+        patch.object(render_queue.whisper, "whisper_available", return_value=True), \
+        patch.object(render_queue.listening, "ensure_words", side_effect=no_sound):
+    try:
+        render_queue._render_inputs(dict(fake_clip), fake_project, render.RenderOpts(captions=True), lambda: None, preview=True)
+        check("unreadable sound never goes out uncensored", False)
+    except engine.RenderInputError as exc:
+        check("unreadable sound: not exported, can be retried, and says so", exc.kind == "audio_unreadable"
+              and exc.kind in server.RETRYABLE and "sound" in str(exc), exc)
+
 # 8. what's saved for a restart has no internal state, and comes back as it was
 server.save_queue()
 saved = persist.read_json(server.QUEUE_FILE)

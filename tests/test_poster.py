@@ -159,7 +159,7 @@ check("a sign-in check before the post", len(log["checks"]) == 1 and log["checks
 check("then the upload, with Post pressed", len(log["uploads"]) == 1 and log["uploads"][0][1] is True, log["uploads"])
 check("at its time, not before", log["uploads"][0][2] >= p["go"], (log["uploads"][0][2], p["go"]))
 check("posted", a["sched"]["tiktok"]["state"] == "posted" and a["handoff"]["auto"] == "posted", a["sched"]["tiktok"])
-check("Settings › TikTok's Press Post for me is still off", studio_auto.load_settings()["press_post"] is False)
+check("Settings › TikTok's Press Post for me is as it was", studio_auto.load_settings()["press_post"] is True)
 check("posted shows as an event", any(e["kind"] == "posted" for e in poster.events), poster.events)
 check("its record says what happened", any(x.get("step") == "scheduled_post" for x in a.get("auto_log", [])), a.get("auto_log"))
 

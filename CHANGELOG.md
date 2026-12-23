@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.31.0] - 23/12/2026
+
+### Changed
+- **Uploads go all the way by themselves.** Press Post for me is now on for TikTok and YouTube, and it's turned on once if you had it off
+  or never chose. Turn it off again under Settings › TikTok or Settings › YouTube, or beside the upload buttons in Exports, and it stays off.
+  A whole stream exported on its own after a live recording is still left for you to publish.
+- **YouTube uploads share one page.** Upload all, Shorts, YouTube edits and Export VOD each opened a new tab per video. Now the next video goes
+  in on the same page while the last is still being sent, without loading it again. Another tab only opens when that isn't possible.
+- Press Post for me on YouTube uses who can see it and made for kids as set in Settings › YouTube. It was always Public before. Scheduled posts
+  still go out as Public.
+- Each upload shows how long Clip Radar's own steps took, without the time the video took to be sent. clipradar.log has it step by step.
+
+### Fixed
+- **Upload all to YouTube left every segment unfinished** when YouTube's Video language list wasn't found: it stopped on the Details step. Export
+  VOD had the same fault. The language is now set when it can be, and never stops an upload.
+- A dropped connection to YouTube Studio picks up in the same dialog instead of giving up, and never presses Publish twice.
+- Upload all tries a segment that couldn't start once more after the others, stops with the reason at YouTube's daily upload limit, and is
+  finished only once YouTube has every video.
+- One clip that fails in Exports' Post selected no longer stops the clips after it, and Stop works at once.
+- TikTok's pop-ups (tours, the offer to turn on content checks, cookies) are closed when they cover the caption box. A clip left in TikTok Studio
+  for you to post is no longer thrown away by the next upload.
+- **"Couldn't transcribe the clip to censor it (Some of the clip's audio could not be read)"** came after one failed try at reading the sound. It's
+  now read again, then the clip is tried once more, and the log says why it failed.
+
 ## [6.30.0] - 23/12/2026
 
 ### Changed

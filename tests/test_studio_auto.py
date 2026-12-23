@@ -169,7 +169,7 @@ try:
     page.close()
     check("the clip's own file goes in", got["name"] == os.path.basename(clip) and got["size"] == 200_000, got)
     check("the caption replaces TikTok's (the file name)", got["cap"].split() == CAPTION.split(), repr(got["cap"]))
-    check("Post is left for you", r == {"posted": False, "pressed": False} and not got["confirm"] and not srv.posted, (r, got))
+    check("Post is left for you", not r["posted"] and not r["pressed"] and not got["confirm"] and not srv.posted, (r, got))
     check("it says what it's doing", steps[:4] == ["Opening TikTok Studio", "Putting the video in", "Typing the caption",
                                                    "Uploading the video to TikTok"], steps)
     check("the window is reused, not opened again", studio_auto.describe()["open"])

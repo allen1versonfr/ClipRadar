@@ -45,7 +45,7 @@ export function AutoExportForm({ c, onChange, needsVod, name, testid = 'auto-exp
         {c.size !== 'source' && <div className="row wrap"><span className="muted">Quality<Help label="Quality" text="How hard the encoder works on each frame when the picture is made again." /></span>
           <Seg label={`Quality${of}`} value={c.quality} options={QUALITY} onChange={v => onChange({ quality: v as Choices['quality'] })} /></div>}
         <label className="chk"><input type="checkbox" checked={c.youtube} onChange={e => onChange({ youtube: e.target.checked })} data-testid={`${testid}-yt`} />
-          <span>Then put it in YouTube Studio<small>Clip Radar's own browser window puts the export in and types its title. Audience, visibility and Publish are left to you. Needs Microsoft Edge or Google Chrome.</small></span></label>
+          <span>Then put it in YouTube Studio<small>Clip Radar's own browser window fills it in with Settings › YouTube's choices. Publish is left to you, since nobody has watched the export yet. Needs Microsoft Edge or Google Chrome.</small></span></label>
         {/* 5.33.0: Export VOD's Suggest segments, on its own once the export is made */}
         <Tip text="Once it's exported, Clip Radar splits the stream into its parts (a game, a react, just chatting) the way Suggest segments on Export VOD does, so they're waiting for you there to tick and send to Segments. It listens to the whole stream, which takes a while on a long one (minutes on a graphics card, longer on the processor). Clips always go first: it pauses while any clip is rendering or waiting to.">
           <label className="chk"><input type="checkbox" checked={c.segments} onChange={e => onChange({ segments: e.target.checked })} data-testid={`${testid}-segments`} />
