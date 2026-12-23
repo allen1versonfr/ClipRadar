@@ -207,6 +207,29 @@ check("and the moments inside your segments still aren't", float(segfind.chance(
 few = seglearn.fit(x[:1], y[:1], np.ones(1))
 check("one segment only nudges it", abs(few["topic"] - segfind.PRIOR["topic"]) < 1.5, few)
 
+# ---- 5b. Split (6.29.0): a found part as two, kept on disk, and Merge puts it back
+import vodexport  # noqa: E402
+wds = tempfile.mkdtemp(prefix="vc_segfind_split_")
+prs = {"workdir": wds, "video": os.path.join(wds, "none.mp4"), "duration": 2500.0, "vod_found": {"at": 5.0, "heard": "all", "parts": [
+    {"start": 0.0, "end": 600.0, "name": "Lunch", "on": True, "quiet": False, "words": 300, "named": "", "edge": "", "why": ""},
+    {"start": 600.0, "end": 1000.0, "name": "League", "on": True, "quiet": False, "words": 100, "named": "League", "edge": "game", "why": "x"}]}}
+n = vodexport.split_found(prs, {"index": 0, "at": 200.004, "name": "Lunch", "name2": "Lunch part 2"})
+ps = prs["vod_found"]["parts"]
+check("Split: two parts, the times meeting, the words shared out, the part after it untouched", n == {"parts": 3}
+      and [(p["start"], p["end"], p["name"], p["words"]) for p in ps] == [(0.0, 200.0, "Lunch", 100), (200.0, 600.0, "Lunch part 2", 200), (600.0, 1000.0, "League", 100)], ps)
+del prs["vod_found"]
+check("... kept for the next start", [p["name"] for p in (vodexport.load_found(prs) or {}).get("parts", [])] == ["Lunch", "Lunch part 2", "League"])
+vodexport.merge_found(prs, {"index": 0})
+check("... and Merge puts them back together", [(p["start"], p["end"], p["name"], p["words"]) for p in prs["vod_found"]["parts"]][0] == (0.0, 600.0, "Lunch", 300))
+for bad in ({"index": 0, "at": 0.5}, {"index": 0, "at": 700}, {"index": 9, "at": 700}, {"index": 0}, {"index": 0, "at": "nan"}):
+    try:
+        vodexport.split_found(prs, bad)
+        check(f"a split that can't be is refused: {bad}", False)
+    except ValueError:
+        pass
+check("nothing changed by the refused ones", len(prs["vod_found"]["parts"]) == 2)
+check("the name Split gives isn't learned as one you typed", not seglearn.typed("Boss fight part 2", set()) and seglearn.typed("Boss fight", set()))
+
 # ---- 6. learning from an edit: where you cut and what you call the parts, on the next stream
 wd = tempfile.mkdtemp(prefix="vc_segfind_v1_")
 frames1 = stream(PLAN2, seed=10)
@@ -291,7 +314,7 @@ check("... and its activities are the parts", near([p["start"] for p in parts6],
       and len(parts6) == len(PLAN6), [p["start"] for p in parts6])
 check("finding the parts says how far it's got, to the end", ticks == sorted(ticks) and ticks[-1] == 1.0 and len(ticks) >= 3, ticks)
 
-for d in (DATA, wd, wd2):
+for d in (DATA, wd, wd2, wds):
     shutil.rmtree(d, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

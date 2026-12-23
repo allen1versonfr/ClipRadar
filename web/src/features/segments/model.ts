@@ -109,3 +109,35 @@ export function mergeNext(segs: Segment[], i: number): Segment[] {
   if (!a || !b) return segs
   return [...segs.slice(0, i), merge(a, b), ...segs.slice(i + 2)]
 }
+
+/** Each side of a split is at least this long, in seconds. */
+export const SPLIT_MIN = 1
+/** What the second half of a split segment is called: "Boss fight" gives "Boss fight part 2" (or the next number free). */
+export function splitName(name: string, taken: string[]): string {
+  const base = name.trim().replace(/ part \d+$/i, '') || 'Segment'
+  for (let n = 2; ; n++) {
+    const tail = ` part ${n}`, out = base.slice(0, 80 - tail.length).trimEnd() + tail
+    if (!taken.some(t => t.trim().toLowerCase() === out.toLowerCase())) return out
+  }
+}
+
+/** Why a segment can't be split at second t, or undefined when it can. */
+export function cantSplit(s: Pick<Segment, 'start' | 'end' | 'cuts'>, t: number): string | undefined {
+  if (t <= s.start || t >= s.end) return 'Move the playhead inside this segment first.'
+  if (t - s.start < SPLIT_MIN || s.end - t < SPLIT_MIN) return 'Too close to the edge: each side needs at least a second.'
+  const plays = (a: number, b: number) => kept({ start: a, end: b, cuts: s.cuts }).length > 0
+  return plays(s.start, t) && plays(t, s.end) ? undefined : 'Everything on one side is cut out.'
+}
+
+/** The list with segment id split in two at second t (6.29.0): it now ends there, and a new one (named fresh) runs from there
+ *  to where it ended, right under it. Each side keeps its own cuts and lines; both keep the volume and the tick. */
+export function split(segs: Segment[], id: string, t: number, fresh: string): Segment[] {
+  const i = segs.findIndex(s => s.id === id), s = segs[i]
+  if (!s || cantSplit(s, t)) return segs
+  const at = +t.toFixed(2)
+  const side = (a: number, b: number) => ({ start: a, end: b,
+    cuts: s.cuts.map(([x, y]) => [Math.max(a, x!), Math.min(b, y!)]).filter(([x, y]) => y! - x! >= 0.1),
+    lines: s.lines && s.lines.filter(l => l.start >= a && l.start < b).map(l => ({ ...l, end: Math.min(l.end, b) })) })
+  return [...segs.slice(0, i), { ...s, ...side(s.start, at) },
+    { ...s, ...side(at, s.end), id: fresh, name: splitName(s.name || `Segment ${i + 1}`, segs.map(x => x.name)) }, ...segs.slice(i + 1)]
+}

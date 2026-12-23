@@ -1,5 +1,5 @@
 import { canvasScale } from '../../shell'
-import { forwardRef, useEffect, useImperativeHandle, useRef, type PointerEvent, type WheelEvent } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, type MouseEvent, type PointerEvent, type WheelEvent } from 'react'
 import { api } from '../../api/client'
 import { Strip } from '../../api/schemas'
 import { clamp, fmtA, rulerStep } from '../review/edit'
@@ -66,6 +66,12 @@ export function hitBox(boxes: Box[], t: number, lane: Lane | -1, secPerPx: numbe
   return null
 }
 
+/** The box under a right-click: the selected one if it's there, else the one drawn on top. */
+export const boxAt = (boxes: Box[], t: number, lane: Lane | -1, sel?: string): Box | undefined => {
+  const here = boxes.filter(b => b.lane === lane && t >= b.start && t <= b.end)
+  return here.find(b => b.id === sel) ?? here.at(-1)
+}
+
 /** A dragged edge: inside the video, never past the other edge. */
 export function dragEdge(b: Pick<Box, 'start' | 'end'>, part: 's' | 'e', t: number, dur: number): { start: number; end: number } {
   if (part === 's') return { start: +clamp(t, 0, b.end - MIN_BOX).toFixed(2), end: b.end }
@@ -84,6 +90,8 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
   onBox?: (id: string, start: number, end: number) => void
   onBoxDone?: (id: string) => void
   onCreate?: (start: number, end: number, lane: Lane) => void
+  onMenu?: (at: { x: number; y: number }, t: number, id: string | undefined) => void   // right-click, and the box under it (6.29.0)
+  mark?: number | undefined                             // a dashed line here: where the open menu would split
   rows?: 2 | 3                                          // 3: the third row, for parts inside a segment (5.23.0)
 }>(function VodTimeline(props, ref) {
   const cv = useRef<HTMLCanvasElement>(null)
@@ -251,6 +259,11 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
         g.fillStyle = 'rgba(240,245,242,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0)
         g.strokeStyle = '#f0f5f2'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
       }
+      const mk = p.current.mark
+      if (mk != null && mk >= a && mk <= b) {                          // where the open right-click menu would split
+        g.strokeStyle = css.accent; g.lineWidth = 2; g.setLineDash([4, 3])
+        g.beginPath(); g.moveTo(x(mk), ROW.ruler); g.lineTo(x(mk), H); g.stroke(); g.setLineDash([])
+      }
       const ph = x(now)                                                // the playhead
       if (ph >= 0 && ph <= w) {
         g.fillStyle = '#fff'; g.fillRect(Math.round(ph) - 1, ROW.ruler - 4, 2, H)
@@ -265,7 +278,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  const pos = (e: PointerEvent | WheelEvent) => {
+  const pos = (e: MouseEvent) => {
     const r = cv.current!.getBoundingClientRect(), { a, b } = view.current
     const y = e.clientY - r.top
     const lane = laneAt(y, p.current.rows ?? 2)
@@ -318,6 +331,13 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
     }
     if (dr.kind === 'edge' && dr.moved && dr.id) p.current.onBoxDone?.(dr.id)
   }
+  function menu(e: MouseEvent) {
+    if (!p.current.onMenu) return
+    e.preventDefault()
+    if (drag.current) return
+    const { t, lane } = pos(e)
+    p.current.onMenu({ x: e.clientX, y: e.clientY }, t, boxAt(p.current.boxes, t, lane, p.current.sel)?.id)
+  }
   function wheel(e: WheelEvent) {
     const { w, t } = pos(e), mv = wheelPixels(e, w)
     if (e.ctrlKey || e.metaKey) return zoom(zoomFactor(mv.y), t)
@@ -337,7 +357,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
             data-testid="vodx-timeline" data-rows={props.rows ?? 2} role="img"
             aria-label={`${props.label}. Scroll to move along it, Ctrl and scroll to zoom. The buttons below do the same.`}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-            onPointerLeave={() => { hover.current = null }} onWheel={wheel} />
+            onPointerLeave={() => { hover.current = null }} onWheel={wheel} onContextMenu={menu} />
   )
 })
 

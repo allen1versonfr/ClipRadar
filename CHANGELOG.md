@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.29.0] - 23/12/2026
+
+### Added
+- **Split a segment in two.** On Segments, right-click a segment on the timeline to split it right there, or in the list to split it at
+  the playhead. There's a Split button under the timeline too. The second half is a new segment, named "… part 2", with its own share of
+  the cuts, and the same volume and tick. Ctrl+Z undoes it.
+- **The same for the parts Suggest segments finds** on Export VOD: right-click one on the timeline or in its list. Merge ↓ puts the two
+  back together. A part that's already in Segments has Open in Segments there instead.
+
 ## [6.28.0] - 23/12/2026
 
 ### Added

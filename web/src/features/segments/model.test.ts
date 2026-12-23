@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCut, editLen, gainToVolume, kept, linesFrom, merge, mergeNext, move, pastCut, playlist, step, type Segment } from './model'
+import { cantSplit, split, splitName, addCut, editLen, gainToVolume, kept, linesFrom, merge, mergeNext, move, pastCut, playlist, step, type Segment } from './model'
 
 const seg = (p: Partial<Segment>): Segment => ({ id: 'a', name: '', start: 0, end: 60, cuts: [], gain_db: 0, on: true, lines: null, ...p })
 
@@ -75,5 +75,31 @@ describe('merge (5.25.0)', () => {
     const list = [seg({ id: 'a', end: 10 }), seg({ id: 'b', start: 10, end: 20 }), seg({ id: 'c', start: 20, end: 30 })]
     expect(mergeNext(list, 0).map(s => [s.id, s.start, s.end])).toEqual([['a', 0, 20], ['c', 20, 30]])
     expect(mergeNext(list, 2)).toBe(list)
+  })
+})
+
+describe('split (6.29.0)', () => {
+  const s: Segment = { id: 'a', name: 'Boss fight', start: 100, end: 200, cuts: [[110, 120], [140, 160]], gain_db: 3, on: false,
+    lines: [{ start: 101, end: 104, text: 'one' }, { start: 148, end: 152, text: 'two' }, { start: 180, end: 183, text: 'three' }] }
+  const z: Segment = { ...s, id: 'z', name: 'After', start: 300, end: 400, cuts: [], lines: null }
+  it('ends the segment there and puts a new one right under it; each side keeps its cuts, lines, volume and tick', () => {
+    const [a, b, c] = split([s, z], 'a', 150, 'n')
+    expect(a).toMatchObject({ id: 'a', name: 'Boss fight', start: 100, end: 150, cuts: [[110, 120], [140, 150]], gain_db: 3, on: false,
+      lines: [{ text: 'one' }, { text: 'two', end: 150 }] })
+    expect(b).toMatchObject({ id: 'n', name: 'Boss fight part 2', start: 150, end: 200, cuts: [[150, 160]], gain_db: 3, on: false, lines: [{ text: 'three' }] })
+    expect(c).toBe(z)
+    expect(editLen([a!, b!].map(x => ({ ...x, on: true })))).toBeCloseTo(editLen([{ ...s, on: true }]))      // nothing lost
+  })
+  it('says why it can not: outside, by an edge, or one side all cut out', () => {
+    expect(cantSplit(s, 150)).toBeUndefined()
+    expect(cantSplit(s, 250)).toMatch(/inside/)
+    expect(cantSplit(s, 100.4)).toMatch(/at least a second/)
+    expect(cantSplit({ ...s, cuts: [[100, 130]] }, 120)).toMatch(/cut out/)
+    expect(split([s], 'a', 250, 'n')).toEqual([s])
+  })
+  it('names the new one after it, never the same as another', () => {
+    expect(splitName('Boss fight', ['Boss fight'])).toBe('Boss fight part 2')
+    expect(splitName('Boss fight part 2', ['Boss fight', 'boss fight Part 2'])).toBe('Boss fight part 3')
+    expect(splitName('x'.repeat(80), [])).toHaveLength(80)
   })
 })
