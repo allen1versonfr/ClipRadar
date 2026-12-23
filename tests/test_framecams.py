@@ -82,6 +82,29 @@ segs = fc.resolve(raw, 100.0, 140.0, [mine])
 check("a box you drew stays while the camera's in it, and is left once it moves", segs[0]["rects"] == [mine]
       and segs[0]["src"] == ["yours"] and segs[1]["src"] == ["auto"], segs)
 check("nothing found: no boxes, so Layout's are used", fc.resolve({"cams": [], "segs": []}, 0, 30, [mine]) == [])
+# 6.26.0: never the whole screen as a facecam
+CLOSE = (0.5, 0.45, 0.3, 0.6)
+for nm, c_ in (("close", CLOSE), ("sitting back", (0.5, 0.4, 0.16, 0.36)), ("off to a side", (0.2, 0.5, 0.25, 0.5))):
+    b_ = fc.auto_box(c_)
+    check(f"a full-screen camera, {nm}: a box around the person, not the whole screen", not fc.whole(b_) and b_[2] <= 0.55
+          and b_[0] <= c_[0] - 0.6 * c_[2] and b_[0] + b_[2] >= c_[0] + 0.6 * c_[2], b_)
+check("a whole-screen box from an older Auto-frame isn't used", fc.resolve({"cams": [{"face": list(CLOSE)}], "segs": [[0.0, [0]]]}, 0, 30,
+                                                                       [[0, 0, 1, 1]])[0]["src"] == ["auto"])
+check("how you cut a small camera isn't put on a face filling the picture", not fc.whole(fc.auto_box(CLOSE, {"kw": 5, "kh": 4, "ox": .5, "oy": .4})))
+pair = fc.resolve({"cams": [{"face": [0.35, 0.45, 0.24, 0.5]}, {"face": [0.65, 0.45, 0.2, 0.45]}], "segs": [[0.0, [0, 1]]]}, 0, 30)[0]["rects"]
+check("nor two people filling it", not any(fc.whole(r_) for r_ in pair), pair)
+yours = {"boxes": [{"face": list(CLOSE), "box": [0, 0, 1, 1]}], "added": []}
+check("unless you drew it so on this video", fc.resolve({"cams": [{"face": list(CLOSE)}], "segs": [[0.0, [0]]]}, 0, 30, None, yours)[0]["rects"] == [[0, 0, 1, 1]])
+rng_ = np.random.default_rng(3)
+gray_ = np.stack([rng_.integers(0, 255, (24, 32), dtype=np.uint8).repeat(20, 0).repeat(20, 1) for _ in range(12)])
+gray_[:, 300:, :200] = 90
+gray_[:, 300:, 150:158] = 150                     # a shelf in the room behind them
+e_ = fc._edges(gray_, (0.14, 0.8, 0.07, 0.16))
+check("a camera's border is found where the game starts, whatever its colours, and not at a shelf in the room",
+      e_ is not None and e_[0] == 0.0 and e_[3] == 1.0 and abs(e_[1] - 300 / 480) < 0.006 and abs(e_[2] - 200 / 640) < 0.005, e_)
+rare = [[F(A)] if i % 4 == 0 else [] for i in range(20)]
+check("a streamer who looks away a lot keeps their box, where their face usually is", len(fc.cameras(ts, rare, [[A]] * 8)[0]) == 1
+      and fc.cameras(ts, rare, [])[0] == [])
 both = {"cams": [{"face": [0.4, 0.5, 0.1, 0.2]}, {"face": [0.55, 0.5, 0.1, 0.2]}], "segs": [[0.0, [0, 1]]]}
 one = fc.resolve(both, 0, 30)[0]["rects"]
 check("two people in one camera share a box around both", len(one) == 1 and inside(one[0], (0.4, 0.5)) and inside(one[0], (0.55, 0.5)), one)

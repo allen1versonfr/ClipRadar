@@ -40,6 +40,7 @@ GROUP_SIZE = 0.4              # another face at least this big (vs the biggest) 
 GROUP_FIT = 0.92             # people are framed together when they span under this share of the crop
 SWITCH_S = 1.5               # someone else is followed only after the person followed is gone this long
 TARGETS = ("auto", "largest", "left", "right", "point")
+MOVED_LOOKS = 2              # ... but the only face there, where nobody was before, is the same person after this many looks
 KEEP_SCORE = 0.6              # a weaker detection still counts when it's the face already followed (a turned head)
 FINE_BELOW = 0.9              # the first look found the face in fewer frames than this: look again at twice the size
 CHUNK = 32                    # frames read and looked at together (a long clip never sits in memory whole)
@@ -388,15 +389,20 @@ def _steady(x: np.ndarray, fps: float) -> np.ndarray:
     for i in range(1, n):
         d = x[i] - cam[i - 1]
         cam[i] = cam[i - 1] + (d - np.sign(d) * DEADZONE if abs(d) > DEADZONE else 0.0)
-    a = 0.25
+    a = 0.35
     for rng in (range(1, n), range(n - 2, -1, -1)):
         for i in rng:
             j = i - 1 if rng.step == 1 else i + 1
             cam[i] = cam[j] + a * (cam[i] - cam[j])
+    # 6.26.0: at most MAX_SPEED, setting off a little before a quick move and arriving a little after it: halfway between
+    # the slowest-turning paths above and below. (Only ever chasing it, the face was out of the crop until it caught up.)
     step = MAX_SPEED / fps
+    over, under = cam.copy(), cam.copy()
     for i in range(1, n):
-        cam[i] = cam[i - 1] + float(np.clip(cam[i] - cam[i - 1], -step, step))
-    return cam
+        over[i], under[i] = min(over[i], over[i - 1] + step), max(under[i], under[i - 1] - step)
+    for i in range(n - 2, -1, -1):
+        over[i], under[i] = min(over[i], over[i + 1] + step), max(under[i], under[i + 1] - step)
+    return (over + under) / 2
 
 
 def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", point: tuple = (0.5, 0.4),
@@ -418,6 +424,7 @@ def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", poin
     prev = None
     away, switch, groups = 0, max(1, int(SWITCH_S * fps)), 0
     was, held = None, False
+    pending, others = [], []       # looks at a face that's somewhere new; and where other people have been seen lately
     # a pick in the clip's first second is from its start
     chosen, chose_at = {}, {}
     for t, x, y in sorted(picks) if n else ():
@@ -426,10 +433,12 @@ def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", poin
     for i, faces in enumerate(detections):
         if i in first_of:
             prev, away, was, held = None, 0, None, False     # a new shot: whoever is in it, from its first frame
+            pending, others = [], []
         if i in chosen:
             if i and i not in first_of and prev is not None and abs(chosen[i][0] - prev) > crop_frac / 2:
                 first_of[i] = chose_at[i]        # someone out of the crop: it jumps to them, not slides over the game
             prev, away, was, held = chosen[i][0], 0, None, True
+            pending, others = [], []
         # a weak detection only keeps the face already followed (a turned head, a hand in front)
         faces = [f for f in faces if f[4] >= MIN_SCORE or (prev is not None and abs(cx(f) - prev) < 0.12)]
         if i in chosen:
@@ -449,9 +458,26 @@ def follow(detections: list, fps: float = SAMPLE_FPS, target: str = "auto", poin
             # someone else: only move over once the person followed has really gone (not when
             # they're missed for a moment while a second person is in view)
             away += 1
-            f = f if away >= switch else None
+            # 6.26.0: or once it's plain that it's them, moved fast: the only face in the picture, about the same size, and
+            # nobody has been seen over there (they were taken for someone else, and out of the crop for 1.5 s)
+            same = (target == "auto" and not held and len(faces) == 1 and was is not None and len(was) <= 5
+                    and 0.6 < (f[2] - f[0]) / max(1e-6, was[2] - was[0]) < 1.6 and abs(f[1] + f[3] - was[1] - was[3]) / 2 < 0.2
+                    and not any(abs(cx(f) - x) < 0.12 for _, x in others))
+            if same and pending and i - pending[-1][0] <= 2:
+                pending.append((i, cx(f)))
+            else:
+                pending = [(i, cx(f))] if same else []
+            if len(pending) >= MOVED_LOOKS:
+                for k, x in pending[:-1]:
+                    raw[k] = x
+            elif away < switch:
+                f = None
+        elif f is not None:
+            pending = []
+            # who else is about, for the next few seconds
+            others = [o for o in others if i - o[0] <= 4 * switch] + [(i, cx(g)) for g in faces if g is not f and abs(cx(g) - cx(f)) >= 0.12]
         if f is not None:
-            away = 0
+            away, pending = 0, []
             groups += len(f) > 5
             raw[i] = prev = cx(f)
             was = f
@@ -647,7 +673,7 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
     picks = tuple((round(max(0.0, t - start), 2), x, y) for t, x, y in picks if start - 0.5 <= t < end)
     clip = [os.path.basename(video), os.path.getsize(video) if os.path.exists(video) else 0, round(start, 2), round(end, 2)]
     sha = lambda v: hashlib.sha1(json.dumps(v).encode()).hexdigest()[:16]  # noqa: E731
-    key = sha([*clip, target, point, round(cf, 3), 6, *([picks, prefer] if picks or prefer else [])])
+    key = sha([*clip, target, point, round(cf, 3), 7, *([picks, prefer] if picks or prefer else [])])
     cpath = os.path.join(cache_dir, f"track_{key}.json") if cache_dir else ""
     if cpath and os.path.isfile(cpath):
         try:
@@ -670,30 +696,38 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
 
 # ---------------------------------------------------------------- facecam and layout
 
-def find_facecam(detections: list) -> Optional[dict]:
-    """A webcam overlay: a smallish face that sits in the same place across the video."""
-    pts = [max(fs, key=lambda f: f[4]) for fs in detections if fs]
-    if len(pts) < max(4, len(detections) * 0.4):
+def find_facecam(detections: list, gray: Optional[np.ndarray] = None) -> Optional[dict]:
+    """A webcam overlay: a smallish face that sits in the same place across the video. gray: the looks themselves (N x
+    480 x 640), so the box is held inside the camera's own border (framecams._edges). A person whose camera fills the
+    screen isn't one (6.26.0: the box around them was nearly the whole picture)."""
+    import framecams
+    n = len(detections)
+    best, need = None, max(4, n * 0.4)
+    for p in framecams.group(list(range(n)), [framecams.people(fs) for fs in detections]):
+        w = p["face"][2]
+        if len(p["at"]) >= need and w <= 0.2 and (best is None or len(p["at"]) * w ** 0.5 > len(best["at"]) * best["face"][2] ** 0.5):
+            best = p
+    if best is None:
         return None
-    b = np.array([p[:4] for p in pts])
-    cx, cy = (b[:, 0] + b[:, 2]) / 2, (b[:, 1] + b[:, 3]) / 2
-    w, h = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
-    mx, my = float(np.median(cx)), float(np.median(cy))
-    still = (np.abs(cx - mx) < 0.04) & (np.abs(cy - my) < 0.05)
-    if still.mean() < 0.7 or float(np.median(w)) > 0.2:
+    b = np.array(best["all"])
+    mx, my = float(np.median(b[:, 0])), float(np.median(b[:, 1]))
+    still = (np.abs(b[:, 0] - mx) < 0.04) & (np.abs(b[:, 1] - my) < 0.05)
+    if still.mean() < 0.7:
         return None
-    fw, fh = float(np.median(w[still])), float(np.median(h[still]))
-    # a webcam frame shows head and shoulders: about 3x the face across, 2.6x down
-    cw, ch = min(1.0, fw * 3.0), min(1.0, fh * 2.6)
-    x, y = mx - cw / 2, my - ch * 0.42
-    # overlays sit against an edge: snap when close
-    x = 0.0 if x < 0.03 else (1 - cw if x + cw > 0.97 else x)
-    y = 0.0 if y < 0.03 else (1 - ch if y + ch > 0.97 else y)
-    x, y = min(max(x, 0.0), 1 - cw), min(max(y, 0.0), 1 - ch)
-    return {"cam": [round(x, 4), round(y, 4), round(cw, 4), round(ch, 4)], "seen": round(len(pts) / len(detections), 2),
-            "steady": round(float(still.mean()), 2)}
+    face = (mx, my, float(np.median(b[still, 2])), float(np.median(b[still, 3])))
+    edges = framecams._edges(gray[best["at"]], face) if gray is not None else None
+    box = framecams.auto_box(face, None, edges)
+    if edges is None:
+        # no border anywhere: someone in the middle, or as tall as the picture, is the picture, not a camera in it
+        middle = face[2] >= 0.1 and box[0] > 0.0 and box[0] + box[2] < 1.0 and abs(mx - 0.5) < 0.25
+        if middle or face[3] * framecams.FACE_H > 0.95:
+            return None
+    if framecams.whole(box):
+        return None
+    return {"cam": box, "seen": round(len(best["at"]) / n, 2), "steady": round(float(still.mean()), 2)}
 
 
+LOOK_V = 4                    # what a saved look holds, and how it was worked out
 _suggest_locks: dict = {}
 
 
@@ -713,27 +747,29 @@ def _suggest(video: str, duration: float, cpath: str) -> dict:
         try:
             with open(cpath, encoding="utf-8") as f:
                 d = json.load(f)
-            if d.get("v") == 3:
+            if d.get("v") == LOOK_V:
                 return d
         except (OSError, ValueError):
             pass
     if not available():
-        return {"v": 3, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
-    dets = detect_fine(read_spread(video, duration))
+        return {"v": LOOK_V, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
+    frames = read_spread(video, duration)
+    dets = detect_fine(frames)
     seen = sum(1 for d in dets if d) / max(1, len(dets))
-    cam = find_facecam(dets)
+    cam = find_facecam(dets, frames[..., 1])
+    del frames
     if cam:
-        res = {"v": 3, "layout": "split", "cam": cam["cam"], "track": "off", "confidence": cam["steady"],
+        res = {"v": LOOK_V, "layout": "split", "cam": cam["cam"], "track": "off", "confidence": cam["steady"],
                "reason": "Found a facecam: camera on top, gameplay below"}
     elif seen >= 0.5:
         big = [max(d, key=lambda f: (f[2] - f[0])) for d in dets if d]
-        res = {"v": 3, "layout": "full", "track": "auto", "confidence": round(seen, 2),
+        res = {"v": LOOK_V, "layout": "full", "track": "auto", "confidence": round(seen, 2),
                "face_w": round(float(np.median([f[2] - f[0] for f in big])), 3),
                "face_x": round(float(np.median([(f[0] + f[2]) / 2 for f in big])), 3),
                "face_y": round(float(np.median([(f[1] + f[3]) / 2 for f in big])), 3),
                "reason": "A person fills the frame: following their face"}
     else:
-        res = {"v": 3, "layout": "full", "track": "off", "confidence": round(1 - seen, 2),
+        res = {"v": LOOK_V, "layout": "full", "track": "off", "confidence": round(1 - seen, 2),
                "reason": "No face on screen: showing the middle of the frame"}
     res["faces_seen"] = round(seen, 2)
     # 6.16.0: where faces were, look by look (centre and size): a guest's camera is told from a face in a video by it
@@ -788,7 +824,8 @@ def fit(r: dict, layout: str, cam=None, picked: bool = True, auto: bool = False,
         return {"set": out, "note": r.get("reason", "") + sure}
     if layout in ("split", "cam", "square_cam"):
         if found_cam:
-            if auto and not _is_default_cam(cam):
+            import framecams
+            if auto and not _is_default_cam(cam) and not framecams.whole(cam):
                 return {"set": {}, "note": "Kept the facecam box you drew."}
             return {"set": {"cam": found_cam, "cams": []}, "note": "Found the facecam: boxed it" + sure}
         tip = ": Whole frame can follow the person instead" if person else ""

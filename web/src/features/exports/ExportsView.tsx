@@ -15,7 +15,7 @@ import { fmtTime } from './renderStatus'
 import { getPref, setPref } from '../../prefs'
 import { Seg } from '../../components/Seg'
 import { Tip } from '../../components/Tip'
-import { Wall, groupOf } from './Wall'
+import { Wall, groupOf, unposted } from './Wall'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
 import { AlreadyPosted, usePostedBefore } from './AlreadyPosted'
 import { PLAT_NAME, canSchedule, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
@@ -109,6 +109,7 @@ export function ExportsView() {
   // the clip picked for you stays picked: another finishing its render mustn't take the caption box from under you
   useEffect(() => { if (view === 'wall' && sel?.status === 'done' && sel.id !== selId) setSelId(sel.id) }, [view, sel, selId])
   const failed = items.filter(q => q.status === 'error').length
+  const notPosted = items.filter(unposted)
   // 5.11.0: scheduled posting, for the Schedule box, Schedule all and the Posted column
   const sched = usePoll(useCallback(() => api(Schedule, '/api/schedule'), []), 5000, all.length > 0)
   const where = getPref<Where>('scheduleWhere', 'tiktok')
@@ -215,6 +216,13 @@ export function ExportsView() {
             {failed > 1 ? `Retry ${failed} failed` : 'Retry failed'}
           </button>
         )
+  // 6.26.0: ticks what's still to post, for the buttons that then come up
+  const pickBtn = notPosted.length > 0 && (
+          <Tip wide text="Ticks every finished clip in this list that hasn't been posted or scheduled anywhere. Then post them together with the buttons that come up.">
+            <button className="btn" data-testid="select-unposted" disabled={notPosted.length === tickedItems.length && notPosted.every(q => ticked.has(q.id))}
+                    onClick={() => setTicked(new Set(notPosted.map(q => q.id)))}>Select all unposted ({notPosted.length})</button>
+          </Tip>
+        )
   // on the wall each button sits on the heading it acts on; without that heading, or in the list, at the top
   const onHeads = new Set(view === 'wall' ? items.map(groupOf) : [])
 
@@ -223,6 +231,7 @@ export function ExportsView() {
       <header className="view-head">
         <h1 id="ex-title">Exports</h1>
         <span className="muted" data-testid="exports-summary">{summary(items, queue.data?.eta ?? null)}</span>
+        {!onHeads.has('ready') && pickBtn}
         {!onHeads.has('ready') && scheduleBtn}
         {!onHeads.has('making') && retryBtn}
         <label className="ex-source">Platform
@@ -285,7 +294,7 @@ export function ExportsView() {
       {items.length > 0 && (
         <div className="ex-split">
           <div className="ex-items" data-testid="exports-items">
-          {view === 'wall' ? <Wall items={items} now={now} hold={queue.data?.why} sel={sel?.id} onSelect={setSelId} ticked={ticked} onTick={tick} showSource={srcs.length > 1 && !src} actions={{ ready: scheduleBtn, making: retryBtn }}
+          {view === 'wall' ? <Wall items={items} now={now} hold={queue.data?.why} sel={sel?.id} onSelect={setSelId} ticked={ticked} onTick={tick} showSource={srcs.length > 1 && !src} actions={{ ready: <>{pickBtn}{scheduleBtn}</>, making: retryBtn }}
                                    onRetry={id => void act('/api/queue/retry', { id }, 'Rendering again…')} />
           : <div className="table-scroll">
             <table className="ex-table" data-testid="exports-table">

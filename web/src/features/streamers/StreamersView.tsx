@@ -115,7 +115,7 @@ function StreamerListView() {
         <table className="ex-table st-table" data-testid="streamers-table">
           <thead><tr>
             <th className="tick"><span className="sr-only">Tick to merge</span></th>
-            <th>Streamer</th><th>Status</th><th className="r">Posts</th><th className="r st-wide">Median views</th>
+            <th>Streamer</th><th><span className="th-help">Status<Help label="Status" text="Your own note of where you are with them about posting their clips: not contacted, contacted, replied, approved or declined. Set it on their page. Clip Radar never messages anyone, and it changes nothing about finding or posting clips." /></span></th><th className="r">Posts</th><th className="r st-wide">Median views</th>
             <th><span className="th-help">Against your usual<Help label="Against your usual" text='The middle "better than N%" of your posts of this streamer: each post against your posts on the same account before it, as Results shows it. 50% is an ordinary post for you.' /></span></th>
           </tr></thead>
           <tbody>

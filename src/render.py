@@ -613,7 +613,94 @@ FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more l
 def text_width(text: str, fs: float, font: str) -> float:
     """About how wide text is at font size fs (pixels), from FONT_GLYPH."""
     up, lo = FONT_GLYPH.get(font, FONT_GLYPH["classic"])
-    return fs * sum(1.0 if 0x1F000 <= ord(c) <= 0x1FAFF else up if (c != c.lower() or c.isdigit()) else lo for c in text)
+    return fs * sum(1.0 if 0x1F000 <= ord(c) <= 0x1FAFF else (ord(c) - EMOTE_AT) / 16 * EMOTE_H if EMOTE_AT < ord(c) <= EMOTE_AT + 80
+                    else up if (c != c.lower() or c.isdigit()) else lo for c in text)
+
+
+# ---- 7TV emotes in a title (6.26.0, titleemotes.py). While the title is measured each is one character that says how wide its
+# picture is (in 16ths of its height); in the subtitles it's invisible Hs as wide, and the picture is laid on the finished
+# frame where they came out (emote_places). web/src/features/review/draw.ts measures and draws them the same way.
+EMOTE_AT = 0xE000           # a character of no font's own (private use), plus the width
+EMOTE_H = 0.92              # an emote's height, share of the font size (a line is 1.0, so lines never touch)
+EMOTE_KEYS = ((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255))
+
+
+def emote_marks(title: str, pics: Optional[dict]) -> tuple:
+    """(the title with each emote that has a picture as one character, those emotes' names in order). The others are
+    written as their names."""
+    if ":" not in title:
+        return title, []
+    import titleemotes
+    got: list = []
+
+    def one(m) -> str:
+        pic = (pics or {}).get(m.group(1))
+        if not pic or len(got) >= len(EMOTE_KEYS):
+            return m.group(1)
+        got.append(m.group(1))
+        return chr(EMOTE_AT + max(8, min(80, round(16 * pic[1] / max(1, pic[2])))))
+    return titleemotes.MARK.sub(one, title), got
+
+
+def _emote_room(c: str, fs: int, font: str) -> tuple:
+    """(how many Hs, and how many pixels after each) make room for the emote c stands for. Spaced, not stretched: libass
+    draws the box of a stretched letter too wide."""
+    up, wide = FONT_GLYPH.get(font, FONT_GLYPH["classic"])[0], (ord(c) - EMOTE_AT) / 16 * EMOTE_H
+    n = max(1, int(wide / up))
+    return n, max(0.0, round((wide / n - up) * fs, 1))
+
+
+def _emote_gaps(text: str, fs: int, font: str, outlined: bool, probe: bool) -> str:
+    """The title's ASS text with room for its emotes. probe: nothing shown but the Hs, each emote's in a colour of its own."""
+    k = 0
+    hide, show = "\\1a&HFF&" + ("\\3a&HFF&\\4a&HFF&" if outlined else ""), "\\1a&H00&" + ("\\3a&H00&\\4a&H96&" if outlined else "")
+    out = "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}" if probe else ""
+    for c in text:
+        if not EMOTE_AT < ord(c) <= EMOTE_AT + 80:
+            out += c
+            continue
+        n, gap = _emote_room(c, fs, font)
+        hs = "H" * n
+        if probe:
+            r, g, b = EMOTE_KEYS[k]
+            out += f"{{\\1a&H00&\\1c&H{b:02X}{g:02X}{r:02X}&\\fsp{gap}}}{hs}{{\\1a&HFF&\\fsp0}}"
+        else:
+            out += f"{{{hide}\\fsp{gap}}}{hs}{{{show}\\fsp0}}"
+        k += 1
+    return out
+
+
+def emote_places(ass_name: str, fontsdir: str, work: str, W: int, H: int, sizes: list, fs: int, gaps: list) -> Optional[list]:
+    """Where a title's emotes go, [(x, y, width, height)] in the frame's pixels: one frame of the probe subtitles, looked at.
+    libass is the only one that knows how it laid the words out. None when they aren't all there."""
+    cmd = [ffmpeg(), "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r=1:d=1", "-frames:v", "1", "-vf",
+           f"format=rgb24,subtitles=filename={ass_name}" + (f":fontsdir={fontsdir}" if fontsdir else "") + ",format=rgb24",
+           "-f", "rawvideo", "-"]
+    try:
+        raw = procjob.run(cmd, cwd=work, capture_output=True, timeout=60, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW).stdout
+    except Cancelled:
+        raise
+    except Exception:
+        return None
+    if len(raw) < W * H * 3:
+        return None
+    px = np.frombuffer(raw[:W * H * 3], np.uint8).reshape(H, W, 3)
+    lit = np.flatnonzero(px.max(axis=(1, 2)) > 60)
+    if not lit.size:
+        return None
+    y0, px = int(lit[0]), px[lit[0]:lit[-1] + 1]
+    out = []
+    for key, (pw, ph), gap in zip(EMOTE_KEYS, sizes, gaps):
+        m = np.all((px > 110) == (np.array(key) > 0), axis=2)
+        ys, xs = np.flatnonzero(m.any(axis=1)), np.flatnonzero(m.any(axis=0))
+        if ys.size < 3 or xs.size < 3:
+            return None
+        h = fs * EMOTE_H
+        w = min(h * pw / max(1, ph), (xs[-1] - xs[0] + 1 + gap) * 1.25)          # never onto the words beside it
+        h = min(h, w * ph / max(1, pw))
+        w, h = _even(w), _even(h)
+        out.append((int(round((xs[0] + xs[-1] + 1 + gap - w) / 2)), int(round(y0 + (ys[0] + ys[-1] + 1 - h) / 2)), w, h))
+    return out
 
 
 def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lines: int = 3) -> int:
@@ -935,8 +1022,10 @@ def title_top(title: str, o: RenderOpts, H: int, fs: int, wrap: int, pad: int, t
 
 
 def build_ass(words: list, o: RenderOpts, center_y: float, clip_len: float, title: str = "",
-              face: Optional[dict] = None) -> str:
-    """face: where a followed face sits ({"face_y", "face_h"}), so a title that hasn't been moved isn't put on it."""
+              face: Optional[dict] = None, pics: Optional[dict] = None, probe: Optional[dict] = None) -> str:
+    """face: where a followed face sits ({"face_y", "face_h"}), so a title that hasn't been moved isn't put on it.
+    pics: the title's 7TV emotes (titleemotes.pictures); probe is then given "fs", "gaps" and "ass", for emote_places."""
+    title, drawn = emote_marks(title, pics)
     W, H = out_size(o)
     hi = _ass_color(o.caption_color)
     cfont, cbold, _ = _font(o.caption_font)
@@ -964,7 +1053,8 @@ def build_ass(words: list, o: RenderOpts, center_y: float, clip_len: float, titl
         tob = title_border(o, title_fs)
         t_style = f"Style: Title,{tfont},{title_fs},{tcol},{tcol},{black},&H96000000,{tbold},0,0,0,100,100,0,0,1,{tob},3,8,90,90,0,1"
     else:
-        fill, boxc = {"box": (dark, white), "dark": (white, "&H1A141414"), "accent": (dark, hi.rstrip("&"))}[tstyle]
+        # (with an emote the dark box is solid: libass draws it in parts there, and see-through ones show where they meet)
+        fill, boxc = {"box": (dark, white), "dark": (white, "&H00141414" if drawn else "&H1A141414"), "accent": (dark, hi.rstrip("&"))}[tstyle]
         t_style = f"Style: Title,{tfont},{title_fs},{fill},{fill},{boxc},{boxc},{tbold},0,0,0,100,100,0,0,3,{tpad},0,8,90,90,0,1"
     # watermark text layers: each sets its own font, size, colours and opacity inline
     mark_style = (f"Style: Mark,{cfont},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,{cbold},"
@@ -994,8 +1084,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if title.strip():
         ty = int(min(max(o.title_y, 0.0), 0.92) * H) + (tpad if tstyle not in ("outline", "yellow") else 0)
         ty = title_top(title, o, H, title_fs, 2 * th, tpad, ty, face, center_y)
-        lines.append(f"Dialogue: 1,{_ass_time(0)},{_ass_time(clip_len)},Title,,{tx - th},{W - tx - th},0,,"
-                     f"{{\\an8\\pos({tx},{ty})}}{_ass_escape(title.strip())}")
+        lead = (f"Dialogue: 1,{_ass_time(0)},{_ass_time(clip_len)},Title,,{tx - th},{W - tx - th},0,,"
+                f"{{\\an8\\pos({tx},{ty})}}")
+        text = _ass_escape(title.strip())
+        if drawn:
+            key, outlined = o.title_font if o.title_font in FONT_GLYPH else "classic", tstyle in ("outline", "yellow")
+            if probe is not None:
+                probe.update(fs=title_fs, gaps=[_emote_room(c, title_fs, key)[1] for c in text if EMOTE_AT < ord(c) <= EMOTE_AT + 80],
+                              ass=header + lead + _emote_gaps(text, title_fs, key, outlined, True) + "\n")
+            text = _emote_gaps(text, title_fs, key, outlined, False)
+        lines.append(lead + text)
 
     x = int(min(max(o.cap_x if o.caption_pos == "custom" else 0.5, 0.3), 0.7) * W)
     half = min(x, W - x) - 70               # wrap captions inside the frame around their own centre
@@ -1467,7 +1565,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 check: Check = _noop, words: Optional[list] = None,
                 censor: Optional[list] = None, censor_mode: str = "off", framing: Optional[dict] = None,
                 warn: Log = _noop, diag: Optional[dict] = None, audio_src: str = "", faststart: bool = True,
-                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None) -> str:
+                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None) -> str:
     """words: transcript (times relative to clip_start) to caption with; transcribed here if None.
     censor: [(start, end)] spans (relative) to mute ("mute") or bleep ("bleep").
     faststart: the index at the front of the file (+faststart), which FFmpeg does by writing the whole file a second time
@@ -1475,6 +1573,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     audio_src: a sound file to use instead of the video's own sound, starting where the clip starts
     (Export VOD: the sound with its music removed, voicekeep.keep_voice).
     warn: told when the clip came out differently from what was asked (a layout that had to fall back).
+    emotes: the title's 7TV emotes, {name: (PNG, width, height)} (titleemotes.pictures).
     diag: filled in with what FFmpeg was asked and said (cmd, encoder, exit, stderr, fallback), for the
     render's attempt history, whether it worked or not.
     picture_only: no sound in the file (5.7.3: Export VOD makes the picture while the songs are erased, and puts the
@@ -1551,7 +1650,10 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     # censoring: silence flagged words, and for "bleep" lay a 1 kHz tone over them
     # spans are (start, end) using censor_mode, or (start, end, mode) for a fix made on one clip
     wm_imgs = [m for m in marks_of(o) if m.get("kind") == "image" and m.get("image") and os.path.isfile(m["image"])]
-    ain = f"{len(wm_imgs) + 1}:a:0" if audio_src else "0:a:0"       # inputs: the video, image watermarks, then audio_src
+    # the title's emotes, one picture each time one is written
+    em_names = emote_marks(title, emotes)[1] if emotes else []
+    # inputs: the video, image watermarks, the title's emotes, then audio_src
+    ain = f"{len(wm_imgs) + len(em_names) + 1}:a:0" if audio_src else "0:a:0"
     af = ""
     spans = []
     for sp in censor or []:
@@ -1570,11 +1672,22 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     def filters(lo: RenderOpts, path: Optional[list], cams: bool = True) -> str:
         """The whole filter_complex for layout lo (captions, censoring, watermark, export size)."""
         vf, cap_y = build_filter(info, lo, path, fr if cams else dict(fr, cams=None))
+        places = None
         if use_ass:
+            # a followed face (whole frame): the title isn't put on it (title_top)
+            face = fr if effective_layout(lo) == "full" and path else None
+            probe: dict = {}
+            text = build_ass(words, o, cap_y, length, title, face, emotes if em_names else None, probe)
+            if em_names:
+                with open(ass_path, "w", encoding="utf-8") as f:
+                    f.write(probe["ass"])
+                places = emote_places(ass_name, font_dir_name if fonts_for(o) else "", work, *out_size(o),
+                                      [emotes[n][1:] for n in em_names], probe["fs"], probe["gaps"])
+                if places is None:          # they couldn't be placed: their names instead (the inputs stay, unused)
+                    log("The title's 7TV emotes couldn't be placed; writing their names.")
+                    text = build_ass(words, o, cap_y, length, title, face)
             with open(ass_path, "w", encoding="utf-8") as f:
-                # a followed face (whole frame): the title isn't put on it (title_top)
-                face = fr if effective_layout(lo) == "full" and path else None
-                f.write(build_ass(words, o, cap_y, length, title, face))
+                f.write(text)
             vf = vf.replace("format=yuv420p[v]", f"format=yuv420p,{sub}[v]")
         vf = vf + af
         if wm_imgs:
@@ -1608,6 +1721,15 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                           f"enable='between(t,{a:.3f},{b:.3f})'" + (",format=yuv420p" if last else "") + f"[{out}]"
                           + ("" if last else ";"))
                 prev = out
+            vf = chain + vf[i + 3:]
+        if places:
+            i = vf.rfind("[v]")
+            chain, prev = vf[:i] + "[em_0];", "em_0"
+            for k, (x, y, w, h) in enumerate(places):
+                n, last = len(wm_imgs) + 1 + k, k == len(places) - 1
+                chain += (f"[{n}:v]scale={w}:{h}:flags=lanczos,format=rgba[emo{k}];[{prev}][emo{k}]overlay=x={x}:y={y}"
+                          + (",format=yuv420p[v]" if last else f"[em_{k + 1}];"))
+                prev = f"em_{k + 1}"
             vf = chain + vf[i + 3:]
         # export size below the shape's full size: scale the finished frame (captions included)
         fw, fh = final_size(o)
@@ -1649,6 +1771,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                *decode, "-ss", f"{clip_start:.3f}", "-t", f"{length:.3f}", "-i", video]
         for m in wm_imgs:
             cmd += ["-i", m["image"]]
+        for n in em_names:
+            cmd += ["-i", emotes[n][0]]
         if audio_src:
             cmd += ["-t", f"{length:.3f}", "-i", audio_src]
         cmd += ["-filter_complex", vf, "-map", "[v]"]

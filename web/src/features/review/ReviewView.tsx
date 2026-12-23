@@ -34,6 +34,8 @@ import { ClipHappened } from '../autopilot/WhatHappened'
 import { setReviewTodo } from '../../shell'
 import { EmptyState } from '../../components/EmptyState'
 import { followsCams, useCams } from './cams'
+import { EmotePicker } from './EmotePicker'
+import { forgetPicture, plainTitle, putEmote } from './emotes'
 import { DeepBox, type Detect, DetectDialog, HeadFacts, HeadTools, TitleChoices } from './StreamTools'
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2]
@@ -153,6 +155,17 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const [under, setUnder] = useState('0')
   const [busy, setBusy] = useState(false)
   const player = useRef<PlayerHandle>(null)
+  const titleBox = useRef<HTMLInputElement>(null)
+  const [emotesFor, setEmotesFor] = useState('')              // the clip whose title 7TV's emotes are open for
+  const caretAt = useRef<number | null>(null)
+  // an emote was picked: the cursor goes after it, once the picker has gone and given the focus back to its button. On the
+  // button, the next words typed would be Moments' keys (O would trim the clip)
+  useEffect(() => {
+    if (emotesFor || caretAt.current === null) return
+    titleBox.current?.focus()
+    titleBox.current?.setSelectionRange(caretAt.current, caretAt.current)
+    caretAt.current = null
+  }, [emotesFor])
   const timeline = useRef<TimelineHandle>(null)
   const [hist, setHist] = useState<History>({ undo: [], redo: [] })
   const [speed, setSpeed] = useState(1)
@@ -653,7 +666,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     epoch.current++
     update(keyOf(x), y => ({ ...y, state: 'kept' }))
     feedback(x, 'keep')
-    if (!quiet) toast(`Rendering "${x.title.trim() || `clip ${x.id}`}" in the background${ytToo ? ', for TikTok and YouTube' : ''}.`)
+    if (!quiet) toast(`Rendering "${plainTitle(x.title.trim()) || `clip ${x.id}`}" in the background${ytToo ? ', for TikTok and YouTube' : ''}.`)
     void queue.refresh()
     return true
   }
@@ -878,7 +891,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     const vid = getVideo()
     setSavingPic(true)
     try {
-      const r = await api(Still, '/api/still', { pid: x.pid, t: vid?.currentTime ?? x.start, title: x.title.trim(),
+      const r = await api(Still, '/api/still', { pid: x.pid, t: vid?.currentTime ?? x.start, title: plainTitle(x.title.trim()),
         opts: { look: eo.look, look_amount: eo.look_amount } })
       toast('Picture saved.', '', [{ label: 'Show in folder', fn: () => {
         api(Ok, '/api/open_folder', { folder: r.folder, name: r.name }).catch(e => toast(err(e), 'err'))
@@ -1054,7 +1067,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     <button className={`rv-row${keyOf(x) === cur ? ' on' : ''}`} aria-current={keyOf(x) === cur} onClick={() => select(x)} data-testid="rv-row">
                       <img src={x.thumb} alt="" loading="lazy" />
                       <span className="rv-row-main">
-                        <span className={`rv-row-t${x.listened || x.userTitle ? '' : ' pending'}`}>{flagged && <FlagIcon serious={serious} />}{x.title || 'Untitled'}</span>
+                        <span className={`rv-row-t${x.listened || x.userTitle ? '' : ' pending'}`}>{flagged && <FlagIcon serious={serious} />}{plainTitle(x.title) || 'Untitled'}</span>
                         <span className="rv-row-m muted small">
                           {x.quality > 0 && <span className={`qpill ${qClass(x.quality)}`} title={`Score ${x.quality} of 100`}>{x.quality}</span>}
                           <span>#{x.id}</span><span>{fmt(x.start)}</span><span>{Math.round(x.end - x.start)}s</span>
@@ -1263,11 +1276,21 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                                          version={`${c.listened}|${c.held}|${c.auto_log?.length ?? 0}|${q?.status ?? ''}`} />}
                 <label className="fld">{yt ? 'YouTube title' : 'Title'}
                   <span className="row">
-                    <input className="input grow" value={c.title} disabled={kept} maxLength={120} data-testid="rv-title-input" spellCheck
+                    <input className="input grow" value={c.title} disabled={kept} maxLength={120} data-testid="rv-title-input" spellCheck ref={titleBox}
                            onChange={e => edit(c, 'title change', { title: e.target.value, userTitle: true }, 'title')} />
                     <button className="btn sm" disabled={kept || c.titles.length < 2} onClick={nextTitle} title="Another suggested title (T)">Another title</button>
+                    {!yt && <Tip text="Puts a 7TV emote in the title as a picture, like an emoji. The streamer's own emotes come first.">
+                      <button type="button" className="btn sm" disabled={kept} onClick={() => setEmotesFor(keyOf(c))} data-testid="rv-7tv">7TV</button></Tip>}
                   </span>
                 </label>
+                {emotesFor === keyOf(c) && !yt && !kept && <EmotePicker pid={c.pid} onClose={() => setEmotesFor('')} onPick={name => {
+                  const put = putEmote(c.title, name, titleBox.current?.selectionStart ?? c.title.length)
+                  setEmotesFor('')
+                  forgetPicture(name)
+                  if (put.title.length > 120) { toast('The title is too long for another emote.', 'err'); return }
+                  edit(c, 'emote in the title', { title: put.title, userTitle: true })
+                  caretAt.current = put.at
+                }} />}
                 <SpellHint text={c.title} disabled={kept} onFix={t => edit(c, 'spelling fix', { title: t, userTitle: true })} />
                 <TitleChoices clip={c} name={meta.streamer_name} kept={kept} onName={isLive ? undefined : setStreamer}
                               onPick={(t, k) => edit(c, `title ${k}`, { title: t, userTitle: true })} />

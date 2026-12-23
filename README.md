@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.25.0" src="https://img.shields.io/badge/version-6.25.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.26.0" src="https://img.shields.io/badge/version-6.26.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -62,6 +62,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Edit like CapCut.** Drag the title and captions anywhere on the frame, fix any caption line by typing over it, and add your own captions.
   - Five caption styles: Pop, Highlight, Karaoke, Glow and Clean.
   - Four title styles.
+  - 7TV emotes in the title, drawn as pictures the way emojis are, with the streamer's own emotes first.
   - Eight bundled fonts, including Montserrat, Anton, Bebas Neue and Bangers.
 - **Layouts and framing:** facecam above gameplay, the whole frame (following the streamer's face), the facecam alone, or a blurred fit. The facecam box follows the camera by itself when it's moved, resized or a guest joins, and learns from the boxes you fix. Auto-frame finds a facecam or a person and frames the layout you're on (or picks one). Titles and captions size themselves to fit the frame, and a title you haven't moved keeps off the streamer's face.
   - **Look** (Layout tab): Brighter for dark games, Vivid, Punchy, Soft or No colour, on the picture only, at the strength you pick.
@@ -137,6 +138,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 22 Dec | 6.23 | **Exports as a wall of posters, Schedule as a week** you can drag clips around in |
 | 22 Dec | 6.24 | **Compilations** get a screen of their own: pick clips, put them in order, watch them through, make one video |
 | 23 Dec | 6.25 | **The new look is finished**: Results with one very big number and your posts from best to worst, and every other screen tidied to match |
+| 23 Dec | 6.26 | **7TV emotes in titles**, and facecam boxes that fit the camera better and never take in the whole screen |
 
 ### What's next
 
@@ -261,6 +263,7 @@ src/
   twitchclips.py  the clips viewers made from a Twitch VOD, as a ranking signal
   secret.py       encrypted storage for sign-ins (Windows DPAPI)
   titles.py       auto titles and post captions
+  titleemotes.py  7TV emotes in titles: finding them, and their pictures
   safety.py       content check (TOS scanner) and censoring
   vodexport.py    Export VOD: a whole video with muting and captions, and the copyright (music) scan
   songerase.py    Erase song: takes a song out of the sound and keeps talking and game sound (TIGER)

@@ -49,6 +49,7 @@ import sources
 import hashtags
 import learning
 import ledger
+import titleemotes  # noqa: E402
 import titlelearn
 import persist
 import timing
@@ -140,7 +141,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
             except Exception:
                 pass
     it = {"id": uuid.uuid4().hex[:8], "pid": pid, "clip_id": c.get("id"), "rank": int(c.get("rank") or 0),
-          "start": start_, "end": end_, "title": str(c.get("title") or "")[:120],
+          "start": start_, "end": end_, "title": titleemotes.plain(str(c.get("title") or "")[:120]),
           "post": str(c.get("post") or "")[:2200], "thumb": c.get("thumb", ""),
           "gain": max(-12.0, min(12.0, float(c.get("gain") or 0))),
           "source_title": pr.get("title", ""),
@@ -153,6 +154,9 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
           "fix_spans": checkflow.render_spans(d) if d else [],
           "keep_fps": [f["fp"] for f in ((d or {}).get("safety") or {}).get("flags", [])
                        if f.get("status") in ("accepted", "dismissed")]}
+    if it["title"] != str(c.get("title") or "")[:120]:
+        # 6.26.0: the title as it's drawn, with its 7TV emotes; everywhere else a title goes, an emote is its name
+        it["title_art"] = str(c.get("title") or "")[:120]
     # 5.35.0: how long the video it came from is, for the strip in Exports and Schedule that shows where in it the clip
     # is. Only for a finished video: a stream still being recorded has no length yet, so its clips get no strip.
     an = pr.get("analysis")
@@ -203,7 +207,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     it["export"] = ex
     it["name_fields"] = exports.fields_for(dict(d or {}, title=it["title"]), dict(pr, streamer_display=S._streamer_name(pr)),
                                            ex["preset"], number=it["clip_id"])
-    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it["title"], it["opts"], ex], sort_keys=True,
+    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it.get("title_art") or it["title"], it["opts"], ex], sort_keys=True,
                            default=str)
     mx = exports.PRESETS[ex["preset"]].get("max_len")
     if mx and end_ - start_ > mx:
@@ -549,7 +553,7 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
     if words:
         it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:performance.SAID_MOST]
     # content check: flag, and (if switched on) mask and bleep what it finds
-    title, post = it["title"], it.get("post", "")
+    title, post = it.get("title_art") or it["title"], it.get("post", "")
     spans, mode = [], "off"
     if cfg.get("enabled", True):
         # 5.28.0: the text on screen too (read once for this start and end; Review's Check now may have already)
@@ -687,6 +691,7 @@ def _render_item(it: dict):
     path = os.path.join(outdir, name)
     expect = min(it["end"], pr["info"]["duration"] or it["end"]) - max(0.0, it["start"])
     picture = _picture_soon(it, pr)
+    emotes = titleemotes.pictures(title, *titleemotes.of_project(pr)) if ":" in title and not it.get("no_title") else None
     for attempt in (1, 2):
         set_stage(it, "rendering", "Rendering" if attempt == 1 else "Rendering again")
         timer.mark("encoding")
@@ -696,7 +701,7 @@ def _render_item(it: dict):
         render.render_clip(pr["video"], it["start"], it["end"], path, ro, title="" if it.get("no_title") else title,
                            progress=prog, check=check, words=words, censor=spans, censor_mode=mode,
                            log=lambda m: print("  " + m, flush=True), framing=fr,
-                           warn=lambda m: it.__setitem__("warning", m), diag=diag)
+                           warn=lambda m: it.__setitem__("warning", m), diag=diag, emotes=emotes)
         took = time.time() - (enc_t0[0] or t_start)
         if took > 0.5:
             exports.record_speed(skey, length / took)

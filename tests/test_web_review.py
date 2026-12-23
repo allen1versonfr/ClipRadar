@@ -12,6 +12,7 @@ Needs FFmpeg, the React build (cd web && npm run build) and Playwright; skipped 
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -160,6 +161,25 @@ with sync_playwright() as pw:
     box.fill("My own title")
     check("a typed title is saved with the VOD", wait_until(lambda: server_clip(first["id"]).get("title") == "My own title"
                                                              and server_clip(first["id"]).get("userTitle")), server_clip(first["id"]))
+
+    # 6.26.0: an emote picked from 7TV goes in at the cursor, and the next words typed go after it. They went to the button
+    # while this was made, where Moments' keys (O, X) would trim or skip the clip
+    page.route("**/api/title-emotes?**", lambda r: r.fulfill(json={"items": [{"name": "KEKW", "id": "0" * 24, "from": "7tv", "animated": True}], "error": ""}))
+    page.route("**/api/title-emotes/pick", lambda r: r.fulfill(json={"ok": True}))
+    dot = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    page.route("**/api/title-emotes/picture**", lambda r: r.fulfill(body=dot, content_type="image/png"))
+    page.route("https://cdn.7tv.app/**", lambda r: r.fulfill(body=dot, content_type="image/png"))
+    cut = (server_clip(first["id"])["start"], server_clip(first["id"])["end"])
+    page.get_by_test_id("rv-7tv").click()
+    page.get_by_test_id("rv-emote").first.click()
+    page.get_by_test_id("rv-emotes").wait_for(state="detached")
+    page.wait_for_function("document.activeElement?.dataset.testid === 'rv-title-input'", timeout=3000)
+    page.keyboard.type(" oxo")
+    check("an emote goes in the title and typing carries on after it", box.input_value() == "My own title :KEKW: oxo", box.input_value())
+    check("without trimming or skipping the clip", (server_clip(first["id"])["start"], server_clip(first["id"])["end"]) == cut
+          and rows.count() == n, (server_clip(first["id"]), cut))
+    check("the list says the emote's name", "My own title KEKW oxo" in rows.first.inner_text(), rows.first.inner_text())
+    box.fill("My own title")
     page.locator("h1").click()
 
     # trimming: the buttons, undo and redo, dragging the end on the timeline, I at the playhead, Restore

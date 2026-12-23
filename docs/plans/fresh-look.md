@@ -202,7 +202,7 @@ Settled when the owner approved the plan on 2026-12-22:
 
 Other updates ship while this is being built. Each one is checked against this plan, and again right before each phase starts.
 
-**Checked up to 6.25.0 on 2026-12-23, when the last part shipped.** Nothing more needs checking against this plan.
+**Checked up to 6.26.0 on 2026-12-23.** The last part shipped in 6.25.0. Nothing more needs checking against this plan.
 
 | Version | What it means here |
 |---|---|
@@ -222,4 +222,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.23.1 | Nothing: a fix to captions that timed out |
 | 6.24.0 | Compilations, a screen of its own in the new look, with Exports' posters. The menu has eleven screens (§7) |
 | 6.25.0 | Phase 4 of this plan, the last |
+| 6.26.0 | A 7TV button beside the title on Moments (§2), and Select all unposted on Exports' Ready heading (§4). Both use the new look |
 

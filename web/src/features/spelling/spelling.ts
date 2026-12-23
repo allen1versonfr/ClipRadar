@@ -52,7 +52,7 @@ export function fixSpelling(text: string, fixes: Fixes): [string, Array<[string,
     return now
   }
   const out = text.split(/(https?:\/\/\S+|www\.\S+)/).map((p, i) => (i % 2 ? p
-    : p.replace(/(?<![\w#@/.'’])([A-Za-z]+)(['’]s\b)?(?![\w'’]|\.\w)/g,
+    : p.replace(/(?<![\w#@/.'’:])([A-Za-z]+)(['’]s\b)?(?![\w'’]|\.\w)/g,
       (m, w: string, s?: string) => (s ? (name(w) ? one(w) + s : m) : one(w))))).join('')
   const fixedI = out.replace(/(?<![\w#@])i(?=['’][a-z])['’][a-z]+/g, m => { changes.push([m, 'I' + m.slice(1)]); return 'I' + m.slice(1) })
   return [fixedI, changes]

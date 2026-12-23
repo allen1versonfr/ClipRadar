@@ -275,6 +275,7 @@ jobs:
           python tests/test_compilation.py      # 6.15.0: clips joined into one video (needs FFmpeg)
           python tests/test_finished_vod.py    # 6.13.0: a finished export takes its recording's place (needs FFmpeg)
           python tests/test_framecams.py       # 6.16.0: facecam boxes that follow the camera, rendered (needs FFmpeg)
+          python tests/test_titleemotes.py     # 6.26.0: 7TV emotes in titles, placed and rendered (needs FFmpeg)
           python tests/test_screenchat.py      # 6.16.0: the chat in the picture, read from a file (needs FFmpeg)
           python tests/test_quality.py
 

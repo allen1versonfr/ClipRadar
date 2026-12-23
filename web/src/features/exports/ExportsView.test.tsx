@@ -95,6 +95,27 @@ describe('Exports', () => {
     expect(await screen.findByText('Rendering again…')).toBeTruthy()
   })
 
+  it('6.26.0: Select all unposted ticks the finished clips not posted, scheduled or on their way, and nothing else', async () => {
+    const at = 1762390000
+    const more = [...items, { ...items[0], id: 'p1', title: 'Up already', handoff: { at, auto: 'posted' } },
+      { ...items[0], id: 'w1', title: 'Going up', handoff: { at, auto: 'pressed' } },
+      { ...items[0], id: 's1', title: 'Later', sched: { tiktok: { id: 't1', state: 'scheduled', local: '2026-12-25T18:00' } } },
+      { ...items[0], id: 'd2', title: 'Stopped upload', handoff: { at, auto: 'failed' } }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => new Response(JSON.stringify(path === '/api/queue' ? { items: more, eta: null } : { ok: true }), { status: 200 })))
+    for (const view of ['list', 'wall']) {
+      localStorage.setItem('vc_exportsView', JSON.stringify(view))
+      render(<ConfirmProvider><ToastProvider><ExportsView /></ToastProvider></ConfirmProvider>)
+      const pick = await screen.findByTestId('select-unposted')
+      expect(pick.textContent).toBe('Select all unposted (2)')
+      fireEvent.click(pick)
+      const ticked = screen.getAllByTestId('export-row').filter(r => within(r).getByRole<HTMLInputElement>('checkbox').checked)
+      expect(ticked.map(r => r.dataset.id).sort()).toEqual(['d1', 'd2'])
+      expect(screen.getByTestId('ex-bulk').textContent).toContain('2 ticked')
+      expect((pick as HTMLButtonElement).disabled).toBe(true)
+      cleanup()
+    }
+  })
+
   it('5.46.0: ticked clips are rendered again or removed together, after asking', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))

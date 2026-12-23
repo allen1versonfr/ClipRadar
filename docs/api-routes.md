@@ -50,6 +50,8 @@
 | GET | `/api/export` |
 | GET | `/api/youtube` |
 | GET | `/api/targets` |
+| GET | `/api/title-emotes` |
+| GET | `/api/title-emotes/picture` |
 | GET | `/api/spelling` |
 | GET | `/api/errors` |
 | GET | `/api/sources` |
@@ -112,6 +114,7 @@
 | POST | `/api/performance/takedown` |
 | POST | `/api/performance/check` |
 | POST | `/api/performance/studio` |
+| POST | `/api/title-emotes/pick` |
 | POST | `/api/spelling/check` |
 | POST | `/api/diagnostics` |
 | POST | `/api/diagnostics/export` |
