@@ -1,5 +1,5 @@
 """
-Retakes the README screenshots (docs/images/*.png, not the banner) from the real app: the real server and
+Retakes the README screenshots (docs/images/*.png) and redraws its banner, from the real app: the real server and
 UI, in a real browser, on a real VOD you have permission to show (--video, with its chat replay as --chat),
 or else on a sample stream drawn for it: the mock-ups' cartoon scenes (docs/images/plans/fresh-look/mockups/mock.js),
 with a made-up chat. Nothing is staged in the page: the clips, titles, flags and renders are what Clip Radar made
@@ -43,6 +43,7 @@ _ap.add_argument("--count", type=int, default=6, help="how many clips to ask for
 _ap.add_argument("--streamer", help="the streamer's name for titles and captions, as typed under Title B (no chat file names it)")
 _ap.add_argument("--scores-only", action="store_true",
                  help="print the clips' scores and colours, and take no pictures (to try a stretch or a --count)")
+_ap.add_argument("--banner-only", action="store_true", help="redraw banner.png and take no pictures")
 ARGS = _ap.parse_args()
 OUT = os.path.abspath(ARGS.out)
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_shots_")
@@ -152,6 +153,36 @@ def results_sample(page) -> None:
                          "score": 60 + i % 38, "feat": {"chat": 2.0, "laugh": 0.9}, "thumb": f"/files/_views/v{i % 6}.jpg"}}
 
 
+BANNER = """<style>
+@font-face {{ font-family: Inter; font-weight: 400; src: url({url}/ui/fonts/Inter-Regular.woff) }}
+@font-face {{ font-family: Inter; font-weight: 700; src: url({url}/ui/fonts/Inter-Bold.woff) }}
+* {{ margin: 0; box-sizing: border-box }}
+body {{ width: 1280px; height: 420px; overflow: hidden; background: #0e1411; color: #bdc8c1; font: 400 25px/1.4 Inter; position: relative }}
+.words {{ position: absolute; left: 72px; top: 112px; width: 600px }}
+.name {{ display: flex; align-items: center; gap: 22px; font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -.03em; color: #f0f5f2; margin-bottom: 30px }}
+.name img {{ width: 84px; height: 84px; border-radius: 18px }}
+b {{ color: #2fe36f }}
+.p {{ position: absolute; width: 156px; height: 277px; border-radius: 18px; overflow: hidden }}
+.p svg {{ display: block; width: 100%; height: 100% }}
+</style><div class="words"><div class="name"><img src="{url}/ui/icon.svg" alt="">Clip Radar</div>
+Find the best moments in your Twitch streams and turn them into <b>ready-to-post TikToks</b>.</div>
+<div class="p" style="left:712px;top:96px"></div><div class="p" style="left:882px;top:46px"></div><div class="p" style="left:1052px;top:96px"></div>"""
+
+
+def banner(browser, url: str) -> None:
+    """The README's banner: the logo, the name and three of the mock-ups' clips, in the app's colours (tokens.css)."""
+    page = browser.new_page(viewport={"width": 1280, "height": 420}, device_scale_factor=2)
+    page.goto(url + "/ui/icon.svg")      # the app's own address, so its fonts load
+    page.goto(url + "/#home")
+    page.set_content(BANNER.format(url=url))
+    with open(MOCK, encoding="utf-8") as fh:
+        page.add_script_tag(content=fh.read() + ";document.querySelectorAll('.p').forEach((e, i) => { e.innerHTML = scene([0, 2, 4][i], 'v') })")
+    page.evaluate("document.fonts.ready")
+    page.wait_for_timeout(500)
+    page.screenshot(path=os.path.join(OUT, "banner.png"))
+    page.close()
+
+
 def call(url, path, body=None):
     rq = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
                                 headers={"Content-Type": "application/json"})
@@ -172,6 +203,15 @@ def main() -> None:
     if not shutil.which("ffmpeg") or not (server.WEB_DIR / "index.html").is_file():
         sys.exit("Needs FFmpeg on PATH and the React build (cd web && npm run build).")
     os.makedirs(OUT, exist_ok=True)
+    if ARGS.banner_only:
+        srv, url = server.start(7989)
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            banner(browser, url)
+            browser.close()
+        server.SHUTTING_DOWN[0] = True
+        srv.shutdown()
+        return
     tmp = tempfile.mkdtemp(prefix="vc_shots_media_")
     if ARGS.video:
         vod = os.path.abspath(ARGS.video)
@@ -270,11 +310,32 @@ def main() -> None:
                     page.get_by_label("Captions on the video").uncheck()
                     page.wait_for_timeout(400)
             wait(lambda: sum(q.get("status") == "done" for q in server.queue) >= 4, 300)
+            call(url, "/api/schedule/rules", {"agreed": time.time(), "platforms": {
+                "tiktok": {"on": True, "times": ["12:00", "18:15"]}, "shorts": {"on": True, "times": ["15:30"]}}})
             page.goto(url + "/#exports")
             page.wait_for_selector("[data-testid=export-row]")
             page.locator("[data-testid=export-row]").first.click()
             page.wait_for_timeout(4000)          # the status bar catches up with the finished render
+            page.mouse.move(5, VIEW["height"] - 5)          # off the poster, whose tick box shows under the pointer
             shot("exports.png")
+
+            call(url, "/api/schedule/add", {"where": "both", "items": [q["id"] for q in server.queue]})
+            page.goto(url + "/#schedule")
+            page.wait_for_selector("[data-testid=sched-row]")
+            page.wait_for_timeout(1500)
+            shot("schedule.png")
+
+            page.goto(url + "/#compilations")
+            page.wait_for_selector("[data-testid=cp-clip]")
+            page.get_by_test_id("cp-best").click()
+            page.wait_for_selector("[data-testid=cp-item]")
+            page.get_by_test_id("cp-name").fill("Best of December")
+            page.wait_for_timeout(2500)
+            shot("compilations.png")
+
+            page.goto(url + "/#history")
+            page.wait_for_timeout(2500)
+            shot("history.png")
 
             page.goto(url + "/#settings/safety")
             page.wait_for_selector("[data-testid=sf-table]")
@@ -297,6 +358,7 @@ def main() -> None:
             page.wait_for_selector("[data-testid=results-row]")
             page.wait_for_timeout(1000)
             shot("results.png")
+            banner(browser, url)
             browser.close()
     finally:
         server.SHUTTING_DOWN[0] = True

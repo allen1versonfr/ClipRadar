@@ -47,10 +47,16 @@ BUILD IT YOURSELF (optional)
 
 USE
   Clip Radar's left sidebar has Home, Moments (called Review before 5.0),
-  Exports, Schedule, Results, Export VOD, Segments and Settings. The status bar at the bottom shows what's running in the background.
+  Exports, Schedule, Results, Streamers, History, Compilations, Export VOD,
+  Segments and Settings. The status bar at the bottom shows what's running in
+  the background.
 
   Home: start a project
-    Past broadcast   paste a link or Browse to a video on your PC, then Find
+    One box takes any link (6.21.0). The switch under it, Finished video or
+    Live right now, follows the link, and you can flip it yourself. Change
+    opens the settings. The big numbers show how many clips are at each step:
+    click one to go there. Your streams has the ones you opened before.
+    Finished video   paste a link or Browse to a video on your PC, then Find
                      clips. Links can be a Twitch VOD (twitch.tv/videos/...), a
                      YouTube video, Short or finished livestream, or an X post
                      with a video. Clip Radar says what the link is first
@@ -83,10 +89,12 @@ USE
                      happened, and each clip gets its own length (15-90 s).
                      Deep scan (optional) also transcribes the whole stream to
                      find quiet gems (see below).
-    Live stream      enter a Twitch channel (twitch.tv/name) or a YouTube
+    Live right now   enter a Twitch channel (twitch.tv/name) or a YouTube
                      livestream link and press Start live clipping while the
                      stream is on air. A YouTube livestream's chat is read too
                      (through yt-dlp), the same way as Twitch chat.
+    Watching for     streamers (Targets) that Clip Radar clips on its own as soon
+                     as they go live. Add puts one on the list.
     Running now      every video being opened and every stream being clipped,
                      with its progress. Open, Pause (Resume carries on where the
                      download stopped), Cancel or Stop each one by itself; one
@@ -152,10 +160,10 @@ USE
     Each clip has a number (#7) that stays with that moment, even when you
     change the sliders. Clips you kept, skipped, trimmed or retitled never drop
     out of the list. Your review is saved as you go: open the same VOD again
-    (Recent on the Home screen) and everything is where you left it.
+    (Your streams on Home) and everything is where you left it.
 
   Live mode
-    Each moment is titled and waits in Review; you keep the ones you want.
+    Each moment is titled and waits in Moments; you keep the ones you want.
     (6.0.0 removed Hands-free, which rendered every moment by itself.)
     How many clips: Fewer, Normal, More or Lots. Lowest score: moments under
     it aren't clipped (50 is a clear moment, 75 a strong one). You can change
@@ -169,15 +177,14 @@ USE
     If chat disconnects or goes quiet, moments are found from the stream's
     sound until chat is back. When several moments wait to be captioned or
     rendered, a clip you asked for goes first, then the strongest.
-    Live stream clips a channel that's live now. To clip a streamer as soon
-    as they go live, add them under Targets instead (5.18.0: Live stream no
-    longer waits for an offline channel). Keep watching: after the stream
+    Live right now clips a channel that's on air. To clip a streamer as soon
+    as they go live, add them under Watching for instead. Keep watching: after the stream
     ends, Clip Radar waits for the channel's next stream and starts again.
       Ctrl+Alt+C          clip the last 30 seconds from ANY window (a sound
                           confirms it). Turn it off in Settings > Live clipping.
       Clip last 30s (C)   the same, from inside Clip Radar
       Stop                stop recording; you can keep reviewing afterwards
-    Save the whole stream (on the Live card, on by default): the full
+    Save the whole stream (under Change with Live right now, on by default): the full
     recording is kept and saved as one video when the stream ends, in the
     VODs > Recorded streams folder (Settings > Storage), ready in Export VOD and
     Segments. It takes about 3 GB an hour at 1080p, needs room
@@ -186,8 +193,8 @@ USE
     raw stream are kept on disk; moments are cut out as they happen either
     way. If the connection drops it reconnects, and it notices when the
     stream ends.
-    Export the stream when it's saved (5.18.0, on the Live card and on each
-    target's Settings; needs Save the whole stream): once the stream ends
+    Export the stream when it's saved (5.18.0, under Change with Live right now and in
+    the Settings of each streamer under Watching for; needs Save the whole stream): once the stream ends
     and is saved, it's exported on its own the way Export VOD would, after
     the songs still being recognised are in. Choose what happens to the
     music (Erase songs as Export VOD suggests, Mute all music, or Leave it),
@@ -251,6 +258,20 @@ USE
     TikTok's terms don't allow automated posting, so heavy use could
     get an account flagged.
 
+  Results: how your posts did
+    One big number is your views for the time you pick, next to the time
+    before. Under it, your posts go from best to worst; Newest first puts them
+    by date. Click a post to see how it did. Charts and patterns are under the
+    list. It opens on the last month: All time shows every post.
+
+  Streamers: a page for each streamer
+    What Clip Radar knows about them, how your posts of them do, and your own
+    notes, status and log.
+
+  History: every moment Clip Radar found
+    Search what was said, titles, streamers and games, or filter by what
+    happened to each moment (kept, rendered, posted, skipped).
+
 CONTENT CHECK (Settings > Content check)
   Checks what each clip says, its title and its post caption for things that
   get TikTok videos removed or held back: hate slurs, self-harm and
@@ -262,7 +283,7 @@ CONTENT CHECK (Settings > Content check)
   It reads words only. It can't see the picture or recognise music.
 
   Reviewing flags
-    A flagged clip shows a Content check box in Review, listing each flag
+    A flagged clip shows a Content check box in Moments, listing each flag
     with what was said and when (click the time to hear it). For each flag:
       Mute it / Bleep it      silence or bleep just those words when it renders
       End the clip before it / Start the clip after it   move the cut
@@ -321,7 +342,7 @@ CONTENT CHECK (Settings > Content check)
 
 POSTING TO TIKTOK
   You post in TikTok Studio, TikTok's own upload page; nothing to set up.
-  In Exports, select a clip, check the caption, and press Open in TikTok
+  In Exports, select a clip, check the caption, and press Open TikTok
   Studio. The caption (with your post hashtags) is copied, the video is
   selected in File Explorer so you can drag it into the page, and TikTok
   Studio opens in your browser. Finish uploading and posting there.
@@ -414,7 +435,7 @@ HOW CLIPS ARE PICKED
     Just Chatting, a long loud stretch nobody laughed or screamed in (a busy
     street, a club, wind) counts for less.
   - Local video? Put its chat next to it as <videoname>.chat.json, or choose
-    the file under Home > Past broadcast > Advanced. TwitchDownloader chat JSON works.
+    the file under Home > Change > Advanced. TwitchDownloader chat JSON works.
 
   Scores and settings
     Every clip gets a score from 0 to 100 (50 is a clear moment, 75 a strong
@@ -422,8 +443,8 @@ HOW CLIPS ARE PICKED
     on. Scores rank moments within one stream; they can't promise views. 90+
     is kept for the stream's best few (at most 5) and 75+ for its top quarter
     (at most 20), so a long stream with 60 clips doesn't grade them all 90+.
-    The detection button in the Review header shows the settings in use. Click
-    it to change them: Try shows how many clips would be new, dropped or the
+    Detection settings, behind the three dots next to the stream's name in
+    Moments, shows the settings in use and lets you change them: Try shows how many clips would be new, dropped or the
     same before you apply anything, and clips you kept, skipped, trimmed or
     added stay either way. The settings are saved with the VOD.
     After you skip a clip, you can say why (not interesting, bad cut, needs
@@ -434,7 +455,7 @@ HOW CLIPS ARE PICKED
     and how many moments you had to add by hand. History > How they did shows
     why you skipped, and how much you kept of what each version found.
     Running jokes: in History, pick a streamer, then open Running jokes for
-    the unusual phrases they came back to on different streams. Review says
+    the unusual phrases they came back to on different streams. Moments says
     Callback on a clip that has one, with a link to the earlier moment. Clip
     Radar only knows moments whose words it has, so it can miss some.
     What it missed (in History) lists the moments viewers clipped on Twitch, or
@@ -504,8 +525,8 @@ FRAMING
   full size, in the Pictures folder next to your projects.
 
   Clips that are already cut
-    Home › The video is › "Already a clip" opens the whole video (up to 15
-    minutes) as one clip in Review: add captions, pick a layout, Keep and
+    Home › Change › The video is › "Already a clip" opens the whole video (up to 15
+    minutes) as one clip in Moments: add captions, pick a layout, Keep and
     render. "Automatic" does this by itself for an X video under 3 minutes
     with no chat; pick "A stream or long video" to find moments in it instead.
   Faces are found by a small built-in detector (UltraFace, MIT licence); it
@@ -576,7 +597,7 @@ EXPORT FORMAT
   Watermark: up to 6 layers, each text or an image. Text layers have a font,
   colour, outline or a box behind them (in any colour). Every layer has a
   place (a corner, the centre, or Anywhere: drag it on the clip preview in
-  Review), size, opacity, rotation, distance from the side, and when it
+  Moments), size, opacity, rotation, distance from the side, and when it
   appears and disappears. Only exports get it; your videos aren't changed.
   Corners sit below TikTok's top bar or above its caption area.
   Save as... keeps a set of layers under a name. Share... saves one file
