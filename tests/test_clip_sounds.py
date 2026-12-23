@@ -30,7 +30,6 @@ os.environ["CLIPRADAR_WORK"] = os.path.join(TMP, "work")
 os.makedirs(os.environ["CLIPRADAR_DATA"])
 os.makedirs(os.environ["CLIPRADAR_WORK"])
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-import engine  # noqa: E402
 import livemoments  # noqa: E402
 import previews  # noqa: E402
 import render  # noqa: E402
