@@ -44,7 +44,7 @@ export function YouTubePanel() {
           <span className="hint">Separated by commas.</span></label>
         <label className="chk"><input type="checkbox" checked={s.publish} onChange={e => change({ publish: e.target.checked }, true)} data-testid="set-yt-publish" />
           <span><b>Press Post for me</b><span className="hint">{s.publish
-            ? 'On: Clip Radar chooses Public and “No, it’s not made for kids” whatever is set above, then presses Publish, so the video goes out and isn’t left as a draft. Check the title and description in Exports before you upload.'
+            ? 'On: Clip Radar fills everything in with the choices above and presses Publish, so there’s nothing left for you to do. Check the title and description in Exports before you upload.'
             : 'Off: Clip Radar fills everything in with the choices above and stops at the last step; you press Publish in YouTube Studio.'}</span></span></label>
       </>}
       <p className="fine">Sign in to YouTube in Clip Radar's browser window the first time; it remembers you. Clip Radar only says a

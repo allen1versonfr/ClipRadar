@@ -169,7 +169,7 @@ try:
     page.close()
     check("the clip's own file goes in", got["name"] == os.path.basename(clip) and got["size"] == 200_000, got)
     check("the caption replaces TikTok's (the file name)", got["cap"].split() == CAPTION.split(), repr(got["cap"]))
-    check("Post is left for you", r == {"posted": False, "pressed": False} and not got["confirm"] and not srv.posted, (r, got))
+    check("Post is left for you", not r["posted"] and not r["pressed"] and not got["confirm"] and not srv.posted, (r, got))
     check("it says what it's doing", steps[:4] == ["Opening TikTok Studio", "Putting the video in", "Typing the caption",
                                                    "Uploading the video to TikTok"], steps)
     check("the window is reused, not opened again", studio_auto.describe()["open"])
@@ -434,10 +434,10 @@ try:
     check("so is a missing or changed hashtag", W("Wait #gaming #fyp") != W("Wait #gaming") and W("#fyp") != W("#fypage"))
     check("an accent typed two ways is the same", W("Pok\u00e9mon") == W("Poke\u0301mon"))
 
-    # settings: Press Post for me is off until you turn it on, and it's remembered
-    check("Press Post for me is off by default", studio_auto.load_settings() == {"press_post": False})
-    studio_auto.save_settings(True)
-    check("and remembered when turned on", studio_auto.load_settings() == {"press_post": True})
+    # settings: Press Post for me is on until you turn it off (6.31.0), and it's remembered
+    check("Press Post for me is on by default", studio_auto.load_settings() == {"press_post": True})
+    studio_auto.save_settings(False)
+    check("and remembered when turned off", studio_auto.load_settings() == {"press_post": False})
 finally:
     p = studio_auto._state.get("proc")
     if p:

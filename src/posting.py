@@ -70,7 +70,7 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
             S.save_queue_soon()
             raise
         except studio_auto.StudioError as e:
-            outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if quiet else {}))
+            outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if how == "scheduled" else {}))
             it["handoff"].update(auto="failed", step=e.step, error=str(e))
             S.save_queue_soon()
             if quiet:
@@ -95,8 +95,8 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
             S.save_queue_soon()
             raise
         outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"],
-                    **({"scheduled": "yes"} if quiet else {}))
-        it["handoff"].update(auto="scheduled" if r.get("scheduled") else "posted" if r["posted"] else "pressed" if r["pressed"] else "ready",
+                    **({"scheduled": "yes"} if how == "scheduled" else {}))
+        it["handoff"].update(took=r.get("took", 0), auto="scheduled" if r.get("scheduled") else "posted" if r["posted"] else "pressed" if r["pressed"] else "ready",
                              **({"for": r.get("at", "")} if r.get("scheduled") else {}))
         if r.get("url") or r.get("posted"):
             # read from TikTok's list of posts; posted but not read there: looked for on your profile

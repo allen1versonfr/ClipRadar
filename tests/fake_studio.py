@@ -11,7 +11,7 @@ the box is left with the caret right after a hashtag; "lines" drops line breaks 
 them); "nopaste" also ignores pasting, so only typing line by line works. "laggy" (4.50.2) learns about a select-all late, so
 Backspace straight after Ctrl+A deletes one letter instead of the caption TikTok started with ("suggest" does too).
 "changed" has no file box (TikTok redesigned the page); "throws" is that page with a script that breaks
-document.documentElement. 5.13.0: every page has When to post (Now / Schedule) with a date and a time box, in English
+document.documentElement. "popups" (6.31.0) opens a tour and an offer over the editor. 5.13.0: every page has When to post (Now / Schedule) with a date and a time box, in English
 (12/01/2026, 6:30 PM) or Spanish with "es" or "sched-es" (01/12/2026, 18:30); "schedoff" has no Schedule, "schedwrong"
 puts its own time back. A scheduled post is recorded with scheduled_for (what the boxes showed). Every page shows a signed-in account (ACCOUNT_NAME, ACCOUNT_HANDLE) in its header.
 5.24.0: start(listed=[{"vid", "caption"}, …], newest first) makes the content page TikTok Studio's real list of posts:
@@ -162,6 +162,17 @@ document.getElementById('f').addEventListener('change', e => {
   if (MODE === 'fails') { setTimeout(() => { document.getElementById('status').innerText = "Couldn't upload. The video format isn't supported."; }, 400); return; }
   const t = setInterval(() => { pct += 25; document.getElementById('status').innerText = pct < 100 ? 'Uploading ' + pct + '%' : 'Uploaded';
     if (pct >= 100) { clearInterval(t); document.getElementById('post').disabled = false; } }, 300);
+});
+// 6.31.0 'popups': a tour and an offer to turn content checks on open over the editor and keep the caption box from
+// getting any typing until they're closed; Turn on or Discard would be wrong
+if (MODE === 'popups') document.getElementById('f').addEventListener('change', () => {
+  for (const [text, buttons] of [['New: edit your cover here', ['Got it']], ['Turn on automatic content checks?', ['Cancel', 'Turn on']]]) {
+    const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.innerHTML = '<p>' + text + '</p>';
+    for (const w of buttons) { const b = document.createElement('button'); b.innerText = w; d.append(b);
+      b.onclick = () => { d.remove(); if (w === 'Turn on') document.getElementById('post').remove(); }; }
+    document.body.append(d);
+  }
+  document.getElementById('cap').addEventListener('beforeinput', e => { if (document.querySelector('[role=dialog]')) e.preventDefault(); });
 });
 if (MODE === 'blockedkeys') {
   document.getElementById('cap').addEventListener('keydown', e => { if (e.key === 'Backspace') e.preventDefault(); });

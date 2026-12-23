@@ -1807,7 +1807,9 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     job["pid"] = pid
     pr["vod_yt_job"] = job["id"]
     pr["vod_yt"] = {"at": time.time(), "state": "working"}
-    opts = dict(ytclips.upload_opts(ytclips.load()), require_english=True)
+    opts = ytclips.upload_opts(ytclips.load())
+    if body.get("publish") is False:
+        opts["publish"] = False             # a stream exported on its own: Publish is left to you, as its choice says
     item["yt"] = {"at": time.time(), "auto": "working"}
     performance.track(item, "youtube", how="youtube_dialog")
 
@@ -1839,6 +1841,12 @@ def to_youtube(S, pid: str, body: dict) -> dict:
         pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", ""), "url": r.get("url", "")}
         item["yt"] = {"at": time.time(), "auto": state}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
+        if state == "published":
+            # 6.31.0: a VOD takes a while to be sent after Publish: the job says so until YouTube has it
+            try:
+                r["sent"] = youtube_auto.wait_sent(YT_UPLOAD_URL, S.job_step(job), S.job_check(job))
+            except engine.Cancelled:
+                r["sent"] = False               # it's published: Studio goes on sending it in its window
         return r
     S.run_job(job, go)
     return {"job": job["id"]}

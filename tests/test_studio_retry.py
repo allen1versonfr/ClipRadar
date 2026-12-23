@@ -69,7 +69,7 @@ def lost_once(n, step, at):
 
 
 r, tries, steps, e = run(lost_once)
-check("the window went away: it opens it again and carries on", r == {"posted": True, "pressed": True} and len(tries) == 2, (r, e))
+check("the window went away: it opens it again and carries on", r and r["posted"] and r["pressed"] and len(tries) == 2, (r, e))
 check("and says so", "The TikTok window went away; opening it again" in steps, steps)
 
 

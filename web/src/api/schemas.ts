@@ -92,7 +92,7 @@ export const QueueItem = z.looseObject({
   // posting: the caption, a link to the source at this moment, TikTok Studio
   post: z.string().default(''),
   link: z.string().nullish(),
-  handoff: z.looseObject({ at: z.number().default(0), auto: z.string().optional(), step: z.string().optional(),
+  handoff: z.looseObject({ at: z.number().default(0), took: z.number().optional(), auto: z.string().optional(), step: z.string().optional(),
     error: z.string().optional() }).nullish(),
   tiktok: z.looseObject({ state: z.string().optional(), mode: z.string().optional() }).nullish(),
   /** 5.1: which edit this is: the clip as set (tiktok), or its 16:9 YouTube edit (Moments › YouTube too) */
@@ -100,7 +100,7 @@ export const QueueItem = z.looseObject({
   yt_texts: z.looseObject({ title: z.string().default(''), description: z.string().default('') }).nullish(),
   /** sent to YouTube: Open YouTube Studio (url), or Upload to YouTube (auto: working | ready | published | failed) */
   yt: z.looseObject({ at: z.number().default(0), url: z.string().optional(), auto: z.string().optional(), step: z.string().optional(),
-    error: z.string().optional(), left: z.string().optional(), job: z.string().optional() }).nullish(),
+    error: z.string().optional(), left: z.string().optional(), job: z.string().optional(), took: z.number().optional() }).nullish(),
   auto_log: z.array(AutoEntry).optional(),
   views: z.array(PostViews).default([]),
   /** 5.11.0: its scheduled posts, by platform (tiktok, shorts): src/poster.py */
@@ -1228,14 +1228,14 @@ export const SegEdit = z.looseObject({
   upload_job: VodJob,
   upload_all: z.array(z.looseObject({ path: z.string(), name: z.string().default(''),
     state: z.enum(['waiting', 'uploading', 'ready', 'published', 'failed', 'skipped']).catch('waiting'),
-    error: z.string().default(''), left: z.string().default('') })).default([]),
+    error: z.string().default(''), left: z.string().default(''), took: z.number().default(0) })).default([]),
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),
   /** 5.45.0: the YouTube watermark goes on these exports (so Original doesn't copy the picture) */
   watermark: z.boolean().default(false),
   /** 5.1.3: each exported segment file sent to YouTube, and whether Clip Radar can upload for you */
-  youtube: z.record(z.string(), z.looseObject({ auto: z.string().optional(), error: z.string().optional(), left: z.string().optional(),
+  youtube: z.record(z.string(), z.looseObject({ auto: z.string().optional(), took: z.number().optional(), error: z.string().optional(), left: z.string().optional(),
     url: z.string().optional() })).default({}),
   uploads: z.looseObject({ youtube: z.boolean().default(false), publish: z.boolean().default(false) }).optional() })
 export type Segments = z.infer<typeof Segments>

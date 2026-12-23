@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.30.0" src="https://img.shields.io/badge/version-6.30.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.31.0" src="https://img.shields.io/badge/version-6.31.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -144,6 +144,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.27 | **Facecams found by the room behind them**: right on react content, and when the camera moves |
 | 23 Dec | 6.28 | **Sound effects**, found by itself or placed by hand, **a caption colour for each person**, and a warning when a recording goes wrong. The preview shows text at its real size |
 | 23 Dec | 6.29 | **Split a segment**: right-click it to make two |
+| 23 Dec | 6.31 | **Uploads finish by themselves**, all on one YouTube page |
 
 ### What's next
 

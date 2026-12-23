@@ -4,7 +4,7 @@ import { Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff
 import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
 import { SpellHint } from '../spelling/SpellHint'
-import { handoffStatus } from './postStatus'
+import { handoffStatus, tookText } from './postStatus'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -164,7 +164,8 @@ const ytUploading: Record<string, string> = {}
 
 /** 5.8.2: Press Post for me for YouTube, beside Upload to YouTube the way TikTok's is beside Upload to TikTok. Kept in
  *  Settings › YouTube (`publish`). On, Clip Radar chooses Public and not made for kids and presses Publish, and only
- *  once YouTube shows both chosen; off, it fills the dialog in and you press Publish. */
+ *  once YouTube shows both chosen; off, it fills the dialog in and you press Publish. 6.31.0: on unless you turn it off,
+ *  with who can see it as Settings › YouTube says. */
 function YtPressPost({ publish, id, saving, setSaving }: {
   publish: boolean; id: string; saving: boolean; setSaving: (v: boolean) => void
 }) {
@@ -181,8 +182,8 @@ function YtPressPost({ publish, id, saving, setSaving }: {
   return <>
     <label className="fld inline"><input type="checkbox" disabled={saving} checked={on} onChange={e => void change(e.target.checked)} data-testid={`${id}-press`} />Press Post for me</label>
     <span className="hint" data-testid={`${id}-press-hint`}>{on
-      ? 'On: Clip Radar chooses Public and “No, it’s not made for kids”, then presses Publish. If YouTube says it’s still checking the video, Clip Radar presses Publish anyway (YouTube can still limit it later if its check finds something). It goes straight to your channel, so check the title first. '
-      : 'Off: Clip Radar fills it in and you press Publish in YouTube Studio. '}Tags and the choices used when this is off are in{' '}
+      ? 'On: Clip Radar fills everything in and presses Publish, so there’s nothing left for you to do. If YouTube says it’s still checking the video, Clip Radar presses Publish anyway (YouTube can still limit it later if its check finds something). It goes straight to your channel, so check the title first. '
+      : 'Off: Clip Radar fills it in and you press Publish in YouTube Studio. '}Who can see it and the tags are in{' '}
       <a href="#settings/youtube">Settings › YouTube</a>.</span>
   </>
 }
@@ -211,7 +212,7 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
   }, [q.id])
   const can = uploads?.youtube ?? true
   const yt = q.yt
-  const status = step ? '' : !yt ? '' : yt.auto === 'published' ? 'Published on YouTube.'
+  const status = step ? '' : !yt ? '' : yt.auto === 'published' ? `Published on YouTube.${tookText(yt.took)}`
     : yt.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : yt.auto === 'ready' ? (yt.left || 'The video is in YouTube Studio. Finish it there.')
     : yt.auto === 'failed' ? (yt.error || "The upload didn't finish.")
@@ -299,7 +300,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   /** Schedule is the panel's main button, so Upload is a plain one (6.23.0) */
   quiet?: boolean | undefined
   id: string; title0: string; desc0: string
-  state?: { auto?: string | undefined; error?: string | undefined; left?: string | undefined; url?: string | undefined } | null | undefined
+  state?: { auto?: string | undefined; error?: string | undefined; left?: string | undefined; url?: string | undefined; took?: number | undefined } | null | undefined
   can: boolean; publish: boolean
   send: (auto: boolean, title: string, description: string) => Promise<{ job?: string | undefined }>
   onDone: () => Promise<void> | void; label?: string
@@ -317,7 +318,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
     shown.current = id
     setTitle(title0); setDesc(desc0); setError(''); setStep(ytUploading[id])
   }, [id])
-  const status = step ? '' : !state ? '' : state.auto === 'published' ? 'Published on YouTube.'
+  const status = step ? '' : !state ? '' : state.auto === 'published' ? `Published on YouTube.${tookText(state.took)}`
     : state.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : state.auto === 'ready' ? (state.left || 'The video is in YouTube Studio. Finish it there.')
     : state.auto === 'failed' ? (state.error || "The upload didn't finish.")

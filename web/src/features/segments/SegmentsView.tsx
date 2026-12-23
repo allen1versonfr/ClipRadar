@@ -566,7 +566,7 @@ const UPLOAD_WORD: Record<SegEdit['upload_all'][number]['state'], string> = {
   failed: 'Failed', skipped: 'Already in YouTube Studio, left as it is',
 }
 
-/** 6.8.0: Upload all to YouTube: each exported segment of the edit, in order, each in its own YouTube Studio tab, and
+/** 6.8.0: Upload all to YouTube: each exported segment of the edit, in order, all on one YouTube Studio page (6.31.0), and
  *  where each one is. A failed one doesn't stop the rest; one already in YouTube Studio is skipped. */
 function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<void> }) {
   const toast = useToast()
@@ -584,18 +584,19 @@ function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<vo
   return (
     <div className="segv-upall" data-testid="segv-upload-all">
       <div className="row wrap">
-        <Tip start text="Uploads every exported segment of this edit to YouTube, one after another, in Clip Radar's own browser window with the choices in Settings › YouTube. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
+        <Tip start text="Uploads every exported segment of this edit to YouTube, one after another on one page, in Clip Radar's own browser window with the choices in Settings › YouTube, and publishes each one while Press Post for me is on. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
           <button className="btn primary segv-upall-go" disabled={running} onClick={() => void go()} data-testid="segv-upload-all-go">
             {running ? 'Uploading all…' : 'Upload all to YouTube'}</button>
         </Tip>
         {job?.status === 'running' && <CancelButton job={job} label="Stop" onAsked={refresh} testId="segv-upload-all-stop" />}
       </div>
+      {job?.status === 'running' && job.step && <p className="muted" aria-live="polite" data-testid="segv-upload-all-step">{job.step}</p>}
       {rows.length > 0 && (
         <ul className="segv-files" aria-label="Upload all to YouTube">
           {rows.map(r => (
             <li key={r.path} data-testid="segv-upload-row" data-state={r.state}>{r.name}{' '}
               <span className={r.state === 'failed' ? 'err-tx' : r.state === 'uploading' ? '' : 'muted'}>
-                {UPLOAD_WORD[r.state]}{r.state === 'failed' && r.error ? `: ${r.error}` : ''}{r.state === 'ready' && r.left ? `. ${r.left}` : ''}
+                {UPLOAD_WORD[r.state]}{r.state === 'published' && r.took ? ` (${Math.max(1, Math.round(r.took))} s, not counting the upload itself)` : ''}{r.state === 'failed' && r.error ? `: ${r.error}` : ''}{r.state === 'ready' && r.left ? `. ${r.left}` : ''}
               </span></li>
           ))}
         </ul>

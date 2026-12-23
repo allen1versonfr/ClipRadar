@@ -94,9 +94,9 @@ export function ExportsView() {
         await new Promise(resolve => setTimeout(resolve, 1000))
         status = await api(Job, `/api/job/${job}`)
       }
-      const result = status.result as { posted?: number; skipped?: number; error?: string } | undefined
+      const result = status.result as { posted?: number; skipped?: number; failed?: number; error?: string } | undefined
       const error = result?.error || status.error
-      toast(`Posted ${result?.posted ?? 0} to ${name}.${result?.skipped ? ` Skipped ${result.skipped}.` : ''}${error ? ` ${error}` : ''}`, error ? 'err' : '')
+      toast(`Posted ${result?.posted ?? 0} to ${name}.${result?.skipped ? ` Skipped ${result.skipped}.` : ''}${result?.failed ? ` ${result.failed} didn't go up.` : ''}${error ? ` ${error}` : ''}`, error ? 'err' : '')
     } catch (e) { toast(e instanceof Error ? e.message : String(e), 'err') }
     finally { batchBusy.current = false; setBatchStep(''); void queue.refresh() }
   }

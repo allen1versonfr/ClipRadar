@@ -414,7 +414,8 @@ if shutil.which("ffmpeg"):
     with (patch.object(studio_auto, "available", return_value=True),
           patch.object(youtube_auto, "upload_youtube", return_value={"language": "en", "url": "https://youtu.be/BGQWPY4IigY"}) as upload):
         job = wait(server.jobs[segments.to_youtube(server, e["id"], {"file": early, "auto": True})["job"]])
-        check("Segments upload requires English", job["status"] == "done" and upload.call_args.kwargs["opts"]["require_english"])
+        check("Segments upload: published, and a missing language list can't stop it (6.31.0)", job["status"] == "done" and upload.call_args.kwargs["opts"]["publish"]
+              and "require_english" not in upload.call_args.kwargs["opts"])
         import performance
         check("Segment upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"
               and p.get("kind") == "segment" for p in performance.results([])["items"]))

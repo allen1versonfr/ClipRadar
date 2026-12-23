@@ -204,8 +204,8 @@ USE
     music (Erase songs as Export VOD suggests, Mute all music, or Leave it),
     Look for songs everywhere, Check YouTube won't still hear them, flagged
     words (Don't check, Mute or Bleep: hearing the whole stream takes a
-    while), the size and quality, and Then put it in YouTube Studio (you
-    still choose the audience and visibility and press Publish), and (5.33.0)
+    while), the size and quality, and Then put it in YouTube Studio (filled
+    in for you; you still press Publish), and (5.33.0)
     Then suggest segments: once it's exported, the stream is split into its
     parts like Suggest segments on Export VOD, ready there to tick and send to
     Segments. Clips go first: it pauses while any clip is rendering or
@@ -648,7 +648,7 @@ YOUTUBE (5.1)
   Exports: the Platform list shows TikTok, YouTube or both. A YouTube edit
   has Upload to YouTube (Clip Radar's own browser window puts it in and
   fills in the title, description, who it's for, tags and visibility;
-  Publish is pressed only when Publish for me is on; 5.33.0: if YouTube
+  Publish is pressed too unless you turn Press Post for me off; 5.33.0: if YouTube
   says it's still checking the video, Publish anyway is pressed) and Open
   YouTube Studio (title and description copied, the file shown, the upload
   page opened). Change its title and description there before it goes.
@@ -659,7 +659,11 @@ YOUTUBE (5.1)
   two buttons, and in Segments each exported video has its own YouTube box.
   Settings > YouTube: who can see it, made for kids, the title and
   description templates ({title}, {caption}, {streamer}, {source},
-  {hashtags}), tags and Publish for me.
+  {hashtags}), tags and Press Post for me.
+  Press Post for me (6.31.0: on unless you turn it off, for TikTok too)
+  finishes every upload without you. Several videos go up on one YouTube
+  Studio page. Each says how long Clip Radar's own steps took, not counting
+  the upload itself.
 
 SERVER MODE (5.2): CLIP RADAR IN SAFARI
   Settings > Server mode lets you use Clip Radar from Safari on an iPhone,
@@ -733,7 +737,8 @@ EXPORT VOD (A WHOLE VIDEO)
   YouTube Studio: once it's exported, Upload to YouTube Studio puts the file
   in and types the title and description in Clip Radar's own browser window
   (the same one TikTok uploads use; sign in to YouTube there the first
-  time). You choose the audience and visibility and press Publish yourself.
+  time). It uses the choices in Settings > YouTube and presses Publish,
+  unless Press Post for me is off there.
   Open YouTube Studio opens the upload page in your browser with the file
   selected in File Explorer.
 
@@ -779,7 +784,9 @@ SEGMENTS (PARTS OF A STREAM, EDITED TOGETHER)
   or mutes music as the copyright scan suggests and mutes flagged words in
   the categories Settings > Content check mutes, so scan the video in Export
   VOD first. With two or more videos exported, the big green button is
-  Upload all to YouTube, and Export is grey (6.30.0).
+  Upload all to YouTube, and Export is grey (6.30.0). It publishes them one
+  after another on one page (6.31.0). One that fails says why and doesn't
+  stop the rest.
   The file goes in the Segments folder (next to your project
   folders, or where you choose in Settings > Storage).
 

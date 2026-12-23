@@ -33,9 +33,9 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-check("Press Post for me is off by default", studio_auto.load_settings() == {"press_post": False})
-check("saving returns what was saved", studio_auto.save_settings(True) == {"press_post": True})
-check("and it's read back", studio_auto.load_settings() == {"press_post": True})
+check("Press Post for me is on by default (6.31.0)", studio_auto.load_settings() == {"press_post": True})
+check("saving returns what was saved", studio_auto.save_settings(False) == {"press_post": False})
+check("and it's read back", studio_auto.load_settings() == {"press_post": False})
 check("no temporary file is left behind",
       not [f for f in os.listdir(os.path.dirname(studio_auto.settings_path())) if f.endswith(".tmp")])
 

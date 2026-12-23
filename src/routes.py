@@ -62,6 +62,7 @@ import titleemotes
 import titlelearn
 import studio
 import studio_auto
+import youtube_auto
 import tools_setup
 import twitchauth
 import updater
@@ -1509,7 +1510,7 @@ class Handler(BaseHTTPRequestHandler):
                 batch = S.new_job("post-selected")
 
             def post_selected():
-                posted, skipped = 0, 0
+                posted, skipped, failed, why = 0, 0, 0, ""
                 key = "handoff" if platform == "tiktok" else "yt"
                 for iid in dict.fromkeys(ids):
                     S.job_check(batch)()
@@ -1518,24 +1519,35 @@ class Handler(BaseHTTPRequestHandler):
                             it = next((x for x in S.queue if x["id"] == iid), None)
                         if (not it or it["status"] != "done" or it.get("platform", "tiktok") != "tiktok"
                                 or (it.get("sched") or {}).get(platform)
-                                or (it.get(key) or {}).get("auto") in ("posted", "published", "working", "pressed", "ready")
+                                or (it.get(key) or {}).get("auto") in ("posted", "published", "working", "pressed", "ready", "scheduled")
+                                or ytclips.may_be_out(it.get(key) or {})
                                 or (platform == "tiktok" and (it.get("tiktok") or {}).get("state") == "done")):
                             skipped += 1
                             continue
                         S.job_step(batch)(f"Posting {posted + 1}: {it.get('title') or 'Clip'}")
                         try:
-                            child = (posting.tiktok_job(S, it, True) if platform == "tiktok" else posting.youtube_job(S, it, True))
+                            child = (posting.tiktok_job(S, it, True, quiet=True) if platform == "tiktok"
+                                     else posting.youtube_job(S, it, True, quiet=True))
                         except RuntimeError as e:
-                            return {"posted": posted, "skipped": skipped, "error": str(e)}
+                            return {"posted": posted, "skipped": skipped, "failed": failed + 1, "error": str(e)}
                     job = S.jobs[child["job"]]
                     while job["status"] == "running":
+                        if batch["cancel"]:
+                            job["cancel"] = True
                         time.sleep(0.25)
                     result = job.get("result") or {}
                     if not result.get("posted" if platform == "tiktok" else "published"):
-                        return {"posted": posted, "skipped": skipped, "error": job.get("error") or result.get("left")
-                                or "Studio did not confirm the post. Check the Studio window before retrying."}
+                        # 6.31.0: one that fails doesn't stop the rest, except where they'd all fail the same way
+                        failed += 1
+                        why = why or f"{it.get('title') or 'A clip'}: " + (job.get("error") or result.get("left")
+                                or "Studio did not confirm the post. Check the Studio window before retrying.")
+                        if (it.get(key) or {}).get("step") in ("sign-in", "browser", "limit"):
+                            break
+                        continue
                     posted += 1
-                return {"posted": posted, "skipped": skipped}
+                if platform == "shorts" and posted:
+                    youtube_auto.wait_sent(ytclips.UPLOAD_URL, S.job_step(batch), S.job_check(batch))
+                return {"posted": posted, "skipped": skipped, "failed": failed, **({"error": why} if why else {})}
 
             S.run_job(batch, post_selected)
             return self._json({"job": batch["id"]})

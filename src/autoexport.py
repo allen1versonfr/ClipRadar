@@ -300,7 +300,7 @@ def run(S, e: dict, stop: threading.Event) -> dict:
     if c["youtube"]:
         step("Putting it in YouTube Studio")
         try:
-            r = vodexport.to_youtube(S, pid, {"auto": True, "title": pr.get("title") or ""})
+            r = vodexport.to_youtube(S, pid, {"auto": True, "publish": False, "title": pr.get("title") or ""})
             yj = S.jobs.get(r.get("job") or "")
             if yj is not None and _wait_job(yj, stop) != "done":
                 notes.append(f"YouTube Studio: {yj.get('error') or 'cancelled'}")

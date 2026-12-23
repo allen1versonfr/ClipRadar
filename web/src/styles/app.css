@@ -1704,3 +1704,4 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 
 /* 6.30.0: Upload all to YouTube is the big green one once a set is exported */
 .segv-upall-go { min-height: 46px; padding-inline: 22px; font-size: 15px; font-weight: 700; justify-content: center; }
+.segv-upall > p { margin: 8px 0 0; }

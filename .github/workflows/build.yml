@@ -303,6 +303,7 @@ jobs:
           python tests/test_studio_check.py
           python tests/test_studio_list.py
           python tests/test_youtube_auto.py
+          python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
           python tests/test_studio_handoff.py
           python tests/test_web_schedule.py
           python tests/test_web_compilations.py   # 6.24.0: pick, order, make, watch and delete compilations

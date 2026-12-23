@@ -128,8 +128,11 @@ STUDIO_MOVED = {
                      "NEXT_WAIT", "NEXT_EVERY",                # 5.14.0: Next pressed as soon as a step has gone by
                      "TITLE_BOX", "TITLE_SETTLE", "_keep_title",   # 5.19.0: the title typed in the title box and kept
                      "YT_CHECKS", "CHECKS_WAIT", "_out_or_anyway", "_submit", "_set_english", "_CHECKS_WORDS",    # 5.33.0: Publish anyway while YouTube still checks
-                     "SENDING_BPS", "SENDING_MARGIN", "_sending", "OPEN_TRIES", "LANGUAGE_TRIES",
-                     "_still_sending", "_mark_sending"],    # 6.6.5: a tab still sending a video is left alone
+                     "SENDING_BPS", "SENDING_MARGIN", "_sending", "OPEN_TRIES", "LANGUAGE_WAIT",
+                     "_still_sending", "_mark_sending",
+                     # 6.31.0: many uploads on one page
+                     "DESC_BOX", "DETAILS_TRIES", "PICKER", "SENT_QUIET", "SENT_STALL", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
+                     "_UPLOAD_ITEM", "_again", "_create_menu", "_details", "_is_studio", "_no_language", "_refused", "_same_page", "sending", "wait_sent"],    # 6.6.5: a tab still sending a video is left alone
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}
 

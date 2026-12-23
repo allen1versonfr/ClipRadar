@@ -313,8 +313,8 @@ describe('Exports', () => {
     expect((within(box).getByTestId('ytb-auto') as HTMLButtonElement).disabled).toBe(true)
     await waitFor(() => expect((within(box).getByTestId('ytb-auto') as HTMLButtonElement).disabled).toBe(false))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/youtube')?.[1]).toEqual({ publish: true }))
-    await waitFor(() => expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('chooses Public'))
-    expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('not made for kids')
+    await waitFor(() => expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('nothing left for you to do'))
+    expect(within(box).getByTestId('ytb-press-hint').textContent).toContain('Who can see it')
   })
 
   it('5.24.0: an upload to TikTok can be cancelled while it goes, and says so', async () => {

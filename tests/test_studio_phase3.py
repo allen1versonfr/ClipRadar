@@ -310,7 +310,7 @@ sent = []
 
 
 def fake_upload(path, title, desc, url, step, check_, opts=None):
-    sent.append((os.path.basename(path), title, opts.get("require_english")))
+    sent.append((os.path.basename(path), title, opts.get("visibility")))
     if title == "Plays League":
         raise studio_auto.StudioError("details", "YouTube Studio didn't take the title.")
     return {"published": False, "left": "Press Publish in YouTube Studio.", "url": ""}

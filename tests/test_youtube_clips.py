@@ -51,19 +51,22 @@ check("a stream that isn't 16:9 is shown whole on a blurred background",
 
 # ---- Settings › YouTube: ready-made, changeable
 cfg = ytclips.load()
-check("ready-made: public, not made for kids, Publish left to you", cfg["visibility"] == "public" and cfg["kids"] is False
-      and cfg["publish"] is False and "{title}" in cfg["title"], cfg)
+check("ready-made: public, not made for kids, published (6.31.0)", cfg["visibility"] == "public" and cfg["kids"] is False
+      and cfg["publish"] is True and "{title}" in cfg["title"], cfg)
 cfg = ytclips.save({"visibility": "unlisted", "tags": " stream,  funny ,, clips", "publish": True, "nonsense": 1, "kids": "yes"})
 check("changed and kept, tidied", cfg["visibility"] == "unlisted" and cfg["tags"] == "stream, funny, clips" and cfg["publish"] is True
       and cfg["kids"] is False and "nonsense" not in ytclips.load(), cfg)
 check("an unknown visibility goes back to public", ytclips.save({"visibility": "everyone"})["visibility"] == "public")
-# 5.8.2: Press Post for me: public and not made for kids whatever is set, so it goes out and isn't left as a draft
+# 6.31.0: Press Post for me publishes with the choices as they are (it was public, whatever was set)
 opts = ytclips.upload_opts(ytclips.clean({"visibility": "private", "kids": True, "publish": True, "tags": "a, b"}))
-check("Press Post for me: public, not made for kids, published", opts == {"kids": False, "tags": "a, b", "visibility": "public",
+check("Press Post for me: published, with the choices as they are", opts == {"kids": True, "tags": "a, b", "visibility": "private",
       "publish": True}, opts)
 opts = ytclips.upload_opts(ytclips.clean({"visibility": "unlisted", "kids": True, "publish": False}))
 check("off: Settings › YouTube's choices as they are, Publish left to you", opts == {"kids": True, "tags": "",
       "visibility": "unlisted", "publish": False}, opts)
+ytclips.save({"visibility": "private", "kids": True})
+sched = ytclips.prepare_upload(type("S", (), {"save_queue_soon": staticmethod(lambda *a: None)}), {"id": "s1", "path": "x"}, {"id": "j"}, True, "scheduled")
+check("a scheduled post goes out as Public, as agreed", sched["visibility"] == "public" and sched["kids"] is False and sched["publish"], sched)
 ytclips.save(dict(ytclips.DEFAULTS))
 clean = ytclips.texts({"title": "The dog walked in", "post": "From Jason's stream\n\n#twitch",
                       "link": "https://twitch.tv/videos/1", "name_fields": {"streamer": "Jason"}})

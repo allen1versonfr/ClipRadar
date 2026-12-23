@@ -355,16 +355,31 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
 
 
 def extract_audio(video: str, start: float, length: float) -> Optional[np.ndarray]:
-    """16 kHz mono float32 samples of a stretch of the video's audio (None if unreadable)."""
-    try:
+    """16 kHz mono float32 samples of a stretch of the video's audio (None if unreadable). 6.31.0: tried twice, since a
+    busy drive or a PC short of memory for a moment stopped a clip for good, and why it failed is in the log."""
+    why = ""
+    for n in range(2):
+        if n:
+            time.sleep(1.0)
         # a damaged file or a stuck network drive mustn't hold Deep Scan or a render forever
-        p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
-                            "-t", f"{max(0.1, length):.3f}", "-i", video, "-map", "0:a:0", "-vn", "-ac", "1",
-                            "-ar", "16000", "-f", "f32le", "-"], capture_output=True,
-                           stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
-                           timeout=max(60.0, length * 2))
-    except (subprocess.TimeoutExpired, OSError):
-        return None
-    if p.returncode != 0:
-        return None
-    return np.frombuffer(p.stdout, dtype=np.float32).copy()
+        limit = max(60.0, length * 2) * (n + 1)
+        try:
+            p = procjob.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.3f}",
+                             "-t", f"{max(0.1, length):.3f}", "-i", video, "-map", "0:a:0", "-vn", "-ac", "1",
+                             "-ar", "16000", "-f", "f32le", "-"], capture_output=True,
+                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW, timeout=limit)
+        except subprocess.TimeoutExpired:
+            why = f"nothing after {limit:.0f} s"
+        except OSError as e:
+            why = str(e)
+        else:
+            samples = p.stdout[:len(p.stdout) // 4 * 4]
+            # FFmpeg can end with an error once everything asked for is out (a damaged packet at the very end)
+            if p.returncode == 0 or len(samples) >= 0.98 * max(0.1, length) * 16000 * 4:
+                return np.frombuffer(samples, dtype=np.float32).copy()
+            said = p.stderr if isinstance(p.stderr, str) else (p.stderr or b"").decode("utf-8", "replace")
+            why = f"FFmpeg ended with {p.returncode}: {' '.join(said.split())[-200:]}"
+        if not os.path.isfile(video):
+            break                               # gone: a second try can't help
+    print(f"  The sound from {start:.0f} s for {length:.0f} s couldn't be read ({why})", flush=True)
+    return None
