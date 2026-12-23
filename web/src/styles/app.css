@@ -846,6 +846,13 @@ p.notice { margin: 0; }
 .rv-caplines li.edited .input { border-color: #6b5a24; }
 .rv-caplines li.flag .input { border-color: var(--warn); }
 .rv-capbtns { display: flex; align-items: center; gap: 4px; }
+.rv-who { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line2); vertical-align: -1px; margin-right: 6px; }
+.rv-capbtns .rv-who { margin: 0; vertical-align: middle; }
+.rv-people { gap: 4px 14px; }
+.rv-person { display: inline-flex; align-items: center; gap: 6px; }
+.rv-person .rv-who { margin: 0; }
+.rv-cues li { grid-template-columns: 48px minmax(110px, 1fr) auto; }
+.rv-cues .rv-capbtns { gap: 0; }
 
 /* Review › content check */
 .cc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); }

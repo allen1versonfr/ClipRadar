@@ -116,7 +116,8 @@ SERVER_MOVED = {
     "previews": ["preview_path", "start_preview", "_framing_dir", "_warm_framing", "_auto_layout",
                  "_cams_for", "cams_view", "fix_framing", "faces_at", "follows",
                  "_framing_for", "PREVIEW_KEYS", "_preview_cache", "_preview_lock", "PREVIEW_CACHE_MAX",
-                 "preview_extras", "_previews", "start_preview_render"],
+                 "preview_extras", "_previews", "start_preview_render",
+                 "sound_cues", "sounds_of", "tag_words", "who_talks", "_who_jobs", "_who_lock"],
 }
 # and for studio_auto.py (phase 6): YouTube Studio's upload, which uses studio_auto's browser plumbing at call time
 STUDIO_MOVED = {

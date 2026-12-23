@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import { type CamSeg, ExportFormat, FramingSuggest } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
-import { Tip } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
 import { FONTS, fontCss } from '../watermark/geometry'
@@ -36,17 +36,20 @@ export const CAP_TEMPLATES: Preset[] = [
   { name: 'Clean subtitles', opts: { caption_style: 'clean', caption_color: '#ffffff', caption_font: 'inter', uppercase: false, caption_motion: 'fade', words_per_line: 6, caption_emph: false } },
   { name: 'Word by word', opts: { caption_style: 'pop', caption_color: '#ffe600', caption_font: 'anton', uppercase: true, caption_motion: 'reveal', words_per_line: 4, caption_emph: false } },
 ]
+/** The download the first time the voices are told apart (speakers.MODEL_MB). */
+const VOICE_MB = 28
 /** What a saved caption style keeps, and a saved framing. */
 export const CAP_KEYS = ['captions', 'caption_pos', 'caption_color', 'caption_size', 'words_per_line', 'uppercase', 'caption_style', 'caption_font',
   'caption_anim', 'caption_motion', 'caption_speed', 'caption_emph', 'caption_filler', 'caption_punct', 'caption_spacing', 'caption_offset',
-  'cap_x', 'cap_y', 'cap_outline', 'cap_shadow', 'title_style', 'title_font', 'title_size', 'title_color', 'title_outline', 'title_x', 'title_y', 'title_fit', 'caption_fit'] as const
+  'cap_x', 'cap_y', 'cap_outline', 'cap_shadow', 'title_style', 'title_font', 'title_size', 'title_color', 'title_outline', 'title_x', 'title_y', 'title_fit', 'caption_fit',
+  'speakers', 'speaker_colors'] as const
 export const FRAME_KEYS = ['layout', 'cam', 'cams', 'cam_height', 'game_zoom', 'game_x', 'track', 'track_target', 'focus_y', 'aspect', 'punch', 'cam_track'] as const
 const pick = (o: RenderOpts, keys: readonly string[]) => Object.fromEntries(keys.map(k => [k, o[k]]))
 /** Reset to default: how captions and titles look out of the box; positions stay. */
 export const styleDefaults = () => Object.fromEntries(CAP_KEYS.filter(k => !['cap_x', 'cap_y', 'title_x', 'title_y'].includes(k))
   .map(k => [k, RENDER_DEFAULTS[k as keyof typeof RENDER_DEFAULTS]])) as Partial<RenderOpts>
 
-function Range({ label, value, min, max, step = 1, out, onChange, title }: {
+export function Range({ label, value, min, max, step = 1, out, onChange, title }: {
   label: string; value: number; min: number; max: number; step?: number; out: string; onChange: (v: number) => void; title?: string
 }) {
   return (
@@ -112,6 +115,7 @@ export function TextPanel({ opts, set, capPresets, whisper, guides, onGuides, on
   const [naming, setNaming] = useState(false)
   const motion = String(opts.caption_motion || (opts.caption_anim ? 'pop' : 'none'))
   const off = Number(opts.caption_offset) || 0
+  const colours = RENDER_DEFAULTS.speaker_colors.map((c, i) => String((opts.speaker_colors as string[] | undefined)?.[i] ?? c))
   return (
     <div className="rv-pane" data-testid="rv-text">
       <Sec title="Title">
@@ -147,6 +151,15 @@ export function TextPanel({ opts, set, capPresets, whisper, guides, onGuides, on
             ))}
             <input type="color" aria-label="Custom highlight colour" value={String(opts.caption_color)} onChange={e => set({ caption_color: e.target.value })} />
           </div>
+          <div className="row"><label className="chk inline"><input type="checkbox" checked={!!opts.speakers} data-testid="cap-speakers" onChange={e => set({ speakers: e.target.checked })} />
+            <span>A colour for each person</span></label>
+            <Help label="A colour for each person" text={`Clip Radar tells the voices in a clip apart and gives each person their own caption colour. The person heard most keeps your normal style. The first time, it downloads a ${VOICE_MB} MB voice model. If it gets someone wrong, fix it in the Captions tab. People talking over each other, or very short lines, can be mixed up.`} /></div>
+          {!!opts.speakers && <div className="rv-swatches" data-testid="cap-speaker-colors">
+            {colours.map((c, i) => (
+              <label key={i} className="fld inline">Person {i + 2}
+                <input type="color" value={c} onChange={e => set({ speaker_colors: colours.map((x, j) => (j === i ? e.target.value : x)) })} /></label>
+            ))}
+          </div>}
           <Range label="Text size" value={Number(opts.caption_size)} min={50} max={MAX_TEXT_SIZE.caption} step={5} out={pct(opts.caption_size)} onChange={v => set({ caption_size: v })} />
           <Check label="Auto size: smaller when a long word wouldn't fit" checked={opts.caption_fit !== false} onChange={v => set({ caption_fit: v })} />
           <Range label="Words at once" value={Number(opts.words_per_line)} min={1} max={6} out={String(opts.words_per_line)} onChange={v => set({ words_per_line: v })} />

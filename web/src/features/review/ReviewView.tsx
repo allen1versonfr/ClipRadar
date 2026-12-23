@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Sounds, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { dayOf } from '../history/history'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
@@ -9,7 +9,7 @@ import { plural } from '../../format'
 import { usePoll } from '../../hooks/usePoll'
 import { getPref, type RenderOpts, renderOpts, setPref } from '../../prefs'
 import { CHECK_LABEL, checkStatus, type Filter, fmt, fromYtView, gate, isGem, keepBody, keyOf, merge, nextTodo, openFlags, postFor,
-  prep, qClass, queueFor, snapshot, visible, ytOpts, ytView } from './model'
+  prep, wordsIn, qClass, queueFor, snapshot, visible, ytOpts, ytView } from './model'
 import { bounds, clamp, fmtA, frameStep, type History, push, snapOf, type Snap } from './edit'
 import { Player, type PlayerHandle } from './Player'
 import { layoutOf } from './draw'
@@ -36,6 +36,9 @@ import { EmptyState } from '../../components/EmptyState'
 import { followsCams, useCams } from './cams'
 import { EmotePicker } from './EmotePicker'
 import { forgetPicture, plainTitle, putEmote } from './emotes'
+import { SoundsPanel } from './SoundsPanel'
+import { hushSounds, playSound, soundsOn, useCues, usePlayCues } from './sounds'
+import { setLineWho, swapMain, tagWords, useSpeakers } from './speakers'
 import { DeepBox, type Detect, DetectDialog, HeadFacts, HeadTools, TitleChoices } from './StreamTools'
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2]
@@ -128,7 +131,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const offs = useRef(new Map<string, number>())
   const noteOff = (x: Clip) => { if (!offs.current.has(keyOf(x))) offs.current.set(keyOf(x), x.abs_start != null ? x.abs_start - x.start : 0) }
   const span: Span = x => { const o = offs.current.get(keyOf(x)) ?? 0; return [x.start + o, x.end + o] }
-  const [tab, setTab] = useState<'clip' | 'captions' | 'text' | 'layout'>('clip')
+  const [tab, setTab] = useState<'clip' | 'captions' | 'text' | 'layout' | 'sounds'>('clip')
   const [now, setNow] = useState(0)
   const [dock, setDock] = useState<HTMLElement | null>(null)     // the bar along the bottom, where the player's controls sit (6.22.0)
   const [listOpen, setListOpen] = useState(false)                // a small window: the clip list slid out over the video
@@ -401,7 +404,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   }, [queue.data])
 
   const base = clips.find(x => keyOf(x) === cur)
-  const c = base && yt ? ytView(base) : base          // the clip on screen: its YouTube edit while that's being worked on
+  const c0 = base && yt ? ytView(base) : base          // the clip on screen: its YouTube edit while that's being worked on
   /** The moment itself (not its YouTube edit), for what's sent about the moment: keep, the content check. */
   const baseOf = (x: Clip) => clipsRef.current.find(y => keyOf(y) === keyOf(x)) ?? x
   // the settings the preview draws and the editor changes: the YouTube edit's while it's on screen
@@ -409,8 +412,22 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   const wideSrc = !!vEl && vEl.videoWidth > 0 && Math.abs(vEl.videoWidth / vEl.videoHeight - 16 / 9) < 0.03
   // and what the clip on screen leaves out (Moments › No captions, 5.6)
   const eo0 = yt ? ytOpts(opts, ytOver, wideSrc) : opts
-  const eo = c?.noCaptions ? { ...eo0, captions: false } : eo0
+  const eo = c0?.noCaptions ? { ...eo0, captions: false } : eo0
   const setEo = yt ? setYtOver : setOpts
+  // 6.28.0: who says each word (Text › Captions › A colour for each person), and the clip's sound effects (Sounds)
+  const who = useSpeakers(c0, eo)
+  const c = useMemo(() => (c0 && who.turns ? { ...c0, words: tagWords(c0.words, who.turns) } : c0), [c0, who.turns])
+  const fx = useCues(c0, eo)
+  const cueTimes = useMemo(() => fx.cues?.map(x => x.t), [fx.cues])
+  usePlayCues(active && free == null ? fx.cues : null, Number(eo.sfx_volume ?? 100), getVideo, () => (player.current?.userMuted() ? 0 : player.current?.level() ?? 1))
+  const [sounds, setSounds] = useState<Sounds['sounds']>([])
+  useEffect(() => {                                  // the list, and again on coming back from the folder with a sound of your own
+    if (tab !== 'sounds' || !soundsOn(eo)) return
+    const get = () => { api(Sounds, '/api/sfx').then(r => setSounds(r.sounds)).catch(() => {}) }
+    get()
+    window.addEventListener('focus', get)
+    return () => window.removeEventListener('focus', get)
+  }, [tab, eo.sfx])
   /** The edit on screen, in words: "the YouTube edit", "the TikTok edit", or "this clip" without YouTube too. */
   const editName = (cap: boolean) => { const n = yt ? 'the YouTube edit' : ytToo ? 'the TikTok edit' : 'this clip'; return cap ? n[0]!.toUpperCase() + n.slice(1) : n }
   function setEdition(v: 'tiktok' | 'youtube') {
@@ -468,7 +485,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   }, [xk]) // the key holds everything the answer depends on
 
   useEffect(() => {                                  // the Captions tab follows the line being said
-    if (tab !== 'captions' && free == null) return
+    if (tab !== 'captions' && tab !== 'sounds' && free == null) return
     const t = setInterval(() => setNow(getVideo()?.currentTime ?? 0), 250)
     return () => clearInterval(t)
   }, [tab, free, getVideo])
@@ -866,7 +883,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     if (exactStep) return
     // 5.19.0: the YouTube edit has no title drawn on it
     const clip: Record<string, unknown> = { id: x.id, start: x.start, end: x.end, title: yt ? '' : x.title.trim() }
-    if (x.wordsEdited) clip.words = x.words.filter(w => w.start >= x.start - 0.2 && w.start < x.end)
+    if (x.wordsEdited) clip.words = wordsIn(x)
+    clip.sfx = x.sfx ?? null
     setExactStep('Getting ready…')
     try {
       const { job } = await api(JobStarted, '/api/preview_render', { pid: x.pid, clip: { ...clip, gain: x.gain }, opts: eo, at: getVideo()?.currentTime ?? x.start })
@@ -1169,7 +1187,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   </span>
                 </div>
                 </div>
-                <Timeline ref={timeline} clip={c} dur={isLive ? getVideo()?.duration || c.end + 30 : meta.duration} video={getVideo} locked={kept}
+                <Timeline ref={timeline} clip={c} dur={isLive ? getVideo()?.duration || c.end + 30 : meta.duration} video={getVideo} locked={kept} sounds={cueTimes}
                           onDrag={(start, end) => {
                             dragFrom.current ??= snapOf(c)
                             update(keyOf(c), y => ({ ...y, start, end, userTrim: true }), 'no')
@@ -1232,8 +1250,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                         onClick={() => edit(c, c.noCaptions ? 'captions back' : 'no captions', { noCaptions: !c.noCaptions })}>No captions</button>}
                 {c.noWatermark && <small className="muted" data-testid="rv-wm-removed">No watermark on {editName(false)}.</small>}
               </div>
-              <div className="seg rv-tabs" role="tablist" aria-label="Clip, text or layout">
-                {([['clip', 'Clip'], ['captions', 'Captions'], ['text', 'Text'], ['layout', 'Layout']] as const).map(([v, l]) => (
+              <div className="seg rv-tabs" role="tablist" aria-label="Clip, text, layout or sounds">
+                {([['clip', 'Clip'], ['captions', 'Captions'], ['text', 'Text'], ['layout', 'Layout'], ['sounds', 'Sounds']] as const).map(([v, l]) => (
                   <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setTab(v)}>{l}</button>
                 ))}
               </div>
@@ -1244,12 +1262,24 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               {tab === 'captions' && !yt && <CaptionsPanel clip={c} opts={eo} whisper={whisper} now={now}
                     onEdit={(i, text) => { if (kept) return; const p = editLine(c, i, text, eo); if (p) edit(c, text.trim() ? 'caption edit' : 'caption deleted', p) }}
                     onAdd={() => { const vid = getVideo(); if (!kept && vid) edit(c, 'caption added', addLine(c, vid.currentTime, eo)) }}
+                    note={who.note} onWho={(i, p) => { if (kept) return; const x = setLineWho(c, i, p, eo); if (x) edit(c, 'who says it', x) }}
+                    onMain={p => { void who.setMain(p).then(() => {
+                      clipsRef.current.filter(x => x.pid === c.pid && x.wordsEdited).forEach(x => {
+                        const ws = swapMain(x.words, p)
+                        if (ws.some((w, j) => w !== x.words[j])) update(keyOf(x), y => ({ ...y, words: ws }))
+                      })
+                    }).catch(e => toast(err(e), 'err')) }}
                     onReset={() => { edit(c, 'caption reset', resetLines(c)); toast('Captions are back to what Whisper heard.') }}
                     onSeek={t => { const vid = getVideo(); if (vid) { vid.pause(); vid.currentTime = clamp(t, c.start, c.end - 0.05) } }}
                     onFix={(fp, kind) => void checkAct(c, 'fix', { fp, kind })} onUndoFix={fix => void checkAct(c, 'undo', { fix })} />}
               {tab === 'text' && !yt && <TextPanel opts={eo} set={setEo} capPresets={exp.data?.prefs.cap_presets ?? []} whisper={whisper}
                                             guides={guides} onGuides={v => { setGuides(v); setPref('guides', v) }} onRelisten={relisten}
                                             onSavePresets={async l => { await savePresets('cap_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
+              {tab === 'sounds' && <SoundsPanel clip={c} opts={eo} set={setEo} cues={fx.cues} own={fx.own} sounds={sounds} now={now} playhead={() => getVideo()?.currentTime ?? c.start}
+                    onCues={(sfx, label) => { if (!kept) edit(c, label, { sfx }) }}
+                    onTry={key => { hushSounds(); void playSound(key, (player.current?.userMuted() ? 0.6 : player.current?.level() ?? 1) * Number(eo.sfx_volume ?? 100) / 100) }}
+                    onSeek={t => { const vid = getVideo(); if (vid) { vid.currentTime = clamp(t, c.start, c.end - 0.05); void vid.play().catch(() => {}) } }}
+                    onFolder={() => { api(Ok, '/api/sfx/folder', {}).then(() => toast('Put your sounds in the folder that opened, then come back here.')).catch(e => toast(err(e), 'err')) }} />}
               {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameAt={pausedAt ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
                                                 cams={camBox.cams} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}

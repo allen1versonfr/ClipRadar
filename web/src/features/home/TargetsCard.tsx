@@ -165,7 +165,7 @@ function AlertsForm({ a, onSaved }: { a: TargetAlerts; onSaved: () => Promise<un
   }
   return (
     <details className="target-alerts" data-testid="target-alerts">
-      <summary className="small">Alerts when a target goes live: {[a.desktop && 'Windows notification', a.app && 'in Clip Radar', a.discord && 'Discord']
+      <summary className="small">Alerts: {[a.desktop && 'Windows notification', a.app && 'in Clip Radar', a.discord && 'Discord']
         .filter(Boolean).join(', ') || 'none'}</summary>
       <div className="row wrap">
         <label className="chk inline"><input type="checkbox" checked={a.desktop} data-testid="alert-desktop" onChange={e => void save({ desktop: e.target.checked })} />
@@ -174,6 +174,9 @@ function AlertsForm({ a, onSaved }: { a: TargetAlerts; onSaved: () => Promise<un
         <label className="chk inline"><input type="checkbox" checked={a.app} data-testid="alert-app" onChange={e => void save({ app: e.target.checked })} />
           <span className="small">In Clip Radar</span></label>
         <Help label="In Clip Radar" text="A message at the bottom of Clip Radar's window, on whatever screen is open, with a button to open their live clipping." />
+        <label className="chk inline"><input type="checkbox" checked={a.trouble} data-testid="alert-trouble" onChange={e => void save({ trouble: e.target.checked })} />
+          <span className="small">Also when a recording goes wrong</span></label>
+        <Help label="Also when a recording goes wrong" text="Tells you the same ways when a live recording gets no new video for 3 minutes (and when it's back), stops because of an error, or the disk is running out of room for the full stream. For every stream you record, targets or not." />
       </div>
       <div className="row">
         <input className="input grow" aria-label="Discord webhook for alerts" data-testid="alert-discord" placeholder="Discord webhook (optional)"

@@ -52,6 +52,7 @@ export function LiveHead({ live: L, moments, onSettings, onClip, onStop }: {
         <button className="btn" disabled={L.status !== 'recording'} onClick={onClip} title="Clip the last 30 seconds (C)" data-testid="rv-live-clip">Clip last 30s</button>
         <button className="btn" onClick={onStop} data-testid="rv-live-stop">Stop</button>
       </div>}
+      {L.trouble?.text && L.trouble.kind !== 'stopped' && <p className="notice warn" role="alert" data-testid="rv-live-trouble">{L.trouble.text}</p>}
       <p className="muted small rv-live-status">
         {active && liveStatus(L, L.now ? now : 0).map((b, i) => <span key={i} className={b.tone === 'warn' ? 'warn-tx' : ''} title={b.title}>{b.text}</span>)}
         {L.status === 'error' && L.error && <span className="err-tx">{L.error}</span>}

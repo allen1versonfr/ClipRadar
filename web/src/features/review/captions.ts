@@ -34,7 +34,9 @@ export function editLine(c: Clip, i: number, text: string, o: RenderOpts): Parti
     if (after) b = Math.min(b, after.start - 0.01)
     b = Math.max(b, a + 0.1)
     const d = (b - a) / Math.max(1, toks.length)
-    fresh = toks.map((t, j) => ({ start: +(a + j * d).toFixed(3), end: +(a + (j + 1) * d - 0.01).toFixed(3), word: t, g, edited: true }))
+    const who = row.words[0] as Word & { sp?: number; auto?: boolean }        // the line stays its person's
+    const sp = who.sp == null ? {} : { sp: who.sp, auto: !!who.auto }
+    fresh = toks.map((t, j) => ({ ...sp, start: +(a + j * d).toFixed(3), end: +(a + (j + 1) * d - 0.01).toFixed(3), word: t, g, edited: true }))
   }
   return { ...e, words: (e.words as Word[]).filter(w => !inRow(w)).concat(fresh).sort((x, y) => x.start - y.start) }
 }

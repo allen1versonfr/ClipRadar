@@ -80,6 +80,7 @@ export function RunningNow() {
         <div className="src-main">
           <b title={x.source}>{x.title || x.source}</b>
           <small>{x.label} · {sourceDetail(x)}</small>
+          {live && x.trouble?.text && <small className="warn-tx" role="status" data-testid="source-trouble">{x.trouble.text}</small>}
           {live && <RecBadge vod={x.vod} active={['recording', 'reconnecting'].includes(x.status)} />}
           {!live && x.status === 'running' && <span className="meter wide"><i style={fill(x.progress)} /></span>}
         </div>

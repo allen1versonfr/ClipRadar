@@ -30,6 +30,8 @@ export const RENDER_DEFAULTS = {
   whisper_model: 'small', language: '', hw_encode: true, aspect: '9:16', cap_outline: 100, cap_shadow: 100,
   track: 'auto', track_target: 'auto', focus_y: 0.4, cam_track: 'auto',
   look: 'none', look_amount: 100,
+  sfx: 'off', sfx_amount: 'normal', sfx_volume: 100,
+  speakers: false, speaker_colors: ['#4fd1ff', '#ff8ad8', '#7cf29a'] as string[],
 }
 
 export type RenderOpts = typeof RENDER_DEFAULTS & Record<string, unknown>

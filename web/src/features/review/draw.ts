@@ -369,7 +369,7 @@ export function chunksFor(c: Pick<Clip, 'words' | 'start' | 'end'>, o: RenderOpt
     const prev = ch.at(-1)
     // a line typed in the Captions tab stays together (g); otherwise runs of speech end at pauses and sentence
     // ends, and each is split into balanced lines
-    const brk = prev && ((w.g || prev.g) ? w.g !== prev.g : (w.start - prev.end > 0.6 || /[.?!]$/.test(prev.word)))
+    const brk = prev && ((w.g || prev.g) ? w.g !== prev.g : (w.start - prev.end > 0.6 || /[.?!]$/.test(prev.word) || (!!o.speakers && (w.sp ?? 0) !== (prev.sp ?? 0))))   // someone else talks
     if (brk) { runs.push(ch); ch = [] }
     ch.push(w)
   }
@@ -404,7 +404,7 @@ export function censorWord(c: Clip, w: Word, safety: Pick<Safety, 'enabled' | 'c
     && f.status !== 'dismissed' && t >= (f.start ?? 0) - 0.02 && t <= (f.end ?? 0) + 0.02) ? maskWord(w.word) : w.word
 }
 
-export interface Cap { texts: string[]; hi: number; t0: number; wt?: number; emph?: boolean[] }
+export interface Cap { texts: string[]; hi: number; t0: number; wt?: number; emph?: boolean[]; theirs?: string | undefined }   // theirs: someone else's colour (6.28.0)
 export function captionAt(c: Clip, t: number, o: RenderOpts, table: Record<string, string>, safety?: Pick<Safety, 'enabled' | 'censor' | 'censor_categories'>): Cap | null {
   t -= (Number(o.caption_offset) || 0) / 1000          // captions moved earlier or later (Text › Timing)
   for (const ch of chunksFor(c, o)) {
@@ -412,10 +412,16 @@ export function captionAt(c: Clip, t: number, o: RenderOpts, table: Record<strin
       let hi = 0
       ch.words.forEach((w, j) => { if (w.start <= t) hi = j })
       return { texts: ch.words.map(w => { const x = replaceWord(censorWord(c, w, safety), table); return o.uppercase ? x.toUpperCase() : x }),
-        hi, t0: ch.start, wt: ch.words[hi]!.start, emph: ch.words.map(w => !!o.caption_emph && emphasised(w.word)) }
+        hi, t0: ch.start, wt: ch.words[hi]!.start, emph: ch.words.map(w => !!o.caption_emph && emphasised(w.word)), theirs: personColour(o, ch.words[0]!.sp) }
     }
   }
   return null
+}
+
+/** The caption colour of person sp; none for the main person, whose captions keep the style as it is. */
+export const personColour = (o: RenderOpts, sp: number | undefined): string | undefined => {
+  const cs = Array.isArray(o.speaker_colors) && o.speaker_colors.length ? o.speaker_colors : ['#4fd1ff']
+  return o.speakers && sp ? cs[(sp - 1) % cs.length] : undefined
 }
 
 export function capAnchor(capY: number, Wd: number, Ht: number, o: RenderOpts): [number, number] {
@@ -426,7 +432,9 @@ export function capAnchor(capY: number, Wd: number, Ht: number, o: RenderOpts): 
 }
 
 export function drawCaption(g: CanvasRenderingContext2D, cap: Cap, capY: number, Wd: number, Ht: number, t: number, o: RenderOpts): Box {
-  const k = Wd / outSize(o)[0], st = o.caption_style, hi = String(o.caption_color)
+  const k = Wd / outSize(o)[0], st = o.caption_style
+  // someone else: their colour, with the word being said in white (glow: the glow is their colour)
+  const hi = !cap.theirs ? String(o.caption_color) : st === 'glow' ? cap.theirs : '#fff', base = cap.theirs && st !== 'glow' ? cap.theirs : '#fff'
   const [cx, cy] = capAnchor(capY, Wd, Ht, o)
   const chars = cap.texts.join(' ').length, capX = Math.floor(cx / k)
   const fs1080 = captionSize(cap.texts, o, 2 * (Math.min(capX, outSize(o)[0] - capX) - 70)), fs = fs1080 * k
@@ -481,7 +489,7 @@ export function drawCaption(g: CanvasRenderingContext2D, cap: Cap, capY: number,
       if (st === 'clean') {
         const sh = clamp(Number(o.cap_shadow ?? 100), 0, 250) / 100
         g.shadowColor = sh ? 'rgba(0,0,0,.6)' : 'transparent'; g.shadowBlur = 6 * k * sh; g.shadowOffsetX = g.shadowOffsetY = 4 * k * sh
-        g.fillStyle = strong ? hi : '#fff'; g.fillText(word, x, y)
+        g.fillStyle = strong ? hi : base; g.fillText(word, x, y)
       } else if (st === 'glow') {
         const s2 = on ? 1.12 : 1
         g.save(); g.translate(x + widths[i]! / 2, y); g.scale(s2, s2); g.translate(-(x + widths[i]! / 2), -y)
@@ -494,7 +502,7 @@ export function drawCaption(g: CanvasRenderingContext2D, cap: Cap, capY: number,
         g.fillStyle = '#141414'; g.fillText(word, x, y)
       } else {
         g.lineWidth = bord * 2; g.strokeStyle = '#000'; g.strokeText(word, x, y)
-        g.fillStyle = (st === 'pop' && on) || (st === 'karaoke' && i <= cap.hi) || (strong && st !== 'karaoke') ? hi : '#fff'
+        g.fillStyle = (st === 'pop' && on) || (st === 'karaoke' && i <= cap.hi) || (strong && st !== 'karaoke') ? hi : base
         g.fillText(word, x, y)
       }
       g.restore()

@@ -52,6 +52,8 @@
 | GET | `/api/targets` |
 | GET | `/api/title-emotes` |
 | GET | `/api/title-emotes/picture` |
+| GET | `/api/sfx` |
+| GET | `/api/sfx/sound` |
 | GET | `/api/spelling` |
 | GET | `/api/errors` |
 | GET | `/api/sources` |
@@ -187,6 +189,10 @@
 | POST | `/api/framing/fix` |
 | POST | `/api/framing/faces` |
 | POST | `/api/preview/extras` |
+| POST | `/api/sfx/folder` |
+| POST | `/api/sfx/plan` |
+| POST | `/api/speakers` |
+| POST | `/api/speakers/main` |
 | POST | `/api/export` |
 | POST | `/api/streamer` |
 | POST | `/api/clip_state` |

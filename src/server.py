@@ -90,6 +90,8 @@ import hashtags
 import learning
 import persist
 import session
+import sfx
+import speakers
 import timing
 import twitchauth
 import watermarks
@@ -1461,6 +1463,12 @@ def _apply_clip_state(pr: dict, d: dict, b: dict):
             d["gain"] = max(-12.0, min(12.0, float(b["gain"] or 0)))
         except (TypeError, ValueError):
             pass
+    if "sfx" in b:                      # 6.28.0: the sounds you placed on it; None: back to the ones found for it
+        placed = sfx.clean(b["sfx"])
+        if placed is None:
+            d.pop("sfx", None)
+        else:
+            d["sfx"] = placed
     if "words_edit" in b:
         ws = _clean_words(b["words_edit"])
         if ws is None:
@@ -1616,6 +1624,8 @@ def _clean_words(ws) -> Optional[list]:
                 item["g"] = str(w["g"])[:24]
             if w.get("edited"):
                 item["edited"] = True
+            if isinstance(w.get("sp"), int) and 0 <= w["sp"] < speakers.MAX_PEOPLE:
+                item["sp"] = int(w["sp"])          # 6.28.0: who says it, set by hand in Captions
             out.append(item)
     return sorted(out, key=lambda w: w["start"])
 
@@ -1640,6 +1650,13 @@ def _cams(v) -> list:
         if len(box) == 4 and all(math.isfinite(x) for x in box):
             out.append(box)
     return out
+
+
+def _speaker_colors(v) -> tuple:
+    """The caption colours of everyone but the main person (Text › Captions › A colour for each person)."""
+    own = render.RenderOpts.speaker_colors
+    v = v if isinstance(v, (list, tuple)) else ()
+    return tuple(v[i] if i < len(v) and re.fullmatch(r"#[0-9a-fA-F]{6}", str(v[i])) else c for i, c in enumerate(own))
 
 
 def _ropts(o: dict, ex: Optional[dict] = None) -> render.RenderOpts:
@@ -1692,6 +1709,11 @@ def _ropts(o: dict, ex: Optional[dict] = None) -> render.RenderOpts:
         track_target=o.get("track_target") if o.get("track_target") in framing.TARGETS else "auto",
         focus_y=_frac(o.get("focus_y"), 0.4),
         punch=o.get("punch") if o.get("punch") in render.PUNCH_ZOOM else "off",
+        sfx=o.get("sfx") if o.get("sfx") in sfx.MODES else "off",
+        sfx_amount=o.get("sfx_amount") if o.get("sfx_amount") in sfx.AMOUNTS else "normal",
+        sfx_volume=_int_in(o.get("sfx_volume"), 100, 0, 200),
+        speakers=o.get("speakers") is True,
+        speaker_colors=_speaker_colors(o.get("speaker_colors")),
         look=o.get("look") if o.get("look") in render.LOOKS else "none",
         look_amount=_int_in(o.get("look_amount"), 100, 0, 100),
     )
@@ -2135,7 +2157,7 @@ from live_glue import (  # noqa: E402,F401
 # previews.py: re-exported, so server.<name> still works; code calls previews.<name>
 import previews  # noqa: E402
 from previews import (  # noqa: E402,F401
-    _auto_layout, _cams_for, cams_view, faces_at, fix_framing, follows, _framing_dir, _framing_for, _preview_cache, PREVIEW_CACHE_MAX, preview_extras, PREVIEW_KEYS,
+    _auto_layout, _cams_for, cams_view, sound_cues, sounds_of, tag_words, who_talks, _who_jobs, _who_lock, faces_at, fix_framing, follows, _framing_dir, _framing_for, _preview_cache, PREVIEW_CACHE_MAX, preview_extras, PREVIEW_KEYS,
     _preview_lock, preview_path, _previews, start_preview, start_preview_render, _warm_framing,
 )
 

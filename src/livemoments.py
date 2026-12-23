@@ -94,6 +94,9 @@ def to_vod(clips: list, duration: float, gaps=()) -> list:
                 continue
         out.append(dict({k: d[k] for k in CARRY if k in d}, start=round(start, 2), end=round(end, 2),
                         peak=round(min(max(peak, start), end), 2), live_moment=d.get("moment")))
+        if isinstance(d.get("sfx"), list):      # 6.28.0: sounds you placed, in the moment's own video: moved with it
+            off = span[0] - float(d["start"])
+            out[-1]["sfx"] = [dict(c, t=round(_shift(float(c["t"]) + off, gaps), 2)) for c in d["sfx"]]
     out.sort(key=lambda c: c["start"])
     return out
 

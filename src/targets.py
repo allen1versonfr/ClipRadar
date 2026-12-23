@@ -43,7 +43,7 @@ FREQS = ("fewer", "normal", "more", "lots")
 # "mode": "hands" loads like any other (clean_settings keeps only what's here)
 DEFAULTS = {"frequency": "normal", "preset": "any", "min_quality": 0, "length": 0, "save_vod": True,
             "prep_songs": True, "alert": True}
-ALERT_DEFAULTS = {"desktop": True, "app": True, "discord": ""}     # how you're told a target went live (5.23.0)
+ALERT_DEFAULTS = {"desktop": True, "app": True, "discord": "", "trouble": True}     # how you're told a target went live (5.23.0)
 RECENT = 20                # alerts kept for the screen
 
 _lock = threading.RLock()
@@ -141,7 +141,7 @@ def clean_alerts(a: Optional[dict]) -> dict:
     hook = str(a.get("discord") or "").strip()
     import discordhook
     return {"desktop": a.get("desktop", True) is not False, "app": a.get("app", True) is not False,
-            "discord": hook if discordhook.valid_webhook(hook) else ""}
+            "discord": hook if discordhook.valid_webhook(hook) else "", "trouble": a.get("trouble", True) is not False}
 
 
 def alerts() -> dict:
@@ -201,6 +201,36 @@ def alert(t: dict, stream: str, how: Optional[dict] = None, test: bool = False) 
                     state.setdefault(t["id"], {})["alert_error"] = f"Couldn't tell Discord: {str(e)[:120]}"
             threading.Thread(target=send, daemon=True, name="target-alert").start()
             out["discord"] = True
+    return out
+
+
+def tell_trouble(sess, title: str, body: str, bad: bool = True) -> dict:
+    """6.28.0: a live recording went wrong, or is fine again (recwatch.py): told every way that's on, for a stream you
+    started yourself too."""
+    how = alerts()
+    out: dict = {}
+    if not how["trouble"]:
+        return out
+    if how["desktop"]:
+        import notify
+        out["desktop"] = notify.desktop(title, body)
+    if how["app"]:
+        with _lock:
+            recent.append({"id": f"rec:{sess.id}:{time.time()}", "target": "", "name": title, "platform": "", "source": sess.source,
+                           "at": time.time(), "test": False, "text": f"{title}. {body}", "live": sess.id, "bad": bad})
+            del recent[:-RECENT]
+        out["app"] = True
+    if how["discord"]:
+        import discordhook
+
+        def send():
+            try:
+                discordhook.send(how["discord"], f"{'⚠️' if bad else '✅'} **{title}**. {body}", timeout=20)
+            except Exception as e:      # noqa: BLE001  the other ways still told you
+                import errorlog
+                errorlog.record("recwatch", f"Couldn't tell Discord: {str(e)[:120]}")
+        threading.Thread(target=send, daemon=True, name="rec-alert").start()
+        out["discord"] = True
     return out
 
 

@@ -1,6 +1,7 @@
 import type { Clip, QueueItem, Safety, YtEdit } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
 import { plainTitle } from './emotes'
+import { spOut } from './speakers'
 
 // Review's rules, as in the original page (src/ui/app.js: visible, checkStatus, checkGate, postFor,
 // queueKeep, clipSnapshot), kept apart from the screen so they're tested on their own.
@@ -54,10 +55,15 @@ export function postFor(c: Clip, hashtagsOn: boolean): string {
 export const queueFor = (c: Clip, items: QueueItem[]) =>
   items.find(q => q.pid === c.pid && q.clip_id === c.id && q.platform !== 'youtube') ?? items.find(q => q.pid === c.pid && q.clip_id === c.id)
 
+/** The words of the clip's own stretch, for a render. */
+export const wordsIn = (c: Clip) => c.words.filter(w => w.start >= c.start - 0.2 && w.start < c.end)
+  .map(w => { const { auto: _auto, sp: _sp, ...rest } = w as typeof w & { auto?: boolean }; return { ...rest, ...spOut(w) } })
+
 /** What /api/queue/add is sent to keep a clip: rendered with your render style, as you left it. */
 function clipBody(c: Clip, post: string) {
   const clip: Record<string, unknown> = { id: c.id, rank: c.id, start: c.start, end: c.end, title: c.title.trim(), post, thumb: c.thumb, gain: c.gain }
-  if (c.wordsEdited) clip.words = c.words.filter(w => w.start >= c.start - 0.2 && w.start < c.end)    // your caption fixes
+  if (c.wordsEdited) clip.words = wordsIn(c)    // your caption fixes
+  clip.sfx = c.sfx ?? null                             // Moments › Sounds: yours, or the ones Clip Radar finds
   if (c.noCaptions) clip.no_captions = true            // Moments › No captions (5.6)
   if (c.noWatermark) clip.no_watermark = true          // Moments › No watermark
   return clip
@@ -77,14 +83,14 @@ export function keepBody(c: Clip, post: string, opts: RenderOpts, sound = true, 
 }
 
 type EditedWord = Clip['words'][number] & { g?: unknown; edited?: boolean }
-const wordsOut = (ws: Clip['words']) => (ws as EditedWord[]).map(w => ({ start: w.start, end: w.end, word: w.word, g: w.g, edited: !!w.edited }))
+const wordsOut = (ws: Clip['words']) => (ws as EditedWord[]).map(w => ({ start: w.start, end: w.end, word: w.word, g: w.g, edited: !!w.edited, ...spOut(w) }))
 
 /** What /api/clip_state is sent: everything you did to a clip, saved with the VOD (5.4: its YouTube edit too). */
 export function snapshot(c: Clip) {
   const yt = c.yt && { ...c.yt, words: undefined, words_edit: c.yt.wordsEdited && c.yt.words ? wordsOut(c.yt.words) : undefined }
   return { pid: c.pid, id: c.id, state: c.state, start: c.start, end: c.end, title: c.title, userTrim: !!c.userTrim,
     userTitle: !!c.userTitle, userPost: !!c.userPost, postText: c.postText, wordsEdited: !!c.wordsEdited, gain: c.gain,
-    noCaptions: !!c.noCaptions, noWatermark: !!c.noWatermark,
+    noCaptions: !!c.noCaptions, noWatermark: !!c.noWatermark, sfx: c.sfx ?? null,
     ...(c.wordsEdited ? { words_edit: wordsOut(c.words) } : {}), ...(yt ? { yt } : {}) }
 }
 

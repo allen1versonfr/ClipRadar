@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.28.0] - 23/12/2026
+
+### Added
+- **Sound effects** on clips, in a new **Sounds** tab on Moments. Off until you turn them on.
+  - **By itself:** Clip Radar looks for moments that suit a sound ("wait, what?", "let's go", a scream, everyone laughing at a line) and adds
+    one. Just one, a few or lots, and never two on top of each other. Change, move or remove any of them.
+  - **By hand:** only the sounds you add, at the playhead.
+  - Ten sounds come with it, all made by Clip Radar, so there's nothing to license. Your own MP3 or WAV files can go in a folder.
+  - The preview plays them where they'll be, and they're marked on the timeline.
+- **A colour for each person** (Text › Captions). Clip Radar tells the voices in a clip apart, and everyone but the main person gets their
+  own caption colour. Off until you turn it on; the first time, it downloads a 28 MB voice model. The Captions tab shows who says each line,
+  where you can change it or say who the streamer is.
+- **A warning when a recording goes wrong:** no new video for 3 minutes (and when it's back, with how much is missing), a recording stopped
+  by an error, or a disk running out of room for the full stream. It's told the ways picked under Home › Targets › Alerts, for every
+  stream you record, and shown on the recording. On by default.
+
+### Fixed
+- **Glow captions with Highlight strong words on:** a strong word was drawn in the same colour as its glow in the finished video, so it
+  couldn't be read. It's now white like the rest, as the preview shows it.
+
+
 ## [6.27.0] - 23/12/2026
 
 ### Changed
