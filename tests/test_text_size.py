@@ -1,5 +1,5 @@
 """
-The preview's text is the export's size (6.29.0): libass makes a line of text as tall as the font size, a browser makes the em that
+The preview's text is the export's size (6.28.0): libass makes a line of text as tall as the font size, a browser makes the em that
 tall, so geometry.ts has each font's em and baseline as shares of its line. They're checked against the font files here;
 test_web_sounds.py compares the preview with a finished video.
 

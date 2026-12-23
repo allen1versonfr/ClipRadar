@@ -282,7 +282,7 @@ with sync_playwright() as pw:
         for who, t, seen in (("the friend's", 8.2, friend_pic), ("the streamer's", 1.2, main_pic)):
             file = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", path, *RAW], capture_output=True).stdout
             want, have = text_boxes(seen), text_boxes(file)
-            check(f"the title and {who} captions are as big, and where, the preview shows them (6.29.0)",
+            check(f"the title and {who} captions are as big, and where, the preview shows them (6.28.0)",
                   max(abs(a - b) for a, b in zip(want, have)) <= 10, (want, have))
         raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
 

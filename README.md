@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.29.0" src="https://img.shields.io/badge/version-6.29.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.28.0" src="https://img.shields.io/badge/version-6.28.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -142,8 +142,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.25 | **The new look is finished**: Results with one very big number and your posts from best to worst, and every other screen tidied to match |
 | 23 Dec | 6.26 | **7TV emotes in titles**, and facecam boxes that fit the camera better and never take in the whole screen |
 | 23 Dec | 6.27 | **Facecams found by the room behind them**: right on react content, and when the camera moves |
-| 23 Dec | 6.28 | **Sound effects**, found by itself or placed by hand, **a caption colour for each person**, and a warning when a recording goes wrong |
-| 23 Dec | 6.29 | **The preview shows text at its real size**: titles, captions and watermarks, as in the finished video |
+| 23 Dec | 6.28 | **Sound effects**, found by itself or placed by hand, **a caption colour for each person**, and a warning when a recording goes wrong. The preview shows text at its real size |
 
 ### What's next
 

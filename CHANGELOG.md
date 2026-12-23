@@ -5,14 +5,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.29.0] - 23/12/2026
-
-### Fixed
-- **The preview showed text bigger than the finished video has it.** Titles, captions and text watermarks came out 15 to 45% smaller in the
-  video than in the preview, depending on the font. The preview now shows their real size, place and line breaks, in Moments and in
-  Settings › Watermark. Finished videos are exactly as before: if the text now looks small, turn up its size in the Text tab.
-- A text watermark on the 16:9 YouTube edit was previewed bigger than it is, too.
-
 ## [6.28.0] - 23/12/2026
 
 ### Added
@@ -30,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   stream you record, and shown on the recording. On by default.
 
 ### Fixed
+- **The preview showed text bigger than the finished video has it.** Titles, captions and text watermarks came out 15 to 45% smaller in the
+  video than in the preview, depending on the font. The preview now shows their real size, place and line breaks, in Moments and in
+  Settings › Watermark. Finished videos are exactly as before: if the text now looks small, turn up its size in the Text tab.
+- A text watermark on the 16:9 YouTube edit was previewed bigger than it is, too.
 - **Glow captions with Highlight strong words on:** a strong word was drawn in the same colour as its glow in the finished video, so it
   couldn't be read. It's now white like the rest, as the preview shows it.
 - **An edit could be undone by the one before it:** on a busy PC, the save of an edit could arrive after the save of the next one to the same

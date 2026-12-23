@@ -278,7 +278,7 @@ jobs:
           python tests/test_titleemotes.py     # 6.26.0: 7TV emotes in titles, placed and rendered (needs FFmpeg)
           python tests/test_clip_sounds.py     # 6.28.0: sound effects on clips, found, placed and rendered (needs FFmpeg)
           python tests/test_speakers.py        # 6.28.0: a caption colour for each person
-          python tests/test_text_size.py       # 6.29.0: the preview's text is the export's size
+          python tests/test_text_size.py       # 6.28.0: the preview's text is the export's size
           python tests/test_recwatch.py        # 6.28.0: a warning when a live recording goes wrong
           python tests/test_screenchat.py      # 6.16.0: the chat in the picture, read from a file (needs FFmpeg)
           python tests/test_quality.py

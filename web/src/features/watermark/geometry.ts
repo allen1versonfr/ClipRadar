@@ -4,7 +4,7 @@ import type { Mark } from '../../api/schemas'
 // _mark_dialogue (and the original page's wmBox/wmAnchor), so a preview matches the export.
 
 /** The caption fonts, as the renderer has them (watermarks.FONTS). The export's font size is a whole line's height (libass), a
- *  browser's is the em: em is a font's em, and base where its letters stand, as shares of that line (6.29.0; from each file's
+ *  browser's is the em: em is a font's em, and base where its letters stand, as shares of that line (6.28.0; from each file's
  *  unitsPerEm and usWinAscent/usWinDescent; tests/test_text_size.py checks them). */
 export const FONTS: Record<string, { label: string; css: string; w: number; scale: number; em: number; base: number }> = {
   classic: { label: 'Classic', css: "'Arial Black', 'Segoe UI Black', 'Segoe UI', sans-serif", w: 900, scale: 1, em: 0.7091, base: 0.7805 },

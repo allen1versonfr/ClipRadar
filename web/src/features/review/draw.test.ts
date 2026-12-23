@@ -163,7 +163,7 @@ describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
   })
 })
 
-describe('wrapLike: lines as the export wraps them (6.29.0)', () => {
+describe('wrapLike: lines as the export wraps them (6.28.0)', () => {
   const chars = (ws: string[]) => ws.join(' ').length
   const lines = (t: string, w: number) => wrapLike(t.split(' '), chars, w).map(l => l.join(' '))
   it('fills a line, then evens it out with the next', () => {
