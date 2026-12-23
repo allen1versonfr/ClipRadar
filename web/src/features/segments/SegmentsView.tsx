@@ -298,6 +298,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
   }
   // ---- split (6.29.0): right-click a segment on the timeline or in the list, or the button under the timeline
   const [menu, setMenu] = useState<(MenuAt & { t: number }) | null>(null)
+  const uploadable = canUploadAll(edit.export_job, yt)
   const playhead = () => vid.current?.currentTime ?? now
   const splitOff = (s: Segment, t: number) => cantSplit(s, t) ?? (segs.length >= MAX_SEGMENTS ? `An edit holds at most ${MAX_SEGMENTS} segments.` : undefined)
   function splitAt(id: string, t: number) {
@@ -472,9 +473,10 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
           {exporting
             ? <><JobBar job={edit.export_job!} label="Exporting" />
                 <CancelButton job={edit.export_job!} onAsked={refresh} testId="segv-export-cancel" /></>
-            : <button className="btn primary" data-testid="segv-export" disabled={!edit.exists || total < 1 || dirty}
+            // 6.30.0: once there's a set to upload, Upload all is the green one and this steps back
+            : <button className={uploadable ? 'btn' : 'btn primary'} data-testid="segv-export" disabled={!edit.exists || total < 1 || dirty}
                       onClick={() => startExport()}>
-                {c.mode === 'each' ? `Export ${plural(ticked.length, 'video')} · ${fmtTime(total)}`
+                {c.mode === 'each' ? `Export ${plural(ticked.length, 'video')}${uploadable ? ' again' : ''} · ${fmtTime(total)}`
                   : `Export one video · ${fmtTime(total)}${segs.some(s => s.on) ? ` · ${plural(list.length, 'part')}` : ''}`}</button>}
         </footer>
         {!exporting && edit.exists && !dirty && total >= 1 && <ExportEstimate path="/api/segments/estimate" body={exportBody()} />}
@@ -583,7 +585,7 @@ function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<vo
     <div className="segv-upall" data-testid="segv-upload-all">
       <div className="row wrap">
         <Tip start text="Uploads every exported segment of this edit to YouTube, one after another, in Clip Radar's own browser window with the choices in Settings › YouTube. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
-          <button className="btn" disabled={running} onClick={() => void go()} data-testid="segv-upload-all-go">
+          <button className="btn primary segv-upall-go" disabled={running} onClick={() => void go()} data-testid="segv-upload-all-go">
             {running ? 'Uploading all…' : 'Upload all to YouTube'}</button>
         </Tip>
         {job?.status === 'running' && <CancelButton job={job} label="Stop" onAsked={refresh} testId="segv-upload-all-stop" />}
@@ -602,6 +604,17 @@ function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<vo
   )
 }
 
+type Exported = { name: string; length: number; path?: string | undefined }
+/** The videos the last finished export made. */
+function exportedFiles(job: SegEdit['export_job']): Exported[] {
+  if (job?.status !== 'done') return []
+  const r = (job.result ?? {}) as { name?: string; length?: number; path?: string; files?: Exported[] }
+  return r.files ?? [{ name: r.name ?? '', length: r.length ?? 0, path: r.path }]
+}
+/** Upload all to YouTube is offered: more than one exported video, and YouTube uploads are on. */
+const canUploadAll = (job: SegEdit['export_job'], yt: Segments | undefined) =>
+  exportedFiles(job).filter(f => f.path).length > 1 && (yt?.uploads?.youtube ?? true)
+
 function ExportDone({ job, edit, yt, refresh }: {
   job: SegEdit['export_job']; edit: SegEdit; yt: Segments | undefined; refresh: () => Promise<void>
 }) {
@@ -610,25 +623,24 @@ function ExportDone({ job, edit, yt, refresh }: {
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="segv-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
   if (job.status !== 'done') return null
-  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; length?: number; parts?: number; took?: number
-    files?: Array<{ name: string; length: number; srt?: string; path?: string | undefined }> }
-  const files: Array<{ name: string; length: number; path?: string | undefined }> = r.files ?? [{ name: r.name ?? '', length: r.length ?? 0, path: (r as { path?: string }).path }]
+  const r = (job.result ?? {}) as { name?: string; folder?: string; srt?: string; length?: number; parts?: number; took?: number }
+  const files = exportedFiles(job)
   return (
     <div className="vodx-done" data-testid="segv-done">
       {files.length === 1
         ? <p><b>Saved {files[0]!.name}</b> · {fmtTime(files[0]!.length)}</p>
         : <>
             <p><b>Saved {files.length} videos</b> · {fmtTime(r.length ?? 0)} in all</p>
+            {/* 6.8.0: every exported segment to YouTube, one after another. 6.30.0: first, before the list of files */}
+            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} />}
             <ul className="segv-files">{files.map(f => <li key={f.name}>{f.name} <span className="muted tnum">{fmtTime(f.length)}</span></li>)}</ul>
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
       <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments', name: files.length === 1 ? files[0]!.name : '' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
-      {/* 6.8.0: every exported segment to YouTube, one after another */}
-      {files.filter(f => f.path).length > 1 && (yt?.uploads?.youtube ?? true) && <UploadAll edit={edit} refresh={refresh} />}
       {/* 5.1.3: each exported segment to YouTube */}
       {files.filter(f => f.path).map(f => (
-        <YouTubeBox key={f.path} id={f.path!} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}
+        <YouTubeBox key={f.path} id={f.path!} quiet={canUploadAll(job, yt)} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}
                     title0={f.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0="" state={yt?.youtube[f.path!]}
                     can={yt?.uploads?.youtube ?? true} publish={yt?.uploads?.publish ?? false} onDone={refresh}
                     send={(auto, title, description) => api(YtHandoff, '/api/segments/youtube', { id: edit.id, file: f.path, title, description, auto })} />

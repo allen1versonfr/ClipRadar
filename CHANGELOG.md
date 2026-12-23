@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.30.0] - 23/12/2026
+
+### Changed
+- **Upload all to YouTube stands out in Segments.** Once an edit's segments are exported, it's the big green button, right under "Saved … videos"
+  instead of below the list of files. Export turns grey and says "again", so it isn't pressed by mistake.
+  Each video's own Upload to YouTube is grey too.
+
 ## [6.29.0] - 23/12/2026
 
 ### Added
