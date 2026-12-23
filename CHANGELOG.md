@@ -24,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - **Glow captions with Highlight strong words on:** a strong word was drawn in the same colour as its glow in the finished video, so it
   couldn't be read. It's now white like the rest, as the preview shows it.
+- **An edit could be undone by the one before it:** on a busy PC, the save of an edit could arrive after the save of the next one to the same
+  clip and overwrite it. A save that arrives late is now ignored.
 
 
 ## [6.27.0] - 23/12/2026

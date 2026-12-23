@@ -1744,7 +1744,8 @@ class Handler(BaseHTTPRequestHandler):
                 if preview:          # what a fix would do, without doing it
                     d = copy.deepcopy(d)
                 if len(ids) == 1 and any(k in body for k in ("start", "title", "state", "words_edit", "postText")):
-                    S._apply_clip_state(pr, d, body)       # the clip as it is in the app right now
+                    # the clip as it is in the app right now (a preview is of a copy: it doesn't count as a save)
+                    S._apply_clip_state(pr, d, dict(body, save=None) if preview else body)
                 if d.get("state") == "kept" and action in ("fix", "undo", "fix_all"):
                     if len(ids) > 1:
                         out.append(S._check_view(d))       # a clip already rendering is left as it is

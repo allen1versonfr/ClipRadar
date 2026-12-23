@@ -85,10 +85,15 @@ export function keepBody(c: Clip, post: string, opts: RenderOpts, sound = true, 
 type EditedWord = Clip['words'][number] & { g?: unknown; edited?: boolean }
 const wordsOut = (ws: Clip['words']) => (ws as EditedWord[]).map(w => ({ start: w.start, end: w.end, word: w.word, g: w.g, edited: !!w.edited, ...spOut(w) }))
 
+/** Which page is saving, and its how-manieth save this is: the server drops one that arrives after a newer one of the same
+ *  page (6.28.0: on a busy PC, an edit's late save undid the edit made right after it). */
+const PAGE = Math.random().toString(36).slice(2)
+let saves = 0
+
 /** What /api/clip_state is sent: everything you did to a clip, saved with the VOD (5.4: its YouTube edit too). */
 export function snapshot(c: Clip) {
   const yt = c.yt && { ...c.yt, words: undefined, words_edit: c.yt.wordsEdited && c.yt.words ? wordsOut(c.yt.words) : undefined }
-  return { pid: c.pid, id: c.id, state: c.state, start: c.start, end: c.end, title: c.title, userTrim: !!c.userTrim,
+  return { save: [PAGE, ++saves], pid: c.pid, id: c.id, state: c.state, start: c.start, end: c.end, title: c.title, userTrim: !!c.userTrim,
     userTitle: !!c.userTitle, userPost: !!c.userPost, postText: c.postText, wordsEdited: !!c.wordsEdited, gain: c.gain,
     noCaptions: !!c.noCaptions, noWatermark: !!c.noWatermark, sfx: c.sfx ?? null,
     ...(c.wordsEdited ? { words_edit: wordsOut(c.words) } : {}), ...(yt ? { yt } : {}) }

@@ -1439,7 +1439,25 @@ def _media_end(pr: dict) -> Optional[float]:
     return min(ends) if ends else None
 
 
+_saves: dict = {}             # (project, clip, page) -> the newest save of it that arrived
+_saves_lock = threading.Lock()
+
+
 def _apply_clip_state(pr: dict, d: dict, b: dict):
+    """What the app says about a clip, put on it. The page numbers its saves (6.28.0): one that arrives after a newer one
+    of the same page and clip is dropped, so an edit isn't undone by the one before it."""
+    n = b.get("save")
+    if not (isinstance(n, list) and len(n) == 2 and isinstance(n[0], str) and type(n[1]) is int):
+        return _put_clip_state(pr, d, b)
+    key = (str(b.get("pid")), str(b.get("id")), n[0][:40])
+    with _saves_lock:
+        if n[1] < _saves.get(key, 0):
+            return
+        _saves[key] = n[1]
+        _put_clip_state(pr, d, b)
+
+
+def _put_clip_state(pr: dict, d: dict, b: dict):
     if b.get("state") in ("todo", "kept", "skipped"):
         d["state"] = b["state"]
         if d["state"] != "skipped":

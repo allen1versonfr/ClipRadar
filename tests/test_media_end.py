@@ -61,6 +61,12 @@ restored = {"analysis": None, "info": {"duration": 45.0}, "video": "restored.mp4
             "tx_lock": threading.Lock(), "live": "session"}
 check("resumed live moment uses the saved video length", server._media_end(restored) == 45.0)
 d = {"start": 30.0, "end": 44.0}
+late = {"id": 9, "start": 1.0, "end": 9.0, "title": "old"}
+for page, n, title in (("a", 1, "one"), ("a", 3, "three"), ("a", 2, "late"), ("b", 1, "another page"), ("a", 4, "four")):
+    server._apply_clip_state(pr, late, {"pid": "p", "id": 9, "save": [page, n], "title": title, "userTitle": True})
+    want = {"late": "three"}.get(title, title)
+    assert late["title"] == want, f"save {page}{n}: {late['title']!r}, not {want!r}"
+print("[ok] a save that arrives after a newer one of the same page is dropped")
 server._apply_clip_state(restored, d, {"start": 31.0, "end": 46.0})
 check("resumed live moment can be trimmed", d["end"] == 45.0)
 strip = server.strip_data(restored, 30.0, 50.0)
