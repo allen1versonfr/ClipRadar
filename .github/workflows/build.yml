@@ -213,9 +213,10 @@ jobs:
           tests/test_ci_coverage.py
           tests/test_ci_reruns.py
 
-  # Split in two halves that run side by side (5.29.1): in one job these took about 26 minutes, the longest
-  # job by 6, so every pull request and release waited on it. Each half sets itself up the same way and runs
-  # its own share of the same suites; nothing is left out.
+  # Split in parts that run side by side: in one job these took about 26 minutes (5.29.1), and the longest job is
+  # what every pull request and release waits on. Since 6.31.1 the uploads are a part of their own: "app" had grown to
+  # 24 minutes, half of it theirs. Each part sets itself up the same way and runs its own share of the same suites;
+  # nothing is left out. When one part grows past the build job, split it again.
   render:
     needs: gate
     if: needs.gate.outputs.tested != 'true'
@@ -223,8 +224,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [media, app]
-    name: render (${{ matrix.half }})
+        part: [media, app, uploads]
+    name: render (${{ matrix.part }})
     env:
       CLIPRADAR_TIME_SLACK: "3"      # as in checks: room for a slow runner in timed tests (tests/ci_slack.py)
     steps:
@@ -240,7 +241,7 @@ jobs:
       # It talks to the page only through data-testid attributes and window.ClipRadarTest
       # (docs/react-migration.md).
       - name: UI smoke test
-        if: steps.setup.outputs.web == 'True' && matrix.half == 'app'
+        if: steps.setup.outputs.web == 'True' && matrix.part == 'app'
         shell: pwsh
         run: |
           $env:PATH = "$PWD\tools;$env:PATH"
@@ -254,7 +255,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
           $env:PATH = "$PWD\tools;$env:PATH"
-          if ("${{ matrix.half }}" -ne "media") { exit 0 }      # the other half: the next step
+          if ("${{ matrix.part }}" -ne "media") { exit 0 }      # the other parts: the next steps
           python tests/test_media_matrix.py
           python tests/test_render_lifecycle.py
           python tests/test_songref.py
@@ -284,8 +285,8 @@ jobs:
           python tests/test_screenchat.py      # 6.16.0: the chat in the picture, read from a file (needs FFmpeg)
           python tests/test_quality.py
 
-      - name: App, Studio and live tests with the bundled FFmpeg
-        if: matrix.half == 'app'
+      - name: App and live tests with the bundled FFmpeg
+        if: matrix.part == 'app'
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
@@ -300,15 +301,7 @@ jobs:
           python tests/test_web_vodexport.py
           python tests/test_web_live_moments.py
           python tests/test_web_a11y.py
-          python tests/test_studio_auto.py
-          python tests/test_studio_check.py
-          python tests/test_studio_list.py
-          python tests/test_youtube_auto.py
-          python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
-          python tests/test_studio_handoff.py
-          python tests/test_web_schedule.py
           python tests/test_web_compilations.py   # 6.24.0: pick, order, make, watch and delete compilations
-          python tests/test_native_schedule.py
           python tests/test_preview_fallback.py
           python tests/test_live_switch.py
           python tests/test_live_vod.py        # joins the recorded pieces with FFmpeg
@@ -320,6 +313,22 @@ jobs:
           python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg
           python tests/test_segscan.py         # Find segments on made-up streams rendered with FFmpeg, and learning names
           python tests/test_youtube_clips.py   # a moment kept for TikTok and YouTube: both edits rendered (needs FFmpeg)
+
+      # Clip Radar's own browser window on stand-ins for TikTok Studio and YouTube Studio, and scheduled posts
+      - name: Upload tests with the bundled FFmpeg
+        if: matrix.part == 'uploads'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
+          $env:PATH = "$PWD\tools;$env:PATH"
+          python tests/test_studio_auto.py
+          python tests/test_studio_check.py
+          python tests/test_studio_list.py
+          python tests/test_youtube_auto.py
+          python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
+          python tests/test_studio_handoff.py
+          python tests/test_web_schedule.py
+          python tests/test_native_schedule.py
 
   build:
     needs: gate
