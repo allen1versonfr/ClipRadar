@@ -185,7 +185,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       }
       if (d && d.pid === pid && d.wave.length && span <= 3600) {      // loudness
         const [y0, y1] = ROW.wave, mid = (y0 + y1) / 2, amp = (y1 - y0) / 2, hz = d.hz || 1, base = d.hz === 1 ? d.start : d.a
-        g.fillStyle = '#3a3d46'
+        g.fillStyle = '#3a4a41'
         for (let px = 0; px < w; px++) {
           const i0 = Math.floor((a + px / w * span - base) * hz), i1 = Math.max(i0 + 1, Math.ceil((a + (px + 1) / w * span - base) * hz))
           let m = -90
@@ -196,7 +196,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
         }
       }
       if (p.current.rows === 3) {                                      // the third row's line, so it reads as a row
-        g.fillStyle = '#16171a'; g.fillRect(0, ROW.lane2[0], w, ROW.lane2[1] - ROW.lane2[0])
+        g.fillStyle = '#161e19'; g.fillRect(0, ROW.lane2[0], w, ROW.lane2[1] - ROW.lane2[0])
       }
       for (const lane of [0, 1, 2] as const) {                       // the stretches, the selected one on top
         const [y0, y1] = lane === 2 ? ROW.lane2 : lane ? ROW.lane1 : ROW.lane0
@@ -227,7 +227,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
           if (bx.edit) for (const [px, part] of [[x0, 's'], [x1, 'e']] as const) {     // grips
             const hot = (hover.current?.id === bx.id && hover.current.part === part) || (drag.current?.id === bx.id && drag.current.part === part)
             if (!on && !hot) continue
-            g.fillStyle = hot ? '#9cc0ff' : css.accent
+            g.fillStyle = hot ? '#8ff2b3' : css.accent
             g.fillRect(px - (part === 's' ? 0 : 5), y0, 5, y1 - y0)
             if (hot) {
               const lbl = fmtA(part === 's' ? bx.start : bx.end)
@@ -248,7 +248,7 @@ export const VodTimeline = forwardRef<VodTimelineHandle, {
       const dr = drag.current
       if (dr?.kind === 'new' && dr.from != null && dr.to != null) {   // the stretch being marked
         const x0 = x(Math.min(dr.from, dr.to)), x1 = x(Math.max(dr.from, dr.to)), [y0, y1] = dr.lane === 2 ? ROW.lane2 : ROW.lane0
-        g.fillStyle = 'rgba(233,234,237,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0)
+        g.fillStyle = 'rgba(240,245,242,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0)
         g.strokeStyle = '#f0f5f2'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
       }
       const ph = x(now)                                                // the playhead

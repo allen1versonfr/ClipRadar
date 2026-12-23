@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.24.0" src="https://img.shields.io/badge/version-6.24.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.25.0" src="https://img.shields.io/badge/version-6.25.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -29,7 +29,7 @@
 Clip Radar watches a Twitch stream the way your chat does. It finds the moments where chat explodes and the audio spikes, cuts them into vertical 9:16 clips with captions and a title, and lets you review and post them to TikTok. It works on a past broadcast, or live while you're still streaming. Everything runs on your own PC.
 
 <p align="center">
-  <img src="docs/images/review.png" alt="Moments: clips found in a CORE Friendsgiving stream, scored and titled, in a 9:16 phone preview" width="100%">
+  <img src="docs/images/review.png" alt="Moments: clips found in a cartoon sample stream, scored and titled, with a tall video between a Skip and a Keep button" width="100%">
 </p>
 
 ## Features
@@ -85,26 +85,29 @@ keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same
 
 ## Screenshots
 
-Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's [Friendsgiving stream](https://www.twitch.tv/videos/2938912970) with Dub and TBanks. The clips, titles, scores and flags are what Clip Radar found in it. It was ranked by sound alone, since there's no chat file this time. Clip Radar found 14 clips, 11 of them strong moments, in about 19 seconds. Each score is coloured: 80 and up in green, 70 to 79 in yellow, under 50 in red. A red flag is a word the content check caught, here a word added to the blocked list so a flag shows up. `python scripts/readme_shots.py --video <file> --streamer <name> --count 14` retakes them (add `--chat <chat.json>` when you have the chat).
+Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a made-up chat, so nobody's stream or numbers are in them. The clips, titles, scores and flags are what Clip Radar found in it. The posts and views in the Results picture are made up. Each score is coloured: 80 and up in green, 70 to 79 in yellow, under 50 in red. A red flag is a word the content check caught, here a word added to the blocked list so a flag shows up. `python scripts/readme_shots.py` retakes them (add `--video <file>` and `--chat <chat.json>` to use a real stream).
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/layout.png" alt="Layout tab: shape, layout, Auto-frame, following the face and punch-in, on a clip with a content flag"><p align="center"><sub><b>Layout:</b> shape, layout, Auto-frame, follow the face, punch-in</sub></p></td>
-    <td width="50%"><img src="docs/images/home.png" alt="Home: a past broadcast or video, and live clipping"><p align="center"><sub><b>Home:</b> a past broadcast, or live clipping</sub></p></td>
+    <td width="50%"><img src="docs/images/layout.png" alt="Layout tab: shape, layout, Auto-frame, following the face and punch-in, beside the clip"><p align="center"><sub><b>Layout:</b> shape, layout, Auto-frame, follow the face, punch-in</sub></p></td>
+    <td width="50%"><img src="docs/images/home.png" alt="Home: one box for any link, how many clips are at each step, and your streams"><p align="center"><sub><b>Home:</b> one box for any link, and where your clips are</sub></p></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/content-check.png" alt="Content check settings: what to look for, and what to censor"><p align="center"><sub><b>Content check:</b> flag, hide, mute or bleep</sub></p></td>
-    <td width="50%"><img src="docs/images/exports.png" alt="Exports: a rendered clip, ready to upload to TikTok"><p align="center"><sub><b>Exports:</b> rendered clips, ready to upload</sub></p></td>
+    <td width="50%"><img src="docs/images/exports.png" alt="Exports: finished clips as a wall of posters, with one open beside it"><p align="center"><sub><b>Exports:</b> a wall of finished clips, ready to post</sub></p></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/text.png" alt="Text tab: title and caption styles and fonts"><p align="center"><sub><b>Text:</b> title and caption styles and fonts</sub></p></td>
     <td width="50%"><img src="docs/images/captions.png" alt="Captions tab: fixing a caption line by typing"><p align="center"><sub><b>Captions:</b> fix what was heard, line by line</sub></p></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/results.png" alt="Results: one very big views number, then posts from best to worst with their pictures (made-up posts)"><p align="center"><sub><b>Results:</b> your views, and your posts from best to worst (made-up numbers)</sub></p></td>
+  </tr>
 </table>
 
 ## Timeline
 
-232 versions in Clip Radar's first 72 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
+233 versions in Clip Radar's first 73 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 | When (2026) | Versions | What happened |
 | --- | --- | --- |
@@ -122,27 +125,27 @@ Taken from the app on 40 minutes of a real Twitch VOD from CORE: jasontheween's 
 | 22 Dec | 6.22 | **The new Moments**: a much bigger video, with Skip and Keep either side of it |
 | 22 Dec | 6.23 | **Exports as a wall of posters, Schedule as a week** you can drag clips around in |
 | 22 Dec | 6.24 | **Compilations** get a screen of their own: pick clips, put them in order, watch them through, make one video |
+| 23 Dec | 6.25 | **The new look is finished**: Results with one very big number and your posts from best to worst, and every other screen tidied to match |
 
 ### What's next
 
-1. **[A new look](docs/plans/fresh-look.md)**, in four updates. Three are out: colours, menu and Home (6.21.0), Moments (6.22.0), and Exports and Schedule (6.23.0). Next: Results and the rest.
-2. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
-3. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
+1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+2. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
 
 None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
 
 ## Then and now
 
-Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen seven weeks later, on a real stream. A [new look](docs/plans/fresh-look.md) is on its way in, starting with 6.21.0.
+Clip Radar's first screenshots were taken on 12 October 2026, its first day, as **VodClipper 2.0.0** on a cartoon sample video. Here is the same screen ten weeks later, on a cartoon stream too, with the [new look](docs/plans/fresh-look.md).
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/then-2.0.0.png" alt="VodClipper 2.0.0: three clips from a cartoon sample video, a blue Keep button and a plain trim panel"><p align="center"><sub><b>Then: VodClipper 2.0.0</b> (12 Oct 2026)</sub></p></td>
-    <td width="50%"><img src="docs/images/review.png" alt="Clip Radar 5.36.0: fourteen scored clips from a real Twitch stream, with titles, flags, a waveform and the whole stream's timeline"><p align="center"><sub><b>Now: Clip Radar 5.36.0</b> (4 Dec 2026)</sub></p></td>
+    <td width="50%"><img src="docs/images/review.png" alt="Clip Radar 6.25.0: scored clips from a cartoon sample stream, a tall video between Skip and Keep, and a trimming bar along the bottom"><p align="center"><sub><b>Now: Clip Radar 6.25.0</b> (23 Dec 2026)</sub></p></td>
   </tr>
 </table>
 
-| | Then (2.0.0) | Now (6.24.0) |
+| | Then (2.0.0) | Now (6.25.0) |
 | --- | --- | --- |
 | Finding moments | Chat surges and audio spikes | Chat read for what it means (by chatters, 7TV emotes, laughter in many languages), a laughter, scream and cheer detector, viewers' own clips, YouTube's Most replayed, Deep scan for quiet lines, and a look back at the moments it missed |
 | Each clip | 24 seconds each, no score | Its own length (15 s to 2 min), a score out of 100 in green, yellow or red, and the reason it was picked |
@@ -289,7 +292,7 @@ Versions follow [Semantic Versioning](https://semver.org/), and changes are reco
 
 Clip Radar was built and tested on these creators' streams and videos. Thank you to every one of them.
 
-- **[jasontheween](https://www.twitch.tv/jasontheween)**: [NMS BOXING 5](https://www.twitch.tv/videos/2910903624), the title tests and the README's earlier screenshots (shown with permission), and the CORE [Friendsgiving stream](https://www.twitch.tv/videos/2938912970), the README's screenshots.
+- **[jasontheween](https://www.twitch.tv/jasontheween)**: [NMS BOXING 5](https://www.twitch.tv/videos/2910903624), the title tests and some of the README's earlier screenshots (shown with permission), and the CORE [Friendsgiving stream](https://www.twitch.tv/videos/2938912970), others of the README's earlier screenshots.
 - **[caseoh_](https://www.twitch.tv/caseoh_)**: [LOSING MY MIND](https://www.twitch.tv/videos/2921768812), the title tests ([docs/plans/titles-v2.md](docs/plans/titles-v2.md)).
 - **[angeloDNC](https://www.twitch.tv/angelodnc)**: the Twitch stream of 9 November 2024 (the [Internet Archive's copy](https://archive.org/details/dnc241109)), used to check Find segments on a real stream (5.22.0).
 - **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.

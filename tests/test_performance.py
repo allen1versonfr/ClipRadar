@@ -540,6 +540,16 @@ check("Results: the links needed, from Exports", [n["item"] for n in r["needed"]
 check("Results: your usual per account", any(u["key"] == "tiktok:A" and u["views"] == 35 for u in r["usual"]), r["usual"])
 check("Results: progress and the settings come along", r["progress"]["week"] == 7 and r["enabled"] is True, r["progress"])
 check("Results: one platform", {x["platform"] for x in P.results([], platform="youtube", now=T0 + 10 * D, days=0)["items"]} == {"youtube"})
+_all = P.results([], platform="tiktok", now=T0 + 5.5 * D, days=0)
+_seen = []
+_real_ins, P.insights = P.insights, lambda a, p, d: _seen.append(d)
+try:
+    _pat = P.results([], platform="tiktok", now=T0 + 5.5 * D, days=0, patterns=30)
+    P.results([], platform="tiktok", now=T0 + 5.5 * D, days=90)
+finally:
+    P.insights = _real_ins
+check("Results: patterns changes what What's working looks at, not the posts listed (6.25.0)",
+      len(_pat["items"]) == len(_all["items"]) and _seen == [30, 90], _seen)
 check("Results: last 2 days only", len(P.results([], platform="tiktok", now=T0 + 5.5 * D, days=2)["items"]) == 2,
       len(P.results([], platform="tiktok", now=T0 + 5.5 * D, days=2)["items"]))
 check("a TikTok clip posted but its link not read there: 'couldn't read the link'",

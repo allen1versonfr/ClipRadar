@@ -64,6 +64,8 @@ export const VIEW_SPANS: Array<[string, string, string]> = [
   ['14', '2 wks', 'The views of the posts that went up in the last 2 weeks, added up. Views a day on average is that over 14 days.'],
   ['21', '3 wks', 'The views of the posts that went up in the last 3 weeks, added up. Views a day on average is that over 21 days.'],
   ['30', '1 month', 'The views of the posts that went up in the last month (30 days), added up. Views a day on average is that over 30 days.'],
+  ['90', '3 months', 'The views of the posts that went up in the last 3 months (90 days), added up. Views a day on average is that over 90 days.'],
+  ['365', '1 year', 'The views of the posts that went up in the last year, added up. Views a day on average is that over 365 days.'],
   ['0', 'All time', 'The views of every post you have, added up. Views a day on average is that over the days since your first post.'],
 ]
 
@@ -94,6 +96,23 @@ export function daysLine(t: ViewTotals, span: number): string {
   return `over ${plural(n, 'day')}${!span || n < span ? ', since your first post' : ''}`
 }
 
+/** 6.25.0: the posts that went up in the last `span` days (0: every post, those with no date too). */
+export const inSpan = (items: PerfPost[], span: number, now = Date.now() / 1000) =>
+  span ? items.filter(p => !!p.posted_at && p.posted_at >= now - span * 86400) : items
+
+const BEFORE: Record<number, string> = { 7: 'the week', 14: 'the 2 weeks', 21: 'the 3 weeks', 30: 'the month', 90: 'the 3 months', 365: 'the year' }
+/** "42k more than the posts from the week before": this time's total against the same length of time just before it.
+ *  Null for all time, and while your posts don't go back over all of that earlier time (it would be against a part). */
+export function beforeLine(items: PerfPost[], span: number, now = Date.now() / 1000): string | null {
+  const from = now - 2 * span * 86400, dated = items.filter(p => p.posted_at)
+  if (!span || !BEFORE[span] || !dated.some(p => p.posted_at! <= from)) return null
+  const sum = (ps: PerfPost[]) => ps.reduce((a, p) => a + (viewsNow(p) ?? 0), 0)
+  const earlier = dated.filter(p => p.posted_at! >= from && p.posted_at! < now - span * 86400)
+  if (!earlier.some(p => viewsNow(p) != null)) return null
+  const diff = sum(inSpan(dated, span, now)) - sum(earlier)
+  return diff ? `${fmtCount(Math.abs(diff))} ${diff > 0 ? 'more' : 'fewer'} than the posts from ${BEFORE[span]} before` : `The same as the posts from ${BEFORE[span]} before`
+}
+
 /** The line under a post's views: "7-day", "so far · 2 days", "first check at 13:02", "at 3 days" for a gone one. */
 export function basis(p: PerfPost): string {
   if (p.views != null && p.milestone === '7d' && !['gone', 'private'].includes(p.state)) return '7-day'
@@ -114,7 +133,7 @@ export const SPANS: Array<[string, string, string]> = [
   ['30', '1 month', 'The posts from the last month (that reached 7 days old in it). Each post is compared with the ones that went up in the month before it. Recent, and usually enough posts.'],
   ['0', 'All time', 'Every post you have, however old. Steadiest, but if your account has grown, old posts from when you were smaller pull your usual down.'],
 ]
-const SPAN_WORDS: Record<number, string> = { 7: 'the last week', 14: 'the last 2 weeks', 21: 'the last 3 weeks', 30: 'the last month' }
+const SPAN_WORDS: Record<number, string> = { 7: 'the last week', 14: 'the last 2 weeks', 21: 'the last 3 weeks', 30: 'the last month', 90: 'the last 3 months', 365: 'the last year' }
 /** "the last month", "all time" */
 export const spanWords = (span: number) => SPAN_WORDS[span] ?? 'all time'
 /** "posts in the week before it", "all earlier posts": what a post was compared with. */
@@ -253,6 +272,14 @@ export function groupPosts(items: PerfPost[]): PostGroup[] {
   for (const g of out.values()) g.posts.sort((a, b) => Number(a.platform !== 'tiktok') - Number(b.platform !== 'tiktok'))
   return [...out.values()]
 }
+
+/** A clip's views on every platform it went to, added up; null while none are read. */
+export function groupViews(g: PostGroup): number | null {
+  const vs = g.posts.map(viewsNow).filter((v): v is number => v != null)
+  return vs.length ? vs.reduce((a, v) => a + v, 0) : null
+}
+/** 6.25.0: best first; the ones with no views yet last, newest first as they came. */
+export const bestFirst = (groups: PostGroup[]) => [...groups].sort((a, b) => (groupViews(b) ?? -1) - (groupViews(a) ?? -1))
 
 // ---------------------------------------------------------------- 5.16.0: early reads, Studio, and the charts
 

@@ -42,7 +42,7 @@ export function PerformancePanel() {
     lives: 'How many live streams can be clipped at the same time (Targets included). Each records and listens all the time.',
   }
   const select = (label: string, key: 'renders' | 'downloads' | 'lives') => (
-    <label>{label}<Help label={label} text={about[key]} />
+    <label><span className="th-help">{label}<Help label={label} text={about[key]} /></span>
       <select className="input" aria-label={label} value={String(pr?.[key] ?? 1)} disabled={!pr} onChange={e => void save({ [key]: Number(e.target.value) })}>
         {(key === 'downloads' ? DOWNLOADS : PARALLEL_OPTIONS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>

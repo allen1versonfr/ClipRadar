@@ -745,8 +745,8 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
       <div className="row wrap vodx-tl-bar">
         <ZoomButtons tl={tl} />
         <span className="small muted grow">Shift and drag marks</span>
-        <Seg label="What Shift and drag marks" value={what} options={[['music', 'Music'], ['part', 'A part for Segments']]} onChange={w => setWhat(w as 'music' | 'part')} />
-        <Help label="The timeline's three rows" text={'Top row: the music. Second row: the segments, found by Suggest segments or already in Segments. Third row: smaller parts inside a segment, like one round of a game you play for hours. Shift and drag on the third row, under a segment, to mark one (it stays inside that segment), or press Start here and End here inside a segment. Send it to Segments and it is a video of its own; the segment around it stays as it is.'} />
+        <span className="row vodx-marks"><Seg label="What Shift and drag marks" value={what} options={[['music', 'Music'], ['part', 'A part for Segments']]} onChange={w => setWhat(w as 'music' | 'part')} />
+        <Help label="The timeline's three rows" text={'Top row: the music. Second row: the segments, found by Suggest segments or already in Segments. Third row: smaller parts inside a segment, like one round of a game you play for hours. Shift and drag on the third row, under a segment, to mark one (it stays inside that segment), or press Start here and End here inside a segment. Send it to Segments and it is a video of its own; the segment around it stays as it is.'} /></span>
       </div>
       {sent.length > 0 && <p className="hint" data-testid="vodx-sent">Already in Segments: {plural(sent.length, 'part')}, outlined on the
         timeline's second row (smaller parts inside a segment on the third). <a href={`#segments/${sent[0]!.id}`}>Open Segments</a></p>}

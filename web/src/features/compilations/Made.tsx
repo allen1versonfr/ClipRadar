@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, type MadeCompilation } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
@@ -14,18 +14,27 @@ const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const title = (m: MadeCompilation) => m.name.replace(/\.mp4$/i, '')
 
 /** The compilations on this PC, newest first, and the one picked with its player. */
-export function Made({ list, loading, first, onChanged, onNew, onAgain }: {
-  list: MadeCompilation[]; loading: boolean; first: string; onChanged: () => void; onNew: () => void; onAgain: (moments: number[], name: string) => void
+export function Made({ list, loading, first, onChanged, onDeleted, onNew, onAgain }: {
+  list: MadeCompilation[]; loading: boolean; first: string; onChanged: () => void; onDeleted: (name: string) => void; onNew: () => void; onAgain: (moments: number[], name: string) => void
 }) {
   const [name, setName] = useState(first)
   const [bad, setBad] = useState('')
+  const [going, setGoing] = useState('')
+  const player = useRef<HTMLVideoElement>(null)
   const toast = useToast()
   const confirm = useConfirm()
   const sel = list.find(m => m.name === name) ?? list[0]
   const send = (path: string, body: object) => api(Ok, path, body).catch(e => { toast(err(e), 'err'); return null })
   async function remove(m: MadeCompilation) {
     if (!await confirm({ title: `Delete ${title(m)}?`, ok: 'Delete', danger: true, body: `Frees ${fmtBytes(m.bytes)}. It can't be undone. The clips it was made from are kept.` })) return
-    if (await send('/api/compilation/delete', { name: m.name })) toast(`Deleted ${title(m)}.`)
+    // the player lets go of the file first: Windows won't delete one that's open
+    const v = player.current
+    if (v) { v.pause(); v.removeAttribute('src'); v.load() }
+    setGoing(m.name)
+    if (await send('/api/compilation/delete', { name: m.name })) {
+      toast(`Deleted ${title(m)}.`)
+      onDeleted(m.name)
+    } else setGoing('')
     onChanged()
   }
   if (loading) return <p className="muted pad" role="status">Loading…</p>
@@ -52,7 +61,7 @@ export function Made({ list, loading, first, onChanged, onNew, onAgain }: {
       <aside className="ex-detail cp-reel" aria-label={title(sel)}>
         <div className="cp-through">
           <h2>{title(sel)}</h2>
-          <video key={sel.name + sel.at} src={`/api/compilation/made/${encodeURIComponent(sel.name)}`} controls playsInline preload="metadata" onError={() => setBad(sel.name)} aria-label={title(sel)} />
+          <video key={sel.name + sel.at + (going === sel.name)} ref={player} src={going === sel.name ? undefined : `/api/compilation/made/${encodeURIComponent(sel.name)}`} controls playsInline preload="metadata" onError={() => setBad(sel.name)} aria-label={title(sel)} />
           {bad === sel.name && <p className="err-tx" role="alert">This can’t be played here. Show it in its folder and open it from there.</p>}
         </div>
         <p className="t2">{[sel.duration > 0 && fmtTime(sel.duration), sel.clips > 0 && plural(sel.clips, 'clip'), sel.shape && (sel.shape === 'vertical' ? 'Vertical' : 'Horizontal'), fmtBytes(sel.bytes)].filter(Boolean).join(' · ')}</p>

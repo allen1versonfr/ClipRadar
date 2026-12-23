@@ -131,7 +131,7 @@ export const Timeline = forwardRef<TimelineHandle, {
       const d = data.current
       if (d && d.pid === c.pid && d.wave.length) {       // loudness
         const [y0, y1] = LANE.wave, mid = (y0 + y1) / 2, amp = (y1 - y0) / 2, hz = d.hz || 10, base = d.hz === 1 ? d.start : d.a
-        g.fillStyle = '#3a3d46'
+        g.fillStyle = '#3a4a41'
         for (let px = 0; px < w; px++) {
           const ta = a + px / w * span, tb = a + (px + 1) / w * span
           const i0 = Math.floor((ta - base) * hz), i1 = Math.max(i0 + 1, Math.ceil((tb - base) * hz))
@@ -147,10 +147,10 @@ export const Timeline = forwardRef<TimelineHandle, {
       for (const wd of c.words) {
         if (wd.end < a || wd.start > b) continue
         const x0 = x(wd.start), x1 = Math.max(x0 + 2, x(wd.end))
-        g.fillStyle = '#25324a'; g.fillRect(x0, wy0, x1 - x0 - 1, wy1 - wy0)
+        g.fillStyle = '#2e3c34'; g.fillRect(x0, wy0, x1 - x0 - 1, wy1 - wy0)
         if (x1 - x0 > 18) {
           g.save(); g.beginPath(); g.rect(x0 + 2, wy0, x1 - x0 - 4, wy1 - wy0); g.clip()
-          g.fillStyle = '#c6d4f0'; g.fillText(wd.word.trim(), x0 + 3, (wy0 + wy1) / 2); g.restore()
+          g.fillStyle = '#f0f5f2'; g.fillText(wd.word.trim(), x0 + 3, (wy0 + wy1) / 2); g.restore()
         }
       }
       const [ey0, ey1] = LANE.ev                         // laughter, screams, cheers; chat
@@ -184,7 +184,7 @@ export const Timeline = forwardRef<TimelineHandle, {
       g.strokeStyle = acc; g.lineWidth = 1.5; g.strokeRect(xs, 13, xe - xs, H - 14)
       for (const [px, which] of [[xs, 's'], [xe, 'e']] as const) {
         const hot = hover.current === which || drag.current?.which === which
-        g.fillStyle = hot ? '#9cc0ff' : acc; g.fillRect(px - (which === 's' ? 0 : 6), 13, 6, H - 14)
+        g.fillStyle = hot ? '#8ff2b3' : acc; g.fillRect(px - (which === 's' ? 0 : 6), 13, 6, H - 14)
         if (hot) {
           const label = fmtA(which === 's' ? c.start : c.end)
           g.font = '600 10.5px Inter, sans-serif'

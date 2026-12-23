@@ -1803,8 +1803,9 @@ def _save_reports(account: str, platform: str, got: dict) -> dict:
 
 
 def results(items: list, account: str = "", platform: str = "", days: int = 90, now: Optional[float] = None,
-            span: int = USUAL_SPAN, through: Optional[date] = None) -> dict:
-    """Everything the Results screen shows (GET /api/performance/results). span: days of posts your usual is from."""
+            span: int = USUAL_SPAN, through: Optional[date] = None, patterns: Optional[int] = None) -> dict:
+    """Everything the Results screen shows (GET /api/performance/results). span: days of posts your usual is from.
+    patterns: days of posts What's working looks at (6.25.0; the same as days when not given)."""
     now = now or time.time()
     if span not in USUAL_SPANS:
         span = USUAL_SPAN
@@ -1850,7 +1851,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
             if not account or (account.split(":", 1)[0] == site)}
     return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio,
                 daily=daily, current_days=current_days, studio_figures=figures,
-                insights=insights(account, platform, days), best_times=best)
+                insights=insights(account, platform, days if patterns is None else patterns), best_times=best)
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list

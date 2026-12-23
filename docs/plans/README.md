@@ -17,7 +17,7 @@ tests, and the risks.
 | [Clip Intelligence, part 1: memory, streamers, history, learning from views](clip-intelligence-primary.md) | — | Phases 0–2 shipped in v6.0.0, v6.1.0 and v6.7.0. Phases 3–6 (Studio data and YouTube uploads, streamer pages, History, learning from views) have no date. |
 | [Clip Intelligence, part 2: later](clip-intelligence-future.md) | — | Roadmap with shipped daily Results coverage and Studio report import marked through v6.6.4 |
 | [Clipping in the background while gaming](background-clipping.md) | — | **Done (6.18.0 to 6.20.0).** Heavy work waits for a game, titles use a lighter Whisper, and Make titles while I play is optional. Native code wasn't needed: [docs/audits/gaming-2026-12-22.md](../audits/gaming-2026-12-22.md). Replaces the Rust/C++ draft of December 2026 |
-| [A new look: big video, posters and one voice](fresh-look.md) | — | Approved 2026-12-22, with mock-ups. **Phases 1 to 3 are in 6.21.0 to 6.23.0** (colours, menu and Home, then Moments, then Exports and Schedule). Next: phase 4 (Results and the rest) |
+| [A new look: big video, posters and one voice](fresh-look.md) | — | **Done (6.21.0 to 6.25.0)**, with mock-ups: colours, menu and Home, then Moments, then Exports and Schedule, then Results and the rest |
 
 **Clip Intelligence** is split in two on purpose. Part 1 tracks the shipped ledger foundation and the planned matching, streamer pages, History tab, and learning from views. Its phase 5 carries out phases 3–5 of
 [learning-from-views.md](learning-from-views.md), using that plan's thresholds. Part 2 keeps the larger ideas

@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.25.0] - 23/12/2026
+
+The last of four parts of [the new look](docs/plans/fresh-look.md): Results, and a tidy of the other screens. Clips are made and posted as before.
+
+### Added
+- **Results opens with one very big number**: the views of the posts from the time you pick, and how that compares with the same
+  length of time before it. **3 months** and **1 year** join the times you can pick.
+- **Your posts from best to worst**, each with its place, its picture and a bar against your best one. **Newest first** goes by day as
+  before, and Clip Radar remembers which you like. It shows ten at a time, with **Show more**.
+
+### Changed
+- The list shows the posts from the time picked at the top, the last month to start with. **All time** shows every post.
+- The usual tiles, **Posts missing?** and the charts are under the list. **Posted in** is beside the charts it changes.
+- A post's page opens on your best post of that time, on a card that stays in view while you scroll.
+- A post can be opened from the keyboard.
+- **Export VOD, Segments, Settings and Moments:** the last of the old greys and blues are gone, every tick is green, and the line beside
+  the list goes all the way down.
+- New pictures in the README, taken from the app on a cartoon stream drawn for it.
+
+### Fixed
+- Settings: the "?" for **Tell me when exports end** and the three **at once** choices sat on a line of their own.
+- Export VOD: the "?" for the timeline's rows dropped onto a line of its own.
+- Compilations: after deleting the video you had just made, **New** still said it was saved, with a player that couldn't play it.
+
 ## [6.24.0] - 22/12/2026
 
 ### Added

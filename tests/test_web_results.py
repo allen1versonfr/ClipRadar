@@ -128,6 +128,35 @@ try:
         first = page.locator("[data-testid=results-row][data-key='tiktok:7714000000000000000']")
         check("an account's first posts aren't compared yet", "Week done" in first.inner_text(), first.inner_text())
 
+        # 6.25.0: one big number, then the posts from best to worst; picked from the keyboard too, nothing cut off at any size
+        rows = page.eval_on_selector_all("[data-testid=results-row]", "rs => rs.map(r => r.dataset.key)")
+        check("the list is best first", rows[:2] == ["tiktok:7714000000000000006", "tiktok:7714000000000000005"], rows)
+        check("the big number adds up the posts listed", "31.1k" in page.get_by_test_id("results-total").inner_text(),
+              page.get_by_test_id("results-total").inner_text())
+        page.get_by_role("button", name="Clip number 3").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("location.hash === '#results/tiktok:7714000000000000003'")
+        check("a row opens from the keyboard", "Clip number 3" in page.get_by_test_id("results-detail").inner_text())
+        page.get_by_role("radio", name="Newest first").click()
+        page.get_by_test_id("results-day").first.wait_for()
+        rows = page.eval_on_selector_all("[data-testid=results-row]", "rs => rs.map(r => r.dataset.key)")
+        check("newest first goes by day", rows.index("youtube:Qx81abcdefg") < rows.index("tiktok:7714000000000000006"), rows)
+        page.get_by_role("radio", name="Best first").click()
+        for w, h in ((1920, 1080), (1366, 768), (1024, 680), (390, 844)):
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(150)
+            over = page.evaluate("""() => { const m = document.querySelector('.main'); return [m.scrollWidth - m.clientWidth,
+                [...document.querySelectorAll('.rs-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length] }""")
+            check(f"nothing sticks out at {w} wide", over == [0, 0], over)
+        page.set_viewport_size({"width": 1366, "height": 860})
+        first_box = page.locator(".rs-row").last.bounding_box()
+        page.locator(".rs-row").last.click()
+        panel_box = page.get_by_test_id("results-detail").bounding_box()
+        check("the picked post stays in view beside a row far down", first_box is not None and panel_box is not None
+              and 0 <= panel_box["y"] < 400, panel_box)
+        page.get_by_role("button", name="Clip number 6").click()
+        page.wait_for_function("document.querySelector('[data-testid=results-detail]')?.textContent.includes('Clip number 6')")
+
         page.set_viewport_size({"width": 1920, "height": 1080})
         search = page.get_by_role("searchbox", name="Search your posts")
         daily = page.get_by_test_id("results-daily-activity")

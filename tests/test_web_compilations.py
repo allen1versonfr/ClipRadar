@@ -203,6 +203,8 @@ with sync_playwright() as pw:
     t("cp-delete").click()
     t("confirm-yes").click()
     check("Delete takes that one", until(lambda: t("cp-made").count(), 1) == 1 and os.listdir(folder) == ["Best of the week.mp4"], os.listdir(folder))
+    t("cp-tab-new").click()
+    check("and New no longer says it was saved (6.25.0)", until(lambda: t("cp-done").count(), 0) == 0)
     check("and no clip", all(os.path.isfile(f) for f in files))
 
     for w, h in ((1920, 1009), (1100, 700), (650, 700), (390, 800)):
