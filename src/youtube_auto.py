@@ -112,11 +112,16 @@ YT_CHECKS = {
                       "new RegExp('" + _CHECKS_WORDS + "', 'i').test(d.innerText || '')))(function shown(e) { "
                       "return e.getClientRects().length > 0 || [...e.children].some(shown) }) || null)"),
 }
+# 6.31.1: by its words first, then YouTube's own ids: Publish anyway is the secondary button and Go back the primary one.
+# The primary one was taken first, which went back to the visibility step and left the video there.
 YT_CHECKS["publish_anyway"] = (
-    "(d => !d ? null : ((d.matches('ytcp-prechecks-warning-dialog') && d.querySelector('#publish-button, #primary-action-button, "
-    "#confirm-button')) || [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')].find(b => "
+    "(d => { if (!d) return null; const all = [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')]"
+    ".filter(b => b.getClientRects().length); return all.find(b => "
     "/anyway|trotzdem|de todos modos|quand même|comunque|mesmo assim|toch|このまま|仍然|그래도/i.test(b.innerText || "
-    "b.getAttribute('aria-label') || '')) || null))(" + YT_CHECKS["checks_dialog"] + ")")
+    "b.getAttribute('aria-label') || '')) || (d.matches('ytcp-prechecks-warning-dialog') && "
+    "all.find(b => /^(publish-button|secondary-action-button)$/.test(b.id))) || null })(" + YT_CHECKS["checks_dialog"] + ")")
+PRESS_AGAIN = 6.0            # seconds after a press the page didn't react to before it's pressed again (6.31.1)
+PRESSES = 3                  # times Publish, and Publish anyway, are pressed at most
 CHECKS_WAIT = 60             # seconds after Publish for YouTube to say it's out, or to ask about its checks
 VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
 # 5.13.0 (scheduled posting, phase B): the visibility step's Schedule, a date and a time. GUESSES until checked against
@@ -356,9 +361,10 @@ def _click(page: cdp.Page, what: str) -> bool:
 
 def _picked(what: str) -> str:
     """JavaScript: whether YouTube's radio button `what` is the one chosen (a paper radio button says so in aria-checked
-    and its checked attribute)."""
-    return (f"(e => !!e && (e.getAttribute('aria-checked') === 'true' || e.hasAttribute('checked') || e.checked === true))"
-            f"({what})")
+    and its checked attribute; 6.31.1: or the button inside it does)."""
+    return ("(e => { if (!e) return false; const on = x => x.getAttribute('aria-checked') === 'true' || x.hasAttribute('checked') "
+            "|| x.checked === true; return on(e) || [...e.querySelectorAll('[role=radio], input[type=radio]'), "
+            f"...(e.shadowRoot ? e.shadowRoot.querySelectorAll('[role=radio], input[type=radio]') : [])].some(on) }})({what})")
 
 
 def _pick(page: cdp.Page, what: str, check: Callable[[], None]) -> bool:
@@ -374,22 +380,31 @@ def _pick(page: cdp.Page, what: str, check: Callable[[], None]) -> bool:
     return False
 
 
-def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds: float = 0.0) -> bool:
+def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds: float = 0.0, button: str = "") -> bool:
     """5.33.0: after Publish or Schedule was pressed: wait for YouTube to say it's out. When it asks first ("We're still
-    checking your content"), Publish anyway is pressed (once; out["anyway"] says so) and the wait goes on. True once out."""
+    checking your content"), Publish anyway is pressed (out["anyway"] says so) and the wait goes on. True once out.
+    6.31.1: when the page didn't react (button, the one pressed, is still there to press and nothing was asked), it's pressed
+    again: the same video in the same dialog, so it can't go out twice."""
     done = YT_DIALOG["published"]
     seconds = seconds or CHECKS_WAIT
     end = time.time() + seconds
+    pressed, anyway, last = 1, 0, time.time()
     while time.time() < end:
         check()
-        if not out.get("anyway") and page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
-            if _click(page, YT_CHECKS["publish_anyway"]):
+        if page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
+            if (not anyway or (anyway < PRESSES and time.time() - last >= PRESS_AGAIN)) and _click(page, YT_CHECKS["publish_anyway"]):
                 out["anyway"] = True
-                end = max(end, time.time() + seconds)        # the checks' dialog took some of it: the full wait again
+                anyway += 1
+                last = time.time()
+                if anyway == 1:
+                    end = max(end, last + seconds)        # the checks' dialog took some of it: the full wait again
             time.sleep(0.5)
             continue
-        if page.eval(f"!!({done}) && !({YT_CHECKS['checks_dialog']})", timeout=10):
+        if page.eval(f"!!({done})", timeout=10):
             return True
+        if button and pressed < PRESSES and time.time() - last >= PRESS_AGAIN and _click(page, button):
+            pressed += 1
+            last = time.time()
         time.sleep(0.5)
     return False
 
@@ -400,7 +415,7 @@ def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
         if not studio_auto._click_ready(page, button, check, 60):
             return False
         out["pressed"] = True
-        return _out_or_anyway(page, check, out)
+        return _out_or_anyway(page, check, out, button=button)
     except (cdp.CDPError, OSError):
         raise studio_auto.StudioError("publish", "Lost contact with YouTube during submission. "
                                       "Check YouTube Studio before trying again to avoid a duplicate.") from None
@@ -655,6 +670,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                         f"!!({YT['file']}) && !({studio_auto._shown(TITLE_BOX)}) && !({YT['file']}).files.length", timeout=5))
 
                 page = studio_auto._prepare_tab(port, page, url, check, empty_picker)
+                studio_auto.show_window(page)
                 break
             except (cdp.CDPError, OSError) as e:
                 # 6.6.5: three tries (it was two), each in a new tab: nothing was sent yet, so none can make a second draft
@@ -694,6 +710,10 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                     raise
                 step("Reconnecting to YouTube Studio")
                 page = _again(port, page)
+        if opts and opts.get("publish") and not rest.get("published") and not rest.get("scheduled"):
+            # 6.31.1: left for you though it was to go out: what the page looked like goes into the error log
+            studio_auto._record_failure("youtube", studio_auto.StudioError("left", rest.get("left") or "It wasn't published."),
+                                        studio_auto.fingerprint(page, "youtube", private=(title, description, path)))
         return dict({"ready": True, "title": typed, "description": wrote}, **dict(rest, took=watch.took("YouTube")))
     except studio_auto.StudioError as e:
         studio_auto._record_failure("youtube", e, studio_auto.fingerprint(page, "youtube", private=(title, description, path)) if page else None)

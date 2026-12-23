@@ -89,11 +89,11 @@ function done(b) {
     if (!d) {
       d = document.createElement('ytcp-prechecks-warning-dialog');
       d.innerHTML = "<tp-yt-paper-dialog><h2>We're still checking your content</h2><p>We'll let you know if we find any issues.</p>"
-        + '<ytcp-button id=secondary-action-button><button>Go back</button></ytcp-button>'
-        + '<ytcp-button id=publish-button><button>Publish anyway</button></ytcp-button></tp-yt-paper-dialog>';
+        + '<ytcp-button id=primary-action-button><button>Go back</button></ytcp-button>'
+        + '<ytcp-button id=secondary-action-button><button>Publish anyway</button></ytcp-button></tp-yt-paper-dialog>';
       document.body.append(d);
-      d.querySelector('#secondary-action-button').onclick = () => { d.hidden = true; };
-      if (MODE === 'checking') d.querySelector('#publish-button').onclick = () => { d.hidden = true; window.__anyway = true; done(b); };
+      d.querySelector('#primary-action-button').onclick = () => { d.hidden = true; };
+      if (MODE === 'checking') d.querySelector('#secondary-action-button').onclick = () => { d.hidden = true; window.__anyway = true; done(b); };
     }
     d.hidden = false;
     return;

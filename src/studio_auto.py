@@ -19,6 +19,7 @@ time) as studio_auto.<name>. Its names are re-exported at the end of this file.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -31,6 +32,7 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.request
 from typing import Callable, Optional
 
 import cdp
@@ -210,11 +212,16 @@ def _close_profile_browser() -> bool:
 def open_browser(url: str) -> int:
     """The DevTools port of Clip Radar's TikTok window, opening it (at url) if it isn't open."""
     port = _state["port"]
-    if port and cdp.alive(port):
+    if port and cdp.alive(port) and not _windowless(port):
         return port
     # 4.36: the window may still be open from before Clip Radar restarted. Starting the browser again with the
     # same profile only hands the link to that window and exits, so the new port never answered and it failed
     port = _profile_port()
+    if port and _windowless(port):
+        # 6.31.1: Edge can go on running with its window closed. It answered, so nothing was opened and nothing showed
+        print("  The browser is running without a window; opening it again", flush=True)
+        _close_profile_browser()
+        port = 0
     if port:
         _state["port"] = port
         return port
@@ -235,6 +242,94 @@ def open_browser(url: str) -> int:
     code = _state["proc"].poll() if _state["proc"] else None
     print(f"  TikTok window: the browser didn't open a DevTools port (exit code {code})", flush=True)
     raise StudioError("browser", "The browser wouldn't open Clip Radar's TikTok window.")
+
+
+def _windowless(port: int) -> bool:
+    """6.31.1: the browser answers but has no tab open at all, so no window, and nothing in it to lose."""
+    try:
+        return not any(t.get("type") == "page" for t in cdp.targets(port))
+    except (OSError, ValueError):
+        return False
+
+
+_here = threading.local()
+_shown_at = [0.0]
+RAISE_AGAIN = 120.0         # seconds: an upload this soon after another (a batch) doesn't come in front of you again
+
+
+@contextlib.contextmanager
+def in_background(on: bool):
+    """Uploads started in here (scheduled posts) leave the window where it is: you may be in a game."""
+    before, _here.background = getattr(_here, "background", False), bool(on)
+    try:
+        yield
+    finally:
+        _here.background = before
+
+
+def show_window(page: cdp.Page) -> None:
+    """6.31.1: an upload you started shows its window: opened up when it was minimised, and in front of Clip Radar the
+    first time. Reused while minimised or behind another window, it looked as if nothing happened. Never raises."""
+    if getattr(_here, "background", False):
+        return
+    first = time.monotonic() - _shown_at[0] > RAISE_AGAIN or not _shown_at[0]
+    _shown_at[0] = time.monotonic()
+    try:
+        w = page.call("Browser.getWindowForTarget", timeout=5)
+        if (w.get("bounds") or {}).get("windowState") == "minimized":
+            page.call("Browser.setWindowBounds", timeout=5, windowId=w["windowId"], bounds={"windowState": "normal"})
+        page.call("Page.bringToFront", timeout=5)
+    except (cdp.CDPError, OSError, KeyError):
+        pass
+    if first and sys.platform == "win32" and os.environ.get("CLIPRADAR_STUDIO_HEADLESS") != "1":
+        try:
+            _raise_window(_browser_pid(_state["port"]))
+        except Exception as e:      # noqa: BLE001  a window left behind others isn't worth an upload
+            print(f"  Couldn't bring the browser window to the front ({e})", flush=True)
+
+
+def _browser_pid(port: int) -> int:
+    """The browser's own process, as it says itself."""
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=3) as r:
+        ws = json.loads(r.read().decode())["webSocketDebuggerUrl"]
+    b = cdp.Page(ws)
+    try:
+        return next(int(p["id"]) for p in b.call("SystemInfo.getProcessInfo", timeout=5)["processInfo"] if p["type"] == "browser")
+    finally:
+        b.close()
+
+
+def _raise_window(pid: int) -> None:
+    """Windows: that process's windows opened up, moved back if they're off every screen, and put in front."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    u.EnumWindows.argtypes = [proc, wintypes.LPARAM]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    for f in (u.IsWindowVisible, u.IsIconic, u.SetForegroundWindow, u.GetWindowTextLengthW):
+        f.argtypes = [wintypes.HWND]
+    u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [wintypes.HWND, wintypes.DWORD], wintypes.HANDLE
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+    found = []
+
+    def each(h, _):
+        owner, name = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+        u.GetWindowThreadProcessId(h, ctypes.byref(owner))
+        if owner.value == pid and u.IsWindowVisible(h) and u.GetWindowTextLengthW(h):
+            u.GetClassNameW(h, name, 64)
+            if name.value.startswith("Chrome_WidgetWin"):
+                found.append(h)
+        return True
+    u.EnumWindows(proc(each), 0)
+    for h in found[:1]:
+        if u.IsIconic(h):
+            u.ShowWindow(h, 9)                          # SW_RESTORE
+        if not u.MonitorFromWindow(h, 0):
+            u.SetWindowPos(h, None, 60, 60, 0, 0, 0x0001 | 0x0004)      # SWP_NOSIZE | SWP_NOZORDER
+        u.SetForegroundWindow(h)
 
 
 def _start_browser(exe: str, url: str, recovering: bool = False) -> int:
@@ -921,6 +1016,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
     page = _tab(port, url)
     try:
         page = _prepare_tab(port, page, url, check, lambda: _fresh_page(page, url, check))
+        show_window(page)
         # signed in? the first time, TikTok asks; wait for you to sign in, in that window
         first = _first(page, {"file": SELECTORS["file"], "login": SELECTORS["login"]}, 30, check)
         if first == "login":
@@ -1276,6 +1372,6 @@ from youtube_auto import (  # noqa: E402,F401
     YT_LINK, LINK_WAIT, video_link, YT_SCHEDULE, NEXT_WAIT, NEXT_EVERY, TITLE_BOX, TITLE_SETTLE, _keep_title,
     YT_CHECKS, CHECKS_WAIT, _out_or_anyway, _CHECKS_WORDS, _submit, _set_english,
     SENDING_BPS, SENDING_MARGIN, _sending, OPEN_TRIES, LANGUAGE_WAIT, _still_sending, _mark_sending,
-    DESC_BOX, DETAILS_TRIES, PICKER, SENT_QUIET, SENT_STALL, _ANY_SHOWN, _CLOSE, _CREATE, _LIMIT, _OVER, _PROBLEM, _SENDING,
+    DESC_BOX, DETAILS_TRIES, PRESS_AGAIN, PRESSES, PICKER, SENT_QUIET, SENT_STALL, _ANY_SHOWN, _CLOSE, _CREATE, _LIMIT, _OVER, _PROBLEM, _SENDING,
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
 )

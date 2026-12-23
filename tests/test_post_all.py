@@ -191,6 +191,16 @@ try:
               and len(srv.videos_) == 3, rows)
         finish(srv)
 
+        # 6.31.1, reported: it stopped on the last step with Public picked and "Checking 4%" at the bottom. YouTube asks
+        # about its checks there, and Go back was pressed instead of Publish anyway
+        for name, page in (("YouTube still checking: Publish anyway, not Go back", {"checks": True}),
+                           ("... in a language Clip Radar doesn't know", {"checks": "words"}),
+                           ("a press of Publish the page didn't take is made again", {"deaf_publish": 1})):
+            srv, rows, job = batch(2, **page)
+            check(f"{name}: published, once each", [(x["state"], x.get("times"), x.get("vis")) for x in srv.videos_]
+                  == [("published", 1, "PUBLIC")] * 2 and all(r["state"] == "published" for r in rows), (srv.videos_, rows))
+            finish(srv)
+
         # no way to a second upload on the page: a video still being sent isn't cancelled by loading it again
         srv, rows, job = batch(2, create=False, send=6.0)
         check("no Create button: another tab, and nothing being sent is cancelled",
