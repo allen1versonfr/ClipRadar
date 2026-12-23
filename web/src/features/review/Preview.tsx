@@ -85,7 +85,7 @@ export function Preview({ clip, video, thumb, opts, marks, safety, replace, trac
         }
       }
       const dw = drag.current?.what.startsWith('wm') ? Number(drag.current.what.slice(2)) : -1
-      drawMarks(g, ms, Wd, Ht, Math.max(0, t - c.start), dw, () => {}).forEach((b, i) => { hits.current[`wm${i}`] = b })
+      drawMarks(g, ms, Wd, Ht, Math.max(0, t - c.start), dw, () => {}, Wd * 1080 / outSize(o)[0]).forEach((b, i) => { hits.current[`wm${i}`] = b })
       const sel = drag.current ? drag.current.what : hover.current
       if (sel) drawSelection(g, hits.current[sel], !!drag.current)
     }

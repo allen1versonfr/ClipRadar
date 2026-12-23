@@ -36,6 +36,8 @@ import camlearn  # noqa: E402
 import framecams  # noqa: E402
 import titleemotes  # noqa: E402
 import framing  # noqa: E402
+import sfx  # noqa: E402
+import speakers  # noqa: E402
 import locations  # noqa: E402
 import render_queue  # noqa: E402
 import server as S  # noqa: E402  shared state and helpers, read as S.<name> at call time
@@ -233,6 +235,75 @@ def preview_extras(pid: str, pr: dict, start: float, end: float, opts: dict) -> 
     return out
 
 
+# ---------------------------------------------------------------- 6.28.0: sound effects, and who's talking
+
+def sounds_of(pr: dict, cid, a: float, b: float, amount: str, words: Optional[list] = None) -> list:
+    """The sounds Clip Radar would put on a clip (sfx.plan), from the words the clip was heard with, so Moments' preview
+    and the export get the same ones. words: used instead when the clip has none yet (absolute times)."""
+    d = S._find_clip(pr, cid) or {}
+    return sfx.plan(pr.get("analysis"), a, b, d.get("words") or words, amount)
+
+
+def sound_cues(ro, placed: Optional[list], a: float, b: float) -> list:
+    """What the render mixes in between a and b: placed (seconds of the video) as seconds into the clip."""
+    if ro.sfx == "off" or not placed:
+        return []
+    return [{"t": round(c["t"] - a, 3), "s": c["s"]} for c in placed if a <= c["t"] < b]
+
+
+_who_jobs: dict = {}            # (pid, start, end) -> {"error", "at"} while a clip is being listened to, or why it couldn't be
+_who_lock = threading.Lock()
+
+
+def who_talks(pid: str, pr: dict, cid, a: float, b: float) -> dict:
+    """Moments' preview: who talks when in a clip (speakers.turns): {"state": "ready" | "working" | "waiting" | "error",
+    "turns", "step", "error"}. Worked out in the background the first time; "waiting": its words aren't heard yet."""
+    got = speakers.known(pr, a, b)
+    if got is not None:
+        return {"state": "ready", "turns": got}
+    if not (pr.get("info") or {}).get("has_audio", True):
+        return {"state": "ready", "turns": []}
+    d = S._find_clip(pr, cid) or {}
+    if not d.get("listened"):
+        return {"state": "waiting", "turns": []}
+    if not d.get("words"):
+        return {"state": "ready", "turns": []}
+    key = (pid, round(a, 1), round(b, 1))
+    with _who_lock:
+        j = _who_jobs.get(key)
+        if j and j.get("error") and time.time() - j["at"] < 60:
+            return {"state": "error", "turns": [], "error": j["error"]}
+        if j and not j.get("error"):
+            return {"state": "working", "turns": [], "step": j["step"]}
+        j = _who_jobs[key] = {"step": "Telling the voices apart" if speakers.ready() else f"Getting the voice model ({speakers.MODEL_MB} MB, once)", "at": time.time()}
+
+    def go():
+        try:
+            speakers.turns(pr, a, b, d["words"])
+            with _who_lock:
+                _who_jobs.pop(key, None)
+        except Exception as e:      # noqa: BLE001  said in Moments; the captions stay in one colour
+            import errorlog
+            errorlog.exc("speakers")
+            with _who_lock:
+                _who_jobs[key] = {"error": f"Couldn't tell the voices apart: {str(e)[:160]}", "at": time.time()}
+    threading.Thread(target=go, daemon=True, name="speakers").start()
+    return {"state": "working", "turns": [], "step": j["step"]}
+
+
+def tag_words(it: dict, pr: dict, words: list, check=lambda: None) -> list:
+    """The words of a render with who says each (speakers.tag). it["whole"]: the clip an exact preview is a part of."""
+    a, b = it.get("whole") or (it["start"], it["end"])
+    if not words or all(w.get("sp") is not None for w in words):
+        return words
+    who = speakers.known(pr, a, b)
+    if who is None:
+        heard = [dict(w, start=w["start"] + it["start"], end=w["end"] + it["start"]) for w in words]
+        d = S._find_clip(pr, it.get("clip_id")) or {}
+        who = speakers.turns(pr, a, b, d.get("words") or heard, check)
+    return speakers.tag(words, who, it["start"])
+
+
 _previews: dict = {}
 
 
@@ -247,7 +318,7 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
     it = {"start": seg_a, "end": seg_b, "title": str(c.get("title") or "")[:120], "post": "",
           "words": S._clean_words(c.get("words")), "fix_spans": checkflow.render_spans(d) if d else [],
           "keep_fps": [f["fp"] for f in (d.get("safety") or {}).get("flags", []) if f.get("status") in ("accepted", "dismissed")],
-          "cancel": False}
+          "cancel": False, "whole": (start_, end_), "clip_id": c.get("id")}
     job = S.new_job("preview")
     old = _previews.get(pid)
     if old and old["status"] == "running":
@@ -282,6 +353,10 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
             ro.punch_at = [t - (seg_a - float(c["start"])) for t in render.punch_beats(pr.get("analysis"), float(c["start"]),
                                                                                    float(c["end"]))]
             ro.punch_at = [t for t in ro.punch_at if 0 <= t <= seg_b - seg_a]
+        placed = sfx.clean(c.get("sfx"))
+        if placed is None and ro.sfx == "auto":
+            placed = sounds_of(pr, c.get("id"), start_, end_, ro.sfx_amount)
+        ro.sfx_at = sound_cues(ro, placed, seg_a, seg_b)
         name = f"preview_{int(time.time() * 1000)}.mp4"
         job["step"] = "Rendering"
         render.render_clip(pr["video"], seg_a, seg_b, os.path.join(outdir, name), ro, title=title,

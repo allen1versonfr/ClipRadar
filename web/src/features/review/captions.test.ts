@@ -37,5 +37,7 @@ describe('fixing captions', () => {
     const c = { ...clip, ...editLine(clip, 0, 'we got them', o)! } as Clip
     expect(snapshot(c).words_edit!.map(w => w.word)).toEqual(['we', 'got', 'them', 'no', 'way'])
     expect(snapshot(clip).words_edit).toBeUndefined()
+    const [a, b] = [snapshot(c).save, snapshot(c).save]          // numbered, so the server can tell a late one
+    expect([a[0] === b[0], Number(b[1]) > Number(a[1])]).toEqual([true, true])
   })
 })

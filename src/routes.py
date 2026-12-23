@@ -75,6 +75,8 @@ import targets
 import ytclips
 import remote
 import session
+import sfx
+import speakers
 import watermarks
 
 import render_queue
@@ -523,6 +525,22 @@ class Handler(BaseHTTPRequestHandler):
                 eid = titleemotes.find(name, *titleemotes.of_project(S.projects.get((q.get("pid") or [""])[0]) or {}))
             path = titleemotes.picture(eid)
             return self._send_file(path, "image/png", cache=bool(q.get("id"))) if path else self._err("7TV doesn't have that emote.", 404)
+        if p == "/api/sfx":
+            # 6.28.0: Moments › Sounds: Clip Radar's own sounds, and the ones in your Sound effects folder
+            return self._json({"sounds": [{"key": k, "label": v} for k, v in sfx.SOUNDS.items()]
+                               + [{"key": k, "label": os.path.splitext(k[3:])[0], "mine": True} for k in sfx.mine()]})
+        if p == "/api/sfx/sound":
+            data = sfx.wav((q.get("key") or [""])[0])
+            if not data:
+                return self._err("That sound isn't there any more.", 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+            return None
         if p == "/api/spelling":
             # the spelling fixes (spelling.py), for suggestions as you type a title or post caption
             return self._json(spelling.view())
@@ -1726,7 +1744,8 @@ class Handler(BaseHTTPRequestHandler):
                 if preview:          # what a fix would do, without doing it
                     d = copy.deepcopy(d)
                 if len(ids) == 1 and any(k in body for k in ("start", "title", "state", "words_edit", "postText")):
-                    S._apply_clip_state(pr, d, body)       # the clip as it is in the app right now
+                    # the clip as it is in the app right now (a preview is of a copy: it doesn't count as a save)
+                    S._apply_clip_state(pr, d, dict(body, save=None) if preview else body)
                 if d.get("state") == "kept" and action in ("fix", "undo", "fix_all"):
                     if len(ids) > 1:
                         out.append(S._check_view(d))       # a clip already rendering is left as it is
@@ -1999,6 +2018,32 @@ class Handler(BaseHTTPRequestHandler):
             if not (math.isfinite(a) and math.isfinite(b)) or b <= a:
                 return self._err("Bad clip.")
             return self._json(previews.preview_extras(str(body.get("pid")), pr, a, b, dict(body.get("opts") or {})))
+
+        if p == "/api/sfx/folder":
+            # your own sounds: the folder they go in, opened
+            studio.reveal(sfx.readme())
+            return self._json({"ok": True, "folder": sfx.folder()})
+
+        if p in ("/api/sfx/plan", "/api/speakers", "/api/speakers/main"):
+            # 6.28.0: one clip's sounds (previews.sounds_of), and who talks when in it (previews.who_talks)
+            pid = str(body.get("pid"))
+            pr = S.projects.get(pid)
+            if not pr:
+                return self._err("This session expired. Press Find clips again.", 404)
+            if p == "/api/speakers/main":
+                try:
+                    speakers.make_main(pr, int(body.get("person")))
+                except (TypeError, ValueError):
+                    return self._err("Bad person.")
+            try:
+                a, b = float(body["start"]), float(body["end"])
+            except (KeyError, TypeError, ValueError):
+                return self._err("Bad clip.")
+            if not (math.isfinite(a) and math.isfinite(b)) or not a < b <= a + 3600:
+                return self._err("Bad clip.")
+            if p == "/api/sfx/plan":
+                return self._json({"cues": previews.sounds_of(pr, body.get("id"), a, b, str(body.get("amount") or "normal"))})
+            return self._json(previews.who_talks(pid, pr, body.get("id"), a, b))
 
         if p == "/api/export":
             prefs = exports.save(body)

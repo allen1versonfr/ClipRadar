@@ -313,10 +313,14 @@ export const Target = z.looseObject({
 })
 export type Target = z.infer<typeof Target>
 /** 5.23.0: a target went live: how you're told, and the alerts given */
-export const TargetAlerts = z.looseObject({ desktop: z.boolean().default(true), app: z.boolean().default(true), discord: z.string().default('') })
+export const TargetAlerts = z.looseObject({ desktop: z.boolean().default(true), app: z.boolean().default(true), discord: z.string().default(''),
+  /** 6.28.0: also when a recording goes wrong */
+  trouble: z.boolean().default(true) })
 export type TargetAlerts = z.infer<typeof TargetAlerts>
 export const LiveAlert = z.looseObject({ id: z.string(), target: z.string().default(''), name: z.string().default(''),
-  platform: z.string().default('twitch'), source: z.string().default(''), at: z.number().default(0), test: z.boolean().default(false) })
+  platform: z.string().default('twitch'), source: z.string().default(''), at: z.number().default(0), test: z.boolean().default(false),
+  /** 6.28.0: about a recording (gone wrong, or fine again) rather than a target going live: what to say, and which */
+  text: z.string().default(''), live: z.string().default(''), bad: z.boolean().default(false) })
 export type LiveAlert = z.infer<typeof LiveAlert>
 export const Targets = z.looseObject({ targets: z.array(Target).default([]), watching: z.boolean().default(false),
   alerts: TargetAlerts.default(TargetAlerts.parse({})), recent: z.array(LiveAlert).default([]),
@@ -339,6 +343,8 @@ export const Source = z.looseObject({
   cancelling: z.boolean().optional(),
   moments: z.number().default(0),
   chat_state: z.string().default(''),
+  /** 6.28.0: what's wrong with the recording right now */
+  trouble: z.looseObject({ kind: z.string().default(''), text: z.string().default('') }).optional(),
   vod: z.string().default('off'),       // a live stream: the full stream being saved (keeping), joined (saving), saved
   todo: z.number().default(0),          // an open video's clips left to review
   duration: z.number().default(0),      // and its length, in seconds
@@ -899,7 +905,20 @@ export type ExportFormat = z.infer<typeof ExportFormat>
 export const Flag = z.looseObject({ label: z.string().default(''), text: z.string().default(''), status: z.string().default('open') })
 
 /** A caption word (start and end in seconds of the video). */
-export const Word = z.looseObject({ start: z.number(), end: z.number(), word: z.string().default('') })
+export const Word = z.looseObject({ start: z.number(), end: z.number(), word: z.string().default(''),
+  /** 6.28.0: who says it, when you set it yourself (Text › Captions › A colour for each person) */
+  sp: z.number().optional() })
+/** A sound effect on a clip (6.28.0): t in seconds of the video. */
+export const Cue = z.looseObject({ t: z.number(), s: z.string() })
+export type Cue = z.infer<typeof Cue>
+export const SoundPlan = z.looseObject({ cues: z.array(Cue).default([]) })
+/** The sounds there are: Clip Radar's, and your own from the Sound effects folder. */
+export const Sounds = z.looseObject({ sounds: z.array(z.looseObject({ key: z.string(), label: z.string(), mine: z.boolean().default(false) })).default([]) })
+export type Sounds = z.infer<typeof Sounds>
+/** Who talks when in a clip: [start, end, person], person 0 the main one. */
+export const Speakers = z.looseObject({ state: z.string(), turns: z.array(z.tuple([z.number(), z.number(), z.number()])).default([]),
+  step: z.string().default(''), error: z.string().default('') })
+export type Speakers = z.infer<typeof Speakers>
 
 /** A suggested clip, as /api/project and /api/clips send it (server.py; what you did to it is saved with the VOD). */
 /** A moment's YouTube edit (5.4, Moments › YouTube too): only what was changed for it differs from the TikTok edit.
@@ -936,6 +955,8 @@ export const Clip = z.looseObject({
   yt: YtEdit.optional().catch(undefined),
   /** Moments › No captions / No watermark (5.6): this clip without them */
   noCaptions: z.boolean().optional(), noWatermark: z.boolean().optional(),
+  /** 6.28.0: the sounds you placed or changed on it; none: the ones Clip Radar finds */
+  sfx: z.array(Cue).nullish().catch(undefined),
 })
 export type Clip = z.infer<typeof Clip>
 
@@ -984,6 +1005,7 @@ export const ClipsUpdate = z.looseObject({ clips: z.array(Clip).default([]), gem
 /** A live session as Review shows it (/api/live/<id>): its state, the stream's hype so far, the moments clipped. */
 export const LiveView = z.looseObject({
   id: z.string(), channel: z.string().default(''), title: z.string().default(''), status: z.string().default('starting'),
+  trouble: z.looseObject({ kind: z.string().default(''), text: z.string().default('') }).optional(),
   error: z.string().nullish(), recorded: z.number().default(0), curve: z.array(z.number()).default([]),
   chat_per_min: z.number().default(0), chat_connected: z.boolean().default(false), chat_state: z.string().default(''),
   chat_delay: z.number().default(0), delay_auto: z.boolean().default(false), delay_sure: z.boolean().default(false),

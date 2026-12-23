@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.27.0" src="https://img.shields.io/badge/version-6.27.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.28.0" src="https://img.shields.io/badge/version-6.28.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -61,9 +61,11 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Auto titles and captions.** Whisper transcribes each clip. The title is the best line said near the peak, what chat agreed on or was talking about ("Chat lost it over the haircut"), or one that fits the mood, and every clip of a stream gets its own. Each gets a post caption and hashtags: the streamer, the game being played, what chat talked about and the mood.
 - **Edit like CapCut.** Drag the title and captions anywhere on the frame, fix any caption line by typing over it, and add your own captions.
   - Five caption styles: Pop, Highlight, Karaoke, Glow and Clean.
+  - A colour for each person (off unless you turn it on): the voices are told apart on your PC, and the streamer keeps your normal style.
   - Four title styles.
   - 7TV emotes in the title, drawn as pictures the way emojis are, with the streamer's own emotes first.
   - Eight bundled fonts, including Montserrat, Anton, Bebas Neue and Bangers.
+- **Sound effects** (Sounds tab, off unless you turn them on): a boom, a record scratch, an air horn and seven more. Clip Radar finds the moments that suit one, or you place them by hand, your own sounds too.
 - **Layouts and framing:** facecam above gameplay, the whole frame (following the streamer's face), the facecam alone, or a blurred fit. The facecam box follows the camera by itself when it's moved, resized or a guest joins, and learns from the boxes you fix. On react content it stays on the streamer, not the person in the video. Auto-frame finds a facecam or a person and frames the layout you're on (or picks one). Titles and captions size themselves to fit the frame, and a title you haven't moved keeps off the streamer's face.
   - **Look** (Layout tab): Brighter for dark games, Vivid, Punchy, Soft or No colour, on the picture only, at the strength you pick.
   - **Punch-in** (Layout tab): a short push toward the streamer on the clip's biggest moments, then back out, so a clip reads as edited rather than raw footage.
@@ -140,10 +142,11 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.25 | **The new look is finished**: Results with one very big number and your posts from best to worst, and every other screen tidied to match |
 | 23 Dec | 6.26 | **7TV emotes in titles**, and facecam boxes that fit the camera better and never take in the whole screen |
 | 23 Dec | 6.27 | **Facecams found by the room behind them**: right on react content, and when the camera moves |
+| 23 Dec | 6.28 | **Sound effects**, found by itself or placed by hand, **a caption colour for each person**, and a warning when a recording goes wrong. The preview shows text at its real size |
 
 ### What's next
 
-1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [a disk space check](https://github.com/allen1versonfr/ClipRadar/issues/215) and [an alert when a recording stalls](https://github.com/allen1versonfr/ClipRadar/issues/216), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
 2. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
 
 None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
@@ -265,6 +268,9 @@ src/
   secret.py       encrypted storage for sign-ins (Windows DPAPI)
   titles.py       auto titles and post captions
   titleemotes.py  7TV emotes in titles: finding them, and their pictures
+  sfx.py          sound effects on clips: the sounds, and where one fits
+  speakers.py     who's talking, for a caption colour for each person (CAM++)
+  recwatch.py     a warning when a live recording goes wrong
   safety.py       content check (TOS scanner) and censoring
   vodexport.py    Export VOD: a whole video with muting and captions, and the copyright (music) scan
   songerase.py    Erase song: takes a song out of the sound and keeps talking and game sound (TIGER)
@@ -323,7 +329,7 @@ Clip Radar was built and tested on these creators' streams and videos. Thank you
 - **CORE ([@createownruneverything](https://www.youtube.com/@createownruneverything))**: [$1 VS $10,000 RESTAURANTS IN JAPAN](https://www.youtube.com/watch?v=ANoZNWQXYZ4), the speed and efficiency audit.
 - **The ranking tests** ([scripts/ranking_corpus.txt](scripts/ranking_corpus.txt)), public Twitch VODs from [stableronaldo](https://www.twitch.tv/stableronaldo), [hasanabi](https://www.twitch.tv/hasanabi), [plaqueboymax](https://www.twitch.tv/plaqueboymax), [jinnytty](https://www.twitch.tv/jinnytty), [realkatieb](https://www.twitch.tv/realkatieb), [e11ysa](https://www.twitch.tv/e11ysa), [itskreas](https://www.twitch.tv/itskreas), [mirssadvm](https://www.twitch.tv/mirssadvm), [peereira7](https://www.twitch.tv/peereira7), [bisteconee](https://www.twitch.tv/bisteconee), [papaplatte](https://www.twitch.tv/papaplatte), [coachlim](https://www.twitch.tv/coachlim), [indoorscream](https://www.twitch.tv/indoorscream), [ster](https://www.twitch.tv/ster), [paache_](https://www.twitch.tv/paache_), [agaamuza](https://www.twitch.tv/agaamuza), [ariathome](https://www.twitch.tv/ariathome), [tarik](https://www.twitch.tv/tarik) and [BLAST Premier](https://www.twitch.tv/blastpremier), with the clips their viewers made.
 
-**Tools and models:** [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [TwitchDownloader](https://github.com/lay295/TwitchDownloader), [Whisper](https://github.com/openai/whisper) through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [EfficientAT](https://github.com/fschmid56/EfficientAT) (laughs, screams and cheers), [TIGER](https://github.com/JusperLee/TIGER) and [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (songs), [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) (faces), [ShazamIO](https://github.com/shazamio/ShazamIO), React, pywebview, Inno Setup and PyInstaller. Fonts under the Open Font License and Apache License: Inter, Anton, Montserrat, Poppins, Bebas Neue, Bangers and Luckiest Guy.
+**Tools and models:** [FFmpeg](https://ffmpeg.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [TwitchDownloader](https://github.com/lay295/TwitchDownloader), [Whisper](https://github.com/openai/whisper) through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [EfficientAT](https://github.com/fschmid56/EfficientAT) (laughs, screams and cheers), [TIGER](https://github.com/JusperLee/TIGER) and [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (songs), [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) (faces), [CAM++](https://github.com/modelscope/3D-Speaker) (who's talking), [ShazamIO](https://github.com/shazamio/ShazamIO), React, pywebview, Inno Setup and PyInstaller. Fonts under the Open Font License and Apache License: Inter, Anton, Montserrat, Poppins, Bebas Neue, Bangers and Luckiest Guy.
 
 **Ideas** (never code) came from [CapCut](https://www.capcut.com/), YouTube Studio's Erase song, [Concat](https://github.com/jub0t/concat) and [PhotoCraft](https://github.com/storytold/photocraft).
 

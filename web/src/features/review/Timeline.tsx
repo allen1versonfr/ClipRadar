@@ -40,9 +40,11 @@ const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(pref
  *  and the playhead; Alt doesn't), click to move the playhead, wheel to pan, Ctrl+wheel to zoom. */
 export const Timeline = forwardRef<TimelineHandle, {
   clip: Clip; dur: number; video: () => HTMLVideoElement | null; locked: boolean
+  /** 6.28.0: the clip's sound effects, marked along the top */
+  sounds?: number[] | undefined
   onDrag: (start: number, end: number) => void
   onDragEnd: (which: 's' | 'e') => void
-}>(function Timeline({ clip, dur, video, locked, onDrag, onDragEnd }, ref) {
+}>(function Timeline({ clip, dur, video, locked, sounds, onDrag, onDragEnd }, ref) {
   const cv = useRef<HTMLCanvasElement>(null)
   const view = useRef({ a: 0, b: 60, key: '' })
   const goal = useRef({ a: 0, b: 60 })                   // where the view is gliding to (wheel, zoom, following)
@@ -50,8 +52,8 @@ export const Timeline = forwardRef<TimelineHandle, {
   const fetching = useRef(false)
   const drag = useRef<{ which: 's' | 'e' | 'seek'; moved: boolean }>(undefined)
   const hover = useRef<'s' | 'e' | null>(null)
-  const props = useRef({ clip, dur, locked, onDrag })
-  props.current = { clip, dur, locked, onDrag }
+  const props = useRef({ clip, dur, locked, sounds, onDrag })
+  props.current = { clip, dur, locked, sounds, onDrag }
 
   /** the view goes to a..b: gliding there, or at once when asked (Fit, a new clip) or with reduce motion */
   function go(a: number, b: number, now = false) {
@@ -191,6 +193,13 @@ export const Timeline = forwardRef<TimelineHandle, {
           const tw = g.measureText(label).width + 8, lx = clamp(px - tw / 2, 0, w - tw)
           g.fillStyle = '#f0f5f2'; g.fillRect(lx, 14, tw, 14); g.fillStyle = '#080c0a'; g.textBaseline = 'middle'; g.fillText(label, lx + 4, 21)
         }
+      }
+      g.fillStyle = '#ffb648'                            // sound effects: a note's place, as a small diamond
+      for (const t of props.current.sounds ?? []) {
+        const px = x(t)
+        if (px < 0 || px > w) continue
+        g.fillRect(px - 0.5, 20, 1, H - 21)
+        g.beginPath(); g.moveTo(px, 15); g.lineTo(px + 5, 20); g.lineTo(px, 25); g.lineTo(px - 5, 20); g.fill()
       }
       const ph = x(now)                                  // the playhead
       if (ph >= 0 && ph <= w) {

@@ -26,7 +26,7 @@ describe('7TV emotes in a title (6.26.0)', () => {
   })
   it('draws the picture among the words; a title without one is drawn whole, as before', () => {
     const calls: unknown[][] = []
-    const g = { measureText: (s: string) => ({ width: s.length * 10 }), fillRect: () => {}, fillText: (...a: unknown[]) => calls.push(['text', ...a]),
+    const g = { measureText: (s: string) => ({ width: s.length * 10 }), fillRect: () => {}, beginPath: () => {}, rect: () => {}, fill: () => {}, fillText: (...a: unknown[]) => calls.push(['text', ...a]),
       strokeText: () => {}, drawImage: (...a: unknown[]) => calls.push(['pic', ...a]) } as unknown as CanvasRenderingContext2D
     drawTitle(g, 'Chat :KEKW: lost it', 540, 960, DEFAULTS, null, 0, () => pic())
     expect(calls.map(c => c[0] === 'pic' ? 'pic' : c[1])).toEqual(['Chat ', 'pic', ' lost it'])

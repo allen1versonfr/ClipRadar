@@ -2,7 +2,7 @@ import type { Clip, Mark, Safety } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
 import { lookFilter } from './look'
 import { EMOTE_H, emoteMarks, emoteWidth, type Pic } from './emotes'
-import { fontCss, fontOf, imageBox, markAnchor, textSize, wmUrl } from '../watermark/geometry'
+import { baseline, drawTextMark, exportFont, fontOf, imageBox, markAnchor, wmUrl } from '../watermark/geometry'
 
 // The clip preview, drawn the way the export renders it (engine.build_filter and build_ass), ported
 // from the original page (src/ui/app.js: layoutDraw, drawTitle, captionAt, drawCaption, drawWatermark).
@@ -257,13 +257,34 @@ export function titleTopPx(text: string, Wd: number, Ht: number, o: RenderOpts, 
   return moved === ty ? top : (moved - (boxed ? pad : 0)) * Ht / H
 }
 
+/** Words in lines no wider than width, as the export wraps them (libass): as many as fit on each, then words moved down
+ *  while that makes a line and the next more alike. */
+export function wrapLike<T>(words: T[], wide: (ws: T[]) => number, width: number): T[][] {
+  const lines: T[][] = [[]]
+  for (const w of words) {
+    const l = lines.at(-1)!
+    if (l.length && wide([...l, w]) > width) lines.push([w]); else l.push(w)
+  }
+  for (let moved = true; moved;) {
+    moved = false
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const a = lines[i]!, b = lines[i + 1]!
+      if (a.length < 2) continue
+      const a2 = a.slice(0, -1), b2 = [a.at(-1)!, ...b]
+      if (Math.abs(wide(a2) - wide(b2)) < Math.abs(wide(a) - wide(b))) { lines[i] = a2; lines[i + 1] = b2; moved = true }
+    }
+  }
+  return lines
+}
+
 export function drawTitle(g: CanvasRenderingContext2D, title: string, Wd: number, Ht: number, o: RenderOpts,
   face: Face | null = null, capY = 0, pic: (name: string) => Pic | null = () => null): Box {
   const { text, pics } = emoteMarks(title, pic)          // 6.26.0: 7TV emotes, a character each while it's laid out
   const k = Wd / outSize(o)[0], st = o.title_style
   const fs1080 = titleSize(text, o), fs = fs1080 * k
   const pad = Math.max(8, Math.floor(fs1080 / 4)) * k
-  g.font = fontCss(o.title_font, fs); g.textAlign = 'center'; g.textBaseline = 'top'
+  exportFont(g, o.title_font, fs); g.textAlign = 'center'
+  const base = baseline(o.title_font, fs)
   const x = clamp(Number(o.title_x), 0.3, 0.7) * Wd, top = titleTopPx(text, Wd, Ht, o, face, capY, fs1080)
   const wrapW = 2 * (Math.min(x, Wd - x) - 90 * k), lines: string[] = []
   // a line in parts, its words and its emotes; a line without any is measured and drawn whole, as ever
@@ -284,24 +305,22 @@ export function drawTitle(g: CanvasRenderingContext2D, title: string, Wd: number
       at += w
     }
   }
-  let line = ''
-  for (const w of text.trim().split(/\s+/)) {
-    const t = line ? `${line} ${w}` : w
-    if (measure(t) > wrapW && line) { lines.push(line); line = w } else line = t
-  }
-  if (line) lines.push(line)
-  const lh = fs * 1.19, tw = Math.max(...lines.map(measure))
+  for (const l of wrapLike(text.trim().split(/\s+/), ws => measure(ws.join(' ')), wrapW)) lines.push(l.join(' '))
+  const lh = fs, tw = Math.max(...lines.map(measure))
   if (st === 'outline' || st === 'yellow') {
     const ob = titleBorder(o, Math.floor(fs / k)) * k
     g.lineJoin = 'round'; g.lineWidth = ob * 2; g.strokeStyle = '#000'
     g.fillStyle = st === 'yellow' ? TITLE_YELLOW : String(o.title_color || '#ffffff')
-    lines.forEach((l, i) => put(l, top + i * lh, (s, at) => { if (ob > 0) g.strokeText(s, at, top + i * lh); g.fillText(s, at, top + i * lh) }))
+    lines.forEach((l, i) => put(l, top + i * lh, (s, at) => { if (ob > 0) g.strokeText(s, at, top + i * lh + base); g.fillText(s, at, top + i * lh + base) }))
     return { x: x - tw / 2 - ob, y: top - ob, w: tw + 2 * ob, h: lines.length * lh + ob }
   }
   const [fill, boxc] = st === 'dark' ? ['#fff', 'rgba(20,20,20,.9)'] : st === 'accent' ? ['#141414', String(o.caption_color)] : ['#141414', '#fff']
-  const bw = tw + 2 * pad, bh = lines.length * lh + 2 * pad - (lh - fs)
-  g.fillStyle = boxc; g.fillRect(x - bw / 2, top, bw, bh)
-  g.fillStyle = fill; lines.forEach((l, i) => put(l, top + pad + i * lh, (s, at) => g.fillText(s, at, top + pad + i * lh)))
+  const bw = tw + 2 * pad, bh = lines.length * lh + 2 * pad
+  // a box behind each line, as wide as it is, in one piece
+  g.fillStyle = boxc; g.beginPath()
+  for (const [i, l] of lines.entries()) { const w = measure(l) + 2 * pad; g.rect(x - w / 2, top + i * lh, w, lh + 2 * pad) }
+  g.fill()
+  g.fillStyle = fill; lines.forEach((l, i) => put(l, top + pad + i * lh, (s, at) => g.fillText(s, at, top + pad + i * lh + base)))
   return { x: x - bw / 2, y: top, w: bw, h: bh }
 }
 
@@ -369,7 +388,7 @@ export function chunksFor(c: Pick<Clip, 'words' | 'start' | 'end'>, o: RenderOpt
     const prev = ch.at(-1)
     // a line typed in the Captions tab stays together (g); otherwise runs of speech end at pauses and sentence
     // ends, and each is split into balanced lines
-    const brk = prev && ((w.g || prev.g) ? w.g !== prev.g : (w.start - prev.end > 0.6 || /[.?!]$/.test(prev.word)))
+    const brk = prev && ((w.g || prev.g) ? w.g !== prev.g : (w.start - prev.end > 0.6 || /[.?!]$/.test(prev.word) || (!!o.speakers && (w.sp ?? 0) !== (prev.sp ?? 0))))   // someone else talks
     if (brk) { runs.push(ch); ch = [] }
     ch.push(w)
   }
@@ -404,7 +423,7 @@ export function censorWord(c: Clip, w: Word, safety: Pick<Safety, 'enabled' | 'c
     && f.status !== 'dismissed' && t >= (f.start ?? 0) - 0.02 && t <= (f.end ?? 0) + 0.02) ? maskWord(w.word) : w.word
 }
 
-export interface Cap { texts: string[]; hi: number; t0: number; wt?: number; emph?: boolean[] }
+export interface Cap { texts: string[]; hi: number; t0: number; wt?: number; emph?: boolean[]; theirs?: string | undefined }   // theirs: someone else's colour (6.28.0)
 export function captionAt(c: Clip, t: number, o: RenderOpts, table: Record<string, string>, safety?: Pick<Safety, 'enabled' | 'censor' | 'censor_categories'>): Cap | null {
   t -= (Number(o.caption_offset) || 0) / 1000          // captions moved earlier or later (Text › Timing)
   for (const ch of chunksFor(c, o)) {
@@ -412,10 +431,16 @@ export function captionAt(c: Clip, t: number, o: RenderOpts, table: Record<strin
       let hi = 0
       ch.words.forEach((w, j) => { if (w.start <= t) hi = j })
       return { texts: ch.words.map(w => { const x = replaceWord(censorWord(c, w, safety), table); return o.uppercase ? x.toUpperCase() : x }),
-        hi, t0: ch.start, wt: ch.words[hi]!.start, emph: ch.words.map(w => !!o.caption_emph && emphasised(w.word)) }
+        hi, t0: ch.start, wt: ch.words[hi]!.start, emph: ch.words.map(w => !!o.caption_emph && emphasised(w.word)), theirs: personColour(o, ch.words[0]!.sp) }
     }
   }
   return null
+}
+
+/** The caption colour of person sp; none for the main person, whose captions keep the style as it is. */
+export const personColour = (o: RenderOpts, sp: number | undefined): string | undefined => {
+  const cs = Array.isArray(o.speaker_colors) && o.speaker_colors.length ? o.speaker_colors : ['#4fd1ff']
+  return o.speakers && sp ? cs[(sp - 1) % cs.length] : undefined
 }
 
 export function capAnchor(capY: number, Wd: number, Ht: number, o: RenderOpts): [number, number] {
@@ -426,28 +451,14 @@ export function capAnchor(capY: number, Wd: number, Ht: number, o: RenderOpts): 
 }
 
 export function drawCaption(g: CanvasRenderingContext2D, cap: Cap, capY: number, Wd: number, Ht: number, t: number, o: RenderOpts): Box {
-  const k = Wd / outSize(o)[0], st = o.caption_style, hi = String(o.caption_color)
+  const k = Wd / outSize(o)[0], st = o.caption_style
+  // someone else: their colour, with the word being said in white (glow: the glow is their colour)
+  const hi = !cap.theirs ? String(o.caption_color) : st === 'glow' ? cap.theirs : '#fff', base = cap.theirs && st !== 'glow' ? cap.theirs : '#fff'
   const [cx, cy] = capAnchor(capY, Wd, Ht, o)
   const chars = cap.texts.join(' ').length, capX = Math.floor(cx / k)
   const fs1080 = captionSize(cap.texts, o, 2 * (Math.min(capX, outSize(o)[0] - capX) - 70)), fs = fs1080 * k
-  g.font = fontCss(o.caption_font, fs); g.textAlign = 'left'; g.textBaseline = 'middle'
-  const sp = g.measureText(' ').width, widths = cap.texts.map(w => g.measureText(w).width)
-  const maxW = 2 * (Math.min(cx, Wd - cx) - 70 * k), lines: number[][] = [[]]
-  let lw = 0
-  cap.texts.forEach((_w, i) => {
-    if (lw && lw + sp + widths[i]! > maxW) { lines.push([]); lw = 0 }
-    lines.at(-1)!.push(i); lw += (lw ? sp : 0) + widths[i]!
-  })
-  const spacing = clamp(Number(o.caption_spacing) || 100, 100, 200)
-  if (spacing > 100 && lines.length > 1 && cap.texts.length > 1) {
-    // more line spacing: two balanced lines, split where the render splits them (engine._join_lines)
-    const half = chars / 2
-    let acc = 0, best = 1, bd = Infinity
-    for (let i = 1; i < cap.texts.length; i++) { acc += cap.texts[i - 1]!.length + 1; if (Math.abs(acc - half) < bd) { bd = Math.abs(acc - half); best = i } }
-    lines.length = 0
-    lines.push([...Array(best).keys()], [...Array(cap.texts.length - best).keys()].map(i => i + best))
-  }
-  const lh = fs * 1.15 + (lines.length > 1 ? fs * (spacing - 100) / 100 : 0), y0 = cy - (lines.length - 1) * lh / 2
+  g.save()                                     // (the letter spacing is the captions' own)
+  exportFont(g, o.caption_font, fs, k); g.textAlign = 'left'
   const bord = Math.max(4, Math.floor(fs1080 / 12)) * k * clamp(Number(o.cap_outline ?? 100), 0, 250) / 100
   // the same animations as the render: how a group comes in, and how the word being said moves
   let motion = String(o.caption_motion || (o.caption_anim ? 'pop' : 'none'))
@@ -456,53 +467,66 @@ export function drawCaption(g: CanvasRenderingContext2D, cap: Cap, capY: number,
   const sc = motion === 'pop' && age >= 0 && age < dur ? 1.14 - 0.14 * age / dur : 1
   const inP = clamp(age / (2 * dur), 0, 1)
   const alpha = motion === 'fade' || motion === 'slide' ? inP : 1, dy = motion === 'slide' ? fs * 0.6 * (1 - inP) : 0
-  const wordScale = () => {
-    if (wage < 0 || wage >= dur) return 1
-    if (motion === 'word') return 1.32 - 0.32 * wage / dur
-    if (motion === 'bounce') return wage < dur / 2 ? 0.7 + 0.52 * wage / (dur / 2) : 1.22 - 0.22 * (wage - dur / 2) / (dur / 2)
-    return 1
-  }
+  // the word being said, bigger than the rest: it takes that much more room on its line, as in the export
+  const end = st === 'glow' ? 1.12 : 1, big = (() => {
+    if (motion !== 'word' && motion !== 'bounce') return end
+    if (wage < 0 || wage >= dur) return end
+    if (motion === 'word') return 1.32 + (end - 1.32) * wage / dur
+    return wage < dur / 2 ? 0.7 + 0.52 * wage / (dur / 2) : 1.22 + (end - 1.22) * (wage - dur / 2) / (dur / 2)
+  })()
+  const scaleOf = (i: number) => (i === cap.hi ? big : 1)
+  const sp = g.measureText(' ').width, widths = cap.texts.map((w, i) => g.measureText(w).width * scaleOf(i))
+  const wide = (idx: number[]) => idx.reduce((a, i) => a + widths[i]!, 0) + sp * (idx.length - 1)
+  const maxW = 2 * (Math.min(cx, Wd - cx) - 70 * k), all = cap.texts.map((_w, i) => i)
+  const spacing = clamp(Number(o.caption_spacing) || 100, 100, 200)
+  // more line spacing: a caption too wide for one line is split into two balanced ones (engine._join_lines); otherwise
+  // it's wrapped where it's full
+  let lines: number[][], gap = 0
+  if (spacing > 100 && all.length > 1 && chars * fs * (o.uppercase ? 0.62 : 0.54) > maxW) {
+    let acc = 0, best = 1, bd = Infinity
+    for (let i = 1; i < all.length; i++) { acc += cap.texts[i - 1]!.length + 1; if (Math.abs(acc - chars / 2) < bd) { bd = Math.abs(acc - chars / 2); best = i } }
+    lines = [all.slice(0, best), all.slice(best)]; gap = fs * (spacing - 100) / 100
+  } else lines = wrapLike(all, wide, maxW)
+  const heights = lines.map(idx => fs * Math.max(1, ...idx.map(scaleOf)))
+  const tall = heights.reduce((a, h) => a + h, 0) + gap * (lines.length - 1), y0 = cy - tall / 2
   g.save(); g.globalAlpha *= alpha; g.translate(0, dy); g.translate(cx, cy); g.scale(sc, sc); g.translate(-cx, -cy)
   let minX = Infinity, maxX = -Infinity
   lines.forEach((idx, li) => {
-    const lwid = idx.reduce((a, i) => a + widths[i]!, 0) + sp * (idx.length - 1)
+    const lwid = wide(idx)
     let x = cx - lwid / 2
     minX = Math.min(minX, x); maxX = Math.max(maxX, x + lwid)
-    const y = y0 + li * lh
+    const y = y0 + heights.slice(0, li).reduce((a, h) => a + h + gap, 0) + baseline(o.caption_font, heights[li]!)
     for (const i of idx) {
       const on = i === cap.hi, word = cap.texts[i]!
       if (motion === 'reveal' && i > cap.hi) { x += widths[i]! + sp; continue }     // not said yet: its place is kept
-      const ws = on && (motion === 'word' || motion === 'bounce') ? wordScale() : 1
+      const ws = scaleOf(i)
       g.save()
-      if (ws !== 1) { g.translate(x + widths[i]! / 2, y); g.scale(ws, ws); g.translate(-(x + widths[i]! / 2), -y) }
+      if (ws !== 1) { g.translate(x, y); g.scale(ws, ws); g.translate(-x, -y) }
       const strong = !!cap.emph?.[i] && !on
       g.lineJoin = 'round'
       g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 0
       if (st === 'clean') {
         const sh = clamp(Number(o.cap_shadow ?? 100), 0, 250) / 100
         g.shadowColor = sh ? 'rgba(0,0,0,.6)' : 'transparent'; g.shadowBlur = 6 * k * sh; g.shadowOffsetX = g.shadowOffsetY = 4 * k * sh
-        g.fillStyle = strong ? hi : '#fff'; g.fillText(word, x, y)
+        g.fillStyle = strong ? hi : base; g.fillText(word, x, y)
       } else if (st === 'glow') {
-        const s2 = on ? 1.12 : 1
-        g.save(); g.translate(x + widths[i]! / 2, y); g.scale(s2, s2); g.translate(-(x + widths[i]! / 2), -y)
         g.shadowColor = hi; g.shadowBlur = Math.max(5, fs1080 / 8) * k * 1.6
         g.lineWidth = bord * 2; g.strokeStyle = hi; g.strokeText(word, x, y)
         g.shadowBlur = 0; g.fillStyle = '#fff'; g.fillText(word, x, y)
-        g.restore()
       } else if (st === 'box' && on) {
         g.lineWidth = Math.max(8, Math.floor(fs1080 * 0.22)) * k * 2; g.strokeStyle = hi; g.strokeText(word, x, y)
         g.fillStyle = '#141414'; g.fillText(word, x, y)
       } else {
         g.lineWidth = bord * 2; g.strokeStyle = '#000'; g.strokeText(word, x, y)
-        g.fillStyle = (st === 'pop' && on) || (st === 'karaoke' && i <= cap.hi) || (strong && st !== 'karaoke') ? hi : '#fff'
+        g.fillStyle = (st === 'pop' && on) || (st === 'karaoke' && i <= cap.hi) || (strong && st !== 'karaoke') ? hi : base
         g.fillText(word, x, y)
       }
       g.restore()
       x += widths[i]! + sp
     }
   })
-  g.restore()
-  return { x: minX - bord, y: y0 - lh / 2 - bord, w: maxX - minX + 2 * bord, h: lines.length * lh + 2 * bord }
+  g.restore(); g.restore()
+  return { x: minX - bord, y: y0 - bord, w: maxX - minX + 2 * bord, h: tall + 2 * bord }
 }
 
 // ---- watermark layers (Settings › Watermark), with each layer's box for dragging
@@ -515,32 +539,22 @@ export function wmImage(path: string, onLoad: () => void): HTMLImageElement {
   return im
 }
 export function drawMarks(g: CanvasRenderingContext2D, marks: Mark[], Wd: number, Ht: number, t: number, dragging: number,
-  onLoad: () => void): Array<Box | null> {
+  onLoad: () => void, textW = Wd): Array<Box | null> {
   return marks.map((m, i) => {
     if (i !== dragging && (t < m.start || (m.end && t > m.end))) return null
-    let bw: number, bh: number, fs = 0, pad = 0, im: HTMLImageElement | undefined
     g.save()
-    if (m.kind === 'image') {
-      im = wmImage(m.image, onLoad)
-      if (!im.complete || !im.naturalWidth) { g.restore(); return null }
-      ;({ bw, bh } = imageBox(m, Wd, im.naturalWidth, im.naturalHeight))
-    } else {
-      ;({ fs, pad } = textSize(m, Wd))
-      g.font = fontCss(m.font, fs)
-      bw = g.measureText(m.text).width + 2 * pad; bh = fs * 1.2 + 2 * pad
-    }
-    const [x, y] = markAnchor(m, Wd, Ht, bw, bh)
     g.globalAlpha = clamp(m.opacity / 100, 0.05, 1)
-    g.translate(x + bw / 2, y + bh / 2); g.rotate(m.rotation * Math.PI / 180); g.translate(-bw / 2, -bh / 2)
-    if (im) g.drawImage(im, 0, 0, bw, bh)
-    else {
-      if (m.box) { g.fillStyle = m.box_color; g.fillRect(0, 0, bw, bh) }
-      g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = m.color
-      if (!m.box && m.outline) { g.strokeStyle = 'rgba(0,0,0,.9)'; g.lineWidth = Math.max(1, fs / 7); g.lineJoin = 'round'; g.strokeText(m.text, pad, pad + fs * 0.1) }
-      g.fillText(m.text, pad, pad + fs * 0.1)
-    }
+    let box: Box
+    if (m.kind === 'image') {
+      const im = wmImage(m.image, onLoad)
+      if (!im.complete || !im.naturalWidth) { g.restore(); return null }
+      const { bw, bh } = imageBox(m, Wd, im.naturalWidth, im.naturalHeight), [x, y] = markAnchor(m, Wd, Ht, bw, bh)
+      g.translate(x + bw / 2, y + bh / 2); g.rotate(m.rotation * Math.PI / 180)
+      g.drawImage(im, -bw / 2, -bh / 2, bw, bh)
+      box = { x, y, w: bw, h: bh }
+    } else box = drawTextMark(g, m, Wd, Ht, textW)
     g.restore()
-    return { x, y, w: bw, h: bh }
+    return box
   })
 }
 

@@ -94,7 +94,10 @@ USE
                      stream is on air. A YouTube livestream's chat is read too
                      (through yt-dlp), the same way as Twitch chat.
     Watching for     streamers (Targets) that Clip Radar clips on its own as soon
-                     as they go live. Add puts one on the list.
+                     as they go live. Add puts one on the list. Alerts says
+                     how you're told, also when a recording goes wrong (6.28.0):
+                     no new video for 3 minutes, stopped by an error, or the
+                     disk running out of room for the full stream.
     Running now      every video being opened and every stream being clipped,
                      with its progress. Open, Pause (Resume carries on where the
                      download stopped), Cancel or Stop each one by itself; one
@@ -109,7 +112,7 @@ USE
     The middle shows the selected clip exactly as the TikTok will look (layout,
     title, word-by-word captions), with Skip and Keep either side of it.
     Playing, trimming and the whole stream are in the bar along the bottom.
-    The inspector on the right has four tabs:
+    The inspector on the right has five tabs:
       Clip       title, post caption and how loud the clip is
       Captions   every caption line with its time. Click a line to jump to it,
                  type over it to fix a word (Enter to save), x to delete it,
@@ -121,6 +124,7 @@ USE
       Layout     shape (vertical 9:16, square 1:1, wide 16:9), cam + game,
                  whole frame, cam only or blur fit, facecam box, focus, zoom,
                  follow the streamer's face, look, saved framings
+      Sounds     sound effects, found by itself or placed by hand (6.28.0)
     Drag the title or the captions on the preview to move them; a line shows
     when they're centred, and the shaded areas are covered by TikTok's own
     buttons. Text > Reset positions puts them back.
@@ -562,6 +566,18 @@ CAPTIONS
   name between colons, like :KEKW:. It's drawn as a picture among the words,
   the streamer's own emotes first. Animated ones show as a still picture, and
   the post caption and file name say the emote's name.
+  A colour for each person (6.28.0): in the Text tab, under Captions. The
+  voices in a clip are told apart, and everyone but the main person gets
+  their own caption colour. The first time, it downloads a 28 MB voice model;
+  after that it works offline, on your PC. The Captions tab has a dot beside
+  each line: click it to give the line to someone else. "This is the
+  streamer" swaps who the main person is, in every clip of the stream.
+  People talking over each other, or very short lines, can be mixed up.
+  Sound effects (6.28.0): in the Sounds tab. Off, By itself (Clip Radar finds
+  moments that suit a sound) or By hand. Add one at the playhead, hear it,
+  move it to the playhead, change or remove it. "Add your own sounds" opens a
+  folder for MP3 and WAV files. The orange marks on the timeline are where
+  the sounds are.
   Spelling: under a title or post caption, Clip Radar points out common
   mistakes and chat-style typing ("dont", "teh", a lone "i") with a Fix
   spelling button; titles from chat come out fixed. The boxes you type in

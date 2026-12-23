@@ -33,6 +33,7 @@ import numpy as np
 
 import paths
 import procjob
+import sfx
 
 if "engine" not in sys.modules:
     # imported before engine: engine imports this module itself once the helpers below are defined, so engine is
@@ -122,6 +123,14 @@ class RenderOpts:
     # 4.45 punch-in: a short push toward the subject on the clip's big beats (Layout › Punch-in)
     punch: str = "off"              # off | subtle | strong
     punch_at: list = field(default_factory=list)   # seconds into the clip (punch_beats), filled in at render time
+    # 6.28.0: sound effects (sfx.py): Moments › Sounds
+    sfx: str = "off"                # off | auto | manual
+    sfx_amount: str = "normal"      # few | normal | lots (auto)
+    sfx_volume: int = 100           # percent
+    sfx_at: list = field(default_factory=list)     # [{"t": seconds into the clip, "s": sound}], filled in at render time
+    # 6.28.0: Text › Captions › A colour for each person (speakers.py): the words' "sp" says who; person 0 keeps the style
+    speakers: bool = False
+    speaker_colors: tuple = ("#4FD1FF", "#FF8AD8", "#7CF29A")
     # 6.17.0 the picture's colours (Layout › Look): never the title, captions or watermark
     look: str = "none"              # none | key of LOOKS
     look_amount: int = 100          # how much of it, percent
@@ -851,7 +860,8 @@ def _chunks(words: list, o: "RenderOpts", clip_len: float) -> list:
         if prev and (w.get("g") or prev.get("g")):
             brk = w.get("g") != prev.get("g")      # a line typed in the app stays one caption
         else:
-            brk = bool(cur) and (w["start"] - prev["end"] > 0.6 or prev["word"][-1:] in ".?!")
+            brk = bool(cur) and (w["start"] - prev["end"] > 0.6 or prev["word"][-1:] in ".?!"
+                                 or (o.speakers and (w.get("sp") or 0) != (prev.get("sp") or 0)))   # someone else talks
         if brk:
             runs.append(cur)
             cur = []
@@ -1108,6 +1118,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     chunks = _chunks(caption_words(words, o), o, clip_len)
     for ci, ch in enumerate(chunks):
         texts = [_ass_escape(w["word"].upper() if o.uppercase else w["word"]) for w in ch]
+        hl, base = hi, white
+        who = int(ch[0].get("sp") or 0) if o.speakers else 0
+        if who:                                 # someone else: their colour, with the word being said in white
+            theirs = _ass_color(o.speaker_colors[(who - 1) % len(o.speaker_colors)])
+            hl, base = (theirs, white) if style == "glow" else (white + "&", theirs.rstrip("&"))
         emph = [o.caption_emph and _emphasised(w["word"]) for w in ch]
         chars = sum(len(t) for t in texts) + len(texts) - 1
         # shrink long chunks so they stay on one or two lines
@@ -1128,8 +1143,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 en = st + 0.08
             parts = []
             for k, t in enumerate(texts):
-                if emph[k] and k != wi and style in ("pop", "glow", "box", "clean"):
-                    t = f"{{\\c{hi}}}{t}{{\\c{white}&}}"          # a strong word stays in the highlight colour
+                if emph[k] and k != wi and style in ("pop", "box", "clean"):   # (glow: its outline is that colour already)
+                    t = f"{{\\c{hl}}}{t}{{\\c{base}&}}"          # a strong word stays in the highlight colour
                 if motion == "reveal" and k > wi:
                     parts.append(f"{{\\alpha&HFF&}}{t}{{\\alpha&H00&}}")   # not said yet: room kept, nothing shown
                     continue
@@ -1142,30 +1157,32 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                                 f"\\t({dur // 2},{dur},\\fscx{end_sc}\\fscy{end_sc})")
                     inner = t
                     if style == "pop":
-                        inner = f"{{\\c{hi}}}{t}{{\\c{white}&}}"
+                        inner = f"{{\\c{hl}}}{t}{{\\c{base}&}}"
                     elif style == "karaoke":
-                        inner = f"{{\\c{hi}}}{t}{{\\c{white}&}}"
+                        inner = f"{{\\c{hl}}}{t}{{\\c{base}&}}"
                     elif style == "box":
-                        inner = (f"{{\\3c{hi}\\bord{max(8, int(fs * 0.22))}\\c{dark}&}}{t}"
-                                 f"{{\\3c{black}&\\bord{ob(max(4, fs // 12))}\\c{white}&}}")
+                        inner = (f"{{\\3c{hl}\\bord{max(8, int(fs * 0.22))}\\c{dark}&}}{t}"
+                                 f"{{\\3c{black}&\\bord{ob(max(4, fs // 12))}\\c{base}&}}")
                     parts.append(f"{{{grow}}}{inner}{{\\fscx100\\fscy100}}")
                     continue
                 if style == "pop":
-                    parts.append(f"{{\\c{hi}}}{t}{{\\c{white}&}}" if k == wi else t)
+                    parts.append(f"{{\\c{hl}}}{t}{{\\c{base}&}}" if k == wi else t)
                 elif style == "glow":
                     parts.append(f"{{\\fscx112\\fscy112}}{t}{{\\fscx100\\fscy100}}" if k == wi else t)
                 elif style == "karaoke":
-                    parts.append(f"{{\\c{hi}}}{t}{{\\c{white}&}}" if k <= wi else t)
+                    parts.append(f"{{\\c{hl}}}{t}{{\\c{base}&}}" if k <= wi else t)
                 elif style == "box":
-                    parts.append(f"{{\\3c{hi}\\bord{max(8, int(fs * 0.22))}\\c{dark}&}}{t}{{\\3c{black}&\\bord{ob(max(4, fs // 12))}\\c{white}&}}"
+                    parts.append(f"{{\\3c{hl}\\bord{max(8, int(fs * 0.22))}\\c{dark}&}}{t}{{\\3c{black}&\\bord{ob(max(4, fs // 12))}\\c{base}&}}"
                                  if k == wi else t)
                 else:
                     parts.append(t)
             lead = ""
             if style == "glow":
-                lead = f"\\3c{hi}\\bord{ob(max(4, fs // 12))}\\blur{max(5, fs // 8)}"
+                lead = f"\\3c{hl}\\bord{ob(max(4, fs // 12))}\\blur{max(5, fs // 8)}"
             if style == "box":
                 lead = f"\\bord{ob(max(4, fs // 12))}"
+            if base != white:
+                lead += f"\\c{base}&"
             pop = ""
             place = f"\\pos({x},{y})"
             if wi == 0:                    # how the chunk comes in
@@ -1662,12 +1679,31 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if m in ("mute", "bleep") and b > a and a < length:
             spans.append((max(0.0, a), min(length, b), m))
     cmd_path = os.path.join(work, f"vc_{tag}.cmd")
+    fx_path = os.path.join(work, f"vc_{tag}.fx.wav")
     if spans and info["has_audio"]:
         graph, commands = mute_graph(spans, length, audio_filter(o), ain, f"vc_{tag}.cmd")
         if commands:
             with open(cmd_path, "w", encoding="utf-8") as f:
                 f.write(commands)
         af = ";" + graph
+    fx = 0
+    if o.sfx_at and not picture_only:
+        try:
+            fx = sfx.track(o.sfx_at, length, fx_path)
+        except Exception as e:      # noqa: BLE001  a sound that can't be read never costs you the clip
+            log(f"Sound effects skipped: {str(e)[:160]}")
+            warn("Made without its sound effects: they couldn't be read.")
+    if fx:
+        # laid over the finished sound (evened out, muted, bleeped), so a boom doesn't make the voice quieter
+        n = len(wm_imgs) + len(em_names) + (2 if audio_src else 1)
+        vol = max(0, min(200, int(o.sfx_volume))) / 100
+        put = f"[{n}:a:0]volume={vol:.2f},aformat=sample_rates=48000:channel_layouts=stereo"
+        if info["has_audio"]:
+            main = af[:-3] if af else f";[{ain}]{audio_filter(o)}"
+            af = (f"{main},aformat=sample_rates=48000:channel_layouts=stereo[am_];{put}[fx_];"
+                  "[am_][fx_]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89:level=false,aresample=48000[a]")
+        else:
+            af = f";{put}[a]"
 
     def filters(lo: RenderOpts, path: Optional[list], cams: bool = True) -> str:
         """The whole filter_complex for layout lo (captions, censoring, watermark, export size)."""
@@ -1742,7 +1778,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         vf = filters(o, fr.get("path") or None)
     except Exception:
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p_ in (ass_path, cmd_path):
+        for p_ in (ass_path, cmd_path, fx_path):
             try:
                 os.remove(p_)
             except OSError:
@@ -1775,8 +1811,10 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             cmd += ["-i", emotes[n][0]]
         if audio_src:
             cmd += ["-t", f"{length:.3f}", "-i", audio_src]
+        if fx:
+            cmd += ["-i", fx_path]
         cmd += ["-filter_complex", vf, "-map", "[v]"]
-        if info["has_audio"] and af:
+        if af:
             cmd += ["-map", "[a]", *acodec, "-ar", "48000"]
         elif info["has_audio"]:
             cmd += ["-map", ain, *acodec, "-af", audio_filter(o), "-ar", "48000"]
@@ -2003,7 +2041,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if slot:
             _hw_slots.release()
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p in (tmp_path, ass_path, cmd_path):
+        for p in (tmp_path, ass_path, cmd_path, fx_path):
             try:
                 os.remove(p)
             except OSError:

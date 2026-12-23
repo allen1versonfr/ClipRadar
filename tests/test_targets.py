@@ -244,7 +244,7 @@ import discordhook  # noqa: E402
 import notify  # noqa: E402
 HOOK = "https://discord.com/api/webhooks/123456789012/" + "a" * 68
 check("alerts: a Windows notification and one in Clip Radar unless turned off, no Discord until a webhook is given",
-      targets.alerts() == {"desktop": True, "app": True, "discord": ""}, targets.alerts())
+      targets.alerts() == {"desktop": True, "app": True, "discord": "", "trouble": True}, targets.alerts())
 try:
     targets.set_alerts({"discord": "https://example.com/not-a-webhook"})
     refused = False

@@ -297,6 +297,7 @@ class LiveSession:
         self.status = "starting"          # starting | waiting | recording | reconnecting | ended | stopped | error
                                           # (only _set_status changes it after this)
         self.error = ""
+        self.trouble: dict = {}           # 6.28.0: what's wrong with the recording right now (recwatch.py): {"kind", "text"}
         self.started = _now()
         self.segments: list = []               # {path, start, dur, name}
         self.loud: list = []                   # dB per second
@@ -432,7 +433,7 @@ class LiveSession:
             total_chat = self.scorer.stats["messages"]
         return {
             "id": self.id, "channel": self.channel, "title": self.title, "source": self.source,
-            "status": self.status, "error": self.error, "recorded": self.recorded,
+            "status": self.status, "error": self.error, "trouble": dict(self.trouble), "recorded": self.recorded,
             "edge": edge, "started": self.started, "curve": curve,
             "chat_per_min": recent, "chat_total": fin["chat_total"] if fin else total_chat, "chat_connected": self.irc_ok,
             "chatters": fin["chatters"] if fin else self.scorer.chatters,

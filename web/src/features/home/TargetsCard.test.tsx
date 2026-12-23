@@ -167,7 +167,7 @@ describe('Targets', () => {
     await waitFor(() => expect(sent('/api/targets/alerts')).toContainEqual({ discord: 'https://discord.com/api/webhooks/1/x' }))
     fireEvent.click(within(box).getByTestId('alert-test'))
     await waitFor(() => expect(sent('/api/targets/alerts')).toContainEqual({ test: true }))
-    expect(box.querySelectorAll('[data-help]').length).toBe(3)                 // each choice says what it does
+    expect(box.querySelectorAll('[data-help]').length).toBe(4)                 // each choice says what it does
     fireEvent.click(screen.getAllByTestId('target-edit')[0]!)
     const alertOn = await screen.findByTestId('target-alert') as HTMLInputElement
     expect(alertOn.checked).toBe(true)

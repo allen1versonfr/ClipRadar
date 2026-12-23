@@ -35,6 +35,7 @@ import procjob
 import render
 import whisper
 import safety
+import sfx
 import screen
 import ytextra
 import cleanup
@@ -154,6 +155,13 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
           "fix_spans": checkflow.render_spans(d) if d else [],
           "keep_fps": [f["fp"] for f in ((d or {}).get("safety") or {}).get("flags", [])
                        if f.get("status") in ("accepted", "dismissed")]}
+    mode = it["opts"].get("sfx")
+    if mode in ("auto", "manual"):
+        # 6.28.0: the sounds as they are in Moments now: yours, or the ones found for it. Found now rather than when it
+        # renders, so it's what the preview plays, even if the project is closed by then
+        it["sfx"] = sfx.clean(c["sfx"] if "sfx" in c else (d or {}).get("sfx"))
+        if it["sfx"] is None and mode == "auto" and d and d.get("listened"):
+            it["sfx"] = previews.sounds_of(pr, c.get("id"), start_, end_, it["opts"].get("sfx_amount") or "normal")
     if it["title"] != str(c.get("title") or "")[:120]:
         # 6.26.0: the title as it's drawn, with its 7TV emotes; everywhere else a title goes, an emote is its name
         it["title_art"] = str(c.get("title") or "")[:120]
@@ -207,7 +215,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     it["export"] = ex
     it["name_fields"] = exports.fields_for(dict(d or {}, title=it["title"]), dict(pr, streamer_display=S._streamer_name(pr)),
                                            ex["preset"], number=it["clip_id"])
-    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it.get("title_art") or it["title"], it["opts"], ex], sort_keys=True,
+    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it.get("title_art") or it["title"], it["opts"], ex, it.get("sfx")], sort_keys=True,
                            default=str)
     mx = exports.PRESETS[ex["preset"]].get("max_len")
     if mx and end_ - start_ > mx:
@@ -590,6 +598,14 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         words = exports.replace_words(words, exports.load().get("replace"))   # Settings › Captions › Replace words
     if not ro.captions:
         words = []
+    if words and ro.speakers:                # Text › Captions › A colour for each person
+        try:
+            words = previews.tag_words(it, pr, words, check)
+        except engine.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001  the clip is made all the same, its captions in one colour
+            errorlog.exc("speakers")
+            it["warning"] = f"Everyone's captions are in one colour: the voices couldn't be told apart ({str(e)[:100]})."
     if it.get("platform") == "youtube":
         title = ""                      # YouTube shows the title under the video: no TikTok title card on it
     return words, title, post, spans, mode
@@ -685,6 +701,12 @@ def _render_item(it: dict):
     set_stage(it, "preparing", "Getting captions ready")
     timer.mark("captions and content check")
     words, title, post, spans, mode = _render_inputs(it, pr, ro, check, timer)
+    if ro.sfx != "off":                      # Moments › Sounds: placed on it, or found (when it was kept, or now)
+        placed = it.get("sfx")
+        if placed is None and ro.sfx == "auto":
+            placed = previews.sounds_of(pr, it.get("clip_id"), it["start"], it["end"], ro.sfx_amount,
+                                         [dict(w, start=w["start"] + it["start"], end=w["end"] + it["start"]) for w in words or []])
+        ro.sfx_at = previews.sound_cues(ro, placed, it["start"], it["end"])
     srt_words = list(words or []) if ro.captions else []
     if subs == "srt":
         words = []                                  # subtitles as a file only, not burned in
