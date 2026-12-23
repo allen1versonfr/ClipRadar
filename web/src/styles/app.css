@@ -1701,3 +1701,6 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .ctx-menu button:disabled { color: var(--tx2); cursor: default; }
 .ctx-menu small { display: block; margin-top: 2px; }
 .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+/* 6.30.0: Upload all to YouTube is the big green one once a set is exported */
+.segv-upall-go { min-height: 46px; padding-inline: 22px; font-size: 15px; font-weight: 700; justify-content: center; }

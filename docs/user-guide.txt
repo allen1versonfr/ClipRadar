@@ -778,7 +778,9 @@ SEGMENTS (PARTS OF A STREAM, EDITED TOGETHER)
   size and quality (no captions: YouTube makes its own). Deal with music and flagged words removes
   or mutes music as the copyright scan suggests and mutes flagged words in
   the categories Settings > Content check mutes, so scan the video in Export
-  VOD first. The file goes in the Segments folder (next to your project
+  VOD first. With two or more videos exported, the big green button is
+  Upload all to YouTube, and Export is grey (6.30.0).
+  The file goes in the Segments folder (next to your project
   folders, or where you choose in Settings > Storage).
 
 PERFORMANCE

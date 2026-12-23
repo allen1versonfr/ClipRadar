@@ -67,6 +67,7 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     renderIt()
     const btn = await screen.findByTestId('segv-export')
     expect(btn.textContent).toBe('Export 2 videos · 0:50')
+    expect(btn.classList.contains('primary')).toBe(true)             // nothing to upload yet: the green one
     fireEvent.click(btn)
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/export')?.[1]).toMatchObject({ id: 'e1', mode: 'each', segment: '' }))
   })
@@ -194,6 +195,11 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     expect(document.getElementById(go.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/one after another.*skipped.*the rest still go up/)
     expect(box.getAllByTestId('segv-upload-row').map(r => r.textContent)).toEqual(['Opening.mp4 In YouTube Studio',
       "The fight.mp4 Failed: YouTube Studio didn't take the title.", 'Late.mp4 Already in YouTube Studio, left as it is'])
+    // 6.30.0: it's the green one now, and Export isn't
+    const ex = screen.getByTestId('segv-export')
+    expect(go.classList.contains('primary')).toBe(true)
+    expect(ex.classList.contains('primary')).toBe(false)
+    expect(ex.textContent).toMatch(/^Export 2 videos again/)
     fireEvent.click(go)
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1' }))
   })
