@@ -257,9 +257,11 @@ with sync_playwright() as pw:
                  for f in fs if f.endswith(".mp4") and f == os.path.basename(q.get("path") or q.get("file") or q.get("name") or "")), q.get("path") or "")
     if os.path.isfile(path):
         got = colours(path, 8.2), colours(path, 1.2)
-        check("the export's captions are coloured as the preview's", got[0]["cyan"] > 1 and got[0]["yellow"] < .1 and got[1]["yellow"] > .3 and got[1]["cyan"] < .1, got)
-        # (a video keeps half the colour detail, so a letter's edges are paler in it)
-        check("and as much of the picture", .5 < got[0]["cyan"] / friend["cyan"] < 1.15 and .5 < got[1]["yellow"] / main["yellow"] < 1.15, (got, friend, main))
+        check("the export's captions are coloured as the preview's", got[0]["cyan"] > 1 and got[0]["yellow"] < .1 and got[1]["yellow"] > .1 and got[1]["cyan"] < .1, got)
+        # (the video's letters are smaller than a browser's at the same font size, by how much depends on the font, and a video
+        #  keeps half the colour detail: so not the same amount, but both people's must have shrunk alike)
+        shrunk = got[0]["cyan"] / friend["cyan"], got[1]["yellow"] / main["yellow"]
+        check("and both people's as much smaller", .25 < min(shrunk) and max(shrunk) < 1.15 and max(shrunk) / min(shrunk) < 1.3, (shrunk, got, friend, main))
         raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
 
         def odd(t):                         # what's there besides the two tones
