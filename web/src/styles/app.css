@@ -1692,3 +1692,12 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 }
 @media (pointer: coarse) { .hs-open { min-height: 44px; display: flex; align-items: center; } .hs-label.edit .ibtn { min-width: 44px; min-height: 44px; }
   .hs-card details summary { padding-block: 12px; min-height: 44px; box-sizing: border-box; } }      /* 44 px tall, keeping its ▸ (a flex summary loses it) */
+
+/* 6.29.0: a right-click menu (ContextMenu.tsx) */
+.ctx-menu { position: fixed; z-index: 30; min-width: 200px; max-width: 320px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--bg3); border: 1px solid var(--line2); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); outline: 0; }
+.ctx-menu button { border: 0; background: transparent; color: var(--tx0); font: inherit; text-align: left; padding: 8px 10px; border-radius: var(--r); cursor: pointer; }
+.ctx-menu button:hover:not(:disabled), .ctx-menu button:focus-visible { background: var(--accent-soft); }
+.ctx-menu button:disabled { color: var(--tx2); cursor: default; }
+.ctx-menu small { display: block; margin-top: 2px; }
+.btn[aria-disabled="true"] { opacity: .45; cursor: default; }

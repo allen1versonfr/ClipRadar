@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
+import { ContextMenu, type MenuAt } from '../../components/ContextMenu'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { useToast } from '../../components/Toasts'
@@ -14,10 +15,12 @@ import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
 import { EmptyState } from '../../components/EmptyState'
-import { addCut, editLen, gainToVolume, kept, mergeNext, move, pastCut, playlist, segLen, step, type Segment } from './model'
+import { addCut, cantSplit, editLen, gainToVolume, kept, mergeNext, move, pastCut, playlist, segLen, split, step, type Segment } from './model'
 
 const loadView = () => api(Segments, '/api/segments')
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** segments.MAX_SEGMENTS */
+const MAX_SEGMENTS = 200
 interface Draft { name: string; segments: Segment[]; ver: number; add_date: boolean }
 const fromEdit = (e: SegEdit): Draft => ({ name: e.name, segments: e.segments as Segment[], ver: e.ver, add_date: e.add_date })
 /** 6.7.2: what Add the stream's date does, on hover */
@@ -293,6 +296,28 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     toast(`Merged ${b.name || `segment ${i + 2}`} into ${a.name || `segment ${i + 1}`}.`
       + (a.gain_db !== b.gain_db ? ` Its volume is ${db(a.gain_db)}, the first one's; the second was ${db(b.gain_db)}. Change it under Volume.` : ''))
   }
+  // ---- split (6.29.0): right-click a segment on the timeline or in the list, or the button under the timeline
+  const [menu, setMenu] = useState<(MenuAt & { t: number }) | null>(null)
+  const playhead = () => vid.current?.currentTime ?? now
+  const splitOff = (s: Segment, t: number) => cantSplit(s, t) ?? (segs.length >= MAX_SEGMENTS ? `An edit holds at most ${MAX_SEGMENTS} segments.` : undefined)
+  function splitAt(id: string, t: number) {
+    const s = latest.current.draft.segments.find(x => x.id === id), fresh = Math.random().toString(36).slice(2, 10)
+    if (!s || splitOff(s, t)) return
+    setMode('')
+    setSegs(ss => split(ss, id, t, fresh))
+    setSelId(fresh)
+    toast(`Split at ${fmtTime(t)}. ${latest.current.draft.segments.find(x => x.id === fresh)?.name} is the new segment. Ctrl+Z undoes it.`)
+  }
+  /** The menu for segment s: split where you right-clicked (here, on the timeline) and where the playhead is. */
+  function openMenu(p: { x: number; y: number }, s: Segment, here?: number) {
+    const ph = playhead(), items = []
+    if (here != null) items.push({ label: `Split here, at ${fmtTime(here)}`, fn: () => splitAt(s.id, here), off: splitOff(s, here) })
+    if (here == null || (!splitOff(s, ph) && Math.abs(ph - here) >= 0.5)) {
+      items.push({ label: `Split at the playhead, ${fmtTime(ph)}`, fn: () => splitAt(s.id, ph), off: splitOff(s, ph) })
+    }
+    setSelId(s.id)
+    setMenu({ ...p, t: here ?? ph, label: `${s.name || 'Segment'}: split`, items })
+  }
   function addSeg(a: number, b: number) {
     const s: Segment = { id: Math.random().toString(36).slice(2, 10), name: `Segment ${segs.length + 1}`, start: a, end: b, cuts: [], gain_db: 0, on: true, lines: null }
     setSegs(ss => [...ss, s])
@@ -351,11 +376,19 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
         {edit.open && <VodTimeline ref={tl} pid={edit.pid} dur={edit.duration} video={() => vid.current} boxes={boxes} sel={seg?.id}
                                    label="Timeline of the video: the segments on it, and the stretches cut out of the one picked"
                                    onSeek={t => { setNow(t); if (mode === 'seg') setMode('') }} onBox={onBox}
-                                   onPick={id => { if (!id.startsWith('cut')) setSelId(id) }} onCreate={addSeg} />}
+                                   onPick={id => { if (!id.startsWith('cut')) setSelId(id) }} onCreate={addSeg}
+                                   mark={menu?.t} onMenu={(p, t, id) => {
+                                     // on a cut (or under a segment): the segment it's in
+                                     const s = segs.find(x => x.id === id) ?? (seg && t > seg.start && t < seg.end ? seg : undefined)
+                                     if (s) openMenu(p, s, t)
+                                   }} />}
+        <ContextMenu at={menu} onClose={() => setMenu(null)} />
         <div className="row wrap vodx-tl-bar">
           <ZoomButtons tl={tl} />
           {seg && <button className="btn sm ghost" onClick={() => tl.current?.show(seg.start, seg.end)}>Show {seg.name || 'this segment'}</button>}
-          <span className="small muted">Drag a segment's edges to trim it. Shift and drag to add a segment.</span>
+          {seg && <Tip text={splitOff(seg, now) ?? `Makes two segments out of ${seg.name || 'this one'}: one up to the playhead, one from there on. Nothing is lost, and Ctrl+Z undoes it.`}>
+            <button className="btn sm ghost" data-testid="segv-split" aria-disabled={!!splitOff(seg, now)} onClick={() => splitAt(seg.id, playhead())}>Split at {fmtTime(now)}</button></Tip>}
+          <span className="small muted">Drag a segment's edges to trim it. Right-click it to split it in two. Shift and drag to add a segment.</span>
         </div>
         <div className="row wrap">
           <button className="btn primary" data-testid="segv-play-edit" disabled={!list.length || !edit.open} onClick={playEdit}>
@@ -379,6 +412,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
           : <ol className="segv-segs" aria-label="Segments, in the order they play">
               {segs.map((s, i) => (
                 <li key={s.id} className={`segv-seg${s.id === seg?.id ? ' on' : ''}${drag === i ? ' dragging' : ''}`} data-testid="segv-seg"
+                    onContextMenu={e => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, s) }}
                     draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(-1)}
                     onDragOver={e => e.preventDefault()} onDrop={() => { if (drag >= 0) moveSeg(drag, i); setDrag(-1) }}>
                   <input type="checkbox" checked={s.on} aria-label={`Use ${s.name} in the export`} onChange={e => update(s.id, { on: e.target.checked })} />
@@ -400,7 +434,8 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
                 </li>
               ))}
             </ol>}
-        <p className="hint">Drag a segment, or use the arrows, to change the order. <b>Merge ↓</b> joins a segment with the one under it.
+        <p className="hint">Drag a segment, or use the arrows, to change the order. <b>Merge ↓</b> joins a segment with the one under it;
+          right-click one to split it at the playhead.
           Unticked segments stay here but aren't exported.</p>
       </section>
 

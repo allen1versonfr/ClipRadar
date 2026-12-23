@@ -106,6 +106,8 @@ def load_evidence(workdir: str, sig: str) -> Optional["segfind.Evidence"]:
 def typed(name: str, auto: set) -> bool:
     """A name you gave (or kept from what was learned), not one Suggest segments made up from the words or the game."""
     n = " ".join(str(name or "").split())
+    if re.search(r" part \d+$", n, re.I):      # 6.29.0: the second half of a split segment, named by Split
+        return False
     return bool(n) and not _AUTO.match(n) and n not in auto
 
 

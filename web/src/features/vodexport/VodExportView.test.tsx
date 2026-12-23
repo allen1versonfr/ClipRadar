@@ -469,6 +469,21 @@ describe('Export VOD', () => {
     await waitFor(() => expect(sent(calls, '/api/vodexport/found_merge')).toEqual({ pid: 'p1', index: 1, name: 'League' }))
   })
 
+  it('6.29.0: right-click a found part to split it at the playhead', async () => {
+    const calls: Array<[string, unknown]> = []
+    const found = { at: 3, heard: 'all', parts: [{ start: 0, end: 870, name: 'Lunch', on: true }, { start: 870, end: 1560, name: 'League', on: true }] }
+    vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, found }] }))
+    render(<ToastProvider><VodExportView /></ToastProvider>)
+    const rows = await screen.findAllByTestId('vodx-part')
+    ;(screen.getByTestId('vodx-player') as HTMLVideoElement).currentTime = 1000
+    fireEvent.contextMenu(screen.getByRole('textbox', { name: 'Name of part 2' }))       // a name keeps its own menu
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of part 2' }), { target: { value: 'LoL' } })
+    fireEvent.contextMenu(rows[1]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Split at the playhead, 16:40' }))
+    await waitFor(() => expect(sent(calls, '/api/vodexport/found_split')).toEqual({ pid: 'p1', index: 1, at: 1000, name: 'LoL', name2: 'LoL part 2' }))
+  })
+
   it('Suggest segments has no length to choose: each part is as long as the activity (5.22.0)', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls))

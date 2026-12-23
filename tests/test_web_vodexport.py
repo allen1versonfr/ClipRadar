@@ -192,6 +192,61 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('[data-testid=vodx-trim-player]').currentTime >= 3.5", timeout=20_000)
     check("the new trimmed video plays straight through the cut", player.evaluate("v => !v.error && v.videoWidth > 0"))
 
+    # ---- Split (6.29.0): right-click a segment on the real timelines
+    def wait_until(fn, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end and not fn():
+            page.wait_for_timeout(100)
+        return fn()
+
+    def right_click(t, row):
+        tl = page.get_by_test_id("vodx-timeline")
+        tl.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        a, b, w = tl.evaluate("e => [Number(e.dataset.a), Number(e.dataset.b), e.getBoundingClientRect().width]")
+        tl.click(button="right", position={"x": (t - a) / (b - a) * w, "y": row})
+        return page.get_by_test_id("ctx-menu")
+
+    def shot(name):
+        if os.environ.get("SHOTS"):
+            page.screenshot(path=os.path.join(os.environ["SHOTS"], name + ".png"))
+    server.projects[pid]["vod_found"] = {"at": 9.0, "heard": "all", "picture": True, "parts": [
+        {"start": 0.0, "end": 30.0, "name": "Lunch", "on": True, "quiet": False}, {"start": 30.0, "end": 60.0, "name": "League", "on": True, "quiet": False}]}
+    page.set_viewport_size({"width": 1366, "height": 860})
+    page.goto(url + "/#home")
+    page.goto(url + "/#vod/" + pid)
+    page.get_by_test_id("vodx-part").nth(1).wait_for()
+    menu = right_click(40, 90)
+    shot("split-1-vod")
+    menu.get_by_role("menuitem").first.click()
+    check("Export VOD: right-click a suggested segment splits it there", wait_until(lambda: page.get_by_test_id("vodx-part").count() == 3)
+          and abs(server.projects[pid]["vod_found"]["parts"][1]["end"] - 40) < .3, server.projects[pid]["vod_found"]["parts"])
+    check("the new part has a name of its own", wait_until(lambda: page.get_by_role("textbox", name="Name of part 3").input_value() == "League part 2"))
+    edit = call("/api/segments/add_many", {"pid": pid, "name": "Splits", "parts": [{"start": 5, "end": 55, "name": "Boss fight"}]})["id"]
+    page.goto(url + "/#segments/" + edit)
+    page.get_by_test_id("segv-seg").first.wait_for()
+    saved = lambda: next(e for e in call("/api/segments")["edits"] if e["id"] == edit)["segments"]  # noqa: E731
+    menu = right_click(25, 60)
+    box, near = menu.bounding_box(), page.viewport_size
+    shot("split-2-segments")
+    check("the menu is inside the window", box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= near["width"] and box["y"] + box["height"] <= near["height"], box)
+    page.keyboard.press("Escape")
+    check("Escape closes it and nothing is split", menu.count() == 0 and page.get_by_test_id("segv-seg").count() == 1)
+    right_click(25, 60).get_by_role("menuitem").first.click()
+    check("Segments: split where it was right-clicked, and saved", wait_until(lambda: len(saved()) == 2)
+          and [s["name"] for s in saved()] == ["Boss fight", "Boss fight part 2"] and saved()[0]["end"] == saved()[1]["start"]
+          and abs(saved()[0]["end"] - 25) < .3 and saved()[1]["end"] == 55, saved())
+    shot("split-3-done")
+    page.keyboard.press("Control+z")
+    check("Ctrl+Z puts it back", wait_until(lambda: [(s["start"], s["end"]) for s in saved()] == [(5, 55)]), saved())
+    page.get_by_test_id("segv-player").evaluate("v => { v.currentTime = 45 }")
+    wait_until(lambda: "0:45" in page.get_by_test_id("segv-split").inner_text())
+    page.get_by_test_id("segv-split").click()
+    check("the Split button splits at the playhead", wait_until(lambda: len(saved()) == 2) and abs(saved()[1]["start"] - 45) < .3, saved())
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(300)
+    check("Segments fits a narrow window", page.evaluate("document.documentElement.scrollWidth") <= 390)
+
     check("no errors in the page", not errors, errors)
     browser.close()
 

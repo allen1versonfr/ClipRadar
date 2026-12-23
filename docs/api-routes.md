@@ -172,6 +172,7 @@
 | POST | `/api/vodexport/recognise` |
 | POST | `/api/vodexport/segfind` |
 | POST | `/api/vodexport/found_merge` |
+| POST | `/api/vodexport/found_split` |
 | POST | `/api/vodexport/music` |
 | POST | `/api/vodexport/trim` |
 | POST | `/api/vodexport/start` |

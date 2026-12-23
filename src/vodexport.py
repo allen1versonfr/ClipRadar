@@ -2360,6 +2360,35 @@ def merge_found(pr: dict, body: dict) -> dict:
     return {"parts": len(parts)}
 
 
+def split_found(pr: dict, body: dict) -> dict:
+    """Split (6.29.0): part i of the last Suggest segments as two, at second `at`, kept with the video. The first is named
+    `name` (or as it was), the new one `name2`. Returns {"parts": how many now}."""
+    found = load_found(pr)
+    parts = list((found or {}).get("parts") or [])
+    try:
+        i, at = int(body.get("index")), round(float(body.get("at")), 2)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Which part to split, and where?")
+    if not 0 <= i < len(parts):
+        raise ValueError("That part isn't there any more. Press Suggest segments again if the list changed.")
+    p = parts[i]
+    a, b = float(p["start"]), float(p["end"])
+    if not (at - a >= 1 and b - at >= 1):
+        raise ValueError("Each side of a split needs at least a second.")
+    name = str(body.get("name") or "").strip()[:80] or p.get("name") or ""
+    words = int(p.get("words") or 0)
+    one = round(words * (at - a) / (b - a))
+    first = dict(p, end=at, name=name, words=one)
+    if name != p.get("name"):
+        first["named"] = "mine" if name else ""
+    second = dict(p, start=at, name=str(body.get("name2") or "").strip()[:80] or f"{name} part 2".strip()[:80], words=words - one,
+                  named="", edge="", why="")
+    parts[i:i + 1] = [first, second]
+    pr["vod_found"] = dict(found or {}, parts=parts)
+    _write_json(_segfind_file(pr), dict(pr["vod_found"], video=_sig(pr)))
+    return {"parts": len(parts)}
+
+
 def start_segfind(S, pid: str, body: dict) -> dict:
     pr = S.projects[pid]
     return _start(S, pid, "vod_found_job", "segfind", lambda job: find_segments(S, job, pr, body))

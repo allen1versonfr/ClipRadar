@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, SegSaved, Segments, VodCleared, VodExport, VodOpened, VodYoutube, type MusicSpan, type VodExportVideo, type VodFlag } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
+import { ContextMenu, type MenuAt, type MenuItem } from '../../components/ContextMenu'
 import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
@@ -10,6 +11,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { fill, plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
+import { cantSplit, splitName } from '../segments/model'
 import { ACTIONS, clampInside, covered, isSongSource, musicSummary, parentOf, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from './VodTimeline'
 import { SpellHint } from '../spelling/SpellHint'
@@ -274,6 +276,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   const nVoice = acts.filter(a => a === 'voice').length, nMute = acts.filter(a => a === 'mute').length
 
   const tl = useRef<VodTimelineHandle>(null)
+  const splitter = useRef<Splitter | null>(null)
   const exactAt = (t: number) => void start('/api/vodexport/preview', { ...options(), at: t }, '')
   return (
     <div className="vodx-body vodx-two">
@@ -283,11 +286,11 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       <div className="vodx-stagecol">
         <PreviewPanel v={v} vid={vid} now={now} setNow={setNow} seek={seek} songs={songs} setSongs={setSongs} addSong={addSong}
                       sel={selSong} setSel={setSelSong} tl={tl} flags={ticked}
-                      onExact={() => exactAt(now)} refresh={refresh} />
+                      onExact={() => exactAt(now)} refresh={refresh} splitter={splitter} />
       </div>
       <div className="vodx-panels">
       <FindSegments v={v} view={view} model={model} language={language} seek={seek} tl={tl}
-                    start={start} toolsLink={toolsLink} refresh={refresh} />
+                    start={start} toolsLink={toolsLink} refresh={refresh} splitter={splitter} playheadAt={() => vid.current?.currentTime ?? now} />
 
 
       <section className="panel set" aria-labelledby="vodx-cr" data-testid="vodx-copyright">
@@ -448,6 +451,8 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
   )
 }
 
+/** The right-click menu for found part i on the timeline: split at second t, or at the playhead (6.29.0). */
+type Splitter = (i: number, t: number, playhead: number) => MenuItem[]
 type Part = NonNullable<VodExportVideo['found']>['parts'][number]
 /** why a part starts where it does (5.22.0), from what Suggest segments saw there */
 const EDGE: Record<string, string> = {
@@ -459,10 +464,11 @@ const EDGE: Record<string, string> = {
  *  limits), from the picture, what's said, pauses and game changes, each named from your own segments or what the
  *  streamer does in it (5.25.0),
  *  to tick and send to Segments, where each is a video of its own. Learns from the segments you make. */
-function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, refresh }: {
+function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, refresh, splitter, playheadAt }: {
   v: VodExportVideo; view: VodExport; model: string; language: string; seek: (t: number) => void
   tl: RefObject<VodTimelineHandle | null>
   start: (path: string, body: object, what: string) => Promise<void>; toolsLink: React.ReactNode; refresh: () => Promise<void>
+  splitter: RefObject<Splitter | null>; playheadAt: () => number
 }) {
   const toast = useToast()
   const confirm = useConfirm()
@@ -504,6 +510,31 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
       await refresh()
     } catch (e) { toast(err(e), 'err') }
     setMerging(false)
+  }
+  // ---- split (6.29.0): right-click a part here or on the timeline (PreviewPanel asks through splitter)
+  const [menu, setMenu] = useState<MenuAt | null>(null)
+  async function splitPart(i: number, t: number) {
+    const a = parts[i]
+    if (!a || merging || cantSplit({ ...a, cuts: [] }, t)) return
+    const name2 = splitName(a.name || `Part ${i + 1}`, parts.map(x => x.name)), cut = +t.toFixed(2)
+    setMerging(true)
+    try {
+      await api(Ok, '/api/vodexport/found_split', { pid: v.pid, index: i, at: cut, name: a.name, name2 })
+      // the ones after it move down one; the new part starts out ticked like the one it came from
+      const shift = <T,>(m: Record<number, T>) => Object.fromEntries(Object.entries(m).map(([k, x]) => [Number(k) > i ? Number(k) + 1 : Number(k), x]))
+      setMineFor({ at, on: { ...shift(mine.on), [i]: a.on, [i + 1]: a.on }, names: shift(mine.names) })
+      toast(`Split part ${i + 1} at ${fmtTime(cut)}. ${name2} is the new part. Merge ↓ on part ${i + 1} puts them back together.`)
+      await refresh()
+    } catch (e) { toast(err(e), 'err') }
+    setMerging(false)
+  }
+  const playhead = (t: number, i: number) => ({ label: `Split at the playhead, ${fmtTime(t)}`, fn: () => void splitPart(i, t), off: cantSplit({ ...parts[i]!, cuts: [] }, t) })
+  splitter.current = (i, here, ph) => {
+    const p = parts[i]
+    if (!p || running) return []
+    const near = playhead(ph, i)
+    return [{ label: `Split here, at ${fmtTime(here)}`, fn: () => void splitPart(i, here), off: cantSplit({ ...p, cuts: [] }, here) },
+      ...(!near.off && Math.abs(ph - here) >= 0.5 ? [near] : [])]
   }
   async function forget() {
     if (!await confirm({ title: 'Forget what Suggest segments learned?', body: 'Where you start and end parts, and the names you gave them, from every segment you made. Your edits in Segments stay.', ok: 'Forget' })) return
@@ -552,7 +583,11 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
         {found.heard !== 'all' && <p className="hint">{found.picture ? 'Split by the picture, pauses and game changes' : 'Split by pauses and game changes only'}: the whole video hasn't been listened to.</p>}
         <ul className="vodx-found" aria-label="Parts found">
           {parts.map(p => (
-            <li key={p.i} className="vodx-part" data-testid="vodx-part">
+            <li key={p.i} className="vodx-part" data-testid="vodx-part" onContextMenu={e => {
+              if ((e.target as Element).closest('input.input')) return                 // the name's own menu: copy, paste, spelling
+              e.preventDefault()
+              setMenu({ x: e.clientX, y: e.clientY, label: `Part ${p.i + 1}: split`, items: [playhead(playheadAt(), p.i)] })
+            }}>
               <input type="checkbox" checked={p.on} aria-label={`Send part ${p.i + 1} to Segments`} onChange={e => change(p.i, { on: e.target.checked })} />
               <span className="segv-num tnum vodx-part-num" aria-hidden>{p.i + 1}</span>
               <span className="vodx-part-main">
@@ -571,6 +606,8 @@ function FindSegments({ v, view, model, language, seek, tl, start, toolsLink, re
             </li>
           ))}
         </ul>
+        <ContextMenu at={menu} onClose={() => setMenu(null)} />
+        <p className="hint">Right-click a part, here or on the timeline, to split it in two.</p>
         <button className="btn primary" data-testid="vodx-found-send" disabled={!ticked.length || sending} onClick={() => void send()}>
           {sending ? 'Sending…' : `Send ${plural(ticked.length, 'part')} to Segments`}</button>
       </>)}
@@ -586,10 +623,11 @@ function talk(s: Pick<MusicSpan, 'speech'> | Song): string {
 
 /** The video with the captions drawn over it as they'll look, the music and flagged words marked on its timeline,
  *  and the exact preview: ten seconds from where you are, made the way the export will be. */
-function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel, setSel, tl, flags, onExact, refresh }: {
+function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel, setSel, tl, flags, onExact, refresh, splitter }: {
   v: VodExportVideo; vid: RefObject<HTMLVideoElement | null>; now: number; setNow: (t: number) => void; seek: (t: number) => void
   songs: Song[]; setSongs: (fn: (s: Song[]) => Song[]) => void; addSong: (a: number, b: number) => void
   sel: number; setSel: (i: number) => void; tl: RefObject<VodTimelineHandle | null>
+  splitter: RefObject<Splitter | null>
   flags: VodFlag[]
   onExact: () => void; refresh: () => Promise<void>
 }) {
@@ -694,6 +732,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
     }
     return what === 'music' ? addSong(a, b) : setMark({ a, b })
   }
+  const [menu, setMenu] = useState<(MenuAt & { t?: number | undefined }) | null>(null)      // right-click on the timeline
   const parentName = markParent ? nameOf(markParent) || 'a segment' : ''
   const onBox = (id: string, a: number, b: number) => {
     if (id === 'pick') return setMark({ a, b })
@@ -741,7 +780,12 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
                    ticks={flags.map(f => ({ t: f.start, label: f.text }))} label={`Timeline of the video: the music on it, the segments, and smaller parts inside them on the third row${sent.length ? `, ${plural(sent.length, 'part')} already in Segments` : ''}`}
                    onSeek={t => { setNow(t); setShowExact('') }} onBox={onBox}
                    onPick={id => setSel(id.startsWith('m') ? Number(id.slice(1)) : -1)}
-                   onCreate={create} />
+                   onCreate={create} mark={menu?.t} onMenu={(p, t, id) => {
+                     const items = id?.startsWith('f') ? splitter.current?.(Number(id.slice(1)), t, vid.current?.currentTime ?? now) ?? []
+                       : id?.startsWith('s') ? [{ label: 'Open in Segments', fn: () => { location.hash = `#segments/${sent[Number(id.slice(1))]!.id}` } }] : []
+                     if (items.length) setMenu({ ...p, t: id?.startsWith('f') ? t : undefined, label: 'This segment', items })
+                   }} />
+      <ContextMenu at={menu} onClose={() => setMenu(null)} />
       <div className="row wrap vodx-tl-bar">
         <ZoomButtons tl={tl} />
         <span className="small muted grow">Shift and drag marks</span>

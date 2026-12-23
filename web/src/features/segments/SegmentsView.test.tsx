@@ -84,6 +84,30 @@ describe('Segments (5.0.1: a video for each segment)', () => {
       segments: [{ id: 'a', name: 'Opening', start: 10, end: 120, cuts: [[40, 100]] }, { id: 'c' }] }), { timeout: 3000 })
   })
 
+  it('6.29.0: right-click a segment to split it at the playhead; the new one is picked, saved, and Ctrl+Z undoes it', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    vi.stubGlobal('fetch', server(calls))
+    renderIt()
+    const row = (await screen.findAllByTestId('segv-seg'))[0]!
+    const v = await screen.findByTestId('segv-player') as HTMLVideoElement
+    v.currentTime = 5                                                 // before it starts: greyed out, with why
+    fireEvent.contextMenu(row)
+    expect((screen.getByRole('menuitem') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole('menuitem').textContent).toMatch(/Move the playhead inside/)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    v.currentTime = 25
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Split at the playhead, 0:25' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getAllByTestId('segv-seg')).toHaveLength(4)
+    expect((screen.getByTestId('segv-seg-name') as HTMLInputElement).value).toBe('Opening part 2')
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/save')?.[1]).toMatchObject({ segments: [
+      { id: 'a', name: 'Opening', start: 10, end: 25 }, { name: 'Opening part 2', start: 25, end: 40 }, { id: 'b' }, { id: 'c' }] }), { timeout: 3000 })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(screen.getAllByTestId('segv-seg')).toHaveLength(3)
+  })
+
   it('Ctrl+Z restores the previous segment arrangement and saves it', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))

@@ -1912,6 +1912,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(vodexport.merge_found(S.projects[pid], body))
                 except ValueError as e:
                     return self._err(str(e))
+            if act == "found_split":
+                # right-click › Split (6.29.0): a part Suggest segments found, as two
+                try:
+                    return self._json(vodexport.split_found(S.projects[pid], body))
+                except ValueError as e:
+                    return self._err(str(e))
             if act == "music":
                 # the music as you left it on the screen (moved, marked by hand), so Segments uses it too (5.0)
                 return self._json(vodexport.save_music(S.projects[pid], body))
