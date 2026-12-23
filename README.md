@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.26.0" src="https://img.shields.io/badge/version-6.26.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.27.0" src="https://img.shields.io/badge/version-6.27.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -64,7 +64,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - Four title styles.
   - 7TV emotes in the title, drawn as pictures the way emojis are, with the streamer's own emotes first.
   - Eight bundled fonts, including Montserrat, Anton, Bebas Neue and Bangers.
-- **Layouts and framing:** facecam above gameplay, the whole frame (following the streamer's face), the facecam alone, or a blurred fit. The facecam box follows the camera by itself when it's moved, resized or a guest joins, and learns from the boxes you fix. Auto-frame finds a facecam or a person and frames the layout you're on (or picks one). Titles and captions size themselves to fit the frame, and a title you haven't moved keeps off the streamer's face.
+- **Layouts and framing:** facecam above gameplay, the whole frame (following the streamer's face), the facecam alone, or a blurred fit. The facecam box follows the camera by itself when it's moved, resized or a guest joins, and learns from the boxes you fix. On react content it stays on the streamer, not the person in the video. Auto-frame finds a facecam or a person and frames the layout you're on (or picks one). Titles and captions size themselves to fit the frame, and a title you haven't moved keeps off the streamer's face.
   - **Look** (Layout tab): Brighter for dark games, Vivid, Punchy, Soft or No colour, on the picture only, at the strength you pick.
   - **Punch-in** (Layout tab): a short push toward the streamer on the clip's biggest moments, then back out, so a clip reads as edited rather than raw footage.
 - **Background render queue.** Clips render to 1080×1920 MP4 on your GPU (NVIDIA, Intel or AMD): it decodes the video and encodes H.264 or H.265, falling back to the CPU for a clip when it has to. With an NVIDIA card, Settings › Performance can add GPU support for Whisper (a one-time download), so titles, captions and Deep scan run on it too. If a render fails, Clip Radar says why in plain words and gives you a Retry button.
@@ -139,6 +139,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 22 Dec | 6.24 | **Compilations** get a screen of their own: pick clips, put them in order, watch them through, make one video |
 | 23 Dec | 6.25 | **The new look is finished**: Results with one very big number and your posts from best to worst, and every other screen tidied to match |
 | 23 Dec | 6.26 | **7TV emotes in titles**, and facecam boxes that fit the camera better and never take in the whole screen |
+| 23 Dec | 6.27 | **Facecams found by the room behind them**: right on react content, and when the camera moves |
 
 ### What's next
 
