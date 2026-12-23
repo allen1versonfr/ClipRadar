@@ -131,7 +131,7 @@ STUDIO_MOVED = {
                      "SENDING_BPS", "SENDING_MARGIN", "_sending", "OPEN_TRIES", "LANGUAGE_WAIT",
                      "_still_sending", "_mark_sending",
                      # 6.31.0: many uploads on one page
-                     "DESC_BOX", "DETAILS_TRIES", "PICKER", "SENT_QUIET", "SENT_STALL", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
+                     "DESC_BOX", "DETAILS_TRIES", "PRESS_AGAIN", "PRESSES", "PICKER", "SENT_QUIET", "SENT_STALL", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
                      "_UPLOAD_ITEM", "_again", "_create_menu", "_details", "_is_studio", "_no_language", "_refused", "_same_page", "sending", "wait_sent"],    # 6.6.5: a tab still sending a video is left alone
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}

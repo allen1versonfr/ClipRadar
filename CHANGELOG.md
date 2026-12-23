@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.31.1] - 23/12/2026
+
+### Fixed
+- **YouTube uploads stopped on the last step with Publish not pressed.** While YouTube still checks a new video, pressing Publish makes it ask
+  "Go back" or "Publish anyway", and Clip Radar pressed Go back. It now presses Publish anyway. This was in every YouTube upload:
+  Segments, Shorts, YouTube edits, Export VOD and scheduled posts.
+- Publish is pressed again when YouTube's page doesn't react to it.
+- An upload that should have gone out but didn't is now in the error log, with what the page looked like and nothing personal.
+
 ## [6.31.0] - 23/12/2026
 
 ### Changed

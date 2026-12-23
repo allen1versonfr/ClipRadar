@@ -17,6 +17,9 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     send      seconds each video takes to be sent
     limit     how many videos YouTube takes before "Daily upload limit reached"
     late      YouTube puts the file's name back as the title a moment after it's typed
+    checks    True: Publish asks "We're still checking your content" first, with YouTube's own button ids: Go back is
+              the primary button, Publish anyway the secondary one (6.31.1). "words": in a language Clip Radar doesn't know
+    deaf_publish  how many presses of Publish do nothing (6.31.1)
     create    False: no Create button (the page can only be loaded again)
 """
 
@@ -117,8 +120,20 @@ function dialog() {
   };
   const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, state});
   $('#close-button').onclick = () => { if (v.n && !v.state) { v.state = 'draft'; save('draft'); } d.hidden = true; };
+  let deaf = O.deaf_publish, sure = false;
   $('#done-button').onclick = async () => {
-    if (!v.kids || !v.vis) return;
+    if (!v.kids || !v.vis || v.state === 'published') return;
+    if (deaf > 0) { deaf--; return; }
+    if (O.checks && !sure) {
+      const w = O.checks === 'words' ? ['Još provjeravamo', 'Natrag', 'Svejedno objavi'] : ["We're still checking your content", 'Go back', 'Publish anyway'];
+      const c = document.createElement('ytcp-prechecks-warning-dialog');
+      c.innerHTML = `<tp-yt-paper-dialog><h2>${w[0]}</h2><div id=dialog-buttons><ytcp-button id=primary-action-button><button>${w[1]}</button></ytcp-button>
+        <ytcp-button id=secondary-action-button><button>${w[2]}</button></ytcp-button></div></tp-yt-paper-dialog>`;
+      c.querySelector('#primary-action-button').onclick = () => { c.hidden = true; };
+      c.querySelector('#secondary-action-button').onclick = () => { c.hidden = true; sure = true; $('#done-button').onclick(); };
+      document.body.append(c);
+      return;
+    }
     v.state = 'published'; await save('published'); d.hidden = true;
     const s = document.createElement('ytcp-video-share-dialog');
     s.innerHTML = '<h2>Video published</h2><ytcp-button id=close-button>Close</ytcp-button>';
@@ -182,10 +197,12 @@ class _H(BaseHTTPRequestHandler):
         self._send(json.dumps(out), "application/json")
 
 
-def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True):
+def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True,
+          checks=False, deaf_publish: int = 0):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
-    srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create}
+    srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create,
+                "checks": checks, "deaf_publish": deaf_publish}
     srv.lock, srv.videos_, srv.open, srv.loads, srv.tabs = threading.Lock(), [], set(), 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
