@@ -939,6 +939,12 @@ export const Clip = z.looseObject({
 })
 export type Clip = z.infer<typeof Clip>
 
+/** GET /api/title-emotes (6.26.0): 7TV emotes for a title, the streamer's own channel's first. */
+export const TitleEmotes = z.looseObject({ items: z.array(z.looseObject({ name: z.string(), id: z.string(), from: z.string().default('7tv'),
+  animated: z.boolean().default(false) })).default([]),
+  error: z.string().default('') })
+export type TitleEmotes = z.infer<typeof TitleEmotes>
+
 /** Deep scan (the whole stream transcribed for quiet gems): where it's at. */
 export const DeepStatus = z.looseObject({ state: z.string().default('none'), progress: z.number().default(0), step: z.string().default(''),
   error: z.string().default(''), gems: z.number().default(0), can: z.boolean().default(false),

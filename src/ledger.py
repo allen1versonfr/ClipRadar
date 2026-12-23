@@ -52,6 +52,8 @@ import threading
 import time
 from typing import Callable, Optional
 
+import titleemotes
+
 SCHEMA = 5
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
@@ -968,7 +970,7 @@ def _moment(c: sqlite3.Connection, sid: str, workdir: str, d: dict, key: str, li
                 best = (dist, m_id)
         mid = best[1] if best else None
     now = time.time()
-    title = str(d.get("title") or "")
+    title = titleemotes.plain(str(d.get("title") or ""))
     reason = str(d.get("reason") or "")
     post = str(d.get("post") or "")[:600]
     game = _game_at(meta or {}, peak)

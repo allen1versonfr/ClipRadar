@@ -167,7 +167,7 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 /* 6.23.0: the wall. A clip is recognised by its picture, so the picture leads and everything else is small under it */
 .ex-items { min-width: 0; }
 .ex-wall { padding: 4px 16px 24px; }
-.ex-head { display: flex; align-items: center; gap: 14px; min-height: 40px; margin: 8px 0; }
+.ex-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 40px; margin: 8px 0; }
 .ex-head .btn { padding-block: 5px; }
 .ex-wall h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .ex-wall h2 span { font-weight: 400; margin-left: 4px; }
@@ -885,6 +885,14 @@ p.notice { margin: 0; }
 .rv-ov-tag { position: absolute; bottom: 52px; padding: 2px 6px; border-radius: 4px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .rv-free { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px dashed var(--line2); border-radius: var(--r-lg); }
 .rv-free p { margin: 0; }
+.modal.emotes { width: min(560px, 100%); }
+.emotes-list { height: min(52vh, 420px); overflow-y: auto; }
+.emotes-list.old ul { opacity: .45; }                       /* the last search's, while the next one is on its way */
+.emotes-list ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
+.emotes-list button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border: 0; border-radius: var(--r); background: none; color: var(--tx1); cursor: pointer; font: inherit; font-size: 12px; }
+.emotes-list button:hover, .emotes-list button:focus-visible { background: var(--bg3); color: var(--tx0); }
+.emotes-list img { width: 40px; height: 40px; object-fit: contain; }
+.emotes-list span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .topt { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--bg2); color: var(--tx0); text-align: left; }
 .topt:hover:not(:disabled) { background: var(--bg3); }

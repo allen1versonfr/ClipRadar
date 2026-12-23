@@ -11,6 +11,10 @@ const HEADS: Array<[Group, string]> = [['making', 'Being made'], ['ready', 'Read
 /** Where a clip stands on the wall. One posted in one place and scheduled in another is still going out: Scheduled. */
 export const groupOf = (q: QueueItem): Group => q.status !== 'done' ? 'making' : pendingPosts(q) ? 'scheduled' : wentOut(q) ? 'posted' : 'ready'
 
+/** Finished and still to post (6.26.0, Select all unposted): not posted or scheduled anywhere, and not on its way: a clip
+ *  uploading now, or with Post pressed and not confirmed, may be up already. */
+export const unposted = (q: QueueItem) => groupOf(q) === 'ready' && ![q.handoff?.auto, q.yt?.auto].some(a => ['working', 'pressed', 'scheduled'].includes(a ?? ''))
+
 /** The wall's groups in order, empty ones left out. Being made runs in the order clips will be done, failed ones last;
  *  the others newest first. `items` is the queue as it is, oldest first. */
 export function groups(items: QueueItem[]): Array<{ key: Group; head: string; items: QueueItem[] }> {

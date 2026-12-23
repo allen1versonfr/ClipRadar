@@ -4,6 +4,7 @@ import type { RenderOpts } from '../../prefs'
 import { camsAt, mostCams, withCams } from './cams'
 import { type Box, captionAt, chunksFor, dragPlace, drawCaption, drawGuides, drawLayout, drawMarks, drawSelection,
   drawTitle, type Hits, layoutOf, outSize } from './draw'
+import { emotePicture } from './emotes'
 import { punchFocus, punchZoom } from './punch'
 
 export interface Track { path: Array<[number, number]>; face_y?: number | null | undefined; face_h?: number | null | undefined }
@@ -71,7 +72,7 @@ export function Preview({ clip, video, thumb, opts, marks, safety, replace, trac
       if (drag.current || gd) drawGuides(g, Wd, Ht, !!drag.current?.snapX)
       // a title that hasn't been moved keeps off the face the crop follows (engine.title_top)
       const titleFace = follow == null ? null : ex ? (ex.followed ? ex : null) : tr
-      if (c.title.trim()) hits.current.title = drawTitle(g, c.title, Wd, Ht, o, titleFace, capY)
+      if (c.title.trim()) hits.current.title = drawTitle(g, c.title, Wd, Ht, o, titleFace, capY, n => emotePicture(c.pid, n))
       if (o.captions) {
         const cap = captionAt(c, t, o, rp, sf)
         if (cap) hits.current.cap = drawCaption(g, cap, capY, Wd, Ht, t, o)

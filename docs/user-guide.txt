@@ -342,6 +342,8 @@ CONTENT CHECK (Settings > Content check)
 
 POSTING TO TIKTOK
   You post in TikTok Studio, TikTok's own upload page; nothing to set up.
+  To post several, press Select all unposted (6.26.0): it ticks every finished
+  clip that isn't posted, scheduled or on its way. Or do one at a time:
   In Exports, select a clip, check the caption, and press Open TikTok
   Studio. The caption (with your post hashtags) is copied, the video is
   selected in File Explorer so you can drag it into the page, and TikTok
@@ -554,6 +556,10 @@ CAPTIONS
   lines; a caption gets smaller when its longest word wouldn't fit. A word
   never runs off the side of the frame, at any size. Turn it off to use
   exactly the Size you set.
+  7TV emotes (6.26.0): press 7TV beside the title and pick one, or type its
+  name between colons, like :KEKW:. It's drawn as a picture among the words,
+  the streamer's own emotes first. Animated ones show as a still picture, and
+  the post caption and file name say the emote's name.
   Spelling: under a title or post caption, Clip Radar points out common
   mistakes and chat-style typing ("dont", "teh", a lone "i") with a Fix
   spelling button; titles from chat come out fixed. The boxes you type in

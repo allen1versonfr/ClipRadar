@@ -34,6 +34,7 @@ import render  # noqa: E402
 import checkflow  # noqa: E402
 import camlearn  # noqa: E402
 import framecams  # noqa: E402
+import titleemotes  # noqa: E402
 import framing  # noqa: E402
 import locations  # noqa: E402
 import render_queue  # noqa: E402
@@ -285,7 +286,7 @@ def start_preview_render(pid: str, c: dict, opts: dict, at: float) -> dict:
         job["step"] = "Rendering"
         render.render_clip(pr["video"], seg_a, seg_b, os.path.join(outdir, name), ro, title=title,
                            progress=S.job_progress(job, 0.1, 1.0), check=check, words=words, censor=spans, censor_mode=mode,
-                           framing=fr)
+                           framing=fr, emotes=titleemotes.pictures(title, *titleemotes.of_project(pr)) if ":" in title else None)
         return {"url": f"/files/{pid}/preview/{name}", "start": seg_a, "end": seg_b}
     S.run_job(job, go)
     return job

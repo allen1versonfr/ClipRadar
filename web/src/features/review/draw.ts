@@ -1,6 +1,7 @@
 import type { Clip, Mark, Safety } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
 import { lookFilter } from './look'
+import { EMOTE_H, emoteMarks, emoteWidth, type Pic } from './emotes'
 import { fontCss, fontOf, imageBox, markAnchor, textSize, wmUrl } from '../watermark/geometry'
 
 // The clip preview, drawn the way the export renders it (engine.build_filter and build_ass), ported
@@ -167,7 +168,7 @@ export const FIT_FLOOR = 0.4
 export function textWidth(text: string, fs: number, font: string): number {
   const [up, lo] = FONT_GLYPH[font] ?? FONT_GLYPH.classic!
   let w = 0
-  for (const c of text) w += /[\u{1F000}-\u{1FAFF}]/u.test(c) ? 1 : c !== c.toLowerCase() || /\d/.test(c) ? up : lo
+  for (const c of text) w += emoteWidth(c) || (/[\u{1F000}-\u{1FAFF}]/u.test(c) ? 1 : c !== c.toLowerCase() || /\d/.test(c) ? up : lo)
   return fs * w
 }
 /** The font size for text in a box `width` wide, from fs (Text › Size), at the export's size (engine.fit_text). */
@@ -256,32 +257,51 @@ export function titleTopPx(text: string, Wd: number, Ht: number, o: RenderOpts, 
   return moved === ty ? top : (moved - (boxed ? pad : 0)) * Ht / H
 }
 
-export function drawTitle(g: CanvasRenderingContext2D, text: string, Wd: number, Ht: number, o: RenderOpts,
-  face: Face | null = null, capY = 0): Box {
+export function drawTitle(g: CanvasRenderingContext2D, title: string, Wd: number, Ht: number, o: RenderOpts,
+  face: Face | null = null, capY = 0, pic: (name: string) => Pic | null = () => null): Box {
+  const { text, pics } = emoteMarks(title, pic)          // 6.26.0: 7TV emotes, a character each while it's laid out
   const k = Wd / outSize(o)[0], st = o.title_style
   const fs1080 = titleSize(text, o), fs = fs1080 * k
   const pad = Math.max(8, Math.floor(fs1080 / 4)) * k
   g.font = fontCss(o.title_font, fs); g.textAlign = 'center'; g.textBaseline = 'top'
   const x = clamp(Number(o.title_x), 0.3, 0.7) * Wd, top = titleTopPx(text, Wd, Ht, o, face, capY, fs1080)
   const wrapW = 2 * (Math.min(x, Wd - x) - 90 * k), lines: string[] = []
+  // a line in parts, its words and its emotes; a line without any is measured and drawn whole, as ever
+  const parts = (l: string) => pics.length ? l.split(/([\uE001-\uE050])/).filter(Boolean) : [l]
+  const wide = (p: string) => pics.length && emoteWidth(p) ? emoteWidth(p) * fs : g.measureText(p).width
+  const measure = (l: string) => parts(l).reduce((n, p) => n + wide(p), 0)
+  let next = 0
+  const put = (l: string, y: number, ink: (s: string, x: number) => void) => {
+    const ps = parts(l)
+    if (ps.length === 1 && !emoteWidth(ps[0]!)) { ink(l, x); return }
+    let at = x - measure(l) / 2
+    for (const p of ps) {
+      const w = wide(p), img = emoteWidth(p) ? pics[next++] : undefined
+      if (img) {
+        const h = Math.min(EMOTE_H * fs, w * img.naturalHeight / Math.max(1, img.naturalWidth)), iw = h * img.naturalWidth / Math.max(1, img.naturalHeight)
+        g.drawImage(img, at + (w - iw) / 2, y + (fs - h) / 2, iw, h)
+      } else ink(p, at + w / 2)
+      at += w
+    }
+  }
   let line = ''
   for (const w of text.trim().split(/\s+/)) {
     const t = line ? `${line} ${w}` : w
-    if (g.measureText(t).width > wrapW && line) { lines.push(line); line = w } else line = t
+    if (measure(t) > wrapW && line) { lines.push(line); line = w } else line = t
   }
   if (line) lines.push(line)
-  const lh = fs * 1.19, tw = Math.max(...lines.map(l => g.measureText(l).width))
+  const lh = fs * 1.19, tw = Math.max(...lines.map(measure))
   if (st === 'outline' || st === 'yellow') {
     const ob = titleBorder(o, Math.floor(fs / k)) * k
     g.lineJoin = 'round'; g.lineWidth = ob * 2; g.strokeStyle = '#000'
     g.fillStyle = st === 'yellow' ? TITLE_YELLOW : String(o.title_color || '#ffffff')
-    lines.forEach((l, i) => { if (ob > 0) g.strokeText(l, x, top + i * lh); g.fillText(l, x, top + i * lh) })
+    lines.forEach((l, i) => put(l, top + i * lh, (s, at) => { if (ob > 0) g.strokeText(s, at, top + i * lh); g.fillText(s, at, top + i * lh) }))
     return { x: x - tw / 2 - ob, y: top - ob, w: tw + 2 * ob, h: lines.length * lh + ob }
   }
   const [fill, boxc] = st === 'dark' ? ['#fff', 'rgba(20,20,20,.9)'] : st === 'accent' ? ['#141414', String(o.caption_color)] : ['#141414', '#fff']
   const bw = tw + 2 * pad, bh = lines.length * lh + 2 * pad - (lh - fs)
   g.fillStyle = boxc; g.fillRect(x - bw / 2, top, bw, bh)
-  g.fillStyle = fill; lines.forEach((l, i) => g.fillText(l, x, top + pad + i * lh))
+  g.fillStyle = fill; lines.forEach((l, i) => put(l, top + pad + i * lh, (s, at) => g.fillText(s, at, top + pad + i * lh)))
   return { x: x - bw / 2, y: top, w: bw, h: bh }
 }
 

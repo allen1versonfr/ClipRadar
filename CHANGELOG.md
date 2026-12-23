@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.26.0] - 23/12/2026
+
+### Added
+- **7TV emotes in titles**, drawn as pictures among the words like emojis. Press **7TV** beside the title to pick one, or type its name
+  between colons, like `:KEKW:`. The streamer's own emotes come first. The preview and the finished video show the same picture.
+  - Animated emotes show as a still picture. In the post caption, the file name and lists an emote is written as its name.
+  - Up to six pictures in one title. Without a connection, or for a name 7TV doesn't have, the title says the name.
+- **Exports: Select all unposted** ticks every finished clip that hasn't been posted or scheduled and isn't on its way, ready for the
+  buttons that post them together.
+- **Streamers:** a "?" beside **Status** says what it is: your own note of where you are with a streamer about posting their clips.
+
+### Changed
+- **Facecam boxes fit the camera better.** Clip Radar looks for where the moving game meets the camera's picture, whatever the colours,
+  so less of the game shows around the edge.
+- **Following a face is quicker.** The crop keeps up better with someone who moves fast, and no longer waits a second and a half when the
+  only person in the picture jumps to another spot.
+
+### Fixed
+- Sometimes the whole screen was taken as the facecam. A person filling the picture is no longer boxed as a camera, and a box that covers
+  the whole screen is never used.
+
 ## [6.25.0] - 23/12/2026
 
 The last of four parts of [the new look](docs/plans/fresh-look.md): Results, and a tidy of the other screens. Clips are made and posted as before.

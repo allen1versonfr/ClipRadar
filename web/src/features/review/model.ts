@@ -1,5 +1,6 @@
 import type { Clip, QueueItem, Safety, YtEdit } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
+import { plainTitle } from './emotes'
 
 // Review's rules, as in the original page (src/ui/app.js: visible, checkStatus, checkGate, postFor,
 // queueKeep, clipSnapshot), kept apart from the screen so they're tested on their own.
@@ -44,7 +45,7 @@ const DEFAULT_TAGS = '#twitch #twitchclips'
 /** The post caption: yours if you wrote one, else the description and (with the Hashtags switch on) the tags. */
 export function postFor(c: Clip, hashtagsOn: boolean): string {
   if (c.userPost) return c.postText
-  const desc = c.description || `${c.title.trim() || 'Wait for it...'} ${c.emoji}`.trim()
+  const desc = c.description || `${plainTitle(c.title.trim()) || 'Wait for it...'} ${c.emoji}`.trim()
   const tags = c.hashtags ? c.hashtags.join(' ') : (c.post.split('\n\n')[1] ?? DEFAULT_TAGS)
   return hashtagsOn && tags ? `${desc}\n\n${tags}` : desc
 }
@@ -70,7 +71,7 @@ export function keepBody(c: Clip, post: string, opts: RenderOpts, sound = true, 
   if (youtube === true) return { ...body, youtube }
   const v = ytView(c)
   const text: Record<string, string> = {}
-  if (v.userTitle && v.title.trim()) text.title = v.title.trim()
+  if (v.userTitle && v.title.trim()) text.title = plainTitle(v.title.trim())
   if (v.userPost) text.description = v.postText
   return { ...body, youtube: { clip: clipBody(v, post), opts: youtube.opts, text } }
 }

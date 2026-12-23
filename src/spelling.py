@@ -80,7 +80,7 @@ MISSPELLINGS = {
 
 FIXES = {**MISSPELLINGS, **CONTRACTIONS}
 
-_WORD = re.compile(r"(?<![\w#@/.'’])([A-Za-z]+)(?![\w'’]|\.\w)")
+_WORD = re.compile(r"(?<![\w#@/.'’:])([A-Za-z]+)(?![\w'’]|\.\w)")
 
 
 def _cased(src: str, fix: str) -> str:
@@ -138,7 +138,7 @@ NAMES = ("Yugi", "Marlon", "Jdab", "Cinna", "Jason", "JasonTheWeen", "Kai", "Kai
          "Reggie", "Shroud", "Amouranth", "Maya", "Nmplol", "Fousey", "Arky", "Zoie", "Max", "Ludwig", "Mizkif",
          "Yourrage", "Bruce", "Myth", "Sketch", "Speed", "IShowSpeed")
 _ORDINARY = {"lacy", "agent", "duke", "myth", "sketch", "speed", "max", "shroud", "clix"}       # words too: Windows decides
-_NAME_WORD = re.compile(r"(?<![\w#@/.'’])([A-Za-z]+)(?=['’]s\b|(?![\w'’]|\.\w))")
+_NAME_WORD = re.compile(r"(?<![\w#@/.'’:])([A-Za-z]+)(?=['’]s\b|(?![\w'’]|\.\w))")
 _names_at: list = [0.0, {}, ""]
 NAMES_EVERY = 30.0       # seconds the list of names is kept before it's read again
 

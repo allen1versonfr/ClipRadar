@@ -58,6 +58,7 @@ import missed
 import persist
 import safety
 import spelling
+import titleemotes
 import titlelearn
 import studio
 import studio_auto
@@ -511,6 +512,17 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/targets":
             # Home › Targets: the streamers clipped on their own as soon as they go live (5.5, targets.py)
             return self._json(targets.view(S))
+        if p == "/api/title-emotes":
+            # 6.26.0: Moments › 7TV: emotes for a title, the streamer's own channel's first (titleemotes.py)
+            pr = S.projects.get((q.get("pid") or [""])[0]) or {}
+            return self._json(titleemotes.search((q.get("q") or [""])[0], *titleemotes.of_project(pr)))
+        if p == "/api/title-emotes/picture":
+            # one emote's picture: by its id (the picker), or by the name a title has (the preview, found as the render finds it)
+            eid, name = (q.get("id") or [""])[0], (q.get("name") or [""])[0]
+            if not eid and titleemotes.names(f":{name}:"):
+                eid = titleemotes.find(name, *titleemotes.of_project(S.projects.get((q.get("pid") or [""])[0]) or {}))
+            path = titleemotes.picture(eid)
+            return self._send_file(path, "image/png", cache=bool(q.get("id"))) if path else self._err("7TV doesn't have that emote.", 404)
         if p == "/api/spelling":
             # the spelling fixes (spelling.py), for suggestions as you type a title or post caption
             return self._json(spelling.view())
@@ -1193,6 +1205,12 @@ class Handler(BaseHTTPRequestHandler):
                       else (lambda pl, rows: performance.from_studio(pl, rows)))
             if not studio_links.start(platform, finish, videos=videos):
                 return self._json({"ok": True, "already": True})
+            return self._json({"ok": True})
+        if p == "/api/title-emotes/pick":
+            try:
+                titleemotes.pick(str(body.get("name") or ""), str(body.get("id") or ""))
+            except ValueError as e:
+                return self._err(str(e))
             return self._json({"ok": True})
         if p == "/api/spelling/check":
             # 5.16.0: Windows' own spell checker on a title, caption or description, for Fix spelling

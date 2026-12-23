@@ -148,8 +148,8 @@ shots = [[face_at(0.25)] for _ in range(int(4 * FPS))] + [[face_at(0.75)] for _ 
 panned = framing.follow(shots, FPS, crop_frac=0.32)
 r = framing.follow(shots, FPS, crop_frac=0.32, cuts=[4.1])
 at = lambda res, t: framing.path_at(res["path"], t)  # noqa: E731
-check("before 4.41 the crop panned across a cut, the face out of it for a while",
-      abs(at(panned, 4.6) - 0.75) > 0.16, round(at(panned, 4.6), 3))
+check("without the cut the crop pans across, the face out of it for a while",
+      abs(at(panned, 4.1) - 0.75) > 0.16, round(at(panned, 4.1), 3))
 check("the crop jumps at the cut, as the video does", abs(at(r, 4.08) - 0.25) < 0.02 and abs(at(r, 4.1) - 0.75) < 0.02,
       (round(at(r, 4.08), 3), round(at(r, 4.1), 3)))
 check("and says so", r["cuts"] == 1 and "cut" in r["reason"], r["reason"])
@@ -209,6 +209,14 @@ cam_dets = [[(0.86 + rng.normal(0, 0.003), 0.05, 0.92, 0.15, 0.99)] for _ in ran
 fc = framing.find_facecam(cam_dets)
 check("spots a facecam and boxes head and shoulders", fc and fc["cam"][0] + fc["cam"][2] > 0.99 and fc["cam"][1] == 0.0
       and fc["cam"][2] < 0.3, fc)
+filling = [[(0.5 - 0.08 + rng.normal(0, 0.004), 0.2, 0.5 + 0.08, 0.58, 0.99)] for _ in range(20)]
+check("6.26.0: a person whose camera fills the screen isn't a facecam", framing.find_facecam(filling) is None, framing.find_facecam(filling))
+gaming = [[(0.86, 0.05, 0.92, 0.15, 0.8), (0.3 + 0.03 * i, 0.3, 0.42 + 0.03 * i, 0.5, 0.99)] if i % 2 else [(0.86, 0.05, 0.92, 0.15, 0.8)] for i in range(20)]
+check("a surer face in the game doesn't hide the facecam", (framing.find_facecam(gaming) or {"cam": [0]})["cam"][0] > 0.7, framing.find_facecam(gaming))
+quick = [[face_at(0.25)] for _ in range(24)] + [[face_at(0.7)] for _ in range(24)]
+q_ = framing.follow(quick, FPS, crop_frac=0.32)["path"]
+check("6.26.0: the same person moving fast is followed at once, not 1.5 s later", abs(framing.path_at(q_, 24 / FPS + 1.4) - 0.7) < 0.16,
+      round(framing.path_at(q_, 24 / FPS + 1.4), 3))
 check("a moving face isn't a facecam", framing.find_facecam([[face_at(0.1 + i * 0.04)] for i in range(20)]) is None)
 check("captions move off the face", framing.caption_y(0.7, 0.2, 1920, 1344) != 1344)
 check("captions stay put when the face is elsewhere", framing.caption_y(0.2, 0.15, 1920, 1344) == 1344)
@@ -319,7 +327,7 @@ if _ff and framing.available():
           (got.shape, len(fast_tries)))
     d = tempfile.mkdtemp(prefix="vc_suggest_")
     first = framing.suggest(vid, 60.0, cache_dir=d)
-    check("Auto-frame's look is saved (v3: with where the person and other faces are)", first.get("v") == 3 and first.get("layout") == "split"
+    check("Auto-frame's look is saved (with where the person and other faces are)", first.get("v") == framing.LOOK_V and first.get("layout") == "split"
           and framing.suggest(vid, 60.0, cache_dir=d) == first, first)
 
 # ---------------------------------------------------------------- saved framings
