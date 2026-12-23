@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.27.0] - 23/12/2026
+
+### Changed
+- **Facecams are known by the room behind the streamer, not only the face.** The room stays the same all stream; what's behind someone in a
+  video being watched doesn't. It takes about as long as before.
+
+### Fixed
+- **React content:** the box went on the person in the video instead of the streamer. It now stays on the streamer, also when they look away.
+- **Cameras that move:** one that's moved and put back is followed there and back, and one that's nudged along or made a bit bigger gets a
+  box for each place instead of one big box around both.
+- **Boxes too big:** when the game is paused or the page beside the camera is still, the camera's border is taken from the rest of the
+  stream. A camera with no border at all (a green screen) gets a closer box.
+- A chin or a hairline was sometimes taken for the camera's border, which cut into the head.
+- The box Auto-frame draws for the whole video counted as one you drew, so a clip's own, closer look was ignored. Boxes you draw still win.
+
 ## [6.26.0] - 23/12/2026
 
 ### Added

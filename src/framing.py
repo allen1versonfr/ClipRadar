@@ -696,7 +696,7 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
 
 # ---------------------------------------------------------------- facecam and layout
 
-def find_facecam(detections: list, gray: Optional[np.ndarray] = None) -> Optional[dict]:
+def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Optional[list] = None) -> Optional[dict]:
     """A webcam overlay: a smallish face that sits in the same place across the video. gray: the looks themselves (N x
     480 x 640), so the box is held inside the camera's own border (framecams._edges). A person whose camera fills the
     screen isn't one (6.26.0: the box around them was nearly the whole picture)."""
@@ -705,18 +705,28 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None) -> Optiona
     best, need = None, max(4, n * 0.4)
     for p in framecams.group(list(range(n)), [framecams.people(fs) for fs in detections]):
         w = p["face"][2]
-        if len(p["at"]) >= need and w <= 0.2 and (best is None or len(p["at"]) * w ** 0.5 > len(best["at"]) * best["face"][2] ** 0.5):
-            best = p
+        home = next((h for h in homes or [] if framecams.same_place(h["face"], p["face"])), None)
+        # 6.27.0: there by its room counts as seen, and a camera is chosen over a bigger face in a video being watched
+        seen = max(len(p["at"]), home["there"] * n) if home and len(p["at"]) >= 3 else len(p["at"])
+        worth = home["worth"] if home else len(p["at"]) / n * w ** 0.5 * (0.1 if homes else 1.0)
+        if seen >= need and w <= 0.2 and (best is None or worth > best["worth"]):
+            best = dict(p, worth=worth, home=home, seen=seen)
     if best is None:
         return None
     b = np.array(best["all"])
+    if best["home"]:
+        # moved part way through the video: where it is most of the time
+        mine = [f for f in best["all"] if framecams._alike(best["home"]["face"], f)]
+        b = np.array(mine) if len(mine) >= 4 else b
     mx, my = float(np.median(b[:, 0])), float(np.median(b[:, 1]))
     still = (np.abs(b[:, 0] - mx) < 0.04) & (np.abs(b[:, 1] - my) < 0.05)
     if still.mean() < 0.7:
         return None
     face = (mx, my, float(np.median(b[still, 2])), float(np.median(b[still, 3])))
     edges = framecams._edges(gray[best["at"]], face) if gray is not None else None
-    box = framecams.auto_box(face, None, edges)
+    if edges is None and best["home"]:
+        edges = best["home"]["edges"]
+    box = framecams.auto_box(face, None, edges or ([None] * 4 if gray is not None else None))
     if edges is None:
         # no border anywhere: someone in the middle, or as tall as the picture, is the picture, not a camera in it
         middle = face[2] >= 0.1 and box[0] > 0.0 and box[0] + box[2] < 1.0 and abs(mx - 0.5) < 0.25
@@ -724,10 +734,10 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None) -> Optiona
             return None
     if framecams.whole(box):
         return None
-    return {"cam": box, "seen": round(len(best["at"]) / n, 2), "steady": round(float(still.mean()), 2)}
+    return {"cam": box, "seen": round(best["seen"] / n, 2), "steady": round(float(still.mean()), 2)}
 
 
-LOOK_V = 4                    # what a saved look holds, and how it was worked out
+LOOK_V = 5                    # what a saved look holds, and how it was worked out
 _suggest_locks: dict = {}
 
 
@@ -743,20 +753,25 @@ def suggest(video: str, duration: float, cache_dir: str = "") -> dict:
 
 
 def _suggest(video: str, duration: float, cpath: str) -> dict:
+    was: list = []
     if cpath and os.path.isfile(cpath):
         try:
             with open(cpath, encoding="utf-8") as f:
                 d = json.load(f)
             if d.get("v") == LOOK_V:
                 return d
-        except (OSError, ValueError):
+            # the box an older version drew: still not one of yours (framecams.resolve)
+            was = [b for b in (d.get("cam"), *(d.get("was") or [])) if isinstance(b, list) and len(b) == 4][:4]
+        except (OSError, ValueError, AttributeError):
             pass
     if not available():
         return {"v": LOOK_V, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
     frames = read_spread(video, duration)
     dets = detect_fine(frames)
     seen = sum(1 for d in dets if d) / max(1, len(dets))
-    cam = find_facecam(dets, frames[..., 1])
+    import framecams
+    homes = framecams.homes(dets, frames[..., 1])
+    cam = find_facecam(dets, frames[..., 1], homes)
     del frames
     if cam:
         res = {"v": LOOK_V, "layout": "split", "cam": cam["cam"], "track": "off", "confidence": cam["steady"],
@@ -771,6 +786,7 @@ def _suggest(video: str, duration: float, cpath: str) -> dict:
     else:
         res = {"v": LOOK_V, "layout": "full", "track": "off", "confidence": round(1 - seen, 2),
                "reason": "No face on screen: showing the middle of the frame"}
+    res["homes"], res["was"] = homes, was                    # 6.27.0: its cameras, and their rooms
     res["faces_seen"] = round(seen, 2)
     # 6.16.0: where faces were, look by look (centre and size): a guest's camera is told from a face in a video by it
     res["faces"] = [[[round((f[0] + f[2]) / 2, 3), round((f[1] + f[3]) / 2, 3), round(f[2] - f[0], 3), round(f[3] - f[1], 3)]

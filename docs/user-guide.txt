@@ -509,7 +509,9 @@ FRAMING
   ones start.
   Facecam (Cam + game, Cam only, Square blur cam only): Follow by itself
   (6.16.0, the default) finds the camera in each clip and keeps the box on it
-  when it's moved, made bigger or a guest joins. Not right? Drag a new box
+  when it's moved, made bigger or a guest joins. It knows the camera by the
+  room behind you as well as your face (6.27.0), so it stays on you while you
+  react to a video, look away, or move the camera and put it back. Not right? Drag a new box
   around the camera, or add or remove one: it holds for every clip of the
   video where the camera is there, and Clip Radar cuts that streamer's camera
   the same way next time. Back to automatic undoes that. Where no face is

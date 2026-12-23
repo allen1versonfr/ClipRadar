@@ -125,6 +125,81 @@ check("the shapes are the render's", [round(render.cam_shape(render.RenderOpts(l
 sh = fc.shift(fc.resolve(raw, 100.0, 140.0), 16.0, 6.0)
 check("a stretch of the clip has its own times", [s["t"] for s in sh] == [0.0, 2.0], sh)
 
+# ---------------------------------------------------------------- 6.27.0: told by their room
+SW_, SH_ = fc.SW, fc.SH
+
+
+def room_(seed, w, h):
+    r_ = np.random.default_rng(seed)
+    out_ = np.full((h, w), 90.0)
+    for _ in range(4):
+        x_ = int(r_.integers(0, w - 20))
+        out_[:, x_:x_ + 18] += r_.choice([-45, 45])
+    return out_
+
+
+def look_(i, cams_, paused=False):
+    """One look: a game that changes, with [(x, y, w, h in pixels, room, face or None)] over it, the later ones on top."""
+    r_ = np.random.default_rng(5 if paused else 1000 + i)
+    f_ = r_.integers(20, 235, (24, 32)).repeat(20, 0).repeat(20, 1).astype(float)
+    for x_, y_, w_, h_, rm, fa in cams_:
+        f_[y_:y_ + h_, x_:x_ + w_] = rm[:h_, :w_]
+        if fa:
+            cx_, cy_, fw_, fh_ = fa[0] * SW_, fa[1] * SH_, fa[2] * SW_, fa[3] * SH_
+            f_[int(cy_ - fh_ * .55):int(cy_ + fh_ * .55), int(cx_ - fw_ / 2 + i % 3):int(cx_ + fw_ / 2 + i % 3)] = 135
+    return f_.clip(0, 255).astype(np.uint8)
+
+
+def through(video_, clip_):
+    """The whole-video look and the clip's, as the app does them, on made-up looks: [(cams, faces seen)...] each."""
+    g_, d_ = np.stack([look_(i, c) for i, (c, _) in enumerate(video_)]), [[F(f) for f in fs] for _, fs in video_]
+    known_ = fc.homes(d_, g_)
+    g2, d2 = np.stack([look_(100 + i, c) for i, (c, _) in enumerate(clip_)]), [[F(f) for f in fs] for _, fs in clip_]
+    pl, on_ = fc.cameras([2.0 * i for i in range(len(clip_))], d2, [[fc._c(f) for f in fs] for fs in d_], g2, known_)
+    return known_, pl, on_, framing.find_facecam(d_, g_, known_)
+
+
+ME = (0.12, 0.8, 0.07, 0.16)
+mycam = (0, 300, 160, 180, room_(1, 160, 180), ME)
+HOST = (0.5, 0.45, 0.17, 0.38)
+watched = (0, 0, SW_, SH_, room_(2, SW_, SH_), HOST)
+nobody = (*mycam[:5], None)
+react = [([watched, mycam], [HOST, ME] if i % 3 else [HOST]) for i in range(20)]
+known, pl, on, vid = through([([mycam], [ME])] * 14 + react[:10], react)
+check("reacting to a video: the streamer's camera, not the bigger face in the video", all(len(c) == 1 and fc.same_place(pl[c[0]]["face"], ME) for c in on),
+      [(p["face"], p["weight"]) for p in pl])
+check("and Auto-frame's box is on the streamer too", vid and inside(vid["cam"], ME) and not inside(vid["cam"], HOST), vid)
+known, pl, on, vid = through(react, react)
+check("even when the whole stream is one video", all(len(c) == 1 and fc.same_place(pl[c[0]]["face"], ME) for c in on)
+      and vid and inside(vid["cam"], ME), (vid, [(p["face"], p["weight"]) for p in pl]))
+known, pl, on, _ = through([([mycam], [ME])] * 14 + react[:10], [([watched, nobody], [HOST])] * 20)
+check("and when the streamer looks away the whole clip: their room is still there", all(len(c) == 1 and fc.same_place(pl[c[0]]["face"], ME) for c in on), on)
+YOU = (0.88, 0.2, 0.07, 0.16)
+there = (480, 0, 160, 180, room_(3, 160, 180), YOU)
+known, pl, on, _ = through([([mycam], [ME])] * 24, [([mycam], [ME])] * 6 + [([there], [YOU])] * 6 + [([mycam], [ME])] * 6)
+at_ = ["me" if fc.same_place(pl[c[0]]["face"], ME) else "there" for c in on]
+check("a camera moved and put back is followed there and back", at_ == ["me"] * 6 + ["there"] * 6 + ["me"] * 6, at_)
+SHIFT = (ME[0] + 0.0625, *ME[1:])
+nudged = (40, 300, 160, 180, mycam[4], SHIFT)
+known, pl, on, _ = through([([mycam], [ME])] * 24, [([mycam], [ME])] * 9 + [([nudged], [SHIFT])] * 9)
+e1, e2 = pl[on[0][0]]["edges"], pl[on[-1][0]]["edges"]
+check("a camera nudged along: a box for each place, not one around both", on[0] != on[-1] and on[8] == on[0] and on[9] == on[-1]
+      and abs(e1[2] - 160 / SW_) < 0.01 and abs(e2[0] - 40 / SW_) < 0.01, (on, e1, e2))
+lit = [((*mycam[:4], mycam[4] + (35 if i % 4 == 0 else 0), ME), ME) for i in range(18)]
+known, pl, on, _ = through([([mycam], [ME])] * 24, [([c], [f]) for c, f in lit])
+check("lights changing in the room don't move the box", len({tuple(c) for c in on}) == 1, on)
+half = np.stack([look_(i, [mycam], paused=True) for i in range(18)])
+known = fc.homes([[F(ME)]] * 24, np.stack([look_(i, [mycam]) for i in range(24)]))
+pl, on = fc.cameras([2.0 * i for i in range(18)], [[F(ME)]] * 18, [[ME]] * 24, half, known)
+e_ = pl[on[0][0]]["edges"]
+check("a paused game: the camera's border comes from the rest of the video", e_ and abs(e_[1] - 300 / SH_) < 0.01 and abs(e_[2] - 160 / SW_) < 0.01, e_)
+auto_ = [0.0, 0.6, 0.3, 0.4]
+check("the box Auto-frame drew isn't taken for one you drew", fc.resolve({"auto": [auto_], "cams": [{"face": list(A), "edges": None}], "segs": [[0.0, [0]]]},
+                                                                     0, 30, [auto_])[0]["src"] == ["auto"])
+bare = fc.auto_box(A, None, [None] * 4)
+check("a cut-out camera with no border gets a closer box, head and all", bare[2] < fc.auto_box(A)[2] * 0.85 and bare[0] <= A[0] - 0.6 * A[2]
+      and bare[1] <= A[1] - 0.65 * A[3] and bare[1] + bare[3] >= A[1] + 0.7 * A[3], bare)
+
 # ---------------------------------------------------------------- corrections, and learning from them
 wd = os.path.join(TMP, "work", "vid1")
 wd2 = os.path.join(TMP, "work", "vid2")
@@ -246,6 +321,24 @@ else:
     check("a trimmed clip doesn't look again", time.time() - t0 < 0.2, time.time() - t0)
     a, b = segs[0]["rects"][0], segs[1]["rects"][0]
     check("the boxes stay inside the camera's border", a[0] + a[2] <= 222 / W and a[1] >= 498 / H and b[0] >= 838 / W and b[1] + b[3] <= 402 / H, (a, b))
+
+    # 6.27.0: a stream that reacts to a video, found by the real face finder in a real file
+    react_mp4 = os.path.join(TMP, "react.mp4")
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "5", "-i", "-",
+                          "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", react_mp4], stdin=subprocess.PIPE)
+    for i in range(40 * 5):
+        fr = np.roll(game[int(i / 10) % 6], (i * 7) % W, axis=1).copy()
+        if i >= 90:
+            fr[:] = (90, 120, 90)
+            fr[:, 200:240] = (40, 60, 40)
+            fr[200:392, 560:752] = big[:192, :192]           # the video's own person, twice the size, in the middle
+        cam(fr, 0, 500, 220, 220, img, (200, 40, 40))
+        p.stdin.write(fr.tobytes())
+    p.stdin.close()
+    p.wait()
+    seg_ = fc.resolve(fc.looks(react_mp4, 20, 40, 40, os.path.join(TMP, "cache2")), 20, 40)
+    check("in a real file: the streamer's box while they watch a video, not the person in it", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
+          and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][0] + seg_[0]["rects"][0][2] <= 222 / W and seg_[0]["rects"][0][1] >= 498 / H, seg_)
 
     wdv = os.path.join(TMP, "work", "vid3")
     os.makedirs(wdv)

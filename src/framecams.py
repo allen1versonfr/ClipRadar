@@ -35,7 +35,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 3
+VERSION = 4
 MAX_CAMS = 4
 MAX_SEGS = 8
 GRID = 10.0                 # clips are looked at in whole tens of seconds: trimming one a little asks nothing again
@@ -45,8 +45,12 @@ MIN_SEG = 2.5               # a change shorter than this isn't one
 GUEST_S, GUEST_LOOKS = 8.0, 3
 SW, SH = framing.IN_W * 2, framing.IN_H * 2
 FACE_W, FACE_H, FACE_Y = 3.0, 2.6, 0.42        # head and shoulders around a face
+BARE_W, BARE_H = 2.4, 2.2    # ... and closer without a border to stop at (a cut-out camera), so less of the game is in it
 MOST_W, MOST_H = 0.5, 0.7    # 6.26.0: a found box is at most this much of the picture ...
 LEAST = 1.7                  # ... and at least this many faces: someone filling the picture is boxed closer, not whole
+CELLS = 24                   # 6.27.0: the picture around a face is kept as this many squares each way (_around)
+THERE = 0.8                  # this much of a camera's room is as it was: the camera is there, face or no face
+MOST_HOMES = 4
 WHOLE_W, WHOLE_H = 0.7, 0.8  # a box past both of these is the whole picture, not a camera in it
 
 _locks: dict = {}
@@ -117,28 +121,178 @@ def group(ts: list, dets: list) -> list:
     return places
 
 
-def cameras(ts: list, dets: list, across: list) -> tuple:
+def _around(gray: np.ndarray, face) -> np.ndarray:
+    """The picture around a face, person and all, in every look: looks x CELLS x CELLS of average brightness."""
+    cx, cy, w, h = face
+    n, sh, sw = gray.shape
+    x = np.linspace(min(max(cx - 2.2 * w, 0), 1) * sw, min(max(cx + 2.2 * w, 0), 1) * sw, CELLS + 1).astype(int)
+    y = np.linspace(min(max(cy - 1.5 * h, 0), 1) * sh, min(max(cy + 1.6 * h, 0), 1) * sh, CELLS + 1).astype(int)
+    if x[-1] - x[0] < CELLS or y[-1] - y[0] < CELLS:
+        return np.zeros((n, CELLS, CELLS), np.float32)
+    part = gray[:, y[0]:y[-1], x[0]:x[-1]].astype(np.float32)
+    out = np.add.reduceat(np.add.reduceat(part, y[:-1] - y[0], axis=1), x[:-1] - x[0], axis=2)
+    return out / (np.diff(y)[None, :, None] * np.diff(x)[None, None, :])
+
+
+def _room(cells: np.ndarray, at: list) -> tuple:
+    """(how the room around a face looks, which squares of it stay the same) over the looks the face was seen in. The
+    person moves and a game or a video behind the camera changes, so neither is in it."""
+    ref = np.median(cells[at], axis=0)
+    still = np.median(np.abs(cells[at] - ref), axis=0) < 7
+    mid = np.arange(CELLS)
+    still[np.ix_((mid + 0.5) / CELLS > 0.25, np.abs((mid + 0.5) / CELLS - 0.5) < 0.17)] = False
+    return ref, still
+
+
+def _same_room(cells: np.ndarray, ref: np.ndarray, still: np.ndarray) -> np.ndarray:
+    """How much of the room is as it was, look by look (0 to 1); 0 where there's too little of it to say."""
+    if still.sum() < 0.1 * CELLS * CELLS:
+        return np.zeros(len(cells))
+    return (np.abs(cells - ref)[:, still] < 14).mean(axis=1)
+
+
+def _split(places: list, gray: np.ndarray) -> list:
+    """A camera nudged along or made a bit bigger keeps the face in the same place, near enough, but not the room: that's
+    two places, one after the other (6.27.0). The box around both was too big for either."""
+    out = []
+    todo = list(places)
+    while todo:
+        p = todo.pop()
+        n = len(p["at"])
+        best = None
+        if n >= 5 and len(out) + len(todo) < 24:
+            cells = _around(gray[p["at"]], p["face"])
+            for k in range(2, n - 1):
+                a, b = list(range(k)), list(range(k, n))
+                fa, fb = (np.median(np.array([p["all"][i] for i in q]), axis=0) for q in (a, b))
+                if (abs(fa[0] - fb[0]) < 0.35 * fa[2] and abs(fa[1] - fb[1]) < 0.35 * fa[3]
+                        and 1 / 1.2 < fa[2] / max(1e-6, fb[2]) < 1.2):
+                    continue                 # the room's lights changed, not the camera
+                ra, rb = _room(cells, a), _room(cells, b)
+                aa, bb, ab, ba = (_same_room(cells[x], *y) for x, y in ((a, ra), (b, rb), (b, ra), (a, rb)))
+                if min(np.median(aa), np.median(bb)) >= 0.93 and max(np.median(ab), np.median(ba)) < 0.86:
+                    fits = float(aa.sum() + bb.sum()) / n              # every look on its own side: that's when it moved
+                    if best is None or fits > best[0]:
+                        best = (fits, k)
+        if best is None:
+            out.append(p)
+            continue
+        for part in (slice(0, best[1]), slice(best[1], n)):
+            q = {"at": p["at"][part], "all": p["all"][part]}
+            q["face"] = tuple(float(v) for v in np.median(np.array(q["all"]), axis=0))
+            todo.append(q)
+    return sorted(out, key=lambda p: p["at"][0])
+
+
+def _corner(face) -> float:
+    """1 for a face where facecams go, towards a corner of the picture; less the nearer it is to the middle."""
+    far = lambda v, near: max(0.35, 1 - 4 * max(0.0, min(v, 1 - v) - near))  # noqa: E731
+    return far(face[0], 0.25) * far(face[1], 0.35)
+
+
+def _own(edges: Optional[list], face) -> bool:
+    """These edges are a camera's own: a box around one person, not the frame of a video they're in."""
+    if not edges or (edges[0] is None and edges[2] is None) or (edges[1] is None and edges[3] is None):
+        return False
+    w = (1.0 if edges[2] is None else edges[2]) - (edges[0] or 0.0)
+    h = (1.0 if edges[3] is None else edges[3]) - (edges[1] or 0.0)
+    return w <= 0.5 and h <= 0.75 and w <= 8 * face[2]
+
+
+def _worth(face, there: float, own: bool) -> float:
+    """How likely a place is the streamer's camera: there most of the video, in a corner, with a border of its own."""
+    return (0.1 + there) * _corner(face) * (2.5 if own else 1.0) * max(face[2], 0.02) ** 0.25
+
+
+def homes(dets: list, gray: np.ndarray) -> list:
+    """The places in a whole video that look like cameras, best first: [{"face", "there", "edges", "worth", "room",
+    "still"}]. there: the share of the looks across the video it's there in, told by its room as well as the face, so a
+    streamer looking away counts and a face in a video they watched for a while doesn't get far (6.27.0)."""
+    n = len(dets)
+    out = []
+    found = [p for p in _split(group(list(range(n)), [people(fs) for fs in dets]), gray) if len(p["at"]) >= 3]
+    for p in sorted(found, key=lambda p: -len(p["at"]))[:8]:
+        cells = _around(gray, p["face"])
+        ref, still = _room(cells, p["at"])
+        here = _same_room(cells, ref, still) >= THERE
+        here[p["at"]] = True
+        there = float(here.mean())
+        edges = _edges(gray[np.flatnonzero(here)], p["face"])
+        out.append({"face": [round(v, 4) for v in p["face"]], "there": round(there, 3), "edges": edges,
+                    "worth": round(_worth(p["face"], there, _own(edges, p["face"])), 4), "seen": len(p["at"]),
+                    "room": ref.round().astype(int).ravel().tolist(), "still": still.astype(int).ravel().tolist()})
+    return sorted(out, key=lambda h: -h["worth"])[:MOST_HOMES]
+
+
+def _home_room(h: dict) -> tuple:
+    return (np.array(h["room"], np.float32).reshape(CELLS, CELLS), np.array(h["still"], bool).reshape(CELLS, CELLS))
+
+
+def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = None, known: Optional[list] = None) -> tuple:
     """(places that are cameras, the look-by-look list of which are on). across: faces seen here and there in the
-    whole video, [[(cx, cy, w, h)...] per look]."""
+    whole video, [[(cx, cy, w, h)...] per look]. gray: the looks themselves, and known: the video's cameras (homes); with
+    them a camera is known by its room too, so one that's moved and put back is followed there and back, one whose
+    streamer looks away is still found, and a face in a video being watched isn't taken for it (6.27.0)."""
     n = len(ts)
     if not n:
         return [], []
     out = []
-    for p in group(ts, dets):
+    places = group(ts, dets)
+    if gray is not None:
+        places = _split(places, gray)
+        rooms = [(h, _same_room(_around(gray, h["face"]), *_home_room(h)) >= THERE) for h in known or []]
+    for p in places:
         a, b = p["at"][0], p["at"][-1]
         p["span"] = (a, b)
         p["cover"] = len(p["at"]) / (b - a + 1)
         p["hits"] = sum(1 for fs in across if any(same_place(f, p["face"]) for f in fs))
         xy = np.array(p["all"])
         p["steady"] = float(np.std(xy[:, 0])) < 0.45 * p["face"][2] and float(np.std(xy[:, 1])) < 0.45 * p["face"][3]
+        here = np.zeros(n, bool)
+        here[a:b + 1] = True
+        if gray is not None:
+            cells = _around(gray, p["face"])
+            ref, still = _room(cells, p["at"])
+            here = _same_room(cells, ref, still) >= THERE
+            here[p["at"]] = True
+            p["cover"] = max(p["cover"], float(here[a:b + 1].mean()))
+        p["here"] = here
         # 6.26.0: somewhere the streamer's face usually is, seen less will do (looking away, a hand up, a headset)
         if len(p["at"]) >= min(2, n) and p["cover"] >= (0.2 if p["hits"] >= 4 else 0.4):
             # someone seen a lot, in a place faces usually are, and big: the streamer
             p["weight"] = (len(p["at"]) / n) * (1 + min(p["hits"], 6)) * math.sqrt(p["face"][2])
             out.append(p)
+    if gray is not None:
+        out = sorted(out, key=lambda p: -p["weight"])[:10]
+        for h, here in rooms:
+            # the video's camera, there with nobody's face found in it: the streamer looks away, or has a hand up
+            if (here.sum() >= max(3, 0.25 * n) and h["there"] >= 0.35 and _corner(h["face"]) >= 0.7
+                    and not any(same_place(p["face"], h["face"]) for p in out)):
+                at = np.flatnonzero(here).tolist()
+                out.append({"at": at, "all": [tuple(h["face"])] * len(at), "face": tuple(h["face"]), "span": (at[0], at[-1]),
+                            "cover": 1.0, "hits": h["seen"], "steady": True, "here": here.copy()})
+        for p in out:
+            home = next((h for h, _ in rooms if _alike(h["face"], p["face"])), None)
+            shown = gray[np.flatnonzero(p["here"])[:24]]
+            # what this clip shows, then what the rest of the video showed, and only then a line that may be a shelf
+            p["edges"] = _fill(_edges(shown, p["face"], lines=False), home, gray[p["at"]], p["face"]) or _edges(shown, p["face"])
+            p["own"] = _own(p["edges"], p["face"])
+        out = _join(out)
+        for p in out:
+            home = next((h for h, _ in rooms if _alike(h["face"], p["face"])), None)
+            there = home["there"] if home else 0.8 * p["hits"] / max(1, len(across))
+            p["weight"] = _worth(p["face"], there, p["own"]) * p["cover"] * min(1.0, float(p["here"].sum()) / 4)
     on: list = []
+    top = max((p["weight"] for p in out), default=0.0)
     for i in range(n):
-        act = [k for k, p in enumerate(out) if p["span"][0] <= i <= p["span"][1]]
+        near = slice(max(0, i - 1), i + 2)
+        act = [k for k, p in enumerate(out) if (p["here"][i] or (0 < i < n - 1 and p["here"][near].sum() == 2))]
+        if gray is not None:
+            # just nudged along: some of its room still looks the same, but the face says which place it is now
+            act = [k for k in act if i in out[k]["at"] or not any(
+                j != k and i in out[j]["at"] and same_place(out[j]["face"], out[k]["face"]) for j in act)]
+            # the camera covered for a moment, or gone: hardly ever is a face in the video it instead
+            act = [k for k in act if out[k]["own"] or out[k]["weight"] >= 0.3 * top]
         if not act:
             on.append([])
             continue
@@ -148,7 +302,8 @@ def cameras(ts: list, dets: list, across: list) -> tuple:
             p = out[k]
             long = ts[p["span"][1]] - ts[p["span"][0]]
             if (k != main and len(p["at"]) >= GUEST_LOOKS and long >= GUEST_S and p["cover"] >= 0.6 and p["steady"]
-                    and p["hits"] >= 2 and p["face"][2] >= 0.45 * out[main]["face"][2]):
+                    and p["hits"] >= 2 and p["face"][2] >= 0.45 * out[main]["face"][2]
+                    and (gray is None or _guest(p, out[main]))):
                 keep.append(k)
         on.append(sorted(keep[:MAX_CAMS]))
     # nobody seen: whoever was there before, or comes next
@@ -157,6 +312,74 @@ def cameras(ts: list, dets: list, across: list) -> tuple:
     for i in range(n - 2, -1, -1):
         on[i] = on[i] or on[i + 1]
     return out, on
+
+
+def _join(places: list) -> list:
+    """Places with the same border are one camera, and someone who moved about in it: one box, not a jump between two."""
+    out: list = []
+    for p in sorted(places, key=lambda p: -len(p["at"])):
+        def same(q) -> bool:
+            sides = [(a, b) for a, b in zip(p["edges"] or [None] * 4, q["edges"] or [None] * 4)]
+            both = [abs(a - b) <= 0.012 for a, b in sides if a is not None and b is not None]
+            return (len(both) >= 2 and all(both) and p["own"] and q["own"] and same_place(p["face"], q["face"])
+                    and not set(p["at"]) & set(q["at"]))
+        twin = next((q for q in out if same(q)), None)
+        if twin is None:
+            out.append(p)
+            continue
+        rows = sorted(zip(twin["at"] + p["at"], twin["all"] + p["all"]))
+        twin["at"], twin["all"] = [i for i, _ in rows], [f for _, f in rows]
+        twin["face"] = tuple(float(v) for v in np.median(np.array(twin["all"]), axis=0))
+        twin["here"] = twin["here"] | p["here"]
+        twin["span"] = (twin["at"][0], twin["at"][-1])
+        twin["hits"] = max(twin["hits"], p["hits"])
+        twin["cover"] = max(twin["cover"], p["cover"], float(twin["here"][twin["span"][0]:twin["span"][1] + 1].mean()))
+        twin["steady"] = twin["steady"] and p["steady"]
+    return out
+
+
+def _guest(p: dict, main: dict) -> bool:
+    """Someone beside the streamer is a guest: in the same camera, or in one of their own where cameras go. Someone in the
+    middle of the picture, or much bigger, is in the video they're watching (6.27.0)."""
+    if main["own"] and _in(p["face"], main["edges"]):
+        return True
+    if not main["own"] and not p["own"] and 0.6 < p["face"][2] / main["face"][2] < 1.7:
+        return True                          # two people on one full-screen camera
+    return _corner(p["face"]) >= (0.6 if p["own"] else 0.9)
+
+
+def _in(face, edges: list) -> bool:
+    return ((edges[0] or 0.0) <= face[0] <= (1.0 if edges[2] is None else edges[2])
+            and (edges[1] or 0.0) <= face[1] <= (1.0 if edges[3] is None else edges[3]))
+
+
+def _alike(a, b) -> bool:
+    """The same camera at the same size, not only the same place."""
+    return same_place(a, b) and 0.8 < a[2] / max(1e-6, b[2]) < 1.25
+
+
+def _fill(edges: Optional[list], home: Optional[dict], gray: np.ndarray, face) -> Optional[list]:
+    """A camera's border, with the sides that don't show in this clip (a paused game or a still page beside it) taken from
+    the rest of the video, where the picture has a line there in this clip too (6.27.0)."""
+    if not home or not home.get("edges") or not len(gray):
+        return edges
+    out = list(edges or [None] * 4)
+    beside, over = _strips(gray, face)
+    for i, (m, n) in enumerate(((beside, SW), (over, SH), (beside, SW), (over, SH))):
+        v = home["edges"][i]
+        if v is None or (out[i] is not None and abs(out[i] - v) < 0.01):
+            continue
+        k = int(round(v * n - (1.5 if i < 2 else 0.5)))
+        if v in (0.0, 1.0):
+            sure = True
+        elif 2 <= k < n - 4 and m.shape[1]:
+            sure = float(np.median(np.abs(np.diff(m[:, :, k - 2:k + 4], axis=2)).mean(axis=1).max(axis=1))) >= 4
+        else:
+            sure = False
+        # one found in this clip further off than the video's: what's between is the still page, not the room
+        if sure and (out[i] is None or (out[i] < v if i < 2 else out[i] > v)):
+            out[i] = v
+    return out if any(v is not None for v in out) else None
 
 
 def _strips(gray: np.ndarray, face: tuple) -> tuple:
@@ -169,7 +392,7 @@ def _strips(gray: np.ndarray, face: tuple) -> tuple:
     return gray[:, y1:y2 + 1, :].astype(np.float32), gray[:, :, x1:x2 + 1].transpose(0, 2, 1).astype(np.float32)
 
 
-def _borders(m: np.ndarray) -> np.ndarray:
+def _borders(m: np.ndarray, times: float = 2.0) -> np.ndarray:
     """Which side of each step along a strip (looks x across x along) keeps changing: above 0 where what comes after the
     step does and what's before it doesn't, below 0 the other way round, 0 for neither, and further from 0 the sharper it is. A game changes from look to look and a
     room doesn't, so this is where a camera ends, whatever colours are on either side of it (6.26.0)."""
@@ -183,13 +406,13 @@ def _borders(m: np.ndarray) -> np.ndarray:
     after = (run[np.minimum(at + 9, n)] - run[np.minimum(at + 1, n - 1)]) / np.maximum(1, np.minimum(at + 9, n) - np.minimum(at + 1, n - 1))
     sharp = np.median(step, axis=0)
     peak = sharp >= np.maximum(5.0, 0.999 * np.maximum.reduce([np.roll(sharp, k) for k in (-3, -2, -1, 0, 1, 2, 3)]))
-    return np.where(peak & (after > 2.0 * before + 4.0), sharp, np.where(peak & (before > 2.0 * after + 4.0), -sharp, 0.0))
+    return np.where(peak & (after > times * before + 4.0), sharp, np.where(peak & (before > times * after + 4.0), -sharp, 0.0))
 
 
-def _edges(gray: np.ndarray, face: tuple) -> Optional[list]:
+def _edges(gray: np.ndarray, face: tuple, lines: bool = True) -> Optional[list]:
     """The camera's own border around a face, [left, top, right, bottom] (None for a side without one): where the
     changing game meets the still room (_borders), else a straight line, there in every look, along the whole height
-    (or width) of the person."""
+    (or width) of the person (unless lines is off)."""
     if len(gray) < 4:
         return None
     cx, cy, w, h = face
@@ -197,20 +420,31 @@ def _edges(gray: np.ndarray, face: tuple) -> Optional[list]:
     if beside.shape[1] < 8 or over.shape[1] < 8:
         return None
     out: list = [None] * 4
-    # the nearest place past the person where the room stops and the game starts
-    for i, m, at, size, n, near, far in ((0, beside, cx, w, SW, 0.6, FAR_W), (1, over, cy, h, SH, 0.5, FAR_H),
-                                         (2, beside, cx, w, SW, 0.6, FAR_W), (3, over, cy, h, SH, 0.5, FAR_H)):
-        side = -1 if i < 2 else 1
-        steps = side * _borders(m)
-        found = np.flatnonzero(steps > 0)
-        found = found[(side * (found / n - at) >= near * size) & (side * (found / n - at) <= far * size)]
-        if found.size:
-            # the top of someone's hair can be a few pixels from the border: of those close together, the sharpest
-            close = found[np.abs(found - (found[-1] if i < 2 else found[0])) <= 10]
-            k = close[int(np.argmax(steps[close]))]
-            out[i] = round(float(k + 1.5 if i < 2 else k + 0.5) / n, 4)
+    # the nearest place past the person (past their hair and their chin) where the room stops and the game starts; for a
+    # side still missing when others are found, a softer look: someone who moves about a lot blurs it (6.27.0)
+    for times in (2.0, 1.25):
+        if times < 2 and (all(v is None for v in out) or all(v is not None for v in out)):
+            break
+        for m, n, at, size, sides in ((beside, SW, cx, w, ((0, 0.6), (2, 0.6))), (over, SH, cy, h, ((1, 0.62), (3, 0.75)))):
+            if all(out[i] is not None for i, _ in sides):
+                continue
+            borders = _borders(m, times)
+            for i, near in sides:
+                if out[i] is not None:
+                    continue
+                side = -1 if i < 2 else 1
+                steps = side * borders
+                found = np.flatnonzero(steps > 0)
+                found = found[(side * (found / n - at) >= near * size) & (side * (found / n - at) <= (FAR_W if n == SW else FAR_H) * size)]
+                if found.size:
+                    # the top of someone's hair can be a few pixels from the border: of those close together, the sharpest
+                    close = found[np.abs(found - (found[-1] if i < 2 else found[0])) <= 10]
+                    k = close[int(np.argmax(steps[close]))]
+                    out[i] = round(float(k + 1.5 if i < 2 else k + 0.5) / n, 4)
     if any(v is not None for v in out):
         return _to_picture(out, face)
+    if not lines:
+        return None
     if min(1.0, w * FACE_W) > MOST_W or min(1.0, h * FACE_H) > MOST_H:
         return None                  # a person filling the picture: the lines around them are the room's own
 
@@ -277,14 +511,16 @@ def _change_time(video: str, a: float, b: float, faces: list) -> float:
     return min(b, a + (int(np.argmax(d)) + 1) / fps)
 
 
-def _across(video: str, duration: float, cache_dir: str) -> list:
+def _across(video: str, duration: float, cache_dir: str) -> tuple:
+    """(the faces here and there in the whole video, its cameras, the boxes Auto-frame drew for it)."""
     try:
         r = framing.suggest(video, duration, cache_dir=cache_dir)
-        return [[tuple(f) for f in fs] for fs in r.get("faces") or []]
+        return ([[tuple(f) for f in fs] for fs in r.get("faces") or []], r.get("homes") or [],
+                [b for b in (r.get("cam"), *(r.get("was") or [])) if b])
     except engine.Cancelled:
         raise
     except Exception:
-        return []
+        return [], [], []
 
 
 def looks(video: str, start: float, end: float, duration: float, cache_dir: str = "") -> dict:
@@ -321,10 +557,11 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
         dets += [people(fs) for fs in framing.detect_fine(f, framing.KEEP_SCORE)]
         gray.append(f[..., 1])                  # green is close enough to brightness for finding a border
         procjob.current_check()()
-    if not any(dets):
+    across, known, auto = _across(video, duration, cache_dir)
+    if not gray or not (any(dets) or known):
         return {"v": VERSION, "cams": [], "segs": []}
     g = np.concatenate(gray)
-    places, on = cameras(ts, dets, _across(video, duration, cache_dir))
+    places, on = cameras(ts, dets, across, g, known)
     segs: list = []
     for i, cams in enumerate(on):
         if segs and segs[-1][1] == cams:
@@ -345,9 +582,9 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
     if out:
         out[0][0] = a
     used = sorted({c for _, cams, _ in out for c in cams})
-    cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": _edges(g[places[c]["at"][:24]], places[c]["face"])}
+    cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": places[c]["edges"] or [None] * 4}
             for c in used]
-    return {"v": VERSION, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
+    return {"v": VERSION, "auto": auto, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
 
 
 # ---------------------------------------------------------------- your corrections, kept with the video
@@ -464,6 +701,8 @@ def auto_box(face, shape: Optional[dict] = None, edges: Optional[list] = None) -
         shape = None                         # how you cut a small camera, on a face that fills the picture
     kw, kh, ox, oy = (shape["kw"], shape["kh"], shape["ox"], shape["oy"]) if shape else (FACE_W, FACE_H, 0.5, FACE_Y)
     if not shape:
+        if edges is not None and all(v is None for v in edges):         # looked for, and there's none
+            kw, kh = BARE_W, BARE_H
         kw, kh = max(min(kw, MOST_W / fw), min(kw, LEAST)), max(min(kh, MOST_H / fh), min(kh, LEAST))
         oy += 0.08 * (FACE_H - kh) / (FACE_H - LEAST)            # a closer box: the face nearer its middle, hair and all
     w, h = min(1.0, fw * kw), min(1.0, fh * kh)
@@ -518,6 +757,8 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
     made wider or taller towards it as far as its camera goes, so less of the head is cut off."""
     fixed = fixed or {"boxes": [], "added": []}
     shape = camlearn.shape(streamer)
+    # a box Auto-frame put in Layout for the whole video isn't one you drew: this clip's own look is closer (6.27.0)
+    drawn = [b for b in drawn or [] if not any(max(abs(float(p) - float(q)) for p, q in zip(a, b)) < 0.002 for a in raw.get("auto") or [])]
     got: list = []
     for c in raw.get("cams") or []:
         face = c["face"]
