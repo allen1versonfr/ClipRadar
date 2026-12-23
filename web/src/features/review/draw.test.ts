@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Clip } from '../../api/schemas'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
-import { camRects, capAnchor, captionAt, captionSize, chunksFor, dragPlace, drawLayout, fitText, layoutOf, maskWord, outSize, replaceWord, textWidth, titleSize, wrappedLines } from './draw'
+import { camRects, capAnchor, captionAt, captionSize, chunksFor, dragPlace, drawLayout, fitText, layoutOf, maskWord, outSize, replaceWord, textWidth, titleSize, wrappedLines, wrapLike } from './draw'
 
 const o = (over: object = {}) => ({ ...RENDER_DEFAULTS, ...over }) as RenderOpts
 const words = 'so um what was that! no way'.split(' ').map((w, i) => ({ start: 10 + i * 0.4, end: 10.3 + i * 0.4, word: w }))
@@ -161,4 +161,14 @@ describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
     expect(textWidth('UNBELIEVABLE', captionSize(['ABSOLUTELY', 'UNBELIEVABLE'], o({ caption_size: 250 }), 940), 'classic')).toBeLessThanOrEqual(940)
     expect(captionSize(['ABSOLUTELY', 'UNBELIEVABLE'], o({ caption_size: 250, caption_fit: false }), 940)).toBeCloseTo(215 * 18 / 23)      // the long-caption shrink alone
   })
+})
+
+describe('wrapLike: lines as the export wraps them (6.29.0)', () => {
+  const chars = (ws: string[]) => ws.join(' ').length
+  const lines = (t: string, w: number) => wrapLike(t.split(' '), chars, w).map(l => l.join(' '))
+  it('fills a line, then evens it out with the next', () => {
+    expect(lines('one two three', 20)).toEqual(['one two three'])
+    expect(lines('the best thing I have ever seen', 28)).toEqual(['the best thing I', 'have ever seen'])
+  })
+  it('a word too wide for a line has its own', () => expect(lines('a unbelievable b', 5)).toEqual(['a', 'unbelievable', 'b']))
 })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Mark } from '../../api/schemas'
-import { dragTo, fontCss, imageBox, markAnchor, textSize, wmUrl } from './geometry'
+import { dragTo, drawTextMark, imageBox, markAnchor, wmUrl } from './geometry'
 
 const TALL = { W: 360, H: 640 }        // drawn at a third of 1080 × 1920; every size scales with the width
 const WIDE = { W: 640, H: 360 }        // 5.19.0: a third of 1920 × 1080, for the YouTube watermark
@@ -36,10 +36,11 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop, wide = 
     }
     boxes.current = marks.map((m, i) => {
       g.save()
-      let bw: number, bh: number, im: HTMLImageElement | undefined, fs = 0, pad = 0
+      g.globalAlpha = Math.max(0.05, Math.min(1, m.opacity / 100))
+      let box: Box
       if (m.kind === 'image') {
         const url = wmUrl(m.image)
-        im = images.get(url)
+        let im = images.get(url)
         if (!im) {
           im = new Image()
           im.onload = () => setLoaded(n => n + 1)
@@ -47,41 +48,22 @@ export function WatermarkPreview({ marks, sel, onSelect, onMove, onDrop, wide = 
           images.set(url, im)
         }
         if (!im.complete || !im.naturalWidth) { g.restore(); return { x: 0, y: 0, w: 0, h: 0 } }
-        ;({ bw, bh } = imageBox(m, W, im.naturalWidth, im.naturalHeight))
-      } else {
-        ;({ fs, pad } = textSize(m, textW))
-        g.font = fontCss(m.font, fs)
-        bw = g.measureText(m.text).width + 2 * pad
-        bh = fs * 1.2 + 2 * pad
-      }
-      const [x, y] = markAnchor(m, W, H, bw, bh)
-      g.globalAlpha = Math.max(0.05, Math.min(1, m.opacity / 100))
-      g.translate(x + bw / 2, y + bh / 2)
-      g.rotate(m.rotation * Math.PI / 180)
-      g.translate(-bw / 2, -bh / 2)
-      if (im) g.drawImage(im, 0, 0, bw, bh)
-      else {
-        if (m.box) { g.fillStyle = m.box_color; g.fillRect(0, 0, bw, bh) }
-        g.textBaseline = 'top'
-        g.fillStyle = m.color
-        if (!m.box && m.outline) {
-          g.strokeStyle = 'rgba(0,0,0,.9)'
-          g.lineWidth = Math.max(1, fs / 7)
-          g.lineJoin = 'round'
-          g.strokeText(m.text, pad, pad + fs * 0.1)
-        }
-        g.fillText(m.text, pad, pad + fs * 0.1)
-      }
+        const { bw, bh } = imageBox(m, W, im.naturalWidth, im.naturalHeight), [x, y] = markAnchor(m, W, H, bw, bh)
+        g.translate(x + bw / 2, y + bh / 2)
+        g.rotate(m.rotation * Math.PI / 180)
+        g.drawImage(im, -bw / 2, -bh / 2, bw, bh)
+        box = { x, y, w: bw, h: bh }
+      } else box = drawTextMark(g, m, W, H, textW)
       g.restore()
       if (i === sel) {
         g.save()
         g.strokeStyle = getComputedStyle(cv.current!).getPropertyValue('--accent') || '#2fe36f'
         g.setLineDash([5, 4])
         g.lineWidth = 1.5
-        g.strokeRect(x - 3, y - 3, bw + 6, bh + 6)
+        g.strokeRect(box.x - 3, box.y - 3, box.w + 6, box.h + 6)
         g.restore()
       }
-      return { x, y, w: bw, h: bh }
+      return box
     })
   }, [marks, sel, loaded, W, H, textW, wide])
 

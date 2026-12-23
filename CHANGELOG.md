@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.29.0] - 23/12/2026
+
+### Fixed
+- **The preview showed text bigger than the finished video has it.** Titles, captions and text watermarks came out 15 to 45% smaller in the
+  video than in the preview, depending on the font. The preview now shows their real size, place and line breaks, in Moments and in
+  Settings › Watermark. Finished videos are exactly as before: if the text now looks small, turn up its size in the Text tab.
+- A text watermark on the 16:9 YouTube edit was previewed bigger than it is, too.
+
 ## [6.28.0] - 23/12/2026
 
 ### Added

@@ -10,6 +10,7 @@ Needs FFmpeg, the React build (cd web && npm run build) and Playwright; skipped 
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -116,6 +117,19 @@ COLOURS = """() => { const c = document.querySelector('[data-testid=clip-preview
   return { cyan: n.cyan / d.length * 4e3, yellow: n.yellow / d.length * 4e3, white: n.white / d.length * 4e3 } }"""
 
 
+RAW = ["-frames:v", "1", "-vf", "scale=1080:1920", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+
+
+def text_boxes(raw):
+    """Where the title and the captions are on the grey picture: left, top, right, bottom of each, in the export's pixels."""
+    ink = (np.abs(np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3).astype(int) - 80) > 60).any(axis=2)
+    out = []
+    for a, b in ((0, 960), (960, 1920)):
+        y, x = np.nonzero(ink[a:b])
+        out += [int(x.min()), int(y.min()) + a, int(x.max()), int(y.max()) + a] if x.size else [0] * 4
+    return out
+
+
 def colours(path, t):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", path, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
     p = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(int)
@@ -136,7 +150,7 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
     page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
-    page.add_init_script("""if (!localStorage.getItem('vc_opts')) localStorage.setItem('vc_opts', JSON.stringify({layout: 'full', track: 'off', hw_encode: false, caption_motion: 'none'}))
+    page.add_init_script("""if (!localStorage.getItem('vc_opts')) localStorage.setItem('vc_opts', JSON.stringify({layout: 'full', track: 'off', hw_encode: false, caption_motion: 'none', caption_font: 'montserrat', title_font: 'montserrat'}))
       window.heard = []; const s = AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start = function (...a) { const v = document.querySelector('[data-testid=rv-video]'); window.heard.push([v ? v.currentTime : 0, this.buffer.duration]); return s.apply(this, a) }""")
 
@@ -156,6 +170,10 @@ with sync_playwright() as pw:
         page.evaluate("t => { const v = document.querySelector('[data-testid=rv-video]'); v.pause(); v.currentTime = t }", t)
         page.wait_for_function("t => { const v = document.querySelector('[data-testid=rv-video]'); return !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - t) < .2 }", arg=t, timeout=20000)
         page.wait_for_timeout(400)
+
+    def picture():
+        png = page.evaluate("document.querySelector('[data-testid=clip-preview]').toDataURL().split(',')[1]")
+        return subprocess.run(["ffmpeg", "-v", "error", "-i", "-", *RAW], input=base64.b64decode(png), capture_output=True).stdout
 
     tab = lambda n: page.get_by_role("tab", name=n, exact=True).click()  # noqa: E731
     radio = lambda n: page.get_by_role("radio", name=n, exact=True).click()  # noqa: E731
@@ -203,22 +221,22 @@ with sync_playwright() as pw:
     tab("Text")
     at(18.2)
     before = page.evaluate(COLOURS)
-    check("before: the friend's captions are in the normal style", before["cyan"] < .1 and before["yellow"] > .3, before)
+    check("before: the friend's captions are in the normal style", before["cyan"] < .1 and before["yellow"] > .1, before)
     page.get_by_test_id("cap-speakers").check()
     check("the friend's captions get their own colour", wait_until(lambda: page.evaluate(COLOURS)["cyan"] > 1 and page.evaluate(COLOURS)["yellow"] < .1), page.evaluate(COLOURS))
-    friend = page.evaluate(COLOURS)
+    friend, friend_pic = page.evaluate(COLOURS), picture()
     page.get_by_test_id("cap-speaker-colors").scroll_into_view_if_needed()
     shot("4-colours")
     at(11.2)
-    main = page.evaluate(COLOURS)
-    check("the streamer keeps the normal style", main["cyan"] < .1 and main["yellow"] > .3, main)
+    main, main_pic = page.evaluate(COLOURS), picture()
+    check("the streamer keeps the normal style", main["cyan"] < .1 and main["yellow"] > .1, main)
     tab("Captions")
     check("Captions says who is who", wait_until(lambda: "Person 2" in page.get_by_test_id("rv-people").inner_text()), page.get_by_test_id("rv-people").inner_text())
     shot("5-captions")
     check("nothing is saved as your edit because of it", not clip.get("wordsEdited"))
     page.get_by_role("button", name="This is the streamer").click()
     at(18.2)
-    check("This is the streamer: they swap", wait_until(lambda: page.evaluate(COLOURS)["yellow"] > .3 and page.evaluate(COLOURS)["cyan"] < .1), page.evaluate(COLOURS))
+    check("This is the streamer: they swap", wait_until(lambda: page.evaluate(COLOURS)["yellow"] > .1 and page.evaluate(COLOURS)["cyan"] < .1), page.evaluate(COLOURS))
     page.get_by_role("button", name="This is the streamer").click()
     wait_until(lambda: page.evaluate(COLOURS)["cyan"] > 1)
     page.get_by_test_id("cap-who").first.click()
@@ -258,10 +276,14 @@ with sync_playwright() as pw:
     if os.path.isfile(path):
         got = colours(path, 8.2), colours(path, 1.2)
         check("the export's captions are coloured as the preview's", got[0]["cyan"] > 1 and got[0]["yellow"] < .1 and got[1]["yellow"] > .1 and got[1]["cyan"] < .1, got)
-        # (the video's letters are smaller than a browser's at the same font size, by how much depends on the font, and a video
-        #  keeps half the colour detail: so not the same amount, but both people's must have shrunk alike)
+        # (a video keeps half the colour detail, so a letter's edges are paler in it)
         shrunk = got[0]["cyan"] / friend["cyan"], got[1]["yellow"] / main["yellow"]
-        check("and both people's as much smaller", .25 < min(shrunk) and max(shrunk) < 1.15 and max(shrunk) / min(shrunk) < 1.3, (shrunk, got, friend, main))
+        check("and as much of the picture", .5 < min(shrunk) and max(shrunk) < 1.15, (shrunk, got, friend, main))
+        for who, t, seen in (("the friend's", 8.2, friend_pic), ("the streamer's", 1.2, main_pic)):
+            file = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", path, *RAW], capture_output=True).stdout
+            want, have = text_boxes(seen), text_boxes(file)
+            check(f"the title and {who} captions are as big, and where, the preview shows them (6.29.0)",
+                  max(abs(a - b) for a, b in zip(want, have)) <= 10, (want, have))
         raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32)
 
         def odd(t):                         # what's there besides the two tones
