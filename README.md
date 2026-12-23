@@ -34,7 +34,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 
 ## Features
 
-- **Twitch, YouTube and X.** Open a Twitch VOD, a YouTube video, Short or finished livestream (with its chat replay, or the chat still in the picture of a reposted stream), an X video, or a file on your PC. Clip Twitch and YouTube livestreams as they happen, several at once, and follow everything under Home › Running now.
+- **Twitch, YouTube and X.** Open a Twitch VOD, a YouTube video, Short or finished livestream (with its chat replay, or the chat still in the picture of a reposted stream), an X video, or a file on your PC. Clip Twitch and YouTube livestreams as they happen, several at once, and follow everything on Home under **Running now**.
 - **Finds the moments for you.** Clips are ranked by chat surges (KEKW, POG, "clip it", `?????`), audio spikes measured against the surrounding minutes, and laughter, screams and cheering heard by a small built-in sound detector. Twitch's muted DMCA sections are ignored.
   - Chat is counted by chatters, not messages: bots, `!commands`, giveaways, sub notices, gift bombs, raids and copypasta don't create fake moments.
   - It reads how chat reacts, not just how much it types: laughter in many languages ("hahaha", "jajaja", "kkkk", "ㅋㅋㅋ", "草") and stretched words ("LMAOOOO", "noooo"). Chat answering a question the streamer asked ("germany", "2 hours ago", "50") counts for less, and a moment where the streamer and chat react together counts for more.
@@ -49,7 +49,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - It learns from the clips you keep, skip and post, separately for each streamer.
   - **YouTube too:** each clip you keep is also made as a 16:9 YouTube video, and you can edit that one on its own (its own cut, title, description, captions and layout) with the same editor.
 - **Live clipping.** Start it and go watch the stream. Every strong moment is titled and waits for you in Moments, where you keep the ones you want.
-  - **Targets:** a list of streamers Clip Radar watches for you. As soon as one goes live it starts clipping them with their own settings (save the whole stream too, if you like), and starts again on their next stream.
+  - **Watching for** (on Home): a list of streamers Clip Radar watches for you. As soon as one goes live it starts clipping them with their own settings (it saves the whole stream too, if you like), and starts again on their next stream.
   - It can wait for the stream to start and keep watching for the next one.
   - Choose how many clips you want (Fewer, Normal, More or Lots).
   - Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> from any window to clip the last 30 seconds.
@@ -71,6 +71,10 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Post on TikTok** through TikTok Studio: the caption is copied, the video selected in File Explorer, and the upload page opened for you to finish.
 - **Hashtags in file names and posts**, set separately: real `#Tag` text in each exported file's name (the streamer's own tag, your tags per streamer, general tags), and default hashtags for post captions per streamer and per platform.
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
+- **A week of posts.** Set your posting times once, and Clip Radar posts your clips to TikTok and YouTube Shorts at those times. Schedule shows the week, and you drag a clip to move it.
+- **See what worked.** Results shows your views on TikTok and YouTube, your posts from best to worst, and what your best ones have in common.
+- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video.
+- **A memory.** History keeps every moment Clip Radar found, searchable by what was said, and Streamers has a page for each streamer.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.
 
 ## What Clip Radar keeps
@@ -85,7 +89,7 @@ keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same
 
 ## Screenshots
 
-Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a made-up chat, so nobody's stream or numbers are in them. The clips, titles, scores and flags are what Clip Radar found in it. The posts and views in the Results picture are made up. Each score is coloured: 80 and up in green, 70 to 79 in yellow, under 50 in red. A red flag is a word the content check caught, here a word added to the blocked list so a flag shows up. `python scripts/readme_shots.py` retakes them (add `--video <file>` and `--chat <chat.json>` to use a real stream).
+Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a made-up chat, so nobody's stream or numbers are in them. The clips, titles, scores and flags are what Clip Radar found in it. The posts and views in the Results picture are made up, and nothing in the Schedule picture was posted. Each score is coloured: 80 and up in green, 70 to 79 in yellow, under 50 in red. A red flag is a word the content check caught, here a word added to the blocked list so a flag shows up. `python scripts/readme_shots.py` retakes them (add `--video <file>` and `--chat <chat.json>` to use a real stream).
 
 <table>
   <tr>
@@ -101,7 +105,14 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
     <td width="50%"><img src="docs/images/captions.png" alt="Captions tab: fixing a caption line by typing"><p align="center"><sub><b>Captions:</b> fix what was heard, line by line</sub></p></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/images/schedule.png" alt="Schedule: seven days side by side, with clips at their times and free times dashed"><p align="center"><sub><b>Schedule:</b> your week of posts, which you drag to move</sub></p></td>
+    <td width="50%"><img src="docs/images/compilations.png" alt="Compilations: clips picked from a wall of posters, and put in order beside it"><p align="center"><sub><b>Compilations:</b> several clips in one video</sub></p></td>
+  </tr>
+  <tr>
     <td colspan="2"><img src="docs/images/results.png" alt="Results: one very big views number, then posts from best to worst with their pictures (made-up posts)"><p align="center"><sub><b>Results:</b> your views, and your posts from best to worst (made-up numbers)</sub></p></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/history.png" alt="History: every moment found, with its score and whether it was rendered or posted"><p align="center"><sub><b>History:</b> every moment it ever found, searchable</sub></p></td>
   </tr>
 </table>
 
@@ -175,17 +186,19 @@ Prefer not to install? Use [ClipRadar-portable.zip](https://github.com/allen1ver
 
 | | |
 |---|---|
-| **Past broadcast** | Paste a VOD link (`twitch.tv/videos/…`) or browse to a recording on your PC, then press **Find clips**. |
-| **Live channel** | Enter a channel name or `twitch.tv/name`, choose how many clips you want, and press **Start live clipping**. It can start before the stream does. The first minute or two is spent learning what "normal" sounds like for the stream. |
+| **A finished video** | On **Home**, paste a link (Twitch, YouTube or X) in the big box, or press **Browse…** for a video on your PC. Then press **Find clips**. **Change** has the settings. |
+| **A live stream** | Paste the channel's link in the same box and pick **Live right now**, then press **Start live clipping**. To clip someone every time they go live, add them under **Watching for**. The first minute or two is spent learning what "normal" sounds like for the stream. |
 | **Moments** | Keep (<kbd>Enter</kbd>) or skip (<kbd>X</kbd>) each suggestion. Trim it and edit the title (<kbd>T</kbd> cycles through ideas). Fix captions in the **Captions** tab, pick styles and fonts in **Text**, and set the layout in **Layout**. Drag the title or captions on the preview to move them. During a live session, <kbd>C</kbd> clips the last 30 seconds. |
 | **Exports** | Kept clips render here as a wall of posters (or a list), named after their titles, with the post caption saved next to them as `.txt`. Select one to watch it, post it, or schedule it. |
 | **Schedule** | Clips you scheduled for TikTok and YouTube Shorts, as a week you can drag them around in, or a list. Clip Radar posts each one at its time while it's open (closing the window hides it in the notification area), and anything that needs you is at the top. Posting times are in Settings › Posting schedule, where posts can also go to TikTok's or YouTube's own schedule so your PC can be off (5.13.0). |
+| **Results** | Your views, and your posts from best to worst. Pick how far back to look at the top. |
+| **Compilations** | Click rendered clips, put them in order, and press **Make the video**. |
 
 Clips are saved to `Videos\Clip Radar`. The full guide ships with the app as `README.txt`, and you can also read it in [docs/user-guide.txt](docs/user-guide.txt).
 
 ## Posting to TikTok
 
-Clip Radar gets each clip ready and you post it in **TikTok Studio**, TikTok's own upload page, so there's no developer app to set up. In Exports, select a clip, check the caption, and press **Open in TikTok Studio**. The caption (with your post hashtags) is copied, the video is selected in File Explorer to drag into the page, and TikTok Studio opens in your browser.
+Clip Radar gets each clip ready and you post it in **TikTok Studio**, TikTok's own upload page, so there's no developer app to set up. In Exports, select a clip, check the caption, and press **Open TikTok Studio**. The caption (with your post hashtags) is copied, the video is selected in File Explorer to drag into the page, and TikTok Studio opens in your browser.
 
 Clip Radar can't see your browser, so it only ever says it opened TikTok Studio, never that a clip was posted. Earlier versions posted through TikTok's developer API; that sign-in is removed from your PC when you update.
 
@@ -215,7 +228,7 @@ src/
   server.py       the state the app shares (projects, jobs, the queue, live sessions); starts the HTTP server
   render_queue.py the render queue: workers, rendering a clip, its checks, why a render failed
   listening.py    what's said in a video: transcripts, listening to clips, the deep scan
-  live_glue.py    a live session started, and its moments turned into clips; Home › Sources; the hotkey
+  live_glue.py    a live session started, and its moments turned into clips; Home › Running now; the hotkey
   previews.py     the preview copy of a video, Auto-frame, a clip's preview extras, the exact preview render
   engine.py       helpers the parts below share (FFmpeg, tools, Cancelled); re-exports their names
   procjob.py      the tools a job starts: ended with Clip Radar, and at once on Cancel; waits that look at Cancel
@@ -251,16 +264,24 @@ src/
   safety.py       content check (TOS scanner) and censoring
   vodexport.py    Export VOD: a whole video with muting and captions, and the copyright (music) scan
   songerase.py    Erase song: takes a song out of the sound and keeps talking and game sound (TIGER)
-  targets.py      Targets: streamers watched and clipped as soon as they go live
+  targets.py      Home › Watching for (Targets): streamers watched and clipped as soon as they go live
   songid.py       Which song is it: recognises each music stretch (Shazam) and finds its recording on YouTube
   songref.py      Erase song with the song known: finds that recording in the stream and subtracts it
+  segments.py     Segments: parts of a video edited together and exported as one
+  compilation.py  Compilations: rendered clips joined into one video
+  schedule.py     scheduled posting's rules: posting times and the free ones
+  poster.py       scheduled posting's worker: posts each clip at its time
+  performance.py  Results: how posted clips do on TikTok and YouTube
+  history.py      History: every moment, its versions and its posts
+  streamers.py    Streamers: a page for each streamer
   hotkey.py       Ctrl+Alt+C clip hotkey on Windows
   updater.py      in-app updates from GitHub releases
   errorlog.py     every failure, kept in errors.jsonl for fixing later
   outcome.py      one clipradar.log line per upload, download, live start, render and Discord send
   spelling.py     common spelling fixes for titles and post captions
   tools_setup.py  downloads FFmpeg, yt-dlp and TwitchDownloader
-  ui/             HTML/CSS/JS interface, Inter and caption fonts (OFL / Apache)
+  ui/             the logo, Inter and the caption fonts (OFL / Apache)
+web/              the interface (React and TypeScript), built into src/web
 scripts/          install, run and build scripts
 installer/        Inno Setup script
 tests/            unit tests, and end-to-end tests with a fake Twitch chat and mock Twitch and GitHub APIs
