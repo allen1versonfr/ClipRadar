@@ -54,6 +54,7 @@ import compilation  # noqa: E402
 import cutout  # noqa: E402
 import engine  # noqa: E402
 import locations  # noqa: E402
+import framing  # noqa: E402
 import segments  # noqa: E402
 import server  # noqa: E402
 import thumbnail  # noqa: E402
@@ -117,8 +118,10 @@ check("a long tall one can", not thumbnail.is_short({"info": {"width": 720, "hei
 check("none is made yet", thumbnail.for_upload(comp) == "" and thumbnail.for_upload(os.path.join(folder, "gone.mp4")) == "")
 inside, outside = [.05, .7, .15, .9, .9], [.6, .2, .7, .4, .9]
 frame, cam = np.full((180, 320, 3), 120, np.uint8), [0, .66, .28, .34]
+second, framing.second_look = framing.second_look, lambda *a: 1.0        # these faces are only boxes
 check("a face outside the facecam counts only where clips are of several streams", thumbnail._look(frame, [outside], cam)[1] is None
       and thumbnail._look(frame, [outside], cam, True)[1] == outside[:4] and thumbnail._look(frame, [outside, inside], cam, True)[1] == inside[:4])
+framing.second_look = second
 JPG = open(FACE, "rb").read()
 thumbnail.save(pr, base64.b64encode(JPG).decode(), {"frame": "1"})
 check("the upload finds it", open(thumbnail.for_upload(comp), "rb").read() == JPG)

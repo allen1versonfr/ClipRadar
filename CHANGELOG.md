@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.40.2] - 24/12/2026
+
+### Fixed
+- **Thumbnails with "Clear face" and no face in them.** The face was looked for in a picture up to a few seconds before the one that was
+  saved, so by then the streamer could have moved or be out of the picture. Both are now the same picture. This also puts the box and the
+  cut-out where the face really is.
+- A parcel, a sleeve or a bottle that looks like a face at first gets a second look, nearer, from further away and mirrored, and is mostly
+  found out.
+- **A piece of the TV cut out along with the streamer.** Dark hair in front of a dark TV fooled the cut-out. An edge as straight as a TV's
+  beside or above the head is now noticed, and the face goes in a box instead.
+- Cut-outs that lost the top of the head or a shoulder, in videos where the streamer walks around and a facecam was seen that isn't there.
+
 ## [6.40.1] - 24/12/2026
 
 ### Fixed
