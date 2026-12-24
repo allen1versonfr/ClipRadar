@@ -118,4 +118,29 @@ describe('Content check', () => {
     expect(box.checked).toBe(false)
     expect(box.disabled).toBe(true)
   })
+
+  it('looks at the picture once switched on, and shows its download (6.32.0)', async () => {
+    cfg.picture = false
+    cfg.picture_state = { ready: false, downloading: false, part: 0, error: '', mb: 118 }
+    renderPanel()
+    const box = await screen.findByRole('checkbox', { name: 'Look at the picture' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.closest('[aria-describedby]')).toBeTruthy()          // its explanation on hover
+    expect(screen.queryByTestId('sf-picture-dl')).toBeNull()
+    cfg.picture_state = { ready: false, downloading: true, part: 0.42, error: '', mb: 118 }
+    fireEvent.click(box)
+    await waitFor(() => expect(posted()).toContainEqual({ picture: true }))
+    expect((await screen.findByRole('progressbar')).getAttribute('aria-valuenow')).toBe('42')
+    cfg.picture_state = { ready: true, downloading: false, part: 1, error: '', mb: 118 }
+    await waitFor(() => expect(screen.queryByTestId('sf-picture-dl')).toBeNull(), { timeout: 3000 })
+  })
+
+  it('a download that failed says why and can be tried again (6.32.0)', async () => {
+    cfg.picture = true
+    cfg.picture_state = { ready: false, downloading: false, part: 0, error: 'no internet', mb: 118 }
+    renderPanel()
+    expect((await screen.findByTestId('sf-picture-dl')).textContent).toContain('no internet')
+    fireEvent.click(screen.getByRole('button', { name: 'Try the download again' }))
+    await waitFor(() => expect(posted()).toContainEqual({ picture: true }))
+  })
 })

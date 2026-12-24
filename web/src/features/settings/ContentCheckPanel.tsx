@@ -59,7 +59,8 @@ function Taught({ c, onForget, onReset }: { c: Safety; onForget: (term: string) 
 /** Settings › Content check: the same settings, and the same server, as the current UI's. */
 export function ContentCheckPanel() {
   const toast = useToast()
-  const poll = usePoll(() => api(Safety, '/api/safety'), 60_000)
+  const [fetching, setFetching] = useState(false)              // the picture check's models: ask often while they download
+  const poll = usePoll(() => api(Safety, '/api/safety').then(d => { setFetching(d.picture_state.downloading); return d }), fetching ? 1000 : 60_000)
   // a choice shows at once, and the server's answer takes over once it's saved
   const [pending, setPending] = useState<Partial<Safety>>({})
   const [custom, setCustom] = useState<string>()
@@ -116,11 +117,24 @@ export function ContentCheckPanel() {
             <span className="hint">{CENSOR_HINT[c.censor]}</span>
           </div>
           <Tip start text={c.screen_available
-            ? "Reads the words written on screen too (a chat overlay, alerts, usernames, a website, an email or address), a frame every 2 seconds, with Windows' own text reader. It adds a few seconds to Check now and to each render. It can't tell what a picture shows."
+            ? "Reads the words written on screen too (a chat overlay, alerts, usernames, a website, an email or address), a frame every 2 seconds, with Windows' own text reader. It adds a few seconds to Check now and to each render. For what the picture itself shows, turn on Look at the picture."
             : "Needs Windows 10 or 11: it uses Windows' own text reader. It isn't there on this computer, so only words said, the title and the caption are checked."}>
             <label className="chk"><input type="checkbox" checked={c.screen && c.screen_available} disabled={!c.screen_available}
                                           onChange={toggle('screen')} /><span>Read the text on screen</span></label>
           </Tip>
+          <Tip start text={`Looks at a frame every 2 seconds for a real gun, smoking or vaping, and nudity. A game's guns aren't flagged. It misses some: a flag is worth a look, and no flag doesn't mean it's clear. It adds a few seconds to Check now and runs while a clip exports. Turning it on downloads ${c.picture_state.mb || 118} MB once. Nothing leaves this computer.`}>
+            <label className="chk"><input type="checkbox" checked={c.picture} onChange={toggle('picture')} /><span>Look at the picture</span></label>
+          </Tip>
+          {c.picture && pending.picture === undefined && !c.picture_state.ready && (c.picture_state.downloading
+            ? <div className="row" data-testid="sf-picture-dl">
+                <span className="meter" role="progressbar" aria-label="Downloading the picture check" aria-valuemin={0} aria-valuemax={100}
+                      aria-valuenow={Math.round(c.picture_state.part * 100)}><i style={{ width: `${Math.round(c.picture_state.part * 100)}%` }} /></span>
+                <span className="muted small">Downloading, {Math.round(c.picture_state.part * 100)}%</span>
+              </div>
+            : <div className="row wrap" data-testid="sf-picture-dl">
+                <span className="hint">{c.picture_state.error ? `The download didn't work: ${c.picture_state.error}` : "Its download isn't finished, so pictures aren't looked at yet."}</span>
+                <button className="btn sm" onClick={() => void save({ picture: true })}>{c.picture_state.error ? 'Try the download again' : 'Finish the download'}</button>
+              </div>)}
           <h3 className="sub">Reviewing flags</h3>
           <label className="chk"><input type="checkbox" checked={c.auto} onChange={toggle('auto')} /><span>Check clips by themselves</span></label>
           <div className="fld">Show flags
@@ -148,7 +162,7 @@ export function ContentCheckPanel() {
           </label>
         </>
       )}
-      <p className="fine">The check reads words only: said, written on screen, in the title and caption. It can't tell what a picture shows or recognise music, so it's a safety net, not a guarantee.</p>
+      <p className="fine">The check reads words: said, written on screen, in the title and caption. With Look at the picture on, it also looks for a few things a picture shows. It misses some and can't recognise music, so it's a safety net, not a guarantee.</p>
     </section>
   )
 }

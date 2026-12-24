@@ -284,7 +284,10 @@ CONTENT CHECK (Settings > Content check)
   words (your real name, your town...). Flags show on each clip.
   When something is flagged: just flag it, hide it in captions ("f***"),
   mute it, or bleep it. Choose which kinds get censored in the Censor column.
-  It reads words only. It can't see the picture or recognise music.
+  Look at the picture (off until you turn it on; downloads 118 MB once) also
+  looks at a frame every 2 seconds for a real gun, smoking or vaping, and
+  nudity. A game's guns aren't flagged. It misses some, so no flag doesn't
+  mean a clip is clear. The check can't recognise music.
 
   Reviewing flags
     A flagged clip shows a Content check box in Moments, listing each flag
