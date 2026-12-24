@@ -5,7 +5,7 @@ export type Group = (typeof GROUPS)[number]
 export interface Section { id: string; title: string; group: Group; words: string }
 
 export const SECTIONS: Section[] = [
-  { id: 'export', title: 'Export format', group: 'Clips', words: 'preset quality resolution size codec h264 h265 vp9 fps frame rate bitrate captions srt subtitles loudness volume noise voice file name template' },
+  { id: 'export', title: 'Export format', group: 'Clips', words: 'preset quality resolution size codec h264 h265 vp9 fps frame rate bitrate captions srt subtitles loudness volume noise voice file name template save horizontal backups wide compilation' },
   { id: 'watermark', title: 'Watermark', group: 'Clips', words: 'logo text image overlay position opacity handle channel name youtube vod segments' },
   { id: 'titles', title: 'Titles and captions', group: 'Clips', words: 'title a b streamer name chat post caption hashtags description' },
   { id: 'words', title: 'Caption words', group: 'Clips', words: 'replacements spelling vocabulary names emotes whisper' },
@@ -20,7 +20,7 @@ export const SECTIONS: Section[] = [
   { id: 'live', title: 'Live clipping', group: 'Finding clips', words: 'live hotkey shortcut keyboard clip last 30 seconds' },
   { id: 'perf', title: 'Performance', group: 'App', words: 'renders downloads at once speed gpu encoder nvenc priority responsive faster gaming fps' },
   { id: 'tools', title: 'Downloads and tools', group: 'App', words: 'ffmpeg yt-dlp twitchdownloader whisper laughter download quality cookies browser' },
-  { id: 'storage', title: 'Storage', group: 'App', words: 'folders disk space cleanup delete vods clips projects' },
+  { id: 'storage', title: 'Storage', group: 'App', words: 'folders disk space cleanup delete vods clips projects horizontal backups' },
   { id: 'backup', title: 'Backup', group: 'App', words: 'backup restore settings move new pc export import file' },
   { id: 'server', title: 'Server mode', group: 'App', words: 'server mode safari iphone ipad phone mac browser network wifi remote access code lan' },
   { id: 'updates', title: 'Updates', group: 'App', words: 'update version new release automatic token' },

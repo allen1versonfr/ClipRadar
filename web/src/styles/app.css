@@ -246,6 +246,7 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .cp-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .cp-t .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .cp-set { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--tx1); font-size: 12px; }
+.cp-how { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
 .cp-go { display: flex; flex-direction: column; gap: 6px; }
 .cp-go .btn { justify-content: center; min-height: 44px; font-size: 15px; }
 .cp-making { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }

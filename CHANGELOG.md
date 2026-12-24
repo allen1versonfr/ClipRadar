@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.35.0] - 24/12/2026
+
+### Added
+- **Horizontal compilations show the whole picture.** Vertical clips had black bars at the sides. Now, when a compilation is Horizontal, each
+  clip uses its wide version if there is one. If not, one is made from its stream while that's on your PC, which takes longer. A clip whose
+  stream is gone goes on a blurred background. Compilations says how many of each before you make the video.
+- **Save horizontal backups**, in Settings › Export format, on by default. Each clip that renders also gets a wide copy with no captions or
+  title, so a horizontal compilation has it even after the stream is deleted.
+  - Pick 720p or 1080p, and Smaller files, Balanced or High.
+  - They're saved after your clips are done and never while you're in a game. What you muted or bleeped in a clip stays so in its backup.
+  - Clips that are wide already, or have a YouTube edit, don't get one. Clips rendered before this update don't either, but can still be made
+    wide while their stream is on your PC.
+  - They use disk space: Settings › Storage shows how much, and can delete them. With under 5 GB free, none is saved.
+  - Deleting VODs, by hand or automatically, waits for backups still to be saved from them.
+- A clip you deleted can still go in a compilation from its horizontal backup.
+
+### Changed
+- A vertical compilation uses a clip's vertical version when it has a YouTube edit too. It used whichever was made last.
+
 ## [6.34.0] - 24/12/2026
 
 ### Added

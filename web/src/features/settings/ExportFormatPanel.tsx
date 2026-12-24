@@ -13,6 +13,12 @@ const QUALITY: Array<[string, string]> = [['q:16', 'Highest'], ['q:18', 'High'],
 const LOUD: Array<[number, string]> = [[-14, 'Even out (−14 LUFS, like TikTok)'], [-16, 'Even out, a bit quieter (−16)'],
   [-18, 'Quieter (−18)'], [-23, 'Broadcast (−23)'], [0, 'Leave as is (just stop clipping)']]
 
+const WIDE_SIZE: Array<[string, string, string]> = [['720', '720p', '1280 × 720. Smaller files, softer in a compilation.'],
+  ['1080', '1080p', '1920 × 1080, the size compilations are made in. A 720p stream stays 720p.']]
+const WIDE_QUALITY: Array<[string, string, string]> = [['small', 'Smaller files', 'Takes the least space. Fast motion can look softer.'],
+  ['balanced', 'Balanced', 'Looks close to the stream without very big files.'],
+  ['high', 'High', 'The sharpest. The biggest files, and the slowest to save.']]
+
 /** Codec and file type go together: VP9 is WebM, and leaving WebM goes back to H.264 (the current UI's rule). */
 export function codecPatch(st: St, change: { vcodec?: string; container?: string }): Partial<St> {
   if (change.vcodec) return { vcodec: change.vcodec, container: change.vcodec === 'vp9' ? 'webm' : st.container === 'webm' ? 'mp4' : st.container }
@@ -141,6 +147,20 @@ export function ExportFormatPanel() {
           <label className="chk"><input type="checkbox" checked={pr.voice} onChange={e => setPref({ voice: e.target.checked })} />
             <span>Make voices clearer<small>Gently, without burying game sound.</small></span></label>
         </div>
+      </div>
+      {/* 6.35.0 */}
+      <div className="fld" data-testid="ex-wide">
+        <span className="th-help"><label className="chk"><input type="checkbox" checked={pr.wide_backup.on} data-testid="ex-wide-on"
+            onChange={e => setPref({ wide_backup: { ...pr.wide_backup, on: e.target.checked } })} />
+          <span>Save horizontal backups</span></label>
+          <Help label="Save horizontal backups" text="Each clip you render also gets a wide copy showing the whole picture, saved after your clips are done and never while you're in a game. A horizontal compilation uses it, even once the stream is deleted. What you muted or bleeped stays so. Clips that are wide already, or have a YouTube edit, don't get one." /></span>
+        {pr.wide_backup.on && <div className="form-grid">
+          <div className="fld">Backup size
+            <Seg label="Backup size" value={String(pr.wide_backup.size)} options={WIDE_SIZE} onChange={k => setPref({ wide_backup: { ...pr.wide_backup, size: Number(k) } })} /></div>
+          <div className="fld">Backup quality
+            <Seg label="Backup quality" value={pr.wide_backup.quality} options={WIDE_QUALITY} onChange={k => setPref({ wide_backup: { ...pr.wide_backup, quality: k as Pr['wide_backup']['quality'] } })} /></div>
+        </div>}
+        <span className="hint">Settings › Storage shows the space they take, and can delete them.</span>
       </div>
       <label className="fld">File names
         <input className="input" ref={tplBox} spellCheck={false} placeholder="{title}" value={tpl ?? pr.template} onChange={e => template(e.target.value)} />

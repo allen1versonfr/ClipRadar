@@ -187,7 +187,7 @@ SRC = os.path.join(TMP, "vod.mp4")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=40",
                 "-f", "lavfi", "-i", "sine=frequency=300:duration=40", "-c:v", "libx264", "-preset", "ultrafast",
                 "-pix_fmt", "yuv420p", "-c:a", "aac", SRC], check=True)
-exports.save({"sounds": False})
+exports.save({"sounds": False, "wide_backup": {"on": False}})     # no backups (6.35.0): this counts FFmpegs
 # software encoding, no captions: the queue item's own options
 OPTS = {"layout": "split", "captions": False, "hw_encode": False}
 

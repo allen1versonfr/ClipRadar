@@ -64,7 +64,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
     }
     await locs.refresh()
   }
-  async function remove(what: 'vods' | 'clips' | 'recorded' | 'exported' | 'compilations' | 'segments') {
+  async function remove(what: 'vods' | 'clips' | 'recorded' | 'exported' | 'compilations' | 'backups' | 'segments') {
     const u = use.data
     if (!u) return
     const ok = what === 'segments'
@@ -73,6 +73,9 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
       : what === 'compilations'
       ? await confirm({ title: `Delete ${plural(u.compilations.count, 'compilation')}?`, ok: 'Delete compilations', danger: true,
           body: `Frees ${fmtBytes(u.compilations.bytes)}. Everything in ${u.compilations.path} is deleted, and it can't be undone. The clips they were made from are kept.` })
+      : what === 'backups'
+      ? await confirm({ title: `Delete ${plural(u.backups.count, 'horizontal backup')}?`, ok: 'Delete backups', danger: true,
+          body: `Frees ${fmtBytes(u.backups.bytes)}. Everything in ${u.backups.path} is deleted, and it can't be undone. Your clips are kept, but in a horizontal compilation those whose stream is gone get a blurred background.` })
       : what === 'recorded' || what === 'exported'
       ? await confirm({ title: `Delete ${plural(u[what].count, what === 'recorded' ? 'recorded stream' : 'exported VOD')}?`,
           ok: what === 'recorded' ? 'Delete recordings' : 'Delete exported VODs', danger: true,
@@ -82,12 +85,12 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
       ? await confirm({ title: `Delete ${plural(u.vods.count, 'downloaded stream')}?`, ok: 'Delete VODs', danger: true,
           body: `Frees ${fmtBytes(u.vods.bytes)}. Rendered clips are kept, and so are any videos of your own that you opened with Browse. You can download a VOD again from its link.` })
       : await confirm({ title: u.clips.count === 1 ? 'Delete your clip?' : `Delete all ${u.clips.count} clips?`, ok: 'Delete clips', danger: true,
-          body: `Frees ${fmtBytes(u.clips.bytes)}. Every rendered clip in ${u.workroot} is deleted. This can't be undone. Downloaded VODs are kept.` })
+          body: `Frees ${fmtBytes(u.clips.bytes)}. Every rendered clip in ${u.workroot} is deleted. This can't be undone. Downloaded VODs and horizontal backups are kept.` })
     if (!ok) return
     setBusy(what)
     try {
       const r = await api(Deleted, '/api/delete', { what })
-      const word = what === 'vods' || what === 'recorded' ? 'stream' : what === 'exported' || what === 'compilations' || what === 'segments' ? 'video' : 'clip'
+      const word = what === 'vods' || what === 'recorded' ? 'stream' : what === 'exported' || what === 'compilations' || what === 'backups' || what === 'segments' ? 'video' : 'clip'
       toast(r.failed.length
         ? `Deleted ${plural(r.deleted, word)}. ${r.failed.length} file(s) were in use; close any player showing them and try again.`
         : `Deleted ${plural(r.deleted, word)} and freed ${fmtBytes(r.freed)}.`, r.failed.length ? 'err' : '')
@@ -153,9 +156,9 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
             <span className="tnum muted" data-testid="vod-use">{!u ? '' : u.vods.bytes ? `${plural(u.vods.count, 'stream')}, ${fmtBytes(u.vods.bytes)}` : 'None'}</span></div>
           <button className="btn danger" disabled={!u?.vods.bytes || !!busy} onClick={() => void remove('vods')}>{busy === 'vods' ? 'Deleting…' : 'Delete VODs'}</button>
         </div>
-        {(['recorded', 'exported', 'compilations'] as const).map(k => (
+        {(['recorded', 'exported', 'compilations', 'backups'] as const).map(k => (
           <div className="store-row" key={k}>
-            <div><span>{k === 'recorded' ? 'Recorded streams (VODs › Recorded streams)' : k === 'compilations' ? 'Compilations (VODs › Compilations)' : 'Exported VODs (VODs › Exported VODs)'}</span>
+            <div><span>{k === 'recorded' ? 'Recorded streams (VODs › Recorded streams)' : k === 'compilations' ? 'Compilations (VODs › Compilations)' : k === 'backups' ? 'Horizontal backups (VODs › Horizontal backups)' : 'Exported VODs (VODs › Exported VODs)'}</span>
               <span className="tnum muted" data-testid={`${k}-use`}>{!u ? '' : u[k].bytes ? `${plural(u[k].count, 'video')}, ${fmtBytes(u[k].bytes)}` : 'None'}</span></div>
             <button className="btn danger" disabled={!u?.[k].bytes || !!busy} data-testid={`${k}-delete`} onClick={() => void remove(k)}>
               {busy === k ? 'Deleting…' : 'Delete all'}</button>

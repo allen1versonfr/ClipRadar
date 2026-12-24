@@ -102,6 +102,9 @@ def vod_verdict(pdir: str, queue_items: list, open_dirs: set, days: int, now: Op
     done = {it.get("clip_id") for it in mine if it.get("status") == "done"}
     if any(c.get("state") == "kept" and c.get("id") not in done for c in clips):
         return "kept clips not rendered"
+    import widebackup
+    if widebackup.waiting(pdir):
+        return "horizontal backups still to be saved"
     seen = max([os.path.getmtime(p) for p in (os.path.join(pdir, "project.json"), os.path.join(pdir, "meta.json"))
                 if os.path.exists(p)] or [now])
     if now - seen < days * 86400:
