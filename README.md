@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.36.0" src="https://img.shields.io/badge/version-6.36.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.37.0" src="https://img.shields.io/badge/version-6.37.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -76,7 +76,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
 - **A week of posts.** Set your posting times once, and Clip Radar posts your clips to TikTok and YouTube Shorts at those times. Schedule shows the week, and you drag a clip to move it.
 - **See what worked.** Results shows your views on TikTok and YouTube, your posts from best to worst, and what your best ones have in common.
-- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones.
+- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there.
 - **A memory.** History keeps every moment Clip Radar found, searchable by what was said, and Streamers has a page for each streamer.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.
 
@@ -147,7 +147,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.31 | **Uploads finish by themselves**, all on one YouTube page |
 | 24 Dec | 6.32 | **The content check can look at the picture**: a real gun, smoking or vaping, and nudity |
 | 24 Dec | 6.33 | **Suggest segments follows a camera out and about**: from a room to a car, a court and a shop |
-| 24 Dec | 6.34 to 6.36 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide, unedited backup of each clip |
+| 24 Dec | 6.34 to 6.37 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide, unedited backup of each clip |
 
 ### What's next
 

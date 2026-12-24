@@ -26,11 +26,14 @@ import analysis
 import engine
 import exports
 import gamehold
+import hashtags
 import history
 import locations
 import paths
+import performance
 import persist
 import widebackup
+import ytclips
 
 MIN_CLIPS = 2                               # and no most: 60 until 6.34.0
 SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
@@ -262,11 +265,82 @@ def made() -> list:
     return sorted(out, key=lambda x: -x["at"])
 
 
-def delete(name: str):
+# ---------------------------------------------------------------- uploading one (6.37.0)
+
+def _post_id(p: str) -> str:
+    """The same for one file for good; another made later under a deleted one's name isn't taken for it."""
+    return performance.external_id(p, "compilation", f"|{int(os.path.getmtime(p))}")
+
+
+def _going(S, it: dict, key: str) -> bool:
+    j = S.jobs.get((it.get(key) or {}).get("job"))
+    return bool(j and j["status"] == "running")
+
+
+def _streamers(lists: list) -> list:
+    """For each list of moments, the streamer they're all of, or ""."""
+    c = history._conn()
+    if c is None:
+        return ["" for _ in lists]
+    try:
+        who = dict(c.execute(f"SELECT moment_id, streamer FROM moments WHERE moment_id IN {_IDS}", (json.dumps([m for x in lists for m in x]),)))
+    finally:
+        c.close()
+    out = []
+    for x in lists:
+        names = {who.get(m) or "" for m in x}
+        out.append(names.pop() if len(names) == 1 else "")
+    return out
+
+
+def _texts(name: str, shape: str, streamer: str) -> dict:
+    """What it's posted with until you change it: its name, your hashtags, and Settings › YouTube's templates."""
+    title = os.path.splitext(name)[0]
+    tags = " ".join(hashtags.post_tags([], streamer, "tiktok"))
+    it = {"title": title, "post": f"{title}\n\n{tags}".strip(), "platform": "youtube" if shape == "horizontal" else "tiktok",
+          "name_fields": {"streamer": streamer}}
+    yt = ytclips.texts(it)
+    # it's of many streams, so there's no one link to put after this
+    yt["description"] = re.sub(r"^(From .+'s) stream:[ \t]*$", r"\1 streams", yt["description"], flags=re.M)
+    return dict(it, yt_texts=yt)
+
+
+def _upload(S, m: dict, streamer: str, kept: dict) -> dict:
+    """What the upload buttons need, as Exports gives them for a clip: its texts, and what was done with it."""
+    iid = _post_id(made_path(m["name"]))
+    it, new = kept.get(iid) or {}, _texts(m["name"], m["shape"], streamer)
+    yt = it.get("yt")
+    if yt and yt.get("auto") == "working" and not _going(S, it, "yt"):
+        yt = dict(yt, auto="failed", error="Clip Radar was closed before the upload finished. Upload it again, or finish it in YouTube Studio.")
+    return {"id": iid, "status": "done", "title": new["title"], "platform": new["platform"], "post": it.get("post") or new["post"],
+            "yt_texts": it.get("yt_text") or new["yt_texts"], "yt": yt, "handoff": it.get("handoff")}
+
+
+def post_item(S, iid: str) -> dict | None:
+    """The item an upload button's id stands for, kept with Results' other uploads that aren't in Exports."""
+    for m in made():
+        p = made_path(m["name"])
+        if p and _post_id(p) == iid:
+            who = _streamers([m["moments"]])[0]
+            new = _texts(m["name"], m["shape"], who)
+            old = next((x for x in performance.external_items() if x["id"] == iid), {})
+            it = performance.external_item(p, "compilation", (old.get("yt_text") or {}).get("title") or new["title"], m["duration"], streamer=who,
+                                           sig=f"|{int(os.path.getmtime(p))}")
+            it.setdefault("post", new["post"])
+            it["platform"] = new["platform"]
+            return it
+    return None
+
+
+def delete(name: str, S=None):
     """Deletes one compilation. The clips it was made from are kept."""
     p = made_path(name)
     if not p:
         raise ValueError("That compilation isn't there any more.")
+    if S:
+        it = next((x for x in performance.external_items() if x["id"] == _post_id(p)), {})
+        if _going(S, it, "yt") or _going(S, it, "handoff"):
+            raise ValueError("It's being uploaded. Wait for that to finish, or cancel it first.")
     try:
         os.remove(p)
     except OSError:
@@ -293,7 +367,14 @@ def pic(src: str) -> str:
 def state(S) -> dict:
     """GET /api/compilation: the ones made, and the job making one now."""
     j = S.jobs.get(_job[0]) if _job[0] else None
-    return {"made": made(), "job": _job[0] if j and j["status"] == "running" else ""}
+    all_ = made()
+    kept = {x["id"]: x for x in performance.external_items()}
+    for m, who in zip(all_, _streamers([m["moments"] for m in all_])):
+        try:
+            m["upload"] = _upload(S, m, who, kept)
+        except OSError:                 # deleted just now
+            pass
+    return {"made": all_, "job": _job[0] if j and j["status"] == "running" else ""}
 
 
 def _shape(infos: list) -> str:

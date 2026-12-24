@@ -232,6 +232,74 @@ with sync_playwright() as pw:
     info = page.locator(".cp-reel").inner_text()
     check("with its length, clips and shape", "3 clips" in info and "0:05" in info and "Vertical" in info, info)
     check("its video plays from the PC", ask("/api/compilation/made/" + urllib.parse.quote("Best of the week.mp4"))[0] == 200)
+
+    # ---- 6.37.0: the upload buttons, as in Exports (the sites themselves are stood in for)
+    import performance
+    import studio
+    import studio_auto
+    import youtube_auto
+    sent, hold = [], [True]
+
+    def fake_tiktok(path, caption, press_post, url, step, check, **kw):
+        step("Uploading the video to TikTok")
+        sent.append(("tiktok", path, caption))
+        while hold[0]:
+            check()
+            time.sleep(0.05)
+        return {"posted": True, "pressed": True, "url": ""}
+
+    def fake_youtube(path, title, description, url, step, check, opts=None):
+        sent.append(("youtube", path, title, description))
+        return {"published": True, "url": "https://youtu.be/abcdefghijk"}
+
+    studio_auto.available = lambda: True
+    studio_auto.upload, youtube_auto.upload_youtube, youtube_auto.wait_sent = fake_tiktok, fake_youtube, lambda *a: sent.append(("sent",)) or True
+    import routes
+    routes._uploads_cache["at"] = 0
+    page.reload()
+    t("cp-tab-made").click()
+    t("cp-upload").wait_for()
+    check("a vertical one starts on TikTok, with its name as the caption", t("tt-auto").is_visible() and not t("ytb-auto").is_visible()
+          and t("tt-caption").input_value().startswith("Best of the week"), t("tt-caption").input_value())
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-upload.png"))
+    t("tt-caption").fill("The week in one video #nova")
+    t("tt-auto").click()
+    until(lambda: len(sent), 1)
+    check("Upload to TikTok sends the file and the caption", sent[:1] == [("tiktok", out, "The week in one video #nova")], sent)
+    code, said = ask("/api/compilation/delete", {"name": "Best of the week.mp4"})
+    check("it can't be deleted while it's going up", code == 400 and b"being uploaded" in said and os.path.isfile(out), said)
+    iid = json.loads(ask("/api/compilation")[1])["made"][0]["upload"]["id"]
+    ask("/api/handoff", {"item": iid, "auto": True, "caption": "again"})
+    time.sleep(0.3)
+    check("asked twice, it goes up once", len(sent) == 1, sent)
+    hold[0] = False
+    page.get_by_text("Posted at").wait_for()
+    check("then it says it's posted", "TikTok confirmed it" in t("tt-status").inner_text(), t("tt-status").inner_text())
+    t("cp-up-youtube").click()
+    t("ytb-title").fill("Nova's best week")
+    t("ytb-auto").click()
+    page.get_by_text("Published on YouTube.").first.wait_for()
+    check("Upload to YouTube sends the title, and waits for YouTube to have it all", [x[:3] for x in sent[1:]] == [("youtube", out, "Nova's best week"), ("sent",)], sent)
+    it = next(x for x in performance.external_items() if x["id"] == iid)
+    post = performance._load()["posts"].get("youtube:abcdefghijk") or {}
+    check("Results follows it, as a compilation", (post.get("clip") or {}).get("kind") == "compilation" and ledger.post_kind(post) == "compilation"
+          and it["posts"]["tiktok"]["state"] == "needed", (post, it.get("posts")))
+    del studio.opened[:]
+    t("ytb-studio").click()
+    until(lambda: any(k == "reveal" for k, _ in studio.opened), True)
+    check("Open YouTube Studio shows the file", ("reveal", out) in studio.opened, studio.opened)
+    page.reload()
+    t("cp-tab-made").click()
+    t("cp-upload").wait_for()
+    check("what you typed and the tab you were on are kept", until(lambda: t("ytb-title").is_visible(), True) and t("ytb-title").input_value() == "Nova's best week")
+    check("one that isn't there is refused", ask("/api/yt_handoff", {"item": "compilation-nope"})[0] == 400)
+    it["yt"] = {"at": 1, "auto": "working", "job": "gone"}
+    up = json.loads(ask("/api/compilation")[1])["made"][0]["upload"]
+    check("one cut off when Clip Radar closed says so", up["yt"]["auto"] == "failed" and "closed" in up["yt"]["error"], up["yt"])
+    x = compilation._texts("Best of December.mp4", "horizontal", "nova")
+    check("one streamer's: credited, with no empty link", x["yt_texts"]["title"] == "Best of December" and x["yt_texts"]["description"].endswith("From nova's streams"), x)
+    check("several streamers': no credit made up", "From" not in compilation._texts("Best of December.mp4", "horizontal", "")["yt_texts"]["description"])
     t("cp-again").click()
     check("Change clips brings its clips back", until(order, [4, 2, 1]) == [4, 2, 1], order())
 

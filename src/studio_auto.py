@@ -41,6 +41,7 @@ CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 PROFILE = "studio-browser"
 LOGIN_WAIT = 15 * 60          # time to sign in to TikTok the first time
 UPLOAD_WAIT = 15 * 60         # a long clip on a slow connection
+UPLOAD_BPS = 500e3            # 6.37.0: a big file (a compilation) gets longer: what this many bytes a second would take
 CAPTION_MAX = 4000            # TikTok Studio's caption limit (characters); longer ones are shortened to fit
 _state: dict = {"proc": None, "port": 0}
 
@@ -1045,7 +1046,7 @@ def _upload_once(path: str, caption: str, press_post: bool, url: str, step: Call
         step("Uploading the video to TikTok")
         ready = _enabled(SELECTORS["post"])
         # TikTok keeps Post off until the upload is in, or says it couldn't take the video
-        got = _first(page, {"ready": ready, "error": SELECTORS["upload_error"]}, UPLOAD_WAIT, check, every=0.5)
+        got = _first(page, {"ready": ready, "error": SELECTORS["upload_error"]}, max(UPLOAD_WAIT, os.path.getsize(path) / UPLOAD_BPS), check, every=0.5)
         if got == "error":
             _upload_refused(page)
         _put_away(page)

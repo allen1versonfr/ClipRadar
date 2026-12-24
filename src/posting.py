@@ -17,8 +17,20 @@ from __future__ import annotations
 import time
 
 
-def save_now(S):
+def save(S, it: dict):
+    """What the item says about its posts, kept: with the queue, or with Results for one that isn't in Exports (a
+    compilation, 6.37.0)."""
+    if it.get("result_kind"):
+        import performance
+        performance._save()
+    else:
+        S.save_queue_soon()
+
+
+def save_now(S, it: dict | None = None):
     """The queue (and every post's state on it) to disk now: atomically, not after the usual short delay."""
+    if it and it.get("result_kind"):
+        return save(S, it)
     fn = getattr(S, "save_queue", None)
     try:
         fn() if fn else S.save_queue_soon(0)
@@ -39,7 +51,7 @@ def kept_step(S, job: dict, it: dict, key: str, names: dict):
         if name and isinstance(rec, dict) and rec.get("step") != name:
             rec["step"] = name
             if name in ("post", "publish"):
-                save_now(S)
+                save_now(S, it)
     return step
 
 
@@ -56,7 +68,7 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
     job = S.new_job("studio")
     it["handoff"] = {"at": time.time(), "url": studio.STUDIO_URL, "auto": "working", "job": job["id"]}
     performance.track(it, "tiktok", how=how)       # 5.9.0: its link, once known (below), or pasted
-    S.save_queue_soon()
+    save(S, it)
 
     def go():
         try:
@@ -68,12 +80,12 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
             # 5.13.0: TikTok's own schedule wasn't set (nothing final pressed): the caller falls back to posting it itself
             outcome.log("upload", "failed", site="tiktok", step="schedule box", scheduled="native")
             it["handoff"].update(auto="failed", step="schedule box", error=e.why)
-            S.save_queue_soon()
+            save(S, it)
             raise
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="tiktok", step=e.step, **({"scheduled": "yes"} if how == "scheduled" else {}))
             it["handoff"].update(auto="failed", step=e.step, error=str(e))
-            S.save_queue_soon()
+            save(S, it)
             if quiet:
                 raise RuntimeError(str(e)) from None
             studio.reveal(it.get("path", ""))           # finish it by hand: the file, shown
@@ -87,13 +99,13 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
             outcome.log("upload", "cancelled", site="tiktok")
             # 4.45: stopped (Clip Radar closing): it stayed "Uploading…" for good
             it["handoff"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
-            S.save_queue_soon()
+            save(S, it)
             raise
         except Exception as e:
             outcome.log("upload", "failed", site="tiktok", step="error")
             # 4.45: anything else also left it "Uploading…" for good, and blocked the button's status
             it["handoff"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
-            S.save_queue_soon()
+            save(S, it)
             raise
         outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"],
                     **({"scheduled": "yes"} if how == "scheduled" else {}))
@@ -102,7 +114,7 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
         if r.get("url") or r.get("posted"):
             # read from TikTok's list of posts; posted but not read there: looked for on your profile
             performance.track(it, "tiktok", r.get("url", ""), "studio")
-        S.save_queue_soon()
+        save(S, it)
         return r
     S.run_job(job, go)
     return {"job": job["id"], "press_post": bool(press_post)}

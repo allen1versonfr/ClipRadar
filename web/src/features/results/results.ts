@@ -232,6 +232,9 @@ export function etaText(r: PerfResults): string {
   return `At the pace you post (about ${Math.round(r.progress.per_week)} a week) that's around ${part}-${d.toLocaleDateString('en-GB', { month: 'long' })}.`
 }
 
+/** A YouTube video, not a clip: compared with your others (performance._long_video) */
+export const isVideo = (p: { kind?: string | undefined; platform: string }) => p.kind === 'vod' || (p.kind === 'compilation' && p.platform === 'youtube')
+
 /** "Your usual" for a platform: the account with the most posts there (or the one picked). */
 export function usualFor(r: PerfResults, platform: string, account: string, vod = false) {
   const key = vod ? `${account}/vod` : account

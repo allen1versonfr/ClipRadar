@@ -96,6 +96,14 @@ _handoff_start = threading.Lock()  # serialize button requests only until a job 
 _uploads_cache = {"at": 0.0, "v": {}}
 
 
+def _to_post(S, item_id) -> dict | None:
+    """What an upload button sends: a rendered clip in Exports, or a compilation (6.37.0). None when there's no such file."""
+    if str(item_id or "").startswith("compilation-"):
+        return compilation.post_item(S, str(item_id))
+    with S.queue_lock:
+        return next((x for x in S.queue if x["id"] == item_id and x["status"] == "done"), None)
+
+
 def _uploads_now() -> dict:
     """Whether Clip Radar can upload for you (a browser it can drive), checked at most every 30 s."""
     if time.time() - _uploads_cache["at"] > 30:
@@ -667,7 +675,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(out, "image/jpeg", cache=True)
         if p == "/api/compilation":
             # 6.24.0: the Compilations screen: the ones made, the clips that can go in one, and their files
-            return self._json(compilation.state(S))
+            return self._json(dict(compilation.state(S), uploads=_uploads_now()))
         if p == "/api/compilation/clips":
             g = lambda k, d="": (q.get(k) or [d])[0]        # noqa: E731
             try:
@@ -770,8 +778,7 @@ class Handler(BaseHTTPRequestHandler):
                 # A reload or a second client can send the same request before the first reply.
                 with _handoff_start:
                     key = _HANDOFF_KEYS[p]
-                    with S.queue_lock:
-                        record = next((x.get(key) or {} for x in S.queue if x["id"] == body.get("item")), {})
+                    record = (_to_post(S, body.get("item")) or {}).get(key) or {}
                     job = S.jobs.get(record.get("job"))
                     if job and job["status"] == "running":
                         if body.get("auto"):
@@ -1180,7 +1187,7 @@ class Handler(BaseHTTPRequestHandler):
                                "missing": r["missing"], "missing_ids": r["missing_ids"]})
         if p == "/api/compilation/delete":
             try:
-                compilation.delete(str(body.get("name") or ""))
+                compilation.delete(str(body.get("name") or ""), S)
             except ValueError as e:
                 return self._err(str(e))
             return self._json({"ok": True})
@@ -1560,9 +1567,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/yt_handoff":
             # a clip's YouTube version to YouTube: Open YouTube Studio (pass-through), or Upload to YouTube (auto)
-            with S.queue_lock:
-                it = next((x for x in S.queue if x["id"] == body.get("item")), None)
-            if not it or it["status"] != "done":
+            it = _to_post(S, body.get("item"))
+            if not it:
                 return self._err("That clip isn't rendered yet.")
             if isinstance(body.get("title"), str) or isinstance(body.get("description"), str):
                 it["yt_text"] = {"title": str(body.get("title") or "")[:200], "description": str(body.get("description") or "")[:5000]}
@@ -1570,7 +1576,7 @@ class Handler(BaseHTTPRequestHandler):
                 r = ytclips.start_upload(S, it) if body.get("auto") else ytclips.pass_through(it)
             except RuntimeError as e:
                 return self._err(str(e))
-            S.save_queue_soon()
+            posting.save(S, it)
             try:
                 S.record_feedback(it["pid"], it.get("clip_id"), "post")
             except Exception:
@@ -1579,9 +1585,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/handoff":
             # TikTok Studio: copy the caption (in the window), show the file, open the upload page
-            with S.queue_lock:
-                it = next((x for x in S.queue if x["id"] == body.get("item")), None)
-            if not it or it["status"] != "done":
+            it = _to_post(S, body.get("item"))
+            if not it:
                 return self._err("That clip isn't rendered yet.")
             if isinstance(body.get("caption"), str):
                 it["post"] = body["caption"].strip()[:2200]       # the caption you wrote is kept with the clip
@@ -1609,7 +1614,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
             it["handoff"] = {"at": r["opened_at"], "url": r["url"]}
             performance.track(it, "tiktok", how="by_hand")           # 5.9.0: you post it there; paste its link
-            S.save_queue_soon()
+            posting.save(S, it)
             try:
                 S.record_feedback(it["pid"], it.get("clip_id"), "post")    # you chose to post it: a strong "keep"
             except Exception:

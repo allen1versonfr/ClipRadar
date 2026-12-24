@@ -162,7 +162,19 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
         raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
     job = S.new_job("youtube")
     cfg = prepare_upload(S, it, job, publish, how)
-    S.run_job(job, lambda: upload_now(S, job, it, cfg, quiet, schedule_at))
+
+    def go():
+        r = upload_now(S, job, it, cfg, quiet, schedule_at)
+        if it.get("result_kind") and r.get("published"):
+            # 6.37.0: a compilation takes a while to be sent after Publish: the job says so until YouTube has it
+            import engine
+            import youtube_auto
+            try:
+                r["sent"] = youtube_auto.wait_sent(UPLOAD_URL, S.job_step(job), S.job_check(job))
+            except engine.Cancelled:
+                r["sent"] = False               # it's published: Studio goes on sending it in its window
+        return r
+    S.run_job(job, go)
     return {"job": job["id"], "publish": cfg["publish"]}
 
 

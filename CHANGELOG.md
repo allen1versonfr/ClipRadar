@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.37.0] - 24/12/2026
+
+### Added
+- **Upload compilations to TikTok and YouTube**, from Compilations › Made. The same buttons as a clip in Exports: Upload to TikTok, Upload to
+  YouTube, or open either Studio with the video ready.
+  - A horizontal one starts on YouTube and a vertical one on TikTok. The other is one click away.
+  - The title, caption, your hashtags and the streamer (when they're all one streamer's clips) are filled in, ready to change.
+  - Results follows its views. On YouTube it's compared with your other videos, not with your Shorts.
+
+### Changed
+- A big video gets longer than 15 minutes to go up to TikTok before Clip Radar gives up on it.
+
 ## [6.36.0] - 24/12/2026
 
 ### Changed

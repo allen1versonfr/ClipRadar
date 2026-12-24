@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { PerfDay, PerfPost, PerfResults } from '../../api/schemas'
 import { fmtCount } from '../exports/postViews'
-import { MILESTONES, SHORTS, bestViews, buildUp, dateTicks, leadText, niceTicks, periods, postedAt, usualFor, viewsCap, whatWorked } from './results'
+import { MILESTONES, SHORTS, bestViews, buildUp, dateTicks, isVideo, leadText, niceTicks, periods, postedAt, usualFor, viewsCap, whatWorked } from './results'
 
 // Results' charts. Two series at most (TikTok, YouTube Shorts): blue and orange, checked for colour-blind separation on
 // the dark surface (dataviz validate_palette, 5.16.0), and each also has its own mark shape (circle, square) and a
@@ -162,7 +162,7 @@ export function ViewsByDay({ r, account, onPick }: { r: PerfResults; account: st
   const y = (v: number) => T + (1 - Math.min(v, top) / top) * (H - T - B)
   const show = (p: PerfPost, cx: number, cy: number) => setTip({
     x: (cx / W) * 100, y: (cy / H) * 100,
-    lines: [p.title || 'A post', `${p.kind === 'vod' ? 'YouTube video' : SHORTS[p.platform]} · ${fmtCount(bestViews(p)!)} views${p.v7 != null ? (p.old ? ' (older post)' : ' after 7 days') : ' so far'}`,
+    lines: [p.title || 'A post', `${isVideo(p) ? 'YouTube video' : SHORTS[p.platform]} · ${fmtCount(bestViews(p)!)} views${p.v7 != null ? (p.old ? ' (older post)' : ' after 7 days') : ' so far'}`,
       postedAt(p.posted_at), 'Click to see this post'],
   })
   // the usual lines' names, kept apart when the two are close
@@ -328,7 +328,7 @@ export function WhatWorked({ items }: { items: PerfPost[] }) {
       for (const post of items) {
         const views = post.snaps.find(s => s.m === milestone)?.views
         if (views == null) continue
-        const name = post.kind === 'vod' ? 'YouTube videos' : (SHORTS[post.platform] ?? post.platform)
+        const name = isVideo(post) ? 'YouTube videos' : (SHORTS[post.platform] ?? post.platform)
         const group = byPlatform.get(name) ?? []
         group.push(views)
         byPlatform.set(name, group)
