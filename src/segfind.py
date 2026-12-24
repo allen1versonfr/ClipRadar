@@ -195,7 +195,7 @@ class Evidence:
     (to_dict, without the picture, which segscan keeps), so the segments you make on it later can be learned from."""
 
     def __init__(self, duration: float, topic: np.ndarray, silences: list, games: list, heard: bool,
-                 desc: Optional[np.ndarray] = None):
+                 desc: Optional[np.ndarray] = None, look: Optional[np.ndarray] = None):
         self.duration = float(duration)
         self.topic = np.asarray(topic, np.float32)
         self.silences = [(float(a), float(b)) for a, b in silences]
@@ -205,6 +205,8 @@ class Evidence:
         self.x = segscan.reduce(self.desc) if self.desc is not None else None
         self._flash: Optional[np.ndarray] = None
         self._switch: Optional[np.ndarray] = None
+        self.look = look if look is not None and len(look) >= 10 else None        # segscan.looks() of its frames
+        self._stretches: Optional[list] = None
 
     def switches(self) -> list:
         """5.42.0: where the picture switches clearly for this stream: the peaks of segscan.switch (2 minutes apart at
@@ -212,6 +214,10 @@ class Evidence:
         street, a basketball court) switches far less than a game against a desktop, so the fixed bar (a switch of
         about 0.9) missed every change of an IRL stream; measured on two real ones, against frame-by-frame lists of
         what changed, this finds 18 of 30 changes with 12 extras, where the fixed bar found 12 with 14."""
+        if self.look is not None:       # 6.33.0
+            if self._stretches is None:
+                self._stretches = [k * segscan.STEP for k in segscan.stretches(self.look)]
+            return self._stretches
         if self.x is None:
             return []
         if self._switch is None:
@@ -222,10 +228,10 @@ class Evidence:
 
     @classmethod
     def build(cls, words: list, duration: float, desc: Optional[np.ndarray] = None, games: Optional[list] = None,
-              heard: Optional[bool] = None):
+              heard: Optional[bool] = None, look: Optional[np.ndarray] = None):
         """heard: the whole video was listened to (so no words is silence); by default, whether any words are known."""
         return cls(duration, topic_shifts(words, duration), pauses(words, duration), [float(g.get("start", 0)) for g in games or []],
-                   bool(words) if heard is None else heard, desc)
+                   bool(words) if heard is None else heard, desc, look)
 
     def to_dict(self) -> dict:
         return {"duration": self.duration, "topic": [round(float(v), 3) for v in self.topic], "silences": self.silences,

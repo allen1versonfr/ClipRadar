@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.33.0] - 24/12/2026
+
+### Changed
+- **Suggest segments follows a camera out and about.** On a stream that goes from a room to a car, a court and a shop, it found few of the
+  changes: one part of a real 9-hour stream ran 2 hours 20 minutes, through a house, a car and a basketball court. It now looks at the light
+  and colours of the whole stream at once and cuts where they change and stay changed.
+  - On three real streams it was measured on, 24 of 29 changes of place were found (10 of 29 before), with 7 cuts too many (13 before).
+  - It still misses changes between places that look alike, such as one room to the next.
+  - It's used when the stream's Twitch category is known, and outside games. Other videos are split as before. How it was measured:
+    `docs/audits/segment-splits-2026-12-24.md`.
+
+### Fixed
+- Suggest segments no longer names a part after a number or a doing word ("talks about wear and picture").
+
 ## [6.32.0] - 24/12/2026
 
 ### Added

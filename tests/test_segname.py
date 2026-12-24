@@ -138,6 +138,8 @@ check("a game said by name with none of its words isn't played (\"GTA\" 3 times 
       segname.spoken_game(segname._norm("gta is wild " * 3 + "the turkey is cooking " * 20), 78) == "")
 check("its words around its name still say it is", segname.spoken_game(
       segname._norm("fortnite storm zone build victory royale storm zone"), 20) == "Fortnite")
+check("6.33.0: nor numbers and doing words (\"talks about wear and picture\", \"five and jarvis\")", segname.topic(
+    ["wear picture five saying"] * 6 + ["jarvis"] * 3, segname.Counter(), 5, set()) == "jarvis")
 check("contractions and filler are never a topic (\"talks about they're\", \"i'll never\")", segname.topic(
       ["they're gonna cook the turkey they're", "i'll never do it you're and he's turkey cook"] * 3, Counter(), 5, set())
       == "turkey cook")

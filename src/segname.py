@@ -106,7 +106,10 @@ little big good bad best worst great nice cool shit fuck fucking damn hell bitch
 someone anyone everyone nobody somebody anybody everybody somewhere anywhere thing things stuff whatever
 cause cuz like literally actually today tomorrow yesterday tonight morning night day days week year years
 hello welcome goodbye though although however anyway put puts keep kept give gave find found try tried trying
-use used start started call called work whole part every each word words""".split())
+use used start started call called work whole part every each word words
+one two three four five six seven eight nine ten twenty thirty fifty hundred thousand million
+saying says telling asking wear wearing move moving drive driving walk walking turn turned picture pictures
+size mode easy hard mmm girl girls boy boys man men woman women booty""".split())      # 6.33.0: the last three lines
 
 
 _FLAGGED: dict = {}

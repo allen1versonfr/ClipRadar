@@ -2318,7 +2318,10 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     check()
     # 5.24.0: these look at Cancel as they go (segscan, segfind, seglearn: the running job's check), a 6-hour VOD's
     # picture and words take a while to go through
-    ev = segfind.Evidence.build(words, dur, desc, games, heard=got == "all" or bool(words))
+    # 6.33.0: a stream's stretches are only looked for when its Twitch categories are known. Without them a game can't be
+    # told from being out and about, and one game was cut at every match (14 parts of a 6-hour game, 4 before)
+    ev = segfind.Evidence.build(words, dur, desc, games, heard=got == "all" or bool(words),
+                                look=segscan.looks(frames) if len(frames) and chapters else None)
     check()
     at(0.96)
     seglearn.save_evidence(pr["workdir"], sig, ev)
