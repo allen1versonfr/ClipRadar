@@ -56,6 +56,7 @@ import titlelearn
 import persist
 import timing
 import locations
+import widebackup
 
 import autopilot  # noqa: E402
 import server as S  # noqa: E402  shared state and helpers, read as S.<name> at call time
@@ -1167,6 +1168,7 @@ def queue_worker(idx: int = 0):
                 outcome.log("render", "ok", live=bool(it.get("live")))
                 S.save_queue_soon(0)
                 ledger.version_done(it)        # 6.1.0: returns at once, never raises
+                widebackup.want(it)            # 6.35.0: before the cleanup, which leaves the stream until it's made
                 autopilot.render_done(it)      # sound, Discord, cleanup, latency: autopilot_steps
                 import notify
                 notify.export_ended("clip", it.get("name") or it.get("title") or "", True, path=it.get("path") or "")        # 5.46.0

@@ -30,6 +30,7 @@ import history
 import locations
 import paths
 import persist
+import widebackup
 
 MIN_CLIPS = 2                               # and no most: 60 until 6.34.0
 SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
@@ -43,8 +44,11 @@ _notes_lock = threading.Lock()
 _pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its pictures at once; FFmpeg makes two at a time
 
 
-def _files(c, ids: list) -> dict:
-    """{moment id: (its newest render still on the disk, that render's length), on its own or a linked moment (live and VOD)}"""
+def _files(c, ids: list, shape: str = "") -> dict:
+    """{moment id: (path, length, how, render id)}: its newest render still on the disk, on its own or a linked moment (live
+    and VOD), or its horizontal backup when no render is. For a horizontal video (6.35.0), how is "wide" (a wide render or
+    a horizontal backup), "remake" (one can be made from the stream, still on this PC) or "blur" (it goes in as it is, on a
+    blurred background); path is what there is now. For a vertical one a vertical render goes before a wide one."""
     links: dict = {}
     some = json.dumps(ids)
     for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN {_IDS} OR b IN {_IDS}", (some, some)):
@@ -52,26 +56,58 @@ def _files(c, ids: list) -> dict:
         links.setdefault(b, set()).add(a)
     want = sorted(set(ids) | {x for m in ids for x in links.get(m, ())})
     by: dict = {}
-    for mid, path, a, b in c.execute(f"""SELECT moment_id, path, start, "end" FROM versions WHERE moment_id IN {_IDS}
-                                     AND path <> '' ORDER BY rendered_at DESC""", (json.dumps(want),)):
-        by.setdefault(mid, []).append((path, _length(a, b)))
-    out = {}
+    for r in c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.version_id, v.platform, v.opts, v.learn_key, v.title,
+                           s.workdir, s.source FROM versions v JOIN moments m ON m.moment_id = v.moment_id LEFT JOIN streams s ON
+                           s.stream_id = m.stream_id WHERE v.moment_id IN {_IDS} AND v.path <> '' ORDER BY v.rendered_at DESC""",
+                       (json.dumps(want),)):
+        by.setdefault(r[0], []).append(r)
+    backups, seen, out = widebackup.files(), {}, {}
     for m in ids:
-        for x in [m, *sorted(links.get(m, ()))]:
-            p = next((p for p in by.get(x, []) if os.path.isfile(p[0])), None)
-            if p:
-                out[m] = p
-                break
+        rows = [r for x in [m, *sorted(links.get(m, ()))] for r in by.get(x, [])]
+        there = [r for r in rows if os.path.isfile(r[1])]
+        kept = [r for r in rows if r[4] in backups]
+        if not there and not kept:
+            continue
+        got = lambda r, how, path="": (path or r[1], _length(r[2], r[3]), how, r[4])        # noqa: E731
+        flat = next((r for r in there if not _wide(r)), None)
+        if shape == "horizontal":
+            r = next((r for r in rows if r in kept or (r in there and _wide(r))), None)
+            if r:
+                out[m] = got(r, "wide", "" if r in there and _wide(r) else backups[r[4]])
+                continue
+            r = next((r for r in rows if widebackup.source(r[4], r[2], r[3], r[6], r[7], r[9] or "", r[10] or "", r[8], seen)), None)
+            out[m] = (there[0][1], _length(r[2], r[3]), "remake", r[4]) if r else got(there[0], "blur")
+        elif shape == "vertical" and flat:
+            out[m] = got(flat, "")
+        else:
+            out[m] = got(there[0], "") if there else got(kept[0], "", backups[kept[0][4]])
     return out
+
+
+def _wide(r) -> bool:
+    return r[5] == "youtube" or '"aspect": "16:9"' in (r[6] or "")
+
+
+def _source(vid: str) -> dict | None:
+    """What a wide copy of a render is made from (widebackup.source)."""
+    c = history._conn()
+    if c is None:
+        return None
+    try:
+        r = c.execute("""SELECT v.start, v."end", v.opts, v.learn_key, s.workdir, s.source, v.title FROM versions v JOIN moments m ON
+                         m.moment_id = v.moment_id LEFT JOIN streams s ON s.stream_id = m.stream_id WHERE v.version_id = ?""", (vid,)).fetchone()
+    finally:
+        c.close()
+    return widebackup.source(vid, r[0], r[1], r[2], r[3], r[4] or "", r[5] or "", r[6]) if r else None
 
 
 def _length(a, b) -> float:
     return round(b - a, 1) if a is not None and b is not None and b > a else 0.0
 
 
-def plan(ids, order: str = "oldest") -> dict:
-    """What a compilation of these moments would hold: {"clips": [{"moment_id", "title", "path", "length"}] in order,
-    "missing": [titles with no render on this PC], "missing_ids"}."""
+def plan(ids, order: str = "oldest", shape: str = "") -> dict:
+    """What a compilation of these moments would hold: {"clips": [{"moment_id", "title", "path", "length", "how", "render"}] in order
+    (how: see _files), "missing": [titles with no render on this PC], "missing_ids"}."""
     try:
         ids = list(dict.fromkeys(int(x) for x in ids or []))
     except (TypeError, ValueError):
@@ -85,7 +121,7 @@ def plan(ids, order: str = "oldest") -> dict:
         rows = {r[0]: r for r in c.execute(
             f"""SELECT m.moment_id, m.title, coalesce(s.started_at, m.first_seen), m.start, m.quality FROM moments m LEFT JOIN
                 streams s ON s.stream_id = m.stream_id WHERE m.moment_id IN {_IDS}""", (json.dumps(ids),))} if ids else {}
-        files = _files(c, ids) if ids else {}
+        files = _files(c, ids, shape) if ids else {}
     finally:
         c.close()
     got = [rows[i] for i in ids if i in rows]
@@ -95,7 +131,8 @@ def plan(ids, order: str = "oldest") -> dict:
         got.sort(key=lambda r: -(r[4] or 0))
     else:
         got.sort(key=lambda r: (r[2] or 0, r[3] or 0), reverse=order == "newest")
-    return {"clips": [{"moment_id": r[0], "title": r[1] or "Untitled moment", "path": files[r[0]][0], "length": files[r[0]][1]}
+    return {"clips": [{"moment_id": r[0], "title": r[1] or "Untitled moment", "path": files[r[0]][0], "length": files[r[0]][1],
+                       "how": files[r[0]][2], "render": files[r[0]][3]}
                       for r in got if r[0] in files],
             "missing": [r[1] or "Untitled moment" for r in got if r[0] not in files],
             "missing_ids": [r[0] for r in got if r[0] not in files]}
@@ -121,7 +158,7 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
             terms = history._fts(q.strip())
             found = {r[0] for r in c.execute("SELECT rowid FROM moments_fts WHERE moments_fts MATCH ?", (terms,))} if terms else set()
         rows = c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.rendered_at, m.title, {history._WHO}, m.quality,
-                             s.started_at
+                             s.started_at, v.version_id
                              FROM versions v JOIN moments m ON m.moment_id = v.moment_id LEFT JOIN streams s ON
                              s.stream_id = m.stream_id WHERE v.path <> '' ORDER BY v.rendered_at DESC""").fetchall()
     except sqlite3.OperationalError:            # a ledger from before moments had a score
@@ -129,9 +166,10 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
     finally:
         c.close()
     got: dict = {}
+    backups = widebackup.files()                # 6.35.0: a clip deleted since can go in from its backup
     of: dict = {}                               # {moment: the month of its stream}
-    for mid, path, a, b, at, title, who, score, began in rows:
-        if mid not in got and os.path.isfile(path):
+    for mid, path, a, b, at, title, who, score, began, vid in rows:
+        if mid not in got and (vid in backups or os.path.isfile(path)):
             got[mid] = {"moment_id": mid, "title": title or "Untitled moment", "streamer": who or "", "when": at,
                         "score": round(score) if score is not None else None, "length": _length(a, b)}
             of[mid] = time.strftime("%Y-%m", time.localtime(began or at))
@@ -265,10 +303,16 @@ def _shape(infos: list) -> str:
 
 
 def _one(src: str, info: dict, out: str, size: tuple, check):
-    """One clip at the compilation's size, frame rate and sound (silence where it has none), the same length for both."""
+    """One clip at the compilation's size, frame rate and sound (silence where it has none), the same length for both. In a
+    horizontal video, a clip that's taller goes on a blurred copy of itself (6.35.0; bars before), as Layout › Blur-fit does."""
     w, h = size
-    vf = (f"[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,"
-          f"setsar=1,fps={FPS},format=yuv420p[v]")
+    fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic"
+    if w > h and info["width"] * h < info["height"] * w * 0.98:
+        bw, bh = w // 4, h // 4
+        vf = (f"[0:v:0]split[a][b];[a]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},boxblur=12:2,eq=brightness=-0.12,"
+              f"scale={w}:{h},setsar=1[bg];[b]{fit},setsar=1[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={FPS},format=yuv420p[v]")
+    else:
+        vf = f"[0:v:0]{fit},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p[v]"
     dur = max(0.1, float(info["duration"]))
     snd = ["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0,apad"] if info["has_audio"] else ["-map", "1:a:0"]
     quiet = [] if info["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
@@ -288,7 +332,7 @@ def _free_name(folder: str, name: str) -> str:
 
 def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, check=lambda: None, step=lambda s: None,
          log=lambda s: None) -> dict:
-    p = plan(ids, order)
+    p = plan(ids, order, shape)
     clips = p["clips"]
     if len(clips) < MIN_CLIPS:
         raise ValueError("A compilation needs at least 2 clips whose rendered files are still on this PC.")
@@ -297,7 +341,10 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
     for x in clips:
         check()
         infos.append(engine.probe(x["path"]))
-    shape = shape if shape in SHAPES else _shape(infos)
+    if shape not in SHAPES:
+        shape = _shape(infos)
+        if shape == "horizontal":               # Auto, and most are wide: the others are found wide too
+            return make(ids, name, order, shape, progress, check, step, log)
     total = sum(float(i["duration"]) for i in infos)
     folder = locations.folder("compilations")
     os.makedirs(folder, exist_ok=True)
@@ -309,6 +356,32 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
                            f"{free / 1e9:.1f} GB is free.")
     tmp = tempfile.mkdtemp(prefix=".making_", dir=folder)
     try:
+        # 6.35.0: clips made wide from their streams first, as horizontal backups when those are on, so it's only done once
+        todo = [i for i, x in enumerate(clips) if x["how"] == "remake"]
+        first = 0.6 * len(todo) / len(clips)    # making one wide takes longer than joining it
+        for n, i in enumerate(todo):
+            check()
+            gamehold.wait(check, lambda what: step(f"Waiting for {what}"))
+            step(f"Making a clip wide from its stream ({n + 1} of {len(todo)})")
+            x = clips[i]
+            try:
+                item = _source(x["render"])
+                if item is None:
+                    raise RuntimeError("its stream is gone")
+                if widebackup.on():
+                    got = widebackup.save(item, check)
+                else:
+                    got = os.path.join(tmp, f"wide_{i:03d}.mp4")
+                    widebackup.make(item, got, check)
+                infos[i] = engine.probe(got)
+                x["path"] = got
+            except engine.Cancelled:
+                raise
+            except Exception as e:      # noqa: BLE001  it still goes in, on a blurred background
+                check()
+                log(f"Couldn't make \"{x['title']}\" wide from its stream: {str(e)[:200]}")
+            progress(0.95 * first * (n + 1) / len(todo))
+        total = sum(float(i["duration"]) for i in infos)
         done = 0.0
         parts = []
         for i, (x, info) in enumerate(zip(clips, infos)):
@@ -319,7 +392,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
             _one(x["path"], info, part, SHAPES[shape], check)
             parts.append(part)
             done += float(info["duration"])
-            progress(0.95 * done / max(total, 0.1))
+            progress(0.95 * (first + (1 - first) * done / max(total, 0.1)))
         check()
         step("Joining the clips")
         lst = os.path.join(tmp, "list.txt")

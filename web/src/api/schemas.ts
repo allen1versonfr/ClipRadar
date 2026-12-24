@@ -536,6 +536,8 @@ export const StorageUse = z.looseObject({
   recorded: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   exported: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   compilations: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
+  /** 6.35.0: VODs › Horizontal backups */
+  backups: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   segments: Count.extend({ path: z.string().default('') }).default({ count: 0, bytes: 0, path: '' }),
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
@@ -898,6 +900,9 @@ export const ExportFormat = z.looseObject({
     /** 5.19.0: the watermark on YouTube videos: the clips' one, its own, or none; long: on Export VOD and Segments too */
     yt_watermark: z.looseObject({ mode: z.enum(['same', 'own', 'none']).catch('same'), marks: z.array(Mark).default([]),
       long: z.boolean().default(false) }).default({ mode: 'same', marks: [], long: false }),
+    /** 6.35.0: a wide copy of every clip that renders, for horizontal compilations */
+    wide_backup: z.looseObject({ on: z.boolean().default(true), size: z.number().default(1080), quality: z.enum(['small', 'balanced', 'high']).catch('balanced') })
+      .default({ on: true, size: 1080, quality: 'balanced' }),
     wm_presets: z.array(WmPreset).default([]),
     replace: z.array(z.tuple([z.string(), z.string()])).default([]),
     cap_presets: z.array(z.looseObject({ name: z.string(), opts: z.record(z.string(), z.unknown()) })).default([]),
@@ -1386,7 +1391,9 @@ export const MissedMoments = z.looseObject({ streams: z.number().default(0), cli
 export type MissedMoments = z.infer<typeof MissedMoments>
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
-  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0) })).default([]),
+  clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0),
+    /** 6.35.0, for a horizontal video: wide already, made wide from its stream, or on a blurred background */
+    how: z.enum(['', 'wide', 'remake', 'blur']).catch('').default('') })).default([]),
   missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]) })
 export type CompilationPlan = z.infer<typeof CompilationPlan>
 /** GET /api/compilation/clips (compilation.clips, 6.24.0): rendered clips that are on this PC */

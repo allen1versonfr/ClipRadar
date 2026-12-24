@@ -687,6 +687,14 @@ COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
     December. There's no limit to how many a video holds.
   - On the right, drag them into order or use the arrows. Watch it through plays
     them one after another before you make anything.
+  - Shape: Horizontal is for a normal YouTube video. Each clip uses its wide
+    version if there is one, or one is made from its stream while that's still
+    on your PC (this takes longer). A clip whose stream is gone goes on a
+    blurred background. It says how many of each before you make the video.
+  - Save horizontal backups (Settings > Export format, on by default) keeps a
+    wide copy of each clip you render, so this works after you delete the
+    stream. Pick its size and quality there. They're in VODs > Horizontal
+    backups; Settings > Storage shows the space they take and deletes them.
   - Give it a name and press Make the video. It's saved in VODs > Compilations.
     The clips themselves aren't changed.
   - Made lists the ones you have. Change clips puts the same clips back so you

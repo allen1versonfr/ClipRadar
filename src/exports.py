@@ -90,7 +90,10 @@ DEFAULTS = {
     # 5.19.0: the watermark on YouTube videos (YouTube edits, Export VOD, Segments): the clips' one, its own, or none;
     # long: on Export VOD and Segments too (their picture is then made again instead of copied)
     "yt_watermark": {"mode": "same", "marks": [], "long": False},
+    # 6.35.0: a wide copy of every clip that renders, for horizontal compilations (widebackup.py)
+    "wide_backup": {"on": True, "size": 1080, "quality": "balanced"},
 }
+WIDE_SIZES, WIDE_QUALITY = (720, 1080), ("small", "balanced", "high")
 
 YT_WM_MODES = ("same", "own", "none")
 EXPORT_ALERTS = ("off", "failed", "long", "all")
@@ -121,6 +124,12 @@ def long_watermark(prefs: Optional[dict] = None) -> list:
         return []
     w = youtube_watermark(p["watermark"], p)
     return list(w["marks"]) if w["on"] else []
+
+
+def _wide(d) -> dict:
+    d = d if isinstance(d, dict) else {}
+    return {"on": d.get("on") is not False, "size": d.get("size") if d.get("size") in WIDE_SIZES else 1080,
+            "quality": d.get("quality") if d.get("quality") in WIDE_QUALITY else "balanced"}
 
 
 def _wm(d) -> dict:
@@ -211,6 +220,7 @@ def clean(d: dict) -> dict:
     out["sounds"] = bool(d.get("sounds", True))
     out["watermark"] = _wm(d.get("watermark"))
     out["yt_watermark"] = _yt_wm(d.get("yt_watermark"))
+    out["wide_backup"] = _wide(d.get("wide_backup"))
     out["wm_presets"] = watermarks.clean_presets(d.get("wm_presets"))
     return out
 

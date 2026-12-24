@@ -196,6 +196,12 @@ with sync_playwright() as pw:
     check("dragging moves it", until(order, [2, 4, 1]) == [2, 4, 1], order())
     page.get_by_role("radio", name="Oldest first").click()
     check("oldest first", until(order, [4, 2, 1]) == [4, 2, 1], order())
+    page.get_by_role("radio", name="Horizontal").click()
+    t("cp-how").wait_for()
+    check("Horizontal says how the clips will look (6.35.0)", "3 clips on a blurred background" in t("cp-how").inner_text(), t("cp-how").inner_text())
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-how.png"))
+    page.get_by_role("radio", name="Auto").click()
     page.get_by_role("radio", name="Mine").click()
     page.reload()
     t("cp-item").first.wait_for()

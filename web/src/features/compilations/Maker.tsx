@@ -26,7 +26,7 @@ const ORDERS: Array<[string, string, string]> = [
 const SHAPES: Array<[string, string, string]> = [
   ['', 'Auto', 'The shape most of the clips have.'],
   ['vertical', 'Vertical', '1080 × 1920, for TikTok and Shorts. Horizontal clips get bars above and below.'],
-  ['horizontal', 'Horizontal', '1920 × 1080, for a YouTube video. Vertical clips get bars at the sides.'],
+  ['horizontal', 'Horizontal', '1920 × 1080, for a YouTube video. Clips are shown wide where Clip Radar can, and on a blurred background where it can’t.'],
 ]
 const SORTS: Array<[string, string, string]> = [['newest', 'Newest', 'The clips rendered last come first.'], ['best', 'Best', 'By Clip Radar’s score out of 100, the highest first.']]
 
@@ -54,10 +54,11 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   // "Show more" asks for a longer list
   const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, time, score, sort, shown].join('|'))
   const { moments, order } = draft
-  const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order }), `${moments.join()}|${order}`, moments.length > 0)
+  const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order, shape: draft.shape }), `${moments.join()}|${order}|${draft.shape}`, moments.length > 0)
   // what the server said, less what was taken out since it was asked
   const picked = moments.length ? (plan.data?.clips ?? []).filter(c => moments.includes(c.moment_id)) : []
   const gone = moments.length ? plan.data?.missing_ids ?? [] : []
+  const how = (k: string) => picked.filter(c => c.how === k).length
   const total = picked.reduce((a, c) => a + c.length, 0)
   const allIn = !!clips.data?.total && clips.data.clips.length === clips.data.total && clips.data.clips.every(c => moments.includes(c.moment_id))
 
@@ -152,7 +153,12 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
               <button className="btn sm ghost" onClick={() => { setWatching(false); setDraft(() => ({ moments: [] })) }} disabled={running}>Take all out</button>
             </div>
             <div className="cp-set"><span>Order</span><Seg label="Order" value={order} options={ORDERS} onChange={v => setDraft(() => (v === 'picked' ? { order: v, moments: picked.map(c => c.moment_id) } : { order: v }))} /></div>
-            <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} /></div>
+            <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} />
+              {draft.shape === 'horizontal' && picked.some(c => c.how) && <ul className="cp-how" data-testid="cp-how">
+                {how('wide') > 0 && <li>{plural(how('wide'), 'clip')} already wide</li>}
+                {how('remake') > 0 && <li>{plural(how('remake'), 'clip')} made wide from {how('remake') === 1 ? 'its stream' : 'their streams'} first, which takes longer</li>}
+                {how('blur') > 0 && <li>{plural(how('blur'), 'clip')} on a blurred background: {how('blur') === 1 ? 'its stream isn’t' : 'their streams aren’t'} on this PC any more</li>}
+              </ul>}</div>
             <label className="fld">Name
               <input className="input" value={draft.name} onChange={e => setDraft(() => ({ name: e.target.value }))} maxLength={80} placeholder="Best of December" data-testid="cp-name" /></label>
           </>}

@@ -47,6 +47,19 @@ describe('Export format', () => {
     await waitFor(() => expect(screen.getByTestId('ex-describe').textContent).toBe('x · high'))
   })
 
+  it('6.35.0: horizontal backups are on, with a size and a quality, and can be switched off', async () => {
+    renderPanel()
+    const on = await screen.findByTestId<HTMLInputElement>('ex-wide-on')
+    expect(on.checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: '720p' }))
+    await waitFor(() => expect(saved.at(-1)).toEqual({ wide_backup: { on: true, size: 720, quality: 'balanced' } }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Smaller files' }))
+    await waitFor(() => expect(saved.at(-1)).toEqual({ wide_backup: { on: true, size: 720, quality: 'small' } }))
+    fireEvent.click(on)
+    await waitFor(() => expect(saved.at(-1)).toEqual({ wide_backup: { on: false, size: 720, quality: 'small' } }))
+    await waitFor(() => expect(screen.queryByRole('radio', { name: '720p' })).toBeNull())
+  })
+
   it('5.46.0: when to be told an export ended: long exports and failures, unless changed', async () => {
     renderPanel()
     const sel = await screen.findByTestId('ex-alerts') as HTMLSelectElement

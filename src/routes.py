@@ -78,6 +78,7 @@ import remote
 import session
 import sfx
 import speakers
+import widebackup
 import watermarks
 
 import render_queue
@@ -1172,10 +1173,10 @@ class Handler(BaseHTTPRequestHandler):
                                  else "That request isn't complete.")
         if p == "/api/compilation/plan":
             try:
-                r = compilation.plan(body.get("moments"), str(body.get("order") or "oldest"))
+                r = compilation.plan(body.get("moments"), str(body.get("order") or "oldest"), str(body.get("shape") or ""))
             except ValueError as e:
                 return self._err(str(e))
-            return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length")} for x in r["clips"]],
+            return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length", "how")} for x in r["clips"]],
                                "missing": r["missing"], "missing_ids": r["missing_ids"]})
         if p == "/api/compilation/delete":
             try:
@@ -1340,6 +1341,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("Stop live clipping first, then delete.", 409)
             if S.busy():
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
+            if what in ("vods", "recorded"):
+                left = widebackup.waiting("" if what == "vods" else locations.folder("recorded"))
+                if left:
+                    return self._err(f"{left} horizontal backup{'s are' if left != 1 else ' is'} still to be saved from these videos. Try again in "
+                                     "a few minutes, or turn off Save horizontal backups in Settings › Export format first.", 409)
             if what in locations.SUBFOLDERS or what == "segments":
                 # 5.45.0: VODs › Recorded streams or Exported VODs. A video with a job running on it is left alone.
                 using = [pr.get("video") for pid, pr in S.projects.items() if vodexport.busy(S, pid, pr)]
@@ -2068,6 +2074,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/export":
             prefs = exports.save(body)
             render_queue.apply_perf(prefs)
+            if "wide_backup" in body:
+                widebackup.settings_changed()
             return self._json(S.export_view(body.get("sample")))
 
         if p == "/api/streamer":
