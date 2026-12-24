@@ -1861,14 +1861,15 @@ def _busy(S, pr: dict, key: str) -> Optional[dict]:
     return j if j and j["status"] == "running" else None
 
 
-def _start(S, pid: str, key: str, kind: str, fn) -> dict:
-    """One job of a kind per video: the one running, or a new one."""
-    pr = S.projects[pid]
+def _start(S, pid: str, key: str, kind: str, fn, pr: Optional[dict] = None) -> dict:
+    """One job of a kind per video: the one running, or a new one. pr: a video that isn't open (thumbnail.of_file)."""
+    pid, pr = ("", pr) if pr and pr.get("tid") else (pid, S.projects[pid])
     old = _busy(S, pr, key)
     if old:
         return old
     job = S.new_job(kind)
-    job["pid"] = pid
+    if pid:
+        job["pid"] = pid
     job["name"] = pr.get("title") or ""          # 5.46.0: for the notification when it ends
     pr[key] = job["id"]
     S.run_job(job, lambda: fn(job))

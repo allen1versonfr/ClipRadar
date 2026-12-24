@@ -60,7 +60,8 @@
 | GET | `/api/locations` |
 | GET | `/api/framing/{id}` |
 | GET | `/api/vodexport` |
-| GET | `/api/vodexport/frame` |
+| GET | `/api/thumbnail` |
+| GET | `/api/thumbnail/frame` |
 | GET | `/api/segments` |
 | GET | `/api/perf` |
 | GET | `/api/timings` |
@@ -155,6 +156,10 @@
 | POST | `/api/vodexport/open` |
 | POST | `/api/vodexport/clear` |
 | POST | `/api/seglearn/forget` |
+| POST | `/api/thumbnail/find` |
+| POST | `/api/thumbnail/grab` |
+| POST | `/api/thumbnail/save` |
+| POST | `/api/thumbnail/forget` |
 | POST | `/api/segments/add` |
 | POST | `/api/segments/undo_add` |
 | POST | `/api/segments/add_many` |
@@ -168,10 +173,6 @@
 | POST | `/api/segments/export` |
 | POST | `/api/segments/estimate` |
 | POST | `/api/vodexport/youtube` |
-| POST | `/api/vodexport/thumb_find` |
-| POST | `/api/vodexport/thumb_frame` |
-| POST | `/api/vodexport/thumb_forget` |
-| POST | `/api/vodexport/thumb_save` |
 | POST | `/api/vodexport/scan` |
 | POST | `/api/vodexport/everywhere` |
 | POST | `/api/vodexport/recognise` |

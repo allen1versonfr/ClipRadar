@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../../api/client'
-import { JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
+import { CancelAnswer, JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { ContextMenu, type MenuAt } from '../../components/ContextMenu'
 import { useConfirm } from '../../components/Confirm'
@@ -11,6 +11,7 @@ import { plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
 import { YouTubeBox } from '../exports/Posting'
+import { autoThumbnail, FileThumbnail } from '../thumbnail/ThumbnailPanel'
 import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from '../vodexport/VodTimeline'
@@ -568,7 +569,8 @@ const UPLOAD_WORD: Record<SegEdit['upload_all'][number]['state'], string> = {
 
 /** 6.8.0: Upload all to YouTube: each exported segment of the edit, in order, all on one YouTube Studio page (6.31.0), and
  *  where each one is. A failed one doesn't stop the rest; one already in YouTube Studio is skipped. */
-function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<void> }) {
+function UploadAll({ edit, refresh, files }: { edit: SegEdit; refresh: () => Promise<void>; files: string[] }) {
+  const making = useMaking(edit.id)
   const toast = useToast()
   const [starting, setStarting] = useState(false)
   const job = edit.upload_job
@@ -585,24 +587,59 @@ function UploadAll({ edit, refresh }: { edit: SegEdit; refresh: () => Promise<vo
     <div className="segv-upall" data-testid="segv-upload-all">
       <div className="row wrap">
         <Tip start text="Uploads every exported segment of this edit to YouTube, one after another on one page, in Clip Radar's own browser window with the choices in Settings › YouTube, and publishes each one while Press Post for me is on. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
-          <button className="btn primary segv-upall-go" disabled={running} onClick={() => void go()} data-testid="segv-upload-all-go">
+          <button className="btn primary segv-upall-go" disabled={running || !!making} onClick={() => void go()} data-testid="segv-upload-all-go">
             {running ? 'Uploading all…' : 'Upload all to YouTube'}</button>
         </Tip>
         {job?.status === 'running' && <CancelButton job={job} label="Stop" onAsked={refresh} testId="segv-upload-all-stop" />}
+        {!running && (making
+          ? <button className="btn" disabled={making.stop} onClick={() => stopMaking(edit.id)} data-testid="segv-thumbs-stop">{making.stop ? 'Stopping…' : 'Stop'}</button>
+          : <Tip text="Makes a thumbnail for every segment that has none yet, from its best frame, and Upload all puts each one on its video. Change any of them in its own box below. The first time, it gets the part that cuts the streamer out (13 MB).">
+              <button className="btn" onClick={() => void makeAll(edit.id, files, toast)} data-testid="segv-thumbs-all">Make all thumbnails</button></Tip>)}
       </div>
+      {making && <p className="muted" role="status" data-testid="segv-thumbs-step">Making thumbnail {Math.min(making.done + 1, files.length)} of {files.length}. Upload all waits for them.</p>}
       {job?.status === 'running' && job.step && <p className="muted" aria-live="polite" data-testid="segv-upload-all-step">{job.step}</p>}
       {rows.length > 0 && (
         <ul className="segv-files" aria-label="Upload all to YouTube">
           {rows.map(r => (
             <li key={r.path} data-testid="segv-upload-row" data-state={r.state}>{r.name}{' '}
               <span className={r.state === 'failed' ? 'err-tx' : r.state === 'uploading' ? '' : 'muted'}>
-                {UPLOAD_WORD[r.state]}{r.state === 'published' && r.took ? ` (${Math.max(1, Math.round(r.took))} s, not counting the upload itself)` : ''}{r.state === 'failed' && r.error ? `: ${r.error}` : ''}{r.state === 'ready' && r.left ? `. ${r.left}` : ''}
+                {UPLOAD_WORD[r.state]}{r.state === 'published' && r.took ? ` (${Math.max(1, Math.round(r.took))} s, not counting the upload itself)` : ''}{r.state === 'failed' && r.error ? `: ${r.error}` : ''}{r.state === 'ready' && r.left ? `. ${r.left}` : ''}{r.thumbnail ? `. ${r.thumbnail}` : ''}
               </span></li>
           ))}
         </ul>
       )}
     </div>
   )
+}
+
+// 6.40.0: Make all thumbnails, by edit: it goes on while you're on another screen, and is shown again when you're back
+type Making = { done: number; stop: boolean; job: string }
+const makings = new Map<string, Making>()
+const watching = new Set<() => void>()
+function setMaking(id: string, m: Making | null) { if (m) makings.set(id, m); else makings.delete(id); watching.forEach(f => f()) }
+const useMaking = (id: string) => useSyncExternalStore(f => { watching.add(f); return () => { watching.delete(f) } }, () => makings.get(id))
+function stopMaking(id: string) {
+  const m = makings.get(id)
+  if (!m) return
+  setMaking(id, { ...m, stop: true })
+  if (m.job) void api(CancelAnswer, '/api/cancel', { job: m.job }).catch(() => {})
+}
+async function makeAll(id: string, files: string[], toast: ReturnType<typeof useToast>) {
+  if (makings.has(id)) return
+  let made = 0, failed = 0, why = ''
+  setMaking(id, { done: 0, stop: false, job: '' })
+  const stopped = () => !!makings.get(id)?.stop
+  for (const [n, file] of files.entries()) {
+    if (stopped()) break
+    setMaking(id, { done: n, stop: false, job: '' })
+    try { if (await autoThumbnail({ file }, stopped, job => { const m = makings.get(id); if (m) setMaking(id, { ...m, job }) })) made++ }
+    catch (e) { failed++; why = err(e) }
+  }
+  const s = stopped()
+  setMaking(id, null)
+  if (failed) toast(`${plural(failed, 'thumbnail')} couldn't be made: ${why}`, 'err')
+  else if (made) toast(`${s ? 'Stopped. ' : ''}${made} of ${plural(files.length, 'segment')} ${made === 1 ? 'has' : 'have'} a thumbnail. Change any of them in its box.`)
+  else if (!s) toast("These go up as Shorts, and YouTube doesn't take a thumbnail for those.")
 }
 
 type Exported = { name: string; length: number; path?: string | undefined }
@@ -620,6 +657,7 @@ function ExportDone({ job, edit, yt, refresh }: {
   job: SegEdit['export_job']; edit: SegEdit; yt: Segments | undefined; refresh: () => Promise<void>
 }) {
   const toast = useToast()
+  const making = useMaking(edit.id)
   if (!job || job.status === 'running') return null
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="segv-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
@@ -633,7 +671,7 @@ function ExportDone({ job, edit, yt, refresh }: {
         : <>
             <p><b>Saved {files.length} videos</b> · {fmtTime(r.length ?? 0)} in all</p>
             {/* 6.8.0: every exported segment to YouTube, one after another. 6.30.0: first, before the list of files */}
-            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} />}
+            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} files={files.flatMap(f => f.path ? [f.path] : [])} />}
             <ul className="segv-files">{files.map(f => <li key={f.name}>{f.name} <span className="muted tnum">{fmtTime(f.length)}</span></li>)}</ul>
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
@@ -644,7 +682,8 @@ function ExportDone({ job, edit, yt, refresh }: {
         <YouTubeBox key={f.path} id={f.path!} quiet={canUploadAll(job, yt)} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}
                     title0={f.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0="" state={yt?.youtube[f.path!]}
                     can={yt?.uploads?.youtube ?? true} publish={yt?.uploads?.publish ?? false} onDone={refresh}
-                    send={(auto, title, description) => api(YtHandoff, '/api/segments/youtube', { id: edit.id, file: f.path, title, description, auto })} />
+                    send={(auto, title, description) => api(YtHandoff, '/api/segments/youtube', { id: edit.id, file: f.path, title, description, auto })}>
+          <FileThumbnail of={{ file: f.path! }} again={`${making?.done} ${job.started}`} /></YouTubeBox>
       ))}
     </div>
   )

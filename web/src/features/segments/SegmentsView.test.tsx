@@ -179,7 +179,7 @@ describe('Segments (5.0.1: a video for each segment)', () => {
         { name: 'Opening.mp4', length: 30, path: '/v/Segments/Best bits/Opening.mp4' },
         { name: 'The fight.mp4', length: 20, path: '/v/Segments/Best bits/The fight.mp4' },
         { name: 'Late.mp4', length: 20, path: '/v/Segments/Best bits/Late.mp4' }] } },
-      upload_all: [{ path: '/v/Segments/Best bits/Opening.mp4', name: 'Opening.mp4', state: 'ready', error: '', left: '' },
+      upload_all: [{ path: '/v/Segments/Best bits/Opening.mp4', name: 'Opening.mp4', state: 'ready', error: '', left: '', thumbnail: "The thumbnail didn't go in." },
         { path: '/v/Segments/Best bits/The fight.mp4', name: 'The fight.mp4', state: 'failed', error: "YouTube Studio didn't take the title.", left: '' },
         { path: '/v/Segments/Best bits/Late.mp4', name: 'Late.mp4', state: 'skipped', error: '', left: '' }] }
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
@@ -193,7 +193,7 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     const box = within(await screen.findByTestId('segv-upload-all'))
     const go = box.getByTestId('segv-upload-all-go')
     expect(document.getElementById(go.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/one after another.*skipped.*the rest still go up/)
-    expect(box.getAllByTestId('segv-upload-row').map(r => r.textContent)).toEqual(['Opening.mp4 In YouTube Studio',
+    expect(box.getAllByTestId('segv-upload-row').map(r => r.textContent)).toEqual(["Opening.mp4 In YouTube Studio. The thumbnail didn't go in.",
       "The fight.mp4 Failed: YouTube Studio didn't take the title.", 'Late.mp4 Already in YouTube Studio, left as it is'])
     // 6.30.0: it's the green one now, and Export isn't
     const ex = screen.getByTestId('segv-export')

@@ -776,6 +776,8 @@ def run_export(S, job: dict, eid: str, body: dict) -> dict:
                              "label": lambda i, n=name, k=k: f"{n} ({k + 1} of {len(groups)}): "})
                 done += length
         files = _make_all(S, job, pr, o, todo, tmp)
+        for f, t in zip(files, todo):       # 6.40.0: which stretches of the stream it is, for its thumbnail (clips_in)
+            f["parts"] = [[round(a, 2), round(b, 2)] for _, a, b in t["plan"]]
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     took = time.time() - t0
@@ -796,9 +798,8 @@ def to_youtube(S, eid: str, body: dict) -> dict:
     file's path, title, description, auto}. Only a file Segments saved is sent."""
     import ytclips
     _find(eid)
-    path = os.path.abspath(str(body.get("file") or ""))
-    root = os.path.abspath(locations.segments_dir())
-    if not (os.path.normcase(path).startswith(os.path.normcase(root) + os.sep) and os.path.isfile(path)):
+    path = exported(body.get("file"))
+    if not path:
         raise RuntimeError("That segment's file isn't there any more. Export it again first.")
     title = str(body.get("title") or os.path.splitext(os.path.basename(path))[0])
     it = _segment_item(S, _find(eid), path, title, str(body.get("description") or ""))
@@ -817,6 +818,30 @@ def _segment_item(S, e: dict, path: str, title: str, description: str) -> dict:
                                                streamer=str(pr.get("streamer") or ""))
     it["yt_text"] = {"title": title[:200], "description": description[:5000]}
     return it
+
+
+def exported(path) -> str:
+    """The path of a file Segments saved, "" for any other (what the window sends is never trusted)."""
+    path, root = os.path.abspath(str(path or "")), os.path.abspath(locations.segments_dir())
+    return path if os.path.normcase(path).startswith(os.path.normcase(root) + os.sep) and os.path.isfile(path) else ""
+
+
+def clips_in(S, path: str) -> list:
+    """The stream's clips that are in an exported segment, at their times in it. [] while its stream isn't open."""
+    key = os.path.normcase(path)
+    for e in _load():
+        for f in (e.get("last_export") or {}).get("files") or []:
+            if not isinstance(f, dict) or os.path.normcase(os.path.abspath(str(f.get("path") or "."))) != key:
+                continue
+            pr, out, at = S.projects.get(e.get("pid")) or {}, [], 0.0
+            for a, b in f.get("parts") or []:
+                for c in [*(pr.get("clips") or []), *(pr.get("gems") or [])]:
+                    peak = float(c.get("peak", c.get("start", 0)))
+                    if a <= peak <= b:
+                        out.append({"peak": at + peak - a, "score": c.get("score"), "title": c.get("title"), "state": c.get("state")})
+                at += b - a
+            return out
+    return []
 
 
 UPLOADED = ("published", "ready", "scheduled")     # a segment in YouTube Studio already: Upload all leaves it
@@ -882,7 +907,7 @@ def upload_all(S, eid: str, body: dict) -> dict:
                 it = _segment_item(S, e, row["path"], row["title"], row["description"])
                 r = ytclips.upload_now(S, job, it, ytclips.prepare_upload(S, it, job), quiet=True)
                 row["state"] = "published" if r.get("published") else "ready"
-                row.update(left=str(r.get("left") or ""), error="", took=r.get("took") or 0)
+                row.update(left=str(r.get("left") or ""), thumbnail=str(r.get("thumbnail") or ""), error="", took=r.get("took") or 0)
             except engine.Cancelled:
                 row.update(state="failed", error="Stopped while uploading.")
                 for r in todo[k + 1:]:
@@ -1011,7 +1036,7 @@ def view(S) -> dict:
                         date=date, add_date=bool(e.get("add_date")),
                         open=vodexport.usable(pr), exists=os.path.isfile(e.get("video") or ""),
                         export_job=export_job, hear_job=job("hear"), upload_job=job("youtube_all"),
-                        upload_all=[{**{k: r.get(k, "") for k in ("path", "name", "state", "error", "left")}, "took": r.get("took") or 0}
+                        upload_all=[{**{k: r.get(k, "") for k in ("path", "name", "state", "error", "left", "thumbnail")}, "took": r.get("took") or 0}
                                     for r in up["files"]] if up else []))
     # 5.45.0: the YouTube watermark goes on these exports, so their picture is made again, even at Original
     return {"edits": out, "youtube": youtube_states(), "watermark": bool(exports.long_watermark())}

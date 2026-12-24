@@ -100,7 +100,7 @@ export const QueueItem = z.looseObject({
   yt_texts: z.looseObject({ title: z.string().default(''), description: z.string().default('') }).nullish(),
   /** sent to YouTube: Open YouTube Studio (url), or Upload to YouTube (auto: working | ready | published | failed) */
   yt: z.looseObject({ at: z.number().default(0), url: z.string().optional(), auto: z.string().optional(), step: z.string().optional(),
-    error: z.string().optional(), left: z.string().optional(), job: z.string().optional(), took: z.number().optional() }).nullish(),
+    error: z.string().optional(), left: z.string().optional(), job: z.string().optional(), took: z.number().optional(), thumbnail: z.string().optional() }).nullish(),
   auto_log: z.array(AutoEntry).optional(),
   views: z.array(PostViews).default([]),
   /** 5.11.0: its scheduled posts, by platform (tiktok, shorts): src/poster.py */
@@ -214,7 +214,7 @@ export const YouTubeSettings = z.looseObject({
   tokens: z.array(z.string()).default([]),
 })
 export type YouTubeSettings = z.infer<typeof YouTubeSettings>
-export const YtHandoff = z.looseObject({ title: z.string().default(''), description: z.string().default(''), job: z.string().optional() })
+export const YtHandoff = z.looseObject({ title: z.string().default(''), description: z.string().default(''), job: z.string().optional(), thumbnail: z.string().default('') })
 export type Queue = z.infer<typeof Queue>
 
 export const Status = z.looseObject({
@@ -1140,6 +1140,10 @@ export const VodThumb = z.looseObject({
   round: z.number().default(0), frames: z.array(ThumbFrame).default([]), file: z.string().default(''), note: z.string().default(''),
   design: z.record(z.string(), z.unknown()).nullish(),
 })
+/** GET /api/thumbnail (6.40.0): the thumbnail of an exported segment or a compilation. short: YouTube takes none for it */
+export const FileThumb = z.looseObject({ id: z.string(), title: z.string().default(''), exists: z.boolean().default(true), short: z.boolean().default(false),
+  thumb: VodThumb.nullish(), job: VodJob })
+export type FileThumb = z.infer<typeof FileThumb>
 export const VodExportVideo = z.looseObject({
   thumb: VodThumb.nullish(),
   thumb_job: VodJob,
@@ -1254,7 +1258,7 @@ export const SegEdit = z.looseObject({
   upload_job: VodJob,
   upload_all: z.array(z.looseObject({ path: z.string(), name: z.string().default(''),
     state: z.enum(['waiting', 'uploading', 'ready', 'published', 'failed', 'skipped']).catch('waiting'),
-    error: z.string().default(''), left: z.string().default(''), took: z.number().default(0) })).default([]),
+    error: z.string().default(''), left: z.string().default(''), thumbnail: z.string().default(''), took: z.number().default(0) })).default([]),
 })
 export type SegEdit = z.infer<typeof SegEdit>
 export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max: z.number().default(1800),
@@ -1262,7 +1266,7 @@ export const Segments = z.looseObject({ edits: z.array(SegEdit).default([]), max
   watermark: z.boolean().default(false),
   /** 5.1.3: each exported segment file sent to YouTube, and whether Clip Radar can upload for you */
   youtube: z.record(z.string(), z.looseObject({ auto: z.string().optional(), took: z.number().optional(), error: z.string().optional(), left: z.string().optional(),
-    url: z.string().optional() })).default({}),
+    url: z.string().optional(), thumbnail: z.string().optional() })).default({}),
   uploads: z.looseObject({ youtube: z.boolean().default(false), publish: z.boolean().default(false) }).optional() })
 export type Segments = z.infer<typeof Segments>
 export const SegAdded = z.looseObject({ id: z.string(), name: z.string().default(''), segment: z.string().optional(), ver: z.number().optional(), created: z.boolean().optional() })

@@ -1001,7 +1001,9 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .vodx-add > * { align-self: stretch; }
 .vodx-add > .tip > .btn { width: 100%; }
 .vodx-marks { gap: 2px; align-items: center; flex-wrap: nowrap; }
-/* 6.39.0: Export VOD's thumbnails */
+/* 6.39.0: Export VOD's thumbnails; 6.40.0: in a segment's or a compilation's YouTube box */
+.thumb-in { display: flex; flex-direction: column; gap: 8px; }
+.thumb-in h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .modal.thumb-ed { width: min(1360px, 100%); max-height: calc(100 * var(--vh) - 32px); overflow-y: auto; outline: 0; }
 .thumb-of { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thumb-two { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
@@ -1013,6 +1015,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .thumb-big { display: block; width: 100%; height: auto; border-radius: var(--r-lg); background: #000; }
 .thumb-big.aim { cursor: crosshair; touch-action: none; }
 .thumb-used canvas { display: block; width: 128px; height: auto; border-radius: 4px; flex: none; }
+.thumb-used .btn { align-self: center; }
 .thumb-used .grow { min-width: 0; overflow-wrap: anywhere; }
 .thumb-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 900px) { .thumb-two { grid-template-columns: minmax(0, 1fr); } .thumb-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

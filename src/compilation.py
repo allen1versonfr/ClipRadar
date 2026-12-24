@@ -35,6 +35,7 @@ import paths
 import performance
 import persist
 import widebackup
+import thumbnail
 import ytclips
 
 MIN_CLIPS = 2                               # and no most: 60 until 6.34.0
@@ -278,6 +279,11 @@ def made() -> list:
 
 # ---------------------------------------------------------------- uploading one (6.37.0)
 
+def clips_in(name: str) -> list:
+    """The clips in a compilation, at the middle of each, for its thumbnail (6.40.0). [] for one made before that."""
+    return [{"peak": a + n / 2, "score": 0, "title": t} for a, n, t in _notes().get(name, {}).get("parts") or []]
+
+
 def _post_id(p: str) -> str:
     """The same for one file for good; another made later under a deleted one's name isn't taken for it."""
     return performance.external_id(p, "compilation", f"|{int(os.path.getmtime(p))}")
@@ -352,10 +358,12 @@ def delete(name: str, S=None):
         it = next((x for x in performance.external_items() if x["id"] == _post_id(p)), {})
         if _going(S, it, "yt") or _going(S, it, "handoff"):
             raise ValueError("It's being uploaded. Wait for that to finish, or cancel it first.")
+    tid = thumbnail._tid(p)
     try:
         os.remove(p)
     except OSError:
         raise ValueError("Windows wouldn't delete it: another program has it open. Close it there and try again.")
+    thumbnail.drop(tid)
     _note(name, None)
 
 
@@ -563,7 +571,9 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
         os.replace(whole, out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    _note(os.path.basename(out), {"bytes": os.path.getsize(out), "duration": round(got["duration"], 1), "shape": shape,
+    at = [sum(float(i["duration"]) for i in infos[:n]) for n in range(len(infos))]
+    _note(os.path.basename(out), {"parts": [[round(a, 1), round(float(i["duration"]), 1), x["title"]] for a, i, x in zip(at, infos, clips)],
+                                  "bytes": os.path.getsize(out), "duration": round(got["duration"], 1), "shape": shape,
                                   "clips": len(clips), "moments": [x["moment_id"] for x in clips]})
     log(f"Saved {os.path.basename(out)}: {len(clips)} clips, {total:.0f} s.")
     return {"name": os.path.basename(out), "folder": folder, "clips": len(clips), "duration": round(total, 1), "shape": shape,

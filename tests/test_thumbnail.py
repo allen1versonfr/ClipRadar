@@ -333,7 +333,7 @@ if sync_playwright:
             check("no page errors", not errors, errors)
             browser.close()
     try:
-        urllib.request.urlopen(f"{url}/api/vodexport/frame?pid={pids['cam']}&id=../../project")
+        urllib.request.urlopen(f"{url}/api/thumbnail/frame?video={pids['cam']}&id=../../project")
         check("the frame address serves frames only", False)
     except urllib.error.HTTPError as e:
         check("the frame address serves frames only", e.code == 404, e.code)

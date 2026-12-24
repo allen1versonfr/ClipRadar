@@ -1,16 +1,18 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../../api/client'
-import { JobStarted, ThumbFrame, VodThumb, type VodExportVideo } from '../../api/schemas'
+import { FileThumb, JobStarted, ThumbFrame, VodThumb } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { fmtTime } from '../exports/renderStatus'
+import { usePoll } from '../../hooks/usePoll'
 import { fontCss } from '../watermark/geometry'
 import { aim, COLORS, draw, FONT_CHOICES, lookOf, preset, toJpg, W, type Design, type Look } from './draw'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const url = (pid: string, id: string, person = false) => `/api/vodexport/frame?pid=${encodeURIComponent(pid)}&id=${encodeURIComponent(id)}${person ? '&person=1' : ''}`
+const url = (pid: string, id: string, person = false) => `/api/thumbnail/frame?video=${encodeURIComponent(pid)}&id=${encodeURIComponent(id)}${person ? '&person=1' : ''}`
 const LOOKS: Array<[Look, string, string]> = [
   ['cut', 'Cut out', 'The streamer cut out of the picture, with a white edge and a glow in the colour you pick, over the blurred stream.'],
   ['box', 'In a box', 'The face big in a box with a white edge, over the stream.'],
@@ -41,9 +43,48 @@ function Picture({ pid, frame, design, width, label, ...rest }: { pid: string; f
   return <canvas ref={c} width={width} height={Math.round(width * 9 / 16)} role="img" aria-label={label} data-ready={got?.key === key || undefined} {...rest} />
 }
 
-/** Make a thumbnail (6.39.0): six made from the video's best frames, one picked and changed in the editor, and used by
- *  Upload to YouTube Studio. now: where the player is, for Use the moment on screen. */
-export function ThumbnailPanel({ v, now, refresh }: { v: VodExportVideo; now: number; refresh: () => Promise<void> }) {
+/** What a thumbnail is made for: an open VOD, or an exported segment's or a compilation's file. */
+export type ThumbFor = Pick<FileThumb, 'id' | 'title' | 'exists' | 'thumb' | 'job'>
+
+const fileUrl = (of: ThumbFile) => '/api/thumbnail?' + new URLSearchParams(of).toString()
+/** a segment's file, or a compilation's name */
+export type ThumbFile = { file: string } | { made: string }
+
+/** 6.40.0: the first of six for a video that has none yet, made and put on it without the editor. True when it has one now. */
+export async function autoThumbnail(of: ThumbFile, stopped: () => boolean, onJob: (id: string) => void): Promise<boolean> {
+  const get = () => api(FileThumb, fileUrl(of))
+  let v = await get()
+  if (v.thumb?.file) return true
+  if (v.short || stopped()) return false
+  let f = v.thumb?.frames.find(x => x.round > 0)
+  if (!f) {
+    const { job } = await api(JobStarted, '/api/thumbnail/find', { video: v.id })
+    onJob(job)
+    do { await new Promise(r => setTimeout(r, 400)); v = await get() } while (v.job?.status === 'running')
+    if (v.job?.status === 'error') throw new Error(v.job.error ?? '')
+    f = v.thumb?.frames.find(x => x.round > 0)
+  }
+  if (!f || stopped()) return false
+  const d = preset(f, 0), { img, cut } = await load(v.id, f, d.font)
+  await api(VodThumb, '/api/thumbnail/save', { video: v.id, image: toJpg(img, f, d, cut), design: d })
+  return true
+}
+
+/** The panel for an exported segment or a compilation, in its YouTube box (6.40.0). again: asked for again when this changes. */
+export function FileThumbnail({ of, now, again }: { of: ThumbFile; now?: () => number; again?: unknown }) {
+  const [busy, setBusy] = useState(false)
+  const { data, refresh } = usePoll(useCallback(() => api(FileThumb, fileUrl(of)), [fileUrl(of)]), 700, busy)
+  const running = data?.job?.status === 'running'
+  useEffect(() => { void refresh() }, [again, refresh])
+  useEffect(() => { setBusy(running) }, [running])
+  if (!data) return null
+  if (data.short) return <p className="hint" data-testid="thumb-short">This goes up as a Short, and YouTube doesn't take a thumbnail for those.</p>
+  return <ThumbnailPanel v={data} now={now} refresh={refresh} inBox />
+}
+
+/** Make a thumbnail (6.39.0): six made from the video's best frames, one picked and changed in the editor, and used by the
+ *  upload. now: where the player is, for Use the moment on screen. inBox: in a YouTube box, not a panel of its own. */
+export function ThumbnailPanel({ v, now, refresh, inBox }: { v: ThumbFor; now?: number | (() => number) | undefined; refresh: () => Promise<void>; inBox?: boolean }) {
   const toast = useToast()
   const id = useId()
   const t = v.thumb
@@ -54,7 +95,9 @@ export function ThumbnailPanel({ v, now, refresh }: { v: VodExportVideo; now: nu
   const [edits, setEdits] = useState<Record<string, Design>>({})
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(false)
-  const job = v.thumb_job
+  const job = v.job
+  const button = inBox ? 'Upload to YouTube' : 'Upload to YouTube Studio'
+  const H = inBox ? 'h4' : 'h2'
   const finding = job?.status === 'running'
   const saved = t?.design as Design | null | undefined
   const designOf = (f: ThumbFrame, n: number): Design => edits[f.id] ?? (saved?.frame === f.id ? { ...preset(f, n), ...saved } : preset(f, n))
@@ -68,25 +111,25 @@ export function ThumbnailPanel({ v, now, refresh }: { v: VodExportVideo; now: nu
     setBusy(what)
     try { await fn(); await refresh() } catch (e) { toast(err(e), 'err') } finally { setBusy('') }
   }
-  const find = () => run('find', async () => { setOpen(true); await api(JobStarted, '/api/vodexport/thumb_find', { pid: v.pid }); setPick('') })
-  const grab = () => run('grab', async () => { const f = await api(ThumbFrame, '/api/vodexport/thumb_frame', { pid: v.pid, t: now }); setPick(f.id); setOpen(true) })
+  const find = () => run('find', async () => { setOpen(true); await api(JobStarted, '/api/thumbnail/find', { video: v.id }); setPick('') })
+  const grab = () => run('grab', async () => { const f = await api(ThumbFrame, '/api/thumbnail/grab', { video: v.id, t: typeof now === 'function' ? now() : now }); setPick(f.id); setOpen(true) })
   const use = (frame: ThumbFrame, x: Design) => run('use', async () => {
-    const { img, cut } = await load(v.pid, frame, x.font)
-    const r = await api(VodThumb, '/api/vodexport/thumb_save', { pid: v.pid, image: toJpg(img, frame, x, cut), design: x })
-    toast(`Thumbnail saved as ${r.file}. Upload to YouTube Studio puts it on the video.`)
+    const { img, cut } = await load(v.id, frame, x.font)
+    const r = await api(VodThumb, '/api/thumbnail/save', { video: v.id, image: toJpg(img, frame, x, cut), design: x })
+    toast(`Thumbnail saved as ${r.file}. ${button} puts it on the video.`)
     setOpen(false)
   })
-  const drop = () => run('drop', async () => { await api(VodThumb, '/api/vodexport/thumb_forget', { pid: v.pid }) })
+  const drop = () => run('drop', async () => { await api(VodThumb, '/api/thumbnail/forget', { video: v.id }) })
 
   const progress = finding && <div className="row wrap" role="status" data-testid="thumb-finding"><progress className="grow" max={1} value={job.progress} aria-label="Finding frames" />
     <span className="small muted">{job.step || 'Looking for the best frames'}</span><CancelButton job={job} onAsked={refresh} testId="thumb-cancel" /></div>
   const problem = job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>
   return (
-    <section className="panel set" aria-labelledby={`${id}h`} data-testid="thumb-panel">
-      <h2 id={`${id}h`}>Thumbnail</h2>
+    <section className={inBox ? 'thumb-in' : 'panel set'} aria-labelledby={`${id}h`} data-testid="thumb-panel">
+      <H id={`${id}h`}>Thumbnail</H>
       {t?.file && <div className="row thumb-used" data-testid="thumb-using">
-        {usedFrame && saved && <Picture pid={v.pid} frame={usedFrame} design={{ ...preset(usedFrame, 0), ...saved }} width={384} label="The thumbnail in use" />}
-        <span className="grow small">Upload to YouTube Studio puts <b>{t.file}</b> on the video.</span>
+        {usedFrame && saved && <Picture pid={v.id} frame={usedFrame} design={{ ...preset(usedFrame, 0), ...saved }} width={384} label="The thumbnail in use" />}
+        <span className="grow small">{button} puts <b>{t.file}</b> on the video.</span>
         <Tip text="The upload goes without a thumbnail, and YouTube picks one. The picture stays in the Pictures folder next to your projects."><button className="btn sm ghost" data-testid="thumb-forget" disabled={!!busy} onClick={() => void drop()}>Don't use it</button></Tip></div>}
       {!choices.length && !finding && <p className="hint">Makes 6 thumbnails from the best moments in this video. Pick one, change what you like, and it goes on the video when you upload it.
         The first time, it also gets the part that cuts the streamer out (13 MB).</p>}
@@ -94,18 +137,18 @@ export function ThumbnailPanel({ v, now, refresh }: { v: VodExportVideo; now: nu
       <div className="row wrap">
         {choices.length > 0 || finding ? <button className="btn" data-testid="thumb-open" onClick={() => setOpen(true)}>{t?.file ? 'Change thumbnail' : 'Pick a thumbnail'}</button>
           : <button className="btn" data-testid="thumb-find" disabled={!!busy || !v.exists} onClick={() => void find()}>Make 6 thumbnails</button>}
-        {!finding && <Tip text="Makes a thumbnail from the moment the video player is stopped at."><button className="btn ghost" data-testid="thumb-grab" disabled={!!busy || !v.exists} onClick={() => void grab()}>
-          {busy === 'grab' ? 'Getting it…' : `Use the moment on screen (${fmtTime(now)})`}</button></Tip>}
+        {!finding && now !== undefined && <Tip text="Makes a thumbnail from the moment the video player is stopped at."><button className="btn ghost" data-testid="thumb-grab" disabled={!!busy || !v.exists} onClick={() => void grab()}>
+          {busy === 'grab' ? 'Getting it…' : typeof now === 'number' ? `Use the moment on screen (${fmtTime(now)})` : 'Use the moment on screen'}</button></Tip>}
       </div>
-      {open && <Editor v={v} all={all} choices={choices} n={n} d={d} designOf={designOf} note={t?.note ?? ''} busy={busy} finding={finding}
+      {open && createPortal(<Editor v={v} all={all} choices={choices} n={n} d={d} designOf={designOf} note={t?.note ?? ''} busy={busy} finding={finding}
                        inUse={!!t?.file && !!d && JSON.stringify(saved) === JSON.stringify(d)} progress={progress} problem={problem} onPick={setPick}
-                       set={x => { if (sel && d) setEdits(e => ({ ...e, [sel.id]: { ...d, ...x } })) }} onUse={use} onMore={() => void find()} onClose={() => setOpen(false)} />}
+                       set={x => { if (sel && d) setEdits(e => ({ ...e, [sel.id]: { ...d, ...x } })) }} onUse={use} onMore={() => void find()} onClose={() => setOpen(false)} />, document.body)}
     </section>
   )
 }
 
 interface EditorProps {
-  v: VodExportVideo; all: ThumbFrame[]; choices: ThumbFrame[]; n: number; d: Design | undefined; designOf: (f: ThumbFrame, n: number) => Design
+  v: ThumbFor; all: ThumbFrame[]; choices: ThumbFrame[]; n: number; d: Design | undefined; designOf: (f: ThumbFrame, n: number) => Design
   note: string; busy: string; finding: boolean; inUse: boolean; progress: ReactNode; problem: ReactNode
   onPick: (id: string) => void; set: (x: Partial<Design>) => void; onUse: (f: ThumbFrame, d: Design) => Promise<void>; onMore: () => void; onClose: () => void
 }
@@ -152,7 +195,7 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
         {note && !finding && <p className="banner" role="status" data-testid="thumb-note">{note}</p>}
         {d && frame && <div className="thumb-two">
           <div className="thumb-left">
-            <Picture pid={v.pid} frame={frame} design={d} width={W} label={`Thumbnail: ${d.words.replaceAll('*', '')}`} data-testid="thumb-big" className={`thumb-big${d.arrow ? ' aim' : ''}`}
+            <Picture pid={v.id} frame={frame} design={d} width={W} label={`Thumbnail: ${d.words.replaceAll('*', '')}`} data-testid="thumb-big" className={`thumb-big${d.arrow ? ' aim' : ''}`}
                      tabIndex={d.arrow ? 0 : undefined} onKeyDown={nudge}
                      onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (d.arrow) { held.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); point(e) } }}
                      onPointerMove={(e: PointerEvent<HTMLCanvasElement>) => { if (held.current) point(e) }}
@@ -162,7 +205,7 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
               {choices.map((f, i) => {
                 const x = designOf(f, i), fr = all.find(a => a.id === x.frame) ?? f
                 return <button key={f.id} className={`thumb-pick${i === n ? ' on' : ''}`} aria-pressed={i === n} data-testid="thumb-pick" onClick={() => onPick(f.id)}>
-                  <Picture pid={v.pid} frame={fr} design={x} width={512} label={x.words.replaceAll('*', '') || `Thumbnail ${i + 1}`} />
+                  <Picture pid={v.id} frame={fr} design={x} width={512} label={x.words.replaceAll('*', '') || `Thumbnail ${i + 1}`} />
                   <span className="small muted">{f.round ? f.title || (f.face ? 'Clear face' : 'Scene') : 'Your moment'}, {fmtTime(f.t)}</span></button>
               })}
             </div>
@@ -184,7 +227,7 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
             {all.length > 1 && <div className="fld"><span>Frame<Help label="Frame" text="The moment from the video this thumbnail is made on. Your words and choices stay." /></span>
               <div className="thumb-frames" role="radiogroup" aria-label="Frame">{all.map(f =>
                 <button key={f.id} role="radio" aria-checked={f.id === frame.id} className={f.id === frame.id ? 'on' : ''} aria-label={`Frame at ${fmtTime(f.t)}`} title={fmtTime(f.t)} data-testid="thumb-frame" onClick={() => set({ frame: f.id })}>
-                  <img src={url(v.pid, f.id)} alt="" loading="lazy" /></button>)}</div></div>}
+                  <img src={url(v.id, f.id)} alt="" loading="lazy" /></button>)}</div></div>}
             <button className="btn primary" data-testid="thumb-use" disabled={!!busy || inUse} onClick={() => void onUse(frame, d)}>{busy === 'use' ? 'Saving…' : inUse ? 'In use' : 'Use this thumbnail'}</button>
             <button className="btn" data-testid="thumb-more" disabled={!!busy || finding || !v.exists} onClick={onMore}>{finding ? 'Making 6 more…' : 'Make 6 more'}</button>
             <span className="muted small">It's added when the video goes to YouTube.</span>

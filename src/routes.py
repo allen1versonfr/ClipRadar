@@ -588,9 +588,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(dict(res, available=True))
         if p == "/api/vodexport":
             return self._json(vodexport.view(S))
-        if p == "/api/vodexport/frame":
+        if p == "/api/thumbnail":
+            # 6.40.0: the thumbnail of an exported segment (file) or a compilation (made)
+            path = segments.exported((q.get("file") or [""])[0])
+            name = (q.get("made") or [""])[0]
+            made = compilation.made_path(name)
+            if not path and not made:
+                return self._err("That video isn't there any more.", 404)
+            try:
+                pr = (thumbnail.of_file(path, segments._default_title(os.path.basename(path)), lambda: segments.clips_in(S, path)) if path else
+                      thumbnail.of_file(made, os.path.splitext(name)[0], lambda: compilation.clips_in(name), mixed=True))
+            except Exception as e:      # noqa: BLE001  gone just now, or not a video that can be read
+                return self._err(str(e)[:300])
+            return self._json(thumbnail.file_view(S, pr))
+        if p == "/api/thumbnail/frame":
             # a frame of the thumbnail maker (6.39.0)
-            pr = S.projects.get((q.get("pid") or [""])[0])
+            pr = thumbnail.project(S, (q.get("video") or [""])[0])
             return self._send_file(thumbnail.frame_path(pr, (q.get("id") or [""])[0], bool(q.get("person"))) if pr else "",
                                    "image/png" if q.get("person") else "image/jpeg", cache=True)
         if p == "/api/segments":
@@ -1867,6 +1880,23 @@ class Handler(BaseHTTPRequestHandler):
             # Suggest segments › Forget: what it learned from your segments (5.22.0)
             import seglearn
             return self._json(seglearn.forget())
+        if p.startswith("/api/thumbnail/"):
+            # Make a thumbnail (6.39.0) for an exported VOD, a segment or a compilation (6.40.0)
+            act, pr = p[len("/api/thumbnail/"):], thumbnail.project(S, str(body.get("video") or ""))
+            if not pr:
+                return self._err("That video isn't there any more.")
+            try:
+                if act == "find":           # the best frames of the video, or six others
+                    return self._json({"job": thumbnail.start(S, str(body["video"]))["id"]})
+                if act == "grab":           # the moment on screen as a frame
+                    return self._json(thumbnail.add_frame(pr, float(body.get("t") or 0)))
+                if act == "save":           # the finished picture, for the upload
+                    return self._json(thumbnail.save(pr, str(body.get("image") or ""), body.get("design")))
+                if act == "forget":         # no thumbnail after all
+                    return self._json(thumbnail.forget(pr))
+            except (RuntimeError, ValueError, OSError) as e:
+                return self._err(str(e))
+            return self._err("Not found.", 404)
         if p.startswith("/api/segments/"):
             # Segments: a part of a video sent from Export VOD, an edit saved, opened (its video), deleted,
             # one segment listened to for its captions, and the edit exported as one video
@@ -1928,21 +1958,6 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return self._json(vodexport.to_youtube(S, pid, body))
                 except RuntimeError as e:
-                    return self._err(str(e))
-            if act == "thumb_find":
-                # Make a thumbnail (6.39.0): the best frames of the video, or six others
-                return self._json({"job": thumbnail.start(S, pid)["id"]})
-            if act in ("thumb_frame", "thumb_save", "thumb_forget"):
-                # the moment on screen as a frame; the finished picture, for the upload; no thumbnail after all
-                pr = S.projects[pid]
-                try:
-                    if act == "thumb_frame":
-                        return self._json(thumbnail.add_frame(pr, float(body.get("t") or 0)))
-                    if act == "thumb_forget":
-                        return self._json(thumbnail.forget(pr))
-                    if act == "thumb_save":
-                        return self._json(thumbnail.save(pr, str(body.get("image") or ""), body.get("design")))
-                except (RuntimeError, ValueError, OSError) as e:
                     return self._err(str(e))
             if act == "scan":
                 return self._json({"job": vodexport.start_scan(S, pid)["id"]})
