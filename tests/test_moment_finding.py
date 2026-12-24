@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
 import time
 from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)
 
@@ -155,6 +156,71 @@ def hls_pieces(forming: bool) -> list:
 p_quiet, p_moment = hls_pieces(False), hls_pieces(True)
 check("the recorder: 10 s pieces normally", p_quiet[:-1] and all(d == 10 for d in p_quiet[:-1]), p_quiet)
 check("the recorder: 4 s pieces while a moment is happening", p_moment and max(p_moment) <= 4, p_moment)
+
+
+# ---------------------------------------------------------------- a slow PC doesn't lose any of the stream (6.40.1)
+
+class _Quick(threading.Event):
+    """stop_flag whose pauses are short: the stream below runs 40 times as fast as a real one."""
+    def wait(self, t=None):
+        return super().wait(min(t or 0.01, 0.01))
+
+
+def busy_recorder(slow: float = 0.0, stop_at: int = 0, restart: bool = False, resume: int = 0, first: int = 10) -> tuple:
+    """A live playlist of 2 s segments, 60 in all, that lists only the newest 15, like Twitch's. Finding moments takes
+    `slow` seconds once (a playlist's whole length is 0.75 s here). Returns (the segments written, the log, the session)."""
+    src = os.path.join(tempfile.mkdtemp(), "x.m3u8")
+    open(src, "w").close()
+    s = live.LiveSession("t", src, tempfile.mkdtemp(), events=False)
+    s.stop_flag = _Quick()
+    t0 = time.monotonic()
+    if resume:
+        s._resume_seq = resume
+
+    def get(url, timeout=15):
+        if not url.endswith(".m3u8"):
+            return int(url.rsplit("seg", 1)[1][:-3]).to_bytes(4, "big")
+        last = min(60, first + int((time.monotonic() - t0) / 0.05))
+        seqs = range(max(0, last - 15), last)
+        segs = "".join(f"#EXTINF:2.000,live\nseg{i}.ts\n" for i in seqs)
+        return (f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{seqs[0]}\n{segs}"
+                + ("#EXT-X-ENDLIST\n" if last == 60 else "")).encode()
+    s._get = get
+    wrote, logged, naps = [], [], [slow]
+
+    def add(path, dur):
+        with open(path, "rb") as f:
+            raw = f.read()
+        wrote.extend(int.from_bytes(raw[i:i + 4], "big") for i in range(0, len(raw), 4))
+        if stop_at and len(wrote) >= stop_at and not s.stop_flag.is_set():
+            time.sleep(0.4)                          # some more is downloaded meanwhile
+            s.pause_for_restart = restart
+            s.stop_flag.set()
+
+    def detect_(final=False):
+        if naps:
+            time.sleep(naps.pop())
+    s._add_segment, s._safe_detect, s.log = add, detect_, logged.append
+    s._run_hls("http://x/stream.m3u8")
+    return wrote, logged, s
+
+
+wrote, logged, _ = busy_recorder(slow=1.6)
+check("a cut that takes longer than the playlist is long: nothing of the stream is missed",
+      wrote == list(range(wrote[0], 60)) and wrote[0] <= 10, wrote)
+check("... and nothing is said about missing any", not any("Missed" in m for m in logged), logged)
+wrote, logged, _ = busy_recorder(resume=4, first=30, stop_at=5)
+check("a hole after a restart is said, with how long it is",
+      wrote[0] == 15 and "Missed about 0:20 of the stream while Clip Radar was closed" in logged, (wrote[:3], logged))
+wrote, _, s_ = busy_recorder(stop_at=5)
+check("stopped by you: what was already downloaded is still written", len(wrote) > 5 and wrote == list(range(wrote[0], wrote[-1] + 1)),
+      wrote)
+wrote, _, s_ = busy_recorder(stop_at=5, restart=True)
+check("closed for an update: it stops at once, and remembers the last segment it wrote", len(wrote) == 5
+      and s_._last_recorded_seq == wrote[-1], (wrote, s_._last_recorded_seq))
+time.sleep(0.3)
+check("the download thread ends with the recording", not any(t.name.startswith("live-get") for t in threading.enumerate()),
+      [t.name for t in threading.enumerate()])
 
 # ---------------------------------------------------------------- small streams: sparse chat
 check("a chat of 2 messages a minute counts half", abs(detect.chat_share(np.full(600, 2 / 60)) - 0.5) < 1e-6)

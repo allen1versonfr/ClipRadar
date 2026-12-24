@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import queue
 import random
 import re
 import shutil
@@ -906,16 +907,95 @@ class LiveSession:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
 
+    HLS_AHEAD = 60                # segments (about 2 minutes) downloaded and not yet written, at most
+
+    def _fetch_hls(self, url: str, last_seq: Optional[int], put: Callable, over: Callable):
+        """Reads the playlist and downloads its segments, in order, for _run_hls. On a thread of its own (6.40.1): a
+        playlist lists only about the last 30 s, and while moments were cut on the same thread, a slow PC could miss some.
+        put(item) hands one over and is False once nobody wants more; over() says the same between reads."""
+        import diagnostics
+        resumed = last_seq is not None
+        last_new = _now()
+        errors = 0
+        while not over():
+            try:
+                text = self._get(url).decode("utf-8", "replace")
+                errors = 0
+            except Exception as e:      # noqa: BLE001
+                errors += 1
+                if errors > 6 or (isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410)):
+                    return put(("over", "lost", ""))
+                self.stop_flag.wait(1.5)
+                continue
+            if "#EXTM3U" not in text[:200]:
+                return put(("over", "fallback", ""))
+            pl = parse_playlist(text, url)
+            if pl["variants"] and not pl["segments"]:
+                url = pick_variant(pl["variants"], self.max_height)
+                continue
+            if pl["unsupported"]:
+                return put(("over", "fallback", f"This stream is {pl['unsupported']}; recording it with ffmpeg instead."))
+            new = [s for s in pl["segments"] if last_seq is None or s["seq"] > last_seq]
+            if last_seq is None and len(new) > 3:
+                new = new[-3:]                       # start close to live, like a player does
+            if new and last_seq is not None and new[0]["seq"] > last_seq + 1:
+                missing = new[0]["seq"] - last_seq - 1
+                diagnostics.event("live_sequence_gap", level="warning", live_id=self.id, previous_sequence=last_seq,
+                                  next_sequence=new[0]["seq"], missing_segments=missing, resumed=resumed)
+                if not put(("gap", missing * new[0]["dur"], resumed)):
+                    return None
+            if new:
+                resumed = False
+            for s in new:
+                last_seq = s["seq"]
+                data = None
+                if not s["ad"]:
+                    try:
+                        data = self._get(s["uri"], timeout=20)
+                    except Exception:       # noqa: BLE001
+                        try:
+                            data = self._get(s["uri"], timeout=20)
+                        except Exception as e:      # noqa: BLE001
+                            diagnostics.event("live_segment_failed", level="warning", live_id=self.id, sequence=s["seq"],
+                                              seconds=s["dur"], error=str(e)[:1000])
+                if not put(("segment", s, data)):
+                    return None
+                last_new = _now()
+            if pl["end"]:
+                return put(("over", "ended", ""))
+            if _now() - last_new > self.STALL:
+                return put(("over", "lost", f"No new video for {int(self.STALL)}s, reconnecting"))
+            self.stop_flag.wait(max(0.5, min(2.0, pl["target"] / 2)))
+        return None
+
     def _run_hls(self, url: str) -> str:
         """Record until the stream is lost ("lost"), ends ("ended") or can't be read ("fallback")."""
         self.mode = "hls"
         self._slack = 3.0
         piece = None                  # {"f", "path", "dur"}
         last_seq, self._resume_seq = self._resume_seq, None
-        last_new = _now()
-        errors = 0
         ad_run = 0.0
         self.log("Recording" if self._run == 1 else "Reconnected")
+        ready: queue.Queue = queue.Queue(maxsize=self.HLS_AHEAD)
+        left = threading.Event()              # this has returned: the download thread stops too
+
+        def over() -> bool:
+            return left.is_set() or self.stop_flag.is_set()
+
+        def put(item) -> bool:
+            while not over():
+                try:
+                    ready.put(item, timeout=0.5)
+                    return True
+                except queue.Full:
+                    continue
+            return False
+
+        def fetch():
+            try:
+                self._fetch_hls(url, last_seq, put, over)
+            except Exception as e:      # noqa: BLE001  told on the recorder's thread, like any other problem there
+                put(("failed", e))
 
         def close_piece():
             nonlocal piece
@@ -933,99 +1013,67 @@ class LiveSession:
                     pass
             piece = None
 
+        threading.Thread(target=fetch, daemon=True, name=f"live-get-{self.id}").start()
         try:
-            while not self.stop_flag.is_set():
+            while True:
+                stopping = self.stop_flag.is_set()
+                if stopping and self.pause_for_restart:
+                    return "stopped"                 # what's not written yet is downloaded again after the restart
                 try:
-                    text = self._get(url).decode("utf-8", "replace")
-                    errors = 0
-                except urllib.error.HTTPError as e:
-                    if e.code in (403, 404, 410):
-                        return "lost"
-                    errors += 1
-                    if errors > 6:
-                        return "lost"
-                    self.stop_flag.wait(1.5)
+                    # stopped by you: what's already downloaded is still written
+                    item = ready.get_nowait() if stopping else ready.get(timeout=0.5)
+                except queue.Empty:
+                    if stopping:
+                        return "stopped"
                     continue
-                except Exception:
-                    errors += 1
-                    if errors > 6:
-                        return "lost"
-                    self.stop_flag.wait(1.5)
+                if item[0] == "failed":
+                    raise item[1]
+                if item[0] == "over":
+                    if item[2]:
+                        self.log(item[2])
+                    return item[1]
+                if item[0] == "gap":
+                    close_piece()                    # we missed some: don't glue across the gap
+                    self.log(f"Missed about {engine.fmt_ts(item[1])} of the stream "
+                             + ("while Clip Radar was closed" if item[2] else "(the PC or the connection was too slow)"))
                     continue
-                if "#EXTM3U" not in text[:200]:
-                    return "fallback"
-                pl = parse_playlist(text, url)
-                if pl["variants"] and not pl["segments"]:
-                    url = pick_variant(pl["variants"], self.max_height)
-                    continue
-                if pl["unsupported"]:
-                    self.log(f"This stream is {pl['unsupported']}; recording it with ffmpeg instead.")
-                    return "fallback"
-                new = [s for s in pl["segments"] if last_seq is None or s["seq"] > last_seq]
-                if last_seq is None and len(new) > 3:
-                    new = new[-3:]                       # start close to live, like a player does
-                if new and last_seq is not None and new[0]["seq"] > last_seq + 1:
-                    import diagnostics
-                    diagnostics.event("live_sequence_gap", level="warning", live_id=self.id,
-                                      previous_sequence=last_seq, next_sequence=new[0]["seq"],
-                                      missing_segments=new[0]["seq"] - last_seq - 1)
-                    close_piece()                        # we missed some: don't glue across the gap
-                for s in new:
-                    last_seq = s["seq"]
-                    last_new = _now()
-                    if self.stop_flag.is_set():
-                        break
-                    if s["ad"]:
-                        if not self.in_ad:
-                            self.in_ad = True
-                            self.ad_breaks += 1
-                            ad_run = 0.0
-                            close_piece()
-                            self.log("Ad break in the stream: leaving it out of the recording")
-                        ad_run += s["dur"]
-                        self.ads_skipped += s["dur"]
-                        continue
-                    if self.in_ad:
-                        self.in_ad = False
-                        self.log(f"Ad break over ({ad_run:.0f}s left out)")
-                        self._anchor = (_now(), self._media)
-                    if s["disc"]:
+                _, s, data = item
+                if s["ad"]:
+                    if not self.in_ad:
+                        self.in_ad = True
+                        self.ad_breaks += 1
                         close_piece()
-                    try:
-                        data = self._get(s["uri"], timeout=20)
-                    except Exception:
-                        try:
-                            data = self._get(s["uri"], timeout=20)
-                        except Exception as e:
-                            import diagnostics
-                            diagnostics.event("live_segment_failed", level="warning", live_id=self.id, sequence=s["seq"],
-                                              seconds=s["dur"], error=str(e)[:1000])
-                            close_piece()                # a hole: start a fresh piece after it
-                            continue
-                    if piece is None:
-                        name = f"seg_{self._seg_number:06d}.ts"
-                        self._seg_number += 1
-                        path = os.path.join(self.seg_dir, name)
-                        piece = {"f": open(path, "wb"), "path": path, "dur": 0.0}
-                    piece["f"].write(data)
-                    self._last_recorded_seq = s["seq"]
-                    piece["dur"] += s["dur"]
-                    self._note_media(s["dur"])
-                    if s.get("clock") is not None:
-                        self._air = (self._air + [(self._media, s["clock"] + s["dur"])])[-4000:]
-                    if self.status != "recording":
-                        self._set_status("recording")
-                    if piece["dur"] >= self.piece_seconds() - 0.05:
-                        close_piece()
-                if pl["end"]:
+                        ad_run = 0.0
+                        self.log("Ad break in the stream: leaving it out of the recording")
+                    ad_run += s["dur"]
+                    self.ads_skipped += s["dur"]
+                    continue
+                if self.in_ad:
+                    self.in_ad = False
+                    self.log(f"Ad break over ({ad_run:.0f}s left out)")
+                    self._anchor = (_now(), self._media)
+                if s["disc"]:
                     close_piece()
-                    return "ended"
-                if _now() - last_new > self.STALL:
-                    self.log(f"No new video for {int(self.STALL)}s, reconnecting")
-                    return "lost"
-                self.stop_flag.wait(max(0.5, min(2.0, pl["target"] / 2)))
-            return "stopped"
+                if data is None:
+                    close_piece()                    # a hole: start a fresh piece after it
+                    continue
+                if piece is None:
+                    name = f"seg_{self._seg_number:06d}.ts"
+                    self._seg_number += 1
+                    path = os.path.join(self.seg_dir, name)
+                    piece = {"f": open(path, "wb"), "path": path, "dur": 0.0}
+                piece["f"].write(data)
+                self._last_recorded_seq = s["seq"]
+                piece["dur"] += s["dur"]
+                self._note_media(s["dur"])
+                if s.get("clock") is not None:
+                    self._air = (self._air + [(self._media, s["clock"] + s["dur"])])[-4000:]
+                if self.status != "recording":
+                    self._set_status("recording")
+                if piece["dur"] >= self.piece_seconds() - 0.05:
+                    close_piece()
         finally:
+            left.set()
             close_piece()
 
     def piece_seconds(self) -> float:
