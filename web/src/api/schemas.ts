@@ -807,6 +807,11 @@ export const Safety = z.looseObject({
   /** 5.28.0: read the text on screen too (Windows' own text reader); screen_available: it's there on this PC */
   screen: z.boolean().default(true),
   screen_available: z.boolean().default(false),
+  /** 6.32.0: look at the picture too (visual.py), and how far the download of its models is */
+  picture: z.boolean().default(false),
+  picture_state: z.looseObject({ ready: z.boolean().default(false), downloading: z.boolean().default(false),
+    part: z.number().default(0), error: z.string().default(''), mb: z.number().default(0) })
+    .default({ ready: false, downloading: false, part: 0, error: '', mb: 0 }),
   unlearn: z.array(z.string()).default([]),
   taught: z.looseObject({ removed: z.number().default(0), kept: z.number().default(0), ready_words: z.boolean().default(false),
     words: z.array(z.looseObject({ term: z.string(), posts: z.number().default(0), kept: z.number().default(0) })).default([]),

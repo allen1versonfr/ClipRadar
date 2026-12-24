@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.32.0] - 24/12/2026
+
+### Added
+- **The content check can look at the picture.** Turn on Look at the picture in Settings › Content check. It looks at a frame every 2 seconds for
+  a real gun, smoking or vaping, and nudity, and flags them in Moments with the time to jump to and a fix that cuts around it. Nudity counts as
+  Serious, so hands-free posting holds that clip. It's off until you turn it on, which downloads 118 MB once. Nothing leaves your computer.
+  - A game's guns aren't flagged: 16 gameplay videos and 516 game pictures got no flags.
+  - It misses a lot: it caught about half of the real guns and a third of the smoking in test pictures. No flag doesn't mean a clip is clear.
+  - It doesn't look for blood, fights or pills. How it was measured: `docs/audits/picture-check-2026-12-24.md`.
+
+### Fixed
+- **Suggest segments called every part of a stream with no talking "Takes a break".** A quiet part whose picture keeps moving is now named
+  "Watches or plays something". A still waiting screen is still a break. Both still start unticked.
+
 ## [6.31.1] - 23/12/2026
 
 ### Fixed

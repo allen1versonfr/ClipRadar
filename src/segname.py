@@ -13,7 +13,7 @@ What the streamer is doing comes from, in this order:
     enough, with its own words around it ("jungle", "baron" for League);
   - else they're talking, about the words that set the part apart, two side by side when they're said together
     ("ordering lunch"), else one or two words ("lunch and pizza").
-A part that's mostly quiet is a break. No model, no network: nothing leaves the PC.
+A part that's mostly quiet is a break, unless its picture keeps moving (6.32.0): then something is played or watched. No model, no network: nothing leaves the PC.
 
   activity(text, chapter) -> ("game", "League of Legends") | ("react", "") | ("tiktok", "") | ("talk", "") | ...
   topic(raw_words, df, n_parts, avoid) -> "ordering lunch"
@@ -38,7 +38,8 @@ CATEGORY = {
 }
 VERB = {"music": "makes music", "art": "makes art", "food": "cooks and eats", "outside": "is out and about",
         "sports": "watches sports", "fitness": "works out", "watch": "has a watch party", "asmr": "does ASMR",
-        "code": "codes", "tiktok": "scrolls TikTok", "quiet": "takes a break"}
+        "code": "codes", "tiktok": "scrolls TikTok", "quiet": "takes a break",
+        "silent": "watches or plays something"}      # 6.32.0: nobody talks, but it isn't a break
 
 # games said by name: (name, what it's called, words heard while it's played, whether the name alone is too common a
 # word to go on: "league", "rust" and "apex" need their game's words around them)
@@ -151,14 +152,16 @@ def spoken_game(text: str, minutes: float) -> str:
     return best
 
 
-def activity(text: str, minutes: float, chapter: str = "", quiet: bool = False) -> tuple:
-    """(kind, what): ("game", "League of Legends"), ("react", ""), ("tiktok", ""), ("talk", ""), ("quiet", ""), or a
-    category's kind ("music", "art", ...). text: _norm() of what's said in the part."""
+def activity(text: str, minutes: float, chapter: str = "", quiet: bool = False,
+             moving: bool = False) -> tuple:
+    """(kind, what): ("game", "League of Legends"), ("react", ""), ("tiktok", ""), ("talk", ""), ("quiet", ""), ("silent", ""), or a
+    category's kind ("music", "art", ...). text: _norm() of what's said in the part. moving: a
+    quiet part's picture keeps changing, as a game's or a video's does and a break's doesn't."""
     cat = CATEGORY.get((chapter or "").strip().lower())
     if chapter and cat is None:
         return "game", chapter.strip()
     if quiet:
-        return "quiet", ""
+        return ("silent" if moving else "quiet"), ""
     minutes = max(1.0, minutes)
     tik = _hits(text, TIKTOK)
     if _hits(text, TIKTOK_SURE) >= 2 and tik >= max(3, minutes / 4):
@@ -230,10 +233,10 @@ def distinct(names: list, topics: list) -> list:
 
 
 def describe(raw: list, seconds: float, chapter: str, quiet: bool, df: Counter, n_parts: int, stop: set,
-             who: str = "") -> tuple:
+             who: str = "", moving: bool = False) -> tuple:
     """(name, kind, topic) of one part."""
     text = _norm(" ".join(raw))
-    kind, what = activity(text, seconds / 60.0, chapter, quiet)
+    kind, what = activity(text, seconds / 60.0, chapter, quiet, moving)
     about = topic(raw, df, n_parts, stop, avoid=[what, who]) if kind in ("talk", "react", "game") else ""
     return title(who, kind, what, about), kind, about
 

@@ -71,6 +71,8 @@ check("TikTok talk: scrolls TikTok",
       == "Pokimane scrolls TikTok")
 check("a quiet part: takes a break",
       segname.describe([], 300, "Just Chatting", True, Counter(), 4, segfind._STOP, "Pokimane")[0] == "Pokimane takes a break")
+check("6.32.0: nobody talks but the picture keeps moving: something's played or watched, not a break",
+      segname.describe([], 300, "", True, Counter(), 4, segfind._STOP, "Pokimane", True)[0] == "Pokimane watches or plays something")
 check("with no streamer known, the name starts with what's done",
       segname.describe([], 1800, "Minecraft", False, Counter(), 4, segfind._STOP, "")[0] == "Plays Minecraft")
 check("a Twitch login starts a sentence", segname.who_from("pokimane") == "Pokimane" and segname.who_from("") == "")

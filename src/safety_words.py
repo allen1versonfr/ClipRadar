@@ -140,6 +140,8 @@ PLATFORM_TERMS = {
     # trading subscribers or selling followers: YouTube's fake engagement rules remove it
     **{t: ("fyf", "removed") for t in ("sub4sub", "sub for sub", "buy followers", "free followers")},
     "don't try this at home:1": (None, None),
+    # 6.32.0: what the picture shows (safety.PICTURE)
+    "picture gun": ("fyf", "limited_ads"), "picture smoke": ("fyf", "limited_ads"), "picture nude": ("removed", "removed"),
 }
 # swear words YouTube counts as "stronger profanity": in a title or caption, no ad revenue (milder ones: limited ads)
 STRONG = {"fuck~", "motherfuck*", "fck~", "cunt~:2", "fuckboy~"}

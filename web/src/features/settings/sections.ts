@@ -10,7 +10,7 @@ export const SECTIONS: Section[] = [
   { id: 'titles', title: 'Titles and captions', group: 'Clips', words: 'title a b streamer name chat post caption hashtags description' },
   { id: 'words', title: 'Caption words', group: 'Clips', words: 'replacements spelling vocabulary names emotes whisper' },
   { id: 'tags', title: 'Hashtags', group: 'Clips', words: 'hashtags tags file name post caption streamer' },
-  { id: 'safety', title: 'Content check', group: 'Clips', words: 'flags slurs swearing censor bleep mute safety tiktok rules' },
+  { id: 'safety', title: 'Content check', group: 'Clips', words: 'flags slurs swearing censor bleep mute safety tiktok rules picture gun smoking nudity' },
   { id: 'tiktok', title: 'TikTok', group: 'Posting', words: 'tiktok studio upload post press post browser edge chrome' },
   { id: 'youtube', title: 'YouTube', group: 'Posting', words: 'youtube studio upload publish visibility public unlisted private kids audience tags title description template' },
   { id: 'schedule', title: 'Posting schedule', group: 'Posting', words: 'schedule scheduled posting times when to post days per day gap later timer auto post calendar missed discord awake sleep tray notification area' },

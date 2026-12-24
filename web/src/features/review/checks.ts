@@ -18,8 +18,8 @@ export const FIX_LABEL: Record<string, string> = { mute: 'Mute it', bleep: 'Blee
 export const FIX_EXPLAIN: Record<string, string> = {
   mute: 'The sound goes silent for these words when the clip renders. Captions show them masked.',
   bleep: 'A bleep plays over these words when the clip renders. Captions show them masked.',
-  cut_end: "The clip ends just before these words. Your video itself isn't changed.",
-  cut_start: "The clip starts just after these words. Your video itself isn't changed.",
+  cut_end: "The clip ends just before this. Your video itself isn't changed.",
+  cut_start: "The clip starts just after this. Your video itself isn't changed.",
   mask_title: 'The flagged words in the title are replaced with stars.',
   mask_post: 'The flagged words in the post caption are replaced with stars.' }
 export const FLAG_STATE: Record<string, string> = { open: '', accepted: 'Left as is', dismissed: 'Dismissed' }

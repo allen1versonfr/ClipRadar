@@ -1774,7 +1774,9 @@ class Handler(BaseHTTPRequestHandler):
                 if action in ("", "recheck") or (action in ("fix", "undo", "fix_all") and cfg.get("auto_recheck", True)):
                     if action in ("", "recheck") and not preview:
                         import screen
+                        import visual
                         screen.ensure(d, pr.get("video") or "", cfg)     # 5.28.0: the text on screen too
+                        visual.ensure(d, pr.get("video") or "", cfg)    # 6.32.0: and what the picture shows
                     checkflow.check(d, cfg, has_audio)
                 else:
                     checkflow.refresh(d, cfg, has_audio)
@@ -2214,7 +2216,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._err("not found", 404)
 
         if p == "/api/safety":
-            safety.save_config(body or {})
+            cfg = safety.save_config(body or {})
+            if (body or {}).get("picture") and cfg.get("picture"):
+                import visual
+                visual.download_soon()          # 6.32.0: switched on: its models, if they aren't here yet
             S.rescan_all()
             return self._json(safety.public_config())
         if p == "/api/safety/scan":

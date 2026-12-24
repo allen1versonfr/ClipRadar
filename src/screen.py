@@ -10,7 +10,7 @@ Lines that stay on screen (an overlay, a game's HUD) are one line, from when the
 flagged once. Where Windows' reader isn't there (not Windows, or no OCR language installed) nothing is read and
 nothing is flagged from the screen: the rest of the check goes on as before.
 
-It reads text only. It can't tell what a picture shows (nudity, blood, a weapon).
+It reads text only. What the picture itself shows is visual.py's (6.32.0).
 """
 
 from __future__ import annotations

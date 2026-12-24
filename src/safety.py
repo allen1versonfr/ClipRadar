@@ -19,8 +19,11 @@ a frame every 2 seconds), and words written to get past a filter: fancy
 fonts, letters from other alphabets that look the same, accents, hidden
 characters and spaced-out letters ("k y s").
 
-It only works on words. It can't tell what a picture shows or recognise music,
-so treat it as a safety net, not a guarantee.
+6.32.0: switched on, it looks at the picture too (visual.py: a real gun, smoking
+or vaping, nudity).
+
+It misses things, and can't recognise music, so treat it as a safety net, not a
+guarantee.
 """
 
 from __future__ import annotations
@@ -96,6 +99,7 @@ DEFAULTS = {
     "learn_takedowns": True,                           # 5.28.0: learn from posts that were taken down (takedowns.py)
     "unlearn": [],                                     # 5.28.0: learned words you said to forget
     "screen": True,                                    # 5.28.0: read the text on screen too (screen.py)
+    "picture": False,                                  # 6.32.0: look at the picture too (visual.py; downloads its models)
 }
 SENSITIVITY = {"all": 1, "skip_mild": 2, "serious": 3}    # lowest severity that gets flagged
 NOTIFY = ("now", "later")
@@ -182,7 +186,7 @@ def _clean(d: dict) -> dict:
         return out
     if "enabled" in d:
         out["enabled"] = bool(d["enabled"])
-    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen"):
+    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen", "picture"):
         if k in d:
             out[k] = bool(d[k])
     if d.get("sensitivity") in SENSITIVITY:
@@ -471,9 +475,15 @@ def _parts(text: str) -> list:
     return out
 
 
-def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None) -> dict:
+# 6.32.0: what visual.py sees -> (category, what the flag says, how serious)
+PICTURE = {"gun": ("violence", "a real gun", 2), "smoke": ("drugs", "smoking or vaping", 2), "nude": ("sexual", "nudity", 3)}
+
+
+def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = None, screen: Optional[list] = None,
+         visual: Optional[list] = None) -> dict:
     """words: [{start, end, word}] (any time base). screen: [{start, end, text}] the text on screen (screen.py), in the
-    same time base. Returns {level, flags, enabled}."""
+    same time base. visual: [{start, end, kind}] what the picture shows (visual.py), too. Returns {level, flags,
+    enabled}."""
     cfg = cfg or load_config()
     if not cfg.get("enabled", True):
         return {"level": "clean", "flags": [], "enabled": False}
@@ -504,6 +514,13 @@ def scan(words: list, title: str = "", post: str = "", cfg: Optional[dict] = Non
                               "text": " ".join(parts[a:b + 1]) if cat in ("personal", "custom")
                               else " ".join(mask(t) for t in parts[a:b + 1]),
                               "start": float(line.get("start") or 0), "end": float(line.get("end") or 0), "term": term})
+    if cfg.get("picture", False):
+        for x in visual or []:
+            cat, says, sev = PICTURE.get(x.get("kind"), ("", "", 0))
+            if cat and cfg.get("categories", {}).get(cat, True):
+                flags.append({"cat": cat, "label": CATEGORIES[cat]["label"], "severity": sev, "source": "picture",
+                              "text": says, "start": float(x.get("start") or 0), "end": float(x.get("end") or 0),
+                              "term": f"picture {x['kind']}"})
     for source, text in (("title", title or ""), ("post", post or "")):
         parts = _parts(text)
         for cat, sev, a, b, term in _scan_tokens(parts, cfg):
@@ -596,4 +613,9 @@ def public_config() -> dict:
         cfg["screen_available"] = screen.available()
     except Exception:
         cfg["screen_available"] = False
+    try:
+        import visual
+        cfg["picture_state"] = visual.state()
+    except Exception:
+        cfg["picture_state"] = {"ready": False, "downloading": False, "part": 0.0, "error": "", "mb": 0}
     return cfg

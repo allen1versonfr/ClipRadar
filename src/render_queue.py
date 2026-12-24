@@ -33,6 +33,7 @@ from typing import Optional
 import engine
 import procjob
 import render
+import visual
 import whisper
 import safety
 import sfx
@@ -479,17 +480,24 @@ def _screen_done(it: dict, wait: float = SCREEN_WAIT):
     if t is None:
         return
     t.join(wait)
-    if t.is_alive() or not screen.relative(it):
+    if t.is_alive() or not (screen.relative(it) or visual.relative(it)):
         return
     cfg = safety.load_config()
-    found = [f for f in safety.scan(getattr(t, "words", None) or [], "", "", cfg, screen=screen.relative(it))["flags"]
-             if f.get("source") == "screen"]
+    found = [f for f in safety.scan(getattr(t, "words", None) or [], "", "", cfg, screen=screen.relative(it),
+                                     visual=visual.relative(it))["flags"] if f.get("source") in checkflow.SEEN]
     if not found:
         return
     cur = it.get("safety") if isinstance(it.get("safety"), dict) else {"level": "clean", "flags": []}
-    flags = [f for f in cur.get("flags", []) if f.get("source") != "screen"] + found
+    flags = [f for f in cur.get("flags", []) if f.get("source") not in checkflow.SEEN] + found
     level = safety.LEVELS[max([int(f.get("severity") or 0) for f in flags], default=0)]
+    flags.sort(key=lambda f: f.get("source") != "picture")        # 20 are kept: what the picture shows is among them
     it["safety"] = {"level": level, "flags": flags[:20]}
+
+
+def _look(it: dict, video: str, cfg: dict, check):
+    """What a clip shows: the words on its screen (screen.py) and, switched on, the picture itself (6.32.0, visual.py)."""
+    screen.ensure(it, video, cfg, check)
+    visual.ensure(it, video, cfg, check)
 
 
 def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] = None, preview: bool = False) -> tuple:
@@ -574,13 +582,14 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         # 5.28.0: the text on screen too (read once for this start and end; Review's Check now may have already)
         # 5.28.0: the text on screen is read while the clip encodes (see _screen_done), so a render takes no longer;
         # what was read already (Check now in Review) counts right away. The exact preview never reads it
-        if not preview and screen.wanted(it, pr.get("video") or "", cfg):
+        video = pr.get("video") or ""
+        if not preview and (screen.wanted(it, video, cfg) or visual.wanted(it, video, cfg)):
             _screen_jobs.pop(it.get("id", ""), None)          # one left from a render that failed: not waited for
-            t = threading.Thread(target=screen.ensure, args=(it, pr.get("video") or "", cfg, check), name="screen", daemon=True)
+            t = threading.Thread(target=_look, args=(it, video, cfg, check), name="screen", daemon=True)
             t.words = list(words or [])      # 5.39.0: so captions of what's said aren't flagged again from the screen
             _screen_jobs[it.get("id", "")] = t
             t.start()
-        res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it))
+        res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it), visual=visual.relative(it))
         it["safety"] = {"level": res["level"], "flags": res["flags"][:20]}
         if censoring:
             censor_result = (res if cfg.get("sensitivity", "all") == "all" else

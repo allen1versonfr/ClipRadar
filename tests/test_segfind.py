@@ -291,6 +291,16 @@ seglearn.save_evidence(wd2, "v2", segfind.Evidence.build([], 2700.0, segscan.des
 check("and is learned from once it has", seglearn.resolve(only=wd2) == 1 and seglearn.summary()["waiting"] == 0)
 check("Forget clears it all", seglearn.forget()["segments"] == 0 and seglearn.model() is None and seglearn.bank("streamer_a") == [])
 
+# ---- 6.32.0: a stream nobody talks on: what it plays and watches isn't a break, and a waiting screen still is
+rng = np.random.default_rng(3)
+brb = np.repeat(rng.integers(0, 255, (1, *stream([("game", 60)]).shape[1:]), dtype=np.uint8), 150, 0)
+silent = np.concatenate([stream([("react", 900)]), brb])
+dsil = segscan.describe(silent)
+pq = segfind.find([], 1200.0, dsil, ev=segfind.Evidence.build([], 1200.0, dsil, heard=True))
+check("a silent video: watches or plays something; a waiting screen: takes a break",
+      pq[0]["name"].startswith("Watches or plays something") and pq[-1]["name"].startswith("Takes a break"), [p["name"] for p in pq])
+check("both still start unticked", all(p["quiet"] for p in pq))
+
 # ---- 5.23.1: the steps after listening, on a 6-hour VOD (10,800 frames at 2 s): fast, and saying how far they've got
 import time  # noqa: E402
 from ci_slack import limit  # noqa: E402  (6.12.2: room for a slow CI machine)

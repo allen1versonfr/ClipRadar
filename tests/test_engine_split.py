@@ -91,7 +91,7 @@ MOVED = {
 
 # the same for server.py (hardening phase 5): the moved modules read server's shared state as S.<name>, never a copy
 SERVER_MOVED = {
-    "render_queue": ["queue_public", "queue_summary", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
+    "render_queue": ["queue_public", "queue_summary", "cancel_item", "RENDER_CANCEL_GIVEUP", "SCREEN_WAIT", "_screen_done", "_screen_jobs", "_look", "SOUND_LOG", "play_sound", "queue_add", "_render_projects",
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_HearClock", "HEAR_STILL", "HOLDER_STILL", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",

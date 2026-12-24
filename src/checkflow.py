@@ -28,6 +28,7 @@ from typing import Optional
 
 import safety
 import screen
+import visual
 
 SESSION = uuid.uuid4().hex[:8]      # this run of the app (for "don't remember dismissed flags")
 
@@ -42,6 +43,7 @@ FIX_LABEL = {
     "mask_post": "Hide it in the post caption",
 }
 
+SEEN = ("screen", "picture")      # flags of what a clip shows: a frame every screen.EVERY seconds was looked at
 MIN_KEEP_S = 5.0          # a cut has to leave at least this much clip
 LOG_MAX = 100
 
@@ -83,7 +85,8 @@ def post_text(d: dict) -> str:
 
 def content_sig(d: dict) -> str:
     key = json.dumps([round(d["start"], 2), round(d["end"], 2), d.get("title", ""), post_text(d),
-                      [w["word"] for w in clip_words(d)]] + ([[x["text"] for x in screen.relative(d)]] if d.get("screen") else []))
+                      [w["word"] for w in clip_words(d)]] + ([[x["text"] for x in screen.relative(d)]] if d.get("screen") else [])
+                     + ([[x["kind"] for x in visual.relative(d)]] if visual.relative(d) else []))
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
 
@@ -93,10 +96,10 @@ def fingerprint(f: dict, d: dict) -> str:
     if f.get("source") == "speech":
         at = round((d["start"] + f.get("start", 0)) * 2) / 2
         return f"speech|{f['cat']}|{text}|{at}"
-    if f.get("source") == "screen":
+    if f.get("source") in SEEN:
         # 5.28.0: on screen: the same words shown at the same moment of the stream (to the frame read, 2 s apart)
         at = round((d["start"] + f.get("start", 0)) / screen.EVERY) * screen.EVERY
-        return f"screen|{f['cat']}|{text}|{at}"
+        return f"{f['source']}|{f['cat']}|{text}|{at}"
     return f"{f.get('source')}|{f['cat']}|{text}"
 
 
@@ -124,7 +127,7 @@ def fixes_for(f: dict, d: dict, has_audio: bool = True) -> list:
             out.append("cut_end")
         if length - f.get("end", 0) - 0.15 >= MIN_KEEP_S:
             out.append("cut_start")
-    elif f.get("source") == "screen":
+    elif f.get("source") in SEEN:
         # 5.28.0: what's on screen can't be bleeped: the clip can end before it shows, or start after it's gone
         # (it may have shown up to one frame read, EVERY seconds, before it was seen)
         length = d["end"] - d["start"]
@@ -188,7 +191,8 @@ def clip_status(result: Optional[dict], d: dict) -> str:
 def check(d: dict, cfg: Optional[dict] = None, has_audio: bool = True) -> dict:
     """Scan the clip as it is now and store the result on it (d['safety'])."""
     cfg = cfg or safety.load_config()
-    raw = safety.scan(clip_words(d), d.get("title", ""), post_text(d), cfg, screen=screen.relative(d))
+    raw = safety.scan(clip_words(d), d.get("title", ""), post_text(d), cfg, screen=screen.relative(d),
+                      visual=visual.relative(d))
     res = annotate(raw, d, cfg, has_audio)
     ck = state(d)
     ck["sig"] = content_sig(d)
@@ -223,9 +227,9 @@ def _decide(d: dict, fp: str, action: str, cfg: dict, **extra):
 
 
 def _where(f: dict) -> str:
-    if f.get("source") in ("speech", "screen"):
+    if f.get("source") in ("speech", *SEEN):
         s = max(0, f.get("start", 0))
-        return f"{' on screen' if f.get('source') == 'screen' else ''} at {int(s // 60)}:{int(s % 60):02d}"
+        return f"{' on screen' if f.get('source') == 'screen' else ' in the picture' if f.get('source') == 'picture' else ''} at {int(s // 60)}:{int(s % 60):02d}"
     return " in the title" if f.get("source") == "title" else " in the post caption"
 
 
@@ -257,7 +261,7 @@ def apply_fix(d: dict, fp: str, kind: str, cfg: dict, has_audio: bool = True) ->
         fx["words"] = [f.get("first"), f.get("last")]
     elif kind == "cut_end":
         fx["prev"] = {"start": d["start"], "end": d["end"], "userTrim": bool(d.get("userTrim"))}
-        d["end"] = round(d["start"] + f["start"] - (screen.EVERY if f.get("source") == "screen" else 0) - 0.15, 3)
+        d["end"] = round(d["start"] + f["start"] - (screen.EVERY if f.get("source") in SEEN else 0) - 0.15, 3)
         d["userTrim"] = True
     elif kind == "cut_start":
         fx["prev"] = {"start": d["start"], "end": d["end"], "userTrim": bool(d.get("userTrim"))}

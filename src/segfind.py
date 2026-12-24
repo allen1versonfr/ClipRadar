@@ -542,6 +542,20 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
 
 NAME_LIMIT = 0.15        # segscan.likeness under this: maybe the same kind of screen as one of your named segments
 NAME_RATIO = 0.6         # and at most this much as far as from any segment named something else
+MOVING = 0.4             # how far a part's frames are from its usual one: a waiting screen measured 0.0 to 0.3, games 0.6 to 2.2
+
+
+def _moving(desc: Optional[np.ndarray], a: float, b: float) -> bool:
+    """6.32.0: the picture of a..b keeps changing. A game or a video played without a word said, on a stream whose words
+    were heard, was called a break: every part of one was "Takes a break (2)", "(3)", ..."""
+    if desc is None:
+        return False
+    d = desc[int(math.ceil(a / segscan.STEP)) + 1:int(b / segscan.STEP) - 1]      # without the frames at its edges
+    if len(d) < 5:
+        return False
+    return float(np.linalg.norm(d - np.median(d, axis=0), axis=1).mean()) > MOVING
+
+
 ONE_NAME = 0.5           # with only one name learned, this much of NAME_LIMIT
 
 
@@ -571,24 +585,25 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         talk = min(1.0, talked[i] / max(1.0, b - a))
         busy = float(np.clip(sc[int(a):int(math.ceil(b))] - base, 0, None).mean()) if sc is not None and b > a and len(sc[int(a):int(math.ceil(b))]) else 0.0
         quiet = talk < QUIET_TALK and busy < 0.3 and ev.heard
+        moving = quiet and _moving(ev.desc, a, b)
         yours = next((m for m in mine if abs(m["start"] - a) < 1 and abs(m["end"] - b) < 1), None)
         named, kind = "", ""
         # 5.25.0: what the streamer is doing ("Pokimane plays League of Legends", "... talks about ordering lunch")
         auto, kind, about = segname.describe(raw[i], b - a, segname.chapter_at(chapters, a, b), quiet, df, len(parts),
-                                             _STOP, who)
+                                             _STOP, who, moving)
         if yours and yours["name"]:
             name, named = yours["name"], "mine"
         else:
             k, _ = kind_of(ev, a, b, bank, limit)
             ch = segname.chapter_at(chapters, a, b)
-            game = segname.activity(segname._norm(" ".join(raw[i])), (b - a) / 60.0, ch, quiet)
+            game = segname.activity(segname._norm(" ".join(raw[i])), (b - a) / 60.0, ch, quiet, moving)
             # only the part's own words or category can say it isn't that game: with neither, the picture decides
             if k >= 0 and (not (raw[i] or ch) or segname.learned_fits(bank[k]["name"], *game)):
                 name, named = bank[k]["name"], bank[k]["name"]
             else:
                 name = auto
         abouts.append(about)
-        why = "Mostly quiet (a break?)" if quiet else ("Lots happening" if busy >= 1.0 else "Talking" if talk >= 0.5 else "")
+        why = "Nobody talks, but the picture keeps moving" if moving else "Mostly quiet (a break?)" if quiet else ("Lots happening" if busy >= 1.0 else "Talking" if talk >= 0.5 else "")
         edge = "start" if i == 0 else cuts.get(a, (0.0, "screen"))[1]
         out.append({"start": round(a, 2), "end": round(b, 2), "name": name, "words": sum(counts[i].values()),
                     "score": round(busy + talk, 2), "talk": round(talk, 2), "quiet": quiet, "why": why,

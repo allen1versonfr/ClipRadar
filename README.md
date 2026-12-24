@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.31.1" src="https://img.shields.io/badge/version-6.31.1-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.32.0" src="https://img.shields.io/badge/version-6.32.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -54,7 +54,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - Choose how many clips you want (Fewer, Normal, More or Lots).
   - Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> from any window to clip the last 30 seconds.
   - **No ads in your clips.** Ad breaks Twitch stitches into the stream are recognised and left out of the recording. Sign in to Twitch with Turbo (or a sub) and you get the ad-free stream.
-- **Content check and censoring.** Each clip's words, title and post caption are checked for things TikTok takes down: slurs, self-harm, threats, personal info, sexual terms, drugs, swearing, gambling and your own blocked words.
+- **Content check and censoring.** Each clip's words, title and post caption are checked for things TikTok takes down: slurs, self-harm, threats, personal info, sexual terms, drugs, swearing, gambling and your own blocked words. Switched on, it also looks at the picture for a real gun, smoking and nudity.
 - **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips.
   - Flagged words can be hidden in captions, muted or bleeped.
 - **Go through the moments in TikTok format.** Each suggestion plays in a phone-sized preview with its layout, title and word-by-word captions. Keep it with <kbd>Enter</kbd>, skip it with <kbd>X</kbd>, and move between clips with <kbd>↑</kbd> <kbd>↓</kbd>.
@@ -145,10 +145,11 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.28 | **Sound effects**, found by itself or placed by hand, **a caption colour for each person**, and a warning when a recording goes wrong. The preview shows text at its real size |
 | 23 Dec | 6.29 | **Split a segment**: right-click it to make two |
 | 23 Dec | 6.31 | **Uploads finish by themselves**, all on one YouTube page |
+| 24 Dec | 6.32 | **The content check can look at the picture**: a real gun, smoking or vaping, and nudity |
 
 ### What's next
 
-1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), [checking the picture as well as the words](https://github.com/allen1versonfr/ClipRadar/issues/187), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
 2. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
 
 None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
@@ -271,6 +272,7 @@ src/
   titles.py       auto titles and post captions
   titleemotes.py  7TV emotes in titles: finding them, and their pictures
   sfx.py          sound effects on clips: the sounds, and where one fits
+  visual.py       what a clip's picture shows, for the content check (SigLIP 2, Marqo's nudity model)
   speakers.py     who's talking, for a caption colour for each person (CAM++)
   recwatch.py     a warning when a live recording goes wrong
   safety.py       content check (TOS scanner) and censoring

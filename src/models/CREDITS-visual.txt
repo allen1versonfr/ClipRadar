@@ -1,0 +1,16 @@
+Look at the picture (Settings > Content check): SigLIP 2 and Marqo's nudity model
+
+SigLIP 2 (saved as visual_siglip2.onnx, 96 MB), by Google, says which description a frame is most like. Clip Radar downloads
+the picture half of it; visual_prompts.npz holds its text half's answers for the descriptions in scripts/visual_prompts.py.
+  SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features
+  Michael Tschannen and others (Google DeepMind), 2025, arXiv:2502.14786
+  Weights                     https://huggingface.co/google/siglip2-base-patch32-256
+  ONNX (what's downloaded)    https://huggingface.co/onnx-community/siglip2-base-patch32-256-ONNX (vision_model_uint8.onnx)
+  SHA-256                     82b3e1153198db893a275b0bf08c787e88b60e3213379b2cef2efc31f9e91b9a
+
+nsfw-image-detection-384 (saved as visual_nudity.onnx, 22 MB), by Marqo, says whether a picture shows nudity.
+  Weights                     https://huggingface.co/Marqo/nsfw-image-detection-384
+  ONNX (what's downloaded)    https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx (model.onnx)
+  SHA-256                     e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2
+
+Licence of both: Apache License 2.0. Clip Radar doesn't change them, and checks each download against its hash.
