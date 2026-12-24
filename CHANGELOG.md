@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.40.1] - 24/12/2026
+
+### Fixed
+- **A live recording no longer loses footage while the PC is busy cutting a moment.** Downloading the stream and cutting moments took turns, and
+  a live stream only offers its last 30 seconds or so: a slow cut could leave a hole of up to half a minute in the recording. The stream is now
+  downloaded on its own, up to about 2 minutes ahead.
+- Stopping a recording yourself keeps what was already downloaded.
+
+### Changed
+- If some of a stream is missed anyway (the connection dropped, or Clip Radar was closed), the recording's log says about how much.
+
 ## [6.40.0] - 24/12/2026
 
 ### Added
