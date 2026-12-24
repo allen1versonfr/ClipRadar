@@ -202,7 +202,7 @@ bare = fc.auto_box(A, None, [None] * 4)
 check("a cut-out camera with no border gets a closer box, head and all", bare[2] < fc.auto_box(A)[2] * 0.85 and bare[0] <= A[0] - 0.6 * A[2]
       and bare[1] <= A[1] - 0.65 * A[3] and bare[1] + bare[3] >= A[1] + 0.7 * A[3], bare)
 
-# 6.40.2: a picture of a face, told from a face
+# 6.40.3: a picture of a face, told from a face
 rs_ = np.random.default_rng(8)
 photo = rs_.integers(40, 210, (24, 20)).repeat(4, 0).repeat(4, 1).astype(np.uint8)
 g_ = np.full((2, 480, 640), 60, np.uint8)
@@ -309,7 +309,7 @@ else:
     def cam(frame, x, y, w, h, f, tint, t=None):
         frame[y:y + h, x:x + w] = tint
         fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
-        if t is not None:                      # someone in front of a camera, not a photo of them (6.40.2)
+        if t is not None:                      # someone in front of a camera, not a photo of them (6.40.3)
             fx, fy = fx + round(6 * np.sin(1.7 * t)), fy + round(4 * np.sin(1.1 * t))
         frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
 
@@ -338,12 +338,12 @@ else:
     fc.looks(video, 1.2, SECS - 0.5, SECS, os.path.join(TMP, "cache"))
     check("a trimmed clip doesn't look again", time.time() - t0 < 0.2, time.time() - t0)
     late = fc.resolve(fc.looks(video, 10.4, SECS, SECS, os.path.join(TMP, "cache")), 10.4, SECS)
-    check("6.40.2: a camera that moves in a clip's first second is boxed where it was until then", len(late) == 2
+    check("6.40.3: a camera that moves in a clip's first second is boxed where it was until then", len(late) == 2
           and late[0]["rects"][0][1] > 0.6 and abs(late[1]["t"] - (MOVE - 10.4)) < 0.11, late)
     a, b = segs[0]["rects"][0], segs[1]["rects"][0]
     for k, box_ in ((0, a), (1, b)):
         f_ = segs[k]["faces"][0]
-        check("6.40.2: someone swaying in their chair isn't taken for the camera's border: the box is as wide on both sides of them "
+        check("6.40.3: someone swaying in their chair isn't taken for the camera's border: the box is as wide on both sides of them "
               + ("(small)" if not k else "(big)"), box_[0] + box_[2] - f_[0] >= 1.1 * f_[2], (box_, f_))
     check("the boxes stay inside the camera's border", a[0] + a[2] <= 222 / W and a[1] >= 498 / H and b[0] >= 838 / W and b[1] + b[3] <= 402 / H, (a, b))
 
@@ -366,7 +366,7 @@ else:
     check("in a real file: the streamer's box while they watch a video, not the person in it", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
           and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][0] + seg_[0]["rects"][0][2] <= 222 / W and seg_[0]["rects"][0][1] >= 498 / H, seg_)
 
-    # 6.40.2: a page of videos with the thumbnails of others down its side, a face on each
+    # 6.40.3: a page of videos with the thumbnails of others down its side, a face on each
     side_mp4 = os.path.join(TMP, "side.mp4")
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "5", "-i", "-",
                           "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", side_mp4], stdin=subprocess.PIPE)

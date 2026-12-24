@@ -233,7 +233,7 @@ check("auto size: a caption's longest word fits the frame at 250%",
       engine.text_width("UNBELIEVABLE", huge, "classic") <= 2 * (540 - 70)
       and huge < cap_fs(["absolutely", "unbelievable"], caption_size=250, words_per_line=2, caption_fit=False), huge)
 check("auto size never grows a caption", cap_fs(["hi"]) == cap_fs(["hi"], caption_fit=False))
-# 6.40.2: a clip's captions are one size, instead of each growing or shrinking with its own length
+# 6.40.3: a clip's captions are one size, instead of each growing or shrinking with its own length
 lines_ = [["i", "am", "so"], ["what", "the", "hell"], ["everything", "i", "wanted"], ["absolutely", "not", "going"], ["congratulations", "everybody", "tonight"]]
 for font in engine.FONT_GLYPH:
     full = cap_fs(["hi"], caption_font=font)

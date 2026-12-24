@@ -83,7 +83,7 @@ game = [rng.integers(60, 180, (H // 40, W // 40, 1), dtype=np.uint8).repeat(3, 2
 def cam(frame, x, y, w, h, f, tint, t=None):
     frame[y:y + h, x:x + w] = tint
     fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
-    if t is not None:                      # someone in front of a camera, not a photo of them (6.40.2)
+    if t is not None:                      # someone in front of a camera, not a photo of them (6.40.3)
         fx, fy = fx + round(6 * np.sin(1.7 * t)), fy + round(4 * np.sin(1.1 * t))
     frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
 

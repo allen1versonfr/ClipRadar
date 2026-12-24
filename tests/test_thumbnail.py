@@ -1,6 +1,6 @@
 """
 Make a thumbnail in Export VOD (6.39.0, thumbnail.py and web/src/features/thumbnail): the frames it finds (with a facecam, the
-face in it; apart from each other; others the next time; from the cut video once parts are cut out), the words, the saved
+face in it, really there in the picture that's saved; apart from each other; others the next time; from the cut video once parts are cut out), the words, the saved
 picture; then the screen itself against the real server in a real browser: six made, one changed, saved and taken back.
 
 Needs FFmpeg; the screen also the React build (cd web && npm run build) and Playwright (skipped without them).
@@ -62,9 +62,10 @@ tmp = tempfile.mkdtemp(prefix="vc_thumb_")
 
 def matte(rgb):
     """A stand-in for the model (13 MB, not downloaded here): someone in the middle, and someone else at the edge."""
-    a = np.zeros(rgb.shape[:2], np.float32)
-    h, w = a.shape
-    a[int(h * .08):, int(w * .12):int(w * .8)] = 1
+    h, w = rgb.shape[:2]
+    y, x = np.mgrid[:h, :w]
+    wave = 6 * np.sin(x / 5) + 6 * np.sin(y / 5)        # as hair is: a straight outline is a TV's
+    a = ((y > h * .08 + wave) & (x > w * .12 + wave) & (x < w * .8 + wave)).astype(np.float32)
     a[int(h * .5):, :int(w * .05)] = 1
     return a
 
@@ -146,6 +147,42 @@ if faces_on:
     check("a cut-out that misses the face isn't used", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "no.png")) is None)
     cutout.matte_impl[0] = lambda rgb: np.ones(rgb.shape[:2], np.float32)
     check("nor one that kept everything", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "no.png")) is None)
+
+    # 6.40.2: dark hair in front of a dark TV, and the model takes a corner of the TV for hair
+    def by_a_tv(rgb):
+        a = matte(rgb)
+        h, w = a.shape
+        a[int(h * .1):int(h * .6), int(w * .7):int(w * .88)] = 1
+        return a
+    cutout.matte_impl[0] = matte
+    check("a cut-out with a wavy outline is used", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "yes.png")) is not None)
+    cutout.matte_impl[0] = by_a_tv
+    check("one with a piece of a TV on it isn't", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "no.png")) is None)
+
+    # 6.40.2: a face has to be in the picture that's saved, not in the keyframe seconds before it
+    cutout.matte_impl[0] = matte
+    now_and_then = os.path.join(tmp, "now and then.mp4")        # a face for 1 second in every 5, from each keyframe on
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x59646b:size=1280x720:rate=10:duration=60", "-loop", "1", "-i", FACE,
+                    "-filter_complex", "[1]scale=400:500[f];[0][f]overlay=760:120:shortest=1:enable='lt(mod(t,5),1)'[v]", "-map", "[v]", "-t", "60", "-g", "50",
+                    "-keyint_min", "50", "-sc_threshold", "0", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", now_and_then], check=True)
+    coming = project("coming", now_and_then)
+    thumbnail.find(coming)
+    got = thumbnail.view(coming)["frames"]
+    wrong = [x["t"] for x in got if bool(x["face"]) != (x["t"] % 5 < .95)]
+    check("a face is in the frame that's saved", any(x["face"] for x in got) and not wrong, [(x["t"], x["face"]) for x in got])
+
+    # 6.40.2: something that only looks like a face at first
+    big = framing._spread_frame(irl_vod, 5.0, False)
+    real = max(framing.detect_fine(big[None])[0], key=lambda b: b[4])
+    check("a second look at a real face agrees", framing.second_look(big, real) > .8, framing.second_look(big, real))
+    check("and at a wall it doesn't", framing.second_look(big, [.05, .2, .3, .6]) < .3, framing.second_look(big, [.05, .2, .3, .6]))
+    parcel = [.02, .1, .5, .95, .99]
+    check("so the real one is picked, not a bigger parcel", thumbnail._look(big, [parcel, list(real)], None)[1] == [round(float(v), 4) for v in real[:4]])
+    check("and a parcel alone is no face", thumbnail._look(big, [parcel], None)[1] is None)
+    check("a face that sticks out of the facecam isn't cut out of it", thumbnail._entry("1", 1, "", [.4, .1, .6, .5], [.35, .2, .3, .5], 1, "")["cam"] is None
+          and thumbnail._entry("1", 1, "", [.4, .25, .6, .5], [.35, .2, .3, .5], 1, "")["cam"] == [.35, .2, .3, .5])
+    tall = big[:, 200:]
+    check("in a tall video too", framing.second_look(np.ascontiguousarray(tall), [(real[0] * 640 - 200) / 440, real[1], (real[2] * 640 - 200) / 440, real[3]], 440 * 2 / 720) > .8)
     cutout.matte_impl[0] = None
     if not REAL:
         import http.server

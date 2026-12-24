@@ -23,7 +23,7 @@ export function camsAt(segs: CamSeg[] | null | undefined, t: number): CamSeg | n
   for (const s of segs) { if (s.t <= t + 1e-3) at = s; else break }
   return at
 }
-/** While a clip's own boxes are being looked for (6.40.2): the ones nearest to it in time that are known, from the clips
+/** While a clip's own boxes are being looked for (6.40.3): the ones nearest to it in time that are known, from the clips
  *  looked at already. A streamer's camera is mostly where it just was; the box drawn in Layout often isn't on it, so the
  *  first moments of a clip showed the wrong part of the picture. Not a box added by hand: that's for its own clip. */
 export function nearbyCams(known: Array<CamSeg[]>, start: number): CamSeg[] | null {

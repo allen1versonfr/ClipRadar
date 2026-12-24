@@ -16,7 +16,7 @@ describe('facecams that follow by themselves (6.16.0)', () => {
     expect(camsAt([], 5)).toBeNull()
     expect(camsAt(null, 5)).toBeNull()
   })
-  it('until a clip has been looked at, shows the camera where the nearest clip had it (6.40.2)', () => {
+  it('until a clip has been looked at, shows the camera where the nearest clip had it (6.40.3)', () => {
     const later: CamSeg[] = [{ t: 300, rects: [B], faces: [fb], src: ['auto'] }]
     expect(nearbyCams([later, segs], 130)).toEqual([{ t: 130, rects: [B], faces: [fb], src: ['fixed'] }])       // not the box added by hand
     expect(nearbyCams([segs, later], 290)![0]!.src).toEqual(['auto'])

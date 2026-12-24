@@ -38,7 +38,7 @@ import procjob
 VERSION = 5
 MAX_CAMS = 4
 MAX_SEGS = 8
-LEAD = 5.0                  # 6.40.2: at least this much before a clip is looked at too, so where its camera starts is known
+LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
 GRID = 10.0                 # clips are looked at in whole tens of seconds: trimming one a little asks nothing again
 SPARSE = 8.0                # keyframes further apart than this: ordinary frames instead, one every 2 s
 FAR_W, FAR_H = 5.0, 3.0      # a camera's border is looked for this many faces away
@@ -135,7 +135,7 @@ def _inner(frame: np.ndarray, face) -> np.ndarray:
 
 def is_still(a: np.ndarray, b: np.ndarray, face) -> Optional[bool]:
     """A face looks exactly the same in two looks some seconds apart: it's a picture (a thumbnail beside a video, a
-    poster, a paused video), not someone in front of a camera (6.40.2). Measured on a 1.5 to 8 Mbit/s stream, a picture
+    poster, a paused video), not someone in front of a camera (6.40.3). Measured on a 1.5 to 8 Mbit/s stream, a picture
     changes by 3 at most and someone sitting as still as they can by 12 or more. None: too small or too plain to say."""
     p, q = _inner(a, face), _inner(b, face)
     if not p.size or p.shape != q.shape or min(float(p.std()), float(q.std())) < 8:
@@ -276,7 +276,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
     out = []
     places = group(ts, dets)
     if gray is not None:
-        # 6.40.2: a thumbnail beside a video never moves; nor is a camera known from the rest of the video one of these
+        # 6.40.3: a thumbnail beside a video never moves; nor is a camera known from the rest of the video one of these
         pictures = [p for p in places if _picture(gray, ts, p)]
         places = _split([p for p in places if not any(p is q for q in pictures)], gray)
         known = [h for h in known or [] if not any(_alike(h["face"], q["face"]) for q in pictures)]
@@ -456,7 +456,7 @@ def _borders(m: np.ndarray, times: float = 2.0) -> np.ndarray:
     after = (run[np.minimum(at + 9, n)] - run[np.minimum(at + 1, n - 1)]) / np.maximum(1, np.minimum(at + 9, n) - np.minimum(at + 1, n - 1))
     sharp = np.median(step, axis=0)
     peak = sharp >= np.maximum(5.0, 0.999 * np.maximum.reduce([np.roll(sharp, k) for k in (-3, -2, -1, 0, 1, 2, 3)]))
-    # 6.40.2: and it goes on changing further out, as a game does. Someone who sways makes a narrow band of change along
+    # 6.40.3: and it goes on changing further out, as a game does. Someone who sways makes a narrow band of change along
     # their own outline, with the still room past it: that was taken for the camera's border, and cut them off on one side
     out_, in_ = _beyond(moves), _beyond(moves[::-1])[::-1]
     return np.where(peak & (after > times * before + 4.0) & (out_[1:] > 0.4 * after), sharp,
@@ -763,7 +763,7 @@ def auto_box(face, shape: Optional[dict] = None, edges: Optional[list] = None) -
     w, h = min(1.0, fw * kw), min(1.0, fh * kh)
     x, y = cx - w * ox, cy - h * oy
     x, y = min(max(x, 0.0), 1 - w), min(max(y, 0.0), 1 - h)
-    # nearly at the picture's edge: up to it. The other side stays (6.40.2: the whole box was moved over, off the person)
+    # nearly at the picture's edge: up to it. The other side stays (6.40.3: the whole box was moved over, off the person)
     # (not around a cut-out camera: what's beside it there is the game)
     near = 0.0 if bare else 0.03
     x2, y2 = 1.0 if x + w > 1 - near else x + w, 1.0 if y + h > 1 - near else y + h

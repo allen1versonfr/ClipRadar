@@ -155,7 +155,7 @@ describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
     expect(titleSize(longTitle, o())).toBe(40)
     expect(titleSize(longTitle, o({ title_fit: false }))).toBe(64)
   })
-  it('6.40.2: a clip\'s captions are one size, whatever their length (test_captions_anim.py: the same numbers)', () => {
+  it('6.40.3: a clip\'s captions are one size, whatever their length (test_captions_anim.py: the same numbers)', () => {
     const size = (t: string, p = {}) => captionSize(t.split(' '), o(p), 940)
     expect(size('I AM SO')).toBe(86)
     expect(size('ABSOLUTELY NOT GOING')).toBe(86)

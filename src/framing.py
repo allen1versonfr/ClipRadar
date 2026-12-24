@@ -43,6 +43,7 @@ TARGETS = ("auto", "largest", "left", "right", "point")
 MOVED_LOOKS = 2              # ... but the only face there, where nobody was before, is the same person after this many looks
 KEEP_SCORE = 0.6              # a weaker detection still counts when it's the face already followed (a turned head)
 FINE_BELOW = 0.9              # the first look found the face in fewer frames than this: look again at twice the size
+SECOND_ZOOMS = (2, 3, 4.5, 6.5)     # how much bigger than the face the picture around it is, in a second look
 CHUNK = 32                    # frames read and looked at together (a long clip never sits in memory whole)
 CUT_DIFF = 28.0               # a new shot: the picture changes this much (mean, 0-255) ...
 CUT_HIST = 0.12               # ... and its colours this much (0-2; within a shot, 0.01 to 0.03), from one look to the next
@@ -228,6 +229,44 @@ def detect_fine(big: np.ndarray, min_score: float = 0.0) -> list:
         c = np.array([f[4] for f in faces])
         res.append([faces[k] for k in _nms(b, c, 0.3)])
     return res
+
+
+def second_look(frame: np.ndarray, face, shape: float = 16 / 9) -> float:
+    """How sure it is that this really is a face, 0-1 (6.40.2). Looked at again nearer, from further away and mirrored, a
+    face is still found; a crumpled parcel, a sleeve or a bottle that looked like one (scored up to 0.99) mostly isn't. shape: the video's width / height, as frame is stretched."""
+    H, W = frame.shape[:2]
+    fw, fh = max(1.0, (face[2] - face[0]) * W), max(1.0, (face[3] - face[1]) * H)
+    cx, cy = (face[0] + face[2]) / 2 * W, (face[1] + face[3]) / 2 * H
+    looks, wants = [], []
+    for zoom in SECOND_ZOOMS:
+        # the face is 1/zoom of the picture's height, and has its real proportions in it
+        h = fh * zoom
+        w = h * (IN_W / IN_H) * (W / H) / shape
+        # rows first, then columns: outside the frame is black
+        rows = _weights(cy, h, IN_H, H) @ frame.reshape(H, -1).astype(np.float32)
+        pic = np.einsum("xw,ywc->yxc", _weights(cx, w, IN_W, W), rows.reshape(IN_H, W, 3), optimize=True).astype(np.uint8)
+        looks += [pic, pic[:, ::-1]]
+        wants += [(0.5 - fw / w / 2, 0.5 - 0.5 / zoom, 0.5 + fw / w / 2, 0.5 + 0.5 / zoom)] * 2
+    return float(np.mean([max((f[4] for f in found if _overlap(f, want) > 0.3), default=0.0)
+                          for found, want in zip(detect(np.stack(looks), 0.3), wants)]))
+
+
+def _weights(mid: float, size: float, n: int, full: int) -> np.ndarray:
+    """How much each of a frame's `full` pixels counts in each of n, spread over `size` pixels around mid. Several samples
+    for each of the n, so a big part is averaged down and not skipped through."""
+    k = max(1, int(np.ceil(size / n)))
+    at = mid - size / 2 + (np.arange(n * k) + 0.5) * size / (n * k) - 0.5
+    i = np.floor(at).astype(int)
+    out = np.zeros((n, full), np.float32)
+    for j, part in ((i, 1 - (at - i)), (i + 1, at - i)):
+        ok = (j >= 0) & (j < full)
+        np.add.at(out, (np.arange(n * k)[ok] // k, j[ok]), part[ok] / k)
+    return out
+
+
+def _overlap(a, b) -> float:
+    both = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both + 1e-9)
 
 
 # ---------------------------------------------------------------- following a face
@@ -742,7 +781,7 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
 
 
 def pictures(video: str, duration: float, frames: np.ndarray, homes: list) -> list:
-    """Which of a video's likely cameras (framecams.homes) are pictures: thumbnails beside a video, a poster (6.40.2).
+    """Which of a video's likely cameras (framecams.homes) are pictures: thumbnails beside a video, a poster (6.40.3).
     A few of the looks they're in are compared with the video some seconds later: a picture is just the same."""
     from concurrent.futures import ThreadPoolExecutor
 

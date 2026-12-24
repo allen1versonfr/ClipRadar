@@ -616,7 +616,7 @@ FONT_GLYPH = {"classic": (0.6, 0.51), "montserrat": (0.45, 0.38), "poppins": (0.
               "anton": (0.26, 0.25), "bebas": (0.28, 0.28), "bangers": (0.23, 0.23), "luckiest": (0.44, 0.45)}
 TITLE_GROW = 1.3                   # Auto size makes a short title at most this much bigger
 FIT_MIN = 0.6                      # ... and a long one (or caption) at most this much smaller, unless a word won't fit
-CAP_NEAR = 0.9                     # 6.40.2: a caption may be this much smaller to stay on one line (caption_size)
+CAP_NEAR = 0.9                     # 6.40.3: a caption may be this much smaller to stay on one line (caption_size)
 FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more lines than it may, down to this
 
 
@@ -737,7 +737,7 @@ def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lin
 
 
 def caption_size(text: str, base: int, width: float, font: str, fit: bool = True) -> int:
-    """A caption's font size, from base (Text › Size). Auto size (fit) keeps the captions of a clip one size (6.40.2: each
+    """A caption's font size, from base (Text › Size). Auto size (fit) keeps the captions of a clip one size (6.40.3: each
     was sized by its own length, so they grew and shrank from line to line): a little smaller (to CAP_NEAR) when that
     keeps one on a single line, else its size on two lines, and smaller only when it needs a third or a word is too wide.
     Keep in step with captionSize in web/src/features/review/draw.ts."""
