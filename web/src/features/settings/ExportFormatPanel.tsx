@@ -153,7 +153,7 @@ export function ExportFormatPanel() {
         <span className="th-help"><label className="chk"><input type="checkbox" checked={pr.wide_backup.on} data-testid="ex-wide-on"
             onChange={e => setPref({ wide_backup: { ...pr.wide_backup, on: e.target.checked } })} />
           <span>Save horizontal backups</span></label>
-          <Help label="Save horizontal backups" text="Each clip you render also gets a wide copy showing the whole picture, saved after your clips are done and never while you're in a game. A horizontal compilation uses it, even once the stream is deleted. What you muted or bleeped stays so. Clips that are wide already, or have a YouTube edit, don't get one." /></span>
+          <Help label="Save horizontal backups" text="Each clip you render also gets a wide copy showing the whole picture, saved after your clips are done and never while you're in a game. A horizontal compilation uses it, even once the stream is deleted. It's the clip as it was streamed: nothing muted or bleeped, and no captions, title, sounds or watermark, so careful if you post one yourself. A compilation puts your mutes, bleeps and the rest back on its own copy. Clips that are wide already, or have a YouTube edit, don't get one." /></span>
         {pr.wide_backup.on && <div className="form-grid">
           <div className="fld">Backup size
             <Seg label="Backup size" value={String(pr.wide_backup.size)} options={WIDE_SIZE} onChange={k => setPref({ wide_backup: { ...pr.wide_backup, size: Number(k) } })} /></div>

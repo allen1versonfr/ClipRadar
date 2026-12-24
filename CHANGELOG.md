@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.36.0] - 24/12/2026
+
+### Changed
+- **Horizontal backups are uncensored and unedited.** A backup is now the clip as it was streamed: nothing muted or bleeped, and none of the
+  clip's sound effects, volume, colours or watermark. It had those in 6.35.0.
+  - Compilations stay censored: the clip's mutes, bleeps and other edits are put on a copy when one goes in a compilation. If what's
+    censored in a clip can't be worked out, its backup is kept but no compilation uses it.
+  - Backups from 6.35.0 are made again by themselves, for clips still in Exports whose stream is still on your PC. The others stay as they are.
+
 ## [6.35.0] - 24/12/2026
 
 ### Added

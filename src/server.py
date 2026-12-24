@@ -2055,6 +2055,7 @@ def start(port: int = PORT):
         render_queue.apply_perf()
         import widebackup
         widebackup.start()               # 6.35.0: horizontal backups that were waiting when Clip Radar closed
+        widebackup.renew()               # 6.36.0: and those that still have the clip's edits in them
         import gamehold
         gamehold.start(render_queue.hold_changed)     # heavy work waits while a game is in front
         updater.start_background(log=_say)

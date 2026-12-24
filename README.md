@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.35.0" src="https://img.shields.io/badge/version-6.35.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.36.0" src="https://img.shields.io/badge/version-6.36.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -147,7 +147,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.31 | **Uploads finish by themselves**, all on one YouTube page |
 | 24 Dec | 6.32 | **The content check can look at the picture**: a real gun, smoking or vaping, and nudity |
 | 24 Dec | 6.33 | **Suggest segments follows a camera out and about**: from a room to a car, a court and a shop |
-| 24 Dec | 6.34 to 6.35 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide backup of each clip |
+| 24 Dec | 6.34 to 6.36 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide, unedited backup of each clip |
 
 ### What's next
 
