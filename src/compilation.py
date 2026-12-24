@@ -2,7 +2,9 @@
 Compilations (6.15.0, F10 of docs/plans/clip-intelligence-future.md): the clips you picked, one after another
 in one video. "Best of December", every time he rages, a running joke from its first stream to its last.
 
-It joins finished renders, with the captions, layout and title they already have; nothing is cut again. Each is brought to
+A horizontal one is made of the clips' horizontal backups, as they were streamed (6.37.0); a vertical one of finished renders,
+with the captions, layout and title they already have. Each clip is then listened to and checked afresh for words to mute or
+bleep (_bad_words). Each is brought to
 the same size, frame rate and sound first (a clip of another shape is fitted inside, with bars), then they're joined
 without encoding a second time. The result goes in VODs > Compilations and is its own file: the clips aren't touched.
 
@@ -46,9 +48,10 @@ _pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its p
 
 def _files(c, ids: list, shape: str = "") -> dict:
     """{moment id: (path, length, how, render id)}: its newest render still on the disk, on its own or a linked moment (live
-    and VOD), or its horizontal backup when no render is. For a horizontal video (6.35.0), how is "wide" (a wide render or
-    a horizontal backup), "remake" (one can be made from the stream, still on this PC) or "blur" (it goes in as it is, on a
-    blurred background); path is what there is now. For a vertical one a vertical render goes before a wide one."""
+    and VOD), or its horizontal backup when no render is. For a horizontal video how is "wide" (its backup: the clip as it was
+    streamed), "remake" (one can be made from the stream, still on this PC), "edited" (a wide render, with the clip's edits in
+    it) or "blur" (the clip goes in as it is, on a blurred background), the first there is (6.37.0: backups before renders);
+    path is what there is now. For a vertical one a vertical render goes before a wide one."""
     links: dict = {}
     some = json.dumps(ids)
     for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN {_IDS} OR b IN {_IDS}", (some, some)):
@@ -61,7 +64,7 @@ def _files(c, ids: list, shape: str = "") -> dict:
                            s.stream_id = m.stream_id WHERE v.moment_id IN {_IDS} AND v.path <> '' ORDER BY v.rendered_at DESC""",
                        (json.dumps(want),)):
         by.setdefault(r[0], []).append(r)
-    backups, seen, out = widebackup.files(), {}, {}
+    backups, clean, seen, out = widebackup.files(), widebackup.files(clean=True), {}, {}
     for m in ids:
         rows = [r for x in [m, *sorted(links.get(m, ()))] for r in by.get(x, [])]
         there = [r for r in rows if os.path.isfile(r[1])]
@@ -71,12 +74,14 @@ def _files(c, ids: list, shape: str = "") -> dict:
         got = lambda r, how, path="": (path or r[1], _length(r[2], r[3]), how, r[4])        # noqa: E731
         flat = next((r for r in there if not _wide(r)), None)
         if shape == "horizontal":
-            r = next((r for r in rows if r in kept or (r in there and _wide(r))), None)
+            r = next((r for r in rows if r[4] in clean), None)
             if r:
-                out[m] = got(r, "wide", "" if r in there and _wide(r) else backups[r[4]])
+                out[m] = got(r, "wide", clean[r[4]])
                 continue
+            r = next((r for r in rows if r in kept or (r in there and _wide(r))), None)
+            old = got(r, "edited", "" if r in there and _wide(r) else backups[r[4]]) if r else got(there[0], "blur")
             r = next((r for r in rows if widebackup.source(r[4], r[2], r[3], r[6], r[7], r[9] or "", r[10] or "", r[8], seen)), None)
-            out[m] = (there[0][1], _length(r[2], r[3]), "remake", r[4]) if r else got(there[0], "blur")
+            out[m] = (old[0], _length(r[2], r[3]), "remake", r[4]) if r else old
         elif shape == "vertical" and flat:
             out[m] = got(flat, "")
         else:
@@ -138,6 +143,12 @@ def plan(ids, order: str = "oldest", shape: str = "") -> dict:
             "missing_ids": [r[0] for r in got if r[0] not in files]}
 
 
+def pick_shape(ids, order: str = "oldest") -> str:
+    """Auto (6.37.0): horizontal when most of the clips can be shown as they were streamed, "" (the shape most have) if not."""
+    hows = [x["how"] for x in plan(ids, order, "horizontal")["clips"]]
+    return "horizontal" if hows and 2 * sum(h in ("wide", "remake") for h in hows) >= len(hows) else ""
+
+
 def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", offset: int = 0, limit: int = PAGE,
           least: int = 0, month: str = "") -> dict:
     """The clips that can go in a compilation, those whose rendered file is on this PC: {"clips": [{"moment_id", "title",
@@ -197,10 +208,10 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
     return out
 
 
-def clip_path(moment_id) -> str:
-    """The rendered file of one clip, "" when it isn't on this PC."""
+def clip_path(moment_id, shape: str = "") -> str:
+    """The rendered file of one clip, "" when it isn't on this PC. shape: the one a video of that shape would use."""
     try:
-        got = plan([moment_id])["clips"]
+        got = plan([moment_id], shape=shape)["clips"]
     except ValueError:
         return ""
     return got[0]["path"] if got else ""
@@ -302,9 +313,47 @@ def _shape(infos: list) -> str:
     return "vertical" if tall * 2 >= len(infos) else "horizontal"
 
 
-def _one(src: str, info: dict, out: str, size: tuple, check):
+CENSOR = ("mute", "bleep", "off")
+
+
+def censor_default() -> str:
+    """What's picked for a new compilation: Settings › Content check's way of censoring, or muting when it's off there."""
+    import safety
+    mode = safety.load_config().get("censor")
+    return mode if mode in ("mute", "bleep") else "mute"
+
+
+def _bad_words(path: str, title: str, length: float, mode: str, model: str, lang: str, check, waiting) -> list:
+    """6.37.0: [(start, end, mode)] to censor in one clip of the compilation. Listened to and checked afresh, by Settings ›
+    Content check's words and categories: what was muted or let through in the clip itself doesn't count. Raises when it can't be
+    listened to: the compilation isn't made rather than made uncensored."""
+    import safety
+    import whisper
+    if mode == "off":
+        return []
+    cfg = dict(safety.load_config(), enabled=True, censor=mode, sensitivity="all")
+    try:
+        if not whisper.whisper_available():
+            raise RuntimeError("the speech model is unavailable")
+        audio = whisper.extract_audio(path, 0.0, length)
+        if audio is None:
+            raise RuntimeError("its sound couldn't be read")
+        words = [] if audio.size < 1600 else whisper.transcribe(audio, model, lang, lambda m: None, check=check,
+                                                                who="a compilation", waiting=waiting)
+    except engine.Cancelled:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Couldn't listen for words to censor in \"{title}\" ({str(e)[:160]}), so the "
+                           "compilation wasn't made. Try again, or set Censoring to Leave in.") from e
+    _words, spans, _mode = safety.censored(words, safety.scan(words, "", "", cfg), cfg)
+    return [(a, min(b, length), mode) for a, b in spans]
+
+
+def _one(src: str, info: dict, out: str, size: tuple, check, spans: list | None = None, level: bool = False):
     """One clip at the compilation's size, frame rate and sound (silence where it has none), the same length for both. In a
-    horizontal video, a clip that's taller goes on a blurred copy of itself (6.35.0; bars before), as Layout › Blur-fit does."""
+    horizontal video, a clip that's taller goes on a blurred copy of itself (6.35.0; bars before), as Layout › Blur-fit does.
+    spans: [(start, end, mode)] to mute or bleep. level: its sound at the usual volume (a backup has its stream's own, and a
+    quiet stream's would be lost next to the others)."""
     w, h = size
     fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic"
     if w > h and info["width"] * h < info["height"] * w * 0.98:
@@ -314,12 +363,22 @@ def _one(src: str, info: dict, out: str, size: tuple, check):
     else:
         vf = f"[0:v:0]{fit},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p[v]"
     dur = max(0.1, float(info["duration"]))
-    snd = ["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0,apad"] if info["has_audio"] else ["-map", "1:a:0"]
+    af = ("loudnorm=I=-14:TP=-1.5:LRA=11," if level else "") + "aresample=48000:async=1:first_pts=0,apad"
+    cmds = f"{out}.cmd"
+    if spans and info["has_audio"]:
+        import render
+        graph, timed = render.mute_graph(spans, dur, af, cmd_name=os.path.basename(cmds))
+        if timed:
+            with open(cmds, "w", encoding="utf-8") as f:
+                f.write(timed)
+        vf, snd = f"{vf};{graph}", ["-map", "[a]"]
+    else:
+        snd = ["-map", "0:a:0", "-af", af] if info["has_audio"] else ["-map", "1:a:0"]
     quiet = [] if info["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     name, args = engine.video_encoder(engine.RenderOpts())
     engine.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-i", src, *quiet, "-filter_complex", vf, "-map", "[v]", *snd,
                 "-t", f"{dur:.3f}", *args, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                "-video_track_timescale", "90000", out], check=check)
+                "-video_track_timescale", "90000", out], check=check, cwd=os.path.dirname(out))
 
 
 def _free_name(folder: str, name: str) -> str:
@@ -331,7 +390,10 @@ def _free_name(folder: str, name: str) -> str:
 
 
 def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, check=lambda: None, step=lambda s: None,
-         log=lambda s: None) -> dict:
+         log=lambda s: None, censor: str = "off", model: str = "small", lang: str = "") -> dict:
+    """censor: mute, bleep or off (_bad_words), on every clip in it, whatever was done in the clip itself."""
+    if shape not in SHAPES:
+        shape = pick_shape(ids, order)
     p = plan(ids, order, shape)
     clips = p["clips"]
     if len(clips) < MIN_CLIPS:
@@ -344,7 +406,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
     if shape not in SHAPES:
         shape = _shape(infos)
         if shape == "horizontal":               # Auto, and most are wide: the others are found wide too
-            return make(ids, name, order, shape, progress, check, step, log)
+            return make(ids, name, order, shape, progress, check, step, log, censor, model, lang)
     total = sum(float(i["duration"]) for i in infos)
     folder = locations.folder("compilations")
     os.makedirs(folder, exist_ok=True)
@@ -374,7 +436,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
                     got = os.path.join(tmp, f"wide_{i:03d}.mp4")
                     widebackup.make(item, got, check)
                 infos[i] = engine.probe(got)
-                x["path"] = got
+                x["path"], x["how"] = got, "wide"
             except engine.Cancelled:
                 raise
             except Exception as e:      # noqa: BLE001  it still goes in, on a blurred background
@@ -382,21 +444,21 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
                 log(f"Couldn't make \"{x['title']}\" wide from its stream: {str(e)[:200]}")
             progress(0.95 * first * (n + 1) / len(todo))
         total = sum(float(i["duration"]) for i in infos)
-        done = 0.0
+        done, bad = 0.0, 0
         parts = []
         for i, (x, info) in enumerate(zip(clips, infos)):
             check()
             gamehold.wait(check, lambda what: step(f"Waiting for {what}"))
             step(f"Getting clip {i + 1} of {len(clips)} ready")
             part = os.path.join(tmp, f"{i:03d}.mp4")
-            path, edits = x["path"], widebackup.edits(x["path"], x["render"])
-            if edits:                           # 6.36.0: a backup is the bare clip: what you muted, bleeped or added goes on here
-                path = os.path.join(tmp, f"edited_{i:03d}.mp4")
-                widebackup.finish(x["path"], edits, path, check)
-                info = engine.probe(path)
-            _one(path, info, part, SHAPES[shape], check)
-            if edits:
-                os.remove(path)
+            spans = []
+            if censor != "off" and info["has_audio"]:
+                step(f"Listening for words to censor ({i + 1} of {len(clips)})")
+                spans = _bad_words(x["path"], x["title"], float(info["duration"]), censor, model, lang, check,
+                                   lambda who, i=i: step(f"Waiting for {who}" if who else f"Listening for words to censor ({i + 1} of {len(clips)})"))
+                bad += len(spans)
+                step(f"Getting clip {i + 1} of {len(clips)} ready")
+            _one(x["path"], info, part, SHAPES[shape], check, spans, level=x["how"] == "wide")
             parts.append(part)
             done += float(info["duration"])
             progress(0.95 * (first + (1 - first) * done / max(total, 0.1)))
@@ -424,7 +486,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
                                   "clips": len(clips), "moments": [x["moment_id"] for x in clips]})
     log(f"Saved {os.path.basename(out)}: {len(clips)} clips, {total:.0f} s.")
     return {"name": os.path.basename(out), "folder": folder, "clips": len(clips), "duration": round(total, 1), "shape": shape,
-            "missing": p["missing"]}
+            "censored": bad, "missing": p["missing"]}
 
 
 def _sweep():
@@ -440,6 +502,10 @@ def start(S, body: dict) -> dict:
     """POST /api/compilation: the job that makes one. One at a time."""
     ids, order = body.get("moments"), str(body.get("order") or "oldest")
     name, shape = str(body.get("name") or "").strip()[:80], str(body.get("shape") or "")
+    censor = str(body.get("censor") or "")
+    if censor not in CENSOR:
+        censor = censor_default()
+    model, lang = str(body.get("whisper_model") or "small")[:40], str(body.get("language") or "")[:10]
     if len(plan(ids if isinstance(ids, list) else [], order)["clips"]) < MIN_CLIPS:      # said now, not by a job that fails
         raise ValueError("A compilation needs at least 2 clips whose rendered files are still on this PC.")
     if not _making.acquire(blocking=False):
@@ -448,7 +514,8 @@ def start(S, body: dict) -> dict:
     def go():
         try:
             _sweep()
-            return make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job))
+            return make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job),
+                        censor, model, lang)
         finally:
             _making.release()
     try:

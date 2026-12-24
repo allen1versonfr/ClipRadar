@@ -152,6 +152,15 @@ def main():
 
     def stop():
         raise engine.Cancelled()
+    # 6.37.0: more words to censor than fit on a command line go in a file beside the part
+    import render
+    n = render.SPANS_INLINE + 20
+    long = clip("long.mp4", "red", "360x640", 30, 8)
+    for mode in ("mute", "bleep"):
+        part = os.path.join(WORK, f"many_{mode}.mp4")
+        compilation._one(long, engine.probe(long), part, (1080, 1920), lambda: None, [(k * 6 / n, k * 6 / n + 0.01, mode) for k in range(n)], level=True)
+        i = engine.probe(part)
+        check(f"many words to {mode}", i["has_audio"] and abs(i["duration"] - 8) < 0.2, i)
     check("cancel stops it", refused(lambda: compilation.make([1, 2], "stopped", "oldest", check=stop), engine.Cancelled))
     left = os.listdir(r["folder"])
     check("nothing half-made is left", sorted(left) == sorted([r["name"], r2["name"]]), left)

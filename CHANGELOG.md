@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.37.0] - 24/12/2026
+
+### Changed
+- **Horizontal compilations are made of your horizontal backups**, as the clips were streamed. None of a clip's own mutes, bleeps, sounds,
+  colours or watermark is carried over any more. A clip with no backup gets one from its stream while that's on your PC; with neither, its
+  finished version is used, and Compilations says how many.
+  - Auto picks Horizontal when most of the clips have a backup or can get one.
+  - Backups are brought to the same volume as each other in the video. Watch it through plays them too.
+  - Clips that are wide already, or have a YouTube edit, get a backup as well.
+
+### Added
+- **Compilations are censored afresh.** Clip Radar listens to every clip in the video and mutes or bleeps the words it finds, by the words in
+  Settings › Content check. Pick Mute, Bleep or Leave in under Censoring. It's on Mute to start with, or Bleep if that's what Content check uses.
+  - Each clip has to be listened to, so a compilation takes longer. If one can't be, the video isn't made, so nothing goes in unchecked.
+
 ## [6.36.0] - 24/12/2026
 
 ### Changed

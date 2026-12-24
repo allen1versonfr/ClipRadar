@@ -1392,9 +1392,11 @@ export type MissedMoments = z.infer<typeof MissedMoments>
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
   clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0),
-    /** 6.35.0, for a horizontal video: wide already, made wide from its stream, or on a blurred background */
-    how: z.enum(['', 'wide', 'remake', 'blur']).catch('').default('') })).default([]),
-  missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]) })
+    /** for a horizontal video: its backup, one made from its stream, a wide render with its edits, or on a blurred background */
+    how: z.enum(['', 'wide', 'remake', 'edited', 'blur']).catch('').default('') })).default([]),
+  missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]),
+  /** 6.37.0: the shape Auto picks ("" when it's the shape most clips have), and the censoring used when none is picked */
+  shape: z.string().default(''), censor: z.enum(['mute', 'bleep', 'off']).catch('mute').default('mute') })
 export type CompilationPlan = z.infer<typeof CompilationPlan>
 /** GET /api/compilation/clips (compilation.clips, 6.24.0): rendered clips that are on this PC */
 export const CompilationClip = z.looseObject({ moment_id: z.number(), title: z.string().default(''), streamer: z.string().default(''),

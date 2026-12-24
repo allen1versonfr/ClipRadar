@@ -687,17 +687,24 @@ COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
     December. There's no limit to how many a video holds.
   - On the right, drag them into order or use the arrows. Watch it through plays
     them one after another before you make anything.
-  - Shape: Horizontal is for a normal YouTube video. Each clip uses its wide
-    version if there is one, or one is made from its stream while that's still
-    on your PC (this takes longer). A clip whose stream is gone goes on a
-    blurred background. It says how many of each before you make the video.
+  - Shape: Horizontal is for a normal YouTube video. It's made of the clips'
+    horizontal backups: each clip as it was streamed, with none of its edits.
+    A clip with no backup gets one from its stream while that's still on your
+    PC (this takes longer). If the stream is gone, a wide version you rendered
+    is used, edits and all, or else the vertical clip on a blurred background.
+    It says how many of each before you make the video. Vertical uses your
+    finished vertical clips. Auto picks Horizontal when most of the clips have
+    a backup or can get one.
+  - Censoring: Mute, Bleep or Leave in. Clip Radar listens to every clip and
+    censors the words it finds, whatever you muted or left in the clips
+    themselves. Settings > Content check says which words. It can miss one, so
+    listen before you post. If it can't listen to a clip, the video isn't made.
   - Save horizontal backups (Settings > Export format, on by default) keeps a
     wide copy of each clip you render, so this works after you delete the
     stream. A backup is uncensored and unedited: the clip as it was streamed,
     without mutes, bleeps, captions, title, sounds or watermark, so check it
-    before you post one yourself. A compilation puts the mutes, bleeps, sounds
-    and watermark back on its own copy, so what you censored stays censored.
-    Watch it through plays the bare backup if the clip itself was deleted.
+    before you post one yourself. Watch it through plays the backups too, so
+    you hear them before the censoring.
     Pick their size and quality there. They're in VODs > Horizontal
     backups; Settings > Storage shows the space they take and deletes them.
   - Give it a name and press Make the video. It's saved in VODs > Compilations.

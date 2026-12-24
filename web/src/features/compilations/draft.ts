@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { getPref, setPref } from '../../prefs'
 
 /** The compilation being put together. Kept, so it's still there after looking for more clips in History, or tomorrow. */
-export type Draft = { moments: number[]; name: string; order: string; shape: string }
+export type Draft = { moments: number[]; name: string; order: string; shape: string; /** 'mute', 'bleep' or 'off'; '' until you pick one */ censor?: string }
 const EMPTY: Draft = { moments: [], name: '', order: 'picked', shape: '' }
 const KEY = 'compilationDraft'
 
