@@ -1,0 +1,37 @@
+# Does Suggest segments follow a stream out and about? (24/12/2026, for 6.33.0)
+
+Three public Just Chatting streams by one streamer, who carries a camera about: a house, a car, a mall, a basketball court, a plane.
+The changes of place or activity were written down from a picture a minute, before running anything on that stream. A cut within 90 seconds
+of one counts. A cut near a smaller change, noted beforehand as fine either way, counts neither for nor against.
+
+| Stream | Changes | 6.32.0 found | 6.33.0 found | Cuts too many, 6.32.0 | 6.33.0 |
+| --- | --- | --- | --- | --- | --- |
+| 9:22 hours, with everything said (Whisper base.en) | 12 | 2 | **10** | 10 | 5 |
+| 6:15 hours, picture only | 10 | 4 | **7** | 3 | 2 |
+| 4:03 hours, picture only | 7 | 4 | **7** | 0 | 0 |
+| **All** | **29** | **10** | **24** | **13** | **7** |
+
+Within 30 seconds, 6.33.0 found 18 of the 29.
+
+**What this doesn't show.** The way of cutting was worked out on the first stream. How much a cut has to save (`segscan.CUT_COST`) was then
+settled looking at all three, so other streams may do a little worse. It's one streamer's streams.
+
+## What it still gets wrong
+
+- Places that look alike: the living room to the kitchen, one lit room to another.
+- A minute or two of silence still ends a part, which is most of the cuts too many on the first stream.
+- A stream at a desktop, going between a browser, an editor and a waiting screen, is cut a lot: 28 parts in 5:50 hours in 6.32.0, and about as
+  many now.
+
+## Games
+
+- A 5:55-hour VALORANT stream with its Twitch category is one part, before and after.
+- With no category known, looking for stretches cut that stream at its matches: 14 parts, where 6.32.0 makes 4. So stretches are only
+  looked for when the Twitch category is known, and never add a cut inside a game.
+- The two made-up streams (`tests/fake_stream.py`) are cut exactly as before.
+
+## How it works
+
+`segscan.looks()` takes each frame's colours, rough layout and where it moves, and `segscan.stretches()` finds all the cuts together (kernel
+change-point detection): the ones that leave each stretch most like itself, with every cut paid for. Before, each moment was compared with the
+minutes around it, against a bar for that stream. The new part takes a few seconds on the 9-hour stream.

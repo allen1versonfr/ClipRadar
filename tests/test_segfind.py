@@ -324,6 +324,57 @@ check("... and its activities are the parts", near([p["start"] for p in parts6],
       and len(parts6) == len(PLAN6), [p["start"] for p in parts6])
 check("finding the parts says how far it's got, to the end", ticks == sorted(ticks) and ticks[-1] == 1.0 and len(ticks) >= 3, ticks)
 
+# 6.33.0: one camera carried about (a room, a court, a car, a shop): always moving, each place with its own light and colours
+def carried(places, seed=3):
+    r = np.random.default_rng(seed)
+    out = []
+    for (red, green, blue), minutes in places:
+        for _ in range(int(minutes * 60 / segscan.STEP)):
+            f = np.empty((18, 32, 3), np.float32)
+            f[:] = (red, green, blue)
+            x, y = r.integers(0, 24), r.integers(0, 12)
+            f[y:y + 6, x:x + 8] = r.uniform(20, 235, 3)                 # someone walking through
+            f *= r.uniform(0.75, 1.25)                                  # the light changing as it moves
+            out.append(np.clip(f + r.normal(0, 14, f.shape), 0, 255))
+    return np.array(out).astype(np.uint8)
+
+
+WALK = [((120, 95, 70), 25), ((60, 110, 190), 40), ((40, 35, 35), 25), ((190, 180, 170), 60)]
+fw = carried(WALK)
+lw = segscan.looks(fw)
+got = [k * segscan.STEP for k in segscan.stretches(lw)]
+check("6.33.0: a camera carried from place to place is cut where the place changes, and nowhere else",
+      len(got) == 3 and all(abs(g - w) <= 10 for g, w in zip(got, (1500, 3900, 5400))), got)
+back = carried([WALK[0][0:1] + (1,), WALK[1][0:1] + (1,)] * 30)
+check("... a picture that goes back and forth every minute (a face, a video) is one stretch",
+      segscan.stretches(segscan.looks(back)) == [], segscan.stretches(segscan.looks(back)))
+check("... one place for two hours isn't cut", segscan.stretches(segscan.looks(carried([(WALK[0][0], 120)]))) == [])
+check("... a video of a few minutes, or none, is no trouble", segscan.stretches(lw[:50]) == [] and segscan.stretches(lw[:0]) == [])
+long_ = carried([(c, m * 5) for c, m in WALK])                          # 12.5 hours
+got = [k * segscan.STEP for k in segscan.stretches(segscan.looks(long_))]
+check("... a 12-hour stream is cut in the same places", len(got) == 3 and all(abs(g - w) <= 20 for g, w in zip(got, (7500, 19500, 27000))),
+      got)
+dw = segscan.describe(fw)
+at = lambda chapter, look=lw: [p["start"] for p in segfind.find([], 9000.0, dw, who="X", chapters=[{"start": 0.0, "game": chapter}],  # noqa: E731
+                                                       ev=segfind.Evidence.build([], 9000.0, dw, look=look))]
+check("... Suggest segments starts a part at each in Just Chatting", len(at("Just Chatting")) == 4, at("Just Chatting"))
+check("... and inside a game, where a new map isn't a new part, none that weren't there before",
+      at("VALORANT") == at("VALORANT", None) and len(at("VALORANT")) < 4, (at("VALORANT"), at("VALORANT", None)))
+stops = []
+
+
+def stop():
+    stops.append(1)
+    raise RuntimeError("cancelled")
+
+
+try:
+    segscan.stretches(lw, stop)
+except RuntimeError:
+    pass
+check("... and Cancel is looked at on the way", len(stops) == 1)
+
+
 for d in (DATA, wd, wd2, wds):
     shutil.rmtree(d, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")

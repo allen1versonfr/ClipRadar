@@ -14,6 +14,8 @@ a part is as long as the activity is.
     are from their own side's (a busy game is far from itself, a still chat close). Over 6 minutes each side, so a game's
     lobby between two matches, a TikTok swiped, or a cut inside a video never counts: what comes after it was there
     before too. Over 30 s each side it catches a short change: the browser's home page between two videos.
+  - stretches() (6.33.0): the whole stream cut where the look of it changes and stays changed, all the cuts chosen
+    together. This is what finds a camera carried from room to room, or a car, a shop and a kitchen.
   - signature() / likeness(): how alike two stretches look, for the names learned from your segments (seglearn.py).
 """
 
@@ -325,6 +327,84 @@ def switch(x: np.ndarray, at: np.ndarray, check=None) -> np.ndarray:
     # ones before it
     before = np.median([arrival(x, np.maximum(0, at - k * SHORT), check=check) for k in (1, 2, 3)], axis=0)
     return np.maximum(0.0, np.minimum(new, here) - before).astype(np.float32)
+
+
+# ---------------------------------------------------------------- the stream's stretches, all at once (6.33.0)
+
+UNIT = 5                   # frames looked at as one (10 s)
+UNITS = 3500               # at most this many of them (9.7 hours at 10 s; a longer video in longer ones)
+SHORTEST = 120.0           # seconds a stretch lasts at least
+CUT_COST = 12.0            # what a cut has to save, in 10 s of picture that's nothing like the rest of its stretch. On three
+                           # real streams out and about: 10 found 25 of 29 changes with 6 cuts too many, 12 found 24 with 4
+ALIKE = 1.0                # the least two frames of a stream are taken to differ, so a stream that hardly changes isn't
+                           # cut on its noise
+
+
+def looks(frames: np.ndarray) -> np.ndarray:
+    """What each frame's colours are (how much of it is how bright, how red, how blue), its rough layout, and where it
+    moves. Not where exactly things are: a camera in someone's hand never stands still, but a car, a shop and a kitchen
+    keep their light and colours."""
+    n = len(frames)
+    out = np.zeros((n, 24 + 12 + 12), np.float32)
+    for s in range(0, n, 4000):                 # a few thousand at a time: a long VOD's frames as numbers are big
+        f = frames[s:s + 4000].astype(np.float32) / 255.0
+        m = len(f)
+        r, g, b = f[..., 0], f[..., 1], f[..., 2]
+        grey = f.mean(-1)
+
+        def share(v, lo, hi):
+            k = np.clip((v - lo) / (hi - lo) * 8, 0, 7.999).astype(np.int8).reshape(m, -1)
+            return np.stack([(k == i).mean(1) for i in range(8)], 1)
+        colours = np.sqrt(np.concatenate([share(grey, 0, 1), share(r - g, -0.3, 0.3), share(b - (r + g) / 2, -0.4, 0.4)], 1) / 3)
+        first = frames[s - 1:s].astype(np.float32).mean(-1) / 255.0 if s else grey[:1]
+        moves = np.abs(np.diff(grey, axis=0, prepend=first))
+        cells = lambda v: v.reshape(m, 3, 6, 4, 8).mean((2, 4))         # noqa: E731
+        rough = np.concatenate([cells(grey), 2.0 * cells(moves)], 2).reshape(m, -1)
+        out[s:s + m] = np.concatenate([colours, rough], 1)
+    return out
+
+
+def stretches(look: np.ndarray, check=None) -> list:
+    """Where the stream's look changes and stays changed, as frame indexes: the cuts that leave each stretch most like
+    itself, with every cut paid for (CUT_COST), found all together rather than one point at a time (kernel change-point
+    detection). A react goes from a face to a video and back all the time, so that mix is what it looks like; a point
+    looked at alone can't know that. Each cut is then put on the frame where one side's look gives way to the other's."""
+    check = _check(check)
+    unit = max(UNIT, int(np.ceil(len(look) / UNITS)))
+    n = len(look) // unit
+    least = max(2, int(round(SHORTEST / (unit * STEP))))
+    if n < 2 * least:
+        return []
+    y = look[:n * unit].reshape(n, unit, -1).mean(1).astype(np.float64)
+    sq = (y * y).sum(1)
+    far = np.maximum(sq[:, None] + sq[None] - 2.0 * y @ y.T, 0.0)
+    same = np.exp(-far / max(ALIKE, float(np.median(far))))
+    check()
+    total = np.zeros((n + 1, n + 1))
+    total[1:, 1:] = same.cumsum(0).cumsum(1)                  # how alike the units of any stretch are, in one look-up
+    diag = np.diag(total).copy()
+    cost = CUT_COST * UNIT / unit
+    best, came = np.full(n + 1, np.inf), np.zeros(n + 1, int)
+    best[0] = -cost
+    for b in range(least, n + 1):
+        if b % CHECK_EVERY == 0:
+            check()
+        a = np.arange(0, b - least + 1)
+        c = best[a] + cost + (b - a) - (total[b, b] - 2.0 * total[a, b] + diag[a]) / (b - a)
+        came[b] = int(c.argmin())
+        best[b] = c[came[b]]
+    cuts, b = [], n
+    while b > 0:
+        b = int(came[b])
+        cuts.append(b * unit)
+    cuts = sorted(cuts)[1:]
+    out, near = [], int(60 / STEP)
+    for a, k, b in zip([0] + cuts, cuts, cuts[1:] + [len(look)]):
+        lo, hi = max(a + 1, k - near), min(b - 1, k + near)
+        w = look[lo:hi]
+        left = ((w - look[a:k].mean(0)) ** 2).sum(1) - ((w - look[k:b].mean(0)) ** 2).sum(1)      # over 0: like what's after
+        out.append(lo + int(np.argmin(np.concatenate([[0.0], np.cumsum(left)]))))
+    return out
 
 
 # ---------------------------------------------------------------- how alike two stretches look

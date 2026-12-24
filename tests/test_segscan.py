@@ -171,6 +171,31 @@ check("5.33.0: the picture was read alongside the listening, not before it (it w
 check("... then through finding the parts, to the end", job["progress"] == 1.0
       and any(st == "Finding where each part starts and ends" for _, st in samples), sorted({st for _, st in samples})[:8])
 
+# 6.33.0: a stream's stretches are looked for only when its Twitch categories are known: a game nobody said was one was
+# cut at every match
+looked = []
+real_looks = segscan.looks
+segscan.looks = lambda frames: (looked.append(len(frames)), real_looks(frames))[1]
+
+
+def suggest():
+    job = vodexport.start_segfind(server, pid1b, {})
+    t = time.time()
+    while job["status"] == "running" and time.time() - t < 300:
+        time.sleep(0.02)
+    return job
+
+
+try:
+    j1 = suggest()
+    without = len(looked)
+    engine._save_meta(server.projects[pid1b]["workdir"], games=[{"start": 0, "game": "Just Chatting"}])
+    j2 = suggest()
+finally:
+    segscan.looks = real_looks
+check("6.33.0: no category known, no stretches; Just Chatting, they're looked for",
+      j1["status"] == j2["status"] == "done" and without == 0 and len(looked) == 1, (j1.get("error"), j2.get("error"), looked))
+
 shutil.rmtree(work, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

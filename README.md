@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.32.0" src="https://img.shields.io/badge/version-6.32.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.33.0" src="https://img.shields.io/badge/version-6.33.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -121,7 +121,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 
 ## Timeline
 
-233 versions in Clip Radar's first 73 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
+234 versions in Clip Radar's first 73 days. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 | When (2026) | Versions | What happened |
 | --- | --- | --- |
@@ -146,10 +146,11 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 23 Dec | 6.29 | **Split a segment**: right-click it to make two |
 | 23 Dec | 6.31 | **Uploads finish by themselves**, all on one YouTube page |
 | 24 Dec | 6.32 | **The content check can look at the picture**: a real gun, smoking or vaping, and nudity |
+| 24 Dec | 6.33 | **Suggest segments follows a camera out and about**: from a room to a car, a court and a shop |
 
 ### What's next
 
-1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214), [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206), and [smarter segment splits](https://github.com/allen1versonfr/ClipRadar/issues/212).
+1. **Smaller jobs:** [phone-sized screens](https://github.com/allen1versonfr/ClipRadar/issues/214) and [better picks on vlogs](https://github.com/allen1versonfr/ClipRadar/issues/206).
 2. **[Bigger ideas for later](docs/plans/clip-intelligence-future.md)**, like storylines across streams and questions in plain English.
 
 None of these have dates. All the plans are in [docs/plans](docs/plans/README.md).
