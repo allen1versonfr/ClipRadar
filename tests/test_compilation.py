@@ -132,6 +132,20 @@ def main():
     picks = lambda n, **k: [x["moment_id"] for x in compilation.clips(limit=0, least=n, **k)["clips"]]      # noqa: E731
     check("only those scored at least what's asked", (sorted(picks(70)), picks(60, sort="best"), len(picks(0))) == ([2, 3], [2, 3, 1], 303),
           (picks(70), picks(60, sort="best")))
+    c = sqlite3.connect(os.path.join(DATA, "ledger.db"))
+    at = lambda *d: time.mktime((*d, 0, 0, 0, 0, 0, -1))      # noqa: E731  this PC's clock, as the months are
+    with c:
+        for i, when in ((1, at(2026, 12, 1)), (2, at(2026, 11, 30)), (3, None)):
+            c.execute("UPDATE streams SET started_at = ? WHERE stream_id = ?", (when, f"s{i}"))
+        c.execute("UPDATE moments SET streamer = 'meily' WHERE moment_id IN (1, 2)")
+        c.execute("UPDATE versions SET rendered_at = ? WHERE moment_id = 3", (at(2026, 10, 5),))
+    c.close()
+    of = lambda **k: [x["moment_id"] for x in compilation.clips(limit=0, **k)["clips"]]      # noqa: E731
+    check("one month's, by when the stream was, else when it was rendered",
+          (of(month="2026-12"), of(month="2026-11"), of(month="2026-10")) == ([1], [2], [3]))
+    check("the months there are, of one streamer, whichever is picked",
+          compilation.clips(streamer="meily", month="2026-12")["months"] == [{"month": "2026-12", "clips": 1}, {"month": "2026-11", "clips": 1}])
+    check("a month that isn't one is refused", refused(lambda: compilation.clips(month="december")))
     lots = compilation.make(list(range(1000, 1070)), "Seventy", "picked")
     check("70 clips make one video", lots["clips"] == 70 and abs(lots["duration"] - 70) < 1, lots)
     os.remove(os.path.join(lots["folder"], lots["name"]))

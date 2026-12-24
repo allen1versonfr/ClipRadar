@@ -671,7 +671,7 @@ class Handler(BaseHTTPRequestHandler):
             g = lambda k, d="": (q.get(k) or [d])[0]        # noqa: E731
             try:
                 return self._json(compilation.clips(g("q")[:200], g("streamer")[:80], int(g("days", "0")), g("sort", "newest"),
-                                                    int(g("offset", "0")), int(g("limit", "60")), int(g("score", "0"))))
+                                                    int(g("offset", "0")), int(g("limit", "60")), int(g("score", "0")), g("month")))
             except ValueError:
                 return self._err("That request isn't complete.")
         m = re.fullmatch(r"/api/compilation/(clip|pic)/(\w+)", p)

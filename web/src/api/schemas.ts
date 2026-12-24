@@ -1394,7 +1394,7 @@ export const CompilationClip = z.looseObject({ moment_id: z.number(), title: z.s
   score: z.number().nullish(), when: z.number().default(0), length: z.number().default(0) })
 export type CompilationClip = z.infer<typeof CompilationClip>
 export const CompilationClips = z.looseObject({ clips: z.array(CompilationClip).default([]), total: z.number().default(0),
-  streamers: z.array(z.looseObject({ name: z.string(), clips: z.number() })).default([]), any: z.boolean().default(false), ledger: z.string().default('') })
+  streamers: z.array(z.looseObject({ name: z.string(), clips: z.number() })).default([]), months: z.array(z.looseObject({ month: z.string(), clips: z.number() })).default([]), any: z.boolean().default(false), ledger: z.string().default('') })
 export type CompilationClips = z.infer<typeof CompilationClips>
 /** GET /api/compilation (compilation.state): the ones made, and the job making one now */
 export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),

@@ -15,6 +15,7 @@ const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PAGE = 60
 const BEST = 10
 const MORE = 200
+const monthName = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 const SCORES = [90, 80, 70, 60, 50]
 const ORDERS: Array<[string, string, string]> = [
   ['picked', 'Mine', 'The order you put them in: drag a clip, or use its arrows.'],
@@ -40,17 +41,18 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
   const [streamer, setStreamer] = useState('')
-  const [days, setDays] = useState('0')
+  // so many days back ("30"), or a month ("2026-12")
+  const [time, setTime] = useState('0')
   const [score, setScore] = useState('0')
   const [sort, setSort] = useState('newest')
   const [shown, setShown] = useState(PAGE)
   const [busy, setBusy] = useState(false)
   const [watching, setWatching] = useState(false)
   useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 250); return () => clearTimeout(t) }, [typed])
-  useEffect(() => setShown(PAGE), [q, streamer, days, score, sort])
-  const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, days, score, sort, ...extra })}`)
+  useEffect(() => setShown(PAGE), [q, streamer, time, score, sort])
+  const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, ...(time.includes('-') ? { month: time } : { days: time }), score, sort, ...extra })}`)
   // "Show more" asks for a longer list
-  const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, days, score, sort, shown].join('|'))
+  const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, time, score, sort, shown].join('|'))
   const { moments, order } = draft
   const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order }), `${moments.join()}|${order}`, moments.length > 0)
   // what the server said, less what was taken out since it was asked
@@ -105,8 +107,13 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
               {streamer && !d?.streamers.some(s => s.name === streamer) && <option value={streamer}>{streamer}</option>}
               {d?.streamers.map(s => <option key={s.name} value={s.name}>{s.name} ({s.clips})</option>)}
             </select>
-            <select className="input" aria-label="Rendered in" value={days} onChange={e => setDays(e.target.value)} data-testid="cp-days">
-              <option value="0">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option>
+            <select className="input" aria-label="Time" value={time} onChange={e => setTime(e.target.value)} data-testid="cp-days">
+              <option value="0">Any time</option>
+              <optgroup label="Rendered in the"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></optgroup>
+              {(!!d?.months.length || time.includes('-')) && <optgroup label="Streamed in">
+                {time.includes('-') && !d?.months.some(m => m.month === time) && <option value={time}>{monthName(time)}</option>}
+                {d?.months.map(m => <option key={m.month} value={m.month}>{monthName(m.month)} ({m.clips})</option>)}
+              </optgroup>}
             </select>
             <select className="input" aria-label="Score" value={score} onChange={e => setScore(e.target.value)} data-testid="cp-score">
               <option value="0">Any score</option>{SCORES.map(n => <option key={n} value={n}>{n} and up</option>)}
