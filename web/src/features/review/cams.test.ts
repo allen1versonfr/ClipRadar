@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CamSeg } from '../../api/schemas'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
-import { camsAt, followsCams, mostCams, moveFix, removeFix, withCams } from './cams'
+import { camsAt, followsCams, mostCams, moveFix, nearbyCams, removeFix, withCams } from './cams'
 import { drawLayout } from './draw'
 
 const A = [0, 0.7, 0.2, 0.3], B = [0.7, 0, 0.3, 0.4], fa = [0.1, 0.85, 0.05, 0.1], fb = [0.85, 0.2, 0.1, 0.18]
@@ -15,6 +15,13 @@ describe('facecams that follow by themselves (6.16.0)', () => {
     expect(camsAt(segs, 115)).toBe(segs[1])
     expect(camsAt([], 5)).toBeNull()
     expect(camsAt(null, 5)).toBeNull()
+  })
+  it('until a clip has been looked at, shows the camera where the nearest clip had it (6.40.2)', () => {
+    const later: CamSeg[] = [{ t: 300, rects: [B], faces: [fb], src: ['auto'] }]
+    expect(nearbyCams([later, segs], 130)).toEqual([{ t: 130, rects: [B], faces: [fb], src: ['fixed'] }])       // not the box added by hand
+    expect(nearbyCams([segs, later], 290)![0]!.src).toEqual(['auto'])
+    expect(nearbyCams([segs], 40)![0]!.rects).toEqual([A])        // a clip before it: where that one starts
+    expect(nearbyCams([[], [{ t: 5, rects: [A], faces: [null], src: ['added:0'] }]], 5)).toBeNull()
   })
   it('only for layouts with a facecam, and only when it is on', () => {
     expect(followsCams(o())).toBe(true)

@@ -233,6 +233,17 @@ check("auto size: a caption's longest word fits the frame at 250%",
       engine.text_width("UNBELIEVABLE", huge, "classic") <= 2 * (540 - 70)
       and huge < cap_fs(["absolutely", "unbelievable"], caption_size=250, words_per_line=2, caption_fit=False), huge)
 check("auto size never grows a caption", cap_fs(["hi"]) == cap_fs(["hi"], caption_fit=False))
+# 6.40.2: a clip's captions are one size, instead of each growing or shrinking with its own length
+lines_ = [["i", "am", "so"], ["what", "the", "hell"], ["everything", "i", "wanted"], ["absolutely", "not", "going"], ["congratulations", "everybody", "tonight"]]
+for font in engine.FONT_GLYPH:
+    full = cap_fs(["hi"], caption_font=font)
+    sizes = [cap_fs(ws, caption_font=font) for ws in lines_]
+    check(f"captions of any length are about one size ({font})", max(sizes) == full and min(sizes) >= int(0.85 * full), (full, sizes))
+check("a caption is never bigger than its size", all(engine.caption_size("A" * n, 86, 940, f, fit) <= 86
+      for n in range(1, 60) for f in engine.FONT_GLYPH for fit in (True, False)))
+for args, want in ((("I AM SO", 86, 940, "classic"), 86), (("EVERYTHING I WANTED", 86, 940, "classic"), 81),
+                   (("CONGRATULATIONS EVERYBODY TONIGHT", 86, 940, "classic"), 80), (("ABSOLUTELY UNBELIEVABLE", 215, 940, "classic"), 125)):
+    check(f"caption_size{args} = {want} (draw.test.ts expects the same)", engine.caption_size(*args) == want, engine.caption_size(*args))
 if shutil.which("ffmpeg"):
     # as libass really draws it: at 300% a long word ran off both sides of the frame; with Auto size it's inside
     fdir = tempfile.mkdtemp(prefix="vc_fonts_")

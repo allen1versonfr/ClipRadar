@@ -303,7 +303,7 @@ if _ff and framing.available():
     vid = os.path.join(tempfile.mkdtemp(prefix="vc_spread_"), "cam.mp4")
     subprocess.run([_ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=60", "-loop", "1", "-i",
                     os.path.join(HERE, "assets", "face.jpg"), "-filter_complex",
-                    "[1]scale=160:200[f];[0][f]overlay=x=W-w-30:y=30:shortest=1[v]", "-map", "[v]", "-t", "60",
+                    "[1]scale=160:200[f];[0][f]overlay=x='W-w-30+8*sin(2*t)':y='30+5*sin(1.3*t)':eval=frame:shortest=1[v]", "-map", "[v]", "-t", "60",
                     "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", vid], check=True, timeout=300)
     t0 = time.time()
     fr = framing.read_spread(vid, 60.0)

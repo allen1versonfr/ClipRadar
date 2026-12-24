@@ -161,7 +161,7 @@ export function TextPanel({ opts, set, capPresets, whisper, guides, onGuides, on
             ))}
           </div>}
           <Range label="Text size" value={Number(opts.caption_size)} min={50} max={MAX_TEXT_SIZE.caption} step={5} out={pct(opts.caption_size)} onChange={v => set({ caption_size: v })} />
-          <Check label="Auto size: smaller when a long word wouldn't fit" checked={opts.caption_fit !== false} onChange={v => set({ caption_fit: v })} />
+          <Check label="Auto size: one size through the clip, smaller only when words don't fit" checked={opts.caption_fit !== false} onChange={v => set({ caption_fit: v })} />
           <Range label="Words at once" value={Number(opts.words_per_line)} min={1} max={6} out={String(opts.words_per_line)} onChange={v => set({ words_per_line: v })} />
           <Range label="Outline" value={Number(opts.cap_outline ?? 100)} min={0} max={250} step={10} out={pct(opts.cap_outline ?? 100)} onChange={v => set({ cap_outline: v })} />
           <Range label="Shadow" value={Number(opts.cap_shadow ?? 100)} min={0} max={250} step={10} out={pct(opts.cap_shadow ?? 100)} onChange={v => set({ cap_shadow: v })} />

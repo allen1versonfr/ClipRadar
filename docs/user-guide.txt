@@ -518,7 +518,8 @@ FRAMING
   (6.16.0, the default) finds the camera in each clip and keeps the box on it
   when it's moved, made bigger or a guest joins. It knows the camera by the
   room behind you as well as your face (6.27.0), so it stays on you while you
-  react to a video, look away, or move the camera and put it back. Not right? Drag a new box
+  react to a video, look away, or move the camera and put it back. Faces that
+  never move, like thumbnails beside a video, are left out (6.40.2). Not right? Drag a new box
   around the camera, or add or remove one: it holds for every clip of the
   video where the camera is there, and Clip Radar cuts that streamer's camera
   the same way next time. Back to automatic undoes that. Where no face is
@@ -562,7 +563,8 @@ CAPTIONS
   outline is, and Size goes up to 300% (captions up to 250%).
   Auto size (on by default, for the title and for captions): a short title
   gets up to 30% bigger and a long one smaller so it stays within three
-  lines; a caption gets smaller when its longest word wouldn't fit. A word
+  lines. Captions stay about one size through a clip: a long one goes on two
+  lines, and is only made smaller when that isn't enough. A word
   never runs off the side of the frame, at any size. Turn it off to use
   exactly the Size you set.
   7TV emotes (6.26.0): press 7TV beside the title and pick one, or type its

@@ -207,11 +207,20 @@ export function titleSize(text: string, o: RenderOpts): number {
   const tx = Math.floor(clamp(Number(o.title_x), 0.3, 0.7) * W)
   return fitText(text.trim(), Math.floor(base), 2 * (Math.min(tx, W - tx) - 90), String(o.title_font), TITLE_GROW, 3)
 }
-/** A caption's font size at the export's size: shrunk for a long caption, and by Auto size (build_ass). */
+/** A caption may be this much smaller to stay on one line (engine.CAP_NEAR). */
+const CAP_NEAR = 0.9
+/** A caption's font size at the export's size. Auto size keeps a clip's captions one size: a little smaller when that keeps
+ *  one on a single line, else its size on two lines, smaller only past that (engine.caption_size). */
 export function captionSize(texts: string[], o: RenderOpts, maxW1080: number): number {
-  const chars = texts.join(' ').length, base = 86 * clamp(Number(o.caption_size), 50, MAX_TEXT_SIZE.caption) / 100 * fontOf(o.caption_font).scale
-  const fs = chars <= 16 ? base : Math.max(base * 0.75, base * 18 / chars)
-  return o.caption_fit === false ? fs : Math.min(fs, fitText(texts.join(' '), Math.floor(fs), maxW1080, String(o.caption_font), 1, 2))
+  const text = texts.join(' '), chars = text.length, base = 86 * clamp(Number(o.caption_size), 50, MAX_TEXT_SIZE.caption) / 100 * fontOf(o.caption_font).scale
+  const words = text.split(/\s+/).filter(Boolean)
+  if (o.caption_fit === false || !words.length || maxW1080 <= 0) return chars <= 16 ? base : Math.min(base, Math.max(base * 0.75, base * 18 / chars))
+  const font = String(o.caption_font) in FONT_GLYPH ? String(o.caption_font) : 'classic', full = Math.floor(base)
+  const one = maxW1080 * 0.97 / Math.max(1e-6, textWidth(words.join(' '), 1, font))
+  let out = full
+  if (one >= full * CAP_NEAR && one < full) out = one
+  else if (one < full) while (out > full * FIT_MIN && wrappedLines(words, out, maxW1080 * 0.92, font) > 2) out = Math.max(full * FIT_MIN, out * 0.94)
+  return Math.max(20, Math.floor(Math.min(out, maxW1080 * 0.96 / Math.max(1e-6, ...words.map(w => textWidth(w, 1, font))))))
 }
 
 // ---- a title that hasn't been moved keeps off a followed face (engine.title_top, 4.47.1 in the preview)

@@ -155,6 +155,15 @@ describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
     expect(titleSize(longTitle, o())).toBe(40)
     expect(titleSize(longTitle, o({ title_fit: false }))).toBe(64)
   })
+  it('6.40.2: a clip\'s captions are one size, whatever their length (test_captions_anim.py: the same numbers)', () => {
+    const size = (t: string, p = {}) => captionSize(t.split(' '), o(p), 940)
+    expect(size('I AM SO')).toBe(86)
+    expect(size('ABSOLUTELY NOT GOING')).toBe(86)
+    expect(size('EVERYTHING I WANTED')).toBe(81)
+    expect(size('CONGRATULATIONS EVERYBODY TONIGHT')).toBe(80)
+    expect(size('ABSOLUTELY UNBELIEVABLE', { caption_size: 250 })).toBe(125)
+    expect(size('A'.repeat(17), { caption_fit: false })).toBe(86)       // was bigger than its own size
+  })
   it('a caption only ever shrinks, until its longest word fits', () => {
     expect(captionSize(['NO', 'WAY'], o({ caption_size: 250 }), 940)).toBe(215)
     expect(captionSize(['ABSOLUTELY', 'UNBELIEVABLE'], o({ caption_size: 250 }), 940)).toBeLessThan(155)

@@ -193,13 +193,17 @@ def _spread_frame(video: str, t: float, fast: bool = True) -> Optional[np.ndarra
     return np.frombuffer(raw[: IN_W * IN_H * 12], dtype=np.uint8).reshape(IN_H * 2, IN_W * 2, 3)
 
 
+def _spread_times(duration: float, count: int = 24) -> list:
+    return [float(t) for t in np.linspace(duration * 0.05, duration * 0.95, count)]
+
+
 def read_spread(video: str, duration: float, count: int = 24) -> np.ndarray:
     """A few frames spread across a whole video, at twice the detector's size (for spotting a facecam:
     webcam faces are small). Each FFmpeg spends most of its time opening the video (a 9-hour VOD's index is tens
     of MB) and, seeking exactly, decoding up to 2 s of frames it throws away; so a few run at once, and each
     decodes only the keyframe it lands on."""
     from concurrent.futures import ThreadPoolExecutor
-    ts = [float(t) for t in np.linspace(duration * 0.05, duration * 0.95, count)]
+    ts = _spread_times(duration, count)
     with ThreadPoolExecutor(SPREAD_WORKERS) as ex:
         frames = [f for f in ex.map(lambda t: _spread_frame(video, t), ts) if f is not None]
     return np.stack(frames) if frames else np.zeros((0, IN_H * 2, IN_W * 2, 3), dtype=np.uint8)
@@ -737,7 +741,38 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
     return {"cam": box, "seen": round(best["seen"] / n, 2), "steady": round(float(still.mean()), 2)}
 
 
-LOOK_V = 5                    # what a saved look holds, and how it was worked out
+def pictures(video: str, duration: float, frames: np.ndarray, homes: list) -> list:
+    """Which of a video's likely cameras (framecams.homes) are pictures: thumbnails beside a video, a poster (6.40.2).
+    A few of the looks they're in are compared with the video some seconds later: a picture is just the same."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import framecams
+    ts = _spread_times(duration)
+    if len(frames) != len(ts) or not homes:
+        return []                                    # a look is missing: which moment each is from isn't known
+    need, looks = [2] * len(homes), []
+    while len(looks) < 6 and any(need):
+        k = max((i for i in range(len(ts)) if i not in looks), key=lambda i: sum(1 for n, h in zip(need, homes) if n and i in h["at"]))
+        if not any(n and k in h["at"] for n, h in zip(need, homes)):
+            break
+        looks.append(k)
+        need = [max(0, n - (k in h["at"])) for n, h in zip(need, homes)]
+    with ThreadPoolExecutor(SPREAD_WORKERS) as ex:
+        later = dict(zip(looks, ex.map(lambda k: _spread_frame(video, min(ts[k] + 8.0, max(ts[k], duration - 0.5))), looks)))
+    out = []
+    for h in homes:
+        said = []
+        for k in looks:
+            f = later[k]
+            if k in h["at"] and f is not None and not np.array_equal(f, frames[k]):     # the very same frame says nothing
+                said.append(framecams.is_still(frames[k][..., 1], f[..., 1], h["face"]))
+        said = [s for s in said if s is not None]
+        if said and sum(said) > 0.5 * len(said):
+            out.append(h)
+    return out
+
+
+LOOK_V = 6                    # what a saved look holds, and how it was worked out
 _suggest_locks: dict = {}
 
 
@@ -768,9 +803,16 @@ def _suggest(video: str, duration: float, cpath: str) -> dict:
         return {"v": LOOK_V, "layout": "", "reason": "Face finding isn't available", "confidence": 0.0}
     frames = read_spread(video, duration)
     dets = detect_fine(frames)
-    seen = sum(1 for d in dets if d) / max(1, len(dets))
     import framecams
-    homes = framecams.homes(dets, frames[..., 1])
+    homes = framecams.homes(dets, frames[..., 1], 8)
+    flat = pictures(video, duration, frames, homes)
+    if flat:
+        dets = [[f for f in d if not any(framecams._alike(framecams._c(f), h["face"]) for h in flat)] for d in dets]
+        homes = [h for h in homes if not any(h is q for q in flat)]
+    homes = homes[:framecams.MOST_HOMES]
+    for h in homes:
+        h.pop("at", None)
+    seen = sum(1 for d in dets if d) / max(1, len(dets))
     cam = find_facecam(dets, frames[..., 1], homes)
     del frames
     if cam:

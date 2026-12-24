@@ -1123,7 +1123,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end} dock={dock}>
                 <Room thumb={c.thumb} />
                 <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
-                         track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : null} guides={guides}
+                         track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : camBox.near} guides={guides}
                          extras={wantsExtras(eo) ? latest(extras, v => xkOf(c, v)) : null}
                          onOpts={(patch, persist) => setEo(patch, persist)}
                          onMark={(i, patch, persist) => {
