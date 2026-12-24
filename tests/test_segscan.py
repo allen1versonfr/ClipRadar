@@ -174,7 +174,7 @@ check("... then through finding the parts, to the end", job["progress"] == 1.0
 # 6.33.0: a stream's stretches are looked for only when its Twitch categories are known: a game nobody said was one was
 # cut at every match
 looked = []
-real_looks, real_meta = segscan.looks, engine._meta
+real_looks = segscan.looks
 segscan.looks = lambda frames: (looked.append(len(frames)), real_looks(frames))[1]
 
 
@@ -189,10 +189,10 @@ def suggest():
 try:
     j1 = suggest()
     without = len(looked)
-    engine._meta = lambda wd: dict(real_meta(wd), games=[{"start": 0, "game": "Just Chatting"}])
+    engine._save_meta(server.projects[pid1b]["workdir"], games=[{"start": 0, "game": "Just Chatting"}])
     j2 = suggest()
 finally:
-    segscan.looks, engine._meta = real_looks, real_meta
+    segscan.looks = real_looks
 check("6.33.0: no category known, no stretches; Just Chatting, they're looked for",
       j1["status"] == j2["status"] == "done" and without == 0 and len(looked) == 1, (j1.get("error"), j2.get("error"), looked))
 
