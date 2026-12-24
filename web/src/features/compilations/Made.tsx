@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, type MadeCompilation } from '../../api/schemas'
+import { Ok, YtHandoff, type Compilations, type MadeCompilation } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { fmtBytes } from '../../format'
+import { getPref, setPref } from '../../prefs'
+import { TikTokPanel, YouTubeBox } from '../exports/Posting'
 import { fmtTime } from '../exports/renderStatus'
 import { dayOf } from '../history/history'
 import { plural } from './draft'
@@ -14,8 +16,8 @@ const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const title = (m: MadeCompilation) => m.name.replace(/\.mp4$/i, '')
 
 /** The compilations on this PC, newest first, and the one picked with its player. */
-export function Made({ list, loading, first, onChanged, onDeleted, onNew, onAgain }: {
-  list: MadeCompilation[]; loading: boolean; first: string; onChanged: () => void; onDeleted: (name: string) => void; onNew: () => void; onAgain: (moments: number[], name: string) => void
+export function Made({ list, loading, first, uploads, onChanged, onDeleted, onNew, onAgain }: {
+  list: MadeCompilation[]; loading: boolean; first: string; uploads: Compilations['uploads']; onChanged: () => void; onDeleted: (name: string) => void; onNew: () => void; onAgain: (moments: number[], name: string) => void
 }) {
   const [name, setName] = useState(first)
   const [bad, setBad] = useState('')
@@ -66,12 +68,40 @@ export function Made({ list, loading, first, onChanged, onDeleted, onNew, onAgai
         </div>
         <p className="t2">{[sel.duration > 0 && fmtTime(sel.duration), sel.clips > 0 && plural(sel.clips, 'clip'), sel.shape && (sel.shape === 'vertical' ? 'Vertical' : 'Horizontal'), fmtBytes(sel.bytes)].filter(Boolean).join(' · ')}</p>
         <div className="row wrap">
-          <button className="btn primary" onClick={() => void send('/api/open_folder', { folder: 'compilations', name: sel.name })}>Show in folder</button>
+          <button className="btn" onClick={() => void send('/api/open_folder', { folder: 'compilations', name: sel.name })}>Show in folder</button>
           {sel.moments.length > 0 && <Tip text="Puts the same clips back in New, in this order, to change them and make another. This one stays.">
             <button className="btn" onClick={() => onAgain(sel.moments, title(sel))} data-testid="cp-again">Change clips</button></Tip>}
           <button className="btn ghost" onClick={() => void remove(sel)} data-testid="cp-delete">Delete</button>
         </div>
+        {sel.upload && <Upload m={sel} q={sel.upload} uploads={uploads} onChanged={onChanged} />}
       </aside>
+    </div>
+  )
+}
+
+type Site = 'tiktok' | 'youtube'
+
+/** 6.36.0: the same upload buttons as a clip in Exports. A horizontal one starts on YouTube, a vertical one on TikTok, until you
+ *  pick a tab for that shape. Both stay on the page, so what you've typed in one is there when you come back to it. */
+function Upload({ m, q, uploads, onChanged }: { m: MadeCompilation; q: NonNullable<MadeCompilation['upload']>; uploads: Compilations['uploads']; onChanged: () => void }) {
+  const wide = m.shape === 'horizontal'
+  const key = wide ? 'cpUploadWide' : 'cpUploadTall'
+  const [picked, setPicked] = useState<Record<string, Site>>({})
+  const tab = picked[key] ?? getPref<Site>(key, wide ? 'youtube' : 'tiktok')
+  const done = async () => onChanged()
+  return (
+    <div className="cp-upload" data-testid="cp-upload">
+      <div className="seg ex-tabs" role="tablist" aria-label="Where to upload it">
+        {([['tiktok', 'TikTok'], ['youtube', 'YouTube']] as const).map(([v, l]) => (
+          <button key={v} role="tab" id={`cp-up-${v}`} aria-controls={`cp-pane-${v}`} aria-selected={tab === v} className={tab === v ? 'on' : ''}
+                  onClick={() => { setPicked(p => ({ ...p, [key]: v })); setPref(key, v) }} data-testid={`cp-up-${v}`}>{l}</button>))}
+      </div>
+      <div className="ex-col" role="tabpanel" id="cp-pane-tiktok" aria-labelledby="cp-up-tiktok" hidden={tab !== 'tiktok'}>
+        <TikTokPanel q={q} onChanged={done} uploads={uploads} /></div>
+      <div className="ex-col" role="tabpanel" id="cp-pane-youtube" aria-labelledby="cp-up-youtube" hidden={tab !== 'youtube'}>
+        <YouTubeBox id={q.id} title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} state={q.yt}
+                    can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={done}
+                    send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
     </div>
   )
 }

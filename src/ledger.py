@@ -1366,13 +1366,13 @@ def _post_origin(how: str) -> str:
     return {"studio_list": "studio", "profile": "profile", "all": "profile"}.get(how or "", "performance")
 
 
-LONG_FORM = ("vod", "segment")       # Export VOD and Segments uploads (6.4.0): posts, never moments
+LONG_FORM = ("vod", "segment", "compilation")       # Export VOD, Segments (6.4.0) and Compilations (6.36.0) uploads: posts, never moments
 MILESTONES = ("1h", "1d", "3d", "7d")
 REPORT = "report:"                   # 6.8.0: a Content report's total, "report:<export day>" (reading kind report_total)
 
 
 def post_kind(post: dict) -> str:
-    """short, or vod / segment: a long-form upload from Export VOD or Segments (performance.external_items)."""
+    """short, or vod / segment / compilation: an upload from Export VOD, Segments or Compilations (performance.external_items)."""
     k = str((post.get("clip") or {}).get("kind") or "") if isinstance(post.get("clip"), dict) else ""
     return k if k in LONG_FORM else "short"
 

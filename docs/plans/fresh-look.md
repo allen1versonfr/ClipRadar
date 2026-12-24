@@ -233,4 +233,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.33.0 | Nothing: Suggest segments finds more changes of place, on the same screen |
 | 6.34.0 | Select all, a score list and months in the time list on Compilations, beside Add the best 10, with the same button. No limit on clips, so the list of picked ones scrolls on its own |
 | 6.35.0 | Save horizontal backups in Settings › Export format, a row in Storage, and a few lines under Shape on Compilations. The same controls as around them |
+| 6.36.0 | Upload buttons on Compilations › Made: Exports' own panels, behind the same TikTok and YouTube tabs |
 

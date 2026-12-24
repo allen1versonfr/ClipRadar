@@ -1405,9 +1405,12 @@ export const CompilationClips = z.looseObject({ clips: z.array(CompilationClip).
 export type CompilationClips = z.infer<typeof CompilationClips>
 /** GET /api/compilation (compilation.state): the ones made, and the job making one now */
 export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),
-  shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]) })
+  shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]),
+  /** 6.36.0: what the upload buttons work on, as an Exports clip */
+  upload: QueueItem.optional() })
 export type MadeCompilation = z.infer<typeof MadeCompilation>
-export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default('') })
+export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default(''),
+  uploads: Queue.shape.uploads })
 export type Compilations = z.infer<typeof Compilations>
 
 /** GET /api/history (history.query) */

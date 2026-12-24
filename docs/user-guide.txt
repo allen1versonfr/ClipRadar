@@ -699,6 +699,8 @@ COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
     The clips themselves aren't changed.
   - Made lists the ones you have. Change clips puts the same clips back so you
     can make another.
+  - Upload to TikTok and Upload to YouTube, under the video in Made, work as
+    they do for a clip in Exports. Check the title and caption first.
 
 EXPORT VOD (A WHOLE VIDEO)
   Export VOD saves a whole video as one wide (16:9) file. Videos open on Home

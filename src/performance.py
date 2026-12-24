@@ -273,14 +273,21 @@ def external_items() -> list:
         return list(_load()["external"].values())
 
 
-def external_item(path: str, kind: str, title: str, duration: float = 0, workdir: str = "", streamer: str = "") -> dict:
+def external_id(path: str, kind: str, sig: str = "") -> str:
+    """sig: what tells a file from an older one that had its name (a compilation's: 6.36.0)."""
+    return f"{kind}-{hashlib.sha256((os.path.normcase(os.path.abspath(path)) + sig).encode()).hexdigest()[:24]}"
+
+
+EXTERNAL = {"vod": "Export VOD", "segment": "Segments", "compilation": "Compilations"}
+
+
+def external_item(path: str, kind: str, title: str, duration: float = 0, workdir: str = "", streamer: str = "", sig: str = "") -> dict:
     """Keep the upload and its pending link independently of the export screen and queue. workdir and streamer: the
     project it was exported from (6.7.0), so the ledger records the upload on that stream's row, never as a moment."""
-    key = hashlib.sha256(os.path.normcase(os.path.abspath(path)).encode()).hexdigest()[:24]
-    item_id = f"{kind}-{key}"
+    item_id = external_id(path, kind, sig)
     with _lock:
         item = _load()["external"].setdefault(item_id, {"id": item_id, "posts": {}})
-        item.update(path=path, title=title, source_title="Export VOD" if kind == "vod" else "Segments",
+        item.update(path=path, title=title, source_title=EXTERNAL.get(kind, "Segments"),
                     result_kind=kind, end=duration)
         if workdir:
             item["workdir"] = workdir
@@ -848,7 +855,7 @@ def _bulk(d: dict, site: str, due: list) -> tuple:
     groups: dict = {}
     for x in due:
         p = d["posts"][x[1]]
-        if x[2][0] != LIFE or p.get("solo") or (p.get("clip") or {}).get("kind") == "vod":
+        if x[2][0] != LIFE or p.get("solo") or _long_video(p):
             continue
         acct = d["accounts"].get(p.get("account") or "") or {}
         if site == "tiktok":
@@ -1393,7 +1400,13 @@ def at_milestone(post: dict, m: str) -> Optional[int]:
 
 def _group(post: dict) -> str:
     account = post.get("account") or f"?:{post.get('platform', '')}"
-    return account + "/vod" if (post.get("clip") or {}).get("kind") == "vod" else account
+    return account + "/vod" if _long_video(post) else account
+
+
+def _long_video(post: dict) -> bool:
+    """A YouTube video rather than a clip: compared with the others like it. A compilation on TikTok is one of its posts."""
+    kind = (post.get("clip") or {}).get("kind")
+    return kind == "vod" or (kind == "compilation" and post.get("platform") == "youtube")
 
 
 EARLY = ("3d", "1d", "1h")  # compare against earlier posts measured at the same milestone
@@ -2057,7 +2070,7 @@ def from_studio_videos(rows: list, items: Optional[list] = None, now: Optional[f
             if it.get("result_kind") and (it.get("posts") or {}).get("youtube") is None and _handed(it, "youtube"):
                 _set_link(it, "youtube", state="needed", how="", why="before_links", at=_handed(it, "youtube"))
         taken = _claimed(_load())
-        waiting = [it for it in items if it.get("result_kind") in ("vod", "segment")
+        waiting = [it for it in items if it.get("result_kind") in EXTERNAL
                    and ((it.get("posts") or {}).get("youtube") or {}).get("state") == "needed"]
     found = {id(it): long_candidates(it, entries, taken) for it in waiting}
     picked = choose(found)

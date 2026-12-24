@@ -12,7 +12,7 @@ import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { StudioReportImport } from './StudioReportImport'
 import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
-import { bestFirst, beforeLine, groupViews, inSpan, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -260,7 +260,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           onDone={() => void poll.refresh()} onFind={() => void findInStudio(need.platform)}
                           finding={!!r.studio[need.platform]?.running} />
           : post
-            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account, post.kind === 'vod')} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
+            ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account, isVideo(post))} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
                           onChanged={async k => { await poll.refresh(); if (k) pick(k) }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
@@ -639,7 +639,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
         : <><h2>Views in its first week</h2>
           <PostChart p={p} usual={usual?.views} band={usual} /></>}
       {p.report && <ReportLine r={p.report} />}
-      {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {p.kind === 'vod' ? 'YouTube videos' : SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
+      {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {isVideo(p) ? 'YouTube videos' : SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}
       {facts.length > 0 && <>
         <h2>What the moment had</h2>
