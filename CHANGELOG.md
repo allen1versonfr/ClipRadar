@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.34.0] - 24/12/2026
+
+### Added
+- **Compilations has a Select all button.** It adds every clip that matches your search, streamer and time, in the order shown. A compilation
+  still holds up to 60 clips: with more than that, it adds as many as fit and says the rest were left out.
+
 ## [6.33.0] - 24/12/2026
 
 ### Changed

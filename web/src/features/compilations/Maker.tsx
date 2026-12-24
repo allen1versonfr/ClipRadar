@@ -14,6 +14,7 @@ import { Pic } from './Pic'
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PAGE = 60
 const BEST = 10
+const MOST = 200          // the server gives up to this many at a time
 const ORDERS: Array<[string, string, string]> = [
   ['picked', 'Mine', 'The order you put them in: drag a clip, or use its arrows.'],
   ['oldest', 'Oldest first', 'In the order they happened: good for a running joke or a story.'],
@@ -46,7 +47,7 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
   useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 250); return () => clearTimeout(t) }, [typed])
   useEffect(() => setShown(PAGE), [q, streamer, days, sort])
   const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, days, sort, ...extra })}`)
-  // the server gives up to 200 at a time; "Show more" asks for a longer list
+  // "Show more" asks for a longer list
   const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, days, sort, shown].join('|'))
   const { moments, order } = draft
   const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order }), `${moments.join()}|${order}`, moments.length > 0)
@@ -55,6 +56,7 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
   const gone = moments.length ? plan.data?.missing_ids ?? [] : []
   const total = picked.reduce((a, c) => a + c.length, 0)
   const full = moments.length >= max
+  const allIn = !!clips.data?.total && clips.data.clips.length === clips.data.total && clips.data.clips.every(c => moments.includes(c.moment_id))
 
   const toggle = (id: number) => {
     if (!moments.includes(id) && full) { toast(`A compilation holds up to ${max} clips. Take one out first.`, 'err'); return }
@@ -67,6 +69,16 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
     try {
       const best = await ask({ sort: 'best', limit: String(BEST + moments.length) })
       setDraft(d => ({ moments: [...d.moments, ...best.clips.map(c => c.moment_id).filter(id => !d.moments.includes(id)).slice(0, BEST)].slice(0, max) }))
+    } catch (e) { toast(err(e), 'err') }
+  }
+  /** Every clip that matches, in the order they're shown, as far as there's room. */
+  async function addAll() {
+    try {
+      const all = await ask({ limit: String(MOST) })
+      const fresh = all.clips.map(c => c.moment_id).filter(id => !moments.includes(id))
+      const room = max - moments.length
+      setDraft(d => ({ moments: [...d.moments, ...fresh.filter(id => !d.moments.includes(id))].slice(0, max) }))
+      if (fresh.length > room) toast(`Added ${plural(room, 'clip')}. A compilation holds up to ${max}, so the rest were left out.`)
     } catch (e) { toast(err(e), 'err') }
   }
   async function make() {
@@ -101,6 +113,8 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
             <Seg label="Sort by" value={sort} options={SORTS} onChange={setSort} />
             <Tip text={`Adds the ${BEST} highest scored clips that match what’s picked above and aren’t in the video yet.`}>
               <button className="btn" onClick={() => void addBest()} disabled={full || !d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
+            <Tip text={`Adds every clip that matches what’s picked above, in the order shown. A video holds up to ${max}.`}>
+              <button className="btn" onClick={() => void addAll()} disabled={full || allIn || !d?.total} data-testid="cp-all">Select all</button></Tip>
           </div>
           {clips.state === 'error' && <p className="banner err" role="alert">{clips.error} <button className="btn sm" onClick={clips.reload}>Try again</button></p>}
           {!d && clips.state === 'loading' && <p className="muted" role="status">Loading…</p>}
@@ -108,8 +122,8 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
           {!!d?.clips.length && <ul className="cp-wall" aria-label="Your clips" aria-busy={clips.state === 'loading'}>
             {d.clips.map(c => <Card key={c.moment_id} c={c} n={picked.findIndex(p => p.moment_id === c.moment_id) + 1} on={moments.includes(c.moment_id)} onToggle={() => toggle(c.moment_id)} />)}
           </ul>}
-          {d && d.clips.length < d.total && shown < 200 && <button className="btn cp-more" onClick={() => setShown(200)}>Show more</button>}
-          {d && d.clips.length < d.total && shown >= 200 && <p className="t2">Showing 200 of {d.total.toLocaleString()}. Search or pick a streamer to find the rest.</p>}
+          {d && d.clips.length < d.total && shown < MOST && <button className="btn cp-more" onClick={() => setShown(MOST)}>Show more</button>}
+          {d && d.clips.length < d.total && shown >= MOST && <p className="t2">Showing {MOST} of {d.total.toLocaleString()}. Search or pick a streamer to find the rest.</p>}
         </div>
       </div>
 

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.33.0" src="https://img.shields.io/badge/version-6.33.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.34.0" src="https://img.shields.io/badge/version-6.34.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -202,7 +202,7 @@ Prefer not to install? Use [ClipRadar-portable.zip](https://github.com/allen1ver
 | **Exports** | Kept clips render here as a wall of posters (or a list), named after their titles, with the post caption saved next to them as `.txt`. Select one to watch it, post it, or schedule it. |
 | **Schedule** | Clips you scheduled for TikTok and YouTube Shorts, as a week you can drag them around in, or a list. Clip Radar posts each one at its time while it's open (closing the window hides it in the notification area), and anything that needs you is at the top. Posting times are in Settings › Posting schedule, where posts can also go to TikTok's or YouTube's own schedule so your PC can be off (5.13.0). |
 | **Results** | Your views, and your posts from best to worst. Pick how far back to look at the top. |
-| **Compilations** | Click rendered clips, put them in order, and press **Make the video**. |
+| **Compilations** | Click rendered clips or press **Select all**, put them in order, and press **Make the video**. |
 
 Clips are saved to `Videos\Clip Radar`. The full guide ships with the app as `README.txt`, and you can also read it in [docs/user-guide.txt](docs/user-guide.txt).
 

@@ -2,6 +2,7 @@
 The Compilations screen (6.24.0) in a real browser, on the real server, with real FFmpeg and short made-up clips.
 
   - only clips whose file is on this PC are offered; search, streamer and Add the best 10 pick among them
+  - Select all adds every clip that matches, once each (6.34.0)
   - picked clips are numbered, moved with the arrows and by dragging, and still there after a reload
   - Make the video joins them in that order; leaving the screen meanwhile and coming back finds it again
   - Made lists it with its length and clips; Change clips brings the clips back; Delete deletes that file only
@@ -149,6 +150,24 @@ with sync_playwright() as pw:
     check("one streamer's", until(lambda: t("cp-clip").count(), 2) == 2)
     t("cp-best").click()
     check("Add the best 10 takes that streamer's, best first", until(order, [4, 2]) == [4, 2], order())
+    t("cp-streamer").select_option("")
+    until(lambda: t("cp-clip").count(), 4)
+    # 6.34.0: Select all takes what matches, keeps what's in already, and has nothing left to do after
+    t("cp-all").click()
+    check("Select all adds the rest, in the order shown", until(order, [4, 2, 1, 3]) == [4, 2, 1, 3], order())
+    check("and is off once they're all in", until(t("cp-all").is_disabled, True))
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-streamer").select_option("nova")
+    until(lambda: t("cp-clip").count(), 2)
+    t("cp-all").click()
+    check("Select all takes only what the filters match", until(order, [1, 3]) == [1, 3], order())
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-streamer").select_option("jason")
+    until(lambda: t("cp-clip").count(), 2)
+    t("cp-best").click()
+    until(order, [4, 2])
     t("cp-streamer").select_option("")
     until(lambda: t("cp-clip").count(), 4)
     page.locator("[data-testid=cp-clip][data-id='1']").click()
