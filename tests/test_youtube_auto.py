@@ -13,6 +13,7 @@ the error log with a fingerprint of the page that has none of the title, descrip
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -330,6 +331,22 @@ try:
                                     opts={"kids": False, "tags": "stream", "visibility": "unlisted", "publish": False,
                                           "require_english": True})
     check("6.6.5: English is set when the picker shows up late", r.get("language") == "en" and "English" not in r.get("left", ""), r)
+
+    # ---- 6.39.0: the thumbnail made in Export VOD goes in its own box, and never stops the upload
+    import fake_youtube_page
+    thumb = os.path.join(tmp, "Friday thumbnail.jpg")
+    shutil.copy(os.path.join(HERE, "assets", "face.jpg"), thumb)
+    choices = {"kids": False, "visibility": "public", "publish": True}
+    youtube_auto.THUMB_WAIT = 2
+    for name, has, given, want in (("goes in with the video", True, thumb, thumb), ("without its box the video still goes out", False, thumb, ""),
+                                   ("deleted, the video still goes out", True, thumb + ".gone", ""), ("none chosen, none added", True, "", None)):
+        srv.shutdown()
+        srv = fake_youtube_page.start(send=0.3, thumb=has)
+        youtube_auto._sending.clear()
+        r = youtube_auto.upload_youtube(video, "T", "", srv.url, lambda s: None, opts=dict(choices, thumbnail=given))
+        got = srv.videos_[0]
+        check(f"6.39.0: thumbnail: {name}", r.get("published") is True and got["title"] == "T" and got["thumb"] == os.path.basename(want or "")
+              and r.get("thumbnail", None) == (None if want is None else "" if want else youtube_auto.THUMB_LEFT), (r, got))
 
     try:
         youtube_auto.upload_youtube(os.path.join(tmp, "gone.mp4"), "T", "", srv.url, lambda s: None)

@@ -50,6 +50,7 @@ import studio
 import studio_auto
 import youtube_auto
 import ytextra
+import thumbnail
 import voicekeep
 import seglearn
 import session
@@ -1797,7 +1798,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
         shown = studio.reveal(path)
         studio.open_url(YT_UPLOAD_URL)
         pr["vod_yt"] = {"at": time.time(), "state": "opened"}
-        return {"opened": True, "revealed": shown}
+        return {"opened": True, "revealed": shown, "thumbnail": os.path.basename(thumbnail.path_of(pr))}
     if not studio_auto.available():
         raise RuntimeError("Clip Radar needs Microsoft Edge or Google Chrome to upload for you.")
     old = _busy(S, pr, "vod_yt_job")
@@ -1807,7 +1808,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     job["pid"] = pid
     pr["vod_yt_job"] = job["id"]
     pr["vod_yt"] = {"at": time.time(), "state": "working"}
-    opts = ytclips.upload_opts(ytclips.load())
+    opts = dict(ytclips.upload_opts(ytclips.load()), thumbnail=thumbnail.path_of(pr))
     if body.get("publish") is False:
         opts["publish"] = False             # a stream exported on its own: Publish is left to you, as its choice says
     item["yt"] = {"at": time.time(), "auto": "working"}
@@ -1838,7 +1839,8 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
         state = "published" if r.get("published") else "ready"
-        pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", ""), "url": r.get("url", "")}
+        pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", ""), "url": r.get("url", ""),
+                        "thumbnail": r.get("thumbnail", "")}
         item["yt"] = {"at": time.time(), "auto": state}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         if state == "published":
@@ -2500,7 +2502,7 @@ def view(S) -> dict:
             "preview_job": job("vod_preview_job"), "export_job": job("vodexport_job"),
             "exported": bool(out), "export_name": os.path.basename(out),
             "export_duration": (pr.get("vod_out_duration") if out and out == pr.get("vod_out") else None) or _duration(pr), "trim_job": job("vod_trim_job"), "youtube": pr.get("vod_yt"), "youtube_job": job("vod_yt_job"),
-            "yt_text": yt_text(pr),
+            "yt_text": yt_text(pr), "thumb": thumbnail.view(pr), "thumb_job": job("vod_thumb_job"),      # 6.39.0
             # 6.8.0: chapters for the YouTube description, from this video's Segments edit
             "chapters": None if pr.get("vod_trimmed") else _guard_chapters(pr, pid),
             # 5.18.0: a saved live stream exported on its own (Export when saved)

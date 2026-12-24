@@ -472,6 +472,28 @@ def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
     return ""
 
 
+# 6.39.0: the Details step's thumbnail box (a picture's file box, never the video's), in the dialog that's open
+YT_THUMB = ("([...document.querySelectorAll('input[type=file]')].filter(e => !e.closest('ytcp-uploads-file-picker') && "
+            "(/image/i.test(e.accept) || e.closest('ytcp-thumbnail-uploader, ytcp-thumbnail-editor, ytcp-thumbnails-compact-editor, "
+            "ytcp-thumbnails-compact-editor-uploader, ytcp-video-thumbnail-editor'))).find(e => { const d = e.closest("
+            "'ytcp-uploads-dialog'); return !d || (" + _ANY_SHOWN + ")(d) }) || null)")
+THUMB_WAIT = 8              # seconds for that box to show
+THUMB_LEFT = "The thumbnail didn't go in. Add it in YouTube Studio yourself: it's in the Pictures folder next to your projects."
+
+
+def _put_thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Callable[[], None]) -> bool:
+    """The thumbnail put in its box. Never stops an upload: YouTube takes one only from an account with a checked phone
+    number, and a page without the box is left for you."""
+    step("Adding the thumbnail")
+    try:
+        return bool(os.path.isfile(path) and studio_auto._wait(page, f"!!{YT_THUMB}", THUMB_WAIT, check)
+                    and studio_auto._attach_file(page, YT_THUMB, path, check))
+    except cdp.CDPError as e:
+        if not str(e).startswith(studio_auto.PAGE_SCRIPT):
+            raise                           # the window's connection: _details goes on in a new one
+        return False
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None], out: dict | None = None) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -481,6 +503,8 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     out = out if out is not None else {}
     for k, v in {"audience": False, "tags": False, "visibility": False, "published": False, "left": "", "url": ""}.items():
         out.setdefault(k, v)
+    if opts.get("thumbnail") and "thumbnail" not in out:
+        out["thumbnail"] = "" if _put_thumbnail(page, str(opts["thumbnail"]), step, check) else THUMB_LEFT
     if not out["audience"]:
         step("Setting who it's for")
         audience = YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"]

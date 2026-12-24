@@ -1375,4 +1375,5 @@ from youtube_auto import (  # noqa: E402,F401
     SENDING_BPS, SENDING_MARGIN, _sending, OPEN_TRIES, LANGUAGE_WAIT, _still_sending, _mark_sending,
     DESC_BOX, DETAILS_TRIES, PRESS_AGAIN, PRESSES, PICKER, SENT_QUIET, SENT_STALL, _ANY_SHOWN, _CLOSE, _CREATE, _LIMIT, _OVER, _PROBLEM, _SENDING,
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
+    YT_THUMB, THUMB_WAIT, THUMB_LEFT, _put_thumbnail,
 )

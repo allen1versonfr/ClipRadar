@@ -236,4 +236,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.36.0 | Horizontal backups are unedited: the same controls, one hover text reworded |
 | 6.37.0 | Upload buttons on Compilations › Made: Exports' own panels, behind the same TikTok and YouTube tabs |
 | 6.38.0 | Compilations: a Censoring choice under Shape, the same segmented control |
+| 6.39.0 | Export VOD: a Thumbnail panel, and its editor in a big window: preview and choices left, controls right |
 

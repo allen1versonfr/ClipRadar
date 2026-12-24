@@ -771,6 +771,20 @@ EXPORT VOD (A WHOLE VIDEO)
   Open YouTube Studio opens the upload page in your browser with the file
   selected in File Explorer.
 
+  Thumbnail: once it's exported, Make 6 thumbnails finds the best frames
+  (around your best clips, where the face is big and clear) and opens the
+  editor. The first time it gets the part that cuts the streamer out
+  (13 MB). Pick one of the six and change what you like: the words (*stars*
+  around a word colour it), lettering, colour, the side the words are on,
+  the streamer cut out, in a box or the whole picture, the face's size, a
+  darker background, an arrow and circle (drag it on the big picture), or
+  another frame. Use this thumbnail saves it in the Pictures folder next to
+  your projects, and Upload to YouTube Studio puts it on the video. YouTube
+  only takes one from a channel with a checked phone number; without that
+  the video goes out all the same and Clip Radar tells you. Make 6 more
+  finds other moments, and Use the moment on screen makes one from where
+  the player is stopped. Don't use it takes it off the upload.
+
   Suggest segments: splits the stream into the parts it's made of, where the
   topic changes (from what was said: the whole video is listened to
   first), at long pauses and when the game changes. Choose how long the
