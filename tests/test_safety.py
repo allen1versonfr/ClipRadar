@@ -129,9 +129,9 @@ check("guaranteed returns is a scam flag", cats(r) == ["scams"] and plat(r, "sca
 r = safety.scan(words("sub4sub anyone"), cfg=CFG)
 check("trading subs: YouTube removes it", plat(r, "spam") == {"tiktok": "fyf", "youtube": "removed"})
 check("every category has a platform line", set(safety.CATEGORIES) <= set(safety.PLATFORM))
-check("every override names a real term", all(
-    any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts) for k in safety.PLATFORM_TERMS),
-    [k for k in safety.PLATFORM_TERMS if not any(safety._bare(k) == safety._bare(t) for ts in safety.TERMS.values() for t in ts)])
+real = {safety._bare(t) for ts in safety.TERMS.values() for t in ts} | {f"picture {k}" for k in safety.PICTURE}   # 6.32.0: seen, not said
+check("every override names a real term", all(safety._bare(k) in real for k in safety.PLATFORM_TERMS),
+      [k for k in safety.PLATFORM_TERMS if safety._bare(k) not in real])
 
 
 # 5.41.0: a website in a title, caption or on screen is checked by its name
