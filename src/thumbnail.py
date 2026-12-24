@@ -52,6 +52,8 @@ APART = 20.0            # seconds between two picks, at least (a short video: le
 MOST = 60               # frames kept in all
 BIGGEST = 2_000_000     # bytes: YouTube's limit for a thumbnail
 SHORT = 180             # seconds: a tall or square video up to this long is a Short, and YouTube takes no thumbnail for one
+SURE = 0.48             # a face is one when a second look agrees this much (framing.second_look): parcels, sleeves and bottles got
+                        # 0.45 at most, bar a helmet and one parcel (0.75); a head turned well away 0.5, most faces 0.9 and up
 _lock = threading.RLock()
 _files: dict = {}       # {tid: pr} of the segments and compilations asked about since Clip Radar opened
 _SMALL = {"a", "an", "and", "are", "as", "at", "be", "but", "for", "from", "his", "her", "in", "is", "it", "its", "of", "on",
@@ -223,16 +225,26 @@ def _in_cam(face, cam) -> bool:
     return x - .02 <= (face[0] + face[2]) / 2 <= x + w + .02 and y - .02 <= (face[1] + face[3]) / 2 <= y + h + .02
 
 
-def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False) -> tuple:
+def _all_in_cam(face, cam) -> bool:
+    """A face that sticks out of the facecam isn't in it: there is none, and the streamer only stood there a few times."""
+    x, y, w, h = cam
+    return face[0] >= x - .02 and face[1] >= y - .02 and face[2] <= x + w + .02 and face[3] <= y + h + .02
+
+
+def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False, shape: float = 16 / 9) -> tuple:
     """(how good, the face [x1, y1, x2, y2] or None) of one frame. mixed: a clip without a face in that facecam may have
-    its own somewhere else."""
+    its own somewhere else. shape: the video's width / height."""
     if cam:
         inside = [f for f in faces if _in_cam(f, cam)]
         faces = inside if inside or not mixed else faces
     light = float(frame.mean()) / 255
-    if not faces:
+    # the biggest that a second look agrees on: a parcel can score as high as a face
+    for f in sorted(faces, key=lambda f: -(f[2] - f[0]) * (f[3] - f[1]) * f[4]):
+        sure = framing.second_look(frame, f, shape)
+        if sure >= SURE:
+            break
+    else:
         return 0.15 * min(1.0, light * 3), None
-    f = max(faces, key=lambda f: (f[2] - f[0]) * (f[3] - f[1]) * f[4])
     H, W = frame.shape[:2]
     x1, y1, x2, y2 = int(f[0] * W), int(f[1] * H), max(int(f[2] * W), int(f[0] * W) + 4), max(int(f[3] * H), int(f[1] * H) + 4)
     grey = frame[y1:y2, x1:x2].astype(np.float32).mean(axis=2)
@@ -241,7 +253,7 @@ def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False) -> tuple:
     edges = np.abs(4 * grey[1:-1, 1:-1] - grey[:-2, 1:-1] - grey[2:, 1:-1] - grey[1:-1, :-2] - grey[1:-1, 2:]).mean()
     lit = 1 - min(1.0, abs(float(grey.mean()) / 255 - 0.55) / 0.55)
     size = min(1.0, (f[3] - f[1]) / 0.4)
-    return 0.3 + 0.35 * size + 0.35 * min(1.0, edges / 25) + 0.25 * lit + 0.25 * float(f[4]), [round(float(v), 4) for v in f[:4]]
+    return 0.3 + 0.35 * size + 0.35 * min(1.0, edges / 25) + 0.25 * lit + 0.5 * sure - 0.25, [round(float(v), 4) for v in f[:4]]
 
 
 def _full_frame(pr: dict, video: str, t: float) -> str:
@@ -270,6 +282,11 @@ def _duration(pr: dict) -> float:
     return float((pr.get("info") or {}).get("duration") or 0)
 
 
+def _shape(pr: dict) -> float:
+    i = pr.get("info") or {}
+    return float(i.get("width") or 16) / float(i.get("height") or 9)
+
+
 def _cam(pr: dict):
     try:
         return framing.suggest(pr["video"], _duration(pr) or 60.0,
@@ -280,25 +297,26 @@ def _cam(pr: dict):
         return None
 
 
-def _looked(video: str, moments: list, cam, check, progress=lambda x: None, mixed: bool = False) -> list:
+def _looked(video: str, moments: list, cam, check, progress=lambda x: None, mixed: bool = False, shape: float = 16 / 9) -> list:
     """[(how good, second, title, face)] of the moments whose frame could be read."""
     out = []
 
     def read(m):
         check()
-        return m, framing._spread_frame(video, m[0], fast=not m[2])      # a clip's peak exactly; the rest near enough
+        # exactly the moment _full_frame saves: the keyframe before it can be seconds away, with the face somewhere else
+        return m, framing._spread_frame(video, m[0], fast=False)
     with ThreadPoolExecutor(framing.SPREAD_WORKERS) as ex:
         for n, (m, frame) in enumerate(ex.map(read, moments)):
             check()
             if frame is not None:
-                score, face = _look(frame, framing.detect_fine(frame[None])[0], cam, mixed)
+                score, face = _look(frame, framing.detect_fine(frame[None])[0], cam, mixed, shape)
                 out.append((score + 0.4 * m[2], m[0], m[1], face))
             progress((n + 1) / len(moments))
     return out
 
 
 def _entry(fid: str, t: float, title: str, face, cam, round_: int, words: str, cut: str = "") -> dict:
-    return {"id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face and cam and _in_cam(face, cam) else None, "round": round_, "cut": cut}
+    return {"id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face and cam and _all_in_cam(face, cam) else None, "round": round_, "cut": cut}
 
 
 def _cut_out(pr: dict, e: dict) -> None:
@@ -352,7 +370,7 @@ def find(pr: dict, check=lambda: None, progress=lambda x: None, step=lambda s: N
         raise RuntimeError("This video's file isn't on this PC any more, so there are no frames to use.")
     seen = [f["t"] for f in _shown(pr)]
     cam = _cam(pr)
-    looked = sorted(_looked(video, _moments(pr, dur, seen), cam, check, lambda x: progress(0.8 * x), bool(pr.get("mixed"))), key=lambda r: -r[0])
+    looked = sorted(_looked(video, _moments(pr, dur, seen), cam, check, lambda x: progress(0.8 * x), bool(pr.get("mixed")), _shape(pr)), key=lambda r: -r[0])
     apart = min(APART, dur / (3 * PICKS))
     picks: list = []
     for r in looked:
@@ -405,7 +423,7 @@ def add_frame(pr: dict, t: float) -> dict:
         raise RuntimeError("This video's file isn't on this PC any more.")
     t = min(max(0.0, t), max(0.0, _duration(pr) - 0.2))
     cam = _cam(pr)
-    got = _looked(pr["video"], [(t, "", 1.0)], cam, lambda: None, mixed=bool(pr.get("mixed")))
+    got = _looked(pr["video"], [(t, "", 1.0)], cam, lambda: None, mixed=bool(pr.get("mixed")), shape=_shape(pr))
     fid = _full_frame(pr, pr["video"], t)
     if not fid:
         raise RuntimeError("There's no picture at this point of the video.")

@@ -30,6 +30,7 @@ MODEL_URL = os.environ.get("CLIPRADAR_CUTOUT_MODEL_URL",
 MODEL_SHA256 = "25f165da9bfd30830a575f1f0490f1acd995975cb349bc02f3d79332e1fe5cf6"
 MODEL_MB = 13
 SIDE = 512              # the short side the model works best at
+STRAIGHT = 0.5          # an outline at the head this straight for this long (in faces) is a TV's or a door's: hair is 0.42 at most
 _session: list = [None]
 _lock = threading.Lock()
 matte_impl: list = [None]       # tests: a stand-in for the model (an RGB picture -> how much of each pixel is the person, 0-1)
@@ -124,6 +125,34 @@ def _one_person(a: np.ndarray, cx: float, cy: float) -> np.ndarray:
     return a * np.clip(_bigger(near.astype(np.float32), a.shape[1], a.shape[0]) * 2, 0, 1)
 
 
+def _straight(a: np.ndarray, fx1: float, fy1: float, fx2: float, fy2: float) -> float:
+    """The longest straight piece of the outline beside and above a face (its box in the mask's pixels), in faces (6.40.2).
+    Dark hair in front of a dark TV: the model takes a piece of the TV for hair, however the picture is cropped or
+    brightened, but the TV's edge is as straight as a ruler."""
+    x1, x2 = int(max(0, (fx1 + fx2) / 2 - 1.5 * (fx2 - fx1))), int((fx1 + fx2) / 2 + 1.5 * (fx2 - fx1))
+    beside, above = a[:max(0, int(fy2)), x1:x2], a[:max(0, int((fy1 + fy2) / 2)), x1:x2].T
+    best = 0
+    for part in (beside, beside[:, ::-1], above):
+        if min(part.shape) < 2:
+            continue
+        on = part > 0.5
+        i, r = on.argmax(axis=1), np.arange(len(part))
+        p, q = part[r, np.maximum(i - 1, 0)], part[r, i]
+        # where the outline is in each row, to a fraction of a pixel. The picture's own edge isn't an outline
+        at = np.where(on.any(axis=1) & (i > 0), i - 1 + (0.5 - p) / np.maximum(q - p, 1e-6), np.nan)
+        for s in range(len(at)):
+            n = max(best + 1, 8)
+            while s + n <= len(at):
+                y, x = at[s:s + n], np.arange(n) - (n - 1) / 2
+                if np.isnan(y).any():
+                    break
+                slope = (x @ y) / (x @ x)
+                if abs(slope) > 1.2 or np.abs(y - y.mean() - slope * x).max() > 0.5:
+                    break
+                best, n = n, n + 1
+    return best / max(1.0, ((fx2 - fx1) * (fy2 - fy1)) ** 0.5)
+
+
 def _png(path: str, rgba: np.ndarray):
     h, w = rgba.shape[:2]
     raw = np.concatenate([np.zeros((h, 1), np.uint8), rgba.reshape(h, w * 4)], axis=1).tobytes()
@@ -160,7 +189,9 @@ def _mask(jpg: str, w: int, h: int, face, box: tuple) -> tuple:
     a = _one_person(a, min(.99, max(0, (fx1 + fx2) / 2)), min(.99, max(0, (fy1 + fy2) / 2)))
     inside = a[int(max(0, fy1) * mh):max(1, int(fy2 * mh)), int(max(0, fx1) * mw):max(1, int(fx2 * mw))]
     side = max(1, mw // 100)
-    good = inside.size and inside.mean() >= 0.75 and a.mean() <= 0.93       # no holes in the face, and something taken away
+    # no holes in the face, something taken away, and no piece of a TV left on
+    good = (inside.size and inside.mean() >= 0.75 and a.mean() <= 0.93
+            and _straight(a, fx1 * mw, fy1 * mh, fx2 * mw, fy2 * mh) < STRAIGHT)
     return a if good else None, bool(a[:, :side].mean() > 0.06), bool(a[:, -side:].mean() > 0.06)
 
 
