@@ -164,6 +164,13 @@ with sync_playwright() as pw:
     check("Select all takes only what the filters match", until(order, [1, 3]) == [1, 3], order())
     page.get_by_role("button", name="Take all out").click()
     until(order, [])
+    t("cp-score").select_option("80")
+    check("80 and up, of that streamer's", until(lambda: t("cp-clip").count(), 1) == 1)
+    t("cp-all").click()
+    check("Select all follows the score too", until(order, [3]) == [3], order())
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-score").select_option("0")
     t("cp-streamer").select_option("jason")
     until(lambda: t("cp-clip").count(), 2)
     t("cp-best").click()
@@ -225,6 +232,26 @@ with sync_playwright() as pw:
     t("cp-tab-new").click()
     check("and New no longer says it was saved (6.25.0)", until(lambda: t("cp-done").count(), 0) == 0)
     check("and no clip", all(os.path.isfile(f) for f in files))
+
+    # any number of clips: the list scrolls on its own and Make the video stays in reach
+    db2 = sqlite3.connect(os.path.join(DATA, "ledger.db"), timeout=20)
+    with db2:
+        for i in range(100, 350):
+            db2.execute('INSERT INTO moments(moment_id, stream_id, start, "end", title, quality, first_seen, streamer, decision) VALUES (?,?,0,2,?,50,?,?,?)',
+                        (i, "s1", f"Clip {i}", now, "nova", "kept"))
+            db2.execute('INSERT INTO versions(version_id, moment_id, path, rendered_at, start, "end") VALUES (?,?,?,?,0,1)', (f"v{i}", i, files[2], now - 90000))
+    db2.close()
+    page.reload()
+    until(lambda: t("cp-clip").count(), 60)
+    t("cp-all").click()
+    check("Select all takes all 254, on screen or not", until(lambda: t("cp-item").count(), 254) == 254, t("cp-item").count())
+    box = t("cp-order").bounding_box()
+    check("the picked list scrolls on its own", box["height"] <= 860 / 2 + 1, box)
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-many.png"))
+    t("cp-item").last.get_by_role("button", name="up").click()
+    check("its last one can still be moved", until(lambda: order()[-1] != 349 or order()[-2] == 349, True))
+    page.get_by_role("button", name="Take all out").click()
 
     for w, h in ((1920, 1009), (1100, 700), (650, 700), (390, 800)):
         page.set_viewport_size({"width": w, "height": h})

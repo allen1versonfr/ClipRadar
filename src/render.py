@@ -1404,17 +1404,18 @@ def audio_peak(path: str) -> Optional[float]:
         return None
 
 
-def read_through(path: str, audio: bool) -> tuple:
+def read_through(path: str, audio: bool, timeout: float = 120, check=None) -> tuple:
     """Read a finished render to its end in one pass: every video packet (copied, not decoded) and, with audio,
     the whole sound through volumedetect. Returns (plays, peak dB or None). plays is False when FFmpeg hits an error
     on the way: a render cut short by a crash or a full disk keeps its +faststart header and the right length, and
     FFmpeg exits 0 there unless -xerror makes it stop. Before 4.49 this was two launches (decoding the last 1.5 s,
-    which missed that, then audio_peak), about five times the CPU (docs/audits/speed-audit-2026-11-08.md)."""
+    which missed that, then audio_peak), about five times the CPU (docs/audits/speed-audit-2026-11-08.md).
+    timeout: more than a clip needs; a video hours long gets longer (6.34.0). check: raises when the job is cancelled."""
     cmd = [ffmpeg(), "-v", "info", "-xerror", "-nostdin", "-i", path, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"]
     if audio:
         cmd += ["-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"]
     try:
-        p = procjob.run(cmd, capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace",
+        p = procjob.run(cmd, check=check, capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace",
                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)   # ffmpeg echoes the file name in UTF-8
     except (OSError, subprocess.TimeoutExpired):
         return False, None

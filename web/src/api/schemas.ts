@@ -1400,7 +1400,7 @@ export type CompilationClips = z.infer<typeof CompilationClips>
 export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),
   shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]) })
 export type MadeCompilation = z.infer<typeof MadeCompilation>
-export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default(''), max: z.number().default(60) })
+export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default('') })
 export type Compilations = z.infer<typeof Compilations>
 
 /** GET /api/history (history.query) */

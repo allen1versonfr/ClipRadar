@@ -53,7 +53,7 @@ export function CompilationsView() {
       {s.state === 'error' && <p className="banner err" role="alert">{s.error} <button className="btn sm" onClick={reload}>Try again</button></p>}
       <div id="cp-panel" role="tabpanel" aria-labelledby={`cp-tab-${tab}`} className="cp-panel">
         {tab === 'new'
-          ? <Maker draft={draft} setDraft={setDraft} max={s.data?.max ?? 60} job={running ? job : undefined} running={running}
+          ? <Maker draft={draft} setDraft={setDraft} job={running ? job : undefined} running={running}
                    onStarted={id => { setMade(''); setJobId(id) }} made={made} onSeeMade={() => setTab('made')}
                    onNew={() => { setMade(''); setDraft(() => ({ moments: [], name: '' })) }} />
           : <Made list={list} loading={!s.data && s.state === 'loading'} first={made} onChanged={reload} onDeleted={n => { if (n === made) setMade('') }} onNew={() => setTab('new')}

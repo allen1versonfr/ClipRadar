@@ -17,14 +17,14 @@ function show(n: number, start: number[]) {
     const ids = init?.body ? (JSON.parse(String(init.body)) as { moments: number[] }).moments : []
     const body = path.startsWith('/api/compilation/plan')
       ? { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20 })), missing: [], missing_ids: [] }
-      : { clips: all.slice(0, limit), total: n, streamers: [{ name: 'nova', clips: n }], any: true, ledger: 'ok' }
+      : { clips: limit ? all.slice(0, limit) : all, total: n, streamers: [{ name: 'nova', clips: n }], any: true, ledger: 'ok' }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
   let now: number[] = start
   function Host() {
     const [draft, setDraft] = useState<Draft>({ moments: start, name: '', order: 'picked', shape: '' })
     now = draft.moments
-    return <Maker draft={draft} setDraft={p => setDraft(d => ({ ...d, ...p(d) }))} max={60} job={undefined} running={false}
+    return <Maker draft={draft} setDraft={p => setDraft(d => ({ ...d, ...p(d) }))} job={undefined} running={false}
                   onStarted={() => {}} made="" onSeeMade={() => {}} onNew={() => {}} />
   }
   render(<ToastProvider><Host /></ToastProvider>)
@@ -45,10 +45,13 @@ describe('Select all', () => {
     expect(b.disabled).toBe(true)
   })
 
-  it('fills the video past the clips on screen, and says the rest were left out', async () => {
-    const moments = show(90, Array.from({ length: 20 }, (_, i) => i + 1))
-    fireEvent.click(await button())
-    await waitFor(() => expect(moments()).toEqual(Array.from({ length: 60 }, (_, i) => i + 1)))
-    expect(await screen.findByText(/Added 40 clips\. A compilation holds up to 60/)).toBeTruthy()
+  it('adds the ones not on screen yet too, however many there are (6.34.0: no limit)', async () => {
+    const moments = show(500, Array.from({ length: 20 }, (_, i) => i + 1))
+    const b = await button()
+    fireEvent.click(b)
+    await waitFor(() => expect(moments()).toEqual(Array.from({ length: 500 }, (_, i) => i + 1)))
+    fireEvent.click(b)
+    expect(await screen.findByText('They’re all in the video already.')).toBeTruthy()
+    expect(moments()).toHaveLength(500)
   })
 })
