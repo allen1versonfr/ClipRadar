@@ -3,15 +3,18 @@ Horizontal backups (6.35.0, Settings › Export format › Save horizontal backu
 every clip that renders, kept in VODs > Horizontal backups, so a horizontal compilation can still show the whole picture
 once the stream it came from is deleted.
 
-A backup is made like Moments' YouTube edit (render_queue.youtube_opts): the clip's own cut, volume, sounds, and what the
-content check bleeps or mutes, with no captions and no title drawn on it. A clip that's wide itself, or has a YouTube edit,
-gets none. They're made one at a time, after the clips waiting in Exports and never while heavy work waits for a game.
+A backup is the clip's own cut and nothing else (6.36.0): nothing bleeped or muted, no captions, title, sounds, watermark or
+colours, and the stream's own volume. What was done to the clip is noted beside it ("edits"), and finish() puts it on a copy for
+a compilation, so what you censored stays censored in anything you post. In 6.35.0 the mutes and the rest were in the backup
+itself: one of those (no "edits") is used as it is, and made again while its stream is there. A clip that's wide itself, or has a
+YouTube edit, gets none. They're made one at a time, after the clips waiting in Exports and never while heavy work waits for a game.
 
   want(it)              a render finished (render_queue): its backup is queued. Returns at once, never raises
   files()               {render id: its backup's file}, those on the disk
   waiting(folder)       how many are still to be made (from videos in a folder): Delete VODs and the cleanup wait for them
   source(vid, …)        what a wide copy of an older render can be made from now, None when its stream is gone
-  make(item, out, …)    one wide copy
+  save(item, …)         makes and keeps a backup; make(item, out, …) is one wide copy with the clip's edits on it, not kept
+  edits(path, id)       what finish(path, edits, out, …) has to do to a backup before it goes in a compilation, None for nothing
 
 What's made and what's waiting is kept in wide_backups.json in the data folder.
 """
@@ -87,7 +90,13 @@ def is_wide(opts, platform: str = "") -> bool:
 
 
 def _sig(it: dict) -> str:
-    """What decides a wide copy's picture and sound: another caption style of the same cut shares its backup."""
+    """What decides a backup: the cut. Renders of the same cut share it, each with its own edits noted."""
+    return json.dumps(["clean", os.path.normcase(str(it.get("video") or "")), it.get("clip_id"), round(float(it["start"]), 2),
+                       round(float(it["end"]), 2)], default=str)
+
+
+def _sig_635(it: dict) -> str:
+    """The same in 6.35.0, when the edits were in the file."""
     return json.dumps([os.path.normcase(str(it.get("video") or "")), it.get("clip_id"), round(float(it["start"]), 2), round(float(it["end"]), 2),
                        it.get("gain") or 0, it.get("fix_spans") or [], it.get("keep_fps") or [], it.get("sfx")], default=str)
 
@@ -111,13 +120,7 @@ def want(it: dict):
         item = json.loads(json.dumps({k: it.get(k) for k in KEEP}, default=str))
         with _lock:
             d = _read()
-            sig = _sig(item)
-            have = next((m for m in d["made"].values() if m.get("sig") == sig and _there(m)), None)
-            d["want"] = [x for x in d["want"] if x["id"] != item["id"]]
-            if have:
-                d["made"][item["id"]] = have
-            else:
-                d["want"].append(item)
+            d["want"] = [x for x in d["want"] if x["id"] != item["id"]] + [item]
             _write(d)
         start()
     except Exception:       # noqa: BLE001  a backup never stops a clip
@@ -133,7 +136,13 @@ def _there(m: dict) -> bool:
 
 
 def files() -> dict:
-    return {k: _path(m) for k, m in _read()["made"].items() if _there(m)}
+    """Not one whose edits couldn't be worked out: what's censored in it isn't known, so it never goes in a compilation."""
+    return {k: _path(m) for k, m in _read()["made"].items() if m.get("edits", True) and _there(m)}
+
+
+def edits(path: str, vid: str) -> dict | None:
+    m = _read()["made"].get(vid)
+    return m.get("edits") if m and os.path.normcase(_path(m)) == os.path.normcase(path) else None
 
 
 def waiting(under: str = "") -> int:
@@ -163,35 +172,84 @@ def _export(item: dict, info: dict) -> dict:
     return ex
 
 
-def make(item: dict, out: str, check=lambda: None, progress=lambda x: None):
-    """The wide copy of one clip, saved as out. Its content check is the clip's own: what was bleeped or muted stays so."""
-    import server as S
-    import previews
-    import render
+def _job(item: dict) -> tuple:
+    """(project, the item as a wide render of it with the clip's own settings)"""
     import render_queue as Q
     pr = Q._render_project(item)
-    ex = _export(item, pr["info"])
-    job = dict(item, id=f"wide-{item['id']}", platform="youtube", export=ex, no_title=True, post="",
-               opts=dict(Q.youtube_opts(item.get("opts") or {}, pr["info"]), captions=False))
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    Q._validate_render(job, pr, os.path.dirname(out))
-    Q._check_space(os.path.dirname(out), item["end"] - item["start"])
-    ro = S._ropts(job["opts"], ex)
-    ro.gain_db = max(-12.0, min(12.0, float(item.get("gain") or 0)))
-    words, _title, _post, spans, mode = Q._render_inputs(job, pr, ro, check, preview=True)      # preview: the screen isn't read again
+    return pr, dict(item, id=f"wide-{item['id']}", platform="youtube", export=_export(item, pr["info"]), no_title=True, post="",
+                    opts=dict(Q.youtube_opts(item.get("opts") or {}, pr["info"]), captions=False))
+
+
+def _edits(item: dict, pr: dict, job: dict, check) -> dict:
+    """What's done to the clip, its times from the clip's start: {"opts", "export", "gain", "censor", "mode", "sfx"}. The words the
+    content check bleeps are heard for this, so it's worked out while the stream is there."""
+    import server as S
+    import previews
+    import render_queue as Q
+    ro = S._ropts(job["opts"], job["export"])
+    _words, _title, _post, spans, mode = Q._render_inputs(job, pr, ro, check, preview=True)      # preview: the screen isn't read again
+    cues = []
     if ro.sfx != "off":
         placed = item.get("sfx")
         if placed is None and ro.sfx == "auto":
             placed = previews.sounds_of(pr, item.get("clip_id"), item["start"], item["end"], ro.sfx_amount)
-        ro.sfx_at = previews.sound_cues(ro, placed, item["start"], item["end"])
-    render.render_clip(pr["video"], item["start"], item["end"], out, ro, title="", words=words, censor=spans, censor_mode=mode,
+        cues = previews.sound_cues(ro, placed, item["start"], item["end"])
+    return json.loads(json.dumps({"opts": job["opts"], "export": job["export"], "gain": float(item.get("gain") or 0),
+                                  "censor": spans, "mode": mode, "sfx": cues}, default=str))
+
+
+def _with(e: dict):
+    """The render settings that put a clip's edits on."""
+    import server as S
+    ro = S._ropts(e["opts"], e["export"])
+    ro.gain_db = max(-12.0, min(12.0, float(e.get("gain") or 0)))
+    ro.sfx_at = e.get("sfx") or []
+    return ro
+
+
+def _render(item: dict, pr: dict, job: dict, out: str, ro, spans: list, mode: str, check, progress):
+    import render
+    import render_queue as Q
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    Q._validate_render(job, pr, os.path.dirname(out))
+    Q._check_space(os.path.dirname(out), item["end"] - item["start"])
+    render.render_clip(pr["video"], item["start"], item["end"], out, ro, title="", words=[], censor=spans, censor_mode=mode,
                        check=check, progress=progress, log=lambda m: None)
     expect = min(item["end"], pr["info"]["duration"] or item["end"]) - max(0.0, item["start"])
     Q._check_output(out, expect, want_audio=bool(pr["info"].get("has_audio")))
 
 
+def make(item: dict, out: str, check=lambda: None, progress=lambda x: None):
+    """The wide copy of one clip with its edits on it, saved as out: for one compilation, when backups are off."""
+    pr, job = _job(item)
+    e = _edits(item, pr, job, check)
+    _render(item, pr, job, out, _with(e), e["censor"], e["mode"], check, progress)
+
+
+def clean(item: dict, out: str, check=lambda: None, progress=lambda x: None):
+    """The backup itself, saved as out: the stream's picture and sound for the clip's cut, as they were."""
+    import server as S
+    pr, job = _job(item)
+    ex = dict(job["export"], denoise=False, voice=False, loudness=0, watermark={"on": False, "marks": []})
+    ro = S._ropts(dict(job["opts"], look="none", sfx="off"), ex)
+    _render(item, pr, job, out, ro, [], "off", check, progress)
+
+
+def finish(path: str, e: dict, out: str, check=lambda: None):
+    """A backup with its clip's edits put on, saved as out: what was bleeped or muted, its volume, sounds, watermark and colours."""
+    import engine
+    import render
+    import render_queue as Q
+    info = engine.probe(path)
+    ro = _with(dict(e, opts=dict(e["opts"], layout="full"), export=dict(e["export"], **QUALITY["high"])))
+    render.render_clip(path, 0.0, info["duration"], out, ro, title="", words=[], censor=e["censor"], censor_mode=e["mode"],
+                       check=check, log=lambda m: None)
+    Q._check_output(out, info["duration"], want_audio=bool(info["has_audio"]))
+
+
 def save(item: dict, check=lambda: None, progress=lambda x: None) -> str:
     """Makes a clip's backup and keeps it. Returns its file. One that's there already is used."""
+    import engine
     while not _making.acquire(timeout=0.5):
         check()
     try:
@@ -201,7 +259,7 @@ def save(item: dict, check=lambda: None, progress=lambda x: None) -> str:
             where = folder()
             part = os.path.join(where, f".making_{item['id']}.mp4")
             try:
-                make(item, part, check, progress)
+                clean(item, part, check, progress)
                 with _lock:
                     out = _free_name(where, item.get("title") or "")
                     os.replace(part, out)
@@ -209,17 +267,28 @@ def save(item: dict, check=lambda: None, progress=lambda x: None) -> str:
             finally:
                 if os.path.exists(part):
                     os.remove(part)
+        try:
+            pr, job = _job(item)
+            done = _edits(item, pr, job, check)
+        except engine.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001  the backup is kept all the same
+            done = False
+            errorlog.record("wide-backup", "A horizontal backup can't be used in compilations: what's censored in its clip couldn't be "
+                            "worked out", str(e)[-800:], clip=item.get("title", ""))
+        have = dict(have, edits=done)
         with _lock:
             d = _read()
             # a clip cut again: the backup of its old cut goes, once the new one is there
             old = {k: m for k, m in d["made"].items() if m.get("clip") == _clip(item) and m.get("sig") != sig}
+            same = {k for k, m in old.items() if "edits" not in m and m.get("sig") == _sig_635(item)}      # 6.35.0's, with the same edits
             for m in old.values():
                 try:
                     os.remove(_path(m))
                 except OSError:
                     pass
             d["made"] = {k: m for k, m in d["made"].items() if k not in old or _there(m)}
-            d["made"][item["id"]] = have
+            d["made"].update({k: have for k in (*same, item["id"])})
             d["want"] = [x for x in d["want"] if x["id"] != item["id"]]
             _write(d)
         return _path(have)
@@ -240,6 +309,17 @@ def _free_name(where: str, title: str) -> str:
 
 
 # ---------------------------------------------------------------- the ones waiting, made in the background
+
+def renew():
+    """At the start: 6.35.0's backups, with the edits in them, are made again from the streams still on this PC."""
+    try:
+        for it in _queue():
+            m = _read()["made"].get(it.get("id")) if it.get("status") == "done" else None
+            if m and "edits" not in m and os.path.exists(it.get("video") or ""):
+                want(it)
+    except Exception:       # noqa: BLE001
+        errorlog.exc("wide-backup")
+
 
 def start():
     """The thread that makes them, while there are any."""
