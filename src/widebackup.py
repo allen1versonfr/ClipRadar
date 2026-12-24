@@ -4,9 +4,9 @@ every clip that renders, kept in VODs > Horizontal backups, so a horizontal comp
 once the stream it came from is deleted.
 
 A backup is the clip's own cut and nothing else (6.36.0): nothing bleeped or muted, no captions, title, sounds, watermark or
-colours, and the stream's own volume. Compilations are made of them, and checked for words to censor afresh (6.37.0,
+colours, and the stream's own volume. Compilations are made of them, and checked for words to censor afresh (6.38.0,
 compilation.py). In 6.35.0 the clip's mutes and the rest were in the backup itself: one of those is made again while its stream is
-there. Every clip gets one, wide ones and YouTube edits too (6.37.0). They're made one at a time, after the clips waiting in
+there. Every clip gets one, wide ones and YouTube edits too (6.38.0). They're made one at a time, after the clips waiting in
 Exports and never while heavy work waits for a game.
 
   want(it)              a render finished (render_queue): its backup is queued. Returns at once, never raises

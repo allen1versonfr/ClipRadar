@@ -152,7 +152,7 @@ def main():
 
     def stop():
         raise engine.Cancelled()
-    # 6.37.0: more words to censor than fit on a command line go in a file beside the part
+    # 6.38.0: more words to censor than fit on a command line go in a file beside the part
     import render
     n = render.SPANS_INLINE + 20
     long = clip("long.mp4", "red", "360x640", 30, 8)

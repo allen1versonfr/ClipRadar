@@ -3,7 +3,7 @@
 real FFmpeg, and a short made-up stream.
 
   - on by default; a clip that renders gets a wide copy: 16:9, the clip's own cut, as the stream was (6.36.0): nothing muted,
-    no sounds, volume, watermark or colours of the clip in it. Compilations are made of them as they are (6.37.0), then
+    no sounds, volume, watermark or colours of the clip in it. Compilations are made of them as they are (6.38.0), then
     listened to and censored afresh; one that can't be listened to isn't made
   - 6.35.0's backups, with the edits in them, are made again
   - the same cut rendered again, or its YouTube edit, shares it; the size picked is used
@@ -248,7 +248,7 @@ check("it says when it makes one wide", any("wide from its stream (1 of 1)" in s
 check("off, that one isn't kept as a backup", four["id"] not in widebackup.files() and not [x for x in os.listdir(r["folder"]) if x.startswith(".")])
 check("what was muted in the clip isn't in the compilation", loud(out, 4.3, 4.7) > -40, loud(out, 4.3, 4.7))
 
-# ---- 6.37.0: censored afresh. The words are made up: this checks what's done with what was heard, not the listening
+# ---- 6.38.0: censored afresh. The words are made up: this checks what's done with what was heard, not the listening
 heard, real_hear, real_there = [], whisper.transcribe, whisper.whisper_available
 
 

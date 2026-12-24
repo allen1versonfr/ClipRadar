@@ -57,7 +57,7 @@ describe('Select all', () => {
 })
 
 describe('Censoring', () => {
-  it('starts as the server says, and what you pick is sent with the speech model (6.37.0)', async () => {
+  it('starts as the server says, and what you pick is sent with the speech model (6.38.0)', async () => {
     show(3, [1, 2])
     const mute = await screen.findByRole('radio', { name: 'Mute' })
     expect(mute.getAttribute('aria-checked')).toBe('true')

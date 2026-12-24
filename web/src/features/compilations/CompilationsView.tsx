@@ -56,7 +56,7 @@ export function CompilationsView() {
           ? <Maker draft={draft} setDraft={setDraft} job={running ? job : undefined} running={running}
                    onStarted={id => { setMade(''); setJobId(id) }} made={made} onSeeMade={() => setTab('made')}
                    onNew={() => { setMade(''); setDraft(() => ({ moments: [], name: '' })) }} />
-          : <Made list={list} loading={!s.data && s.state === 'loading'} first={made} onChanged={reload} onDeleted={n => { if (n === made) setMade('') }} onNew={() => setTab('new')}
+          : <Made list={list} loading={!s.data && s.state === 'loading'} first={made} uploads={s.data?.uploads} onChanged={reload} onDeleted={n => { if (n === made) setMade('') }} onNew={() => setTab('new')}
                   onAgain={(moments, name) => { setMade(''); setDraft(() => ({ moments, name, order: 'picked' })); setTab('new') }} />}
       </div>
     </section>
