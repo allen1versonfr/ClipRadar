@@ -41,7 +41,7 @@ CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 PROFILE = "studio-browser"
 LOGIN_WAIT = 15 * 60          # time to sign in to TikTok the first time
 UPLOAD_WAIT = 15 * 60         # a long clip on a slow connection
-UPLOAD_BPS = 500e3            # 6.36.0: a big file (a compilation) gets longer: what this many bytes a second would take
+UPLOAD_BPS = 500e3            # 6.37.0: a big file (a compilation) gets longer: what this many bytes a second would take
 CAPTION_MAX = 4000            # TikTok Studio's caption limit (characters); longer ones are shortened to fit
 _state: dict = {"proc": None, "port": 0}
 

@@ -693,7 +693,12 @@ COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
     blurred background. It says how many of each before you make the video.
   - Save horizontal backups (Settings > Export format, on by default) keeps a
     wide copy of each clip you render, so this works after you delete the
-    stream. Pick its size and quality there. They're in VODs > Horizontal
+    stream. A backup is uncensored and unedited: the clip as it was streamed,
+    without mutes, bleeps, captions, title, sounds or watermark, so check it
+    before you post one yourself. A compilation puts the mutes, bleeps, sounds
+    and watermark back on its own copy, so what you censored stays censored.
+    Watch it through plays the bare backup if the clip itself was deleted.
+    Pick their size and quality there. They're in VODs > Horizontal
     backups; Settings > Storage shows the space they take and deletes them.
   - Give it a name and press Make the video. It's saved in VODs > Compilations.
     The clips themselves aren't changed.

@@ -19,7 +19,7 @@ import time
 
 def save(S, it: dict):
     """What the item says about its posts, kept: with the queue, or with Results for one that isn't in Exports (a
-    compilation, 6.36.0)."""
+    compilation, 6.37.0)."""
     if it.get("result_kind"):
         import performance
         performance._save()

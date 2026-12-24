@@ -81,7 +81,7 @@ export function Made({ list, loading, first, uploads, onChanged, onDeleted, onNe
 
 type Site = 'tiktok' | 'youtube'
 
-/** 6.36.0: the same upload buttons as a clip in Exports. A horizontal one starts on YouTube, a vertical one on TikTok, until you
+/** 6.37.0: the same upload buttons as a clip in Exports. A horizontal one starts on YouTube, a vertical one on TikTok, until you
  *  pick a tab for that shape. Both stay on the page, so what you've typed in one is there when you come back to it. */
 function Upload({ m, q, uploads, onChanged }: { m: MadeCompilation; q: NonNullable<MadeCompilation['upload']>; uploads: Compilations['uploads']; onChanged: () => void }) {
   const wide = m.shape === 'horizontal'

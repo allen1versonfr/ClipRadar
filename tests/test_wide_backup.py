@@ -2,7 +2,9 @@
 6.35.0: horizontal backups (src/widebackup.py), and horizontal compilations that use them. The real server and queue,
 real FFmpeg, and a short made-up stream.
 
-  - on by default; a clip that renders gets a wide copy: 16:9, the clip's own cut, and what was muted in it stays muted
+  - on by default; a clip that renders gets a wide copy: 16:9, the clip's own cut, as the stream was (6.36.0): nothing muted,
+    no sounds, volume, watermark or colours of the clip in it. A compilation puts them back on, so its mutes are never lost
+  - 6.35.0's backups, with the edits in them, are made again; one whose edits aren't known never goes in a compilation
   - the same cut rendered again shares it; a wide clip, or one with a YouTube edit, gets none; the size picked is used
   - Delete VODs and the cleanup of finished VODs wait for one that's still to be saved; off, nothing waits
   - a horizontal compilation: wide from the backup, from the YouTube edit or from the stream, else on a blurred background
@@ -116,7 +118,7 @@ widebackup.want = lambda it: (real_want(it), seen.append(it["id"]))
 
 def render(i, opts=None, **more):
     d = pr["clips"][i - 1]
-    r = api("/api/queue/add", {"pid": pid, "clip": {k: d[k] for k in ("id", "rank", "start", "end", "title")}, "opts": dict(FULL, **(opts or {})), **more})
+    r = api("/api/queue/add", {"pid": pid, "clip": {k: d[k] for k in ("id", "rank", "start", "end", "title", "gain") if k in d}, "opts": dict(FULL, **(opts or {})), **more})
     until(lambda: all(x["status"] == "error" or x["id"] in seen for x in server.queue), 120)
     return next(x for x in server.queue if x["id"] == r["id"])
 
@@ -139,7 +141,72 @@ check("it isn't in Exports", len(api("/api/queue")["items"]) == 1)
 two = render(2)
 settled()
 b2 = widebackup.files().get(two["id"], "")
-check("what was muted in the clip is muted in it", b2 and loud(b2, 1.2, 1.8) < -50 < -40 < loud(b2, 0.2, 0.8), b2 and (loud(b2, 1.2, 1.8), loud(b2, 0.2, 0.8)))
+check("what was muted in the clip isn't in its backup", b2 and abs(loud(b2, 1.2, 1.8) - loud(b2, 0.2, 0.8)) < 1.5, b2 and (loud(b2, 1.2, 1.8), loud(b2, 0.2, 0.8)))
+source_db = loud(vod, 8.2, 8.8)
+check("and it's as loud as the stream", b2 and abs(loud(b2, 0.2, 0.8) - source_db) < 1.5, (loud(b2, 0.2, 0.8), source_db))
+e = widebackup.edits(b2, two["id"])
+check("the mute is noted beside it", e and [[round(x[0], 1), round(x[1], 1), x[2]] for x in e["censor"]] == [[1.0, 2.0, "mute"]], e)
+
+# everything at once on the same cut: black and white, its own mute, a sound, quieter, a watermark
+api("/api/export", {"watermark": {"on": True, "marks": [{"kind": "text", "text": "MARK", "pos": "c", "size": 300, "opacity": 100}]}})
+pr["clips"][1]["check"] = {"fixes": [{"id": "f1", "kind": "bleep", "span": [10.0, 10.5]}]}
+pr["clips"][1].update(gain=-6.0, sfx=[{"t": 8.5, "s": "boom"}])
+server.save_project(pid)
+busy = render(2, {"look": "bw", "look_amount": 100, "sfx": "manual"})
+settled()
+raw = widebackup.files().get(busy["id"], "")
+check("a render of the same cut with other edits shares the backup, each with its own noted", raw == b2
+      and widebackup.edits(b2, two["id"]) == e and widebackup.edits(raw, busy["id"])["censor"][0][2] == "bleep", (raw, b2, busy.get("error")))
+px = pixel(raw, 1, 0.1, 0.5)
+check("no colours, watermark, volume or sound of the clip in it", px[0] > 180 > px[2] + 60 and abs(loud(raw, 0.2, 2.8) - loud(vod, 8.2, 10.8)) < 1.5
+      and max(pixel(raw, 1, 0.5, 0.5)[0], pixel(raw, 1, 0.5, 0.5)[2]) < 60, (px, loud(raw, 0.2, 2.8), pixel(raw, 1, 0.5, 0.5)))
+done = os.path.join(work, "done.mp4")
+note = widebackup.edits(raw, busy["id"])
+widebackup.finish(raw, note, done)
+px = pixel(done, 1, 0.1, 0.5)
+check("finished for a compilation, they're on it", max(px) - min(px) < 25 and note["gain"] == -6.0 and bool(note["sfx"])
+      and note["export"]["watermark"]["on"], (px, note["gain"], note["sfx"], note["export"]["watermark"]))
+api("/api/export", {"watermark": {"on": False, "marks": []}})
+with server.queue_lock:
+    server.queue.remove(busy)
+os.remove(busy["path"])
+pr["clips"][1]["check"] = {"fixes": [{"id": "f1", "kind": "mute", "span": [9.0, 10.0]}]}
+pr["clips"][1].update(gain=0)
+pr["clips"][1].pop("sfx")
+server.save_project(pid)
+
+# 6.35.0's, with the edits in it: made again at the next start
+with widebackup._lock:
+    d = widebackup._read()
+    d["made"].pop(busy["id"])
+    d["made"][two["id"]] = dict({k: v for k, v in d["made"][two["id"]].items() if k != "edits"}, sig=widebackup._sig_635(two))
+    widebackup._write(d)
+with open(b2, "wb") as f:
+    f.write(b"old")
+widebackup.renew()
+settled()
+b2 = widebackup.files().get(two["id"], "")
+check("a backup from 6.35.0 is made again without the clip's edits", b2 and os.path.getsize(b2) > 1000 and abs(loud(b2, 1.2, 1.8) - source_db) < 1.5
+      and len(os.listdir(locations.folder("backups"))) == 2, (b2, os.listdir(locations.folder("backups"))))
+widebackup.renew()
+check("once", widebackup.waiting() == 0)
+
+# what's censored can't be worked out: the backup is kept, and stays out of compilations
+real_edits = widebackup._edits
+
+
+def cannot(*a):
+    raise RuntimeError("the speech model couldn't run")
+
+
+widebackup._edits = cannot
+with widebackup._lock:
+    was_made = widebackup._read()
+item = {k: two.get(k) for k in widebackup.KEEP}
+widebackup.save(item)
+check("one whose censoring isn't known is kept but not used", two["id"] not in widebackup.files() and os.path.isfile(b2))
+widebackup._edits = real_edits
+widebackup._write(was_made)
 again = render(1, {"caption_size": 130})
 check("the same cut rendered again shares its backup", settled() and widebackup.files().get(again["id"]) == made[one["id"]]
       and len(os.listdir(locations.folder("backups"))) == 2, os.listdir(locations.folder("backups")))
@@ -149,7 +216,7 @@ check("a clip with a YouTube edit gets none", wide["id"] not in widebackup.files
     x["platform"] == "youtube" and x["id"] in widebackup.files() for x in server.queue))
 
 # ---- waiting for a game, and what waits for it
-game, real_make, began = [False], widebackup.make, []
+game, real_make, began = [False], widebackup.clean, []
 
 
 def game_opens(item, out, check, progress):
@@ -158,14 +225,14 @@ def game_opens(item, out, check, progress):
     check()
 
 
-widebackup.make = game_opens
+widebackup.clean = game_opens
 # (only the backups see this game: the clip itself has to render)
 was, gamehold.why = gamehold.why, lambda task="": "game" if game[0] and sys._getframe(1).f_code.co_name in ("_loop", "check") else ""
 api("/api/export", {"wide_backup": {"on": True, "size": 720, "quality": "small"}})
 four = render(4)
 until(lambda: began)
 time.sleep(1)
-widebackup.make = real_make
+widebackup.clean = real_make
 check("it stops when a game opens, and waits for it to close", began == [four["id"]] and widebackup.waiting() == 1 and four["id"] not in widebackup.files())
 r = api("/api/delete", {"what": "vods"})
 check("Delete VODs says a backup is still to be saved", r.get("status") == 409 and "1 horizontal backup is" in r.get("error", ""), r)
@@ -211,8 +278,10 @@ check("one whose backup was deleted can be made again", how()[1] == "remake", ho
 item = compilation._source(compilation.plan([all4[1]], "picked", "horizontal")["clips"][0]["render"])
 check("from its project folder, with what was muted in it", item and item["video"] == vod and [list(x[:2]) for x in item["fix_spans"]] == [[9.0, 10.0]], item)
 r = compilation.make(all4, "Wide", "picked", "horizontal")
-b2 = widebackup.files().get(two["id"], "")
-check("on, it's kept as a backup this time, at the size picked", b2 and engine.probe(b2)["height"] == 720 and loud(b2, 1.2, 1.8) < -50, b2)
+b2 = widebackup.files().get(busy["id"], "")          # the newest render of that clip
+check("on, it's kept as a backup this time, at the size picked", b2 and engine.probe(b2)["height"] == 720 and loud(b2, 1.2, 1.8) > -40, b2)
+out = os.path.join(r["folder"], r["name"])
+check("and the mute is still in the compilation", loud(out, 4.3, 4.7) < -50, loud(out, 4.3, 4.7))
 os.remove(b2)
 kept = pr["clips"].pop(1)
 server.save_project(pid)

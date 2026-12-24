@@ -265,7 +265,7 @@ def made() -> list:
     return sorted(out, key=lambda x: -x["at"])
 
 
-# ---------------------------------------------------------------- uploading one (6.36.0)
+# ---------------------------------------------------------------- uploading one (6.37.0)
 
 def _post_id(p: str) -> str:
     """The same for one file for good; another made later under a deleted one's name isn't taken for it."""
@@ -470,7 +470,14 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
             gamehold.wait(check, lambda what: step(f"Waiting for {what}"))
             step(f"Getting clip {i + 1} of {len(clips)} ready")
             part = os.path.join(tmp, f"{i:03d}.mp4")
-            _one(x["path"], info, part, SHAPES[shape], check)
+            path, edits = x["path"], widebackup.edits(x["path"], x["render"])
+            if edits:                           # 6.36.0: a backup is the bare clip: what you muted, bleeped or added goes on here
+                path = os.path.join(tmp, f"edited_{i:03d}.mp4")
+                widebackup.finish(x["path"], edits, path, check)
+                info = engine.probe(path)
+            _one(path, info, part, SHAPES[shape], check)
+            if edits:
+                os.remove(path)
             parts.append(part)
             done += float(info["duration"])
             progress(0.95 * (first + (1 - first) * done / max(total, 0.1)))

@@ -97,7 +97,7 @@ _uploads_cache = {"at": 0.0, "v": {}}
 
 
 def _to_post(S, item_id) -> dict | None:
-    """What an upload button sends: a rendered clip in Exports, or a compilation (6.36.0). None when there's no such file."""
+    """What an upload button sends: a rendered clip in Exports, or a compilation (6.37.0). None when there's no such file."""
     if str(item_id or "").startswith("compilation-"):
         return compilation.post_item(S, str(item_id))
     with S.queue_lock:

@@ -274,7 +274,7 @@ def external_items() -> list:
 
 
 def external_id(path: str, kind: str, sig: str = "") -> str:
-    """sig: what tells a file from an older one that had its name (a compilation's: 6.36.0)."""
+    """sig: what tells a file from an older one that had its name (a compilation's: 6.37.0)."""
     return f"{kind}-{hashlib.sha256((os.path.normcase(os.path.abspath(path)) + sig).encode()).hexdigest()[:24]}"
 
 

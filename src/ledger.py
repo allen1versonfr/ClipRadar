@@ -1366,7 +1366,7 @@ def _post_origin(how: str) -> str:
     return {"studio_list": "studio", "profile": "profile", "all": "profile"}.get(how or "", "performance")
 
 
-LONG_FORM = ("vod", "segment", "compilation")       # Export VOD, Segments (6.4.0) and Compilations (6.36.0) uploads: posts, never moments
+LONG_FORM = ("vod", "segment", "compilation")       # Export VOD, Segments (6.4.0) and Compilations (6.37.0) uploads: posts, never moments
 MILESTONES = ("1h", "1d", "3d", "7d")
 REPORT = "report:"                   # 6.8.0: a Content report's total, "report:<export day>" (reading kind report_total)
 

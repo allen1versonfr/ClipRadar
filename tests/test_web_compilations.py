@@ -233,7 +233,7 @@ with sync_playwright() as pw:
     check("with its length, clips and shape", "3 clips" in info and "0:05" in info and "Vertical" in info, info)
     check("its video plays from the PC", ask("/api/compilation/made/" + urllib.parse.quote("Best of the week.mp4"))[0] == 200)
 
-    # ---- 6.36.0: the upload buttons, as in Exports (the sites themselves are stood in for)
+    # ---- 6.37.0: the upload buttons, as in Exports (the sites themselves are stood in for)
     import performance
     import studio
     import studio_auto

@@ -166,7 +166,7 @@ def start_upload(S, it: dict, publish: Optional[bool] = None, quiet: bool = Fals
     def go():
         r = upload_now(S, job, it, cfg, quiet, schedule_at)
         if it.get("result_kind") and r.get("published"):
-            # 6.36.0: a compilation takes a while to be sent after Publish: the job says so until YouTube has it
+            # 6.37.0: a compilation takes a while to be sent after Publish: the job says so until YouTube has it
             import engine
             import youtube_auto
             try:
