@@ -1,0 +1,57 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../../components/Toasts'
+import type { Draft } from './draft'
+import { Maker } from './Maker'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const clip = (id: number) => ({ moment_id: id, title: `Clip ${id}`, streamer: 'nova', score: 80, when: 1_796_000_000, length: 20 })
+
+/** A fake server with `n` clips that match, given out `limit` at a time like the real one. */
+function show(n: number, start: number[]) {
+  const all = Array.from({ length: n }, (_, i) => clip(i + 1))
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    const limit = Number(new URL(path, 'http://x').searchParams.get('limit'))
+    const ids = init?.body ? (JSON.parse(String(init.body)) as { moments: number[] }).moments : []
+    const body = path.startsWith('/api/compilation/plan')
+      ? { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20 })), missing: [], missing_ids: [] }
+      : { clips: limit ? all.slice(0, limit) : all, total: n, streamers: [{ name: 'nova', clips: n }], any: true, ledger: 'ok' }
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }))
+  let now: number[] = start
+  function Host() {
+    const [draft, setDraft] = useState<Draft>({ moments: start, name: '', order: 'picked', shape: '' })
+    now = draft.moments
+    return <Maker draft={draft} setDraft={p => setDraft(d => ({ ...d, ...p(d) }))} job={undefined} running={false}
+                  onStarted={() => {}} made="" onSeeMade={() => {}} onNew={() => {}} />
+  }
+  render(<ToastProvider><Host /></ToastProvider>)
+  return () => now
+}
+const button = async () => {
+  const b = await screen.findByTestId<HTMLButtonElement>('cp-all')
+  await waitFor(() => expect(b.disabled).toBe(false))
+  return b
+}
+
+describe('Select all', () => {
+  it('adds every clip once, after the ones already in', async () => {
+    const moments = show(5, [3])
+    const b = await button()
+    fireEvent.click(b)
+    await waitFor(() => expect(moments()).toEqual([3, 1, 2, 4, 5]))
+    expect(b.disabled).toBe(true)
+  })
+
+  it('adds the ones not on screen yet too, however many there are (6.34.0: no limit)', async () => {
+    const moments = show(500, Array.from({ length: 20 }, (_, i) => i + 1))
+    const b = await button()
+    fireEvent.click(b)
+    await waitFor(() => expect(moments()).toEqual(Array.from({ length: 500 }, (_, i) => i + 1)))
+    fireEvent.click(b)
+    expect(await screen.findByText('They’re all in the video already.')).toBeTruthy()
+    expect(moments()).toHaveLength(500)
+  })
+})

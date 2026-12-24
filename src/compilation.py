@@ -13,7 +13,9 @@ compilations.json in the data folder; one made before that is listed too, with i
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -29,11 +31,12 @@ import locations
 import paths
 import persist
 
-MIN_CLIPS, MAX_CLIPS = 2, 60
+MIN_CLIPS = 2                               # and no most: 60 until 6.34.0
 SHAPES = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 ORDERS = ("oldest", "newest", "best", "picked")          # picked: the order they're given in
 FPS = 60
 PAGE = 60
+_IDS = "(SELECT value FROM json_each(?))"      # any number of ids as one value: SQLite takes 32,766 at most one by one
 _making = threading.Lock()
 _job = [""]                                 # the one being made: the screen finds it again when you come back to it
 _notes_lock = threading.Lock()
@@ -43,14 +46,14 @@ _pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its p
 def _files(c, ids: list) -> dict:
     """{moment id: (its newest render still on the disk, that render's length), on its own or a linked moment (live and VOD)}"""
     links: dict = {}
-    marks = history._in(ids)
-    for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN ({marks}) OR b IN ({marks})", ids + ids):
+    some = json.dumps(ids)
+    for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN {_IDS} OR b IN {_IDS}", (some, some)):
         links.setdefault(a, set()).add(b)
         links.setdefault(b, set()).add(a)
     want = sorted(set(ids) | {x for m in ids for x in links.get(m, ())})
     by: dict = {}
-    for mid, path, a, b in c.execute(f"""SELECT moment_id, path, start, "end" FROM versions WHERE moment_id IN ({history._in(want)})
-                                     AND path <> '' ORDER BY rendered_at DESC""", want):
+    for mid, path, a, b in c.execute(f"""SELECT moment_id, path, start, "end" FROM versions WHERE moment_id IN {_IDS}
+                                     AND path <> '' ORDER BY rendered_at DESC""", (json.dumps(want),)):
         by.setdefault(mid, []).append((path, _length(a, b)))
     out = {}
     for m in ids:
@@ -75,15 +78,13 @@ def plan(ids, order: str = "oldest") -> dict:
         raise ValueError("That request isn't complete.")
     if order not in ORDERS:
         raise ValueError("Pick an order: yours, oldest first, newest first or best first.")
-    if len(ids) > MAX_CLIPS:
-        raise ValueError(f"A compilation holds up to {MAX_CLIPS} clips. Take some out.")
     c = history._conn()
     if c is None:
         raise ValueError("Clip Radar's history is off, so it can't tell which clips these are.")
     try:
         rows = {r[0]: r for r in c.execute(
             f"""SELECT m.moment_id, m.title, coalesce(s.started_at, m.first_seen), m.start, m.quality FROM moments m LEFT JOIN
-                streams s ON s.stream_id = m.stream_id WHERE m.moment_id IN ({history._in(ids)})""", ids)} if ids else {}
+                streams s ON s.stream_id = m.stream_id WHERE m.moment_id IN {_IDS}""", (json.dumps(ids),))} if ids else {}
         files = _files(c, ids) if ids else {}
     finally:
         c.close()
@@ -100,11 +101,17 @@ def plan(ids, order: str = "oldest") -> dict:
             "missing_ids": [r[0] for r in got if r[0] not in files]}
 
 
-def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", offset: int = 0, limit: int = PAGE) -> dict:
+def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", offset: int = 0, limit: int = PAGE,
+          least: int = 0, month: str = "") -> dict:
     """The clips that can go in a compilation, those whose rendered file is on this PC: {"clips": [{"moment_id", "title",
     "streamer", "score", "when", "length"}], "total", "streamers": [{"name", "clips"}], "any": whether there are any without
-    the filters, "ledger"}. q is History's search; days: rendered in the last so many days, 0 for any time."""
-    out = {"clips": [], "total": 0, "streamers": [], "any": False, "ledger": history._mode()}
+    the filters, "ledger"}. q is History's search; days: rendered in the last so many days, 0 for any time.
+    least: only those scored at least this, 0 for any, with no score too (6.34.0). limit: 0 for all of them.
+    month: "2026-12" for clips of streams that month, by this PC's clock (when the clip was rendered, where the stream's date
+    isn't known); "months" is the ones there are for the other filters, newest first: [{"month", "clips"}]."""
+    if month and not re.fullmatch(r"\d{4}-\d\d", month):
+        raise ValueError("That month isn't one.")
+    out = {"clips": [], "total": 0, "streamers": [], "months": [], "any": False, "ledger": history._mode()}
     c = history._conn()
     if c is None:
         return out
@@ -113,7 +120,8 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
         if q.strip():
             terms = history._fts(q.strip())
             found = {r[0] for r in c.execute("SELECT rowid FROM moments_fts WHERE moments_fts MATCH ?", (terms,))} if terms else set()
-        rows = c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.rendered_at, m.title, {history._WHO}, m.quality
+        rows = c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.rendered_at, m.title, {history._WHO}, m.quality,
+                             s.started_at
                              FROM versions v JOIN moments m ON m.moment_id = v.moment_id LEFT JOIN streams s ON
                              s.stream_id = m.stream_id WHERE v.path <> '' ORDER BY v.rendered_at DESC""").fetchall()
     except sqlite3.OperationalError:            # a ledger from before moments had a score
@@ -121,12 +129,21 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
     finally:
         c.close()
     got: dict = {}
-    for mid, path, a, b, at, title, who, score in rows:
+    of: dict = {}                               # {moment: the month of its stream}
+    for mid, path, a, b, at, title, who, score, began in rows:
         if mid not in got and os.path.isfile(path):
             got[mid] = {"moment_id": mid, "title": title or "Untitled moment", "streamer": who or "", "when": at,
                         "score": round(score) if score is not None else None, "length": _length(a, b)}
+            of[mid] = time.strftime("%Y-%m", time.localtime(began or at))
     since = time.time() - days * 86400 if days > 0 else 0
-    fit = [x for x in got.values() if x["when"] >= since and (found is None or x["moment_id"] in found)]
+    fit = [x for x in got.values() if x["when"] >= since and (found is None or x["moment_id"] in found)
+           and (least <= 0 or (x["score"] or 0) >= least)]
+    months: dict = {}
+    for x in fit:
+        if not streamer or x["streamer"] == streamer:
+            months[of[x["moment_id"]]] = months.get(of[x["moment_id"]], 0) + 1
+    if month:
+        fit = [x for x in fit if of[x["moment_id"]] == month]
     names: dict = {}
     for x in fit:
         if x["streamer"]:
@@ -135,8 +152,9 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
         fit = [x for x in fit if x["streamer"] == streamer]
     if sort == "best":
         fit.sort(key=lambda x: (-(x["score"] or 0), -x["when"]))
-    offset, limit = max(0, offset), max(1, min(200, limit))
-    out.update(clips=fit[offset:offset + limit], total=len(fit), any=bool(got),
+    offset = max(0, offset)
+    out.update(clips=fit[offset:offset + limit] if limit > 0 else fit[offset:], total=len(fit), any=bool(got),
+               months=[{"month": m, "clips": k} for m, k in sorted(months.items(), reverse=True)],
                streamers=[{"name": n, "clips": k} for n, k in sorted(names.items(), key=lambda x: (-x[1], x[0]))])
     return out
 
@@ -237,7 +255,7 @@ def pic(src: str) -> str:
 def state(S) -> dict:
     """GET /api/compilation: the ones made, and the job making one now."""
     j = S.jobs.get(_job[0]) if _job[0] else None
-    return {"made": made(), "job": _job[0] if j and j["status"] == "running" else "", "max": MAX_CLIPS}
+    return {"made": made(), "job": _job[0] if j and j["status"] == "running" else ""}
 
 
 def _shape(infos: list) -> str:
@@ -274,7 +292,11 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
     clips = p["clips"]
     if len(clips) < MIN_CLIPS:
         raise ValueError("A compilation needs at least 2 clips whose rendered files are still on this PC.")
-    infos = [engine.probe(x["path"]) for x in clips]
+    step("Reading the clips")
+    infos = []
+    for x in clips:
+        check()
+        infos.append(engine.probe(x["path"]))
     shape = shape if shape in SHAPES else _shape(infos)
     total = sum(float(i["duration"]) for i in infos)
     folder = locations.folder("compilations")
@@ -308,7 +330,8 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
                     "-map", "0:a:0", "-c", "copy", "-movflags", "+faststart", whole], check=check)
         import render
         got = engine.probe(whole)
-        plays, _peak = render.read_through(whole, audio=True)
+        plays, _peak = render.read_through(whole, audio=True, check=check,
+                                           timeout=120 + total / 10 + os.path.getsize(whole) / 20e6)     # hours long, on a slow drive
         if not plays or not got["has_audio"] or abs(got["duration"] - total) > max(1.0, 0.03 * total):
             raise RuntimeError(f"The compilation came out broken ({got['duration']:.1f} s instead of {total:.1f} s), so it wasn't "
                                "saved. Try again.")

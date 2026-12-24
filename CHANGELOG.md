@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.34.0] - 24/12/2026
+
+### Added
+- **Compilations has a Select all button.** It adds every clip that matches your search, streamer, time and score, in the order shown.
+- **Compilations can show only high scores.** Pick 50, 60, 70, 80 or 90 and up beside the streamer and time. Clips with no score are left
+  out then. Select all and Add the best 10 follow it.
+- **Compilations can show one month.** The time list has every month you have clips from, by when the stream was: pick a streamer and
+  December 2026, press Add the best 10 or Select all, and you have their best of December.
+
+### Changed
+- **A compilation holds as many clips as you like.** It was 60 at most. A long one takes longer to make and needs free disk space for about
+  2.5 times its clips; Clip Radar checks that before it starts. Show more goes on past 200 clips, and the list of picked clips scrolls on its
+  own, so Make the video stays in reach.
+
 ## [6.33.0] - 24/12/2026
 
 ### Changed

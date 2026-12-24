@@ -234,14 +234,15 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .cp-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cp-none { margin: 0; padding: 36px 24px; border-radius: 14px; background: var(--bg2); color: var(--tx1); line-height: 1.5; text-align: center; }
 .cp-gone { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--warn); }
-.cp-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.cp-order li { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 8px; border-radius: 10px; background: var(--bg2); }
+/* any number of clips: it scrolls on its own, so what's under it stays in reach */
+.cp-order { list-style: none; margin: 0; padding: 3px 0; display: flex; flex-direction: column; gap: 4px; max-height: max(200px, calc(50 * var(--vh))); overflow-y: auto; }
+.cp-order li { flex: none; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 8px; border-radius: 10px; background: var(--bg2); }
 .cp-order li[draggable=true] { cursor: grab; }
 .cp-order li.dragging { opacity: .45; }
 .cp-order li:is(.before, .after)::after { content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 3px; border-radius: 2px; background: var(--accent); }
 .cp-order li.after::after { top: auto; bottom: -3px; }
 .cp-order .vt { flex: none; width: 26px; background: var(--bg4); }
-.cp-i { flex: none; width: 18px; color: var(--tx2); font-size: 12px; text-align: right; }
+.cp-i { flex: none; min-width: 18px; color: var(--tx2); font-size: 12px; text-align: right; }
 .cp-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .cp-t .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .cp-set { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--tx1); font-size: 12px; }

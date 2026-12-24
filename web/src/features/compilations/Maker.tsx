@@ -14,6 +14,9 @@ import { Pic } from './Pic'
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PAGE = 60
 const BEST = 10
+const MORE = 200
+const monthName = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+const SCORES = [90, 80, 70, 60, 50]
 const ORDERS: Array<[string, string, string]> = [
   ['picked', 'Mine', 'The order you put them in: drag a clip, or use its arrows.'],
   ['oldest', 'Oldest first', 'In the order they happened: good for a running joke or a story.'],
@@ -28,8 +31,8 @@ const SHAPES: Array<[string, string, string]> = [
 const SORTS: Array<[string, string, string]> = [['newest', 'Newest', 'The clips rendered last come first.'], ['best', 'Best', 'By Clip Radar’s score out of 100, the highest first.']]
 
 /** Pick clips on the left; on the right, the video they'll make: its order, name and shape. */
-export function Maker({ draft, setDraft, max, job, running, onStarted, made, onSeeMade, onNew }: {
-  draft: Draft; setDraft: (p: (d: Draft) => Partial<Draft>) => void; max: number
+export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMade, onNew }: {
+  draft: Draft; setDraft: (p: (d: Draft) => Partial<Draft>) => void
   job: Job | undefined; running: boolean; onStarted: (id: string) => void
   /** the one just made, by its file's name */
   made: string; onSeeMade: () => void; onNew: () => void
@@ -38,26 +41,27 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
   const [streamer, setStreamer] = useState('')
-  const [days, setDays] = useState('0')
+  // so many days back ("30"), or a month ("2026-12")
+  const [time, setTime] = useState('0')
+  const [score, setScore] = useState('0')
   const [sort, setSort] = useState('newest')
   const [shown, setShown] = useState(PAGE)
   const [busy, setBusy] = useState(false)
   const [watching, setWatching] = useState(false)
   useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 250); return () => clearTimeout(t) }, [typed])
-  useEffect(() => setShown(PAGE), [q, streamer, days, sort])
-  const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, days, sort, ...extra })}`)
-  // the server gives up to 200 at a time; "Show more" asks for a longer list
-  const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, days, sort, shown].join('|'))
+  useEffect(() => setShown(PAGE), [q, streamer, time, score, sort])
+  const ask = (extra: Record<string, string>) => api(CompilationClips, `/api/compilation/clips?${new URLSearchParams({ q, streamer, ...(time.includes('-') ? { month: time } : { days: time }), score, sort, ...extra })}`)
+  // "Show more" asks for a longer list
+  const clips = useLoad(() => ask({ limit: String(shown) }), [q, streamer, time, score, sort, shown].join('|'))
   const { moments, order } = draft
   const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order }), `${moments.join()}|${order}`, moments.length > 0)
   // what the server said, less what was taken out since it was asked
   const picked = moments.length ? (plan.data?.clips ?? []).filter(c => moments.includes(c.moment_id)) : []
   const gone = moments.length ? plan.data?.missing_ids ?? [] : []
   const total = picked.reduce((a, c) => a + c.length, 0)
-  const full = moments.length >= max
+  const allIn = !!clips.data?.total && clips.data.clips.length === clips.data.total && clips.data.clips.every(c => moments.includes(c.moment_id))
 
   const toggle = (id: number) => {
-    if (!moments.includes(id) && full) { toast(`A compilation holds up to ${max} clips. Take one out first.`, 'err'); return }
     setDraft(d => ({ moments: d.moments.includes(id) ? d.moments.filter(x => x !== id) : [...d.moments, id] }))
   }
   const place = (from: number, to: number) => {
@@ -66,7 +70,15 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
   async function addBest() {
     try {
       const best = await ask({ sort: 'best', limit: String(BEST + moments.length) })
-      setDraft(d => ({ moments: [...d.moments, ...best.clips.map(c => c.moment_id).filter(id => !d.moments.includes(id)).slice(0, BEST)].slice(0, max) }))
+      setDraft(d => ({ moments: [...d.moments, ...best.clips.map(c => c.moment_id).filter(id => !d.moments.includes(id)).slice(0, BEST)] }))
+    } catch (e) { toast(err(e), 'err') }
+  }
+  /** Every clip that matches, in the order they're shown, on screen yet or not. */
+  async function addAll() {
+    try {
+      const all = (await ask({ limit: '0' })).clips.map(c => c.moment_id)
+      if (all.every(id => moments.includes(id))) toast('They’re all in the video already.')
+      else setDraft(d => ({ moments: [...new Set([...d.moments, ...all])] }))
     } catch (e) { toast(err(e), 'err') }
   }
   async function make() {
@@ -95,21 +107,30 @@ export function Maker({ draft, setDraft, max, job, running, onStarted, made, onS
               {streamer && !d?.streamers.some(s => s.name === streamer) && <option value={streamer}>{streamer}</option>}
               {d?.streamers.map(s => <option key={s.name} value={s.name}>{s.name} ({s.clips})</option>)}
             </select>
-            <select className="input" aria-label="Rendered in" value={days} onChange={e => setDays(e.target.value)} data-testid="cp-days">
-              <option value="0">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option>
+            <select className="input" aria-label="Time" value={time} onChange={e => setTime(e.target.value)} data-testid="cp-days">
+              <option value="0">Any time</option>
+              <optgroup label="Rendered in the"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></optgroup>
+              {(!!d?.months.length || time.includes('-')) && <optgroup label="Streamed in">
+                {time.includes('-') && !d?.months.some(m => m.month === time) && <option value={time}>{monthName(time)}</option>}
+                {d?.months.map(m => <option key={m.month} value={m.month}>{monthName(m.month)} ({m.clips})</option>)}
+              </optgroup>}
+            </select>
+            <select className="input" aria-label="Score" value={score} onChange={e => setScore(e.target.value)} data-testid="cp-score">
+              <option value="0">Any score</option>{SCORES.map(n => <option key={n} value={n}>{n} and up</option>)}
             </select>
             <Seg label="Sort by" value={sort} options={SORTS} onChange={setSort} />
             <Tip text={`Adds the ${BEST} highest scored clips that match what’s picked above and aren’t in the video yet.`}>
-              <button className="btn" onClick={() => void addBest()} disabled={full || !d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
+              <button className="btn" onClick={() => void addBest()} disabled={!d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
+            <Tip text="Adds every clip that matches what’s picked above, in the order shown.">
+              <button className="btn" onClick={() => void addAll()} disabled={allIn || !d?.total} data-testid="cp-all">Select all</button></Tip>
           </div>
           {clips.state === 'error' && <p className="banner err" role="alert">{clips.error} <button className="btn sm" onClick={clips.reload}>Try again</button></p>}
           {!d && clips.state === 'loading' && <p className="muted" role="status">Loading…</p>}
-          {d && !d.total && <p className="muted" role="status" data-testid="cp-nomatch">No clip matches. Clear the search, or pick another streamer or time.</p>}
+          {d && !d.total && <p className="muted" role="status" data-testid="cp-nomatch">No clip matches. Clear the search, or pick another streamer, time or score.</p>}
           {!!d?.clips.length && <ul className="cp-wall" aria-label="Your clips" aria-busy={clips.state === 'loading'}>
             {d.clips.map(c => <Card key={c.moment_id} c={c} n={picked.findIndex(p => p.moment_id === c.moment_id) + 1} on={moments.includes(c.moment_id)} onToggle={() => toggle(c.moment_id)} />)}
           </ul>}
-          {d && d.clips.length < d.total && shown < 200 && <button className="btn cp-more" onClick={() => setShown(200)}>Show more</button>}
-          {d && d.clips.length < d.total && shown >= 200 && <p className="t2">Showing 200 of {d.total.toLocaleString()}. Search or pick a streamer to find the rest.</p>}
+          {d && d.clips.length < d.total && <button className="btn cp-more" onClick={() => setShown(shown + MORE)}>Show more</button>}
         </div>
       </div>
 

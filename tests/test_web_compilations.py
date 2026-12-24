@@ -2,6 +2,7 @@
 The Compilations screen (6.24.0) in a real browser, on the real server, with real FFmpeg and short made-up clips.
 
   - only clips whose file is on this PC are offered; search, streamer and Add the best 10 pick among them
+  - Select all adds every clip that matches, once each (6.34.0)
   - picked clips are numbered, moved with the arrows and by dragging, and still there after a reload
   - Make the video joins them in that order; leaving the screen meanwhile and coming back finds it again
   - Made lists it with its length and clips; Change clips brings the clips back; Delete deletes that file only
@@ -151,6 +152,40 @@ with sync_playwright() as pw:
     check("Add the best 10 takes that streamer's, best first", until(order, [4, 2]) == [4, 2], order())
     t("cp-streamer").select_option("")
     until(lambda: t("cp-clip").count(), 4)
+    # 6.34.0: Select all takes what matches, keeps what's in already, and has nothing left to do after
+    t("cp-all").click()
+    check("Select all adds the rest, in the order shown", until(order, [4, 2, 1, 3]) == [4, 2, 1, 3], order())
+    check("and is off once they're all in", until(t("cp-all").is_disabled, True))
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-streamer").select_option("nova")
+    until(lambda: t("cp-clip").count(), 2)
+    t("cp-all").click()
+    check("Select all takes only what the filters match", until(order, [1, 3]) == [1, 3], order())
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    month = time.strftime("%Y-%m", time.localtime(now - 86400 * 3))
+    have = [i for i in (1, 3) if time.strftime("%Y-%m", time.localtime(now - 86400 * i)) == month]
+    t("cp-days").select_option(month)
+    page.wait_for_function("n => document.querySelectorAll('[data-testid=cp-clip]').length === n", arg=len(have))
+    t("cp-all").click()
+    check("a streamer's month: Select all takes just those", until(order, have) == have, order())
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-days").select_option("0")
+    t("cp-score").select_option("80")
+    check("80 and up, of that streamer's", until(lambda: t("cp-clip").count(), 1) == 1)
+    t("cp-all").click()
+    check("Select all follows the score too", until(order, [3]) == [3], order())
+    page.get_by_role("button", name="Take all out").click()
+    until(order, [])
+    t("cp-score").select_option("0")
+    t("cp-streamer").select_option("jason")
+    until(lambda: t("cp-clip").count(), 2)
+    t("cp-best").click()
+    until(order, [4, 2])
+    t("cp-streamer").select_option("")
+    until(lambda: t("cp-clip").count(), 4)
     page.locator("[data-testid=cp-clip][data-id='1']").click()
     check("a click adds one at the end", until(order, [4, 2, 1]) == [4, 2, 1], order())
     check("its place is on its picture", page.locator("[data-testid=cp-clip][data-id='1'] .cp-n").inner_text() == "3")
@@ -206,6 +241,26 @@ with sync_playwright() as pw:
     t("cp-tab-new").click()
     check("and New no longer says it was saved (6.25.0)", until(lambda: t("cp-done").count(), 0) == 0)
     check("and no clip", all(os.path.isfile(f) for f in files))
+
+    # any number of clips: the list scrolls on its own and Make the video stays in reach
+    db2 = sqlite3.connect(os.path.join(DATA, "ledger.db"), timeout=20)
+    with db2:
+        for i in range(100, 350):
+            db2.execute('INSERT INTO moments(moment_id, stream_id, start, "end", title, quality, first_seen, streamer, decision) VALUES (?,?,0,2,?,50,?,?,?)',
+                        (i, "s1", f"Clip {i}", now, "nova", "kept"))
+            db2.execute('INSERT INTO versions(version_id, moment_id, path, rendered_at, start, "end") VALUES (?,?,?,?,0,1)', (f"v{i}", i, files[2], now - 90000))
+    db2.close()
+    page.reload()
+    until(lambda: t("cp-clip").count(), 60)
+    t("cp-all").click()
+    check("Select all takes all 254, on screen or not", until(lambda: t("cp-item").count(), 254) == 254, t("cp-item").count())
+    box = t("cp-order").bounding_box()
+    check("the picked list scrolls on its own", box["height"] <= 860 / 2 + 1, box)
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-many.png"))
+    t("cp-item").last.get_by_role("button", name="up").click()
+    check("its last one can still be moved", until(lambda: order()[-1] != 349 or order()[-2] == 349, True))
+    page.get_by_role("button", name="Take all out").click()
 
     for w, h in ((1920, 1009), (1100, 700), (650, 700), (390, 800)):
         page.set_viewport_size({"width": w, "height": h})
