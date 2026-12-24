@@ -569,7 +569,8 @@ def storage_checks(ctx, tmp):
 def framing_checks(a, tmp):
     """3.9: auto-framing, following a face, facecam only, and a facecam found in the corner."""
     irl = _face_video(a, tmp, "irl_face.mp4", "x='200+min(t,20)*55':y=200:enable='not(between(t,28,29.5))'", "480:600")
-    cam = _face_video(a, tmp, "cam_face.mp4", "x=W-w-40:y=40", "240:300")
+    # someone in front of a camera moves a little; a face that never does is a picture, like a thumbnail (6.40.2)
+    cam = _face_video(a, tmp, "cam_face.mp4", "x='W-w-40+10*sin(2*t)':y='40+6*sin(1.3*t)'", "240:300")
     pids = {}
     for name, v in (("irl", irl), ("cam", cam)):
         j = post("/api/analyze", {"source": v, "count": 0, "length": 0, "events": False})
