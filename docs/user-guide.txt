@@ -713,6 +713,9 @@ COMPILATIONS (SEVERAL CLIPS IN ONE VIDEO)
     can make another.
   - Upload to TikTok and Upload to YouTube, under the video in Made, work as
     they do for a clip in Exports. Check the title and caption first.
+  - Thumbnail, on the YouTube tab (6.40.0): Make 6 thumbnails works as in
+    Export VOD, with frames from the clips in it. A vertical compilation of
+    3 minutes or less is a Short, and YouTube takes no thumbnail for those.
 
 EXPORT VOD (A WHOLE VIDEO)
   Export VOD saves a whole video as one wide (16:9) file. Videos open on Home
@@ -830,6 +833,10 @@ SEGMENTS (PARTS OF A STREAM, EDITED TOGETHER)
   Upload all to YouTube, and Export is grey (6.30.0). It publishes them one
   after another on one page (6.31.0). One that fails says why and doesn't
   stop the rest.
+  Make all thumbnails, next to it (6.40.0), makes one for every segment that
+  has none, and Upload all puts each on its own video. To change one, or to
+  make just one, use Thumbnail in that segment's YouTube box: it's the same
+  editor as in Export VOD.
   The file goes in the Segments folder (next to your project
   folders, or where you choose in Settings > Storage).
 

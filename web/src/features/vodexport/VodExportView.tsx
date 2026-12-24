@@ -446,7 +446,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       {v.export_job && !exporting && <ExportResult job={v.export_job} />}
       {v.exported && !exporting && v.export_name && <TrimExport key={v.export_name} v={v} refresh={refresh} onOpen={() => vid.current?.pause()} />}
       {v.trim_job && !trimming && <ExportResult job={v.trim_job} />}
-      {v.exported && !exporting && !trimming && <ThumbnailPanel key={v.pid} v={v} now={now} refresh={refresh} />}
+      {v.exported && !exporting && !trimming && <ThumbnailPanel key={v.pid} v={{ id: v.pid, title: v.title, exists: v.exists, thumb: v.thumb, job: v.thumb_job }} now={now} refresh={refresh} />}
       {v.exported && !exporting && !trimming && <YouTubePanel v={v} view={view} refresh={refresh} />}
       </div>
     </div>

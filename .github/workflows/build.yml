@@ -302,6 +302,7 @@ jobs:
           python tests/test_web_sounds.py      # 6.28.0: Sounds, and a caption colour for each person
           python tests/test_web_vodexport.py
           python tests/test_thumbnail.py        # 6.39.0: thumbnails for an exported VOD
+          python tests/test_thumbnail_files.py  # 6.40.0: and for segments and compilations
           python tests/test_web_live_moments.py
           python tests/test_web_a11y.py
           python tests/test_web_compilations.py   # 6.24.0: pick, order, make, watch and delete compilations

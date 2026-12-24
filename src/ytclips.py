@@ -142,7 +142,9 @@ def pass_through(it: dict) -> dict:
     it["yt"] = {"at": time.time(), "url": UPLOAD_URL}
     import performance
     performance.track(it, "youtube", how="by_hand")         # 5.9.0: you post it there; paste its link for its views
-    return dict(texts(it), url=UPLOAD_URL, file=path, revealed=shown)
+    import thumbnail
+    mine = thumbnail.for_upload(path) if it.get("result_kind") else ""
+    return dict(texts(it), url=UPLOAD_URL, file=path, revealed=shown, thumbnail=os.path.basename(mine))
 
 
 def upload_opts(cfg: dict) -> dict:
@@ -214,6 +216,9 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
     opts = upload_opts(cfg)
     if schedule_at:
         opts["schedule_at"] = schedule_at
+    if it.get("result_kind"):
+        import thumbnail
+        opts["thumbnail"] = thumbnail.for_upload(it.get("path", ""))    # 6.40.0: a segment's or a compilation's own
     try:
         import posting
         with studio_auto.in_background(bool(cfg.get("background"))):
@@ -252,7 +257,7 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         _save_item(S, it)
         raise
     outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
-    it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""), took=r.get("took", 0),
+    it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""), took=r.get("took", 0), thumbnail=r.get("thumbnail") or "",
                     **({"for": r.get("at", "")} if r.get("scheduled") else {}))
     if r.get("url"):
         performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog

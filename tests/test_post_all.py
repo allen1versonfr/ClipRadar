@@ -173,6 +173,31 @@ try:
         check("... kept as published", all(x["auto"] == "published" for x in links), links)
         finish(srv)
 
+        # 6.40.0: each segment's own thumbnail goes with it, and none is no trouble
+        import shutil
+
+        import thumbnail
+        jpg = os.path.join(HERE, "assets", "face.jpg")
+        real_for = thumbnail.for_upload
+        for has in (True, False):
+            mine = {}
+
+            def own(path, mine=mine):
+                n = path[-5]
+                if n not in "13":
+                    return ""
+                mine[n] = os.path.join(root, f"thumb {n}.jpg")
+                shutil.copy(jpg, mine[n])
+                return mine[n]
+            thumbnail.for_upload = own
+            youtube_auto.THUMB_WAIT = 2
+            srv, rows, job = batch(3, thumb=has)
+            thumbnail.for_upload = real_for
+            check("thumbnails: " + ("each on its own video" if has else "YouTube has no box for one: all published, and it says so"),
+                  [(x["state"], x["thumb"]) for x in srv.videos_] == [("published", f"thumb {i}.jpg" if has and i != 2 else "") for i in (1, 2, 3)]
+                  and [bool(r["thumbnail"]) for r in rows if r["state"] == "published"] == [not has, False, not has], (srv.videos_, rows))
+            finish(srv)
+
         for lang, want in (("ok", "English"), ("named", "English"), ("deaf", "")):
             srv, rows, job = batch(2, language=lang)
             check(f"language list '{lang}': published{', in English' if want else ' all the same'}",

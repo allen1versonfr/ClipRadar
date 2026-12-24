@@ -8,6 +8,7 @@ import { fmtBytes } from '../../format'
 import { getPref, setPref } from '../../prefs'
 import { TikTokPanel, YouTubeBox } from '../exports/Posting'
 import { fmtTime } from '../exports/renderStatus'
+import { FileThumbnail } from '../thumbnail/ThumbnailPanel'
 import { dayOf } from '../history/history'
 import { plural } from './draft'
 import { Pic } from './Pic'
@@ -73,7 +74,7 @@ export function Made({ list, loading, first, uploads, onChanged, onDeleted, onNe
             <button className="btn" onClick={() => onAgain(sel.moments, title(sel))} data-testid="cp-again">Change clips</button></Tip>}
           <button className="btn ghost" onClick={() => void remove(sel)} data-testid="cp-delete">Delete</button>
         </div>
-        {sel.upload && <Upload m={sel} q={sel.upload} uploads={uploads} onChanged={onChanged} />}
+        {sel.upload && <Upload m={sel} q={sel.upload} uploads={uploads} onChanged={onChanged} now={() => player.current?.currentTime ?? 0} />}
       </aside>
     </div>
   )
@@ -83,7 +84,7 @@ type Site = 'tiktok' | 'youtube'
 
 /** 6.37.0: the same upload buttons as a clip in Exports. A horizontal one starts on YouTube, a vertical one on TikTok, until you
  *  pick a tab for that shape. Both stay on the page, so what you've typed in one is there when you come back to it. */
-function Upload({ m, q, uploads, onChanged }: { m: MadeCompilation; q: NonNullable<MadeCompilation['upload']>; uploads: Compilations['uploads']; onChanged: () => void }) {
+function Upload({ m, q, uploads, onChanged, now }: { now: () => number; m: MadeCompilation; q: NonNullable<MadeCompilation['upload']>; uploads: Compilations['uploads']; onChanged: () => void }) {
   const wide = m.shape === 'horizontal'
   const key = wide ? 'cpUploadWide' : 'cpUploadTall'
   const [picked, setPicked] = useState<Record<string, Site>>({})
@@ -101,7 +102,8 @@ function Upload({ m, q, uploads, onChanged }: { m: MadeCompilation; q: NonNullab
       <div className="ex-col" role="tabpanel" id="cp-pane-youtube" aria-labelledby="cp-up-youtube" hidden={tab !== 'youtube'}>
         <YouTubeBox id={q.id} title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} state={q.yt}
                     can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={done}
-                    send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
+                    send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })}>
+          <FileThumbnail key={m.name} of={{ made: m.name }} now={now} again={m.at} /></YouTubeBox></div>
     </div>
   )
 }

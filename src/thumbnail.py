@@ -1,26 +1,31 @@
 """
-YouTube thumbnails for an exported VOD (6.39.0, Export VOD › Make a thumbnail). This finds the frames; the thumbnail itself
-is drawn in the window (web/src/features/thumbnail/draw.ts), so what you see is what's saved.
+YouTube thumbnails for an exported VOD (6.39.0, Export VOD › Make a thumbnail), an exported segment and a compilation
+(6.40.0). This finds the frames; the thumbnail itself is drawn in the window (web/src/features/thumbnail/draw.ts), so what
+you see is what's saved.
 
-  start(S, pid)            the job that finds PICKS frames: around the video's best clips when it has any, and spread over
+  start(S, tid)            the job that finds PICKS frames: around the video's best clips when it has any, and spread over
                            it; other moments than the ones it's shown already
   add_frame(pr, t)         the frame at t, for "Use the moment on screen"
   save(pr, image, design)  the finished picture (a JPG as base64), in Pictures; used by Upload to YouTube Studio (path_of)
   forget(pr)               no thumbnail on the upload any more (the picture stays)
   view(pr)                 what the screen shows
+  of_file(path, ...)       a segment's or a compilation's file, as the pr of the others; project(S, tid) finds either again
+  for_upload(path)         the thumbnail made for such a file, for its upload
 
 A frame is better the bigger, sharper and better lit the face in it is. With a facecam, only the face in it counts, not one
 in the game or in a video being watched. Only when you ask: nothing here runs while clips are found or rendered, and it waits
 for a game. The frames are in the project's folder (thumbnail_frames), and go with it. Once you've cut parts out of the export, frames come from the
-cut video, so nothing you took out ends up on its thumbnail.
+cut video, so nothing you took out ends up on its thumbnail. A file's are in the data folder (thumbnails), until it's gone.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +39,7 @@ import exports
 import framing
 import gamehold
 import locations
+import paths
 import persist
 import safety
 import stills
@@ -45,7 +51,9 @@ AROUND = (-0.6, 0.3, 1.2)       # seconds from a clip's peak: a face changes a l
 APART = 20.0            # seconds between two picks, at least (a short video: less)
 MOST = 60               # frames kept in all
 BIGGEST = 2_000_000     # bytes: YouTube's limit for a thumbnail
+SHORT = 180             # seconds: a tall or square video up to this long is a Short, and YouTube takes no thumbnail for one
 _lock = threading.RLock()
+_files: dict = {}       # {tid: pr} of the segments and compilations asked about since Clip Radar opened
 _SMALL = {"a", "an", "and", "are", "as", "at", "be", "but", "for", "from", "his", "her", "in", "is", "it", "its", "of", "on",
           "or", "so", "that", "the", "their", "to", "was", "while", "with", "he", "she", "they", "i", "you", "we", "this"}
 
@@ -70,9 +78,80 @@ def _load(pr: dict) -> dict:
 
 
 def _keep(pr: dict, d: dict):
+    os.makedirs(pr["workdir"], exist_ok=True)
     with _lock:
         pr["yt_thumb"] = d
-        persist.write_json(_file(pr), d)
+        persist.write_json(_file(pr), dict(d, video=pr["video"], tid=pr["tid"]) if pr.get("tid") else d)
+
+
+# ---------------------------------------------------------------- a segment's or a compilation's file (6.40.0)
+
+def _all_files() -> str:
+    return os.path.join(str(paths.DATA_DIR), "thumbnails")
+
+
+def _tid(path: str) -> str:
+    """The same for one file for good; one made later under its name is another video."""
+    path = os.path.normcase(os.path.abspath(path))
+    return "f" + hashlib.sha256(f"{path}|{int(os.path.getmtime(path))}".encode()).hexdigest()[:20]
+
+
+def of_file(path: str, title: str, clips_of=None, mixed: bool = False) -> dict:
+    """clips_of(): the clips in it, looked up when frames are. mixed: of several streams, so a facecam's place in one says
+    nothing about another."""
+    tid = _tid(path)
+    with _lock:
+        pr = _files.get(tid)
+    if pr is None:
+        wd = os.path.join(_all_files(), tid)
+        pr = {"tid": tid, "video": path, "workdir": wd, "info": engine.probe(path), "clips": []}
+        with _lock:
+            pr = _files.setdefault(tid, pr)
+    pr.update(title=title, clips_of=clips_of, mixed=mixed)
+    return pr
+
+
+def project(S, tid: str):
+    return S.projects.get(tid) or _files.get(tid)
+
+
+def is_short(pr: dict) -> bool:
+    i = pr.get("info") or {}
+    return int(i.get("width") or 0) <= int(i.get("height") or 0) and _duration(pr) <= SHORT
+
+
+def for_upload(path: str) -> str:
+    """The thumbnail made for a segment or a compilation, "" for none."""
+    try:
+        d = persist.read_json(os.path.join(_all_files(), _tid(path), "thumbnail.json"))
+    except OSError:
+        return ""
+    p = str(d.get("path") or "") if isinstance(d, dict) else ""
+    return p if p and os.path.isfile(p) else ""
+
+
+def drop(tid: str):
+    """Its frames go with the video. The finished picture stays in Pictures."""
+    with _lock:
+        _files.pop(tid, None)
+    if re.fullmatch(r"f[0-9a-f]{20}", tid or ""):
+        shutil.rmtree(os.path.join(_all_files(), tid), ignore_errors=True)
+
+
+def _sweep():
+    """The frames of videos deleted or made again since. One on a drive that isn't plugged in now is left alone."""
+    try:
+        names = os.listdir(_all_files())
+    except OSError:
+        return
+    for tid in names:
+        d = persist.read_json(os.path.join(_all_files(), tid, "thumbnail.json"))
+        video = str(d.get("video") or "") if isinstance(d, dict) else ""
+        try:
+            if video and os.path.isdir(os.path.dirname(video)) and not (os.path.isfile(video) and _tid(video) == tid):
+                drop(tid)
+        except OSError:
+            pass
 
 
 def frame_path(pr: dict, fid: str, person: bool = False) -> str:
@@ -139,11 +218,17 @@ def _moments(pr: dict, duration: float, seen: list) -> list:
     return [(min(max(0.0, t), max(0.0, duration - 0.2)), w, g) for t, w, g in out]
 
 
-def _look(frame: np.ndarray, faces: list, cam) -> tuple:
-    """(how good, the face [x1, y1, x2, y2] or None) of one frame."""
+def _in_cam(face, cam) -> bool:
+    x, y, w, h = cam
+    return x - .02 <= (face[0] + face[2]) / 2 <= x + w + .02 and y - .02 <= (face[1] + face[3]) / 2 <= y + h + .02
+
+
+def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False) -> tuple:
+    """(how good, the face [x1, y1, x2, y2] or None) of one frame. mixed: a clip without a face in that facecam may have
+    its own somewhere else."""
     if cam:
-        x, y, w, h = cam
-        faces = [f for f in faces if x - .02 <= (f[0] + f[2]) / 2 <= x + w + .02 and y - .02 <= (f[1] + f[3]) / 2 <= y + h + .02]
+        inside = [f for f in faces if _in_cam(f, cam)]
+        faces = inside if inside or not mixed else faces
     light = float(frame.mean()) / 255
     if not faces:
         return 0.15 * min(1.0, light * 3), None
@@ -195,7 +280,7 @@ def _cam(pr: dict):
         return None
 
 
-def _looked(video: str, moments: list, cam, check, progress=lambda x: None) -> list:
+def _looked(video: str, moments: list, cam, check, progress=lambda x: None, mixed: bool = False) -> list:
     """[(how good, second, title, face)] of the moments whose frame could be read."""
     out = []
 
@@ -206,24 +291,24 @@ def _looked(video: str, moments: list, cam, check, progress=lambda x: None) -> l
         for n, (m, frame) in enumerate(ex.map(read, moments)):
             check()
             if frame is not None:
-                score, face = _look(frame, framing.detect_fine(frame[None])[0], cam)
+                score, face = _look(frame, framing.detect_fine(frame[None])[0], cam, mixed)
                 out.append((score + 0.4 * m[2], m[0], m[1], face))
             progress((n + 1) / len(moments))
     return out
 
 
 def _entry(fid: str, t: float, title: str, face, cam, round_: int, words: str, cut: str = "") -> dict:
-    return {"id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face else None, "round": round_, "cut": cut}
+    return {"id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face and cam and _in_cam(face, cam) else None, "round": round_, "cut": cut}
 
 
-def _cut_out(pr: dict, e: dict, cam) -> None:
+def _cut_out(pr: dict, e: dict) -> None:
     """The streamer cut out of a frame, when it has a face and the cut-out comes out well."""
     e["person"] = None
     if e["face"] and cutout.ready():
         try:
             jpg = frame_path(pr, e["id"])
             size = engine.probe(jpg)
-            e["person"] = cutout.person(jpg, int(size["width"]), int(size["height"]), e["face"], cam, frame_path(pr, e["id"], True))
+            e["person"] = cutout.person(jpg, int(size["width"]), int(size["height"]), e["face"], e["cam"], frame_path(pr, e["id"], True))
         except engine.Cancelled:
             raise
         except Exception as x:      # noqa: BLE001  the face goes in a box, then
@@ -267,7 +352,7 @@ def find(pr: dict, check=lambda: None, progress=lambda x: None, step=lambda s: N
         raise RuntimeError("This video's file isn't on this PC any more, so there are no frames to use.")
     seen = [f["t"] for f in _shown(pr)]
     cam = _cam(pr)
-    looked = sorted(_looked(video, _moments(pr, dur, seen), cam, check, lambda x: progress(0.8 * x)), key=lambda r: -r[0])
+    looked = sorted(_looked(video, _moments(pr, dur, seen), cam, check, lambda x: progress(0.8 * x), bool(pr.get("mixed"))), key=lambda r: -r[0])
     apart = min(APART, dur / (3 * PICKS))
     picks: list = []
     for r in looked:
@@ -285,7 +370,7 @@ def find(pr: dict, check=lambda: None, progress=lambda x: None, step=lambda s: N
         fid = _full_frame(pr, video, t)
         if fid:
             entries.append(_entry(fid, t, title, face, cam, round_, short_words(title) or spare, cut))
-            _cut_out(pr, entries[-1], cam)
+            _cut_out(pr, entries[-1])
         progress(0.8 + 0.2 * (n + 1) / len(picks))
     if not entries:
         raise RuntimeError("No frame of this video could be read.")
@@ -294,10 +379,24 @@ def find(pr: dict, check=lambda: None, progress=lambda x: None, step=lambda s: N
     return {"found": len(entries)}
 
 
-def start(S, pid: str) -> dict:
+def start(S, tid: str) -> dict:
     import vodexport
-    return vodexport._start(S, pid, "vod_thumb_job", "thumbnail",
-                            lambda job: find(S.projects[pid], S.job_check(job), S.job_progress(job, 0, 1), S.job_step(job)))
+    pr = project(S, tid)
+
+    def go(job):
+        if pr.get("tid"):
+            _sweep()
+            _keep(pr, _load(pr))            # whose frames these are, for the next sweep
+            pr["clips"] = pr["clips_of"]() if pr["clips_of"] else []
+        return find(pr, S.job_check(job), S.job_progress(job, 0, 1), S.job_step(job))
+    return vodexport._start(S, tid, "vod_thumb_job", "thumbnail", go, pr)
+
+
+def file_view(S, pr: dict) -> dict:
+    """What the thumbnail panel of a segment or a compilation shows. short: YouTube takes none for it."""
+    import vodexport
+    return {"id": pr["tid"], "title": pr["title"], "exists": os.path.isfile(pr["video"]), "short": is_short(pr),
+            "thumb": view(pr), "job": vodexport._job_view(S, S.jobs.get(pr.get("vod_thumb_job", "")))}
 
 
 def add_frame(pr: dict, t: float) -> dict:
@@ -306,12 +405,12 @@ def add_frame(pr: dict, t: float) -> dict:
         raise RuntimeError("This video's file isn't on this PC any more.")
     t = min(max(0.0, t), max(0.0, _duration(pr) - 0.2))
     cam = _cam(pr)
-    got = _looked(pr["video"], [(t, "", 1.0)], cam, lambda: None)
+    got = _looked(pr["video"], [(t, "", 1.0)], cam, lambda: None, mixed=bool(pr.get("mixed")))
     fid = _full_frame(pr, pr["video"], t)
     if not fid:
         raise RuntimeError("There's no picture at this point of the video.")
     e = _entry(fid, t, "", got[0][3] if got else None, cam, 0, short_words(pr.get("title") or "") or "you have to *see* this")
-    _cut_out(pr, e, cam)
+    _cut_out(pr, e)
     cutout.release()
     _add(pr, [e])
     return e

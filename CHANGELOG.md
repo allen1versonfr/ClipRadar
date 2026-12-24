@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.40.0] - 24/12/2026
+
+### Added
+- **Thumbnails for segments and compilations.** The same maker as in Export VOD, in each one's YouTube box: Make 6 thumbnails, pick one, change
+  it, and the upload puts it on the video.
+  - **Make all thumbnails**, next to Upload all to YouTube in Segments, puts one on every segment that has none. Upload all then takes each
+    segment's own. Change any of them in its own box.
+  - The frames come from the clips in the video: a compilation's own clips, or the stream's clips in a segment while that stream is open.
+    Compilations and segments made before this version use frames spread over the video.
+  - A vertical video of 3 minutes or less goes up as a Short. YouTube takes no thumbnail for those, so none is offered.
+  - If YouTube doesn't take a thumbnail, the video still goes out, and Clip Radar says which one.
+
 ## [6.39.0] - 24/12/2026
 
 ### Added
