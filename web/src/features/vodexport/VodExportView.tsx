@@ -15,6 +15,7 @@ import { cantSplit, splitName } from '../segments/model'
 import { ACTIONS, clampInside, covered, isSongSource, musicSummary, parentOf, sentParts, songSource, spanLabel, type MusicAction, type SentPart, type Song } from './spans'
 import { type Box, VodTimeline, type VodTimelineHandle, ZoomButtons } from './VodTimeline'
 import { SpellHint } from '../spelling/SpellHint'
+import { ThumbnailPanel } from '../thumbnail/ThumbnailPanel'
 import { useCopy } from '../exports/Posting'
 
 const loadView = () => api(VodExport, '/api/vodexport')
@@ -445,6 +446,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
       {v.export_job && !exporting && <ExportResult job={v.export_job} />}
       {v.exported && !exporting && v.export_name && <TrimExport key={v.export_name} v={v} refresh={refresh} onOpen={() => vid.current?.pause()} />}
       {v.trim_job && !trimming && <ExportResult job={v.trim_job} />}
+      {v.exported && !exporting && !trimming && <ThumbnailPanel key={v.pid} v={v} now={now} refresh={refresh} />}
       {v.exported && !exporting && !trimming && <YouTubePanel v={v} view={view} refresh={refresh} />}
       </div>
     </div>
@@ -1087,7 +1089,7 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
 
 ${desc.trim()}`.trim(), 'Title and description')
       const r = await api(VodYoutube, '/api/vodexport/youtube', { pid: v.pid, title, description: desc, auto })
-      if (r.opened) toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.')
+      if (r.opened) toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.' + (r.thumbnail ? ` Your thumbnail, ${r.thumbnail}, is in the Pictures folder next to your projects.` : ''))
       await refresh()
     } catch (e) { toast(err(e), 'err') }
     finally { requestPending.current = false; setStarting(null) }
@@ -1113,6 +1115,7 @@ ${desc.trim()}`.trim(), 'Title and description')
       {v.youtube?.state === 'ready' && !busy && <p data-testid="vodx-yt-ready">The video is in YouTube Studio. {v.youtube.language === 'en' && 'Video language is set to English. '}
         {v.youtube.left || 'Finish the details and publish it there.'}</p>}
       {v.youtube?.state === 'published' && !busy && <p role="status">Published on YouTube.</p>}
+      {v.youtube?.thumbnail && !busy && <p className="banner err" role="status" data-testid="vodx-yt-thumb">{v.youtube.thumbnail}</p>}
       {job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>}
     </section>
   )

@@ -1126,7 +1126,23 @@ export const VodFlag = z.looseObject({
 export type VodFlag = z.infer<typeof VodFlag>
 /** stalled (5.23.1): a job that says how far it's got (Suggest segments) hasn't moved for 5 minutes */
 const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean().default(false) }).nullable().optional()
+/** 6.39.0 (thumbnail.py): a frame for a thumbnail. words: what to write on it; face and cam: shares of the frame ([x1, y1, x2, y2]
+ *  and [x, y, w, h]); round: which press of Make 6 found it (0: the moment you chose) */
+export const ThumbFrame = z.looseObject({
+  id: z.string(), t: z.number(), title: z.string().default(''), words: z.string().default(''),
+  face: z.array(z.number()).length(4).nullable().default(null), cam: z.array(z.number()).length(4).nullable().default(null), round: z.number().default(0),
+  /** the streamer cut out of it: which part of the frame the cut-out is, and whether that part's sides cut them off */
+  person: z.object({ box: z.array(z.number()).length(4), left: z.boolean(), right: z.boolean() }).nullish(),
+})
+export type ThumbFrame = z.infer<typeof ThumbFrame>
+/** file: the thumbnail the upload takes ('' for none); design: how it was made */
+export const VodThumb = z.looseObject({
+  round: z.number().default(0), frames: z.array(ThumbFrame).default([]), file: z.string().default(''), note: z.string().default(''),
+  design: z.record(z.string(), z.unknown()).nullish(),
+})
 export const VodExportVideo = z.looseObject({
+  thumb: VodThumb.nullish(),
+  thumb_job: VodJob,
   pid: z.string(),
   /** 5.41.0: the YouTube title and description it starts with, from Settings › YouTube */
   yt_text: z.object({ title: z.string(), description: z.string() }).nullish(),
@@ -1172,7 +1188,7 @@ export const VodExportVideo = z.looseObject({
   export_duration: z.number().default(0),
   trim_job: VodJob,
   youtube: z.looseObject({ state: z.string().default(''), error: z.string().default(''), language: z.string().optional(),
-    left: z.string().optional() }).nullable().optional(),
+    left: z.string().optional(), thumbnail: z.string().optional() }).nullable().optional(),
   youtube_job: VodJob,
   /** 5.18.0: exported on its own once the live stream was saved (Export when saved) */
   auto: z.looseObject({ id: z.string(), state: z.string().default(''), step: z.string().default(''), note: z.string().default(''),
@@ -1203,7 +1219,7 @@ export const VodExport = z.looseObject({
 })
 export const SegLearn = VodExport.shape.seglearn
 export const VodOpened = z.looseObject({ pid: z.string() })
-export const VodYoutube = z.looseObject({ job: z.string().optional(), opened: z.boolean().optional() })
+export const VodYoutube = z.looseObject({ job: z.string().optional(), opened: z.boolean().optional(), thumbnail: z.string().optional() })
 export type VodExport = z.infer<typeof VodExport>
 
 /** Segments (segments.py): parts of one video, edited together and exported as one video. */

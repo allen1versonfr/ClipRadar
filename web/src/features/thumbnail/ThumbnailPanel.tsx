@@ -1,0 +1,196 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { api } from '../../api/client'
+import { JobStarted, ThumbFrame, VodThumb, type VodExportVideo } from '../../api/schemas'
+import { CancelButton } from '../../components/CancelButton'
+import { Seg } from '../../components/Seg'
+import { Help, Tip } from '../../components/Tip'
+import { useToast } from '../../components/Toasts'
+import { fmtTime } from '../exports/renderStatus'
+import { fontCss } from '../watermark/geometry'
+import { aim, COLORS, draw, FONT_CHOICES, lookOf, preset, toJpg, W, type Design, type Look } from './draw'
+
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const url = (pid: string, id: string, person = false) => `/api/vodexport/frame?pid=${encodeURIComponent(pid)}&id=${encodeURIComponent(id)}${person ? '&person=1' : ''}`
+const LOOKS: Array<[Look, string, string]> = [
+  ['cut', 'Cut out', 'The streamer cut out of the picture, with a white edge and a glow in the colour you pick, over the blurred stream.'],
+  ['box', 'In a box', 'The face big in a box with a white edge, over the stream.'],
+  ['full', 'Whole picture', 'The frame itself fills the thumbnail. Best when the camera is the whole stream.']]
+
+/** A frame, and the streamer cut out of it (null without one), loaded with the lettering. */
+async function load(pid: string, f: ThumbFrame, font: string) {
+  const one = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i }
+  const [img, cut] = await Promise.all([one(url(pid, f.id)), f.person ? one(url(pid, f.id, true)).catch(() => null) : null,
+    document.fonts?.load(fontCss(font, 40)).catch(() => [])])
+  return { img: img!, cut }
+}
+
+function Picture({ pid, frame, design, width, label, ...rest }: { pid: string; frame: ThumbFrame; design: Design; width: number; label: string } & Record<string, unknown>) {
+  const c = useRef<HTMLCanvasElement>(null)
+  const [got, setGot] = useState<{ key: string; img: HTMLImageElement; cut: HTMLImageElement | null }>()
+  const key = `${frame.id} ${design.font}`
+  // drawn again only when something on it changed: the screen itself is drawn several times a second while the video plays
+  const what = JSON.stringify([frame, design])
+  useEffect(() => {
+    const [f, d] = JSON.parse(what) as [ThumbFrame, Design]
+    if (got?.key === key) { if (c.current) draw(c.current, got.img, f, d, got.cut); return }
+    let live = true
+    // the one before stays up while the next loads: no flash of an empty picture
+    load(pid, f, d.font).then(r => { if (live) setGot({ key, ...r }) }, () => {})
+    return () => { live = false }
+  }, [pid, key, what, got])
+  return <canvas ref={c} width={width} height={Math.round(width * 9 / 16)} role="img" aria-label={label} data-ready={got?.key === key || undefined} {...rest} />
+}
+
+/** Make a thumbnail (6.39.0): six made from the video's best frames, one picked and changed in the editor, and used by
+ *  Upload to YouTube Studio. now: where the player is, for Use the moment on screen. */
+export function ThumbnailPanel({ v, now, refresh }: { v: VodExportVideo; now: number; refresh: () => Promise<void> }) {
+  const toast = useToast()
+  const id = useId()
+  const t = v.thumb
+  const all = t?.frames ?? []
+  const choices = [...all.filter(f => f.round === t?.round && f.round > 0), ...all.filter(f => !f.round)]
+  const [pick, setPick] = useState('')
+  // each choice keeps its own changes; the saved one starts as it was saved
+  const [edits, setEdits] = useState<Record<string, Design>>({})
+  const [busy, setBusy] = useState('')
+  const [open, setOpen] = useState(false)
+  const job = v.thumb_job
+  const finding = job?.status === 'running'
+  const saved = t?.design as Design | null | undefined
+  const designOf = (f: ThumbFrame, n: number): Design => edits[f.id] ?? (saved?.frame === f.id ? { ...preset(f, n), ...saved } : preset(f, n))
+  const n = Math.max(0, choices.findIndex(f => f.id === (pick || saved?.frame)))
+  const sel = choices[n]
+  const d = sel && designOf(sel, n)
+  const usedFrame = t?.file && saved ? all.find(f => f.id === saved.frame) : undefined
+
+  async function run(what: string, fn: () => Promise<void>) {
+    if (busy) return
+    setBusy(what)
+    try { await fn(); await refresh() } catch (e) { toast(err(e), 'err') } finally { setBusy('') }
+  }
+  const find = () => run('find', async () => { setOpen(true); await api(JobStarted, '/api/vodexport/thumb_find', { pid: v.pid }); setPick('') })
+  const grab = () => run('grab', async () => { const f = await api(ThumbFrame, '/api/vodexport/thumb_frame', { pid: v.pid, t: now }); setPick(f.id); setOpen(true) })
+  const use = (frame: ThumbFrame, x: Design) => run('use', async () => {
+    const { img, cut } = await load(v.pid, frame, x.font)
+    const r = await api(VodThumb, '/api/vodexport/thumb_save', { pid: v.pid, image: toJpg(img, frame, x, cut), design: x })
+    toast(`Thumbnail saved as ${r.file}. Upload to YouTube Studio puts it on the video.`)
+    setOpen(false)
+  })
+  const drop = () => run('drop', async () => { await api(VodThumb, '/api/vodexport/thumb_forget', { pid: v.pid }) })
+
+  const progress = finding && <div className="row wrap" role="status" data-testid="thumb-finding"><progress className="grow" max={1} value={job.progress} aria-label="Finding frames" />
+    <span className="small muted">{job.step || 'Looking for the best frames'}</span><CancelButton job={job} onAsked={refresh} testId="thumb-cancel" /></div>
+  const problem = job?.status === 'error' && <p className="banner err" role="alert">{job.error}</p>
+  return (
+    <section className="panel set" aria-labelledby={`${id}h`} data-testid="thumb-panel">
+      <h2 id={`${id}h`}>Thumbnail</h2>
+      {t?.file && <div className="row thumb-used" data-testid="thumb-using">
+        {usedFrame && saved && <Picture pid={v.pid} frame={usedFrame} design={{ ...preset(usedFrame, 0), ...saved }} width={384} label="The thumbnail in use" />}
+        <span className="grow small">Upload to YouTube Studio puts <b>{t.file}</b> on the video.</span>
+        <Tip text="The upload goes without a thumbnail, and YouTube picks one. The picture stays in the Pictures folder next to your projects."><button className="btn sm ghost" data-testid="thumb-forget" disabled={!!busy} onClick={() => void drop()}>Don't use it</button></Tip></div>}
+      {!choices.length && !finding && <p className="hint">Makes 6 thumbnails from the best moments in this video. Pick one, change what you like, and it goes on the video when you upload it.
+        The first time, it also gets the part that cuts the streamer out (13 MB).</p>}
+      {!open && progress}{!open && problem}
+      <div className="row wrap">
+        {choices.length > 0 || finding ? <button className="btn" data-testid="thumb-open" onClick={() => setOpen(true)}>{t?.file ? 'Change thumbnail' : 'Pick a thumbnail'}</button>
+          : <button className="btn" data-testid="thumb-find" disabled={!!busy || !v.exists} onClick={() => void find()}>Make 6 thumbnails</button>}
+        {!finding && <Tip text="Makes a thumbnail from the moment the video player is stopped at."><button className="btn ghost" data-testid="thumb-grab" disabled={!!busy || !v.exists} onClick={() => void grab()}>
+          {busy === 'grab' ? 'Getting it…' : `Use the moment on screen (${fmtTime(now)})`}</button></Tip>}
+      </div>
+      {open && <Editor v={v} all={all} choices={choices} n={n} d={d} designOf={designOf} note={t?.note ?? ''} busy={busy} finding={finding}
+                       inUse={!!t?.file && !!d && JSON.stringify(saved) === JSON.stringify(d)} progress={progress} problem={problem} onPick={setPick}
+                       set={x => { if (sel && d) setEdits(e => ({ ...e, [sel.id]: { ...d, ...x } })) }} onUse={use} onMore={() => void find()} onClose={() => setOpen(false)} />}
+    </section>
+  )
+}
+
+interface EditorProps {
+  v: VodExportVideo; all: ThumbFrame[]; choices: ThumbFrame[]; n: number; d: Design | undefined; designOf: (f: ThumbFrame, n: number) => Design
+  note: string; busy: string; finding: boolean; inUse: boolean; progress: ReactNode; problem: ReactNode
+  onPick: (id: string) => void; set: (x: Partial<Design>) => void; onUse: (f: ThumbFrame, d: Design) => Promise<void>; onMore: () => void; onClose: () => void
+}
+
+/** The editor: the picked one big, the six under it, and what can be changed on the right. */
+function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, progress, problem, onPick, set, onUse, onMore, onClose }: EditorProps) {
+  const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    box.current?.focus()
+    return () => before?.focus()
+  }, [])
+  // the button you pressed can be greyed out (Make 6 more), which leaves the focus nowhere: Escape and Tab still work
+  useEffect(() => { if (!box.current?.contains(document.activeElement)) box.current?.focus() }, [busy, finding])
+  const frame = d && (all.find(f => f.id === d.frame) ?? choices[n])
+  const look = d && frame ? lookOf(frame, d.look) : 'full'
+  const held = useRef(false)
+  function point(e: PointerEvent<HTMLCanvasElement>) {
+    const r = e.currentTarget.getBoundingClientRect()
+    if (d?.arrow && r.width) set({ arrow: aim((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.width * W) })
+  }
+  function nudge(e: KeyboardEvent) {
+    const by = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]
+    if (!d?.arrow || !by) return
+    e.preventDefault()
+    set({ arrow: aim(d.arrow.x + by[0]!, d.arrow.y + by[1]!) })
+  }
+  function onKey(e: KeyboardEvent) {
+    e.stopPropagation()
+    if (e.key === 'Escape') { e.preventDefault(); onClose() }
+    else if (e.key === 'Tab') {                         // keep the focus in the editor
+      const f = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input,[tabindex="0"]') ?? [])]
+      const i = f.indexOf(document.activeElement as HTMLElement)
+      if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0]?.focus() }
+    }
+  }
+  return (
+    <div className="modal-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="modal thumb-ed" role="dialog" aria-modal="true" aria-labelledby={`${id}h`} ref={box} tabIndex={-1} onKeyDown={onKey} data-testid="thumb-editor">
+        <div className="row"><h2 id={`${id}h`}>Thumbnail</h2><span className="grow muted small thumb-of">{v.title}</span>
+          <button className="btn sm ghost" data-testid="thumb-close" onClick={onClose}>Close</button></div>
+        {progress}{problem}
+        {note && !finding && <p className="banner" role="status" data-testid="thumb-note">{note}</p>}
+        {d && frame && <div className="thumb-two">
+          <div className="thumb-left">
+            <Picture pid={v.pid} frame={frame} design={d} width={W} label={`Thumbnail: ${d.words.replaceAll('*', '')}`} data-testid="thumb-big" className={`thumb-big${d.arrow ? ' aim' : ''}`}
+                     tabIndex={d.arrow ? 0 : undefined} onKeyDown={nudge}
+                     onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (d.arrow) { held.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); point(e) } }}
+                     onPointerMove={(e: PointerEvent<HTMLCanvasElement>) => { if (held.current) point(e) }}
+                     onPointerUp={() => { held.current = false }} onPointerCancel={() => { held.current = false }} />
+            <h3>Pick one <span className="muted small">made from the best moments in this video</span></h3>
+            <div className="thumb-row" role="group" aria-label="Thumbnails to pick from">
+              {choices.map((f, i) => {
+                const x = designOf(f, i), fr = all.find(a => a.id === x.frame) ?? f
+                return <button key={f.id} className={`thumb-pick${i === n ? ' on' : ''}`} aria-pressed={i === n} data-testid="thumb-pick" onClick={() => onPick(f.id)}>
+                  <Picture pid={v.pid} frame={fr} design={x} width={512} label={x.words.replaceAll('*', '') || `Thumbnail ${i + 1}`} />
+                  <span className="small muted">{f.round ? f.title || (f.face ? 'Clear face' : 'Scene') : 'Your moment'}, {fmtTime(f.t)}</span></button>
+              })}
+            </div>
+          </div>
+          <div className="thumb-ctl">
+            <label className="fld">Words <input className="input" value={d.words} maxLength={60} spellCheck data-testid="thumb-words" onChange={e => set({ words: e.target.value })} />
+              <span className="muted small">Put *stars* around a word to colour it.</span></label>
+            <div className="fld">Lettering <Seg label="Lettering" value={d.font} options={FONT_CHOICES} onChange={font => set({ font })} /></div>
+            <div className="fld">Colour <div className="row thumb-colors" role="radiogroup" aria-label="Colour">{COLORS.map(([c, name]) =>
+              <button key={c} role="radio" aria-checked={d.color === c} aria-label={name} title={name} className={d.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set({ color: c })} />)}</div></div>
+            <div className="fld">Words go <Seg label="Words go" value={d.side} options={[['left', 'Left'], ['right', 'Right']]} onChange={s => set({ side: s as Design['side'] })} /></div>
+            {frame.face && <>
+              <div className="fld">Streamer <Seg label="Streamer" value={look} options={frame.person ? LOOKS : LOOKS.slice(1)} onChange={x => set({ look: x as Look, size: x === 'full' ? 120 : 100 })} />
+                {!frame.person && !note && <span className="muted small" data-testid="thumb-nocut">Cutting them out didn't come out well on this frame. Try another one under Frame.</span>}</div>
+              <label className="fld">Face size <input type="range" min={look === 'full' ? 100 : 60} max={look === 'full' ? 250 : 180} step={5} value={d.size} data-testid="thumb-size" onChange={e => set({ size: Number(e.target.value) })} /></label></>}
+            <div className="fld">Extras
+              <Tip start text="A red arrow and circle. Drag it on the big picture to what it should point at."><label className="chk"><input type="checkbox" checked={!!d.arrow} data-testid="thumb-arrow" onChange={e => set({ arrow: e.target.checked ? { x: 640, y: 92 } : null })} /><span>Arrow and circle</span></label></Tip>
+              <Tip start text="Makes the picture behind the words darker, so they're easier to read."><label className="chk"><input type="checkbox" checked={d.dark} data-testid="thumb-dark" onChange={e => set({ dark: e.target.checked })} /><span>Darken the background</span></label></Tip></div>
+            {all.length > 1 && <div className="fld"><span>Frame<Help label="Frame" text="The moment from the video this thumbnail is made on. Your words and choices stay." /></span>
+              <div className="thumb-frames" role="radiogroup" aria-label="Frame">{all.map(f =>
+                <button key={f.id} role="radio" aria-checked={f.id === frame.id} className={f.id === frame.id ? 'on' : ''} aria-label={`Frame at ${fmtTime(f.t)}`} title={fmtTime(f.t)} data-testid="thumb-frame" onClick={() => set({ frame: f.id })}>
+                  <img src={url(v.pid, f.id)} alt="" loading="lazy" /></button>)}</div></div>}
+            <button className="btn primary" data-testid="thumb-use" disabled={!!busy || inUse} onClick={() => void onUse(frame, d)}>{busy === 'use' ? 'Saving…' : inUse ? 'In use' : 'Use this thumbnail'}</button>
+            <button className="btn" data-testid="thumb-more" disabled={!!busy || finding || !v.exists} onClick={onMore}>{finding ? 'Making 6 more…' : 'Make 6 more'}</button>
+            <span className="muted small">It's added when the video goes to YouTube.</span>
+          </div>
+        </div>}
+      </div>
+    </div>
+  )
+}

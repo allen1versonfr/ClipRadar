@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.39.0] - 24/12/2026
+
+### Added
+- **Thumbnails in Export VOD.** Once a video is exported, Make 6 thumbnails finds the best frames in it: around your best clips, where the
+  streamer's face is big, sharp and well lit. Pick one, change it, and Upload to YouTube Studio puts it on the video.
+  - The streamer is cut out, with a white edge and a glow. Or put their face in a box, or use the whole picture.
+  - Change the words, lettering, colour, side and face size, darken the background, or drag an arrow and circle to what matters.
+  - Use the moment on screen makes one from wherever the player is stopped. Make 6 more finds other moments.
+  - The part that cuts the streamer out is a 13 MB download, the first time only. Everything runs on your PC, only when you ask, and it waits
+    for a game.
+  - After cutting parts out of an export, new frames come from the cut video, so nothing you removed is offered.
+  - If YouTube doesn't take the thumbnail, the video still goes out, and Clip Radar says so. YouTube wants a checked phone number for these.
+
 ## [6.38.0] - 24/12/2026
 
 ### Changed

@@ -20,6 +20,7 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     checks    True: Publish asks "We're still checking your content" first, with YouTube's own button ids: Go back is
               the primary button, Publish anyway the secondary one (6.31.1). "words": in a language Clip Radar doesn't know
     deaf_publish  how many presses of Publish do nothing (6.31.1)
+    thumb     False: no box for a thumbnail (6.39.0; what went in the box is "thumb" in videos_)
     create    False: no Create button (the page can only be loaded again)
 """
 
@@ -87,6 +88,7 @@ function dialog() {
   for (const [n, t] of [['PRIVATE', 'Private'], ['UNLISTED', 'Unlisted'], ['PUBLIC', 'Public']])
     $('.vis').append(radio(n, t, x => { v.vis = x; }));
   $('#toggle-button').onclick = () => { $('.more').hidden = !$('.more').hidden; $('#toggle-button').innerText = $('.more').hidden ? 'Show more' : 'Show less'; };
+  if (O.thumb) $('.thumbs input').onchange = e => { v.thumb = e.target.files[0].name; }; else $('.thumbs').remove();
   if (O.language !== 'missing') {
     const trig = document.createElement('ytcp-dropdown-trigger'), list = document.createElement('div');
     trig.setAttribute('role', 'button'); trig.innerText = 'Select'; list.hidden = true;
@@ -118,7 +120,7 @@ function dialog() {
     $('.details').hidden = true; $('.other').hidden = v.step >= 3; $('.vis').hidden = v.step < 3;
     if (v.step >= 3) { $('#next-button').hidden = true; $('#done-button').hidden = false; }
   };
-  const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, state});
+  const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, thumb: v.thumb || '', state});
   $('#close-button').onclick = () => { if (v.n && !v.state) { v.state = 'draft'; save('draft'); } d.hidden = true; };
   let deaf = O.deaf_publish, sure = false;
   $('#done-button').onclick = async () => {
@@ -198,11 +200,11 @@ class _H(BaseHTTPRequestHandler):
 
 
 def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True,
-          checks=False, deaf_publish: int = 0):
+          checks=False, deaf_publish: int = 0, thumb: bool = True):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create,
-                "checks": checks, "deaf_publish": deaf_publish}
+                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb}
     srv.lock, srv.videos_, srv.open, srv.loads, srv.tabs = threading.Lock(), [], set(), 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
     threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -1,0 +1,13 @@
+The cut-out streamer on thumbnails (Export VOD, "Thumbnail"): MODNet
+
+The model Clip Radar downloads the first time it makes thumbnails (saved as cutout.onnx) is MODNet, as converted to
+ONNX with 16-bit weights by Xenova.
+
+  MODNet: Real-Time Trimap-Free Portrait Matting via Objective Decomposition
+  Zhanghan Ke, Jiayu Sun, Kaican Li, Qiong Yan, Rynson W.H. Lau, AAAI 2022, arXiv:2011.11961
+  Code and weights            https://github.com/ZHKKKe/MODNet
+  ONNX (what's downloaded)    https://huggingface.co/Xenova/modnet  (onnx/model_fp16.onnx)
+
+Licence: Apache License 2.0 (the code, models and demos of the repository; the ONNX conversion is published under the
+same licence). Clip Radar doesn't change the model; it runs it as published and checks the download against its SHA-256
+hash (25f165da9bfd30830a575f1f0490f1acd995975cb349bc02f3d79332e1fe5cf6).

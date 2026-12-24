@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.38.0" src="https://img.shields.io/badge/version-6.38.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.39.0" src="https://img.shields.io/badge/version-6.39.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -55,7 +55,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> from any window to clip the last 30 seconds.
   - **No ads in your clips.** Ad breaks Twitch stitches into the stream are recognised and left out of the recording. Sign in to Twitch with Turbo (or a sub) and you get the ad-free stream.
 - **Content check and censoring.** Each clip's words, title and post caption are checked for things TikTok takes down: slurs, self-harm, threats, personal info, sexual terms, drugs, swearing, gambling and your own blocked words. Switched on, it also looks at the picture for a real gun, smoking and nudity.
-- **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips.
+- **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips. It makes YouTube thumbnails too: six from the video's best frames, with the streamer cut out, to pick from and change.
   - Flagged words can be hidden in captions, muted or bleeped.
 - **Go through the moments in TikTok format.** Each suggestion plays in a phone-sized preview with its layout, title and word-by-word captions. Keep it with <kbd>Enter</kbd>, skip it with <kbd>X</kbd>, and move between clips with <kbd>↑</kbd> <kbd>↓</kbd>.
 - **Auto titles and captions.** Whisper transcribes each clip. The title is the best line said near the peak, what chat agreed on or was talking about ("Chat lost it over the haircut"), or one that fits the mood, and every clip of a stream gets its own. Each gets a post caption and hashtags: the streamer, the game being played, what chat talked about and the mood.
@@ -148,6 +148,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 24 Dec | 6.32 | **The content check can look at the picture**: a real gun, smoking or vaping, and nudity |
 | 24 Dec | 6.33 | **Suggest segments follows a camera out and about**: from a room to a car, a court and a shop |
 | 24 Dec | 6.34 to 6.38 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide, unedited backup of each clip, censored afresh |
+| 24 Dec | 6.39 | **YouTube thumbnails** for an exported VOD: six to pick from, the streamer cut out, and it goes on the upload |
 
 ### What's next
 
@@ -285,6 +286,8 @@ src/
   songref.py      Erase song with the song known: finds that recording in the stream and subtracts it
   segments.py     Segments: parts of a video edited together and exported as one
   compilation.py  Compilations: rendered clips joined into one video
+  thumbnail.py    Thumbnails for an exported VOD: the best frames, and the finished picture
+  cutout.py       the streamer cut out of a frame, for thumbnails (MODNet)
   widebackup.py   Save horizontal backups: a wide copy of each clip, for horizontal compilations
   schedule.py     scheduled posting's rules: posting times and the free ones
   poster.py       scheduled posting's worker: posts each clip at its time

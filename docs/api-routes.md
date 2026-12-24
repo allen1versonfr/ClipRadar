@@ -60,6 +60,7 @@
 | GET | `/api/locations` |
 | GET | `/api/framing/{id}` |
 | GET | `/api/vodexport` |
+| GET | `/api/vodexport/frame` |
 | GET | `/api/segments` |
 | GET | `/api/perf` |
 | GET | `/api/timings` |
@@ -167,6 +168,10 @@
 | POST | `/api/segments/export` |
 | POST | `/api/segments/estimate` |
 | POST | `/api/vodexport/youtube` |
+| POST | `/api/vodexport/thumb_find` |
+| POST | `/api/vodexport/thumb_frame` |
+| POST | `/api/vodexport/thumb_forget` |
+| POST | `/api/vodexport/thumb_save` |
 | POST | `/api/vodexport/scan` |
 | POST | `/api/vodexport/everywhere` |
 | POST | `/api/vodexport/recognise` |
