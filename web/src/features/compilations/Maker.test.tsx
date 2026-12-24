@@ -55,3 +55,16 @@ describe('Select all', () => {
     expect(moments()).toHaveLength(500)
   })
 })
+
+describe('Censoring', () => {
+  it('starts as the server says, and what you pick is sent with the speech model (6.38.0)', async () => {
+    show(3, [1, 2])
+    const mute = await screen.findByRole('radio', { name: 'Mute' })
+    expect(mute.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Bleep' }))
+    fireEvent.click(screen.getByTestId('cp-make'))
+    const sent = () => vi.mocked(fetch).mock.calls.filter(c => c[0] === '/api/compilation').map(c => JSON.parse(String(c[1]?.body)))
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toMatchObject({ moments: [1, 2], censor: 'bleep', whisper_model: expect.any(String) })
+  })
+})

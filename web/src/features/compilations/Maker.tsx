@@ -4,9 +4,10 @@ import { CompilationClips, CompilationPlan, JobStarted, type CompilationClip, ty
 import { CancelButton } from '../../components/CancelButton'
 import { EmptyState } from '../../components/EmptyState'
 import { Seg } from '../../components/Seg'
-import { Tip } from '../../components/Tip'
+import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { fmtTime } from '../exports/renderStatus'
+import { renderOpts } from '../../prefs'
 import { useLoad } from '../history/useLoad'
 import { moved, plural, type Draft } from './draft'
 import { Pic } from './Pic'
@@ -24,9 +25,14 @@ const ORDERS: Array<[string, string, string]> = [
   ['best', 'Best first', 'By Clip Radar’s score out of 100, the highest first.'],
 ]
 const SHAPES: Array<[string, string, string]> = [
-  ['', 'Auto', 'The shape most of the clips have.'],
-  ['vertical', 'Vertical', '1080 × 1920, for TikTok and Shorts. Horizontal clips get bars above and below.'],
-  ['horizontal', 'Horizontal', '1920 × 1080, for a YouTube video. Clips are shown wide where Clip Radar can, and on a blurred background where it can’t.'],
+  ['', 'Auto', 'Horizontal when most of the clips can be shown as they were streamed, else the shape most of them have.'],
+  ['vertical', 'Vertical', '1080 × 1920, for TikTok and Shorts. Uses your finished vertical clips, edits and all. Horizontal clips get bars above and below.'],
+  ['horizontal', 'Horizontal', '1920 × 1080, for a YouTube video. Uses each clip’s horizontal backup: as it was streamed, with none of the clip’s edits.'],
+]
+const CENSORS: Array<[string, string, string]> = [
+  ['mute', 'Mute', 'Goes silent on each word.'],
+  ['bleep', 'Bleep', 'Plays a tone over each word.'],
+  ['off', 'Leave in', 'Nothing is censored: every word is in the video. Quicker, since it doesn’t have to listen.'],
 ]
 const SORTS: Array<[string, string, string]> = [['newest', 'Newest', 'The clips rendered last come first.'], ['best', 'Best', 'By Clip Radar’s score out of 100, the highest first.']]
 
@@ -59,6 +65,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   const picked = moments.length ? (plan.data?.clips ?? []).filter(c => moments.includes(c.moment_id)) : []
   const gone = moments.length ? plan.data?.missing_ids ?? [] : []
   const how = (k: string) => picked.filter(c => c.how === k).length
+  const shape = draft.shape || (plan.data?.shape ?? ''), censor = draft.censor || (plan.data?.censor ?? 'mute')
   const total = picked.reduce((a, c) => a + c.length, 0)
   const allIn = !!clips.data?.total && clips.data.clips.length === clips.data.total && clips.data.clips.every(c => moments.includes(c.moment_id))
 
@@ -85,7 +92,8 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   async function make() {
     setBusy(true)
     try {
-      onStarted((await api(JobStarted, '/api/compilation', { moments, name: draft.name, order, shape: draft.shape })).job)
+      onStarted((await api(JobStarted, '/api/compilation', { moments, name: draft.name, order, shape: draft.shape, censor,
+        whisper_model: String(renderOpts().whisper_model || 'small'), language: String(renderOpts().language || '') })).job)
     } catch (e) { toast(err(e), 'err') } finally { setBusy(false) }
   }
 
@@ -141,7 +149,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
             <h2>Your video</h2>
             <span className="tnum" role="status" data-testid="cp-count">{picked.length ? `${plural(picked.length, 'clip')} · ${fmtTime(total)}` : ''}</span>
           </div>
-          {watching && picked.length > 0 && <Through clips={picked} onClose={() => setWatching(false)} />}
+          {watching && picked.length > 0 && <Through clips={picked} shape={shape} onClose={() => setWatching(false)} />}
           {!moments.length && <p className="cp-none">Click clips to add them. They play in the order you add them, and you can move them after.</p>}
           {plan.state === 'error' && moments.length > 0 && <p className="err-tx" role="alert">{plan.error}</p>}
           {gone.length > 0 && <p className="cp-gone">{plural(gone.length, 'clip')} left out: the file isn’t on this PC any more.
@@ -154,11 +162,14 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
             </div>
             <div className="cp-set"><span>Order</span><Seg label="Order" value={order} options={ORDERS} onChange={v => setDraft(() => (v === 'picked' ? { order: v, moments: picked.map(c => c.moment_id) } : { order: v }))} /></div>
             <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} />
-              {draft.shape === 'horizontal' && picked.some(c => c.how) && <ul className="cp-how" data-testid="cp-how">
-                {how('wide') > 0 && <li>{plural(how('wide'), 'clip')} already wide</li>}
+              {shape === 'horizontal' && picked.some(c => c.how) && <ul className="cp-how" data-testid="cp-how">
+                {how('wide') > 0 && <li>{plural(how('wide'), 'clip')} from {how('wide') === 1 ? 'its backup' : 'their backups'}</li>}
                 {how('remake') > 0 && <li>{plural(how('remake'), 'clip')} made wide from {how('remake') === 1 ? 'its stream' : 'their streams'} first, which takes longer</li>}
+                {how('edited') > 0 && <li>{plural(how('edited'), 'clip')} with {how('edited') === 1 ? 'its' : 'their'} edits still on: no unedited copy and no stream on this PC</li>}
                 {how('blur') > 0 && <li>{plural(how('blur'), 'clip')} on a blurred background: {how('blur') === 1 ? 'its stream isn’t' : 'their streams aren’t'} on this PC any more</li>}
               </ul>}</div>
+            <div className="cp-set"><span className="th-help">Censoring <Help label="Censoring" text="Clip Radar listens to every clip in this video and censors the words it finds, whatever you did in the clips themselves. Which words is up to Settings › Content check, under Censor. It takes a little longer for each clip. It can miss a word, so listen before you post." /></span>
+              <Seg label="Censoring" value={censor} options={CENSORS} onChange={v => setDraft(() => ({ censor: v }))} /></div>
             <label className="fld">Name
               <input className="input" value={draft.name} onChange={e => setDraft(() => ({ name: e.target.value }))} maxLength={80} placeholder="Best of December" data-testid="cp-name" /></label>
           </>}
@@ -225,7 +236,7 @@ const Arrow = ({ down = false }: { down?: boolean }) => (
 )
 
 /** The clips played one after another from their own files, so you hear how they follow each other before making anything. */
-function Through({ clips, onClose }: { clips: CompilationPlan['clips']; onClose: () => void }) {
+function Through({ clips, shape, onClose }: { clips: CompilationPlan['clips']; shape: string; onClose: () => void }) {
   const [at, setAt] = useState(clips[0]!.moment_id)
   const [bad, setBad] = useState(false)
   const i = Math.max(0, clips.findIndex(c => c.moment_id === at))
@@ -235,7 +246,7 @@ function Through({ clips, onClose }: { clips: CompilationPlan['clips']; onClose:
   useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }) }, [])
   return (
     <div className="cp-through" ref={box} data-testid="cp-through">
-      <video key={c.moment_id} src={`/api/compilation/clip/${c.moment_id}`} autoPlay controls playsInline onEnded={() => go(i + 1)} onError={() => setBad(true)} aria-label={c.title} />
+      <video key={c.moment_id} src={`/api/compilation/clip/${c.moment_id}?shape=${shape}`} autoPlay controls playsInline onEnded={() => go(i + 1)} onError={() => setBad(true)} aria-label={c.title} />
       {bad && <p className="err-tx" role="alert">This clip can’t be played here. It still goes in the video.</p>}
       <div className="row"><span className="cp-t"><span className="t1">{c.title}</span><span className="t2 tnum">Clip {i + 1} of {clips.length}</span></span>
         <button className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>Back</button>

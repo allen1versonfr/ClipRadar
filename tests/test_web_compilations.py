@@ -208,8 +208,11 @@ with sync_playwright() as pw:
     check("still there after a reload", order() == [4, 2, 1], order())
     t("cp-watch").click()
     page.locator("[data-testid=cp-through] video").wait_for()
-    check("it can be watched through before it's made", page.locator("[data-testid=cp-through] video").get_attribute("src") == "/api/compilation/clip/4")
+    check("it can be watched through before it's made", page.locator("[data-testid=cp-through] video").get_attribute("src") == "/api/compilation/clip/4?shape=")
     t("cp-watch").click()
+    censor = page.get_by_role("radiogroup", name="Censoring")
+    check("censored afresh, muted unless you say (6.38.0)", censor.get_by_role("radio", name="Mute").get_attribute("aria-checked") == "true")
+    censor.get_by_role("radio", name="Leave in").click()        # there's no speech model here to listen with
 
     # made while you're on another screen
     t("cp-name").fill("Best of the week")

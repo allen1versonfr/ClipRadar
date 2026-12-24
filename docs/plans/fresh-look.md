@@ -235,4 +235,5 @@ Other updates ship while this is being built. Each one is checked against this p
 | 6.35.0 | Save horizontal backups in Settings › Export format, a row in Storage, and a few lines under Shape on Compilations. The same controls as around them |
 | 6.36.0 | Horizontal backups are unedited: the same controls, one hover text reworded |
 | 6.37.0 | Upload buttons on Compilations › Made: Exports' own panels, behind the same TikTok and YouTube tabs |
+| 6.38.0 | Compilations: a Censoring choice under Shape, the same segmented control |
 

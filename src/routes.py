@@ -685,7 +685,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("That request isn't complete.")
         m = re.fullmatch(r"/api/compilation/(clip|pic)/(\w+)", p)
         if m:
-            return self._compilation_file(compilation.clip_path(m.group(2)), m.group(1) == "pic")
+            return self._compilation_file(compilation.clip_path(m.group(2), (q.get("shape") or [""])[0]), m.group(1) == "pic")
         m = re.fullmatch(r"/api/compilation/(made|cover)/([^/]{1,250})", p)
         if m:
             return self._compilation_file(compilation.made_path(m.group(2)), m.group(1) == "cover")
@@ -1180,11 +1180,14 @@ class Handler(BaseHTTPRequestHandler):
                                  else "That request isn't complete.")
         if p == "/api/compilation/plan":
             try:
-                r = compilation.plan(body.get("moments"), str(body.get("order") or "oldest"), str(body.get("shape") or ""))
+                order, shape = str(body.get("order") or "oldest"), str(body.get("shape") or "")
+                shape = shape or compilation.pick_shape(body.get("moments"), order)
+                r = compilation.plan(body.get("moments"), order, shape)
             except ValueError as e:
                 return self._err(str(e))
             return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length", "how")} for x in r["clips"]],
-                               "missing": r["missing"], "missing_ids": r["missing_ids"]})
+                               "missing": r["missing"], "missing_ids": r["missing_ids"], "shape": shape,
+                               "censor": compilation.censor_default()})
         if p == "/api/compilation/delete":
             try:
                 compilation.delete(str(body.get("name") or ""), S)
