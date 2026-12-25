@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { CamsView, FramingFixed, type CamSeg, type Clip } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
@@ -22,6 +22,20 @@ export function camsAt(segs: CamSeg[] | null | undefined, t: number): CamSeg | n
   let at = segs[0]!
   for (const s of segs) { if (s.t <= t + 1e-3) at = s; else break }
   return at
+}
+/** While a clip's own boxes are being looked for (6.40.3): the ones nearest to it in time that are known, from the clips
+ *  looked at already. A streamer's camera is mostly where it just was; the box drawn in Layout often isn't on it, so the
+ *  first moments of a clip showed the wrong part of the picture. Not a box added by hand: that's for its own clip. */
+export function nearbyCams(known: Array<CamSeg[]>, start: number): CamSeg[] | null {
+  let best: CamSeg | null = null, far = Infinity
+  for (const segs of known) {
+    if (!segs.length) continue
+    const seg = segs[0]!.t > start ? segs[0]! : camsAt(segs, start)!, d = Math.abs(seg.t - start)
+    if (d < far && seg.src.some(s => !s.startsWith('added'))) { best = seg; far = d }
+  }
+  if (!best) return null
+  const keep = best.src.map((s, i) => (s.startsWith('added') ? -1 : i)).filter(i => i >= 0)
+  return [{ ...best, t: start, rects: keep.map(i => best.rects[i]!), faces: keep.map(i => best.faces[i] ?? null), src: keep.map(i => best.src[i]!) }]
 }
 /** The most facecams at once: captions keep one place through the clip (render.build_filter). */
 export const mostCams = (segs: CamSeg[] | null | undefined) => Math.max(0, ...(segs ?? []).map(s => s.rects.length))
@@ -91,5 +105,9 @@ export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOp
     }
     if (f.do !== 'learn') setVer(v => v + 1)
   }
-  return { cams: wants ? have?.cams ?? null : null, loading: !!key && !done, ver, fix }
+  // what the preview draws: this clip's boxes, or until they're found the nearest known ones
+  const near = useMemo(() => (c && followsCams(o) && !have
+    ? nearbyCams(Object.entries(found).filter(([k, f]) => k.startsWith(`${c.pid}|`) && f.cams).map(([, f]) => f.cams!.segs), c.start) : null),
+  [c?.pid, c?.start, !!have, found, followsCams(o)])
+  return { cams: wants ? have?.cams ?? null : null, near, loading: !!key && !done, ver, fix }
 }

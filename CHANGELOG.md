@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.40.3] - 24/12/2026
+
+### Fixed
+- **Thumbnails beside a video aren't taken for facecams.** On a page with other videos down its side, each face on a thumbnail could get a box of
+  its own. A face that stays exactly the same from one look to the next is now known to be a picture and left out, in clips and in Auto-frame. A paused video
+  or a poster is left out the same way.
+- **The facecam is right from a clip's first moment.** Clip Radar now also looks at a few seconds before the clip, so a camera that moves just
+  after it starts is boxed where it was until then. In the preview, a clip that is still being looked at uses the box of the nearest clip instead
+  of the one in Layout, so the picture no longer starts in the wrong place and jumps.
+- **The box no longer cuts someone off on one side.** When a streamer swayed in their chair, the outline of their head could be taken for the camera's
+  border, so the box ended right beside their face. And a box close to the edge of the picture was slid over to it, off the streamer; now it's only stretched to it.
+- **Captions stay one size through a clip.** Auto size sized each caption by its own length, so they grew and shrank from line to line, and one of
+  17 letters came out bigger than the size you set. A long caption now gets a second line at the same size, or is at most a tenth smaller to stay on one.
+  It only gets smaller than that when it would need a third line or a word is too wide.
+
 ## [6.40.2] - 24/12/2026
 
 ### Fixed

@@ -616,6 +616,7 @@ FONT_GLYPH = {"classic": (0.6, 0.51), "montserrat": (0.45, 0.38), "poppins": (0.
               "anton": (0.26, 0.25), "bebas": (0.28, 0.28), "bangers": (0.23, 0.23), "luckiest": (0.44, 0.45)}
 TITLE_GROW = 1.3                   # Auto size makes a short title at most this much bigger
 FIT_MIN = 0.6                      # ... and a long one (or caption) at most this much smaller, unless a word won't fit
+CAP_NEAR = 0.9                     # 6.40.3: a caption may be this much smaller to stay on one line (caption_size)
 FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more lines than it may, down to this
 
 
@@ -733,6 +734,24 @@ def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lin
             out = max(floor, out * 0.94)
     out = min(out, width * 0.96 / max(1e-6, max(text_width(w, 1.0, font) for w in words)))
     return max(20, int(out))
+
+
+def caption_size(text: str, base: int, width: float, font: str, fit: bool = True) -> int:
+    """A caption's font size, from base (Text › Size). Auto size (fit) keeps the captions of a clip one size (6.40.3: each
+    was sized by its own length, so they grew and shrank from line to line): a little smaller (to CAP_NEAR) when that
+    keeps one on a single line, else its size on two lines, and smaller only when it needs a third or a word is too wide.
+    Keep in step with captionSize in web/src/features/review/draw.ts."""
+    chars, words = len(text), text.split()
+    if not fit or not words or width <= 0:
+        return base if chars <= 16 else min(base, max(int(base * 0.75), int(base * 18 / chars)))
+    one = width * 0.97 / max(1e-6, text_width(" ".join(words), 1.0, font))
+    out = float(base)
+    if CAP_NEAR * base <= one < base:
+        out = one
+    elif one < base:
+        while out > base * FIT_MIN and wrapped_lines(words, out, width * 0.92, font) > 2:
+            out = max(base * FIT_MIN, out * 0.94)
+    return max(20, int(min(out, width * 0.96 / max(1e-6, max(text_width(w, 1.0, font) for w in words)))))
 
 
 def wrapped_lines(words: list, fs: float, width: float, font: str) -> int:
@@ -1124,12 +1143,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             theirs = _ass_color(o.speaker_colors[(who - 1) % len(o.speaker_colors)])
             hl, base = (theirs, white) if style == "glow" else (white + "&", theirs.rstrip("&"))
         emph = [o.caption_emph and _emphasised(w["word"]) for w in ch]
-        chars = sum(len(t) for t in texts) + len(texts) - 1
-        # shrink long chunks so they stay on one or two lines
-        fs = base_fs if chars <= 16 else max(int(base_fs * 0.75), int(base_fs * 18 / chars))
-        if getattr(o, "caption_fit", True):
-            fs = min(fs, fit_text(" ".join(w["word"].upper() if o.uppercase else w["word"] for w in ch), fs, 2 * half,
-                                  o.caption_font if o.caption_font in FONT_GLYPH else "classic", 1.0, 2))
+        fs = caption_size(" ".join(w["word"].upper() if o.uppercase else w["word"] for w in ch), base_fs, 2 * half,
+                          o.caption_font if o.caption_font in FONT_GLYPH else "classic", getattr(o, "caption_fit", True))
         chunk_end = ch[-1]["end"]
         if ci + 1 < len(chunks):
             chunk_end = min(max(chunk_end, ch[-1]["end"] + 0.3), chunks[ci + 1][0]["start"])

@@ -146,7 +146,9 @@ def look_(i, cams_, paused=False):
         f_[y_:y_ + h_, x_:x_ + w_] = rm[:h_, :w_]
         if fa:
             cx_, cy_, fw_, fh_ = fa[0] * SW_, fa[1] * SH_, fa[2] * SW_, fa[3] * SH_
-            f_[int(cy_ - fh_ * .55):int(cy_ + fh_ * .55), int(cx_ - fw_ / 2 + i % 3):int(cx_ + fw_ / 2 + i % 3)] = 135
+            who = f_[int(cy_ - fh_ * .55):int(cy_ + fh_ * .55), int(cx_ - fw_ / 2 + i % 3):int(cx_ + fw_ / 2 + i % 3)]
+            stir = np.random.default_rng(7000 + i).integers(-30, 31, (60, 60)).repeat(8, 0).repeat(8, 1)     # their face moves
+            who[:] = 135 + stir[:who.shape[0], :who.shape[1]]
     return f_.clip(0, 255).astype(np.uint8)
 
 
@@ -199,6 +201,20 @@ check("the box Auto-frame drew isn't taken for one you drew", fc.resolve({"auto"
 bare = fc.auto_box(A, None, [None] * 4)
 check("a cut-out camera with no border gets a closer box, head and all", bare[2] < fc.auto_box(A)[2] * 0.85 and bare[0] <= A[0] - 0.6 * A[2]
       and bare[1] <= A[1] - 0.65 * A[3] and bare[1] + bare[3] >= A[1] + 0.7 * A[3], bare)
+
+# 6.40.3: a picture of a face, told from a face
+rs_ = np.random.default_rng(8)
+photo = rs_.integers(40, 210, (24, 20)).repeat(4, 0).repeat(4, 1).astype(np.uint8)
+g_ = np.full((2, 480, 640), 60, np.uint8)
+g_[:, 100:196, 100:180] = photo
+PF = (140 / 640, 148 / 480, 80 / 640, 96 / 480)
+check("a face that's exactly as it was is a picture", fc.is_still(g_[0], g_[1], PF) is True)
+noisy = (g_[1] + rs_.normal(0, 2, g_[1].shape)).clip(0, 255).astype(np.uint8)
+check("and so with a stream's noise on it, or the screen a bit darker", fc.is_still(g_[0], noisy, PF) is True and fc.is_still(g_[0], (g_[1] * .95).astype(np.uint8), PF) is True)
+check("someone who moved a little isn't", fc.is_still(g_[0], np.roll(g_[1], (1, 2), (0, 1)), PF) is False)
+check("too small or too plain: it can't say", fc.is_still(g_[0], g_[1], (.2, .3, .01, .01)) is None and fc.is_still(g_[0], g_[1], (.8, .8, .1, .1)) is None)
+check("looks too close together say nothing", not fc._picture(g_, [0.0, 0.5], {"at": [0, 1], "face": PF})
+      and fc._picture(g_, [0.0, 2.0], {"at": [0, 1], "face": PF}))
 
 # ---------------------------------------------------------------- corrections, and learning from them
 wd = os.path.join(TMP, "work", "vid1")
@@ -284,15 +300,17 @@ check("Whole frame has no boxes to follow", render.build_filter(info, render.Ren
 if not (shutil.which("ffmpeg") and framing.available()):
     print("(no FFmpeg here: the rendering part is skipped)")
 else:
-    W, H, RATE, SECS, MOVE = 1280, 720, 15, 24, 13.4
+    W, H, RATE, SECS, MOVE = 1280, 720, 15, 24, 11.4
     img = np.load(os.path.join(HERE, "assets", "face96.npz"))["face"]
     big = img.repeat(2, axis=0).repeat(2, axis=1)
     rng = np.random.default_rng(4)
     game = [rng.integers(30, 220, (H // 40, W // 40, 3), dtype=np.uint8).repeat(40, 0).repeat(40, 1) for _ in range(6)]
 
-    def cam(frame, x, y, w, h, f, tint):
+    def cam(frame, x, y, w, h, f, tint, t=None):
         frame[y:y + h, x:x + w] = tint
         fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
+        if t is not None:                      # someone in front of a camera, not a photo of them (6.40.3)
+            fx, fy = fx + round(6 * np.sin(1.7 * t)), fy + round(4 * np.sin(1.1 * t))
         frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
 
     video = os.path.join(TMP, "stream.mp4")
@@ -304,9 +322,9 @@ else:
         t = i / RATE
         fr = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1).copy()
         if t < MOVE:
-            cam(fr, 0, 500, 220, 220, img, RED)              # small, bottom left
+            cam(fr, 0, 500, 220, 220, img, RED, t)              # small, bottom left
         else:
-            cam(fr, 840, 0, 440, 400, big, BLUE)             # twice the size, top right
+            cam(fr, 840, 0, 440, 400, big, BLUE, t)             # twice the size, top right
         p.stdin.write(fr.tobytes())
     p.stdin.close()
     p.wait()
@@ -319,7 +337,14 @@ else:
     t0 = time.time()
     fc.looks(video, 1.2, SECS - 0.5, SECS, os.path.join(TMP, "cache"))
     check("a trimmed clip doesn't look again", time.time() - t0 < 0.2, time.time() - t0)
+    late = fc.resolve(fc.looks(video, 10.4, SECS, SECS, os.path.join(TMP, "cache")), 10.4, SECS)
+    check("6.40.3: a camera that moves in a clip's first second is boxed where it was until then", len(late) == 2
+          and late[0]["rects"][0][1] > 0.6 and abs(late[1]["t"] - (MOVE - 10.4)) < 0.11, late)
     a, b = segs[0]["rects"][0], segs[1]["rects"][0]
+    for k, box_ in ((0, a), (1, b)):
+        f_ = segs[k]["faces"][0]
+        check("6.40.3: someone swaying in their chair isn't taken for the camera's border: the box is as wide on both sides of them "
+              + ("(small)" if not k else "(big)"), box_[0] + box_[2] - f_[0] >= 1.1 * f_[2], (box_, f_))
     check("the boxes stay inside the camera's border", a[0] + a[2] <= 222 / W and a[1] >= 498 / H and b[0] >= 838 / W and b[1] + b[3] <= 402 / H, (a, b))
 
     # 6.27.0: a stream that reacts to a video, found by the real face finder in a real file
@@ -331,14 +356,42 @@ else:
         if i >= 90:
             fr[:] = (90, 120, 90)
             fr[:, 200:240] = (40, 60, 40)
-            fr[200:392, 560:752] = big[:192, :192]           # the video's own person, twice the size, in the middle
-        cam(fr, 0, 500, 220, 220, img, (200, 40, 40))
+            on = 560 + round(10 * np.sin(i / 4))
+            fr[200:392, on:on + 192] = big[:192, :192]           # the video's own person, twice the size, in the middle
+        cam(fr, 0, 500, 220, 220, img, (200, 40, 40), i / 5)
         p.stdin.write(fr.tobytes())
     p.stdin.close()
     p.wait()
     seg_ = fc.resolve(fc.looks(react_mp4, 20, 40, 40, os.path.join(TMP, "cache2")), 20, 40)
     check("in a real file: the streamer's box while they watch a video, not the person in it", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
           and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][0] + seg_[0]["rects"][0][2] <= 222 / W and seg_[0]["rects"][0][1] >= 498 / H, seg_)
+
+    # 6.40.3: a page of videos with the thumbnails of others down its side, a face on each
+    side_mp4 = os.path.join(TMP, "side.mp4")
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "5", "-i", "-",
+                          "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", side_mp4], stdin=subprocess.PIPE)
+    for i in range(48 * 5):
+        t = i / 5
+        fr = np.full((H, W, 3), 24, np.uint8)
+        fr[40:560, 240:900] = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1)[40:560, 240:900]
+        for k in range(4):
+            fr[20 + k * 170:170 + k * 170, 980:1260] = [(70, 90, 40), (90, 60, 120), (40, 100, 140), (130, 90, 50)][k]
+            fr[35 + k * 170:35 + k * 170 + img.shape[0], 1000 + 30 * k:1000 + 30 * k + img.shape[1]] = img if k % 2 else img[:, ::-1]
+        if t < 34:
+            cam(fr, 0, 500, 220, 220, img, (200, 40, 40), t)
+        p.stdin.write(fr.tobytes())
+    p.stdin.close()
+    p.wait()
+    c3 = os.path.join(TMP, "cache3")
+    boxes_ = lambda a, b: fc.resolve(fc.looks(side_mp4, a, b, 48, c3), a, b)  # noqa: E731
+    seg_ = boxes_(6, 30)
+    check("thumbnails beside a video aren't facecams: only the streamer's box", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
+          and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][1] > 0.6, seg_)
+    look = framing.suggest(side_mp4, 48, c3)
+    check("nor does Auto-frame take one for the facecam", look["cam"][0] < 0.05 and all(h["face"][0] < 0.5 for h in look["homes"])
+          and all(f[0] < 0.6 for fs in look["faces"] for f in fs), (look["cam"], [h["face"] for h in look["homes"]]))
+    seg_ = boxes_(40, 47)
+    check("with no camera on screen, a thumbnail isn't boxed instead", all(r_[0] < 0.6 for s_ in seg_ for r_ in s_["rects"]), seg_)
 
     wdv = os.path.join(TMP, "work", "vid3")
     os.makedirs(wdv)

@@ -80,9 +80,11 @@ big, rng = img.repeat(2, 0).repeat(2, 1), np.random.default_rng(4)
 game = [rng.integers(60, 180, (H // 40, W // 40, 1), dtype=np.uint8).repeat(3, 2).repeat(40, 0).repeat(40, 1) for _ in range(6)]
 
 
-def cam(frame, x, y, w, h, f, tint):
+def cam(frame, x, y, w, h, f, tint, t=None):
     frame[y:y + h, x:x + w] = tint
     fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
+    if t is not None:                      # someone in front of a camera, not a photo of them (6.40.3)
+        fx, fy = fx + round(6 * np.sin(1.7 * t)), fy + round(4 * np.sin(1.1 * t))
     frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
 
 
@@ -95,11 +97,11 @@ for i in range(SECS * RATE):
     t = i / RATE
     fr = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1).copy()
     if t < MOVE:
-        cam(fr, 0, 500, 220, 220, img, (200, 40, 40))
+        cam(fr, 0, 500, 220, 220, img, (200, 40, 40), t)
     else:
-        cam(fr, 840, 0, 440, 400, big, (40, 60, 210))
+        cam(fr, 840, 0, 440, 400, big, (40, 60, 210), t)
     if t >= GUEST:
-        cam(fr, 0, 460, 260, 260, img, (30, 170, 60))
+        cam(fr, 0, 460, 260, 260, img, (30, 170, 60), t)
     p.stdin.write(fr.tobytes())
 p.stdin.close()
 p.wait()

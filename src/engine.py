@@ -328,7 +328,7 @@ from render import (  # noqa: E402,F401
     _ass_color, _ass_escape, _ass_time, audio_filter, audio_peak, _balance, black_start, BLUR_SHARP, build_ass,
     build_filter, CAM_LAYOUTS, cam_shape, CAPTION_MOTIONS, CAPTION_STYLES, caption_words, _chunks, CPU_ENCODERS, _crop_failed, crop_filter,
     DARK_LUMA, effective_layout, EMOTE_AT, EMOTE_H, EMOTE_KEYS, _emote_gaps, emote_marks, emote_places, _emote_room, EMPH_WORDS, _emphasised, _encoder_cache, _encoder_choice, _encoder_probe_lock, _even, _ffmpeg_reason, FILLER_WORDS,
-    final_size, _first_reason, FIT_FLOOR, FIT_MIN, fit_text, _font, FONT_GLYPH, FONT_SCALE, FONTS, fonts_dir, fonts_for,
+    CAP_NEAR, caption_size, final_size, _first_reason, FIT_FLOOR, FIT_MIN, fit_text, _font, FONT_GLYPH, FONT_SCALE, FONTS, fonts_dir, fonts_for,
     _frame_luma, _graph_failed, _HW, _HW_BUSY, HW_DECODE, hw_failed, _hw_fails, _HW_HEVC, HW_SLOTS, HW_SLOT_WAIT, _hw_slots,
     hw_worked, _join_lines, LAYOUT_NAMES, _line_cost, LINE_LEADS, LINE_LEADS_SOFT, mark_anchor, _mark_dialogue,
     _mark_fs, mark_window, LOOKS, look_filter, look_values, marks_of, MAX_CAMS, MAX_FPS, MAX_TEXT_SIZE, MAX_ZOOM, MIN_CAM_PX, motion_of, _mpos,
