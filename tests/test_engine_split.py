@@ -62,7 +62,7 @@ MOVED = {
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
                "build_filter", "_ass_color", "_ass_time", "_ass_escape", "FONTS", "FONT_SCALE",
                "CAPTION_STYLES", "TITLE_STYLES", "TITLE_YELLOW", "MAX_TEXT_SIZE", "FONT_GLYPH", "TITLE_GROW",
-               "FIT_MIN", "CAP_NEAR", "FIT_FLOOR", "text_width", "EMOTE_AT", "EMOTE_H", "EMOTE_KEYS", "emote_marks", "_emote_room", "_emote_gaps", "emote_places",
+               "FIT_MIN", "CAP_NEAR", "FIT_FLOOR", "TITLE_LINES", "TITLE_LEAST", "text_width", "EMOTE_AT", "EMOTE_H", "EMOTE_KEYS", "emote_marks", "_emote_room", "_emote_gaps", "emote_places",
                "fit_text", "caption_size", "wrapped_lines", "fonts_dir", "_font", "fonts_for", "CAPTION_MOTIONS",
                "FILLER_WORDS", "EMPH_WORDS", "caption_words", "motion_of", "_emphasised", "LINE_LEADS",
                "LINE_LEADS_SOFT", "_line_cost", "_balance", "_chunks", "WM_POSITIONS", "marks_of", "_mpos",
@@ -131,7 +131,7 @@ STUDIO_MOVED = {
                      "SENDING_BPS", "SENDING_MARGIN", "_sending", "OPEN_TRIES", "LANGUAGE_WAIT",
                      "_still_sending", "_mark_sending",
                      # 6.31.0: many uploads on one page
-                     "DESC_BOX", "DETAILS_TRIES", "PRESS_AGAIN", "PRESSES", "PICKER", "SENT_QUIET", "SENT_STALL", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
+                     "DESC_BOX", "DETAILS_TRIES", "PRESS_AGAIN", "PRESSES", "PICKER", "SENT_QUIET", "SENT_STALL", "STALE", "_busy", "_used", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
                      "_UPLOAD_ITEM", "_again", "_create_menu", "_details", "_is_studio", "_no_language", "_refused", "_same_page", "sending", "wait_sent",
                      "YT_THUMB", "THUMB_WAIT", "THUMB_LEFT", "_put_thumbnail"],    # 6.39.0: the thumbnail
                         # 6.6.5: a tab still sending a video is left alone

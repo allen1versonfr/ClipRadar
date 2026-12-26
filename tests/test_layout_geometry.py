@@ -424,6 +424,14 @@ check("when blur-fit fails too, the render fails and says both, keeping the firs
       and diag.get("fallback_stderr") and diag.get("exit") not in (None, 0) and not warned
       and not os.listdir(os.path.dirname(out)), (str(err)[-300:], diag.get("fallback")))
 
+# 6.41.0: two cameras on Cam only: stacked in a tall frame, side by side in a wide one; one camera as it always was
+f, _ = engine.build_filter(info, engine.RenderOpts(layout="cam", cams=two[:1]))
+check("Cam only, two cameras, tall: one above the other, half the frame each", "vstack=inputs=2" in f and f.count("crop=1080:960") == 2, f[:300])
+f, cy = engine.build_filter(info, engine.RenderOpts(layout="cam", aspect="16:9", cams=two[:1]))
+check("... wide: side by side", "hstack=inputs=2" in f and f.count("crop=960:1080") == 2 and cy > 1080 * 0.7, (f[:300], cy))
+f, _ = engine.build_filter(info, engine.RenderOpts(layout="cam", cams=[]))
+check("... one camera: no stack at all", "stack" not in f and "split" not in f, f[:300])
+
 # 12. nothing left behind: success, cancel, failure
 d = tempfile.mkdtemp(dir=TMP)
 n = [0]

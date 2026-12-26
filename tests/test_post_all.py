@@ -226,6 +226,15 @@ try:
                   == [("published", 1, "PUBLIC")] * 2 and all(r["state"] == "published" for r in rows), (srv.videos_, rows))
             finish(srv)
 
+        # 6.41.0, reported: Upload all breaks after one or two. YouTube's "Video published" also says it's still checking, which
+        # was taken for its question: each video was waited on for a minute, then counted as not out
+        srv, rows, job = batch(6, checks="published", send=1.0)
+        check("6 videos, each published while YouTube is still checking it: all said to be out, once each, on one page",
+              [(x["state"], x.get("times")) for x in srv.videos_] == [("published", 1)] * 6 and all(r["state"] == "published" for r in rows)
+              and (srv.tabs, srv.loads) == (1, 1), (srv.videos_, rows, srv.tabs, srv.loads))
+        check("... without waiting for the checks", all(r["took"] < 30 for r in rows), [r["took"] for r in rows])
+        finish(srv)
+
         # no way to a second upload on the page: a video still being sent isn't cancelled by loading it again
         srv, rows, job = batch(2, create=False, send=6.0)
         check("no Create button: another tab, and nothing being sent is cancelled",
@@ -264,9 +273,40 @@ try:
               ytclips.may_be_out({"auto": "failed", "step": "publish"}) and ytclips.may_be_out({"auto": "failed", "step": "post"})
               and not ytclips.may_be_out({"auto": "failed", "step": "details"}))
 
+        # 6.41.0: a tab is left alone until it can have sent everything it was given, and one left for hours is opened again
+        class _Tab:
+            id = "tab-1"
+
+            def eval(self, js, timeout=0):
+                return []
+        big, small = os.path.join(root, "big.mp4"), os.path.join(root, "small.mp4")
+        with open(big, "wb") as f:
+            f.truncate(900_000_000)
+        with open(small, "wb") as f:
+            f.truncate(1_000_000)
+        youtube_auto._mark_sending(_Tab, big)
+        after_big = youtube_auto._sending["tab-1"]
+        youtube_auto._mark_sending(_Tab, small)
+        check("6.41.0: a short video after a long one doesn't end the long one's time", youtube_auto._sending["tab-1"] >= after_big,
+              (after_big, youtube_auto._sending))
+        youtube_auto._sending.clear()
+        check("... and a page that says it's sending is busy past its time", not youtube_auto._busy(_Tab())
+              and youtube_auto._busy(type("T", (), {"id": "tab-2", "eval": lambda self, js, timeout=0: [40]})()))
+        real_targets, real_page, real_same = cdp.targets, cdp.Page, youtube_auto._same_page
+        try:
+            cdp.targets = lambda port: [{"type": "page", "webSocketDebuggerUrl": "ws", "id": "tab-1", "url": "https://studio.youtube.com/"}]
+            cdp.Page, youtube_auto._same_page = (lambda ws, i="": _Tab()), lambda page, check_: True
+            fresh = youtube_auto._yt_tab(1, "https://studio.youtube.com/")[1]
+            youtube_auto._used["tab-1"] = time.time() - youtube_auto.STALE - 1
+            old = youtube_auto._yt_tab(1, "https://studio.youtube.com/")[1]
+        finally:
+            cdp.targets, cdp.Page, youtube_auto._same_page = real_targets, real_page, real_same
+        check("6.41.0: a page left overnight is opened again, one just used isn't", fresh is True and old is False, (fresh, old))
+
         # ---- Press Post for me off: a draft each, on one page
         ytclips.save({"publish": False})
-        srv, rows, job = batch(2)
+        srv, rows, job = batch(2, send=3.0)
+        check("6.41.0: drafts are sent in full too before it says it's done", all(x["sent"] for x in srv.videos_), srv.videos_)
         check("Press Post for me off: nothing published, one tab", not [x for x in srv.videos_ if x["state"] == "published"]
               and srv.tabs == 1 and all(r["state"] == "ready" for r in rows), (srv.videos_, srv.tabs))
         finish(srv)

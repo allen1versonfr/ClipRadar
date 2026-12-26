@@ -924,7 +924,8 @@ def upload_all(S, eid: str, body: dict) -> dict:
                 if at in ("browser", "file box") and k < first:
                     todo.append(row)
         sent = True
-        if any(r["state"] == "published" for r in todo):
+        # (one left as a draft is being sent too, and is lost the same way: 6.41.0)
+        if any(r["state"] in ("published", "ready") for r in todo):
             try:
                 sent = youtube_auto.wait_sent(ytclips.UPLOAD_URL, S.job_step(job), check)
             except engine.Cancelled:

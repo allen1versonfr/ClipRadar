@@ -216,7 +216,74 @@ check("too small or too plain: it can't say", fc.is_still(g_[0], g_[1], (.2, .3,
 check("looks too close together say nothing", not fc._picture(g_, [0.0, 0.5], {"at": [0, 1], "face": PF})
       and fc._picture(g_, [0.0, 2.0], {"at": [0, 1], "face": PF}))
 
+# ---------------------------------------------------------------- 6.41.0: the camera's size, a bigger scene, a call, moving
+SIZED = {"kw": 5.5, "kh": 4.5, "ox": 0.5, "oy": 0.45}         # how someone cuts a whole camera
+b_ = fc.auto_box((0.12, 0.8, 0.05, 0.1), SIZED, [0.0, 0.62, 0.22, 1.0])
+check("6.41.0: a box cut your way stays inside the camera's border", b_[0] >= 0 and b_[1] >= 0.62 and b_[0] + b_[2] <= 0.2201 and b_[1] + b_[3] <= 1.0001, b_)
+b_ = fc.auto_box((0.5, 0.5, 0.05, 0.1), SIZED, [None] * 4)
+check("and is as you cut it where there's no border", abs(b_[2] - 0.275) < 1e-6 and abs(b_[3] - 0.45) < 1e-6, b_)
+side = {"cams": [{"face": [0.27, 0.5, 0.05, 0.1], "edges": [0.0, 0.3, 0.3, 0.7]}], "segs": [[0.0, [0]]]}
+r_ = fc.resolve(side, 0, 30, want=lambda n: 0.3)[0]["rects"][0]
+check("a box cut down to a tall cell keeps the face in the middle, not the box", abs(r_[2] / r_[3] - 0.3) < 0.01
+      and r_[0] <= 0.27 - 0.025 and r_[0] + r_[2] >= 0.27 + 0.025, r_)
+r_ = fc.resolve({"cams": [{"face": [0.6, 0.56, 0.24, 0.54], "edges": None}], "segs": [[0.0, [0]]]}, 0, 30, want=lambda n: 0.79)[0]["rects"][0]
+check("nor is a close face's hair or chin cut off", r_[1] <= 0.56 - 0.27 and r_[1] + r_[3] >= 0.56 + 0.27, r_)
+tiny = (0.05, 0.5, 0.01, 0.018)
+check("a face the size of an avatar isn't a facecam", fc.cameras(ts, [[F(tiny)] for _ in ts], [[tiny]] * 9)[0] == [])
+
+BIG = (0.55, 0.4, 0.2, 0.42)
+bigcam = (0, 0, SW_, SH_, room_(9, SW_, SH_), BIG)
+known, pl, on, _ = through([([mycam], [ME])] * 24, [([mycam], [ME])] * 8 + [([bigcam], [BIG])] * 8)
+at_ = ["me" if fc.same_place(pl[c[0]]["face"], ME) else "big" for c in on]
+check("a scene with the camera filling the picture: the box goes to them, not the empty corner", at_ == ["me"] * 8 + ["big"] * 8, at_)
+poster = [([bigcam], [BIG, ME] if i % 4 == 0 else [BIG]) for i in range(16)]
+known, pl, on, _ = through([([mycam], [ME])] * 24, poster)
+check("a poster where the facecam usually is, behind a full-screen camera, isn't the facecam", all(fc.same_place(pl[c[0]]["face"], BIG) for c in on), on)
+g_ = np.stack([look_(i, [mycam]) for i in range(12)])
+check("a border from the rest of the video that would go through the face isn't used", fc._fill(None, {"edges": [None, ME[1] - 0.4 * ME[3], None, 1.0]}, g_, ME)
+      == [None, None, None, 1.0])
+LEFT, RIGHT = (0.27, 0.45, 0.08, 0.17), (0.73, 0.47, 0.07, 0.15)
+call = [(30, 100, 260, 250, room_(11, 260, 250), LEFT), (350, 100, 260, 250, room_(12, 260, 250), RIGHT)]
+known, pl, on, _ = through([([mycam], [ME])] * 20 + [(call, [LEFT, RIGHT])] * 4, [(call, [LEFT, RIGHT])] * 14)
+check("a call, two cameras side by side: both of them", all(len(c) == 2 for c in on), on)
+
+walk = {"cams": [{"face": [0.4, 0.4, 0.1, 0.2], "edges": [None] * 4, "track": [[100 + 2 * i, round(0.3 + 0.02 * i, 3), 0.4] for i in range(11)]}],
+        "segs": [[90.0, [0]]]}
+s_ = fc.resolve(walk, 100, 120)
+m_ = s_[0]["moves"][0]
+at_m = lambda t: float(np.interp(t, [p[0] for p in m_], [p[1] for p in m_]))  # noqa: E731
+wide_ = s_[0]["rects"][0][2]
+check("someone walking about stays in their box", all(at_m(2 * i) + 0.05 <= 0.3 + 0.02 * i <= at_m(2 * i) + wide_ - 0.05 for i in range(11)), m_)
+check("gliding, never jumping", max(abs(at_m(t + 1 / 30) - at_m(t)) for t in np.arange(0, 20, 1 / 30)) < 0.003 and m_[0][0] == 0.0 and m_[-1][0] <= 20.0)
+half_ = fc.resolve(walk, 110, 120)[0]["moves"][0]
+check("a clip from later on starts where they are by then", abs(half_[0][1] - at_m(10)) < 0.001, (half_[0], at_m(10)))
+cutout = fc.shift(s_, 5.0, 4.0)[0]["moves"][0]
+check("and so does a stretch of it", abs(float(np.interp(0, [p[0] for p in cutout], [p[1] for p in cutout])) - at_m(5)) < 0.001)
+still_ = {"cams": [dict(walk["cams"][0], track=[[100 + 2 * i, 0.4 + 0.03 * (i % 2), 0.4] for i in range(11)])], "segs": [[90.0, [0]]]}
+check("someone leaning about doesn't move it", "moves" not in fc.resolve(still_, 100, 120)[0])
+held = {"cams": [dict(walk["cams"][0], edges=[0.2, 0.1, 0.6, 0.8])], "segs": [[90.0, [0]]]}
+check("it never leaves the camera", all(0.2 - 1e-6 <= p[1] and p[1] + s["rects"][0][2] <= 0.6 + 1e-3 for s in fc.resolve(held, 100, 120)
+                                        for p in (s.get("moves") or [[]])[0]))
+
 # ---------------------------------------------------------------- corrections, and learning from them
+wd0 = os.path.join(TMP, "work", "vid0")
+os.makedirs(wd0)
+off = [0.5, 0.5, 0.3, 0.4]                      # not around the face it was dragged for
+fc.fix(wd0, "", {"do": "move", "face": A, "box": off, "a": 100, "b": 107})
+check("6.41.0: a box that isn't around the face is for the clip it was drawn on", fc.resolve(raw, 100, 107, None, fc.fixes(wd0))[0]["rects"] == [off]
+      and fc.resolve(raw, 107, 114, None, fc.fixes(wd0))[0]["src"] == ["auto"])
+around = [0.0, 0.6, 0.25, 0.4]
+fc.fix(wd0, "", {"do": "move", "face": A, "box": off, "a": 200, "b": 230})
+fc.fix(wd0, "", {"do": "move", "face": A, "box": around, "a": 100, "b": 107})
+check("a right box after it takes its place on that clip, and is used on the others", fc.resolve(raw, 100, 107, None, fc.fixes(wd0))[0]["rects"] == [around]
+      and [x.get("a") for x in fc.fixes(wd0)["boxes"]] == [200, None], fc.fixes(wd0))
+fc.fix(wd0, "", {"do": "remove", "face": A})
+check("and a camera taken away is gone from every clip", [x["box"] for x in fc.fixes(wd0)["boxes"]] == [None], fc.fixes(wd0))
+camlearn.forget("vid0")
+check("one kept from before that says nothing", fc.resolve(raw, 100, 114, None, {"boxes": [{"face": list(A), "box": off}], "added": []})[0]["src"] == ["auto"])
+bigger = {"cams": [{"face": [A[0], A[1], A[2] * 1.5, A[3] * 1.5], "edges": None}], "segs": [[0.0, [0]]]}
+r_ = fc.resolve(bigger, 0, 30, None, {"boxes": [{"face": list(A), "box": [A[0] - .05, A[1] - .1, .1, .2]}], "added": []})[0]
+check("a camera made bigger since: your box is made bigger with it", r_["src"] == ["fixed"] and .149 < r_["rects"][0][2] < .18 and .299 < r_["rects"][0][3] < .33, r_)
 wd = os.path.join(TMP, "work", "vid1")
 wd2 = os.path.join(TMP, "work", "vid2")
 os.makedirs(wd)
@@ -293,6 +360,10 @@ for lay in ("split", "cam", "square_cam", "full", "blur"):
 two_seg = {"cams": [{"t": 0, "rects": [[0.7, 0, 0.3, 0.3]]}, {"t": 5, "rects": [[0, 0, 0.3, 0.3]]}]}
 same = {"cams": [{"t": 0, "rects": [[0, 0, 0.1, 0.1]]}, {"t": 0.01, "rects": [[0.7, 0.0, 0.3, 0.3]]}]}
 check("two changes on one frame are the later one", render.build_filter(info, render.RenderOpts(layout="split"), None, same) == plain)
+gliding = {"cams": [{"t": 0, "rects": [[0.2, 0.1, 0.3, 0.5]], "moves": [[[0, 0.2, 0.1], [5, 0.4, 0.1], [10, 0.4, 0.3]]]}]}
+for lay in ("split", "cam", "square_cam"):
+    f_ = render.build_filter(info, render.RenderOpts(layout=lay), None, gliding)[0]
+    check(f"6.41.0: {lay}: a box that glides is one FFmpeg crop that moves", f_.count("'clip(") == 2 and "crop=384:360:'clip(" in f_, f_[:200])
 check("Whole frame has no boxes to follow", render.build_filter(info, render.RenderOpts(layout="full"), None, two_seg)
       == render.build_filter(info, render.RenderOpts(layout="full")))
 

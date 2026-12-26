@@ -29,7 +29,7 @@ const TITLE: Array<{ title: string; title_y: number; title_font: string; fs: num
   {"title": "no face numbers", "title_y": 0.05, "title_font": "classic", "fs": 80, "wrap": 820, "pad": 20, "ty": 116, "face": {"face_y": null, "face_h": 0.1}, "cap": 1497.6000000000001, "want": 116},
   {"title": "out of frame", "title_y": 0.05, "title_font": "classic", "fs": 80, "wrap": 820, "pad": 20, "ty": 116, "face": {"face_y": 1.2, "face_h": 0.1}, "cap": 1497.6000000000001, "want": 116},
   {"title": "Outline title here", "title_y": 0.05, "title_font": "classic", "fs": 80, "wrap": 820, "pad": 20, "ty": 96, "face": {"face_y": 0.13, "face_h": 0.09}, "cap": 1497.6000000000001, "want": 377},
-  {"title": "Huge font that wraps", "title_y": 0.05, "title_font": "nope", "fs": 150, "wrap": 500, "pad": 37, "ty": 116, "face": {"face_y": 0.25, "face_h": 0.1}, "cap": 1497.6000000000001, "want": 619},
+  {"title": "Huge font that wraps", "title_y": 0.05, "title_font": "nope", "fs": 150, "wrap": 500, "pad": 37, "ty": 116, "face": {"face_y": 0.25, "face_h": 0.1}, "cap": 1497.6000000000001, "want": 116},
 ]
 
 describe('punch-in zoom (engine.punch_filter)', () => {

@@ -186,7 +186,9 @@ def cam_shape(o: "RenderOpts", n: int) -> float:
     lay = effective_layout(o)
     if lay == "split":
         return w / n / (h * _num(o.cam_height, 0.33, 0.2, 0.5))
-    return (1.0 if lay == "square_cam" else w / h) * n
+    if lay == "square_cam":
+        return 1.0 * n
+    return w / h / n if w > h else w / h * n
 
 
 def _even(x: float) -> int:
@@ -235,22 +237,22 @@ MAX_ZOOM = 4.0          # the Layout tab goes to 2x; older or edited settings ar
 MIN_CAM_PX = 8          # a facecam box smaller than this (source pixels, or 2% of a tiny video) is an empty box
 
 
-def crop_filter(sw: int, sh: int, w: int, h: int, x, y: int) -> str:
+def crop_filter(sw: int, sh: int, w: int, h: int, x, y) -> str:
     """crop=w:h:x:y for frames of sw x sh, once it's certain to fit: every crop in a layout is made here.
-    w and h even and inside the frame, 0 <= x <= sw-w and 0 <= y <= sh-h. x may be a face-following
-    expression from framing.x_expr, which clamps itself to 0..sw-w on every frame; it's checked for
-    the nesting FFmpeg refuses. A crop that doesn't fit is a bug in how it was worked out: it fails here,
+    w and h even and inside the frame, 0 <= x <= sw-w and 0 <= y <= sh-h. x and y may be
+    expressions from framing.x_expr that follow a face, which clamp themselves to 0..sw-w (0..sh-h) on every frame;
+    they're checked for the nesting FFmpeg refuses. A crop that doesn't fit is a bug in how it was worked out: it fails here,
     named, instead of FFmpeg failing and the clip falling back to another layout."""
     import framing
-    if isinstance(x, str) and x.isdigit():
-        x = int(x)                                  # a path that holds still: a fixed crop
-    ok = 2 <= w <= sw and 2 <= h <= sh and w % 2 == 0 and h % 2 == 0 and 0 <= y <= sh - h
-    if isinstance(x, str):
-        ok = ok and framing.expr_depth(x) <= framing.EXPR_MAX_DEPTH and x.endswith(f",0,{sw - w})'")
-    else:
-        ok = ok and 0 <= x <= sw - w
+    x, y = (int(v) if isinstance(v, str) and v.isdigit() else v for v in (x, y))       # a path that holds still: a fixed crop
+    ok = 2 <= w <= sw and 2 <= h <= sh and w % 2 == 0 and h % 2 == 0
+    for v, room in ((x, sw - w), (y, sh - h)):
+        if isinstance(v, str):
+            ok = ok and framing.expr_depth(v) <= framing.EXPR_MAX_DEPTH and v.endswith(f",0,{room})'")
+        else:
+            ok = ok and 0 <= v <= room
     if not ok:
-        raise RenderInputError("layout", f"The layout's crop came out as {w}x{h} at x {str(x)[:40]}, y {y}, which doesn't "
+        raise RenderInputError("layout", f"The layout's crop came out as {w}x{h} at x {str(x)[:40]}, y {str(y)[:40]}, which doesn't "
                                          f"fit this {sw}x{sh} video. That's a bug in Clip Radar, not your video or settings: "
                                          "please report it (Exports › the clip › details).")
     return f"crop={w}:{h}:{x}:{y}"
@@ -388,8 +390,15 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         ch = min(_even(h * sh), max_h - cy)
         return cw - cw % 2, ch - ch % 2, cx, cy
 
-    def cam_crop(rect) -> str:
-        return crop_filter(sw, sh, *safe_cam_crop(rect))
+    def cam_crop(rect, move: Optional[list] = None, t0: float = 0.0) -> str:
+        """move: [[seconds, x, y]] of the box's corner through the clip, when it glides after a face (framecams.glide): worked
+        out by FFmpeg's crop itself, frame by frame. t0: when in the clip the frames it reads start."""
+        cw, ch, cx, cy = safe_cam_crop(rect)
+        if move:
+            import framing
+            cx = framing.x_expr([(t - t0, x + cw / sw / 2) for t, x, _ in move], sw, cw) or cx
+            cy = framing.x_expr([(t - t0, y + ch / sh / 2) for t, _, y in move], sh, ch) or cy
+        return crop_filter(sw, sh, cw, ch, cx, cy)
 
     def game_crop(out_w: int, out_h: int, follow: Optional[list] = None) -> str:
         aspect = out_w / out_h
@@ -406,29 +415,31 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         return f"{crop_filter(sw, sh, cw, ch, cx, cy)},scale={out_w}:{out_h}:flags=lanczos,setsar=1"
 
     rects = [o.cam] + list(getattr(o, "cams", None) or [])[:MAX_CAMS - 1]
-    timed = [(max(0.0, float(s["t"])), [tuple(r) for r in s["rects"]][:MAX_CAMS]) for s in (face or {}).get("cams") or [] if s.get("rects")]
+    timed = [(max(0.0, float(s["t"])), [tuple(r) for r in s["rects"]][:MAX_CAMS], s.get("moves") or [None] * MAX_CAMS) for s in (face or {}).get("cams") or [] if s.get("rects")]
     # two changes on one frame: only the later is ever seen
     timed = [x for x, nxt in zip(timed, [*timed[1:], None]) if nxt is None or round(nxt[0] * output_fps(info, o)) > round(x[0] * output_fps(info, o))]
     if len(timed) == 1:
         rects = timed[0][1]                         # the same boxes all through: as if you'd drawn them
+    moves = timed[0][2] if len(timed) == 1 else [None] * MAX_CAMS
+    beside = W > H                                  # Cam only: cameras side by side in a wide frame, stacked in a tall one
 
     def cells(total: int, n: int) -> list:
         """n even sizes that add up to total (the last takes what's left)."""
         each = _even(total / n)
         return [each] * (n - 1) + [total - each * (n - 1)]
 
-    def cam_cell(rect, cw: int, ch: int) -> str:
-        return (f"{cam_crop(rect)},scale={cw}:{ch}:force_original_aspect_ratio=increase:"
+    def cam_cell(rect, cw: int, ch: int, move: Optional[list] = None, t0: float = 0.0) -> str:
+        return (f"{cam_crop(rect, move, t0)},scale={cw}:{ch}:force_original_aspect_ratio=increase:"
                 f"flags=lanczos,crop={cw}:{ch},setsar=1")
 
     def cam_row(cw_total: int, ch_total: int, side_by_side: bool) -> tuple:
         """(filters reading [c0], [c1]..., the inputs' labels, the output label) for every facecam in one
-        strip: side by side (above the gameplay) or stacked (Cam only)."""
+        strip: side by side (above the gameplay) or stacked (Cam only in a tall frame)."""
         n = len(rects)
         if n == 1:
-            return f"[c0]{cam_cell(rects[0], cw_total, ch_total)}[cam]", "[c0]"
+            return f"[c0]{cam_cell(rects[0], cw_total, ch_total, moves[0])}[cam]", "[c0]"
         sizes = cells(cw_total if side_by_side else ch_total, n)
-        parts = [f"[c{i}]{cam_cell(r, s, ch_total) if side_by_side else cam_cell(r, cw_total, s)}[k{i}]"
+        parts = [f"[c{i}]{cam_cell(r, *((s, ch_total) if side_by_side else (cw_total, s)), moves[i])}[k{i}]"
                  for i, (r, s) in enumerate(zip(rects, sizes))]
         stack = "hstack" if side_by_side else "vstack"
         parts.append("".join(f"[k{i}]" for i in range(n)) + f"{stack}=inputs={n}[cam]")
@@ -439,17 +450,18 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         stretch is cut out by frame number (the frames come in evenly spaced), laid out on its own, and put back in
         turn, so no frame is lost, repeated or drawn twice."""
         rate = output_fps(info, o)
-        at = [int(round(t * rate)) for t, _ in timed]
+        at = [int(round(x[0] * rate)) for x in timed]
         parts = [f"[cin]split={len(timed)}" + "".join(f"[t{k}]" for k in range(len(timed)))]
-        for k, (_, boxes) in enumerate(timed):
+        for k, (_, boxes, move) in enumerate(timed):
+            t0 = at[k] / rate if k else 0.0
             stop = f":end_frame={at[k + 1]}" if k + 1 < len(timed) else ""
             sizes = cells(cw_total if side_by_side else ch_total, len(boxes))
             cut = f"[t{k}]trim=start_frame={at[k] if k else 0}{stop},setpts=PTS-STARTPTS"
             if len(boxes) == 1:
-                parts.append(f"{cut},{cam_cell(boxes[0], cw_total, ch_total)}[s{k}]")
+                parts.append(f"{cut},{cam_cell(boxes[0], cw_total, ch_total, move[0], t0)}[s{k}]")
                 continue
             parts.append(f"{cut},split={len(boxes)}" + "".join(f"[t{k}c{i}]" for i in range(len(boxes))))
-            parts += [f"[t{k}c{i}]{cam_cell(r, z_, ch_total) if side_by_side else cam_cell(r, cw_total, z_)}[k{k}c{i}]"
+            parts += [f"[t{k}c{i}]{cam_cell(r, *((z_, ch_total) if side_by_side else (cw_total, z_)), move[i], t0)}[k{k}c{i}]"
                       for i, (r, z_) in enumerate(zip(boxes, sizes))]
             parts.append("".join(f"[k{k}c{i}]" for i in range(len(boxes)))
                          + f"{'hstack' if side_by_side else 'vstack'}=inputs={len(boxes)},setsar=1[s{k}]")
@@ -457,7 +469,7 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
         return ";".join(parts)
 
     if len(timed) > 1 and layout in ("split", "cam", "square_cam"):
-        most = max(len(b) for _, b in timed)
+        most = max(len(x[1]) for x in timed)
         if layout == "split":
             top_h = _even(H * _num(o.cam_height, 0.33, 0.2, 0.5))
             bot_h = H - top_h
@@ -466,9 +478,9 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
                  f"[cam]null{pc}[camp];[camp][game]vstack=inputs=2,fps={fr},format=yuv420p[v]")
             cap_y = top_h
         elif layout == "cam":
-            f = (f"[0:v]fps={fr}[cin];{cam_strips(W, H, False)};[cam]null{punch_filter(o, W, H, 0.4, fr)},"
+            f = (f"[0:v]fps={fr}[cin];{cam_strips(W, H, beside)};[cam]null{punch_filter(o, W, H, 0.4, fr)},"
                  f"fps={fr},format=yuv420p[v]")
-            cap_y = H * 0.78 if most == 1 else cells(H, most)[0]
+            cap_y = H * 0.78 if most == 1 or beside else cells(H, most)[0]
         else:
             side = min(W, H)
             f = f"[0:v]fps={fr}[cin];{cam_strips(side, side, False)};"
@@ -503,15 +515,15 @@ def build_filter(info: dict, o: RenderOpts, path: Optional[list] = None, face: O
             import framing
             cap_y = framing.caption_y(face.get("face_y"), face.get("face_h"), H, cap_y)
     elif layout == "cam":
-        # the facecam by itself, filling the frame; several, one above the other
+        # the facecam by itself, filling the frame; several, one above the other (side by side in a wide frame)
         if len(rects) == 1:
-            f = (f"[0:v]{cam_crop(rects[0])},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f = (f"[0:v]{cam_crop(rects[0], moves[0])},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
                  f"crop={W}:{H},setsar=1{punch_filter(o, W, H, 0.4, fr)},fps={fr},format=yuv420p[v]")
             cap_y = H * 0.78
         else:
-            cams, labels = cam_row(W, H, False)
+            cams, labels = cam_row(W, H, beside)
             f = f"[0:v]split={len(rects)}{labels};{cams};[cam]null{punch_filter(o, W, H, 0.4, fr)},fps={fr},format=yuv420p[v]"
-            cap_y = cells(H, len(rects))[0]          # on the first seam, like Cam + game
+            cap_y = H * 0.78 if beside else cells(H, len(rects))[0]          # on the first seam, like Cam + game
     elif layout == "blur":
         # the whole picture, fitted inside the frame (never cropped or stretched), on a blurred,
         # darkened copy of itself that fills the rest. Works for wide, square and tall sources.
@@ -614,10 +626,12 @@ MAX_TEXT_SIZE = {"title": 300, "caption": 250}     # percent: Text tab › Size 
 # the preview without measuring the text. web/src/features/review/draw.ts keeps the same table.
 FONT_GLYPH = {"classic": (0.6, 0.51), "montserrat": (0.45, 0.38), "poppins": (0.36, 0.32), "inter": (0.54, 0.45),
               "anton": (0.26, 0.25), "bebas": (0.28, 0.28), "bangers": (0.23, 0.23), "luckiest": (0.44, 0.45)}
-TITLE_GROW = 1.3                   # Auto size makes a short title at most this much bigger
-FIT_MIN = 0.6                      # ... and a long one (or caption) at most this much smaller, unless a word won't fit
+TITLE_GROW = 1.3                   # Auto size makes a title at most this much bigger
+FIT_MIN = 0.6                      # ... and a caption at most this much smaller, unless a word won't fit
 CAP_NEAR = 0.9                     # 6.40.3: a caption may be this much smaller to stay on one line (caption_size)
-FIT_FLOOR = 0.4                    # 5.31.0: or, when it still wraps onto more lines than it may, down to this
+FIT_FLOOR = 0.4                    # 5.31.0: a title that wraps onto more lines than it may even so goes down to this
+TITLE_LINES = 3                    # a title is on this many lines at most ...
+TITLE_LEAST = 0.05                 # 6.41.0: ... and one more rather than smaller than this share of the frame's short side
 
 
 def text_width(text: str, fs: float, font: str) -> float:
@@ -713,25 +727,25 @@ def emote_places(ass_name: str, fontsdir: str, work: str, W: int, H: int, sizes:
     return out
 
 
-def fit_text(text: str, fs: int, width: float, font: str, grow: float = 1.0, lines: int = 3) -> int:
-    """Text › Auto size: the font size for text in a box `width` wide, starting from fs (Text › Size).
-    Text that fits on one line grows to fill it (at most `grow` times fs); text that would need more than
-    `lines` lines shrinks until it doesn't (to FIT_MIN of fs); and the longest word always fits on a line, which
-    at a big size it didn't (a single word can't wrap, so it ran off the frame). Keep in step with fitText in
-    web/src/features/review/draw.ts."""
+def fit_text(text: str, fs: int, width: float, font: str, short: int) -> int:
+    """Text › Title › Auto size: the size for a title in a box `width` wide, from fs (Text › Size); short is the frame's
+    shorter side. 6.41.0: a title is meant to be read on a phone, so it's as big as it can be on two lines (up to
+    TITLE_GROW), not only when it's short enough for one: a title a word too long for one line used to stay small, and a
+    long one shrank to well under half. It keeps its size on three lines, and goes onto a fourth before it's smaller than
+    TITLE_LEAST. Keep in step with fitText in web/src/features/review/draw.ts."""
     words = text.split()
     if not words or width <= 0:
         return int(fs)
-    one = width * 0.92 / max(1e-6, text_width(" ".join(words), 1.0, font))      # the size that fills one line
-    if one >= fs:
-        out = min(fs * grow, one)
-    else:
-        out = max(fs * FIT_MIN, min(float(fs), one * lines * 0.85))            # wrapping leaves gaps at line ends
-        # 5.31.0: the guess above can still leave a long title on 4 or 5 lines, over the picture: wrap it as it
-        # will be wrapped and shrink it (down to FIT_FLOOR of fs) until it's on `lines` lines
-        floor = fs * FIT_FLOOR
-        while out > floor and wrapped_lines(words, out, width * 0.92, font) > lines:
-            out = max(floor, out * 0.94)
+    fits = lambda size, lines: wrapped_lines(words, size, width * 0.92, font) <= lines  # noqa: E731
+    out = fs * TITLE_GROW
+    while out > fs and not fits(out, 2):
+        out = max(float(fs), out * 0.97)
+    least = min(float(fs), TITLE_LEAST * short * FONT_SCALE.get(font, 1.0))
+    while out > least and not fits(out, TITLE_LINES):
+        out = max(least, out * 0.97)
+    floor = fs * FIT_FLOOR
+    while out > floor and not fits(out, TITLE_LINES + 1):
+        out = max(floor, out * 0.97)
     out = min(out, width * 0.96 / max(1e-6, max(text_width(w, 1.0, font) for w in words)))
     return max(20, int(out))
 
@@ -1036,7 +1050,7 @@ def title_top(title: str, o: RenderOpts, H: int, fs: int, wrap: int, pad: int, t
     if not (0 < fy < 1 and 0 < fh < 1):
         return ty
     font = o.title_font if o.title_font in FONT_GLYPH else "classic"
-    lines = max(1, min(3, math.ceil(text_width(title.strip(), fs, font) / max(1, wrap))))
+    lines = wrapped_lines(title.split(), fs, max(1, wrap), font)
     tall = int(lines * fs * 1.15 + 2 * pad)
     top, bot = (fy - fh * 0.9) * H, (fy + fh * 0.6) * H          # the face, with hair above and chin below
     if ty + tall <= top or ty >= bot:
@@ -1074,8 +1088,7 @@ def build_ass(words: list, o: RenderOpts, center_y: float, clip_len: float, titl
     tx = int(min(max(o.title_x, 0.3), 0.7) * W)
     th = min(tx, W - tx) - 90           # wrap the title inside the frame around its own centre
     if title.strip() and getattr(o, "title_fit", True):
-        title_fs = fit_text(title.strip(), title_fs, 2 * th, o.title_font if o.title_font in FONT_GLYPH else "classic",
-                            TITLE_GROW, 3)
+        title_fs = fit_text(title.strip(), title_fs, 2 * th, o.title_font if o.title_font in FONT_GLYPH else "classic", min(W, H))
     tpad = max(8, title_fs // 4)
     if tstyle in ("outline", "yellow"):
         tcol = _ass_color(TITLE_YELLOW if tstyle == "yellow" else getattr(o, "title_color", "#FFFFFF") or "#FFFFFF").rstrip("&")
@@ -1945,7 +1958,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     hwdec = bool(o.hw_encode) and _encoder_cache.get("hwdec", True)
     layout = effective_layout(o)
     following = layout == "full" and "'clip(" in vf          # a crop that moves (framing.x_expr)
-    moving = layout in CAM_LAYOUTS and len(fr.get("cams") or []) > 1
+    moving = layout in CAM_LAYOUTS and (len(fr.get("cams") or []) > 1 or any(any(s.get("moves") or []) for s in fr.get("cams") or []))
     chosen = LAYOUT_NAMES.get(layout, layout) + (", following the face" if following else ", following the facecam" if moving else "")
     diag.update(encoder=enc_name, fallback=diag.get("fallback", ""), layout_used=chosen, hw_decode=hwdec)
     try:

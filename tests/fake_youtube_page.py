@@ -19,6 +19,7 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     late      YouTube puts the file's name back as the title a moment after it's typed
     checks    True: Publish asks "We're still checking your content" first, with YouTube's own button ids: Go back is
               the primary button, Publish anyway the secondary one (6.31.1). "words": in a language Clip Radar doesn't know
+              "published": it publishes, and "Video published" says it's still checking (6.41.0)
     deaf_publish  how many presses of Publish do nothing (6.31.1)
     thumb     False: no box for a thumbnail (6.39.0; what went in the box is "thumb" in videos_)
     create    False: no Create button (the page can only be loaded again)
@@ -126,7 +127,7 @@ function dialog() {
   $('#done-button').onclick = async () => {
     if (!v.kids || !v.vis || v.state === 'published') return;
     if (deaf > 0) { deaf--; return; }
-    if (O.checks && !sure) {
+    if (O.checks && O.checks !== 'published' && !sure) {
       const w = O.checks === 'words' ? ['Još provjeravamo', 'Natrag', 'Svejedno objavi'] : ["We're still checking your content", 'Go back', 'Publish anyway'];
       const c = document.createElement('ytcp-prechecks-warning-dialog');
       c.innerHTML = `<tp-yt-paper-dialog><h2>${w[0]}</h2><div id=dialog-buttons><ytcp-button id=primary-action-button><button>${w[1]}</button></ytcp-button>
@@ -137,8 +138,9 @@ function dialog() {
       return;
     }
     v.state = 'published'; await save('published'); d.hidden = true;
-    const s = document.createElement('ytcp-video-share-dialog');
-    s.innerHTML = '<h2>Video published</h2><ytcp-button id=close-button>Close</ytcp-button>';
+    const s = document.createElement(O.checks === 'published' ? 'ytcp-uploads-still-processing-dialog' : 'ytcp-video-share-dialog');
+    s.innerHTML = '<tp-yt-paper-dialog role=dialog><h2>Video published</h2>' + (O.checks === 'published' ? "<p>We're still checking your content for copyright issues.</p>" : '')
+      + '<ytcp-button id=close-button>Close</ytcp-button></tp-yt-paper-dialog>';
     s.querySelector('#close-button').onclick = () => { s.hidden = true; };
     document.body.append(s);
   };
