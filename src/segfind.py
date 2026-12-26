@@ -20,6 +20,8 @@ Where a part can start (candidates), each judged on everything known about that 
 
 Those make a chance the part changes there (a small logistic model, its weights PRIOR until learning moves them).
 The likeliest places are cut first, a minute apart at least, and a part under MIN_PART is joined to its neighbour.
+Then the cuts the picture made are weighed against the whole stream (segscan.worth, 6.41.0): an activity that keeps
+going between the same few screens for hours is one part.
 Your own segments on the video (at least a minute long) are always kept as you made them.
 
 Each part is named after the segment you named that it looks like ("plays Valorant"), else after what the streamer
@@ -195,7 +197,8 @@ class Evidence:
     (to_dict, without the picture, which segscan keeps), so the segments you make on it later can be learned from."""
 
     def __init__(self, duration: float, topic: np.ndarray, silences: list, games: list, heard: bool,
-                 desc: Optional[np.ndarray] = None, look: Optional[np.ndarray] = None):
+                 desc: Optional[np.ndarray] = None, look: Optional[np.ndarray] = None,
+                 whole: Optional[np.ndarray] = None):
         self.duration = float(duration)
         self.topic = np.asarray(topic, np.float32)
         self.silences = [(float(a), float(b)) for a, b in silences]
@@ -207,6 +210,8 @@ class Evidence:
         self._switch: Optional[np.ndarray] = None
         self.look = look if look is not None and len(look) >= 10 else None        # segscan.looks() of its frames
         self._stretches: Optional[list] = None
+        # 6.41.0: the same, for judging the cuts over the whole stream (segscan.worth), its categories known or not
+        self.whole = whole if whole is not None and len(whole) >= 10 else self.look
 
     def switches(self) -> list:
         """5.42.0: where the picture switches clearly for this stream: the peaks of segscan.switch (2 minutes apart at
@@ -228,10 +233,10 @@ class Evidence:
 
     @classmethod
     def build(cls, words: list, duration: float, desc: Optional[np.ndarray] = None, games: Optional[list] = None,
-              heard: Optional[bool] = None, look: Optional[np.ndarray] = None):
+              heard: Optional[bool] = None, look: Optional[np.ndarray] = None, whole: Optional[np.ndarray] = None):
         """heard: the whole video was listened to (so no words is silence); by default, whether any words are known."""
         return cls(duration, topic_shifts(words, duration), pauses(words, duration), [float(g.get("start", 0)) for g in games or []],
-                   bool(words) if heard is None else heard, desc, look)
+                   bool(words) if heard is None else heard, desc, look, whole)
 
     def to_dict(self) -> dict:
         return {"duration": self.duration, "topic": [round(float(v), 3) for v in self.topic], "silences": self.silences,
@@ -537,6 +542,11 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         if drop is None:
             break
         cuts.pop(drop)
+    if ev.whole is not None:
+        # 6.41.0: what the picture alone says has to hold for the whole stream, not only the minutes around it: one long
+        # activity that keeps going between a few screens is one part
+        stay = set(segscan.worth(ev.whole, list(cuts), {t for t, (pp, why) in cuts.items() if pp > 1.0 or why != "screen"}))
+        cuts = {t: c for t, c in cuts.items() if t in stay}
     _join_breaks(cuts, words, duration, ev)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]
     parts = [(a, b) for a, b in zip(edges, edges[1:]) if b - a >= 1.0]

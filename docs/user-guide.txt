@@ -519,15 +519,19 @@ FRAMING
   when it's moved, made bigger or a guest joins. It knows the camera by the
   room behind you as well as your face (6.27.0), so it stays on you while you
   react to a video, look away, or move the camera and put it back. Faces that
-  never move, like thumbnails beside a video, are left out (6.40.3). Not right? Drag a new box
-  around the camera, or add or remove one: it holds for every clip of the
-  video where the camera is there, and Clip Radar cuts that streamer's camera
+  never move, like thumbnails beside a video, are left out (6.40.3). When a
+  camera fills the picture and you walk about, the box glides after you
+  (6.41.0). Not right? Drag a new box, as big as you like, around the
+  camera, or add or remove one: it holds for every clip of the
+  video where the camera is there (a box with no face in it, only for that
+  clip), and Clip Radar cuts that streamer's camera
   the same way next time. Back to automatic undoes that. Where no face is
   found, the box you drew is used. Fixed keeps one box, exactly where you
   draw it, in every clip.
   Cam only fills the frame with the facecam. Two or more people on camera get
   a box each (up to four; Add a facecam for one that's missed): in Cam + game
-  they sit side by side above the game, in Cam only one above the other. Saved
+  they sit side by side above the game, in Cam only one above the other (side
+  by side in a wide clip). Saved
   framings keep a layout, the facecam boxes, focus, zoom and follow settings
   to reuse in one click.
   Look changes the picture's colours, never the title, captions or watermark:
@@ -561,9 +565,9 @@ CAPTIONS
   Titles: White box, Dark box, Color box, Outline (pick its text colour) and
   Yellow on black (yellow text, black border); Border sets how thick the
   outline is, and Size goes up to 300% (captions up to 250%).
-  Auto size (on by default, for the title and for captions): a short title
-  gets up to 30% bigger and a long one smaller so it stays within three
-  lines. Captions stay about one size through a clip: a long one goes on two
+  Auto size (on by default, for the title and for captions): a title
+  gets up to 30% bigger while it fits on two lines, and a long one smaller so
+  it stays within three, or four when three would be too small to read. Captions stay about one size through a clip: a long one goes on two
   lines, and is only made smaller when that isn't enough. A word
   never runs off the side of the frame, at any size. Turn it off to use
   exactly the Size you set.
@@ -792,7 +796,9 @@ EXPORT VOD (A WHOLE VIDEO)
 
   Suggest segments: splits the stream into the parts it's made of, where the
   topic changes (from what was said: the whole video is listened to
-  first), at long pauses and when the game changes. Choose how long the
+  first), at long pauses and when the game changes. Something that goes on
+  for hours between the same few screens, like a giveaway, stays together
+  (6.41.0). Choose how long the
   parts are (Short 2 to 8 min, Medium 5 to 15, Long 10 to 30). Each part is
   named from its own words; rename any, untick the ones you don't want
   (quiet parts start unticked), and press Send to Segments: they become a

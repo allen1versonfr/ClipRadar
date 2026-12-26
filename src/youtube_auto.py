@@ -108,7 +108,8 @@ YT_CHECKS = {
     # shown: it or something in it takes up room (YouTube's own elements can be display: contents, or kept once closed)
     "checks_dialog": ("((shown => [...document.querySelectorAll('ytcp-prechecks-warning-dialog')].find(shown) || [...document."
                       "querySelectorAll('tp-yt-paper-dialog, ytcp-dialog, [role=dialog]')].find(d => shown(d) && "
-                      "!d.closest('ytcp-uploads-dialog') && !d.querySelector('ytcp-uploads-dialog, #done-button') && "
+                      "!d.closest('ytcp-uploads-dialog, ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog') && "
+                      "!d.querySelector('ytcp-uploads-dialog, #done-button, ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog') && "
                       "new RegExp('" + _CHECKS_WORDS + "', 'i').test(d.innerText || '')))(function shown(e) { "
                       "return e.getClientRects().length > 0 || [...e.children].some(shown) }) || null)"),
 }
@@ -151,6 +152,9 @@ NEXT_EVERY = 0.5             # after a Next, how long the visibility step gets t
 SENDING_BPS = 1_000_000
 SENDING_MARGIN = 300
 _sending: dict = {}          # a tab's target id -> time.time() until which it may still be sending a video
+_used: dict = {}             # a tab's target id -> time.time() of the last video it was given
+STALE = 2 * 3600             # 6.41.0: a page nothing was put in for this long is opened again: one left overnight took the file and
+#                              then never showed the title box
 OPEN_TRIES = 3               # tries to get a working Studio tab before the video is put in (never after)
 LANGUAGE_WAIT = 8.0          # seconds setting the Video language gets, in all: it never holds up the upload (6.31.0)
 DETAILS_TRIES = 3            # times the details are gone on with when the window's connection drops (6.31.0)
@@ -225,7 +229,10 @@ def _mark_sending(page: cdp.Page, path: str) -> None:
     except OSError:
         size = 0
     if page is not None and page.id:
-        _sending[page.id] = time.time() + size / SENDING_BPS + SENDING_MARGIN
+        # 6.41.0: on top of the videos it's sending already: a short one after a long one said the tab was done early
+        now = time.time()
+        _sending[page.id] = max(now + SENDING_MARGIN, _sending.get(page.id, 0.0)) + size / SENDING_BPS
+        _used[page.id] = now
 
 
 def _yt_tab(port: int, url: str, check: Callable[[], None] = lambda: None) -> tuple:
@@ -236,10 +243,12 @@ def _yt_tab(port: int, url: str, check: Callable[[], None] = lambda: None) -> tu
             and _is_studio(t.get("url", ""), url)]
     for t in tabs:
         page = cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+        if time.time() - _used.get(page.id, time.time()) > STALE and not _busy(page):
+            return page, False
         # 6.31.0: Studio takes the next video on the page it has open, also while it sends the ones before
         if _same_page(page, check):
             return page, True
-        if not _still_sending(page.id):
+        if not _busy(page):
             return page, False                  # nothing to lose: the upload page is opened in it again
         page.close()
     t = cdp.new_tab(port, url)
@@ -264,6 +273,17 @@ def _same_page(page: cdp.Page, check: Callable[[], None]) -> bool:
                 return False
             time.sleep(0.4)
         return _create_menu(page, check) and studio_auto._wait(page, PICKER, 10, check)
+    except (cdp.CDPError, OSError):
+        return False
+
+
+def _busy(page: cdp.Page) -> bool:
+    """Loading this tab again could cancel a video: it may still be sending one, or its page says it is (6.41.0: a big video
+    on a slow line outlasts the guess)."""
+    if _still_sending(page.id):
+        return True
+    try:
+        return bool(sending(page))
     except (cdp.CDPError, OSError):
         return False
 
@@ -391,7 +411,7 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
     pressed, anyway, last = 1, 0, time.time()
     while time.time() < end:
         check()
-        if page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
+        if page.eval(f"!!({YT_CHECKS['publish_anyway']})", timeout=10):
             if (not anyway or (anyway < PRESSES and time.time() - last >= PRESS_AGAIN)) and _click(page, YT_CHECKS["publish_anyway"]):
                 out["anyway"] = True
                 anyway += 1
@@ -400,8 +420,13 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
                     end = max(end, last + seconds)        # the checks' dialog took some of it: the full wait again
             time.sleep(0.5)
             continue
+        # 6.41.0: before anything that only says it's still checking. YouTube's own "Video published" says that too, while the
+        # checks go on: it was taken for the question, waited on for the whole minute, and the video counted as not out
         if page.eval(f"!!({done})", timeout=10):
             return True
+        if page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
+            time.sleep(0.5)
+            continue
         if button and pressed < PRESSES and time.time() - last >= PRESS_AGAIN and _click(page, button):
             pressed += 1
             last = time.time()

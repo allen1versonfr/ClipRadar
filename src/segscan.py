@@ -336,6 +336,8 @@ UNITS = 3500               # at most this many of them (9.7 hours at 10 s; a lon
 SHORTEST = 120.0           # seconds a stretch lasts at least
 CUT_COST = 12.0            # what a cut has to save, in 10 s of picture that's nothing like the rest of its stretch. On three
                            # real streams out and about: 10 found 25 of 29 changes with 6 cuts too many, 12 found 24 with 4
+ENDS, ENDS_COST = 900.0, 0.3   # 6.41.0: a cut in the first or last 15 minutes costs less (worth): a stream's hello and its
+                           # goodbye are short, and parts of their own
 ALIKE = 1.0                # the least two frames of a stream are taken to differ, so a stream that hardly changes isn't
                            # cut on its noise
 
@@ -364,6 +366,54 @@ def looks(frames: np.ndarray) -> np.ndarray:
     return out
 
 
+def _alikeness(look: np.ndarray, unit: int) -> np.ndarray:
+    """How alike the units (`unit` frames each) of a stream are, summed up so any stretch's is one look-up:
+    total[b, b] - 2 total[a, b] + total[a, a] for units a..b."""
+    n = len(look) // unit
+    y = look[:n * unit].reshape(n, unit, -1).mean(1).astype(np.float64)
+    sq = (y * y).sum(1)
+    far = np.maximum(sq[:, None] + sq[None] - 2.0 * y @ y.T, 0.0)
+    same = np.exp(-far / max(ALIKE, float(np.median(far))))
+    total = np.zeros((n + 1, n + 1))
+    total[1:, 1:] = same.cumsum(0).cumsum(1)
+    return total
+
+
+def worth(look: np.ndarray, cuts: list, keep: Optional[set] = None, check=None) -> list:
+    """Which of these cuts (seconds) are worth making for the stream as a whole, the way stretches() pays for its own
+    (CUT_COST): each has to leave the stretches either side more like themselves by more than it costs. keep: cuts that
+    stay whatever the picture says. 6.41.0: each cut was only ever judged on the 6 minutes around it, so a 3-hour giveaway
+    going between a wheel, a list and a chat window all along was cut at every one of them, into 33 parts."""
+    check = _check(check)
+    unit = max(UNIT, int(np.ceil(len(look) / UNITS)))
+    n = len(look) // unit
+    keep = keep or set()
+    if n < 2 or not cuts:
+        return sorted(cuts)
+    total = _alikeness(look, unit)
+    check()
+    at = [0.0] + sorted(cuts)
+    end = len(look) * STEP
+    b_ = [min(n, int(round(t / (unit * STEP)))) for t in at] + [n]
+    cost = CUT_COST * UNIT / unit
+    price = [0.0] + [cost * (ENDS_COST if t < ENDS or t > end - ENDS else 1.0) for t in at[1:]]
+    best, came = [0.0] + [np.inf] * len(at), [0] * (len(at) + 1)
+    first = 0                                   # nothing reaches back over a cut that stays
+    for j in range(1, len(b_)):
+        for i in range(first, j):
+            a, b = b_[i], b_[j]
+            unlike = (b - a) - (total[b, b] - 2.0 * total[a, b] + total[a, a]) / (b - a) if b > a else 0.0
+            if best[i] + unlike + price[i] < best[j]:
+                best[j], came[j] = best[i] + unlike + price[i], i
+        if j < len(at) and at[j] in keep:
+            first = j
+    out, j = [], came[len(at)]
+    while j:
+        out.append(at[j])
+        j = came[j]
+    return out[::-1]
+
+
 def stretches(look: np.ndarray, check=None) -> list:
     """Where the stream's look changes and stays changed, as frame indexes: the cuts that leave each stretch most like
     itself, with every cut paid for (CUT_COST), found all together rather than one point at a time (kernel change-point
@@ -375,13 +425,8 @@ def stretches(look: np.ndarray, check=None) -> list:
     least = max(2, int(round(SHORTEST / (unit * STEP))))
     if n < 2 * least:
         return []
-    y = look[:n * unit].reshape(n, unit, -1).mean(1).astype(np.float64)
-    sq = (y * y).sum(1)
-    far = np.maximum(sq[:, None] + sq[None] - 2.0 * y @ y.T, 0.0)
-    same = np.exp(-far / max(ALIKE, float(np.median(far))))
+    total = _alikeness(look, unit)
     check()
-    total = np.zeros((n + 1, n + 1))
-    total[1:, 1:] = same.cumsum(0).cumsum(1)                  # how alike the units of any stretch are, in one look-up
     diag = np.diag(total).copy()
     cost = CUT_COST * UNIT / unit
     best, came = np.full(n + 1, np.inf), np.zeros(n + 1, int)

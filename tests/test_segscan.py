@@ -34,6 +34,7 @@ import seglearn  # noqa: E402
 import segscan  # noqa: E402
 import vodexport  # noqa: E402
 import whisper  # noqa: E402
+import numpy as np  # noqa: E402
 vodexport._can_recognise = lambda: False
 import server  # noqa: E402
 
@@ -174,8 +175,8 @@ check("... then through finding the parts, to the end", job["progress"] == 1.0
 # 6.33.0: a stream's stretches are looked for only when its Twitch categories are known: a game nobody said was one was
 # cut at every match
 looked = []
-real_looks = segscan.looks
-segscan.looks = lambda frames: (looked.append(len(frames)), real_looks(frames))[1]
+real_stretches = segscan.stretches
+segscan.stretches = lambda look, *a, **k: (looked.append(len(look)), real_stretches(look, *a, **k))[1]
 
 
 def suggest():
@@ -192,9 +193,26 @@ try:
     engine._save_meta(server.projects[pid1b]["workdir"], games=[{"start": 0, "game": "Just Chatting"}])
     j2 = suggest()
 finally:
-    segscan.looks = real_looks
+    segscan.stretches = real_stretches
 check("6.33.0: no category known, no stretches; Just Chatting, they're looked for",
-      j1["status"] == j2["status"] == "done" and without == 0 and len(looked) == 1, (j1.get("error"), j2.get("error"), looked))
+      j1["status"] == j2["status"] == "done" and without == 0 and len(looked) >= 1, (j1.get("error"), j2.get("error"), looked))
+
+# 6.41.0: a long giveaway going between the same three screens came out as 33 parts: a cut has to be worth it for the whole
+# stream. Chat 20 min, a game 60, the giveaway 180 (a wheel, a list and a chat window in turn, 6 minutes each), a goodbye 6
+rng = np.random.default_rng(6)
+screen = {k: rng.normal(0, 4, 24) for k in ("chat", "game", "wheel", "bye")}
+screen.update({k: screen["wheel"] + rng.normal(0, 1.5, 24) for k in ("list", "window")})     # the same scene, another window in it
+plan = [("chat", 20), ("game", 60)] + [(("wheel", "list", "window")[i % 3], 6) for i in range(30)] + [("bye", 6)]
+look = np.concatenate([np.tile(screen[k], (int(m * 60 / segscan.STEP), 1)) for k, m in plan])
+look = (look + rng.normal(0, 0.4, look.shape)).astype(np.float32)
+changes = np.cumsum([m * 60.0 for _, m in plan])[:-1].tolist()
+kept = segscan.worth(look, changes)
+check("6.41.0: a 3-hour giveaway between three windows isn't cut at each (33 parts), with the parts before and after it still found",
+      not [t for t in kept if 80 * 60 < t < 245 * 60] and {20 * 60.0, 80 * 60.0, 260 * 60.0} <= set(kept), [round(t / 60) for t in kept])
+mine_ = 80 * 60.0 + 5 * 360.0
+check("... and a cut that has to stay does", mine_ in segscan.worth(look, changes, {mine_}))
+check("two long activities, told apart once each, are never joined", segscan.worth(look[:int(80 * 60 / segscan.STEP)], [1200.0]) == [1200.0])
+check("nothing to weigh: nothing cut", segscan.worth(look, []) == [] and segscan.worth(look[:3], [2.0]) == [2.0])
 
 shutil.rmtree(work, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")

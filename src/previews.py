@@ -170,7 +170,8 @@ def cams_view(pr: dict, start: float, end: float, opts: dict) -> dict:
 
 
 def fix_framing(pr: dict, start: float, end: float, act: dict) -> dict:
-    """One correction from Layout (framecams.fix). An added box holds for the clip, or the stretch of it you're on.
+    """One correction from Layout (framecams.fix). An added box holds for the clip, or the stretch of it you're on;
+    so does one that isn't around the face it was dragged for (framecams.fix).
     {"do": "learn", "t", "box"}: a box drawn with following off, only learned from."""
     who, video = S._streamer_name(pr), os.path.basename(os.path.normpath(pr["workdir"]))
     if act.get("do") == "learn":
@@ -180,7 +181,7 @@ def fix_framing(pr: dict, start: float, end: float, act: dict) -> dict:
         if len(near) == 1:                  # nobody, or several people in one box: nothing to learn from
             camlearn.learn_box(who, video, near[0], box)
         return {"ok": True, "learned": len(near) == 1}
-    framecams.fix(pr["workdir"], who, dict(act, **({"a": act.get("a", start), "b": act.get("b", end)} if act.get("do") == "add" else {})))
+    framecams.fix(pr["workdir"], who, dict(act, **({"a": act.get("a", start), "b": act.get("b", end)} if act.get("do") in ("add", "move") else {})))
     return {"ok": True}
 
 

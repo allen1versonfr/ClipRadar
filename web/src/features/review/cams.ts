@@ -23,6 +23,18 @@ export function camsAt(segs: CamSeg[] | null | undefined, t: number): CamSeg | n
   for (const s of segs) { if (s.t <= t + 1e-3) at = s; else break }
   return at
 }
+/** The boxes of a stretch where they are at a second of it: one that glides after its face moves in straight lines between
+ *  its places, as the render's crop does (framecams.glide). */
+export function boxesAt(seg: CamSeg, t: number): number[][] {
+  return seg.rects.map((r, i) => {
+    const m = seg.moves?.[i]
+    if (!m?.length) return r
+    const k = m.findIndex(p => p[0]! > t), [, x, y] = k < 0 ? m.at(-1)! : m[k]!
+    if (k <= 0) return [x!, y!, r[2]!, r[3]!]
+    const [t0, x0, y0] = m[k - 1]!, f = (t - t0!) / (m[k]![0]! - t0!)
+    return [x0! + (x! - x0!) * f, y0! + (y! - y0!) * f, r[2]!, r[3]!]
+  })
+}
 /** While a clip's own boxes are being looked for (6.40.3): the ones nearest to it in time that are known, from the clips
  *  looked at already. A streamer's camera is mostly where it just was; the box drawn in Layout often isn't on it, so the
  *  first moments of a clip showed the wrong part of the picture. Not a box added by hand: that's for its own clip. */
@@ -35,18 +47,21 @@ export function nearbyCams(known: Array<CamSeg[]>, start: number): CamSeg[] | nu
   }
   if (!best) return null
   const keep = best.src.map((s, i) => (s.startsWith('added') ? -1 : i)).filter(i => i >= 0)
-  return [{ ...best, t: start, rects: keep.map(i => best.rects[i]!), faces: keep.map(i => best.faces[i] ?? null), src: keep.map(i => best.src[i]!) }]
+  return [{ ...best, moves: undefined, t: start, rects: keep.map(i => best.rects[i]!), faces: keep.map(i => best.faces[i] ?? null), src: keep.map(i => best.src[i]!) }]
 }
 /** The most facecams at once: captions keep one place through the clip (render.build_filter). */
 export const mostCams = (segs: CamSeg[] | null | undefined) => Math.max(0, ...(segs ?? []).map(s => s.rects.length))
 /** The settings with these boxes in place of the drawn ones. */
 export const withCams = (o: RenderOpts, rects: number[][]): RenderOpts => (rects.length ? { ...o, cam: rects[0]!, cams: rects.slice(1) } : o)
 
-/** The correction that a box dragged in the picker is: of a box you added, or of the camera it's around. */
+const holds = (box: number[], f: number[] | null | undefined) =>
+  !!f && f[0]! >= box[0]! && f[0]! <= box[0]! + box[2]! && f[1]! >= box[1]! && f[1]! <= box[1]! + box[3]!
+/** The correction that a box dragged in the picker is: of a box you added, or of the camera it's around. Around another of
+ *  the cameras found, it's that one's (6.41.0: it was kept for the one selected, and then put on it in every clip). */
 export function moveFix(seg: CamSeg, i: number, box: number[]): Fix | null {
   const added = /^added:(\d+)$/.exec(seg.src[i] ?? '')
   if (added) return { do: 'change', i: Number(added[1]), box }
-  const face = seg.faces[i]
+  const face = holds(box, seg.faces[i]) ? seg.faces[i] : seg.faces.find(f => holds(box, f)) ?? seg.faces[i]
   return face ? { do: 'move', face, box } : null
 }
 export function removeFix(seg: CamSeg, i: number): Fix | null {
@@ -58,7 +73,7 @@ export function removeFix(seg: CamSeg, i: number): Fix | null {
 
 const clipKey = (c: Clip) => `${c.pid}|${c.id}`
 const keyFor = (c: Clip, o: RenderOpts, ver: number) => JSON.stringify([c.pid, c.start.toFixed(2), c.end.toFixed(2),
-  ...(followsCams(o) ? [layoutOf(o), o.cam, o.cams] : ['face']), ver])
+  ...(followsCams(o) ? [layoutOf(o), o.aspect, o.cam_height, o.cam, o.cams] : ['face']), ver])
 
 /** The boxes over the clip on screen. loading: being looked for; ver goes up with each correction. The clip after it is
  *  looked at too once this one is done, so its boxes are there when you get to it. */
@@ -76,7 +91,7 @@ export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOp
     if (busy.current.has(k)) return
     busy.current.add(k)
     api(CamsView, '/api/framing/cams', { pid: x.pid, start: x.start, end: x.end, opts: o })
-      .then(r => ({ segs: r.cams.map(s => ({ ...s, t: s.t + x.start })), reason: r.reason, fixed: r.fixes.boxes, follow: r.fixes.follow, available: r.available }))
+      .then(r => ({ segs: r.cams.map(s => ({ ...s, t: s.t + x.start, moves: s.moves?.map(m => m.map(([t, bx, by]) => [t! + x.start, bx!, by!])) })), reason: r.reason, fixed: r.fixes.boxes, follow: r.fixes.follow, available: r.available }))
       .catch(() => null)              // the drawn boxes are shown, as they'd be rendered
       .then(cams => { busy.current.delete(k); setFound(m => ({ ...m, [clipKey(x)]: { key: k, cams } })) })
   }

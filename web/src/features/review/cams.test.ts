@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CamSeg } from '../../api/schemas'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
-import { camsAt, followsCams, mostCams, moveFix, nearbyCams, removeFix, withCams } from './cams'
+import { boxesAt, camsAt, followsCams, mostCams, moveFix, nearbyCams, removeFix, withCams } from './cams'
 import { drawLayout } from './draw'
 
 const A = [0, 0.7, 0.2, 0.3], B = [0.7, 0, 0.3, 0.4], fa = [0.1, 0.85, 0.05, 0.1], fb = [0.85, 0.2, 0.1, 0.18]
@@ -23,6 +23,14 @@ describe('facecams that follow by themselves (6.16.0)', () => {
     expect(nearbyCams([segs], 40)![0]!.rects).toEqual([A])        // a clip before it: where that one starts
     expect(nearbyCams([[], [{ t: 5, rects: [A], faces: [null], src: ['added:0'] }]], 5)).toBeNull()
   })
+  it('a box that glides is drawn where the render has it by then (6.41.0)', () => {
+    const s: CamSeg = { ...segs[0]!, rects: [A, B], moves: [[[100, 0, 0.7], [102, 0.2, 0.7], [104, 0.2, 0.5]], []] }
+    expect(boxesAt(s, 99)).toEqual([[0, 0.7, 0.2, 0.3], B])
+    expect(boxesAt(s, 101)[0]![0]).toBeCloseTo(0.1)
+    expect(boxesAt(s, 103)[0]![1]).toBeCloseTo(0.6)
+    expect(boxesAt(s, 200)[0]).toEqual([0.2, 0.5, 0.2, 0.3])
+    expect(boxesAt(segs[0]!, 105)).toEqual([A])
+  })
   it('only for layouts with a facecam, and only when it is on', () => {
     expect(followsCams(o())).toBe(true)
     expect(followsCams(o({ layout: 'full' }))).toBe(false)
@@ -32,6 +40,9 @@ describe('facecams that follow by themselves (6.16.0)', () => {
   it('sends a dragged box as a correction of what it was around', () => {
     expect(moveFix(segs[0]!, 0, B)).toEqual({ do: 'move', face: fa, box: B })
     expect(moveFix(segs[1]!, 1, B)).toEqual({ do: 'change', i: 2, box: B })
+    // 6.41.0: around the other camera found: that one's, not the one selected
+    const two: CamSeg = { t: 0, rects: [A, B], faces: [fa, fb], src: ['auto', 'auto'] }
+    expect(moveFix(two, 0, B)).toEqual({ do: 'move', face: fb, box: B })
     expect(removeFix(segs[1]!, 0)).toEqual({ do: 'remove', face: fb })
     expect(removeFix(segs[1]!, 1)).toEqual({ do: 'drop', i: 2 })
   })

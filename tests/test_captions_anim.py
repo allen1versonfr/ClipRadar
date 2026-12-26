@@ -219,8 +219,14 @@ def cap_fs(word_list, **kw):
 base = title_fs("No way", title_fit=False)
 check("auto size: a short title is bigger, at most 1.3x", base < title_fs("No way") <= int(base * 1.3), (base, title_fs("No way")))
 long_t = "I can't believe chat made me do this at three in the morning on a Tuesday with no sleep at all, again"
-check("auto size: a long title is smaller (not under 60%)",
-      int(base * 0.6) <= title_fs(long_t) < base, (base, title_fs(long_t)))
+check("auto size: a long title is smaller, but never too small to read while four lines will do",
+      int(0.05 * 1080) <= title_fs(long_t) < base, (base, title_fs(long_t)))
+mid_t = "He finally told the whole truth"
+check("6.41.0: a title a little too long for one line is as big as a short one, on two",
+      title_fs(mid_t, title_font="anton", title_size=125) == title_fs("No way", title_font="anton", title_size=125), title_fs(mid_t))
+check("6.41.0: a longer title is never the bigger one", all(a >= b for a, b in zip(*(lambda z: (z, z[1:]))(
+      [title_fs(" ".join(["word"] * n)) for n in range(1, 60)]))))
+check("6.41.0: a size you set small stays small", title_fs(long_t, title_size=50) <= title_fs("No way", title_size=50) < 54)
 check("auto size off: the size is Text › Size", title_fs(long_t, title_fit=False) == base == title_fs("No way", title_fit=False))
 for font in engine.FONT_GLYPH:
     fs = title_fs("UNBELIEVABLEEEEE", title_size=300, title_font=font)
@@ -263,17 +269,17 @@ if shutil.which("ffmpeg"):
         check(f"rendered: a long word at 300% stays inside the frame with Auto size ({font})",
               off[0] < 20 and off[1] > 1060 and 40 <= on[0] and on[1] <= 1040 and on[1] - on[0] > 500, (off, on))
 # the same numbers draw.test.ts expects of the preview's fitText
-for args, want in ((("No way", 64, 900, "classic", 1.3, 3), 83), ((long_t, 64, 900, "classic", 1.3, 3), 40),
-                   (("UNBELIEVABLEEEEE", 192, 900, "luckiest", 1.3, 3), 122), (("ABSOLUTELY UNBELIEVABLE", 154, 940, "classic", 1, 2), 107)):
+for args, want in ((("No way", 64, 900, "classic", 1080), 83), (("He did not just do that", 64, 900, "classic", 1080), 83),
+                   ((mid_t, 104, 900, "anton", 1080), 135), ((long_t, 64, 900, "classic", 1080), 54),
+                   (("UNBELIEVABLEEEEE", 192, 900, "luckiest", 1080), 122)):
     check(f"fit_text{args[1:]} = {want} (draw.test.ts expects the same)", engine.fit_text(*args) == want, engine.fit_text(*args))
-# 5.31.0: a very long title shrank only to FIT_MIN and still ran to 4 lines over the picture; now it's kept to 3
+# a very long title gets smaller until it's on 4 lines, so it doesn't run down over the picture
 huge_t = ("When chat finally convinced me to try the hardest boss fight in the whole game without any armour on at all "
           "and I somehow won it first try")
-fs_h = engine.fit_text(huge_t, 64, 900, "classic", 1.3, 3)
-check("auto size: a very long title is kept to 3 lines (draw.test.ts expects 31 too)", fs_h == 31
-      and engine.wrapped_lines(huge_t.split(), fs_h, 900 * 0.92, "classic") == 3
-      and engine.wrapped_lines(huge_t.split(), int(64 * engine.FIT_MIN), 900 * 0.92, "classic") == 4, fs_h)
-check("auto size never goes under FIT_FLOOR of the size", engine.fit_text(huge_t * 4, 64, 900, "classic", 1.3, 3) >= int(64 * engine.FIT_FLOOR))
+fs_h = engine.fit_text(huge_t, 64, 900, "classic", 1080)
+check("auto size: a very long title is kept to 4 lines (draw.test.ts expects 46 too)", fs_h == 46
+      and engine.wrapped_lines(huge_t.split(), fs_h, 900 * 0.92, "classic") == 4, fs_h)
+check("auto size never goes under FIT_FLOOR of the size", engine.fit_text(huge_t * 4, 64, 900, "classic", 1080) >= int(64 * engine.FIT_FLOOR))
 check("wrapping: words that fit share a line", engine.wrapped_lines(["no", "way"], 50, 900, "classic") == 1
       and engine.wrapped_lines(["a" * 30, "b" * 30], 50, 900, "classic") == 2)
 

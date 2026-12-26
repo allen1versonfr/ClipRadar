@@ -1,7 +1,7 @@
 import { type MutableRefObject, type ReactNode, useEffect, useRef, type PointerEvent } from 'react'
 import type { CamSeg, Clip, Mark, Safety } from '../../api/schemas'
 import type { RenderOpts } from '../../prefs'
-import { camsAt, mostCams, withCams } from './cams'
+import { boxesAt, camsAt, mostCams, withCams } from './cams'
 import { type Box, captionAt, chunksFor, dragPlace, drawCaption, drawGuides, drawLayout, drawMarks, drawSelection,
   drawTitle, type Hits, layoutOf, outSize } from './draw'
 import { emotePicture } from './emotes'
@@ -67,7 +67,7 @@ export function Preview({ clip, video, thumb, opts, marks, safety, replace, trac
       const zoom = punchZoom(o.punch, ex?.punch_at, t - c.start)
       const focus = punchFocus(lay, tracking ? (ex ? ex.face_y : tr?.face_y) : null, outSize(o)[1])
       const boxes = camsAt(cs, t)                  // the facecam boxes at this moment, as the render changes them
-      const capY = boxes ? drawLayout(g, src, sw, sh, Wd, Ht, withCams(o, boxes.rects), follow, face, zoom, focus, mostCams(cs))
+      const capY = boxes ? drawLayout(g, src, sw, sh, Wd, Ht, withCams(o, boxesAt(boxes, t)), follow, face, zoom, focus, mostCams(cs))
         : drawLayout(g, src, sw, sh, Wd, Ht, o, follow, face, zoom, focus)
       if (drag.current || gd) drawGuides(g, Wd, Ht, !!drag.current?.snapX)
       // a title that hasn't been moved keeps off the face the crop follows (engine.title_top)

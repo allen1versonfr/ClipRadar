@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.41.0] - 26/12/2026
+
+### Added
+- **The facecam box follows someone who walks about.** When a camera fills the picture, or slides across it, the box now glides after the
+  person in it, in the preview and in the export. It holds still while they only lean about.
+- **Two cameras on Cam only.** A video call side by side is now found as two cameras; before, only one was. In a 9:16 clip they're one above the
+  other, in a wide one side by side. Add a facecam and Auto-frame now say what they do when you point at them.
+
+### Fixed
+- **Facecam boxes that were too big.** A box cut the way you usually cut them could run past the camera's border and show the page or game
+  behind it. It now stays inside the camera, and what's shown is centred on the face. A close face is no longer cropped at the forehead.
+- **The box staying on an empty corner.** When a scene changed from a small facecam to a camera filling the picture, the box stayed where the
+  facecam had been. It now goes to the person. A poster with a face on it and the tiny pictures in a list of people aren't taken for facecams.
+- **A box you drew for one camera landing on another.** A box dragged around someone else was kept for the camera that was selected, and then
+  used in every clip. It now goes to the camera it's around, or only to that clip when no face is in it.
+- **Upload all to YouTube breaking after a video or two.** YouTube's "Video published" also says it's still checking the video. Clip Radar took
+  that for a question, waited a minute on every video and then said it wasn't out. A big video still being sent could also be cut off by the
+  next one, a page left open overnight stopped the first upload, and drafts weren't waited for.
+- **Titles that were too small.** Auto size only made a title bigger when it fitted on one line. It now goes up to 30% bigger on two lines, and
+  long titles go on a fourth line before they get hard to read on a phone. Turn Auto size off to use exactly the Size you set.
+- **One long activity cut into dozens of segments.** Suggest segments judged each cut on the few minutes around it, so a giveaway of 3 hours
+  that kept going between the same screens came out as 33 parts. Each cut now has to make sense for the whole stream: that giveaway is 4 parts.
+
 ## [6.40.3] - 24/12/2026
 
 ### Fixed

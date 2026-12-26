@@ -17,7 +17,7 @@ describe('7TV emotes in a title (6.26.0)', () => {
     expect(emoteWidth(m.text[3]!)).toBeCloseTo(0.92)
     expect(emoteWidth(m.text[5]!)).toBeCloseTo(2.76)
     expect(textWidth(m.text[3]!, 100, 'classic')).toBeCloseTo(92)
-    expect(fitText(m.text, 64, 900, 'montserrat', 1.3)).toBeGreaterThan(64)
+    expect(fitText(m.text, 64, 900, 'montserrat', 1080)).toBeGreaterThan(64)
   })
   it('puts it at the cursor with room around it', () => {
     expect(putEmote('Chat lost it', 'KEKW', 12)).toEqual({ title: 'Chat lost it :KEKW:', at: 19 })

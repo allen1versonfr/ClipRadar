@@ -11,7 +11,8 @@ A camera is a face that stays in one place for a while. Someone besides the main
 face is in that place at other times in the video too (framing.suggest's look across it), so people in a video being
 watched aren't given a box. Two people in one camera share a box. Where a box goes, first that applies:
 your correction on this video, the box you drew in Layout when the camera is in it, how you've cut boxes for this streamer
-before (camlearn.py), else head and shoulders, held inside the camera's own edges.
+before (camlearn.py), else head and shoulders; both held inside the camera's own edges. Someone who walks about in front of
+a camera that fills the picture, or a camera that slides over it, is followed: their box glides after them (glide).
 
 Nothing found: the boxes in Layout, as before. Only keyframes are read, so it costs a second or two per clip, once.
 """
@@ -35,7 +36,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 5
+VERSION = 6
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -53,6 +54,9 @@ CELLS = 24                   # 6.27.0: the picture around a face is kept as this
 THERE = 0.8                  # this much of a camera's room is as it was: the camera is there, face or no face
 MOST_HOMES = 4
 STILL = 7.0                  # a face that changes less than this between looks is a picture of one (is_still)
+TINY = 0.016                 # 6.41.0: a face narrower than this share of the picture is an avatar in a list of people, not a facecam
+TAKES_OVER = 1.8             # ... and one this many times the facecam's, while the facecam is gone, is them on a bigger camera
+STRAYS = (0.1, 0.5)          # ... and someone this many faces from where their box has them is followed there: less in a tight box
 WHOLE_W, WHOLE_H = 0.7, 0.8  # a box past both of these is the whole picture, not a camera in it
 
 _locks: dict = {}
@@ -274,18 +278,28 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
     if not n:
         return [], []
     out = []
-    places = group(ts, dets)
+    places = [p for p in group(ts, dets) if p["face"][2] >= TINY]
+    known = [h for h in known or [] if h["face"][2] >= TINY]
     if gray is not None:
         # 6.40.3: a thumbnail beside a video never moves; nor is a camera known from the rest of the video one of these
         pictures = [p for p in places if _picture(gray, ts, p)]
         places = _split([p for p in places if not any(p is q for q in pictures)], gray)
-        known = [h for h in known or [] if not any(_alike(h["face"], q["face"]) for q in pictures)]
+        known = [h for h in known if not any(_alike(h["face"], q["face"]) for q in pictures)]
         rooms = [(h, _same_room(_around(gray, h["face"]), *_home_room(h)) >= THERE) for h in known]
+
+    def home_of(p: dict) -> Optional[dict]:
+        return None if p.get("other") else next((h for h, _ in rooms if _alike(h["face"], p["face"])), None)
     for p in places:
         a, b = p["at"][0], p["at"][-1]
         p["span"] = (a, b)
         p["cover"] = len(p["at"]) / (b - a + 1)
         p["hits"] = sum(1 for fs in across if any(same_place(f, p["face"]) for f in fs))
+        if gray is not None:
+            # 6.41.0: where the facecam usually is, but in another room: a face on a poster behind a full-screen camera
+            there_ = [here[p["at"]].mean() for h, here in rooms if _own(h["edges"], h["face"])
+                      and same_place(h["face"], p["face"]) and sum(h["still"]) >= 0.1 * CELLS * CELLS]
+            if there_ and max(there_) < 0.3 and not _own(_edges(gray[p["at"]], p["face"], lines=False), p["face"]):
+                p["other"], p["hits"] = True, 0
         xy = np.array(p["all"])
         p["steady"] = float(np.std(xy[:, 0])) < 0.45 * p["face"][2] and float(np.std(xy[:, 1])) < 0.45 * p["face"][3]
         here = np.zeros(n, bool)
@@ -312,18 +326,26 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 out.append({"at": at, "all": [tuple(h["face"])] * len(at), "face": tuple(h["face"]), "span": (at[0], at[-1]),
                             "cover": 1.0, "hits": h["seen"], "steady": True, "here": here.copy()})
         for p in out:
-            home = next((h for h, _ in rooms if _alike(h["face"], p["face"])), None)
+            home = home_of(p)
             shown = gray[np.flatnonzero(p["here"])[:24]]
             # what this clip shows, then what the rest of the video showed, and only then a line that may be a shelf
             p["edges"] = _fill(_edges(shown, p["face"], lines=False), home, gray[p["at"]], p["face"]) or _edges(shown, p["face"])
             p["own"] = _own(p["edges"], p["face"])
         out = _join(out)
         for p in out:
-            home = next((h for h, _ in rooms if _alike(h["face"], p["face"])), None)
+            home = home_of(p)
             there = home["there"] if home else 0.8 * p["hits"] / max(1, len(across))
             p["weight"] = _worth(p["face"], there, p["own"]) * p["cover"] * min(1.0, float(p["here"].sum()) / 4)
     on: list = []
-    top = max((p["weight"] for p in out), default=0.0)
+    best = max(out, key=lambda p: p["weight"], default=None)
+    top = best["weight"] if best else 0.0
+
+    def takes_over(p: dict, i: int) -> bool:
+        """6.41.0: the scene changed to one big camera: the facecam is gone, room and all, and a much bigger face stays in
+        one place for a few looks. The box used to stay on the empty corner."""
+        around = [j for j in p["at"] if abs(j - i) <= 3]
+        return (not best["here"][i] and p["face"][2] >= TAKES_OVER * best["face"][2] and p["cover"] >= 0.6
+                and len(around) >= GUEST_LOOKS and ts[p["span"][1]] - ts[p["span"][0]] >= MIN_SEG)
     for i in range(n):
         near = slice(max(0, i - 1), i + 2)
         act = [k for k, p in enumerate(out) if (p["here"][i] or (0 < i < n - 1 and p["here"][near].sum() == 2))]
@@ -332,7 +354,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
             act = [k for k in act if i in out[k]["at"] or not any(
                 j != k and i in out[j]["at"] and same_place(out[j]["face"], out[k]["face"]) for j in act)]
             # the camera covered for a moment, or gone: hardly ever is a face in the video it instead
-            act = [k for k in act if out[k]["own"] or out[k]["weight"] >= 0.3 * top]
+            act = [k for k in act if out[k]["own"] or out[k]["weight"] >= 0.3 * top or takes_over(out[k], i)]
         if not act:
             on.append([])
             continue
@@ -342,7 +364,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
             p = out[k]
             long = ts[p["span"][1]] - ts[p["span"][0]]
             if (k != main and len(p["at"]) >= GUEST_LOOKS and long >= GUEST_S and p["cover"] >= 0.6 and p["steady"]
-                    and p["hits"] >= 2 and p["face"][2] >= 0.45 * out[main]["face"][2]
+                    and (p["hits"] >= 2 or (gray is not None and _call(p, out[main]))) and p["face"][2] >= 0.45 * out[main]["face"][2]
                     and (gray is None or _guest(p, out[main]))):
                 keep.append(k)
         on.append(sorted(keep[:MAX_CAMS]))
@@ -378,6 +400,13 @@ def _join(places: list) -> list:
     return out
 
 
+def _call(p: dict, main: dict) -> bool:
+    """Two cameras side by side, as in a video call (6.41.0): faces as big as each other, level, and the streamer's isn't in
+    a corner either, so this isn't someone in a video they're watching from there."""
+    a, b = p["face"], main["face"]
+    return _corner(b) < 0.9 and 0.6 < a[2] / b[2] < 1.7 and abs(a[1] - b[1]) <= 0.7 * max(a[3], b[3])
+
+
 def _guest(p: dict, main: dict) -> bool:
     """Someone beside the streamer is a guest: in the same camera, or in one of their own where cameras go. Someone in the
     middle of the picture, or much bigger, is in the video they're watching (6.27.0)."""
@@ -385,7 +414,7 @@ def _guest(p: dict, main: dict) -> bool:
         return True
     if not main["own"] and not p["own"] and 0.6 < p["face"][2] / main["face"][2] < 1.7:
         return True                          # two people on one full-screen camera
-    return _corner(p["face"]) >= (0.6 if p["own"] else 0.9)
+    return _call(p, main) or _corner(p["face"]) >= (0.6 if p["own"] else 0.9)
 
 
 def _in(face, edges: list) -> bool:
@@ -409,6 +438,8 @@ def _fill(edges: Optional[list], home: Optional[dict], gray: np.ndarray, face) -
         v = home["edges"][i]
         if v is None or (out[i] is not None and abs(out[i] - v) < 0.01):
             continue
+        if (1 if i > 1 else -1) * (v - face[i % 2]) < 0.6 * face[2 + i % 2]:
+            continue                                                       # through the face here: not this camera's (6.41.0)
         k = int(round(v * n - (1.5 if i < 2 else 0.5)))
         if v in (0.0, 1.0):
             sure = True
@@ -636,9 +667,47 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
     if out:
         out[0][0] = a
     used = sorted({c for _, cams, _ in out for c in cams})
-    cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": places[c]["edges"] or [None] * 4}
-            for c in used]
+    cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": places[c]["edges"] or [None] * 4,
+             "track": _track(ts, places[c])} for c in used]
     return {"v": VERSION, "auto": auto, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
+
+
+def _track(ts: list, p: dict) -> list:
+    """Where the face was, look by look [[second, cx, cy]], when it strays from its usual place; [] when it stays there."""
+    xy = np.array([f[:2] for f in p["all"]], float)
+    if len(xy) >= 3:                         # one look off on its own is a wrong one
+        xy[1:-1] = np.median(np.stack([xy[:-2], xy[1:-1], xy[2:]]), axis=0)
+    away = np.abs(xy - np.array(p["face"][:2])) / np.array(p["face"][2:])
+    return [[round(ts[i], 2), round(float(x), 4), round(float(y), 4)] for i, (x, y) in zip(p["at"], xy)] if away.max() > STRAYS[0] else []
+
+
+def glide(track: list, box: list, face, edges: Optional[list], a: float, b: float) -> list:
+    """How a box moves to keep up with its face from a to b (seconds of the video): [[seconds after a, x, y]] of its left top
+    corner, straight lines between them; [] when it needn't (6.41.0). It holds still while they keep well inside it
+    (STRAYS), so someone leaning about doesn't make the picture swim, and never leaves the camera or the picture."""
+    left, top, right, bottom = [d if e is None else e for e, d in zip(edges or [None] * 4, (0.0, 0.0, 1.0, 1.0))]
+    x, y, w, h = box
+    out: list = [[track[0][0], x, y]] if track else []
+    at, last = face, out[0][0] if out else 0.0
+    # more than half of the room beside the face used up
+    far = [size * min(max((side / size - 1) * 0.3, STRAYS[0]), STRAYS[1]) for side, size in ((w, face[2]), (h, face[3]))] if track else []
+    for i, (t, cx, cy) in enumerate(track):
+        if abs(cx - at[0]) > far[0] or abs(cy - at[1]) > far[1]:
+            if t - out[-1][0] > 0:
+                out.append([max(out[-1][0], last), *out[-1][1:]])           # held until the look before
+            # to where they stay for the next few looks, unless they're only passing through here
+            mx, my = (float(v) for v in np.median(np.array([p[1:] for p in track[i:i + 4]]), axis=0))
+            at = (mx if abs(mx - cx) <= far[0] else cx, my if abs(my - cy) <= far[1] else cy)
+            to = [min(max(v, lo), max(lo, hi - size)) for v, lo, hi, size in
+                  ((x + at[0] - face[0], left, right, w), (y + at[1] - face[1], top, bottom, h))]
+            out.append([t, *to])
+        last = t
+    if len({(round(p[1], 3), round(p[2], 3)) for p in out}) < 2:
+        return []
+    when = [p[0] for p in out]
+    here = lambda t: [round(float(np.interp(t, when, [p[k] for p in out])), 4) for k in (1, 2)]  # noqa: E731
+    out = [[0.0, *here(a)], *([round(p[0] - a, 3), round(p[1], 4), round(p[2], 4)] for p in out if a < p[0] < b), [round(b - a, 3), *here(b)]]
+    return out if any(p[1:] != out[0][1:] for p in out) else []
 
 
 # ---------------------------------------------------------------- your corrections, kept with the video
@@ -681,8 +750,29 @@ def fixes(workdir: str) -> dict:
 _fix_lock = threading.Lock()
 
 
+def _holds(box, face) -> bool:
+    return box[0] <= face[0] <= box[0] + box[2] and box[1] <= face[1] <= box[1] + box[3]
+
+
+def _span(row: dict) -> Optional[tuple]:
+    """The stretch of the video a corrected box is for, None for all of it."""
+    ok = all(isinstance(row.get(k), (int, float)) and math.isfinite(row[k]) for k in ("a", "b"))
+    return (row["a"], row["b"]) if ok else None
+
+
+def _fixed_box(boxes: list, cam: dict, start: float, end: float) -> Optional[dict]:
+    """Your correction for this camera in this clip: one made for the clip, else the one for the whole video. One from
+    before 6.41.0 that isn't around the face it was kept for says nothing."""
+    near = [x for x in boxes if same_place(x["face"], cam["face"])]
+    for x in reversed(near):
+        s = _span(x)
+        if s and min(end, s[1]) - max(start, s[0]) >= 0.5 * (end - start):
+            return x
+    return next((x for x in reversed(near) if not _span(x) and (x["box"] is None or _holds(x["box"], x["face"]))), None)
+
+
 def fix(workdir: str, streamer: str, act: dict) -> dict:
-    """One correction, kept and learned from. act: {"do": "move", "face", "box"} | {"do": "remove", "face"} |
+    """One correction, kept and learned from. act: {"do": "move", "face", "box", "a", "b" (the clip)} | {"do": "remove", "face"} |
     {"do": "add", "box", "a", "b"} | {"do": "change" or "drop", "i", "box"} (an added box) | {"do": "follow", "t", "x",
     "y"} | {"do": "unfollow", "t"} | {"do": "reset", "what": "boxes" or "follow"}. Raises ValueError when it says nothing."""
     do, vid = str(act.get("do") or ""), os.path.basename(os.path.normpath(workdir))
@@ -692,7 +782,22 @@ def fix(workdir: str, streamer: str, act: dict) -> dict:
             face, box = _face(act.get("face")), _box(act.get("box")) if do == "move" else None
             if face is None or (do == "move" and box is None):
                 raise ValueError("Drag a box around the camera.")
-            d["boxes"] = [x for x in d["boxes"] if not same_place(x["face"], face)] + [{"face": face, "box": box}]
+            row = {"face": face, "box": box}
+            if box and not _holds(box, face):
+                # 6.41.0: a box that isn't around this face isn't where this camera is: right for the clip you drew it on,
+                # wrong for every other one the face is in
+                if not all(math.isfinite(float(act.get(k, math.nan))) for k in ("a", "b")):
+                    raise ValueError("Drag a box around the camera.")
+                row.update(a=round(float(act["a"]), 2), b=round(float(act["b"]), 2))
+
+            def replaced(x: dict) -> bool:
+                """A box for one clip leaves the one for all of them; either way those for other clips stay, unless the
+                camera's taken away."""
+                s, here = _span(x), _span(act)
+                if not same_place(x["face"], face) or s is None:
+                    return s is None and _span(row) is None and same_place(x["face"], face)
+                return do == "remove" or here is None or min(s[1], here[1]) > max(s[0], here[0])
+            d["boxes"] = [x for x in d["boxes"] if not replaced(x)] + [row]
             if box:
                 camlearn.forget(vid, camlearn._key(face), "skips")
                 camlearn.learn_box(streamer, vid, face, box)
@@ -768,9 +873,14 @@ def auto_box(face, shape: Optional[dict] = None, edges: Optional[list] = None) -
     near = 0.0 if bare else 0.03
     x2, y2 = 1.0 if x + w > 1 - near else x + w, 1.0 if y + h > 1 - near else y + h
     x, y = 0.0 if x < near else x, 0.0 if y < near else y
-    if edges and not shape:
-        x, y = max(x, edges[0] or 0.0), max(y, edges[1] or 0.0)
-        x2, y2 = min(x2, edges[2] or 1.0), min(y2, edges[3] or 1.0)
+    if edges:
+        left, top = edges[0] or 0.0, edges[1] or 0.0
+        right, bottom = 1.0 if edges[2] is None else edges[2], 1.0 if edges[3] is None else edges[3]
+        if shape:
+            # 6.41.0: cut your way, but never past the camera's border onto the game: moved back in, then cut off there
+            dx, dy = max(0.0, left - x) - max(0.0, x2 - right), max(0.0, top - y) - max(0.0, y2 - bottom)
+            x, y, x2, y2 = x + dx, y + dy, x2 + dx, y2 + dy
+        x, y, x2, y2 = max(x, left), max(y, top), min(x2, right), min(y2, bottom)
     return [round(v, 4) for v in (x, y, x2 - x, y2 - y)]
 
 
@@ -786,6 +896,19 @@ def widen(box: list, edges: list, want: float) -> list:
     more = (w / want - h) / 2
     y1, y2 = y - min(more, y - top if top is not None else 0), y + h + min(more, bottom - y - h if bottom is not None else 0)
     return [round(v, 4) for v in (x, min(y, y1), w, max(y + h, y2) - min(y, y1))]
+
+
+def trim(box: list, face, want: float) -> list:
+    """The part of a found box that's shown in a cell of this shape: around the face, where the render would keep the middle
+    of the box and could cut the head off at a side (6.41.0)."""
+    x, y, w, h = box
+    if w / h > want:
+        n = h * want
+        return [round(v, 4) for v in (min(max(face[0] - n / 2, x), x + w - n), y, n, h)]
+    n = w / want
+    # a cell with little room above and below a close face: the face in its middle, so neither hair nor chin is cut off
+    oy = min(0.5, FACE_Y + 0.08 * max(0.0, FACE_H - n / face[3]) / (FACE_H - LEAST))
+    return [round(v, 4) for v in (x, min(max(face[1] - n * oy, y), y + h - n), w, n)]
 
 
 def _drawn(face, boxes: list) -> Optional[list]:
@@ -808,6 +931,7 @@ def _overlap(a: list, b: list) -> float:
 def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, fixed: Optional[dict] = None,
             streamer: str = "", want=None) -> list:
     """The boxes through a clip: [{"t": seconds into it, "rects", "faces", "src"}], [] when there's nothing to go on.
+    A stretch where a box glides also has "moves": for each box, [[seconds into the clip, x, y]] of its left top corner (glide).
     src says where each box came from: "auto", "learned", "yours" (drawn in Layout), "fixed", or "added:<i>".
     want: number of facecams -> the shape each is shown in (width / height, in shares of the picture): a found box is
     made wider or taller towards it as far as its camera goes, so less of the head is cut off."""
@@ -818,16 +942,19 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
     got: list = []
     for c in raw.get("cams") or []:
         face = c["face"]
-        mine = next((x for x in fixed["boxes"] if same_place(x["face"], face)), None)
+        mine = _fixed_box(fixed["boxes"], c, start, end)
         if mine is not None:
-            got.append(("fixed", mine["box"]))
+            box, cut = mine["box"], None
+            if box and not 0.8 < face[2] / mine["face"][2] < 1.25:
+                cut = camlearn.shape_of(mine["face"], box)              # the camera's another size now: cut the same way
+            got.append(("fixed", auto_box(face, cut, c.get("edges")) if cut else box, mine))
             continue
         d = _drawn(face, drawn or [])
         if d is not None:
-            got.append(("yours", [round(float(v), 4) for v in d]))
+            got.append(("yours", [round(float(v), 4) for v in d], None))
         else:
-            got.append(("learned" if shape else "auto", auto_box(face, shape, c.get("edges"))))
-    skip = [src not in ("fixed", "yours") and camlearn.skipped(streamer, c["face"]) for c, (src, _) in zip(raw.get("cams") or [], got)]
+            got.append(("learned" if shape else "auto", auto_box(face, shape, c.get("edges")), None))
+    skip = [src not in ("fixed", "yours") and camlearn.skipped(streamer, c["face"]) for c, (src, *_) in zip(raw.get("cams") or [], got)]
     segs = [(float(t), on) for t, on in raw.get("segs") or []] or [(start, [])]
     out: list = []
     for k, (t, on) in enumerate(segs):
@@ -838,9 +965,9 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
         left = [c for c in on if got[c][1] is not None]
         left = [c for c in left if not skip[c]] or left              # never nobody because of an old video
         for c in left:
-            src, box = got[c]
+            src, box, by = got[c]
             face = raw["cams"][c]["face"]
-            if any(x["rect"] == box for x in cells):
+            if any(x["rect"] == box or (by and x["by"] is by) for x in cells):
                 continue                                               # one camera, found as two
             twin = next((x for x in cells if _overlap(x["rect"], box) > 0.35), None)
             if twin is not None and "fixed" not in (src, twin["src"]):
@@ -850,12 +977,13 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
                     y2 = max(twin["rect"][1] + twin["rect"][3], box[1] + box[3])
                     if whole((x, y, x2 - x, y2 - y)):              # not the whole screen: the nearer person's box
                         if face[2] * face[3] > twin["face"][2] * twin["face"][3]:
-                            twin.update(rect=list(box), face=face, src=src, edges=None)
+                            twin.update(rect=list(box), face=face, src=src, edges=None, cam=None)
                         continue
                     twin["rect"] = [round(v, 4) for v in (x, y, x2 - x, y2 - y)]
-                    twin["edges"] = None
+                    twin["edges"] = twin["cam"] = None
                 continue
-            cells.append({"rect": list(box), "face": face, "src": src, "edges": raw["cams"][c].get("edges") if src == "auto" else None})
+            cells.append({"rect": list(box), "face": face, "src": src, "by": by, "cam": raw["cams"][c] if src in ("auto", "learned") else None,
+                          "edges": raw["cams"][c].get("edges") if src in ("auto", "learned") else None})
         for i, x in enumerate(fixed["added"]):
             a, b = max(t, start), min(stop, end)
             if min(b, x["b"]) - max(a, x["a"]) >= 0.5 * (b - a):
@@ -864,15 +992,24 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
         if want and cells:
             shape_ = want(len(cells))
             for x in cells:
-                if x.get("edges"):
-                    x["rect"] = widen(x["rect"], x["edges"], shape_)
+                sides = x.get("edges")
+                if x.get("cam") and all(e is None for e in sides or [None]) and x["face"][3] * FACE_H > MOST_H:
+                    sides = [0.0, 0.0, 1.0, 1.0]        # 6.41.0: someone close to a camera that fills the picture: it's all theirs
+                if sides:
+                    x["rect"] = widen(x["rect"], sides, shape_)
+                if x.get("cam"):
+                    x["rect"] = trim(x["rect"], x["face"], shape_)
         if not cells:
             if not out:
                 continue
             cells = [{"rect": r, "face": f, "src": s} for r, f, s in zip(out[-1]["rects"], out[-1]["faces"], out[-1]["src"])]
         row = {"t": round(max(0.0, t - start), 3), "rects": [x["rect"] for x in cells], "faces": [x["face"] for x in cells],
                "src": [x["src"] for x in cells]}
-        if out and out[-1]["rects"] == row["rects"]:
+        a, b = max(t, start), min(stop, end)
+        moves = [glide(x["cam"].get("track") or [], x["rect"], x["face"], x["edges"], a, b) if x.get("cam") else [] for x in cells]
+        if any(moves):
+            row["moves"] = [[[round(p[0] + a - start, 3), *p[1:]] for p in m] for m in moves]
+        if out and out[-1]["rects"] == row["rects"] and not row.get("moves") and not out[-1].get("moves"):
             continue
         out.append(row)
     if out:
@@ -886,7 +1023,8 @@ def shift(segs: list, offset: float, length: float) -> list:
     for k, s in enumerate(segs):
         stop = segs[k + 1]["t"] if k + 1 < len(segs) else math.inf
         if stop > offset and s["t"] < offset + length:
-            out.append(dict(s, t=round(max(0.0, s["t"] - offset), 3)))
+            out.append(dict(s, t=round(max(0.0, s["t"] - offset), 3),
+                            **({"moves": [[[round(p[0] - offset, 3), *p[1:]] for p in m] for m in s["moves"]]} if s.get("moves") else {})))
     return out
 
 
@@ -898,4 +1036,6 @@ def reason(segs: list) -> str:
     out = "Following the facecam" if most == 1 else f"Following {most} facecams"
     if len(segs) > 1:
         out += f", which change{'s' if most == 1 else ''} {len(segs) - 1} time{'s' if len(segs) > 2 else ''} in this clip"
+    if any(m for s in segs for m in s.get("moves") or []):
+        out += ", moving with the person in it"
     return out

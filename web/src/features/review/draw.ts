@@ -86,12 +86,12 @@ function drawPicture(g: CanvasRenderingContext2D, src: CanvasImageSource, sw: nu
     return Math.min(Ht / 2 + side / 2 + Ht * 170 / oh, Ht * 0.8)
   }
   if (lay === 'cam') {
-    // several facecams: one above the other
-    const ch = Ht / rects.length
+    // several facecams: one above the other, side by side in a wide frame
+    const n = rects.length, beside = Wd > Ht, cw = beside ? Wd / n : Wd, ch = beside ? Ht : Ht / n
     if (push) pushIn(g, 0, 0, Wd, Ht, zoom, focus)
-    rects.forEach((c, i) => camCell(c, 0, i * ch, Wd, ch))
+    rects.forEach((c, i) => camCell(c, beside ? i * cw : 0, beside ? 0 : i * ch, cw, ch))
     if (push) g.restore()
-    return most > 1 ? Ht / most : Ht * 0.78
+    return most > 1 && !beside ? Ht / most : Ht * 0.78
   }
   if (lay === 'split') {
     const th = Math.round(Ht * clamp(Number(o.cam_height), 0.2, 0.5))
@@ -163,7 +163,7 @@ export const FONT_GLYPH: Record<string, [number, number]> = {
 }
 export const TITLE_GROW = 1.3
 export const FIT_MIN = 0.6
-/** 5.31.0: how small Auto size may go when text still wraps onto more lines than it may (engine.FIT_FLOOR). */
+/** 5.31.0: how small Auto size may go when a title still wraps onto more lines than it may (engine.FIT_FLOOR). */
 export const FIT_FLOOR = 0.4
 export function textWidth(text: string, fs: number, font: string): number {
   const [up, lo] = FONT_GLYPH[font] ?? FONT_GLYPH.classic!
@@ -171,19 +171,22 @@ export function textWidth(text: string, fs: number, font: string): number {
   for (const c of text) w += emoteWidth(c) || (/[\u{1F000}-\u{1FAFF}]/u.test(c) ? 1 : c !== c.toLowerCase() || /\d/.test(c) ? up : lo)
   return fs * w
 }
-/** The font size for text in a box `width` wide, from fs (Text › Size), at the export's size (engine.fit_text). */
-export function fitText(text: string, fs: number, width: number, font: string, grow = 1, lines = 3): number {
+/** A title is on this many lines at most (engine.TITLE_LINES), and one more rather than smaller than this share of the
+ *  frame's short side (engine.TITLE_LEAST). */
+export const TITLE_LINES = 3, TITLE_LEAST = 0.05
+/** The font size for a title in a box `width` wide, from fs (Text › Size), at the export's size: as big as it can be on two
+ *  lines, its own size on three, and never too small to read on a phone while four will do (engine.fit_text). */
+export function fitText(text: string, fs: number, width: number, font: string, short: number): number {
   const words = text.split(/\s+/).filter(Boolean)
   if (!words.length || width <= 0) return Math.floor(fs)
   const fnt = font in FONT_GLYPH ? font : 'classic'
-  const one = width * 0.92 / Math.max(1e-6, textWidth(words.join(' '), 1, fnt))
-  let out = one >= fs ? Math.min(fs * grow, one) : Math.max(fs * FIT_MIN, Math.min(fs, one * lines * 0.85))
-  if (one < fs) {
-    // 5.31.0: wrap it as it will be wrapped and shrink it until it's on `lines` lines (a long title ran to 4 or 5
-    // lines over the picture)
-    const floor = fs * FIT_FLOOR
-    while (out > floor && wrappedLines(words, out, width * 0.92, fnt) > lines) out = Math.max(floor, out * 0.94)
-  }
+  const fits = (size: number, lines: number) => wrappedLines(words, size, width * 0.92, fnt) <= lines
+  let out = fs * TITLE_GROW
+  while (out > fs && !fits(out, 2)) out = Math.max(fs, out * 0.97)
+  const least = Math.min(fs, TITLE_LEAST * short * fontOf(fnt).scale)
+  while (out > least && !fits(out, TITLE_LINES)) out = Math.max(least, out * 0.97)
+  const floor = fs * FIT_FLOOR
+  while (out > floor && !fits(out, TITLE_LINES + 1)) out = Math.max(floor, out * 0.97)
   out = Math.min(out, width * 0.96 / Math.max(1e-6, Math.max(...words.map(w => textWidth(w, 1, fnt)))))
   return Math.max(20, Math.floor(out))
 }
@@ -201,11 +204,11 @@ export function wrappedLines(words: string[], fs: number, width: number, font: s
 }
 /** The title's font size at the export's size: Text › Size, and Auto size when it's on (build_ass). */
 export function titleSize(text: string, o: RenderOpts): number {
-  const W = outSize(o)[0], size = clamp(Number(o.title_size), 50, MAX_TEXT_SIZE.title)
+  const [W, H] = outSize(o), size = clamp(Number(o.title_size), 50, MAX_TEXT_SIZE.title)
   const base = 64 * size / 100 * fontOf(o.title_font).scale
   if (o.title_fit === false || !text.trim()) return base
   const tx = Math.floor(clamp(Number(o.title_x), 0.3, 0.7) * W)
-  return fitText(text.trim(), Math.floor(base), 2 * (Math.min(tx, W - tx) - 90), String(o.title_font), TITLE_GROW, 3)
+  return fitText(text.trim(), Math.floor(base), 2 * (Math.min(tx, W - tx) - 90), String(o.title_font), Math.min(W, H))
 }
 /** A caption may be this much smaller to stay on one line (engine.CAP_NEAR). */
 const CAP_NEAR = 0.9
@@ -241,7 +244,7 @@ export function titleTop(title: string, o: Pick<RenderOpts, 'title_y' | 'title_f
   const fy = Number(face.face_y), fh = Number(face.face_h)
   if (face.face_y == null || face.face_h == null || !(fy > 0 && fy < 1 && fh > 0 && fh < 1)) return ty
   const font = String(o.title_font) in FONT_GLYPH ? String(o.title_font) : 'classic'
-  const lines = Math.max(1, Math.min(3, Math.ceil(textWidth(title.trim(), fs, font) / Math.max(1, wrap))))
+  const lines = wrappedLines(title.split(/\s+/).filter(Boolean), fs, Math.max(1, wrap), font)
   const tall = Math.trunc(lines * fs * 1.15 + 2 * pad)
   const top = (fy - fh * 0.9) * H, bot = (fy + fh * 0.6) * H       // the face, with hair above and chin below
   if (ty + tall <= top || ty >= bot) return ty                       // clear of it already

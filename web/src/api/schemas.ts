@@ -1076,6 +1076,8 @@ export const PreviewExtras = z.looseObject({
 export const CamSeg = z.looseObject({
   t: z.number(), rects: z.array(z.array(z.number()).length(4)).default([]),
   faces: z.array(z.array(z.number()).nullable()).default([]), src: z.array(z.string()).default([]),
+  // 6.41.0: how each box glides after its face, [second, x, y] of its left top corner (framecams.glide); [] for one that's still
+  moves: z.array(z.array(z.array(z.number()).length(3))).optional(),
 })
 export type CamSeg = z.infer<typeof CamSeg>
 export const CamsView = z.looseObject({

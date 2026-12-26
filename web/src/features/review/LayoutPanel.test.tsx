@@ -70,6 +70,17 @@ describe('Layout › Facecam › Follow by itself (6.16.0)', () => {
     fireEvent.click(screen.getByTestId('rv-add-cam'))
     expect(fix.mock.calls[2]![0]).toMatchObject({ do: 'add' })
   })
+  it('6.41.0: Cam only takes a second camera, sized on its own, and says what Auto-frame and Add a facecam do', () => {
+    const cam = [0, 0.5, 0.3, 0.5]
+    render(<ToastProvider><Auto cams={null} onFix={vi.fn()} start={{ cam_track: 'off', layout: 'cam', cam }} /></ToastProvider>)
+    expect(screen.getByText(/On Cam only, the cameras fill the whole frame together/)).toBeTruthy()
+    expect(screen.getByText(/fits the box to it/)).toBeTruthy()
+    fireEvent.click(screen.getByTestId('rv-add-cam'))
+    expect(screen.getByText(/The cameras are stacked/)).toBeTruthy()
+    dragBox(50, 10, 90, 60)
+    expect(last.cam).toEqual(cam)
+    expect(last.cams).toEqual([[0.5, 0.1, 0.4, 0.5]])
+  })
   it('goes back to automatic, and says when it is still looking', () => {
     const fix = vi.fn()
     const v = render(<ToastProvider><Auto cams={found({ fixed: 1 })} onFix={fix} /></ToastProvider>)

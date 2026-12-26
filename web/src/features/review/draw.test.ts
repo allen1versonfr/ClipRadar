@@ -88,6 +88,12 @@ describe('several facecams', () => {
     expect(out).toEqual([[0, 0, 540, 320], [0, 320, 540, 320], [0, 640, 540, 320]])
     expect(capY).toBe(320)
   })
+  it('6.41.0: Cam only in a wide frame: side by side, captions where one camera has them', () => {
+    const { g, out } = calls()
+    const capY = drawLayout(g, src, 1920, 1080, 960, 540, o({ layout: 'cam', aspect: '16:9', cams: [[0.75, 0, 0.25, 0.25]] }), null, null)
+    expect(out).toEqual([[0, 0, 480, 540], [480, 0, 480, 540]])
+    expect(capY).toBeCloseTo(540 * 0.78, 6)
+  })
 })
 
 describe('punch-in on the layout (engine.punch_filter)', () => {
@@ -137,22 +143,22 @@ describe('punch-in on the layout (engine.punch_filter)', () => {
 describe('Text › Auto size, as the render sizes it (engine.fit_text)', () => {
   const longTitle = "I can't believe chat made me do this at three in the morning on a Tuesday with no sleep at all, again"
   it('picks the same sizes as the render (test_captions_anim.py checks these numbers too)', () => {
-    expect(fitText('No way', 64, 900, 'classic', 1.3, 3)).toBe(83)
-    expect(fitText(longTitle, 64, 900, 'classic', 1.3, 3)).toBe(40)
-    expect(fitText('UNBELIEVABLEEEEE', 192, 900, 'luckiest', 1.3, 3)).toBe(122)
-    expect(fitText('ABSOLUTELY UNBELIEVABLE', 154, 940, 'classic', 1, 2)).toBe(107)
+    expect(fitText('No way', 64, 900, 'classic', 1080)).toBe(83)
+    expect(fitText('He did not just do that', 64, 900, 'classic', 1080)).toBe(83)
+    expect(fitText('He finally told the whole truth', 104, 900, 'anton', 1080)).toBe(135)
+    expect(fitText(longTitle, 64, 900, 'classic', 1080)).toBe(54)
+    expect(fitText('UNBELIEVABLEEEEE', 192, 900, 'luckiest', 1080)).toBe(122)
   })
-  it('5.31.0: a very long title is kept to 3 lines instead of running over the picture (test_captions_anim.py: 31 too)', () => {
+  it('a very long title is kept to 4 lines instead of running over the picture (test_captions_anim.py: 46 too)', () => {
     const huge = 'When chat finally convinced me to try the hardest boss fight in the whole game without any armour on at all and I somehow won it first try'
-    const fs = fitText(huge, 64, 900, 'classic', 1.3, 3)
-    expect(fs).toBe(31)
-    expect(wrappedLines(huge.split(' '), fs, 900 * 0.92, 'classic')).toBe(3)
-    expect(wrappedLines(huge.split(' '), Math.floor(64 * 0.6), 900 * 0.92, 'classic')).toBe(4)
-    expect(fitText(huge.repeat(4), 64, 900, 'classic', 1.3, 3)).toBeGreaterThanOrEqual(Math.floor(64 * 0.4))
+    const fs = fitText(huge, 64, 900, 'classic', 1080)
+    expect(fs).toBe(46)
+    expect(wrappedLines(huge.split(' '), fs, 900 * 0.92, 'classic')).toBe(4)
+    expect(fitText(huge.repeat(4), 64, 900, 'classic', 1080)).toBeGreaterThanOrEqual(Math.floor(64 * 0.4))
   })
   it('a short title grows, a long one shrinks, and off is Text › Size', () => {
     expect(titleSize('No way', o())).toBe(83)
-    expect(titleSize(longTitle, o())).toBe(40)
+    expect(titleSize(longTitle, o())).toBe(54)
     expect(titleSize(longTitle, o({ title_fit: false }))).toBe(64)
   })
   it('6.40.3: a clip\'s captions are one size, whatever their length (test_captions_anim.py: the same numbers)', () => {
