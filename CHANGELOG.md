@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.41.1] - 27/12/2026
+
 ### Fixed
 - **A folder Windows refuses to open no longer stops Clip Radar finding its tools** (WinError 448, a link to an
   untrusted mount point). It's skipped, and the next place is tried.
