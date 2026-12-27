@@ -7,6 +7,7 @@ Unit tests for the FFmpeg download (Settings > Downloads and tools, and the buil
   - updating a static install to the shared build, or a shared one to another version or to the static
     mirror, leaves one working set: no DLLs the new programs don't use
   - other tools in the folder (yt-dlp, TwitchDownloaderCLI) are left alone
+  - finding a tool skips a tools folder or PATH entry Windows won't open (WinError 448)
 
   python tests/test_tools_setup.py
 """
@@ -14,13 +15,17 @@ Unit tests for the FFmpeg download (Settings > Downloads and tools, and the buil
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 import zipfile
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+import engine  # noqa: E402
 import tools_setup  # noqa: E402
 
 SHARED = {"ffmpeg.exe": b"shared ffmpeg", "ffprobe.exe": b"shared ffprobe", "ffplay.exe": b"ffplay",
@@ -134,4 +139,36 @@ with tempfile.TemporaryDirectory() as td:
         tools_setup.download = real_download
         tools_setup.FFMPEG_SHA256, tools_setup.FFMPEG_MIRROR_SHA256 = real_main, real_mirror
 
-print("PASSED: pinned FFmpeg download, checksums, and shared/static installs that never mix")
+# a folder Windows won't open is skipped, whichever check raises, and the next good one is used
+with tempfile.TemporaryDirectory() as td:
+    bad, good = Path(td, "bad"), Path(td, "good")
+    for d in (bad, good):
+        d.mkdir()
+        (d / "crtool.exe").write_bytes(b"x")
+        (d / "crtool.exe").chmod(0o755)
+
+    def guard(real):
+        def call(p, *a, **k):
+            if str(bad) in (os.path.dirname(str(p)), k.get("path")):
+                raise OSError(22, "untrusted mount point", str(p), 448)
+            return real(p, *a, **k)
+        return call
+
+    def found_in(folder):
+        found = engine.which("crtool.exe")
+        return bool(found) and os.path.normcase(found) == os.path.normcase(str(folder / "crtool.exe"))
+
+    with mock.patch.object(engine.paths, "tools_dirs", lambda: [bad, good]):
+        assert found_in(bad)                         # nothing raises: the first folder wins, as before
+        with mock.patch.object(Path, "is_file", guard(Path.is_file)):
+            assert found_in(good)
+    with (mock.patch.object(engine.paths, "tools_dirs", lambda: []),
+          mock.patch.dict(os.environ, {"PATH": os.pathsep.join([str(bad), str(good)])})):
+        assert found_in(bad)
+        with mock.patch.object(shutil, "which", guard(shutil.which)):
+            assert found_in(good)
+        with mock.patch.object(os, "stat", guard(os.stat)):
+            assert found_in(good)
+        assert engine.which("crtool-missing") is None
+
+print("PASSED: pinned FFmpeg download, checksums, shared/static installs that never mix, and unreadable folders skipped")

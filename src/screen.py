@@ -77,7 +77,11 @@ def _ffmpeg() -> str:
         import engine
         return engine.ffmpeg()
     except Exception:
-        return shutil.which("ffmpeg") or "ffmpeg"
+        try:
+            import engine
+            return engine.which("ffmpeg") or "ffmpeg"
+        except Exception:
+            return shutil.which("ffmpeg") or "ffmpeg"
 
 
 def _frames(video: str, start: float, end: float, folder: str, every: float, check=None) -> int:
