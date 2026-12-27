@@ -70,12 +70,25 @@ def _noop(*_a, **_k):
 # --------------------------------------------------------------------------
 
 def which(name: str) -> Optional[str]:
-    """Find a tool in Clip Radar's tools folders first, then on PATH."""
+    """Find a tool in Clip Radar's tools folders first, then on PATH. A folder Windows won't open
+    (WinError 448, a link to an untrusted mount point) is skipped, not fatal."""
     for d in paths.tools_dirs():
         for cand in (d / (name + ".exe"), d / name):
-            if cand.is_file():
-                return str(cand)
-    return shutil.which(name)
+            try:
+                if cand.is_file():
+                    return str(cand)
+            except OSError:
+                continue
+    path = os.environ.get("PATH", os.defpath)
+    for entry in path.split(os.pathsep) if path else []:
+        try:
+            found = shutil.which(name, path=entry or os.curdir)
+            if found:
+                os.stat(found)
+                return found
+        except OSError:
+            continue
+    return None
 
 
 def ffmpeg() -> str:
