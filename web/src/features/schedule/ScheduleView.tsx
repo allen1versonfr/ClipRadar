@@ -64,7 +64,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
   const nextId = upcoming.find(p => PENDING.includes(p.state) && p.state !== 'posting')?.id
   const order = [...needs, ...shown, ...(showPast && !week ? past : [])]
   const sel = order.find(p => p.id === selId) ?? (week ? undefined : needs[0] ?? shown.find(p => p.id === nextId) ?? shown[0])
-  // 6.42.0: the panel slides away when closed. Its column stays until it has, so it doesn't drop under the days on the way out.
+  // 6.43.0: the panel slides away when closed. Its column stays until it has, so it doesn't drop under the days on the way out.
   const [panelUp, setPanelUp] = useState(false)
   if (sel && !panelUp) setPanelUp(true)
   const pending = all.filter(p => PENDING.includes(p.state)).length

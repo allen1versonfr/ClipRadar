@@ -64,7 +64,7 @@ python tests/test_web_review.py    # Review: a generated video, keep / skip / bu
 ### Dependencies (and the ones left out on purpose)
 
 - **react, react-dom** (19): the UI.
-- **motion** (15, 6.42.0): short moves and fades in answer to something (a poster moving group, a toast or
+- **motion** (15, 6.43.0): short moves and fades in answer to something (a poster moving group, a toast or
   panel going away), in Fluent 2's curves at DESIGN.md's pace (`web/src/motion.ts`). It turns itself off with reduce
   motion in Windows, and runs on the page's own frame clock, so nothing moves behind a game. CSS still does the rest.
 - **zod** (4): every answer from the server is checked against `web/src/api/schemas.ts` before a screen

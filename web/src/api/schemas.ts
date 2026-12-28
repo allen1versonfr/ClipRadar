@@ -1132,7 +1132,9 @@ const VodJob = Job.extend({ warning: z.string().default(''), stalled: z.boolean(
  *  and [x, y, w, h]); round: which press of Make 6 found it (0: the moment you chose) */
 export const ThumbFrame = z.looseObject({
   id: z.string(), t: z.number(), title: z.string().default(''), words: z.string().default(''),
-  face: z.array(z.number()).length(4).nullable().default(null), cam: z.array(z.number()).length(4).nullable().default(null), round: z.number().default(0),
+  face: z.array(z.number()).length(4).nullable().default(null),
+  /** another person in the same frame, for the Call look (6.42.0) */
+  face2: z.array(z.number()).length(4).nullable().default(null), cam: z.array(z.number()).length(4).nullable().default(null), round: z.number().default(0),
   /** the streamer cut out of it: which part of the frame the cut-out is, and whether that part's sides cut them off */
   person: z.object({ box: z.array(z.number()).length(4), left: z.boolean(), right: z.boolean() }).nullish(),
 })
@@ -1140,6 +1142,8 @@ export type ThumbFrame = z.infer<typeof ThumbFrame>
 /** file: the thumbnail the upload takes ('' for none); design: how it was made */
 export const VodThumb = z.looseObject({
   round: z.number().default(0), frames: z.array(ThumbFrame).default([]), file: z.string().default(''), note: z.string().default(''),
+  /** a compilation: its frames are of several streams */
+  mixed: z.boolean().default(false),
   design: z.record(z.string(), z.unknown()).nullish(),
 })
 /** GET /api/thumbnail (6.40.0): the thumbnail of an exported segment or a compilation. short: YouTube takes none for it */

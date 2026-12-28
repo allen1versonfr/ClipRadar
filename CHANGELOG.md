@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.42.0] - 28/12/2026
+## [6.43.0] - 28/12/2026
 
 ### Changed
 - **Things move instead of jumping.** On the Exports wall, a poster slides to its new place when its clip is finished or
@@ -13,6 +13,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   showing slide up. An "Are you sure?" box fades away after you answer, and the Schedule's panel slides away when you close it.
   Each move is short (a sixth of a second at most), and only ever answers something you did or a clip moving on.
 - **"Show animations" off in Windows turns all of it off.** Things then just appear and go, as before.
+
+## [6.42.0] - 28/12/2026
+
+### Added
+- **Call thumbnails.** A new style that looks like a Discord video call: one face in a big tile, or two side by side, with their names,
+  a green ring on whoever's talking and your words in a speech bubble. Pick it under Streamer, Call. One of the six is made this way
+  (two when two people are on screen). The second person can be someone in the same frame or a face from another moment of the video.
+- **Side by side and Reaction thumbnails.** Two faces filling half the picture each, or your face huge on one side over what you're watching.
+- **Bottom words and name labels** on thumbnails: a second big shout along the bottom (with FULL STREAM, FULL VOD and DAY 1 a press away), and up to three names you drag to the right people.
+
+### Changed
+- **Fewer words on thumbnails.** The words filled in from a title are three at most.
 
 ## [6.41.1] - 27/12/2026
 

@@ -24,7 +24,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       <div className="toasts" data-testid="toasts" role="status" aria-live="polite">
-        {/* 6.42.0: a toast rises into place and fades as it goes; the ones still showing slide up to close the gap.
+        {/* 6.43.0: a toast rises into place and fades as it goes; the ones still showing slide up to close the gap.
             popLayout takes a leaving one out of the stack at once, so the others move while it fades. */}
         <AnimatePresence mode="popLayout" initial={false}>
           {toasts.map(t => (

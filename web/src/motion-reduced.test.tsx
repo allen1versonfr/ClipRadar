@@ -9,7 +9,7 @@ vi.hoisted(() => {
 })
 afterEach(cleanup)
 
-it('nothing moves or fades with reduce motion on in Windows (6.42.0)', () => {
+it('nothing moves or fades with reduce motion on in Windows (6.43.0)', () => {
   let got: Timings | undefined
   function Probe() { got = useTimings(); return null }
   render(<Probe />)

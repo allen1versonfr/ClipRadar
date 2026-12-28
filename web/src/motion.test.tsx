@@ -6,7 +6,7 @@ import { type Timings, useTimings } from './motion'
 
 afterEach(cleanup)
 
-describe('motion (6.42.0)', () => {
+describe('motion (6.43.0)', () => {
   it('moves at the design\'s pace (reduce motion on: motion-reduced.test.tsx)', () => {
     let got: Timings | undefined
     function Probe() { got = useTimings(); return null }

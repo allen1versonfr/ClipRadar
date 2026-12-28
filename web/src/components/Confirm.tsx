@@ -25,7 +25,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      {/* 6.42.0: it fades away after an answer instead of vanishing (it still comes in as before, from the CSS) */}
+      {/* 6.43.0: it fades away after an answer instead of vanishing (it still comes in as before, from the CSS) */}
       <AnimatePresence>{open && <Dialog key="ask" ask={open} onClose={close} />}</AnimatePresence>
     </ConfirmContext.Provider>
   )

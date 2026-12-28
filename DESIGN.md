@@ -98,7 +98,7 @@ Set by the owner on 2026-12-04 (5.35.0):
 - RHYTHM 2: screens share one structure (list + detail, cards for inputs) with deliberate breaks where
   the content needs them (the clip preview, the timeline).
 - MOTION 2: 120-180 ms transitions on screen and panel changes; progress animates; no ambient motion.
-  Since 6.42.0, moves and leaving use Motion (`web/src/motion.ts`), with Fluent 2's curves (@fluentui/tokens): what
+  Since 6.43.0, moves and leaving use Motion (`web/src/motion.ts`), with Fluent 2's curves (@fluentui/tokens): what
   arrives slows into place (150 ms), what leaves speeds away (120 ms), what moves eases at both ends (180 ms). With reduce
   motion on, all of them are instant. CSS keeps the simple ones (a screen coming in, hover colours).
 

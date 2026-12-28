@@ -1,6 +1,6 @@
 import { type Transition, useReducedMotion } from 'motion/react'
 
-/** How things move (6.42.0, DESIGN.md › Dials, MOTION 2). Fluent 2's curves (@fluentui/tokens), with its times held to the
+/** How things move (6.43.0, DESIGN.md › Dials, MOTION 2). Fluent 2's curves (@fluentui/tokens), with its times held to the
  *  120-180 ms the design allows: what arrives slows into place, what leaves speeds away, what moves eases at both ends.
  *  Only ever in answer to something: a click, a key, a clip moving on. Nothing here runs on its own. */
 type Bezier = [number, number, number, number]

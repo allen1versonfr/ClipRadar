@@ -41,7 +41,7 @@ export function Wall({ items, now, hold = '', sel, onSelect, ticked, onTick, onR
 }) {
   const tm = useTimings()
   return (
-    // 6.42.0: a poster slides to its new place (finished, so off to Ready to post; posted, so on to Posted) instead of
+    // 6.43.0: a poster slides to its new place (finished, so off to Ready to post; posted, so on to Posted) instead of
     // jumping, and the others close up behind it. Each card keeps its clip's id across the groups, so it's the same card moving.
     <LayoutGroup id="ex-wall">
     <div className={`ex-wall${ticked.size ? ' ticking' : ''}`} data-testid="exports-wall">

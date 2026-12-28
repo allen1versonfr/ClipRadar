@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.42.0" src="https://img.shields.io/badge/version-6.42.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.43.0" src="https://img.shields.io/badge/version-6.43.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -55,7 +55,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
   - Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> from any window to clip the last 30 seconds.
   - **No ads in your clips.** Ad breaks Twitch stitches into the stream are recognised and left out of the recording. Sign in to Twitch with Turbo (or a sub) and you get the ad-free stream.
 - **Content check and censoring.** Each clip's words, title and post caption are checked for things TikTok takes down: slurs, self-harm, threats, personal info, sexual terms, drugs, swearing, gambling and your own blocked words. Switched on, it also looks at the picture for a real gun, smoking and nudity.
-- **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips. It makes YouTube thumbnails too: six from the video's best frames, with the streamer cut out, to pick from and change.
+- **Export VOD.** A whole video saved as one wide file (no captions: YouTube makes its own), flagged words muted or bleeped, and a copyright scan that finds the music in it. Erase song takes a song out, singing and all, and keeps talking and the game's sound, like YouTube Studio's; each song is recognised (as Shazam does) and its own recording found on YouTube and taken out exactly, leaving the talking nearly untouched; a song that isn't recognised is erased by the eraser model. Or mute the stretch. Saved in a folder of its own, apart from the clips. It makes YouTube thumbnails too: six from the video's best frames, with the streamer cut out, to pick from and change, or laid out as a Discord call with names and a speech bubble, side by side, or as a reaction, with name labels.
   - Flagged words can be hidden in captions, muted or bleeped.
 - **Go through the moments in TikTok format.** Each suggestion plays in a phone-sized preview with its layout, title and word-by-word captions. Keep it with <kbd>Enter</kbd>, skip it with <kbd>X</kbd>, and move between clips with <kbd>↑</kbd> <kbd>↓</kbd>.
 - **Auto titles and captions.** Whisper transcribes each clip. The title is the best line said near the peak, what chat agreed on or was talking about ("Chat lost it over the haircut"), or one that fits the mood, and every clip of a stream gets its own. Each gets a post caption and hashtags: the streamer, the game being played, what chat talked about and the mood.
@@ -150,6 +150,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 24 Dec | 6.34 to 6.38 | **Compilations of any length**, picked by month and score, and **horizontal ones that show the whole picture**, from a wide, unedited backup of each clip, censored afresh |
 | 24 Dec | 6.39 to 6.40 | **YouTube thumbnails** for exported VODs, segments and compilations: six to pick from, the streamer cut out, and it goes on the upload |
 | 26 Dec | 6.41 | **Facecam boxes that fit and keep up**, Upload all to YouTube that finishes, bigger titles, and long activities kept in one segment |
+| 28 Dec | 6.42 | **More thumbnail styles**: a Discord-style call, side by side and reaction, with bottom words and name labels |
 
 ### What's next
 
