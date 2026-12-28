@@ -254,7 +254,8 @@ def ytdlp_version(exe: str) -> str:
     """What `yt-dlp --version` says ("2026.12.20"), or "" when it doesn't run."""
     import subprocess
     try:
-        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                           stdin=subprocess.DEVNULL,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out = (r.stdout or "").strip().splitlines()
         return out[-1].strip() if r.returncode == 0 and out else ""

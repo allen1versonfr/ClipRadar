@@ -2172,6 +2172,7 @@ from listening import (  # noqa: E402,F401
     start_listening, _heard, _tx, _tx_file, _update_gems, _video_sig, _vocab, _without,
     SCAN_STEP, SMALL_STEP, LISTEN_WAIT, STALL_AFTER, SAVE_EVERY, TOO_MUCH_BAD, GUESS, _where, _speed_file, speed,
     _remember, _left, fmt_left, WHO, waiting_text,
+    _emotes_used, _used_cache,
 )
 
 

@@ -319,6 +319,8 @@ from acquire import (  # noqa: E402,F401
     probe_url, _reusable, _sidecar_chat, _size_of, _Soon, SOUND_GRACE_S, _sound_part, Source, _Stepper, TDL_PART,
     _video_format, _watch_stall, _with_info, _write_info, _youtube_chat, _yt_chat, _yt_emoji, _ytdlp_cli,
     _ytdlp_module,
+    # 6.44.0
+    RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _twitch_token, _update_ytdlp, tdl_video_cmd,
 )
 
 
@@ -364,5 +366,6 @@ from render import (  # noqa: E402,F401
     RENDER_THREADS, RESPONSIVE_CPU_THREADS, RenderOpts, SEEN_LUMA, SEEN_SHARE, SHAPES, _shifted, SPANS_INLINE, SPEEDS, _start_lumas,
     text_width, title_border, TITLE_DEFAULT_Y, wrapped_lines, TITLE_GROW, TITLE_LEAST, TITLE_LINES, TITLE_STYLES, TITLE_TOP, title_top, TITLE_YELLOW,
     video_encoder, watermark_anchor, watermark_window, _with_rate, _wm_alpha, WM_POSITIONS, write_srt,
+    _AMF_SPEED, _HW_Q, _QSV_SPEED,
     W, H, PUNCH_IN, PUNCH_HOLD, PUNCH_OUT, WM_TOP, WM_BOTTOM,
 )
