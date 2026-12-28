@@ -1632,7 +1632,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 check: Check = _noop, words: Optional[list] = None,
                 censor: Optional[list] = None, censor_mode: str = "off", framing: Optional[dict] = None,
                 warn: Log = _noop, diag: Optional[dict] = None, audio_src: str = "", faststart: bool = True,
-                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None) -> str:
+                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None,
+                wait_gpu: bool = False) -> str:
     """words: transcript (times relative to clip_start) to caption with; transcribed here if None.
     censor: [(start, end)] spans (relative) to mute ("mute") or bleep ("bleep").
     faststart: the index at the front of the file (+faststart), which FFmpeg does by writing the whole file a second time
@@ -1646,7 +1647,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     picture_only: no sound in the file (5.7.3: Export VOD makes the picture while the songs are erased, and puts the
     sound on after). frames: exactly that many frames (a piece of a picture made in pieces side by side, so the pieces
     add up to the whole to the frame). threads: FFmpeg's -threads instead of Settings › Performance's (an export uses
-    every core, [])."""
+    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.44.0: the pieces)."""
     diag = diag if diag is not None else {}
     info = probe(video)
     if picture_only:
@@ -1969,6 +1970,11 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             while not slot and time.monotonic() < until:
                 check()
                 slot = _hw_slots.acquire(timeout=max(0.0, min(0.2, until - time.monotonic())))
+        # 6.44.0: a piece of a picture made side by side waits for the GPU rather than going to the CPU: one piece
+        # made several times slower held the whole picture up, and came out at another encoder's quality
+        while not slot and wait_gpu:
+            check()
+            slot = _hw_slots.acquire(timeout=0.2)
         if not slot:
             diag["fallback"] = f"{HW_SLOTS} renders already on the GPU, used the CPU"
             enc_name, enc_args = cpu_name, cpu_args

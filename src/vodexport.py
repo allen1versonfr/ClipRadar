@@ -1026,13 +1026,25 @@ def copy_video(video: str, out_path: str, info: dict, ro: render.RenderOpts, spa
 PIECE_MIN = 90.0          # seconds: a picture shorter than twice this is made in one piece
 
 
-def picture_pieces(length: float) -> int:
+def picture_pieces(length: float, ro=None) -> int:
     """How many pieces a picture of `length` seconds is made in, side by side. One FFmpeg can't keep every core busy
     (its decoding and filters run on few of them): measured on 4 cores, two halves side by side took 12.5 s where one
-    FFmpeg took 15.0 s. More pieces on a PC with more cores; each at least PIECE_MIN seconds."""
+    FFmpeg took 15.0 s. More pieces on a PC with more cores; each at least PIECE_MIN seconds.
+    6.44.0: no more than the GPU encodes at once (render.HW_SLOTS) when ro encodes on the GPU. A 16-thread PC made 4
+    pieces and the 4th, finding the GPU full, was made on the CPU at a third of the speed or less, with a different
+    encoder's quality: the whole picture waited for it."""
     cores = os.cpu_count() or 2
     most = 1 if cores < 4 else 2 if cores < 8 else 3 if cores < 16 else 4
+    if ro is not None and _on_gpu(ro):
+        most = min(most, render.HW_SLOTS)
     return max(1, min(most, int(length // PIECE_MIN)))
+
+
+def _on_gpu(ro) -> bool:
+    try:
+        return render.video_encoder(ro)[0] not in render.CPU_ENCODERS
+    except Exception:       # noqa: BLE001  no FFmpeg to ask: as before
+        return False
 
 
 class _Picture:
@@ -1065,7 +1077,7 @@ class _Picture:
             try:
                 render.render_clip(video, t0, t1, self.paths[k], ro, title="", log=log, check=stop_check,
                                    progress=lambda f, k=k: self._moved(k, f), words=[], censor=[], audio_src="",
-                                   warn=warn, faststart=False, picture_only=True, frames=f1 - f0, threads=[])
+                                   warn=warn, faststart=False, picture_only=True, frames=f1 - f0, threads=[], wait_gpu=True)
             except BaseException as e:      # noqa: BLE001  said by wait()
                 self.errors.append(e)
                 self.stopped = True         # the others stop too: the picture is made the usual way instead
@@ -1180,7 +1192,7 @@ def estimate(S, pr: dict, o: dict, a: float, b: float, whole: bool = True, part:
     voice, known = _sound_parts(o, a, b, bool(info.get("has_audio")))
     claim = bool((voice or known) and o.get("claim_check", True) and _can_recognise())
     copying = whole and can_copy(o, info) and (not part or copy)
-    n = picture_pieces(b - a) if not copying else 0
+    n = picture_pieces(b - a, ro) if not copying else 0
     return plan_range(info, o, ro, b - a, voice, known, claim, copying, n, bool(n and (n > 1 or voice or known or claim)))
 
 
@@ -1252,7 +1264,7 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
     # songs are erased, not after (the two took one after the other, the CPU half idle through each), and with every
     # core busy. The sound is put on it at the end, without making the picture again.
     sound_work = bool(voice or known or claim)
-    n_pieces = picture_pieces(length) if (whole or part) and not copying else 0
+    n_pieces = picture_pieces(length, ro) if (whole or part) and not copying else 0
     apart = bool(n_pieces and (n_pieces > 1 or sound_work))
     # 5.7.4: how long each step should take here, followed as it runs: the time left, and what's holding it back
     plan = plan_range(info, o, ro, length, voice, known, claim, copying, n_pieces, apart)
