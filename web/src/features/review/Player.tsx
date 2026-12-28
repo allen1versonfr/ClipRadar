@@ -2,6 +2,7 @@ import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useRef, use
 import { createPortal } from 'react-dom'
 import { api } from '../../api/client'
 import { Job, PreviewCopy } from '../../api/schemas'
+import { Glyph } from '../../components/Glyph'
 import { reportError } from '../../errors'
 import { getPref, setPref } from '../../prefs'
 import { fmt } from './model'
@@ -193,7 +194,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     const controls = (
         <div className="rv-controls">
           <button className="btn sm" aria-label={paused ? 'Play' : 'Pause'} onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }}>
-            {paused ? '▶' : '❚❚'}
+            <Glyph id={paused ? 'play' : 'pause'} />
           </button>
           {/* the timeline beside it does this in the bottom bar */}
           {!docked && <input type="range" className="grow" aria-label="Position in the clip" min={0} max={len} step={0.05}
