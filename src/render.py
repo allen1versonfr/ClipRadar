@@ -1302,7 +1302,7 @@ def video_encoder(o: RenderOpts, *, probe: bool = True) -> tuple:
         hw = _encoder_choice("hevc", _HW_HEVC, probe) if o.hw_encode else None
         if not hw:
             return x265
-        return _with_rate(hw, _rate_args(o), _nv)
+        return _with_rate(hw, _rate_args(o), _nv, o.crf + dq - 20, getattr(o, "speed", "balanced"))
     rate = _rate_args(o)
     x_pre, dq, _nv = SPEEDS.get(getattr(o, "speed", "balanced"), SPEEDS["balanced"])
     crf = min(max(o.crf + dq, 12), 36)
@@ -1311,7 +1311,7 @@ def video_encoder(o: RenderOpts, *, probe: bool = True) -> tuple:
     if not o.hw_encode:
         return x264
     hw = _encoder_choice("hw", _HW, probe)
-    return _with_rate(hw, rate, _nv) if hw else x264
+    return _with_rate(hw, rate, _nv, crf - 20, getattr(o, "speed", "balanced")) if hw else x264
 
 
 def _encoder_choice(key: str, choices: list, probe: bool):
@@ -1345,21 +1345,42 @@ def _probe_hw(key: str, choices: list):
         return result
 
 
-def _with_rate(hw: tuple, rate: list, nv_preset: str) -> tuple:
+# 6.44.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
+# and High quality made the same file). AMF's -quality and QSV's -preset, by the speed's own name (wide_* too).
+# Balanced keeps what every render had before; AMF has no step above "quality", so High differs by its quality number
+_AMF_SPEED = {"fast": "speed", "balanced": "quality", "high": "quality"}
+_QSV_SPEED = {"fast": "veryfast", "balanced": "medium", "high": "slow"}
+_HW_Q = ("-cq", "-global_quality", "-qp_i", "-qp_p", "-qp_b")     # each GPU encoder's constant-quality numbers
+
+
+def _with_rate(hw: tuple, rate: list, nv_preset: str, shift: int = 0, speed: str = "balanced") -> tuple:
+    """The GPU encoder's arguments for this render. shift: how far the quality asked for is from the one the GPU
+    numbers in _HW stand for (CRF 20); 6.44.0: they were fixed, so Quality (and Advanced › quality) did nothing on
+    the GPU. Positive is smaller files, negative is better pictures, as with CRF."""
     name, args = hw
-    if rate:          # a target bitrate: swap the GPU encoder's quality setting for it
-        keep, skip = [], {"-cq", "-global_quality", "-qp_i", "-qp_p", "-qp_b", "-b:v", "-rc"}
-        i = 0
-        while i < len(args):
-            if args[i] in skip:
+    base = str(speed or "balanced").rsplit("_", 1)[-1]
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if rate and a in (*_HW_Q, "-b:v", "-rc"):       # a target bitrate: swap the GPU encoder's quality setting for it
+            i += 2
+            continue
+        if a in _HW_Q and i + 1 < len(args) and shift:
+            try:
+                out += [a, str(min(max(int(args[i + 1]) + shift, 1), 51))]
                 i += 2
                 continue
-            keep.append(args[i])
-            i += 1
-        return name, keep + rate
-    if name.endswith("_nvenc"):       # the effort setting picks NVENC's preset too (p3 / p5 / p7)
-        return name, [nv_preset if a == "p5" else a for a in args]
-    return name, args
+            except ValueError:
+                pass
+        if name.endswith("_nvenc") and a == "p5":      # the effort setting picks NVENC's preset too (p3 / p5 / p7)
+            a = nv_preset
+        elif name.endswith("_amf") and i and args[i - 1] == "-quality":
+            a = _AMF_SPEED.get(base, a)
+        elif name.endswith("_qsv") and i and args[i - 1] == "-preset":
+            a = _QSV_SPEED.get(base, a)
+        out.append(a)
+        i += 1
+    return name, out + rate
 
 
 def write_srt(words: list, o: "RenderOpts", path: str, clip_len: float):

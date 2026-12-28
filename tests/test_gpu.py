@@ -75,6 +75,29 @@ try:
     check("and on the CPU when told to", engine.video_encoder(engine.RenderOpts(vcodec="hevc", hw_encode=False))[0] == "libx265")
 finally:
     engine.run = render_mod.run = real_run
+# 6.44.0: Quality and Speed reach the GPU encoders (they were fixed numbers, whatever was chosen)
+def gpu_args(name, opts):
+    hw = next(h for h in engine._HW if h[0] == name)
+    engine._encoder_cache.clear()
+    engine._encoder_cache.update(listing="", hw=hw, hevc=None)
+    return engine.video_encoder(opts, probe=False)[1]
+
+
+def val(args, key):
+    return args[args.index(key) + 1]
+
+
+for nm, key in (("h264_nvenc", "-cq"), ("h264_qsv", "-global_quality"), ("h264_amf", "-qp_p")):
+    q_hi, q_def, q_lo = (int(val(gpu_args(nm, engine.RenderOpts(hw_encode=True, crf=c)), key)) for c in (16, 20, 26))
+    check(f"{nm}: Quality moves its quality number like CRF", q_hi < q_def < q_lo and q_def == int(val(dict(engine._HW)[nm], key)),
+          (q_hi, q_def, q_lo))
+amf = {sp: val(gpu_args("h264_amf", engine.RenderOpts(hw_encode=True, speed=sp)), "-quality") for sp in ("fast", "balanced", "high", "wide_fast")}
+check("AMF: Speed picks its speed setting", amf == {"fast": "speed", "balanced": "quality", "high": "quality", "wide_fast": "speed"}, amf)
+qsv = {sp: val(gpu_args("h264_qsv", engine.RenderOpts(hw_encode=True, speed=sp)), "-preset") for sp in ("fast", "high")}
+check("Intel: Speed picks its preset", qsv == {"fast": "veryfast", "high": "slow"}, qsv)
+nv = gpu_args("h264_nvenc", engine.RenderOpts(hw_encode=True, speed="high", vbitrate=12000))
+check("NVIDIA with a bitrate: Speed still picks its preset, the bitrate replaces quality", "p7" in nv and "-cq" not in nv and "12000k" in nv, nv)
+check("the GPU numbers stay in range", int(val(gpu_args("h264_amf", engine.RenderOpts(hw_encode=True, crf=80)), "-qp_b")) <= 51)
 engine._encoder_cache.clear()
 engine._encoder_cache.update(listing="", hw=None, hevc=None)
 check("no GPU encoder: x265 and x264, as before", engine.video_encoder(engine.RenderOpts(vcodec="hevc"))[0] == "libx265"
