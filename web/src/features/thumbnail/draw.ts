@@ -9,9 +9,9 @@ export const COLORS: Array<[string, string]> = [['#ffe03c', 'Yellow'], ['#ff4d4d
 export const FONT_CHOICES: Array<[string, string]> = [['luckiest', 'Luckiest'], ['bangers', 'Bangers'], ['montserrat', 'Montserrat'], ['poppins', 'Poppins']]
 
 /** the streamer cut out with an outline, the face big in a box, the frame as it is, or a video call with a speech bubble */
-export type Look = 'cut' | 'box' | 'full' | 'call'
+export type Look = 'cut' | 'box' | 'full' | 'call' | 'split' | 'react'
 /** The look a frame can have: a cut-out needs one that came out well, a box needs a face. */
-export const lookOf = (f: ThumbFrame, look: Look): Look => look === 'cut' && !f.person ? lookOf(f, 'box') : (look === 'box' || look === 'call') && !f.face ? 'full' : look
+export const lookOf = (f: ThumbFrame, look: Look): Look => look === 'cut' && !f.person ? lookOf(f, 'box') : look === 'react' && !f.person ? lookOf(f, 'box') : (look === 'box' || look === 'call' || look === 'split') && !f.face ? 'full' : look
 
 export interface Design {
   frame: string; words: string; font: string; color: string
@@ -23,14 +23,21 @@ export interface Design {
   /** where the arrow points; null for no arrow */
   arrow: { x: number; y: number } | null
   dark: boolean
-  /** Call: the second person, 'same' for the one in this frame, a frame's id for another moment's, '' for one person */
+  /** Call and Side by side: the second person, 'same' for the one in this frame, a frame's id for another moment's, '' for
+   *  one person. Reaction: a frame's id for the picture behind, '' for this frame's. */
   other?: string
   /** Call: the names on the tiles, left and right */
   name?: string
   name2?: string
+  /** a second shout, big along the bottom */
+  words2?: string
+  /** names put anywhere on the picture */
+  labels?: Label[]
 }
-/** Call: the second person's picture, and where their face is in it. */
-export interface Mate { img: HTMLImageElement; face: number[]; cam?: number[] | null }
+export interface Label { text: string; x: number; y: number }
+export const MOST_LABELS = 3
+/** The other frame a look uses, and where the face is in it (Reaction's picture behind needs none). */
+export interface Mate { img: HTMLImageElement; face?: number[] | null; cam?: number[] | null }
 
 export interface Line { text: string; hit: boolean; size: number; width: number }
 const TEXT_W = 590, TEXT_H = 600, STEP = 0.98, BIG = 215, SMALL = 165
@@ -112,11 +119,13 @@ export function preset(f: ThumbFrame, n: number): Design {
   const face = f.face, u = face ? (face[0]! + face[2]!) / 2 : 0
   // 6.42.0: one of the six is a video call, two when there are two people to put in it
   const call = !!face && (n === 2 || (!!f.face2 && n === 5))
-  const look: Look = !face ? 'full' : call ? 'call' : f.person && n % 3 !== 2 ? 'cut' : f.person || f.cam || face[3]! - face[1]! < 0.25 ? 'box' : 'full'
+  // and one side by side when there are two, one a reaction when there's a facecam to take them out of
+  const split = !!f.face2 && n === 4, react = !!f.person && !!f.cam && n === 3
+  const look: Look = !face ? 'full' : call ? 'call' : split ? 'split' : react ? 'react' : f.person && n % 3 !== 2 ? 'cut' : f.person || f.cam || face[3]! - face[1]! < 0.25 ? 'box' : 'full'
   const side = face && look === 'full' ? (u >= 0.5 ? 'left' : 'right') : n % 2 ? 'right' : 'left'
   return {
     frame: f.id, words: f.words, font: call ? 'montserrat' : FONT_CHOICES[n % 4]![0], color: COLORS[call ? 0 : [0, 2, 1, 3, 4][n % 5]!]![0], side, size: look === 'full' ? 120 : 100, look,
-    other: f.face2 ? 'same' : '',
+    other: f.face2 && !react ? 'same' : '',
     arrow: null, dark: look === 'full' || n % 3 === 1,
   }
 }
@@ -183,7 +192,7 @@ function people(img: HTMLImageElement, f: ThumbFrame, d: Design, mate?: Mate | n
   }
   // alone, still without the person beside them
   const one = { img, face: f.face!, cam: f.cam ?? (f.face2 ? halves(f.face!, f.face2)[0] : null) }
-  return mate && d.other ? [one, mate] : [one]
+  return mate?.face && d.other ? [one, { ...mate, face: mate.face }] : [one]
 }
 
 /** A small speaker with its sound, the sign Discord puts by a name. */
@@ -286,6 +295,67 @@ function call(g: CanvasRenderingContext2D, img: HTMLImageElement, f: ThumbFrame,
   bubble(g, d, at, two ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y + b.h * 0.65 })
 }
 
+/** A shout: big, leaning, outlined letters centred on cx, its bottom at base, no wider than most. */
+function shout(g: CanvasRenderingContext2D, text: string, font: string, color: string, cx: number, base: number, most: number, big: number) {
+  const t = text.replaceAll('*', '').trim().toUpperCase()
+  if (!t) return
+  g.save()
+  g.font = fontCss(font, 100)
+  const size = Math.min(big, most * 100 / Math.max(1, g.measureText(t).width))
+  g.font = fontCss(font, size)
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'
+  g.translate(cx, base)
+  g.transform(1, 0, -0.1, 1, 0, 0)
+  g.strokeStyle = '#000'; g.lineWidth = Math.max(12, size * 0.18); g.strokeText(t, 0, 0)
+  g.fillStyle = color; g.fillText(t, 0, 0)
+  g.restore()
+}
+
+/** Name labels: white on a dark box, centred where they were put. */
+function labels(g: CanvasRenderingContext2D, all: Label[] = []) {
+  g.save()
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  for (const l of all) {
+    const t = l.text.trim().toUpperCase()
+    if (!t) continue
+    g.font = '800 34px sans-serif'
+    const w = Math.min(420, g.measureText(t).width + 36)
+    g.fillStyle = 'rgba(8,12,30,.88)'; g.beginPath(); g.roundRect(l.x - w / 2, l.y - 29, w, 58, 10); g.fill()
+    g.fillStyle = '#fff'; g.fillText(t, l.x, l.y + 2, w - 28)
+  }
+  g.restore()
+}
+
+/** 6.42.0: two faces filling half each, the words as a shout on top and the second one along the bottom. */
+function split(g: CanvasRenderingContext2D, img: HTMLImageElement, f: ThumbFrame, d: Design, mate?: Mate | null) {
+  const who = people(img, f, d, mate)
+  const wide = W / who.length
+  who.forEach((p, i) => {
+    const iw = p.img.naturalWidth, ih = p.img.naturalHeight
+    if (!iw || !ih) return
+    const s = faceCrop(p.face, p.cam, iw, ih, d.size, wide / H)
+    g.drawImage(p.img, s.x, s.y, s.w, s.h, i * wide, 0, wide, H)
+  })
+  if (who.length > 1) { g.fillStyle = '#fff'; g.fillRect(wide - 4, 0, 8, H) }
+  shout(g, d.words, d.font, d.color, d.side === 'left' ? 340 : W - 340, 130, 620, 130)
+  shout(g, d.words2 ?? '', d.font, '#fff', W / 2, H - 40, 760, 150)
+}
+
+/** 6.42.0: the streamer's face huge on one side, over what they're reacting to. */
+function reaction(g: CanvasRenderingContext2D, img: HTMLImageElement, f: ThumbFrame, d: Design, cut: HTMLImageElement | null | undefined, mate: Mate | null | undefined, k: number) {
+  const behind = d.other && mate ? mate.img : img
+  const at = backdrop(behind === img ? f.cam : mate!.cam, behind.naturalWidth, behind.naturalHeight)
+  // this frame behind itself, with no facecam to leave out: blurred, so only the one in front is sharp
+  if (behind === img && !f.cam) g.filter = `blur(${10 * k}px)`
+  g.drawImage(behind, at.x, at.y, at.w, at.h)
+  g.filter = 'none'
+  if (d.dark) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, H) }
+  const fx = d.side === 'left' ? W - 250 : 250
+  if (cut?.naturalWidth) streamer(g, cut, stand(f, img.naturalWidth, img.naturalHeight, fx, d.size * 1.25), d.color, k)
+  shout(g, d.words, d.font, d.color, d.side === 'left' ? 330 : W - 330, 150, 600, 140)
+  shout(g, d.words2 ?? '', d.font, '#fff', d.side === 'left' ? W - 330 : 330, H - 40, 560, 170)      // under the face
+}
+
 /** Draw it, on a canvas of any size (16:9). cut: the streamer cut out of the frame, for that look. */
 export function draw(c: HTMLCanvasElement, img: HTMLImageElement, f: ThumbFrame, d: Design, cut?: HTMLImageElement | null, mate?: Mate | null) {
   const g = c.getContext('2d')
@@ -296,8 +366,11 @@ export function draw(c: HTMLCanvasElement, img: HTMLImageElement, f: ThumbFrame,
   g.imageSmoothingQuality = 'high'
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
   const look = lookOf(f, d.look), boxed = look === 'box'
-  if (look === 'call') {
-    call(g, img, f, d, mate)
+  if (look === 'call' || look === 'split' || look === 'react') {
+    if (look === 'call') call(g, img, f, d, mate)
+    else if (look === 'split') split(g, img, f, d, mate)
+    else reaction(g, img, f, d, cut, mate, k)
+    labels(g, d.labels)
     if (d.arrow) arrow(g, d.arrow, d.side)
     return
   }
@@ -347,6 +420,8 @@ export function draw(c: HTMLCanvasElement, img: HTMLImageElement, f: ThumbFrame,
     g.fillStyle = l.hit ? d.color : '#fff'; g.fillText(l.text, x, base)
     y += l.size * STEP
   }
+  shout(g, d.words2 ?? '', d.font, '#fff', d.side === 'left' ? 330 : W - 330, H - 36, 600, 140)
+  labels(g, d.labels)
   if (d.arrow) arrow(g, d.arrow, d.side)
 }
 

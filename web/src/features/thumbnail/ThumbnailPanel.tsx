@@ -9,7 +9,7 @@ import { useToast } from '../../components/Toasts'
 import { fmtTime } from '../exports/renderStatus'
 import { usePoll } from '../../hooks/usePoll'
 import { fontCss } from '../watermark/geometry'
-import { aim, COLORS, draw, FONT_CHOICES, lookOf, preset, toJpg, W, type Design, type Look, type Mate } from './draw'
+import { aim, COLORS, draw, FONT_CHOICES, lookOf, preset, toJpg, MOST_LABELS, W, type Design, type Label, type Look, type Mate } from './draw'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const url = (pid: string, id: string, person = false) => `/api/thumbnail/frame?video=${encodeURIComponent(pid)}&id=${encodeURIComponent(id)}${person ? '&person=1' : ''}`
@@ -17,10 +17,13 @@ const LOOKS: Array<[Look, string, string]> = [
   ['cut', 'Cut out', 'The streamer cut out of the picture, with a white edge and a glow in the colour you pick, over the blurred stream.'],
   ['box', 'In a box', 'The face big in a box with a white edge, over the stream.'],
   ['full', 'Whole picture', 'The frame itself fills the thumbnail. Best when the camera is the whole stream.'],
-  ['call', 'Call', 'Like a Discord video call: one or two faces in their own tiles with names, and your words in a speech bubble.']]
+  ['call', 'Call', 'Like a Discord video call: one or two faces in their own tiles with names, and your words in a speech bubble.'],
+  ['split', 'Side by side', 'Two faces, half the picture each, with your words as a shout on top.'],
+  ['react', 'Reaction', 'The streamer’s face huge on one side, over what they’re watching.']]
 
 /** The other moment the second person in a Call comes from, if it's not this frame. */
-const mateFrame = (d: Design, all: ThumbFrame[]) => d.look === 'call' && d.other && d.other !== 'same' && d.other !== d.frame ? all.find(f => f.id === d.other && f.face) : undefined
+const mateFrame = (d: Design, all: ThumbFrame[]) => ['call', 'split', 'react'].includes(d.look) && d.other && d.other !== 'same' && d.other !== d.frame
+  ? all.find(f => f.id === d.other && (f.face || d.look === 'react')) : undefined
 
 /** A frame, the streamer cut out of it (null without one) and a Call's second person, loaded with the lettering. */
 async function load(pid: string, f: ThumbFrame, font: string, other?: ThumbFrame) {
@@ -28,7 +31,7 @@ async function load(pid: string, f: ThumbFrame, font: string, other?: ThumbFrame
   const [img, cut, second] = await Promise.all([one(url(pid, f.id)), f.person ? one(url(pid, f.id, true)).catch(() => null) : null,
     other ? one(url(pid, other.id)).catch(() => null) : null,
     document.fonts?.load(fontCss(font, 40)).catch(() => [])])
-  const mate: Mate | null = other && second ? { img: second, face: other.face!, cam: other.cam } : null
+  const mate: Mate | null = other && second ? { img: second, face: other.face, cam: other.cam } : null
   return { img: img!, cut, mate }
 }
 
@@ -181,17 +184,39 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
   const look = d && frame ? lookOf(frame, d.look) : 'full'
   // who else can be in the call: the other person in this frame, or a face from another moment of the same stream
   const others = frame && !v.thumb?.mixed ? all.filter(f => f.id !== frame.id && f.face) : []
-  const two = look === 'call' && !!d && (d.other === 'same' ? !!frame?.face2 : !!d.other && !!mateFrame(d, all))
+  const behind = frame && !v.thumb?.mixed ? all.filter(f => f.id !== frame.id) : []
+  const two = (look === 'call' || look === 'split') && !!d && (d.other === 'same' ? !!frame?.face2 : !!d.other && !!mateFrame(d, all))
   const held = useRef(false)
-  function point(e: PointerEvent<HTMLCanvasElement>) {
+  // what a drag or the arrow keys move: the arrow, or one of the name labels
+  const [moving, setMoving] = useState<number | 'arrow'>('arrow')
+  const marks = d?.labels ?? []
+  const movable = !!d && (!!d.arrow || marks.length > 0)
+  const spot = (which: number | 'arrow') => which === 'arrow' ? d?.arrow : marks[which]
+  function move(which: number | 'arrow', x: number, y: number) {
+    const at = aim(x, y)
+    if (which === 'arrow') set({ arrow: at })
+    else set({ labels: marks.map((l, i) => i === which ? { ...l, ...at } : l) })
+  }
+  const mark = (i: number, x: Partial<Label>) => set({ labels: marks.map((l, j) => j === i ? { ...l, ...x } : l) })
+  /** the nearest thing to the pointer is what's dragged */
+  function grabAt(e: PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect()
-    if (d?.arrow && r.width) set({ arrow: aim((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.width * W) })
+    const x = (e.clientX - r.left) / (r.width || W) * W, y = (e.clientY - r.top) / (r.width || W) * W
+    const all: Array<number | 'arrow'> = [...(d?.arrow ? ['arrow' as const] : []), ...marks.map((_, i) => i)]
+    const far = (w: number | 'arrow') => Math.hypot(spot(w)!.x - x, spot(w)!.y - y)
+    return all.sort((a, b) => far(a) - far(b))[0]!
+  }
+  function point(e: PointerEvent<HTMLCanvasElement>, which: number | 'arrow') {
+    const r = e.currentTarget.getBoundingClientRect()
+    if (spot(which) && r.width) move(which, (e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.width * W)
   }
   function nudge(e: KeyboardEvent) {
     const by = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]
-    if (!d?.arrow || !by) return
+    const which = spot(moving) ? moving : d?.arrow ? 'arrow' : 0
+    const at = spot(which)
+    if (!at || !by) return
     e.preventDefault()
-    set({ arrow: aim(d.arrow.x + by[0]!, d.arrow.y + by[1]!) })
+    move(which, at.x + by[0]!, at.y + by[1]!)
   }
   function onKey(e: KeyboardEvent) {
     e.stopPropagation()
@@ -211,10 +236,10 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
         {note && !finding && <p className="banner" role="status" data-testid="thumb-note">{note}</p>}
         {d && frame && <div className="thumb-two">
           <div className="thumb-left">
-            <Picture pid={v.id} all={all} frame={frame} design={d} width={W} label={`Thumbnail: ${d.words.replaceAll('*', '')}`} data-testid="thumb-big" className={`thumb-big${d.arrow ? ' aim' : ''}`}
-                     tabIndex={d.arrow ? 0 : undefined} onKeyDown={nudge}
-                     onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (d.arrow) { held.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); point(e) } }}
-                     onPointerMove={(e: PointerEvent<HTMLCanvasElement>) => { if (held.current) point(e) }}
+            <Picture pid={v.id} all={all} frame={frame} design={d} width={W} label={`Thumbnail: ${d.words.replaceAll('*', '')}`} data-testid="thumb-big" className={`thumb-big${movable ? ' aim' : ''}`}
+                     tabIndex={movable ? 0 : undefined} onKeyDown={nudge}
+                     onPointerDown={(e: PointerEvent<HTMLCanvasElement>) => { if (movable) { const which = grabAt(e); setMoving(which); held.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); point(e, which) } }}
+                     onPointerMove={(e: PointerEvent<HTMLCanvasElement>) => { if (held.current) point(e, moving) }}
                      onPointerUp={() => { held.current = false }} onPointerCancel={() => { held.current = false }} />
             <h3>Pick one <span className="muted small">made from the best moments in this video</span></h3>
             <div className="thumb-row" role="group" aria-label="Thumbnails to pick from">
@@ -229,27 +254,39 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
           <div className="thumb-ctl">
             <label className="fld">Words <input className="input" value={d.words} maxLength={60} spellCheck data-testid="thumb-words" onChange={e => set({ words: e.target.value })} />
               <span className="muted small">Put *stars* around a word to colour it.</span></label>
+            <label className="fld">Bottom words <input className="input" value={d.words2 ?? ''} maxLength={24} spellCheck data-testid="thumb-words2" placeholder={look === 'call' ? 'Not used in a call' : 'LOL!'} disabled={look === 'call'} onChange={e => set({ words2: e.target.value })} /></label>
             <div className="fld">Lettering <Seg label="Lettering" value={d.font} options={FONT_CHOICES} onChange={font => set({ font })} /></div>
             <div className="fld">Colour <div className="row thumb-colors" role="radiogroup" aria-label="Colour">{COLORS.map(([c, name]) =>
               <button key={c} role="radio" aria-checked={d.color === c} aria-label={name} title={name} className={d.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set({ color: c })} />)}</div></div>
             <div className="fld">{two ? 'Who says it' : 'Words go'} <Seg label={two ? 'Who says it' : 'Words go'} value={d.side} options={[['left', 'Left'], ['right', 'Right']]} onChange={s => set({ side: s as Design['side'] })} /></div>
             {frame.face && <>
-              <div className="fld">Streamer <Seg label="Streamer" value={look} options={frame.person ? LOOKS : LOOKS.slice(1)} onChange={x => set({ look: x as Look, size: x === 'full' ? 120 : 100, ...(x === 'call' ? { font: 'montserrat', color: COLORS[0]![0] } : {}) })} />
+              <div className="fld">Streamer <Seg label="Streamer" value={look} options={frame.person ? LOOKS : LOOKS.filter(([k]) => k !== 'cut' && k !== 'react')} onChange={x => set({ look: x as Look, size: x === 'full' ? 120 : 100, ...(x === 'call' || x === 'split' ? { font: 'montserrat', color: COLORS[0]![0] } : {}),
+                  // the other frame means someone else in one look and the picture behind in another
+                  ...(x === 'react' ? { other: '' } : look === 'react' ? { other: frame.face2 ? 'same' : '' } : {}) })} />
                 {!frame.person && !note && <span className="muted small" data-testid="thumb-nocut">Cutting them out didn't come out well on this frame. Try another one under Frame.</span>}</div>
               <label className="fld">Face size <input type="range" min={look === 'full' ? 100 : 60} max={look === 'full' ? 250 : 180} step={5} value={d.size} data-testid="thumb-size" onChange={e => set({ size: Number(e.target.value) })} /></label></>}
-            {look === 'call' && <>
+            {look === 'react' && behind.length > 0 && <div className="fld"><span>Behind<Help label="Behind" text="What fills the picture behind the face: this moment without the facecam, or another moment of this video." /></span>
+              <div className="thumb-frames" role="radiogroup" aria-label="Behind">
+                <button role="radio" aria-checked={!d.other} className={d.other ? '' : 'on'} data-testid="thumb-alone" onClick={() => set({ other: '' })}>This one</button>
+                {behind.map(f => <button key={f.id} role="radio" aria-checked={d.other === f.id} className={d.other === f.id ? 'on' : ''} aria-label={`Behind: ${fmtTime(f.t)}`} title={fmtTime(f.t)} data-testid="thumb-behind" onClick={() => set({ other: f.id })}>
+                  <img src={url(v.id, f.id)} alt="" loading="lazy" /></button>)}</div></div>}
+            {(look === 'call' || look === 'split') && <>
               {(frame.face2 || others.length > 0) && <div className="fld"><span>Second person<Help label="Second person" text="Who is in the other half of the call: someone on screen in this frame, or the face from another moment of this video. One person gives one big tile." /></span>
                 <div className="thumb-frames" role="radiogroup" aria-label="Second person">
                   <button role="radio" aria-checked={!two} className={two ? '' : 'on'} data-testid="thumb-alone" onClick={() => set({ other: '' })}>Nobody</button>
                   {frame.face2 && <button role="radio" aria-checked={d.other === 'same'} className={d.other === 'same' ? 'on' : ''} data-testid="thumb-same" onClick={() => set({ other: 'same' })}>In this frame</button>}
                   {others.map(f => <button key={f.id} role="radio" aria-checked={d.other === f.id} className={d.other === f.id ? 'on' : ''} aria-label={`Face at ${fmtTime(f.t)}`} title={fmtTime(f.t)} data-testid="thumb-mate" onClick={() => set({ other: f.id })}>
                     <img src={url(v.id, f.id)} alt="" loading="lazy" /></button>)}</div></div>}
-              <label className="fld">{two ? 'Name on the left' : 'Name'} <input className="input" value={d.name ?? ''} maxLength={24} spellCheck={false} data-testid="thumb-name" onChange={e => set({ name: e.target.value })} /></label>
-              {two && <label className="fld">Name on the right <input className="input" value={d.name2 ?? ''} maxLength={24} spellCheck={false} data-testid="thumb-name2" onChange={e => set({ name2: e.target.value })} /></label>}
+              {look === 'call' && <label className="fld">{two ? 'Name on the left' : 'Name'} <input className="input" value={d.name ?? ''} maxLength={24} spellCheck={false} data-testid="thumb-name" onChange={e => set({ name: e.target.value })} /></label>}
+              {look === 'call' && two && <label className="fld">Name on the right <input className="input" value={d.name2 ?? ''} maxLength={24} spellCheck={false} data-testid="thumb-name2" onChange={e => set({ name2: e.target.value })} /></label>}
             </>}
+            <div className="fld"><span>Name labels<Help label="Name labels" text="A name in a dark box you can drag anywhere on the big picture, to say who's who. The arrow keys move the last one you touched." /></span>
+              {marks.map((l, i) => <div className="row" key={i}><input className="input grow" value={l.text} maxLength={24} spellCheck={false} aria-label={`Label ${i + 1}`} data-testid="thumb-label" onFocus={() => setMoving(i)} onChange={e => mark(i, { text: e.target.value })} />
+                <button className="btn sm ghost" aria-label={`Remove label ${i + 1}`} onClick={() => { set({ labels: marks.filter((_, j) => j !== i) }); setMoving('arrow') }}>Remove</button></div>)}
+              {marks.length < MOST_LABELS && <Tip start text="Adds a name you can drag to the person it belongs to."><button className="btn sm" data-testid="thumb-label-add" onClick={() => { set({ labels: [...marks, { text: 'Name', x: 320 + marks.length * 320, y: 90 }] }); setMoving(marks.length) }}>Add a label</button></Tip>}</div>
             <div className="fld">Extras
               <Tip start text="A red arrow and circle. Drag it on the big picture to what it should point at."><label className="chk"><input type="checkbox" checked={!!d.arrow} data-testid="thumb-arrow" onChange={e => set({ arrow: e.target.checked ? { x: 640, y: 92 } : null })} /><span>Arrow and circle</span></label></Tip>
-              {look !== 'call' && <Tip start text="Makes the picture behind the words darker, so they're easier to read."><label className="chk"><input type="checkbox" checked={d.dark} data-testid="thumb-dark" onChange={e => set({ dark: e.target.checked })} /><span>Darken the background</span></label></Tip>}</div>
+              {look !== 'call' && look !== 'split' && <Tip start text="Makes the picture behind the words darker, so they're easier to read."><label className="chk"><input type="checkbox" checked={d.dark} data-testid="thumb-dark" onChange={e => set({ dark: e.target.checked })} /><span>Darken the background</span></label></Tip>}</div>
             {all.length > 1 && <div className="fld"><span>Frame<Help label="Frame" text="The moment from the video this thumbnail is made on. Your words and choices stay." /></span>
               <div className="thumb-frames" role="radiogroup" aria-label="Frame">{all.map(f =>
                 <button key={f.id} role="radio" aria-checked={f.id === frame.id} className={f.id === frame.id ? 'on' : ''} aria-label={`Frame at ${fmtTime(f.t)}`} title={fmtTime(f.t)} data-testid="thumb-frame" onClick={() => set({ frame: f.id })}>

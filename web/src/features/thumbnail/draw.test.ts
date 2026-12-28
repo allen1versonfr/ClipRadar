@@ -37,9 +37,10 @@ describe('thumbnail', () => {
   const person = { box: [0, 0.7, 0.2, 0.3], left: false, right: true }
   it('mixes cut-outs, boxes and a call; two people in a frame get two calls', () => {
     const six = (x: object) => [0, 1, 2, 3, 4, 5].map(n => preset(frame(x), n).look)
-    expect(six({ ...CAM, person })).toEqual(['cut', 'cut', 'call', 'cut', 'cut', 'box'])
+    expect(six({ ...CAM, person })).toEqual(['cut', 'cut', 'call', 'react', 'cut', 'box'])
     expect(six(CAM)).toEqual(['box', 'box', 'call', 'box', 'box', 'box'])
-    expect(six({ ...CAM, face2: [0.6, 0.2, 0.8, 0.5] })).toEqual(['box', 'box', 'call', 'box', 'box', 'call'])
+    expect(six({ ...CAM, face2: [0.6, 0.2, 0.8, 0.5] })).toEqual(['box', 'box', 'call', 'box', 'split', 'call'])
+    expect(preset(frame({ ...CAM, person }), 3)).toMatchObject({ look: 'react', other: '' })
     expect(preset(frame(CAM), 2)).toMatchObject({ other: '', color: '#ffe03c' })
     expect(preset(frame({ ...CAM, face2: [0.6, 0.2, 0.8, 0.5] }), 2).other).toBe('same')
     expect(six({})).toEqual(Array(6).fill('full'))
@@ -47,7 +48,8 @@ describe('thumbnail', () => {
     expect(preset(frame({ face: [0.1, 0.2, 0.4, 0.8] }), 0)).toMatchObject({ look: 'full', side: 'right' })
   })
   it('a look the frame picked cannot have falls back', () => {
-    expect([lookOf(frame({ ...CAM, person }), 'cut'), lookOf(frame(CAM), 'cut'), lookOf(frame(), 'cut'), lookOf(frame(CAM), 'full')]).toEqual(['cut', 'box', 'full', 'full'])
+    expect([lookOf(frame({ ...CAM, person }), 'cut'), lookOf(frame(CAM), 'cut'), lookOf(frame(), 'cut'), lookOf(frame(CAM), 'full'),
+      lookOf(frame(CAM), 'react'), lookOf(frame(), 'split')]).toEqual(['cut', 'box', 'full', 'full', 'box', 'full'])
   })
   it('stands the cut-out on the bottom edge, and puts a side that cuts them off at the edge of the picture', () => {
     for (const size of [60, 100, 180]) {
