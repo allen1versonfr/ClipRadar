@@ -2059,6 +2059,8 @@ def start(port: int = PORT):
         import gamehold
         gamehold.start(render_queue.hold_changed)     # heavy work waits while a game is in front
         updater.start_background(log=_say)
+        import tools_setup
+        tools_setup.start_background(log=_say)     # 6.44.0: yt-dlp kept up to date on its own (about once a day)
         hotkey.start(live_glue.on_hotkey)
         import targets
         targets.start(sys.modules[__name__])   # Home › Targets: streamers clipped as soon as they go live (5.5)

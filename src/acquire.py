@@ -520,6 +520,26 @@ def _youtube_chat(url: str, workdir: str, log: Log, cookies_browser: str = "", c
     return []
 
 
+# 6.44.0: what yt-dlp says when the site changed under it (a newer yt-dlp is usually the fix)
+_OUTDATED = re.compile(r"unable to (?:extract|download (?:json|webpage|video data))|please report this issue|"
+                       r"unsupported url|no video formats found|requested format is not available|nsig|signature extraction", re.I)
+
+
+def _update_ytdlp(log: Log, step: Log) -> bool:
+    """A failed download that looks like an old yt-dlp: get the latest (checked at most once an hour). True when a
+    newer one is in place, to try once more with."""
+    try:
+        import tools_setup
+    except Exception:
+        return False
+    step("Checking for a newer yt-dlp")
+    if tools_setup.update_ytdlp_if_old(log, min_age=3600):
+        log("Got a newer yt-dlp. Trying the download again.")
+        step("Updated the downloader; trying again")
+        return True
+    return False
+
+
 def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, max_height: int, token: str = "") -> list:
     """TwitchDownloaderCLI's VOD download (6.44.0). --collision Overwrite: a file left in the way made it ask
     "overwrite?" and, with nobody to answer, quit. --temp-path: its pieces went to Windows' temp folder on C:,
@@ -583,6 +603,8 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                 elif info_file and re.search(r"\b403\b|forbidden|expired (?:url|signature)", str(e), re.I):
                     log("The cached video link was refused. Looking up a fresh link once.")
                     step("Refreshing the video link")
+                elif _OUTDATED.search(str(e)) and _update_ytdlp(log, step):
+                    exe = which("yt-dlp") or exe        # 6.44.0: an error an older yt-dlp gives: updated, tried once more
                 else:
                     raise
                 check()

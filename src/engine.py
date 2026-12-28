@@ -72,13 +72,27 @@ def _noop(*_a, **_k):
 def which(name: str) -> Optional[str]:
     """Find a tool in Clip Radar's tools folders first, then on PATH. A folder Windows won't open
     (WinError 448, a link to an untrusted mount point) is skipped, not fatal."""
+    found_here = []
     for d in paths.tools_dirs():
         for cand in (d / (name + ".exe"), d / name):
             try:
                 if cand.is_file():
-                    return str(cand)
+                    found_here.append(cand)
+                    break
             except OSError:
                 continue
+        if found_here and name != "yt-dlp":
+            return str(found_here[0])
+    if found_here:
+        # 6.44.0: yt-dlp is in more than one tools folder once Update downloader has run (one in the app's own
+        # folder, one updated beside the data). The updated one was used first for ever, even after an app update
+        # shipped a newer one: the newest file wins now (each is the latest release on the day it was fetched)
+        def _mtime(c):
+            try:
+                return c.stat().st_mtime
+            except OSError:
+                return 0.0
+        return str(max(found_here, key=_mtime))
     path = os.environ.get("PATH", os.defpath)
     for entry in path.split(os.pathsep) if path else []:
         try:
