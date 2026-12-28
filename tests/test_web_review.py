@@ -363,8 +363,19 @@ with sync_playwright() as pw:
     ok = wait_until(lambda: edited() is not None and [w["word"] for w in edited().get("words_edit", [])][-3:] == ["Hello", "there", "friend"])
     check("a caption line added and fixed in the new UI is saved with the VOD", ok, edited() and edited().get("words_edit"))
     ed_id = edited()["id"] if edited() else None
-    page.get_by_role("button", name="Undo all edits").click()
-    check("Undo all edits goes back to what Whisper heard", wait_until(lambda: not server_clip(ed_id).get("wordsEdited")) if ed_id else False)
+    sent = []    # flaky on CI: what the app sent after the press, shown if the check fails
+
+    def note(r):
+        if r.url.endswith(("/api/clip_state", "/api/check")):
+            b = r.post_data_json or {}
+            sent.append((r.url.rsplit("/", 1)[-1], b.get("id"), b.get("save"), b.get("wordsEdited")))
+    page.on("request", note)
+    undo = page.get_by_role("button", name="Undo all edits")
+    undo.click()
+    ok = bool(ed_id) and wait_until(lambda: not server_clip(ed_id).get("wordsEdited"))
+    check("Undo all edits goes back to what Whisper heard", ok,
+          None if ok else (ed_id, "sent", sent, "button still there", undo.count(), page.get_by_test_id("toasts").inner_text()))
+    page.remove_listener("request", note)
     page.get_by_role("tab", name="Clip", exact=True).click()
 
     # content check: the Flagged tab, a fix tried and made, undone, exclude and include, remove and undo
