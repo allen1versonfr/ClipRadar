@@ -241,5 +241,25 @@ check("and its page still shows the stream: length, curve, chat totals",
 check("its moments keep their scores", sess.grades([5.0, 3.0]) == sess.grades([5.0, 3.0]) and sess._graded_an is not None)
 tracemalloc.stop()
 
+# 6.44.0: names and emotes go to faster-whisper as hotwords (every 30 s window), not a first-window-only prompt
+class _Recorder:
+    def __init__(self, old=False):
+        self.kw, self.old = None, old
+
+    def transcribe(self, audio, **kw):
+        if self.old and "hotwords" in kw:
+            raise TypeError("transcribe() got an unexpected keyword argument 'hotwords'")
+        self.kw = kw
+        return iter([]), None
+
+
+_r = _Recorder()
+whisper._hear(_r, np.zeros(16000, dtype=np.float32), "en", "Streamer, KEKW", lambda f: None)
+check("the word list goes as hotwords", _r.kw.get("hotwords") == "Streamer, KEKW" and "initial_prompt" not in _r.kw, _r.kw)
+_r = _Recorder(old=True)
+whisper._hear(_r, np.zeros(16000, dtype=np.float32), "en", "Streamer, KEKW", lambda f: None)
+check("an older faster-whisper without hotwords gets it as the prompt", _r.kw.get("initial_prompt") == "Streamer, KEKW"
+      and "hotwords" not in _r.kw, _r.kw)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

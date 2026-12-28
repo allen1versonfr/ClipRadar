@@ -401,9 +401,32 @@ def _heard(tx: dict, task: str, on_card: bool) -> list:
 
 
 def _vocab(pr: dict) -> str:
-    """Names and words Whisper should expect for this stream: the streamer, the channel's emotes, your list."""
+    """Names and words Whisper should expect for this stream: the streamer, the emotes its chat used most, your list."""
     es = getattr(pr.get("analysis"), "_emotes", None)
-    return exports.prompt(S._streamer_name(pr), list(es.by_name) if es else None, exports.load().get("vocab"))
+    return exports.prompt(S._streamer_name(pr), list(es.by_name) if es else None, exports.load().get("vocab"),
+                          _emotes_used(pr.get("chat"), es) if es else None)
+
+
+_used_cache: dict = {}
+
+
+def _emotes_used(chat, es) -> dict:
+    """How many chat messages used each of the channel's emotes (6.44.0), counted once per chat."""
+    if not chat:
+        return {}
+    key = (id(chat), len(chat), id(es))
+    got = _used_cache.get(key)
+    if got is None:
+        got = {}
+        names = es.by_name
+        for m in chat:
+            text = m[1] if isinstance(m, (tuple, list)) and len(m) > 1 else ""
+            for tok in set(str(text).split()):
+                if tok in names:
+                    got[tok] = got.get(tok, 0) + 1
+        _used_cache.clear()
+        _used_cache[key] = got
+    return got
 
 
 def _without(spans: list, cut: list) -> list:

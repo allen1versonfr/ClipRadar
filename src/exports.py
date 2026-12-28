@@ -384,11 +384,20 @@ def replace_words(words: list, pairs: list) -> list:
     return [w for w in out if w["word"]]
 
 
-def prompt(streamer: str = "", emote_names=None, vocab=None) -> str:
-    """Words Whisper should expect, so names and emotes are spelled right."""
+PROMPT_EMOTES = 15        # 6.44.0: emotes in Whisper's word list (it was 40, the shortest)
+
+
+def prompt(streamer: str = "", emote_names=None, vocab=None, used=None) -> str:
+    """Words Whisper should expect, so names and emotes are spelled right. used: how often this stream's chat used
+    each emote. 6.44.0: the ones chat used most, not the 40 shortest ("W", "L", "EZ": the names that need the least
+    help, and the likeliest to be heard where nobody said them, now that the list reaches every 30 s window)."""
     names = [n for n in [streamer] + list(vocab or []) if n]
     if emote_names:
-        names += sorted(emote_names, key=len)[:40]
+        known = set(emote_names)
+        top = [n for n, c in sorted((used or {}).items(), key=lambda x: (-x[1], x[0])) if n in known and c >= 2 and len(n) >= 3]
+        if not used:
+            top = sorted((n for n in known if len(n) >= 3), key=lambda n: (len(n), n))
+        names += top[:PROMPT_EMOTES]
     seen, out = set(), []
     for n in names:
         if n.lower() not in seen:
