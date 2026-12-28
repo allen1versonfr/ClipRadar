@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.44.0] - 28/12/2026
+
+### Changed
+- **yt-dlp keeps itself up to date.** It's checked about once a day and updated when there's a newer release, and a download that
+  fails the way an old yt-dlp does is tried once more after an update. The newest copy is always the one used: after you'd pressed
+  Update downloader once, that copy was used for ever, even when an app update brought a newer one.
+- **Quality and Speed work on the graphics card.** They only changed the picture when the processor made it; NVIDIA, Intel and AMD
+  always got the same settings. Balanced makes the same file as before.
+- **Speech to text spells names and emotes right all the way through.** The streamer's name, your words and the emotes were only used
+  for the first 30 seconds of each stretch. The emotes are now the ones this stream's chat used most, not the shortest ones.
+- **Long exports keep every piece on the graphics card.** A long video is made in pieces side by side, and on a PC with many cores one
+  piece always went to the processor, several times slower, holding up the rest. Pieces now wait for the graphics card.
+- **Downloads pause between tries** when Twitch or YouTube has a moment of trouble, instead of using up every try at once, and say how
+  many pieces of the video couldn't be downloaded.
+
+### Fixed
+- **A YouTube Short could be posted twice.** One that failed after Publish was pressed was uploaded again 15 minutes later. It now goes
+  to Needs you with "check your profile", as TikTok posts already did.
+- **A VOD's chat could stop downloading for good.** A chat download stopped by closing Clip Radar left a file behind, and every later
+  try quit on it, so moments were found by sound alone. Cleanup removes these files too.
+- **Updating the downloader while it was in use failed** with "Access is denied", and the message blamed your internet connection.
+  It now updates while yt-dlp runs, checks the new copy first, and says what went wrong.
+- **The backup Twitch downloader could fill drive C:.** It kept its pieces in Windows' temporary folder, whatever drive your projects
+  are on. They now stay beside the download. It also uses your Twitch sign-in (for subscriber-only VODs) and Download quality, and
+  isn't tried after a download that failed because the drive is full.
+- **A stopped Segments export left a half-made video** with the segment's name in the folder. It's now only named once it's finished.
+- **Two saves at once could undo the note that Post was pressed,** so a crash straight after could post a clip again.
+
 ## [6.42.0] - 28/12/2026
 
 ### Added
