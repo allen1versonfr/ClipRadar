@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { Ok, SchedBest, Schedule, type SchedPost } from '../../api/schemas'
@@ -13,6 +14,7 @@ import { Seg } from '../../components/Seg'
 import { MoveDialog } from './MoveDialog'
 import { Week, type Slot } from './Week'
 import { SrcStrip } from '../../components/SrcStrip'
+import { useTimings } from '../../motion'
 import { DAYS, PENDING, PLAT_NAME, PLAT_SHORT, byDay, clock, dayHeading, localOf, stateText, timeOf, whenLabel } from './schedule'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -62,6 +64,9 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
   const nextId = upcoming.find(p => PENDING.includes(p.state) && p.state !== 'posting')?.id
   const order = [...needs, ...shown, ...(showPast && !week ? past : [])]
   const sel = order.find(p => p.id === selId) ?? (week ? undefined : needs[0] ?? shown.find(p => p.id === nextId) ?? shown[0])
+  // 6.42.0: the panel slides away when closed. Its column stays until it has, so it doesn't drop under the days on the way out.
+  const [panelUp, setPanelUp] = useState(false)
+  if (sel && !panelUp) setPanelUp(true)
   const pending = all.filter(p => PENDING.includes(p.state)).length
   const nextP = upcoming.find(p => PENDING.includes(p.state))
 
@@ -230,7 +235,7 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
       )}
       {d && !d.posts.length && <Empty rules={d.rules} />}
       {d && d.posts.length > 0 && (
-        <div className={`sched-split${week ? ' week' : ''}${sel ? ' open' : ''}`}>
+        <div className={`sched-split${week ? ' week' : ''}${sel || panelUp ? ' open' : ''}`}>
           <div className="sched-body" role="group" aria-label="Scheduled posts: arrow keys move, P posts now, M moves, Delete unschedules" tabIndex={0} ref={listRef} onKeyDown={onKey} data-testid="sched-list">
             {week && <>
               {needs.length > 0 && (
@@ -285,10 +290,12 @@ export function ScheduleView({ select }: { select?: string | undefined }) {
               </details>
             )}
           </div>
-          {sel && <Detail p={sel} {...(week ? { onClose: () => setSelId(undefined) } : {})} now={now} today={today} sibling={all.find(x => x.item === sel.item && x.id !== sel.id)}
+          <AnimatePresence initial={false} onExitComplete={() => setPanelUp(false)}>
+          {sel && <Detail key="detail" p={sel} {...(week ? { onClose: () => setSelId(undefined) } : {})} now={now} today={today} sibling={all.find(x => x.item === sel.item && x.id !== sel.id)}
                           onSelect={setSelId} onPostNow={() => void postNow(sel)} onMove={() => setMoving(sel)}
                           onRemove={() => void unschedule(sel)} onSignIn={() => void signIn(sel)} onForget={() => void forget(sel)}
                           nativeOn={d.rules.platforms[sel.platform].who === 'native'} />}
+          </AnimatePresence>
         </div>
       )}
       {moving && d && (
@@ -334,8 +341,12 @@ function Detail({ p, onClose, now, today, sibling, onSelect, onPostNow, onMove, 
   const handed = p.state === 'handed'
   const site = p.platform === 'tiktok' ? 'TikTok' : 'YouTube'
   const toPlatform = nativeOn && !p.native_why && p.state === 'scheduled'
+  const tm = useTimings()
+  const present = useIsPresent()
   return (
-    <aside className="ex-detail sched-detail" aria-label="Selected post" data-testid="sched-detail">
+    <motion.aside className="ex-detail sched-detail" aria-label="Selected post" data-testid="sched-detail"
+                  initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0, transition: tm.enter }} exit={{ opacity: 0, x: 12, transition: tm.leave }}
+                  inert={!present} style={{ pointerEvents: present ? 'auto' : 'none' }}>
       {onClose && <button className="ibtn sched-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>}
       <div className="phone">{p.thumb || p.item_status === 'done' ? <ClipPic key={p.item} item={p.item} rendered={p.item_status === 'done'} thumb={p.thumb} /> : <span className="phone-empty">No preview</span>}</div>
       <h2>{p.title}</h2>
@@ -392,7 +403,7 @@ function Detail({ p, onClose, now, today, sibling, onSelect, onPostNow, onMove, 
         </div>
       )}
       {!done && !handed && <p className="fine">It posts with the clip's {p.platform === 'shorts' ? 'YouTube title and description' : 'caption'} as they are in Exports. Change {p.platform === 'shorts' ? 'them' : 'it'} there before it posts.</p>}
-    </aside>
+    </motion.aside>
   )
 }
 

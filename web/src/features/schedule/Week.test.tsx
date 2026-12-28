@@ -87,7 +87,7 @@ describe('Schedule as a week (6.23.0)', () => {
     expect(screen.getByTestId('sched-detail')).toBeTruthy()
     fireEvent.keyDown(list, { key: 'Escape' })
     expect(on()).toBeUndefined()
-    expect(screen.queryByTestId('sched-detail')).toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('sched-detail')).toBeNull())    // 6.42.0: after it has slid away
   })
 
   it('puts what needs you in one line at the top, with the button that fixes it', async () => {

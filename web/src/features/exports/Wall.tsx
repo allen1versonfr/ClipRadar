@@ -1,6 +1,8 @@
+import { LayoutGroup, motion, type Transition } from 'motion/react'
 import type { ReactNode } from 'react'
 import type { QueueItem } from '../../api/schemas'
 import { ClipPic } from '../../components/ClipPic'
+import { useTimings } from '../../motion'
 import { pendingPosts, schedCells, wentOut } from '../schedule/schedule'
 import { postedCells } from './postStatus'
 import { fmtTime, statusText } from './renderStatus'
@@ -37,7 +39,11 @@ export function Wall({ items, now, hold = '', sel, onSelect, ticked, onTick, onR
   /** a group's own button, on its heading */
   actions?: Partial<Record<Group, ReactNode>>
 }) {
+  const tm = useTimings()
   return (
+    // 6.42.0: a poster slides to its new place (finished, so off to Ready to post; posted, so on to Posted) instead of
+    // jumping, and the others close up behind it. Each card keeps its clip's id across the groups, so it's the same card moving.
+    <LayoutGroup id="ex-wall">
     <div className={`ex-wall${ticked.size ? ' ticking' : ''}`} data-testid="exports-wall">
       {groups(items).map(g => {
         const failed = g.items.filter(q => q.status === 'error').length
@@ -45,17 +51,18 @@ export function Wall({ items, now, hold = '', sel, onSelect, ticked, onTick, onR
         return (
           <section key={g.key} aria-labelledby={`ex-g-${g.key}`} data-testid={`ex-group-${g.key}`}>
             <div className="ex-head"><h2 id={`ex-g-${g.key}`}>{g.head} <span className="muted">{count}</span></h2>{actions[g.key]}</div>
-            <ul>{g.items.map(q => <Card key={q.id} q={q} group={g.key} now={now} hold={hold} on={q.id === sel} onSelect={() => onSelect(q.id)}
+            <ul>{g.items.map(q => <Card key={q.id} q={q} group={g.key} move={tm.move} now={now} hold={hold} on={q.id === sel} onSelect={() => onSelect(q.id)}
               ticked={ticked.has(q.id)} onTick={on => onTick(q.id, on)} onRetry={() => onRetry(q.id)} showSource={showSource} />)}</ul>
           </section>
         )
       })}
     </div>
+    </LayoutGroup>
   )
 }
 
-function Card({ q, group, now, hold, on, onSelect, ticked, onTick, onRetry, showSource }: {
-  q: QueueItem; group: Group; now: number; hold: '' | 'game' | 'gaming'; on: boolean; onSelect: () => void
+function Card({ q, group, move, now, hold, on, onSelect, ticked, onTick, onRetry, showSource }: {
+  q: QueueItem; group: Group; move: Transition; now: number; hold: '' | 'game' | 'gaming'; on: boolean; onSelect: () => void
   ticked: boolean; onTick: (on: boolean) => void; onRetry: () => void; showSource: boolean
 }) {
   const st = statusText(q, now)
@@ -66,7 +73,8 @@ function Card({ q, group, now, hold, on, onSelect, ticked, onTick, onRetry, show
   const posts = group === 'posted' || group === 'scheduled' ? postedCells(q) : postedCells(q).filter(c => c.tone !== 'ok')
   const needs = Object.values(q.sched ?? {}).some(p => p.state === 'needs')
   return (
-    <li className={`ex-card ${q.status}${on ? ' sel' : ''}`} data-testid="export-row" data-id={q.id} data-status={q.status}>
+    <motion.li layoutId={q.id} layout="position" transition={move} initial={false}
+               className={`ex-card ${q.status}${on ? ' sel' : ''}`} data-testid="export-row" data-id={q.id} data-status={q.status}>
       <button className="ex-open" aria-pressed={on} onClick={onSelect}>
         <span className="ex-poster">
           <ClipPic key={q.status} {...pic} />
@@ -92,6 +100,6 @@ function Card({ q, group, now, hold, on, onSelect, ticked, onTick, onRetry, show
       {schedCells(q, new Date()).map(c => <span key={c.text} className={`tt-cell ${c.tone}`} title={c.title} data-testid="export-sched">{c.text}</span>)}
       {(q.status === 'error' || q.captions_skipped) && <button className="btn sm" data-testid="export-retry" onClick={onRetry}>Try again</button>}
       <label className="ex-tick"><input type="checkbox" aria-label={`Tick ${title}`} checked={ticked} onChange={e => onTick(e.target.checked)} data-testid="export-tick" /></label>
-    </li>
+    </motion.li>
   )
 }
