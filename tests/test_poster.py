@@ -110,6 +110,8 @@ def fake_upload(path, caption, press_post, url, step, check=lambda: None):
 
 def fake_yt(path, title, description, url, step, check=lambda: None, opts=None):
     log["yt"].append((title, (opts or {}).get("publish"), T[0]))
+    if mode.get("yt") == "after_publish":
+        raise studio_auto.StudioError("publish", "Lost the YouTube Studio window after pressing Publish.")
     return {"ready": True, "published": True}
 
 
@@ -219,6 +221,20 @@ mode["upload"] = "after_post"
 run(S, 8 * 60)
 check("after Post: one try only, Needs you", len(log["uploads"]) == 1 and e["sched"]["tiktok"]["state"] == "needs"
       and "check your profile" in e["sched"]["tiktok"]["why"], e["sched"]["tiktok"])
+
+# ---- 6.45.0: a YouTube Short that failed after Publish was pressed: never tried again (its step is "publish")
+reset()
+clock("2026-11-30T12:00")
+S = FakeS()
+ey = item(S)
+poster.schedule_post(S, ey, "shorts")
+mode["yt"] = "after_publish"
+run(S, 8 * 60)
+check("after Publish: one try only, Needs you", len(log["yt"]) == 1 and ey["sched"]["shorts"]["state"] == "needs"
+      and "check your profile" in ey["sched"]["shorts"]["why"], (log["yt"], ey["sched"]["shorts"]))
+run(S, 30)
+check("after Publish: still never uploaded again", len(log["yt"]) == 1, log["yt"])
+mode["yt"] = "ok"
 
 # ---- two posts due at once: one after the other, TikTok first
 reset()

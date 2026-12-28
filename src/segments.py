@@ -459,6 +459,11 @@ def join(parts: list, out_path: str, check=lambda: None, length: float = 0.0, pr
     whole export took, every core busy)."""
     work = os.path.dirname(os.path.abspath(out_path))
     lst = os.path.join(work, f"seg_{uuid.uuid4().hex[:8]}.txt")
+    # 6.45.0: written under a temporary name and only named as the export once it's checked. Stop, a full drive or
+    # a join that failed twice left a half-written "<segment>.mp4" that looked finished (and the next export
+    # saved as "(2)" beside it); every other export already worked this way
+    final, out_path = out_path, os.path.join(work, f".joining-{uuid.uuid4().hex[:8]}{os.path.splitext(out_path)[1] or '.mp4'}")
+    done = False
     want_audio = _has_audio(parts[0]) if parts else False
     with open(lst, "w", encoding="utf-8") as f:
         for p in parts:
@@ -485,15 +490,18 @@ def join(parts: list, out_path: str, check=lambda: None, length: float = 0.0, pr
             if not bad or (i and os.path.isfile(out_path) and os.path.getsize(out_path) > 1000):
                 if bad:
                     warn(f"The joined video was made, but {bad}. Watch it through before you upload it.")
+                os.replace(out_path, final)
+                done = True
                 return
             err = f"Joined as they are, {bad}."
             step("The joined video came out wrong: making the parts into one video again")
         raise RuntimeError("Couldn't join the segments:\n" + err.replace("ffmpeg failed:\n", ""))
     finally:
-        try:
-            os.remove(lst)
-        except OSError:
-            pass
+        for f in (lst, *(() if done else (out_path,))):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
 
 
 def _has_audio(path: str) -> bool:

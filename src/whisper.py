@@ -377,7 +377,10 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
     kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=SCAN_BEAM if fast else 5,
               vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False)
     if prompt:
-        kw["initial_prompt"] = prompt[:400]
+        # 6.45.0: as hotwords, which faster-whisper gives the model for every 30 s window. An initial_prompt is only
+        # for the first window when condition_on_previous_text is off (faster-whisper drops it after that), so names
+        # and emotes were only spelled right in a stretch's first 30 seconds. The batched pipeline takes hotwords too
+        kw["hotwords"] = prompt[:400]
     batch = _batch_size(device, len(audio) / 16000)
     pipe = _pipeline(model) if batch else None
     if pipe is not None:
@@ -389,6 +392,8 @@ def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bo
             segs, _ = model.transcribe(audio, **kw)
         except TypeError:                      # an older faster-whisper without some of these options
             kw.pop("condition_on_previous_text", None)
+            if kw.pop("hotwords", None):
+                kw["initial_prompt"] = prompt[:400]
             segs, _ = model.transcribe(audio, **kw)
     words = []
     total = max(0.1, len(audio) / 16000)

@@ -827,5 +827,24 @@ busy_job["status"] = "done"
 server.projects.clear()
 server.projects.update(saved_projects)
 
+
+# 6.45.0: on the GPU, no more pieces than it encodes at once (the 4th went to the CPU), and pieces wait for it
+from unittest import mock as _m  # noqa: E402
+with _m.patch.object(vodexport.os, "cpu_count", lambda: 32):
+    with _m.patch.object(vodexport, "_on_gpu", lambda ro: True):
+        _gp = vodexport.picture_pieces(3600, object())
+    with _m.patch.object(vodexport, "_on_gpu", lambda ro: False):
+        _cp = vodexport.picture_pieces(3600, object())
+check("GPU: pieces capped at what it encodes at once; the CPU still gets more", _gp == vodexport.render.HW_SLOTS and _cp == 4, (_gp, _cp))
+_waited = []
+_real_rc = vodexport.render.render_clip
+vodexport.render.render_clip = lambda *a, **k: _waited.append(k.get("wait_gpu"))
+try:
+    _pic = vodexport._Picture("v.mp4", 0.0, 2.0, vodexport.render.RenderOpts(), {"fps": 30.0}, tempfile.mkdtemp(), 2, lambda: None, lambda m: None, lambda m: None)
+    _pic.wait(lambda: None)
+finally:
+    vodexport.render.render_clip = _real_rc
+check("each piece waits for the GPU rather than going to the CPU", _waited == [True, True], _waited)
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

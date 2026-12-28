@@ -48,7 +48,9 @@ MOVED = {
                 "_reusable", "_download_bytes", "_download_sig", "_carry_caches", "_drop_leftovers", "_fragmented", "_rejoin", "_unfragment", "_join_line", "_file_size", "_join_progress", "_move_over", "kill_tree", "_ytdlp_module",
                 "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
-                "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times"],
+                "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times",
+                # 6.45.0
+                "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_twitch_token", "_update_ytdlp", "tdl_video_cmd"],
     "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
@@ -78,7 +80,8 @@ MOVED = {
                "DARK_LUMA", "SEEN_LUMA", "SEEN_SHARE", "BLUR_SHARP", "picture_check", "audio_peak",
                "read_through", "_crop_failed", "_graph_failed", "LOOKS", "look_filter", "look_values", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
                "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph",
-               "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM"],
+               "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM",
+               "_AMF_SPEED", "_HW_Q", "_QSV_SPEED"],
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",
@@ -112,7 +115,9 @@ SERVER_MOVED = {
                   "SCAN_STEP", "SMALL_STEP", "LISTEN_WAIT", "STALL_AFTER", "SAVE_EVERY", "TOO_MUCH_BAD", "GUESS",
                   "_where", "_speed_file", "speed", "_remember", "_left", "fmt_left",
                   # 5.23.1: what a job waiting for Whisper says
-                  "WHO", "waiting_text"],
+                  "WHO", "waiting_text",
+                  # 6.45.0
+                  "_emotes_used", "_used_cache"],
     "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "live_on_moment", "_live_delay",
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "keep_place", "_newer_edits", "live_view",

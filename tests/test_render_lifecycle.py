@@ -489,6 +489,34 @@ back = {x["id"]: x for x in persist.restore_queue(saved)}
 check("a finished clip comes back with its history", back.get("ok1", {}).get("history", [{}])[0].get("outcome") == "done", back.get("ok1"))
 check("a failed one comes back failed, with its kind", back.get("past", {}).get("error_kind") == "source_range", back.get("past"))
 
+# 9. 6.45.0: two saves at once land in order: the older copy can't be written last over the newer one
+import threading as _th  # noqa: E402
+
+_real_write, _entered, _calls = persist.write_json, _th.Event(), [0]
+
+
+def _slow_first(path, data, *a, **k):
+    _calls[0] += 1
+    if _calls[0] == 1:
+        _entered.set()
+        time.sleep(0.4)          # the first (older) save is slow to write
+    return _real_write(path, data, *a, **k)
+
+
+_tgt = next(x for x in server.queue if x.get("status") != "cancelled")
+with patch.object(persist, "write_json", _slow_first):
+    with server.queue_lock:
+        _tgt.pop("order_mark", None)
+    older = _th.Thread(target=server.save_queue)
+    older.start()
+    _entered.wait(5)
+    with server.queue_lock:
+        _tgt["order_mark"] = "newer"
+    server.save_queue()
+    older.join(5)
+_mark = {x["id"]: x.get("order_mark") for x in persist.read_json(server.QUEUE_FILE)["items"]}.get(_tgt["id"])
+check("two saves at once: the newer one is what's on disk", _mark == "newer", _mark)
+
 server.SHUTTING_DOWN[0] = True
 srv.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

@@ -550,5 +550,46 @@ if shutil.which("ffmpeg"):
 else:
     print("[skip] no ffmpeg here: the edit isn't rendered")
 
+# 6.45.0: a join that stops part way leaves no half-written video under the export's name
+_jd = tempfile.mkdtemp(prefix="vc_join_")
+_jparts = [os.path.join(_jd, n) for n in ("a.mp4", "b.mp4")]
+for _p in _jparts:
+    open(_p, "wb").write(b"x" * 2000)
+_jout = os.path.join(_jd, "My segment.mp4")
+_real_run, _real_audio = _vx._run_ffmpeg, segments._has_audio
+
+
+def _half_then_full(cmd, *a, **k):
+    open(cmd[-1], "wb").write(b"half a video" * 1000)
+    raise RuntimeError("ffmpeg failed:\nNo space left on device")
+
+
+def _half_then_stop(cmd, *a, **k):
+    open(cmd[-1], "wb").write(b"half a video" * 1000)
+    raise engine.Cancelled()
+
+
+def _whole(cmd, *a, **k):
+    open(cmd[-1], "wb").write(b"a whole video" * 1000)
+
+
+segments._has_audio = lambda p: False
+try:
+    for _name, _fake in (("a full drive", _half_then_full), ("Stop", _half_then_stop)):
+        _vx._run_ffmpeg = _fake
+        try:
+            segments.join(_jparts, _jout)
+        except (RuntimeError, engine.Cancelled):
+            pass
+        _left = [f for f in os.listdir(_jd) if f not in ("a.mp4", "b.mp4")]
+        check(f"join stopped by {_name}: no half-written video left, under its name or another", not _left, _left)
+    _vx._run_ffmpeg = _whole
+    segments.join(_jparts, _jout)
+    _left = sorted(f for f in os.listdir(_jd) if f not in ("a.mp4", "b.mp4"))
+    check("join that works: the video gets its name, nothing else left", _left == ["My segment.mp4"]
+          and open(_jout, "rb").read().startswith(b"a whole video"), _left)
+finally:
+    _vx._run_ffmpeg, segments._has_audio = _real_run, _real_audio
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

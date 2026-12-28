@@ -171,4 +171,117 @@ with tempfile.TemporaryDirectory() as td:
             assert found_in(good)
         assert engine.which("crtool-missing") is None
 
-print("PASSED: pinned FFmpeg download, checksums, shared/static installs that never mix, and unreadable folders skipped")
+# 6.45.0: yt-dlp ------------------------------------------------------------------------------------------
+import time  # noqa: E402
+
+with tempfile.TemporaryDirectory() as td:
+    app_tools, data_tools = Path(td) / "app", Path(td) / "data"
+    app_tools.mkdir()
+    data_tools.mkdir()
+    (data_tools / "yt-dlp.exe").write_bytes(b"updated in the spring")
+    (app_tools / "yt-dlp.exe").write_bytes(b"shipped with this version")
+    os.utime(data_tools / "yt-dlp.exe", (time.time() - 90 * 86400,) * 2)
+    with mock.patch.object(engine.paths, "tools_dirs", lambda: [data_tools, app_tools]):
+        # an old updated copy no longer hides the newer one an app update shipped
+        assert os.path.normcase(engine.which("yt-dlp")) == os.path.normcase(str(app_tools / "yt-dlp.exe"))
+        os.utime(data_tools / "yt-dlp.exe")
+        assert os.path.normcase(engine.which("yt-dlp")) == os.path.normcase(str(data_tools / "yt-dlp.exe"))
+        (data_tools / "crtool2.exe").write_bytes(b"x")
+        (app_tools / "crtool2.exe").write_bytes(b"y")
+        os.utime(data_tools / "crtool2.exe", (time.time() - 90 * 86400,) * 2)
+        assert os.path.normcase(engine.which("crtool2")) == os.path.normcase(str(data_tools / "crtool2.exe")), \
+            "other tools: the first folder still wins"
+
+    # an update is checked against the release's SHA-256 and run once before it replaces the copy you have
+    tools_setup.paths.TOOLS_WRITE = data_tools
+    target = data_tools / "yt-dlp.exe"
+    target.write_bytes(b"old yt-dlp")
+    new_bytes = b"new yt-dlp"
+
+    def fake_dl(url, dest, progress=None, check=None):
+        open(dest, "wb").write(new_bytes)
+        return dest
+
+    good_sum = __import__("hashlib").sha256(new_bytes).hexdigest()
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": "0" * 64)):
+        try:
+            tools_setup.get_ytdlp()
+        except RuntimeError as e:
+            assert "checksum" in str(e)
+        else:
+            raise AssertionError("a yt-dlp that didn't match its checksum was put in place")
+    assert target.read_bytes() == b"old yt-dlp" and not (data_tools / "yt-dlp.new.exe").exists()
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "")):
+        try:
+            tools_setup.get_ytdlp()
+        except RuntimeError as e:
+            assert "didn't start" in str(e)
+        else:
+            raise AssertionError("a yt-dlp that didn't run was put in place")
+    assert target.read_bytes() == b"old yt-dlp"
+    got = []
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.20")):
+        tools_setup.get_ytdlp(log=got.append)
+    assert target.read_bytes() == new_bytes and not (data_tools / "yt-dlp.new.exe").exists(), listing(str(data_tools))
+    assert any("2026.12.20" in m for m in got), got
+
+    # 6.45.0: the copy the last update put aside is still running (it can't be deleted): the update still goes in
+    old_copy = data_tools / "yt-dlp.old.exe"
+    old_copy.write_bytes(b"still recording a live stream")
+    real_remove = os.remove
+
+    def locked_remove(p, *a, **k):
+        if os.path.normcase(str(p)) == os.path.normcase(str(old_copy)):
+            raise PermissionError(13, "Access is denied", str(p))
+        return real_remove(p, *a, **k)
+
+    new_bytes = b"newer yt-dlp"
+    good_sum = __import__("hashlib").sha256(new_bytes).hexdigest()
+    with (mock.patch.object(tools_setup, "download", fake_dl), mock.patch.object(tools_setup.os, "remove", locked_remove),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27")):
+        tools_setup.get_ytdlp()
+    assert target.read_bytes() == new_bytes and old_copy.read_bytes() == b"still recording a live stream", listing(str(data_tools))
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27")):
+        tools_setup.get_ytdlp()        # nothing running now: the copies put aside are cleared
+    assert not [f for f in listing(str(data_tools)) if f.startswith("yt-dlp.old")], listing(str(data_tools))
+
+    # checked on its own about once a day: only a newer release is fetched, and not again before min_age
+    fetched = []
+    with (mock.patch.object(tools_setup.paths, "IS_WIN", True),
+          mock.patch.object(tools_setup, "have", lambda n: str(target)),
+          mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.27"),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.20"),
+          mock.patch.object(tools_setup, "get_ytdlp", lambda log=None, *a: fetched.append(1))):
+        assert tools_setup.update_ytdlp_if_old() is True and fetched == [1]
+        assert tools_setup.update_ytdlp_if_old() is False and fetched == [1], "checked again within a day"
+        assert tools_setup.update_ytdlp_if_old(min_age=0) is True and len(fetched) == 2
+    with (mock.patch.object(tools_setup.paths, "IS_WIN", True),
+          mock.patch.object(tools_setup, "have", lambda n: str(target)),
+          mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.20"),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.20"),
+          mock.patch.object(tools_setup, "get_ytdlp", lambda log=None, *a: fetched.append(1))):
+        assert tools_setup.update_ytdlp_if_old(min_age=0) is False and len(fetched) == 2, "already the latest"
+
+    # one tool that fails says why, not always "check your internet connection"
+    for deno_there in (True, False):        # Deno comes too when it's missing (6.44.0); yt-dlp's own failure is still said
+        with (mock.patch.object(tools_setup.paths, "IS_WIN", True), mock.patch.object(tools_setup.paths, "ensure_dirs", lambda: None),
+              mock.patch.object(tools_setup, "have", lambda n, d=deno_there: "deno.exe" if (n == "deno" and d) else None),
+              mock.patch.object(tools_setup, "get_deno", lambda *a, **k: None),
+              mock.patch.object(tools_setup, "get_ytdlp", mock.Mock(side_effect=PermissionError("Access is denied")))):
+            try:
+                tools_setup.setup(["ytdlp"])
+            except RuntimeError as e:
+                assert "Access is denied" in str(e) and "internet" not in str(e), str(e)
+            else:
+                raise AssertionError("a failed update raised nothing")
+
+print("PASSED: pinned FFmpeg download, checksums, shared/static installs that never mix, and unreadable folders skipped; "
+      "the newest yt-dlp used, updated safely, and checked on its own")

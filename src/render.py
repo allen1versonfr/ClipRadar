@@ -1385,7 +1385,7 @@ def video_encoder(o: RenderOpts, *, probe: bool = True) -> tuple:
         hw = _encoder_choice("hevc", _HW_HEVC, probe) if o.hw_encode else None
         if not hw:
             return x265
-        return _with_rate(hw, _rate_args(o), _nv)
+        return _with_rate(hw, _rate_args(o), _nv, o.crf + dq - 20, getattr(o, "speed", "balanced"))
     rate = _rate_args(o)
     x_pre, dq, _nv = SPEEDS.get(getattr(o, "speed", "balanced"), SPEEDS["balanced"])
     crf = min(max(o.crf + dq, 12), 36)
@@ -1394,7 +1394,7 @@ def video_encoder(o: RenderOpts, *, probe: bool = True) -> tuple:
     if not o.hw_encode:
         return x264
     hw = _encoder_choice("hw", _HW, probe)
-    return _with_rate(hw, rate, _nv) if hw else x264
+    return _with_rate(hw, rate, _nv, crf - 20, getattr(o, "speed", "balanced")) if hw else x264
 
 
 def _encoder_choice(key: str, choices: list, probe: bool):
@@ -1428,21 +1428,42 @@ def _probe_hw(key: str, choices: list):
         return result
 
 
-def _with_rate(hw: tuple, rate: list, nv_preset: str) -> tuple:
+# 6.45.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
+# and High quality made the same file). AMF's -quality and QSV's -preset, by the speed's own name (wide_* too).
+# Balanced keeps what every render had before; AMF has no step above "quality", so High differs by its quality number
+_AMF_SPEED = {"fast": "speed", "balanced": "quality", "high": "quality"}
+_QSV_SPEED = {"fast": "veryfast", "balanced": "medium", "high": "slow"}
+_HW_Q = ("-cq", "-global_quality", "-qp_i", "-qp_p", "-qp_b")     # each GPU encoder's constant-quality numbers
+
+
+def _with_rate(hw: tuple, rate: list, nv_preset: str, shift: int = 0, speed: str = "balanced") -> tuple:
+    """The GPU encoder's arguments for this render. shift: how far the quality asked for is from the one the GPU
+    numbers in _HW stand for (CRF 20); 6.45.0: they were fixed, so Quality (and Advanced › quality) did nothing on
+    the GPU. Positive is smaller files, negative is better pictures, as with CRF."""
     name, args = hw
-    if rate:          # a target bitrate: swap the GPU encoder's quality setting for it
-        keep, skip = [], {"-cq", "-global_quality", "-qp_i", "-qp_p", "-qp_b", "-b:v", "-rc"}
-        i = 0
-        while i < len(args):
-            if args[i] in skip:
+    base = str(speed or "balanced").rsplit("_", 1)[-1]
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if rate and a in (*_HW_Q, "-b:v", "-rc"):       # a target bitrate: swap the GPU encoder's quality setting for it
+            i += 2
+            continue
+        if a in _HW_Q and i + 1 < len(args) and shift:
+            try:
+                out += [a, str(min(max(int(args[i + 1]) + shift, 1), 51))]
                 i += 2
                 continue
-            keep.append(args[i])
-            i += 1
-        return name, keep + rate
-    if name.endswith("_nvenc"):       # the effort setting picks NVENC's preset too (p3 / p5 / p7)
-        return name, [nv_preset if a == "p5" else a for a in args]
-    return name, args
+            except ValueError:
+                pass
+        if name.endswith("_nvenc") and a == "p5":      # the effort setting picks NVENC's preset too (p3 / p5 / p7)
+            a = nv_preset
+        elif name.endswith("_amf") and i and args[i - 1] == "-quality":
+            a = _AMF_SPEED.get(base, a)
+        elif name.endswith("_qsv") and i and args[i - 1] == "-preset":
+            a = _QSV_SPEED.get(base, a)
+        out.append(a)
+        i += 1
+    return name, out + rate
 
 
 def write_srt(words: list, o: "RenderOpts", path: str, clip_len: float):
@@ -1694,7 +1715,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 check: Check = _noop, words: Optional[list] = None,
                 censor: Optional[list] = None, censor_mode: str = "off", framing: Optional[dict] = None,
                 warn: Log = _noop, diag: Optional[dict] = None, audio_src: str = "", faststart: bool = True,
-                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None) -> str:
+                picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None,
+                wait_gpu: bool = False) -> str:
     """words: transcript (times relative to clip_start) to caption with; transcribed here if None.
     censor: [(start, end)] spans (relative) to mute ("mute") or bleep ("bleep").
     faststart: the index at the front of the file (+faststart), which FFmpeg does by writing the whole file a second time
@@ -1708,7 +1730,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     picture_only: no sound in the file (5.7.3: Export VOD makes the picture while the songs are erased, and puts the
     sound on after). frames: exactly that many frames (a piece of a picture made in pieces side by side, so the pieces
     add up to the whole to the frame). threads: FFmpeg's -threads instead of Settings › Performance's (an export uses
-    every core, [])."""
+    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.45.0: the pieces)."""
     diag = diag if diag is not None else {}
     info = probe(video)
     if picture_only:
@@ -2036,6 +2058,11 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             while not slot and time.monotonic() < until:
                 check()
                 slot = _hw_slots.acquire(timeout=max(0.0, min(0.2, until - time.monotonic())))
+        # 6.45.0: a piece of a picture made side by side waits for the GPU rather than going to the CPU: one piece
+        # made several times slower held the whole picture up, and came out at another encoder's quality
+        while not slot and wait_gpu:
+            check()
+            slot = _hw_slots.acquire(timeout=0.2)
         if not slot:
             diag["fallback"] = f"{HW_SLOTS} renders already on the GPU, used the CPU"
             enc_name, enc_args = cpu_name, cpu_args

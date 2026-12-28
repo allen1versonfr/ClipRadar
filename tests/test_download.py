@@ -14,6 +14,7 @@ called stalled; and stopping it killed only yt-dlp's launcher while the real dow
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -71,6 +72,14 @@ if mode == "append":       # 5.34.0: Twitch's MP4 pieces, each added to vod.mp4.
             f.write(open(piece, "rb").read()); f.flush(); os.remove(piece); time.sleep(1)
     os.replace(out + ".part", out)
     sys.exit(0)
+if mode == "skips":         # 6.45.0: two pieces given up on (one reported twice), and retries paused between
+    assert "fragment:exp=1:10" in sys.argv, sys.argv
+    print("[download] Got error: HTTP Error 503. Retrying fragment 7 (1/20)...", flush=True)
+    print("[download] fragment not found; Skipping fragment 7 ...", flush=True)
+    print("[download] Skipping fragment 7 ...", flush=True)
+    print("[download] Skipping fragment 12 ...", flush=True)
+    open(out, "wb").write(b"x" * 100000)
+    sys.exit(0)
 if mode in ("join", "handoff"):
     with open(out, "wb") as f:                     # the downloaded pieces, before they're joined
         f.write(b"x" * 100000 * int(os.environ["FAKE_JOIN_S"]))
@@ -117,6 +126,11 @@ check("quiet but still writing its file: the download finishes", r is not None a
 check("the step says the video is being put together", any("together" in s for s in steps), steps[-3:])
 pcts = [int(s.rsplit(" ", 1)[1].rstrip("%")) for s in steps if s.startswith("Putting the video together, ")]
 check("and how far the joining has got", pcts and all(0 < p <= 100 for p in pcts) and pcts == sorted(pcts), steps[-5:])
+
+# 6.45.0: pieces yt-dlp left out are counted and said, not only in the last lines of its output
+logs.clear()
+r, err, took = run("skips")
+check("pieces left out of the download: said, with how many", r is not None and any("2 piece(s)" in m for m in logs), (err, logs[-3:]))
 
 # 5.34.0: joining Twitch's MP4 pieces keeps the total the same (each piece added, then deleted): still progress
 steps.clear()
@@ -447,9 +461,21 @@ finally:
 
 # TwitchDownloader: its output only becomes vod.mp4 when it says it's done
 TDL = r"""
-import os, sys, time
+import json, os, sys, time
 out = sys.argv[sys.argv.index("-o") + 1]
 mode = os.environ["TDL_MODE"]
+open(out + ".args", "w").write(json.dumps(sys.argv[1:]))
+overwrite = "--collision" in sys.argv and sys.argv[sys.argv.index("--collision") + 1] == "Overwrite"
+if os.path.exists(out) and not overwrite:
+    print("The file already exists. Overwrite? [Y] Yes / [N] No / [E] Exit: ", flush=True)
+    sys.exit(1)            # TwitchDownloader's Prompt, with nothing to read on stdin
+if sys.argv[1] == "chatdownload":
+    open(out, "w").write(json.dumps({"comments": [{"content_offset_seconds": 1.0, "message": {"body": "W"}, "commenter": {"name": "a"}}]}))
+    sys.exit(0)
+if "--temp-path" in sys.argv:
+    tp = sys.argv[sys.argv.index("--temp-path") + 1]
+    os.makedirs(os.path.join(tp, "piece"), exist_ok=True)
+    open(os.path.join(tp, "piece", "0.ts"), "wb").write(b"x" * 100)
 print("[STATUS] - Downloading 50%", flush=True)
 open(out, "wb").write(b"x" * 4096)
 if mode == "fail":
@@ -496,9 +522,28 @@ try:
         elif mode == "ok":
             check("TwitchDownloader finished: its file becomes vod.mp4",
                   isinstance(res, tuple) and res[0].endswith("vod.mp4") and not os.path.exists(os.path.join(wd, engine.TDL_PART)), res)
+            dl_dir = os.path.dirname(res[0]) if isinstance(res, tuple) else wd
+            args = json.load(open(os.path.join(dl_dir, engine.TDL_PART + ".args")))
+            # 6.45.0: never asks "overwrite?", keeps its pieces beside the download (not on C:), and takes Download quality
+            check("TwitchDownloader: overwrites, its pieces beside the download, the quality asked for",
+                  args[args.index("--collision") + 1] == "Overwrite" and args[args.index("-q") + 1] == "1080p"
+                  and args[args.index("--temp-path") + 1] == os.path.join(dl_dir, acquire.TDL_CACHE), args)
+            check("TwitchDownloader: its pieces are deleted afterwards", not os.path.exists(os.path.join(dl_dir, acquire.TDL_CACHE)))
         else:
             check("a stuck TwitchDownloader is stopped instead of waited for for ever",
                   isinstance(res, str) and has_vod is None and took < 30, (res, round(took, 1)))
+    # 6.45.0: a chat.part.json left by a chat download that was stopped no longer stops every later one
+    os.environ["TDL_MODE"] = "ok"
+    wd = tempfile.mkdtemp(prefix="vc_tdl_chat_")
+    open(os.path.join(wd, "chat.part.json"), "w").write('{"comments": [')
+    chat = acquire._download_chat("https://www.twitch.tv/videos/1", "1", wd, logs.append)
+    check("a chat.part.json left behind: the chat still downloads", len(chat) == 1 and os.path.isfile(os.path.join(wd, "chat.json")), chat)
+    # 6.45.0: a full drive isn't handed to TwitchDownloader to fill the same way
+    check("full drive: not tried with TwitchDownloader", acquire._DISK_FULL.search("ERROR: [Errno 28] No space left on device")
+          and acquire._DISK_FULL.search("There is not enough space on the disk") and not acquire._DISK_FULL.search("HTTP Error 403"))
+    check("TwitchDownloader: sign-in passed, Best available asks for no quality",
+          "--oauth" in acquire.tdl_video_cmd("t", "1", "o", "c", 0, "abc") and "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", 0)
+          and "--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", 720))
 finally:
     builtins.__import__ = real_import
     engine.which = acquire.which = real_which
