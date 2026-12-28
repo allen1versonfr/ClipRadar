@@ -465,6 +465,7 @@ import json, os, sys, time
 out = sys.argv[sys.argv.index("-o") + 1]
 mode = os.environ["TDL_MODE"]
 open(out + ".args", "w").write(json.dumps(sys.argv[1:]))
+open(out + ".tries", "a").write(json.dumps(sys.argv[1:]) + "\n")
 overwrite = "--collision" in sys.argv and sys.argv[sys.argv.index("--collision") + 1] == "Overwrite"
 if os.path.exists(out) and not overwrite:
     print("The file already exists. Overwrite? [Y] Yes / [N] No / [E] Exit: ", flush=True)
@@ -472,6 +473,10 @@ if os.path.exists(out) and not overwrite:
 if sys.argv[1] == "chatdownload":
     open(out, "w").write(json.dumps({"comments": [{"content_offset_seconds": 1.0, "message": {"body": "W"}, "commenter": {"name": "a"}}]}))
     sys.exit(0)
+q = sys.argv[sys.argv.index("-q") + 1] if "-q" in sys.argv else ""
+if mode == "refuse_hi" and q in ("", "1440p", "2160p"):
+    print("[ERROR] - Response status code does not indicate success: 403 (Forbidden).", flush=True)
+    sys.exit(1)
 if "--temp-path" in sys.argv:
     tp = sys.argv[sys.argv.index("--temp-path") + 1]
     os.makedirs(os.path.join(tp, "piece"), exist_ok=True)
@@ -532,6 +537,64 @@ try:
         else:
             check("a stuck TwitchDownloader is stopped instead of waited for for ever",
                   isinstance(res, str) and has_vod is None and took < 30, (res, round(took, 1)))
+    # 6.46.0: Best, 1440p or 2160p refused by Twitch: tried once more at 1080p; 1080p refused isn't tried again
+    os.environ["TDL_MODE"] = "refuse_hi"
+    acquire.DOWNLOAD_STALL_S = 60
+    for asked, want_qs in ((1440, ["1440p", "1080p"]), (0, ["", "1080p"])):
+        wd = tempfile.mkdtemp(prefix="vc_tdl_hi_")
+        logs.clear()
+        res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, asked, "", logs.append, lambda f: None,
+                                     steps.append, lambda: None)
+        dl_dir = os.path.dirname(res[0])
+        tries = [json.loads(x) for x in open(os.path.join(dl_dir, engine.TDL_PART + ".tries"))]
+        qs = [a[a.index("-q") + 1] if "-q" in a else "" for a in tries]
+        check(f"{asked or 'Best'} refused: downloaded at 1080p instead, and said", qs == want_qs and res[0].endswith("vod.mp4")
+              and any("Trying 1080p" in m for m in logs), (qs, logs[-3:]))
+    check("which qualities are tried", acquire.tdl_heights(720) == [720] and acquire.tdl_heights(1080) == [1080]
+          and acquire.tdl_heights(2160) == [2160, 1080] and acquire.tdl_heights(0) == [0, 1080])
+
+    # 6.46.0: with no sign-in under Settings › Twitch, the one in the browser under Use cookies from (read on this PC)
+    import types as _types  # noqa: E402
+    from unittest import mock as _mock  # noqa: E402
+    _tok = "abcdefghij0123456789abcdefghij"
+    _asked = []
+
+    class _Cookie:
+        def __init__(self, name, value, domain):
+            self.name, self.value, self.domain = name, value, domain
+
+    def _jar(name, profile=None, logger=None, keyring=None, container=None):
+        _asked.append((name, profile, keyring, container))
+        if name == "edge":
+            raise RuntimeError("Failed to decrypt with DPAPI")
+        return [_Cookie("auth-token", "nope", ".example.com"), _Cookie("auth-token", _tok, ".twitch.tv"),
+                _Cookie("persistent", "x", ".twitch.tv")]
+
+    _fake = _types.SimpleNamespace(YDLLogger=type("YDLLogger", (), {}), extract_cookies_from_browser=_jar)
+    with _mock.patch.dict(sys.modules, {"yt_dlp.cookies": _fake}), _mock.patch.object(acquire, "_twitch_token", lambda: ""):
+        logs.clear()
+        check("Firefox's Twitch sign-in is found", acquire._browser_twitch_token("firefox", logs.append) == _tok
+              and not any(_tok in m for m in logs), logs)
+        check("a profile and container are passed on", acquire._browser_twitch_token("firefox:work::none") == _tok
+              and _asked[-1] == ("firefox", "work", None, "none"), _asked[-1])
+        check("a browser that can't be read: no sign-in, and said", acquire._browser_twitch_token("edge", logs.append) == ""
+              and "Couldn't read" in logs[-1], logs[-1:])
+        check("no browser chosen: nothing read", acquire._browser_twitch_token("") == "" and len(_asked) == 3)
+        os.environ["TDL_MODE"] = "ok"
+        wd = tempfile.mkdtemp(prefix="vc_tdl_ff_")
+        res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 1080, "firefox", logs.append, lambda f: None,
+                                     steps.append, lambda: None)
+        args = json.load(open(os.path.join(os.path.dirname(res[0]), engine.TDL_PART + ".args")))
+        check("TwitchDownloader gets the browser's sign-in", args[args.index("--oauth") + 1] == _tok, args)
+    with _mock.patch.dict(sys.modules, {"yt_dlp.cookies": _fake}), _mock.patch.object(acquire, "_twitch_token", lambda: "settings0123456789abcdefghij"):
+        wd = tempfile.mkdtemp(prefix="vc_tdl_ff2_")
+        n = len(_asked)
+        res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 1080, "firefox", logs.append, lambda f: None,
+                                     steps.append, lambda: None)
+        args = json.load(open(os.path.join(os.path.dirname(res[0]), engine.TDL_PART + ".args")))
+        check("Settings › Twitch's sign-in comes first, and the browser isn't read",
+              args[args.index("--oauth") + 1] == "settings0123456789abcdefghij" and len(_asked) == n, args)
+
     # 6.45.0: a chat.part.json left by a chat download that was stopped no longer stops every later one
     os.environ["TDL_MODE"] = "ok"
     wd = tempfile.mkdtemp(prefix="vc_tdl_chat_")
