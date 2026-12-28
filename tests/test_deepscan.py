@@ -417,7 +417,7 @@ check("... nor a job that doesn't say how far it's got", vodexport._job_view(ser
 for x in (j, j2, job):
     x["status"] = "done"
 
-# 6.44.0: the emotes chat used, counted once per message
+# 6.45.0: the emotes chat used, counted once per message
 _es = types.SimpleNamespace(by_name={"KEKW": 1, "ICANT": 1})
 _chat = [(1.0, "KEKW KEKW lol", "a", ""), (2.0, "ICANT", "b", ""), (3.0, "KEKW", "c", ""), (4.0, "hi", "d", "")]
 check("emotes chat used: once per message", listening._emotes_used(_chat, _es) == {"KEKW": 2, "ICANT": 1}, listening._emotes_used(_chat, _es))

@@ -489,7 +489,7 @@ back = {x["id"]: x for x in persist.restore_queue(saved)}
 check("a finished clip comes back with its history", back.get("ok1", {}).get("history", [{}])[0].get("outcome") == "done", back.get("ok1"))
 check("a failed one comes back failed, with its kind", back.get("past", {}).get("error_kind") == "source_range", back.get("past"))
 
-# 9. 6.44.0: two saves at once land in order: the older copy can't be written last over the newer one
+# 9. 6.45.0: two saves at once land in order: the older copy can't be written last over the newer one
 import threading as _th  # noqa: E402
 
 _real_write, _entered, _calls = persist.write_json, _th.Event(), [0]

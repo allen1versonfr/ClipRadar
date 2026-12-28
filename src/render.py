@@ -151,18 +151,101 @@ def final_size(o: "RenderOpts") -> tuple:
     return (_even(w * k), _even(h * k)) if k < 0.999 else (w, h)
 
 
-def audio_filter(o: "RenderOpts") -> str:
-    """Audio chain for an export: optional noise reduction and voice clarity, then loudness to the
-    preset's target (or just a peak limiter), at 48 kHz."""
+def _pre_filters(o: "RenderOpts") -> list:
+    """Noise reduction and voice clarity, when they're on: what comes before loudness."""
     f = []
     if getattr(o, "denoise", False):
         f.append("afftdn=nr=12:nf=-40")
     if getattr(o, "voice", False):
         f.append("highpass=f=80,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=200:makeup=2")
-    lufs = float(getattr(o, "loudness", -14.0) or 0)
+    return f
+
+
+def _target(o: "RenderOpts") -> float:
+    return float(getattr(o, "loudness", -14.0) or 0)
+
+
+# 6.44.0: loudness in two steps. loudnorm on its own (one pass) can't know how loud the whole clip is, so it keeps
+# turning the volume up and down as it goes ("dynamic" mode): quiet talk is pushed up, a shout is squeezed, and the
+# result lands near the target rather than on it. Measured first (render_clip measures the clip while its captions
+# and faces are worked out, so the render isn't longer), loudnorm turns the whole clip up or down once (linear=true)
+# and keeps the sound as it was. Where one change can't reach the target without its peaks going over -1.5 dBTP,
+# loudnorm itself goes back to the old way for that clip; a clip that couldn't be measured uses the old way too.
+LOUD_KEYS = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+_LOUD_JSON = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.S)
+
+
+def loudnorm(lufs: float, measured: Optional[dict] = None) -> str:
+    base = f"loudnorm=I={lufs:g}:TP=-1.5:LRA=11"
+    if not measured:
+        return base
+    m = measured
+    return (f"{base}:measured_I={m['input_i']:.2f}:measured_TP={m['input_tp']:.2f}:measured_LRA={m['input_lra']:.2f}"
+            f":measured_thresh={m['input_thresh']:.2f}:offset={m['target_offset']:.2f}:linear=true")
+
+
+def parse_loudness(text: str) -> Optional[dict]:
+    """loudnorm's print_format=json report (FFmpeg's log) as numbers, or None: no report, or a silent clip
+    (-inf), whose one change would be meaningless."""
+    found = _LOUD_JSON.findall(text or "")
+    if not found:
+        return None
+    import json
+    try:
+        raw = json.loads(found[-1])
+        out = {k: float(raw[k]) for k in LOUD_KEYS}
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not all(math.isfinite(v) for v in out.values()) or out["input_i"] < -70:
+        return None
+    return out
+
+
+def measure_loudness(o: "RenderOpts", src: str, start: float, length: float, timeout: Optional[float] = None) -> Optional[dict]:
+    """How loud start..start+length of src's sound is, after noise reduction and voice clarity (as the export hears
+    it), or None when it can't be measured. Only the sound is read (about a second for a 30 s clip, measured on a
+    4-core container), on its own thread while the captions and faces are worked out."""
+    lufs = _target(o)
+    if lufs >= 0:
+        return None
+    af = ",".join([*_pre_filters(o), loudnorm(lufs) + ":print_format=json"])
+    cmd = [ffmpeg(), "-hide_banner", "-nostats", "-nostdin", *(["-ss", f"{start:.3f}"] if start > 0 else []),
+           "-t", f"{max(0.1, length):.3f}", "-i", src, "-map", "0:a:0", "-vn", "-sn", "-dn", "-af", af, "-f", "null", "-"]
+    try:
+        p = procjob.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
+                        timeout=timeout or max(30.0, length))
+    except Exception:      # noqa: BLE001  not measured: the one-pass way
+        return None
+    return parse_loudness(p.stderr) if p.returncode == 0 else None
+
+
+class _Loudness:
+    """measure_loudness on its own thread, started early in render_clip and collected when the sound is put
+    together."""
+
+    def __init__(self, *args):
+        self.value: Optional[dict] = None
+        self._t = threading.Thread(target=self._run, args=args, daemon=True, name="loudness")
+        self._t.start()
+
+    def _run(self, *args):
+        self.value = measure_loudness(*args)
+
+    def result(self, wait: float = 60.0) -> Optional[dict]:
+        self._t.join(wait)
+        return self.value
+
+
+def audio_filter(o: "RenderOpts", measured: Optional[dict] = None) -> str:
+    """Audio chain for an export: optional noise reduction and voice clarity, then loudness to the
+    preset's target (or just a peak limiter), at 48 kHz. measured: measure_loudness's answer for this clip,
+    for a one-step change (6.44.0); without it, loudnorm's one-pass way."""
+    f = _pre_filters(o)
+    lufs = _target(o)
     gain = max(-12.0, min(12.0, float(getattr(o, "gain_db", 0) or 0)))
     if lufs < 0:
-        f.append(f"loudnorm=I={lufs:g}:TP=-1.5:LRA=11")
+        f.append(loudnorm(lufs, measured))
         if gain:
             # after evening out (which would undo it if it came first), then peaks kept under -1 dB.
             # Raising loudnorm's own target instead measured *quieter* on peaky audio (true-peak bound).
@@ -1345,7 +1428,7 @@ def _probe_hw(key: str, choices: list):
         return result
 
 
-# 6.44.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
+# 6.45.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
 # and High quality made the same file). AMF's -quality and QSV's -preset, by the speed's own name (wide_* too).
 # Balanced keeps what every render had before; AMF has no step above "quality", so High differs by its quality number
 _AMF_SPEED = {"fast": "speed", "balanced": "quality", "high": "quality"}
@@ -1355,7 +1438,7 @@ _HW_Q = ("-cq", "-global_quality", "-qp_i", "-qp_p", "-qp_b")     # each GPU enc
 
 def _with_rate(hw: tuple, rate: list, nv_preset: str, shift: int = 0, speed: str = "balanced") -> tuple:
     """The GPU encoder's arguments for this render. shift: how far the quality asked for is from the one the GPU
-    numbers in _HW stand for (CRF 20); 6.44.0: they were fixed, so Quality (and Advanced › quality) did nothing on
+    numbers in _HW stand for (CRF 20); 6.45.0: they were fixed, so Quality (and Advanced › quality) did nothing on
     the GPU. Positive is smaller files, negative is better pictures, as with CRF."""
     name, args = hw
     base = str(speed or "balanced").rsplit("_", 1)[-1]
@@ -1647,7 +1730,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     picture_only: no sound in the file (5.7.3: Export VOD makes the picture while the songs are erased, and puts the
     sound on after). frames: exactly that many frames (a piece of a picture made in pieces side by side, so the pieces
     add up to the whole to the frame). threads: FFmpeg's -threads instead of Settings › Performance's (an export uses
-    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.44.0: the pieces)."""
+    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.45.0: the pieces)."""
     diag = diag if diag is not None else {}
     info = probe(video)
     if picture_only:
@@ -1664,6 +1747,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     clip_end = min(info["duration"] or clip_end, clip_end)
     length = max(1.0, clip_end - clip_start)
     fr = framing or {}
+    # 6.44.0: the clip's loudness, measured while its captions and faces are worked out below (audio_filter)
+    loud = (_Loudness(o, audio_src or video, 0.0 if audio_src else clip_start, length)
+            if info["has_audio"] and _target(o) < 0 else None)
     work = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(work, exist_ok=True)
     tag = uuid.uuid4().hex[:8]
@@ -1722,6 +1808,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     em_names = emote_marks(title, emotes)[1] if emotes else []
     # inputs: the video, image watermarks, the title's emotes, then audio_src
     ain = f"{len(wm_imgs) + len(em_names) + 1}:a:0" if audio_src else "0:a:0"
+    measured = loud.result() if loud else None
+    diag["loudness"] = "measured" if measured else "one pass"
     af = ""
     spans = []
     for sp in censor or []:
@@ -1732,7 +1820,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     cmd_path = os.path.join(work, f"vc_{tag}.cmd")
     fx_path = os.path.join(work, f"vc_{tag}.fx.wav")
     if spans and info["has_audio"]:
-        graph, commands = mute_graph(spans, length, audio_filter(o), ain, f"vc_{tag}.cmd")
+        graph, commands = mute_graph(spans, length, audio_filter(o, measured), ain, f"vc_{tag}.cmd")
         if commands:
             with open(cmd_path, "w", encoding="utf-8") as f:
                 f.write(commands)
@@ -1750,7 +1838,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         vol = max(0, min(200, int(o.sfx_volume))) / 100
         put = f"[{n}:a:0]volume={vol:.2f},aformat=sample_rates=48000:channel_layouts=stereo"
         if info["has_audio"]:
-            main = af[:-3] if af else f";[{ain}]{audio_filter(o)}"
+            main = af[:-3] if af else f";[{ain}]{audio_filter(o, measured)}"
             af = (f"{main},aformat=sample_rates=48000:channel_layouts=stereo[am_];{put}[fx_];"
                   "[am_][fx_]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89:level=false,aresample=48000[a]")
         else:
@@ -1868,7 +1956,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if af:
             cmd += ["-map", "[a]", *acodec, "-ar", "48000"]
         elif info["has_audio"]:
-            cmd += ["-map", ain, *acodec, "-af", audio_filter(o), "-ar", "48000"]
+            cmd += ["-map", ain, *acodec, "-af", audio_filter(o, measured), "-ar", "48000"]
         cmd += [*enc_args, "-pix_fmt", "yuv420p", "-r", str(output_fps(info, o))]
         if cont != "webm":
             # negative_cts_offsets: the first frame shows at exactly 0:00 even where the edit list is ignored
@@ -1970,7 +2058,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             while not slot and time.monotonic() < until:
                 check()
                 slot = _hw_slots.acquire(timeout=max(0.0, min(0.2, until - time.monotonic())))
-        # 6.44.0: a piece of a picture made side by side waits for the GPU rather than going to the CPU: one piece
+        # 6.45.0: a piece of a picture made side by side waits for the GPU rather than going to the CPU: one piece
         # made several times slower held the whole picture up, and came out at another encoder's quality
         while not slot and wait_gpu:
             check()

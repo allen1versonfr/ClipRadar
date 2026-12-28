@@ -75,7 +75,7 @@ try:
     check("and on the CPU when told to", engine.video_encoder(engine.RenderOpts(vcodec="hevc", hw_encode=False))[0] == "libx265")
 finally:
     engine.run = render_mod.run = real_run
-# 6.44.0: Quality and Speed reach the GPU encoders (they were fixed numbers, whatever was chosen)
+# 6.45.0: Quality and Speed reach the GPU encoders (they were fixed numbers, whatever was chosen)
 def gpu_args(name, opts):
     hw = next(h for h in engine._HW if h[0] == name)
     engine._encoder_cache.clear()

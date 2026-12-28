@@ -113,7 +113,7 @@ os.utime(pf, (time.time() - 3 * 86400, time.time() - 3 * 86400))
 fresh = os.path.join(part, "vod.f1.mp4.part")
 open(fresh, "wb").write(b"x")
 check("old half-finished downloads are found, recent ones left", L.stale_partials([dl]) == [pf], L.stale_partials([dl]))
-# 6.44.0: and TwitchDownloader's unfinished chat, in a project folder
+# 6.45.0: and TwitchDownloader's unfinished chat, in a project folder
 cproj = os.path.join(dl, "chat_old")
 os.makedirs(cproj, exist_ok=True)
 cpf = os.path.join(cproj, "chat.part.json")

@@ -171,7 +171,7 @@ with tempfile.TemporaryDirectory() as td:
             assert found_in(good)
         assert engine.which("crtool-missing") is None
 
-# 6.44.0: yt-dlp ------------------------------------------------------------------------------------------
+# 6.45.0: yt-dlp ------------------------------------------------------------------------------------------
 import time  # noqa: E402
 
 with tempfile.TemporaryDirectory() as td:
@@ -248,14 +248,17 @@ with tempfile.TemporaryDirectory() as td:
         assert tools_setup.update_ytdlp_if_old(min_age=0) is False and len(fetched) == 2, "already the latest"
 
     # one tool that fails says why, not always "check your internet connection"
-    with (mock.patch.object(tools_setup.paths, "IS_WIN", True), mock.patch.object(tools_setup.paths, "ensure_dirs", lambda: None),
-          mock.patch.object(tools_setup, "get_ytdlp", mock.Mock(side_effect=PermissionError("Access is denied")))):
-        try:
-            tools_setup.setup(["ytdlp"])
-        except RuntimeError as e:
-            assert "Access is denied" in str(e) and "internet" not in str(e), str(e)
-        else:
-            raise AssertionError("a failed update raised nothing")
+    for deno_there in (True, False):        # Deno comes too when it's missing (6.44.0); yt-dlp's own failure is still said
+        with (mock.patch.object(tools_setup.paths, "IS_WIN", True), mock.patch.object(tools_setup.paths, "ensure_dirs", lambda: None),
+              mock.patch.object(tools_setup, "have", lambda n, d=deno_there: "deno.exe" if (n == "deno" and d) else None),
+              mock.patch.object(tools_setup, "get_deno", lambda *a, **k: None),
+              mock.patch.object(tools_setup, "get_ytdlp", mock.Mock(side_effect=PermissionError("Access is denied")))):
+            try:
+                tools_setup.setup(["ytdlp"])
+            except RuntimeError as e:
+                assert "Access is denied" in str(e) and "internet" not in str(e), str(e)
+            else:
+                raise AssertionError("a failed update raised nothing")
 
 print("PASSED: pinned FFmpeg download, checksums, shared/static installs that never mix, and unreadable folders skipped; "
       "the newest yt-dlp used, updated safely, and checked on its own")

@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.44.0] - 28/12/2026
+## [6.45.0] - 28/12/2026
 
 ### Changed
 - **yt-dlp keeps itself up to date.** It's checked about once a day and updated when there's a newer release, and a download that
@@ -32,6 +32,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   isn't tried after a download that failed because the drive is full.
 - **A stopped Segments export left a half-made video** with the segment's name in the folder. It's now only named once it's finished.
 - **Two saves at once could undo the note that Post was pressed,** so a crash straight after could post a clip again.
+
+## [6.44.0] - 28/12/2026
+
+### Changed
+- **YouTube videos come down in HD again.** YouTube now holds back its better versions (often leaving only 360p) unless yt-dlp
+  can run a JavaScript program called Deno to work out its player. Clip Radar fetches Deno once (about 45 MB) the first time you
+  open a YouTube link, and Settings › Downloads and tools › Update downloader fetches it too when it's missing. It sits next to
+  yt-dlp in the tools folder. If it can't be downloaded, YouTube works as before, and the log says so. Twitch and X don't need it.
+- **Deep scan hears long stretches about twice as fast.** Its 5 and 10 minute stretches are now heard in batches (faster-whisper's
+  batched mode): pieces of up to 30 seconds, cut at pauses, heard several at once. faster-whisper's own benchmark puts it at about
+  2x on the CPU and almost 4x on NVIDIA cards. It uses more memory while it runs, so the CPU hears 4 pieces at once, and only when
+  4 GB of memory is free; otherwise it hears the old way. A clip's captions (under a minute) are heard as before.
+- **Clip volume is steadier.** Each clip's loudness is measured first, while its captions and faces are worked out, and then the
+  whole clip is turned up or down once to your level (-14 LUFS by default). Before, the volume was evened out as it went, which
+  squeezed loud moments and often missed the level: a test clip with a quiet and a loud part came out at -11.2 LUFS before and
+  -14.5 LUFS now, with its loud and quiet parts kept. A clip whose peaks would go too high, or that can't be measured, is evened
+  out the old way.
+- **The app opens a little quicker.** Home and Moments come with the app, and every other screen loads the first time you open it,
+  so the window reads about a third less before it shows anything (1.3 MB down to about 0.84 MB).
+
+### Developers
+- `faster-whisper>=1.1.0` (batched mode) and `yt-dlp[default]>=2025.11.12` (JavaScript runtimes) in requirements.txt.
+- New `src/jsruntime.py` (Deno on PATH, fetched when missing) and `tools_setup.get_deno`; `whisper._hear` takes the device and
+  batches from `BATCH_FROM` seconds; `render.measure_loudness`, `render.loudnorm` and `audio_filter(o, measured)`.
+- New tests: `tests/test_jsruntime.py`, `tests/test_whisper_batched.py`, `tests/test_loudness.py` (in CI).
+
+## [6.43.0] - 28/12/2026
+
+### Changed
+- **Things move instead of jumping.** On the Exports wall, a poster slides to its new place when its clip is finished or
+  posted, and the others close up behind it. A message in the corner rises into place and fades as it goes, and the ones still
+  showing slide up. An "Are you sure?" box fades away after you answer, and the Schedule's panel slides away when you close it.
+  Each move is short (a sixth of a second at most), and only ever answers something you did or a clip moving on.
+- **"Show animations" off in Windows turns all of it off.** Things then just appear and go, as before.
 
 ## [6.42.0] - 28/12/2026
 

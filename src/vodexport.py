@@ -1030,7 +1030,7 @@ def picture_pieces(length: float, ro=None) -> int:
     """How many pieces a picture of `length` seconds is made in, side by side. One FFmpeg can't keep every core busy
     (its decoding and filters run on few of them): measured on 4 cores, two halves side by side took 12.5 s where one
     FFmpeg took 15.0 s. More pieces on a PC with more cores; each at least PIECE_MIN seconds.
-    6.44.0: no more than the GPU encodes at once (render.HW_SLOTS) when ro encodes on the GPU. A 16-thread PC made 4
+    6.45.0: no more than the GPU encodes at once (render.HW_SLOTS) when ro encodes on the GPU. A 16-thread PC made 4
     pieces and the 4th, finding the GPU full, was made on the CPU at a third of the speed or less, with a different
     encoder's quality: the whole picture waited for it."""
     cores = os.cpu_count() or 2

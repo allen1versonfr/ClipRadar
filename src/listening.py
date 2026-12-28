@@ -411,7 +411,7 @@ _used_cache: dict = {}
 
 
 def _emotes_used(chat, es) -> dict:
-    """How many chat messages used each of the channel's emotes (6.44.0), counted once per chat."""
+    """How many chat messages used each of the channel's emotes (6.45.0), counted once per chat."""
     if not chat:
         return {}
     key = (id(chat), len(chat), id(es))

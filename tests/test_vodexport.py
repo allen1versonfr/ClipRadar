@@ -828,7 +828,7 @@ server.projects.clear()
 server.projects.update(saved_projects)
 
 
-# 6.44.0: on the GPU, no more pieces than it encodes at once (the 4th went to the CPU), and pieces wait for it
+# 6.45.0: on the GPU, no more pieces than it encodes at once (the 4th went to the CPU), and pieces wait for it
 from unittest import mock as _m  # noqa: E402
 with _m.patch.object(vodexport.os, "cpu_count", lambda: 32):
     with _m.patch.object(vodexport, "_on_gpu", lambda ro: True):

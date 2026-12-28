@@ -384,12 +384,12 @@ def replace_words(words: list, pairs: list) -> list:
     return [w for w in out if w["word"]]
 
 
-PROMPT_EMOTES = 15        # 6.44.0: emotes in Whisper's word list (it was 40, the shortest)
+PROMPT_EMOTES = 15        # 6.45.0: emotes in Whisper's word list (it was 40, the shortest)
 
 
 def prompt(streamer: str = "", emote_names=None, vocab=None, used=None) -> str:
     """Words Whisper should expect, so names and emotes are spelled right. used: how often this stream's chat used
-    each emote. 6.44.0: the ones chat used most, not the 40 shortest ("W", "L", "EZ": the names that need the least
+    each emote. 6.45.0: the ones chat used most, not the 40 shortest ("W", "L", "EZ": the names that need the least
     help, and the likeliest to be heard where nobody said them, now that the list reaches every 30 s window)."""
     names = [n for n in [streamer] + list(vocab or []) if n]
     if emote_names:

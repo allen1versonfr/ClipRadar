@@ -550,7 +550,7 @@ if shutil.which("ffmpeg"):
 else:
     print("[skip] no ffmpeg here: the edit isn't rendered")
 
-# 6.44.0: a join that stops part way leaves no half-written video under the export's name
+# 6.45.0: a join that stops part way leaves no half-written video under the export's name
 _jd = tempfile.mkdtemp(prefix="vc_join_")
 _jparts = [os.path.join(_jd, n) for n in ("a.mp4", "b.mp4")]
 for _p in _jparts:

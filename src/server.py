@@ -606,7 +606,7 @@ def save_project(pid: str):
     ledger.folder_saved(pr["workdir"])      # 6.1.0: the ledger reads the folder it just saved
 
 
-# 6.44.0: one queue save at a time, from reading the queue to writing the file. Two at once (the usual delayed save
+# 6.45.0: one queue save at a time, from reading the queue to writing the file. Two at once (the usual delayed save
 # and the one right before Post or Publish is pressed) could write in the wrong order, so an older copy landed last
 # and the "Post may have been pressed" step was lost: after a crash in the next few seconds, the clip could post twice
 _queue_save_lock = threading.Lock()
@@ -2051,6 +2051,8 @@ def start(port: int = PORT):
     if not _worker_started[0]:
         _worker_started[0] = True
         diagnostics.start(sys.modules[__name__])
+        import jsruntime
+        jsruntime.on_path()              # 6.44.0: yt-dlp (module and .exe) finds Deno, for YouTube's HD versions
         _forget_tiktok_api()
         _clean_leftovers()
         load_queue()
@@ -2067,7 +2069,7 @@ def start(port: int = PORT):
         gamehold.start(render_queue.hold_changed)     # heavy work waits while a game is in front
         updater.start_background(log=_say)
         import tools_setup
-        tools_setup.start_background(log=_say)     # 6.44.0: yt-dlp kept up to date on its own (about once a day)
+        tools_setup.start_background(log=_say)     # 6.45.0: yt-dlp kept up to date on its own (about once a day)
         hotkey.start(live_glue.on_hotkey)
         import targets
         targets.start(sys.modules[__name__])   # Home › Targets: streamers clipped as soon as they go live (5.5)

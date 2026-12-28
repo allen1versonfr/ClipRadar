@@ -459,7 +459,7 @@ def join(parts: list, out_path: str, check=lambda: None, length: float = 0.0, pr
     whole export took, every core busy)."""
     work = os.path.dirname(os.path.abspath(out_path))
     lst = os.path.join(work, f"seg_{uuid.uuid4().hex[:8]}.txt")
-    # 6.44.0: written under a temporary name and only named as the export once it's checked. Stop, a full drive or
+    # 6.45.0: written under a temporary name and only named as the export once it's checked. Stop, a full drive or
     # a join that failed twice left a half-written "<segment>.mp4" that looked finished (and the next export
     # saved as "(2)" beside it); every other export already worked this way
     final, out_path = out_path, os.path.join(work, f".joining-{uuid.uuid4().hex[:8]}{os.path.splitext(out_path)[1] or '.mp4'}")

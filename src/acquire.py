@@ -131,6 +131,9 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
     meta = None
     if not vod_id and not project_video(workdir):
         # YouTube, X and others: find out what it is first (a video, a finished stream, a live one...)
+        if c["platform"] == "youtube":
+            import jsruntime
+            jsruntime.ensure(log, check)      # 6.44.0: without Deno, YouTube holds back its HD versions
         step("Checking the link")
         meta, err = probe_url(url, cookies_browser, cookie_file, _video_format(max_height))
         if meta is None and err:
@@ -520,7 +523,7 @@ def _youtube_chat(url: str, workdir: str, log: Log, cookies_browser: str = "", c
     return []
 
 
-# 6.44.0: what yt-dlp says when the site changed under it (a newer yt-dlp is usually the fix)
+# 6.45.0: what yt-dlp says when the site changed under it (a newer yt-dlp is usually the fix)
 _OUTDATED = re.compile(r"unable to (?:extract|download (?:json|webpage|video data))|please report this issue|"
                        r"unsupported url|no video formats found|requested format is not available|nsig|signature extraction", re.I)
 
@@ -541,7 +544,7 @@ def _update_ytdlp(log: Log, step: Log) -> bool:
 
 
 def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, max_height: int, token: str = "") -> list:
-    """TwitchDownloaderCLI's VOD download (6.44.0). --collision Overwrite: a file left in the way made it ask
+    """TwitchDownloaderCLI's VOD download (6.45.0). --collision Overwrite: a file left in the way made it ask
     "overwrite?" and, with nobody to answer, quit. --temp-path: its pieces went to Windows' temp folder on C:,
     which Clip Radar's space check never looked at (a 30 GB VOD filled C: with the projects on D:). -q: it took the
     best quality whatever Download quality said (a name it doesn't have still gets the best, as before). --oauth:
@@ -604,7 +607,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                     log("The cached video link was refused. Looking up a fresh link once.")
                     step("Refreshing the video link")
                 elif _OUTDATED.search(str(e)) and _update_ytdlp(log, step):
-                    exe = which("yt-dlp") or exe        # 6.44.0: an error an older yt-dlp gives: updated, tried once more
+                    exe = which("yt-dlp") or exe        # 6.45.0: an error an older yt-dlp gives: updated, tried once more
                 else:
                     raise
                 check()
@@ -638,7 +641,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
 
     err = "\n".join(dict.fromkeys(errs)) if errs else None
 
-    # fallback: TwitchDownloaderCLI (6.44.0: not after a full drive, which it would only fill the same way)
+    # fallback: TwitchDownloaderCLI (6.45.0: not after a full drive, which it would only fill the same way)
     tdl = which("TwitchDownloaderCLI")
     if tdl and vod_id and err and _DISK_FULL.search(err):
         log("Not trying TwitchDownloader: the drive is full.")
@@ -885,7 +888,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
     st = _Stepper(progress, step, log)
     info = {}
     errors, tail = [], []
-    skipped = set()          # 6.44.0: pieces yt-dlp gave up on and left out of the video
+    skipped = set()          # 6.45.0: pieces yt-dlp gave up on and left out of the video
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
                          **({} if os.name == "nt" else {"start_new_session": True}))
@@ -974,7 +977,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
         raise RuntimeError(errors[-1] if errors else (tail[-1] if tail else f"yt-dlp exited with code {p.returncode}"))
     if skipped:
-        # 6.44.0: it was only in the last 6 lines of output, so nobody knew a clip cut across there could jump or freeze
+        # 6.45.0: it was only in the last 6 lines of output, so nobody knew a clip cut across there could jump or freeze
         log(f"{len(skipped)} piece(s) of the video couldn't be downloaded and were left out (Twitch pieces are about "
             f"{TWITCH_PIECE_S} s each). A clip over that spot may jump or freeze: download it again to try for them.")
     return _finish_download(workdir, info.get("title") or "vod", info.get("duration"), progress, log,
@@ -986,7 +989,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
 # speed: no rate limit is ever set, and --throttled-rate gets a fresh link when a site (YouTube) slows
 # one down to under 100 KB/s instead of letting it crawl.
 FRAGMENTS = 16
-# 6.44.0: a pause between tries, growing each time (1, 2, 4, 8 s, then 10 s for pieces and up to 30 s for the rest).
+# 6.45.0: a pause between tries, growing each time (1, 2, 4, 8 s, then 10 s for pieces and up to 30 s for the rest).
 # yt-dlp waits for nothing by default, so with 16 pieces at once a few seconds of trouble used up a piece's 20
 # tries at once, and yt-dlp then left the piece out of the video
 RETRY_SLEEP = ["--retry-sleep", "fragment:exp=1:10", "--retry-sleep", "http:exp=1:30"]
@@ -1006,9 +1009,9 @@ NO_FASTSTART = ["--ppa", "FixupM3u8:-movflags -faststart", "--ppa", "Merger:-mov
 
 
 TDL_PART = "vod.tdl-part.mp4"     # TwitchDownloader's output until it's finished (its stem isn't "vod")
-# 6.44.0: TwitchDownloader keeps its downloaded pieces here, beside the download, not in Windows' temp folder on C:
+# 6.45.0: TwitchDownloader keeps its downloaded pieces here, beside the download, not in Windows' temp folder on C:
 TDL_CACHE = "vod-tdl-cache"
-# 6.44.0: a download that failed because the drive is full: TwitchDownloader isn't tried after it (it would fill it too)
+# 6.45.0: a download that failed because the drive is full: TwitchDownloader isn't tried after it (it would fill it too)
 _DISK_FULL = re.compile(r"no space left|errno 28|not enough space|disk (?:is )?full", re.I)
 
 
@@ -1337,7 +1340,7 @@ def _download_sig(folder: str) -> tuple:
 
 
 def _tree_size(d: str) -> int:
-    """Bytes in a folder and its subfolders (TwitchDownloader's pieces: 6.44.0)."""
+    """Bytes in a folder and its subfolders (TwitchDownloader's pieces: 6.45.0)."""
     n = 0
     for r, _dirs, files in os.walk(d):
         for f in files:
@@ -1452,7 +1455,7 @@ def _download_chat(url: str, vod_id: Optional[str], workdir: str, log: Log, info
                 os.remove(out)
             # ended with Clip Radar like the video's download (it ran on for up to an hour after a crash)
             part = os.path.join(workdir, "chat.part.json")      # TwitchDownloader picks the format by extension
-            # 6.44.0: one left by a chat download that Clip Radar's closing stopped made TwitchDownloader ask
+            # 6.45.0: one left by a chat download that Clip Radar's closing stopped made TwitchDownloader ask
             # "overwrite?" and, with nobody to answer, quit, on every open: the project lost its chat for good
             try:
                 os.remove(part)

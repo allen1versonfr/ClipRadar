@@ -145,6 +145,9 @@ jobs:
           tests/test_rollback.py
           tests/test_release_assets.py
           tests/test_tools_setup.py
+          tests/test_jsruntime.py
+          tests/test_whisper_batched.py
+          tests/test_loudness.py
           tests/test_startup.py
           tests/test_memory.py
           tests/test_captions_ahead.py

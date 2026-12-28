@@ -241,7 +241,7 @@ check("and its page still shows the stream: length, curve, chat totals",
 check("its moments keep their scores", sess.grades([5.0, 3.0]) == sess.grades([5.0, 3.0]) and sess._graded_an is not None)
 tracemalloc.stop()
 
-# 6.44.0: names and emotes go to faster-whisper as hotwords (every 30 s window), not a first-window-only prompt
+# 6.45.0: names and emotes go to faster-whisper as hotwords (every 30 s window), not a first-window-only prompt
 class _Recorder:
     def __init__(self, old=False):
         self.kw, self.old = None, old

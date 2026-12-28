@@ -49,7 +49,7 @@ MOVED = {
                 "DownloadStalled", "PIPE_GRACE_S", "_lines", "_wait_ended",
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times",
-                # 6.44.0
+                # 6.45.0
                 "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_twitch_token", "_update_ytdlp", "tdl_video_cmd"],
     "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
@@ -57,9 +57,13 @@ MOVED = {
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
                 "_transcribe", "_transcribe_locked", "_hear", "extract_audio", "_whisper_cache", "_whisper_device",
                 "_whisper_said", "SCAN_BEAM",
+                # 6.44.0: long stretches heard in batches
+                "BATCH_FREE_GB", "BATCH_FROM", "BATCH_SIZE", "_batch_size", "_batched", "_pipeline",
                 # 5.23.1: whose turn it is on Whisper, so a job waiting for it says what for
                 "_holder", "WAIT_POLL", "turn", "busy_with", "Unneeded"],
-    "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "CAM_LAYOUTS", "cam_shape", "_even",
+    "render": ["LOUD_KEYS", "_LOUD_JSON", "_Loudness", "_pre_filters", "_target", "loudnorm", "measure_loudness",  # 6.44.0
+               "parse_loudness",
+               "RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "CAM_LAYOUTS", "cam_shape", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
                "build_filter", "_ass_color", "_ass_time", "_ass_escape", "FONTS", "FONT_SCALE",
@@ -112,7 +116,7 @@ SERVER_MOVED = {
                   "_where", "_speed_file", "speed", "_remember", "_left", "fmt_left",
                   # 5.23.1: what a job waiting for Whisper says
                   "WHO", "waiting_text",
-                  # 6.44.0
+                  # 6.45.0
                   "_emotes_used", "_used_cache"],
     "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "live_on_moment", "_live_delay",

@@ -3,6 +3,7 @@ Downloads and updates the helper programs Clip Radar uses (Windows):
   ffmpeg / ffprobe       cutting, reframing and encoding video
   TwitchDownloaderCLI    chat replay (and a backup VOD downloader)
   yt-dlp                 VOD downloader, updated whenever Twitch changes things
+  deno                   the JavaScript runtime yt-dlp needs for YouTube's HD versions (jsruntime.py)
 
 Everything goes into paths.TOOLS_WRITE, so the built .exe never needs rebuilding
 just to get newer tools. Can also be run directly:  python tools_setup.py
@@ -49,7 +50,10 @@ FFMPEG_DLL = re.compile(r"^(avcodec|avdevice|avfilter|avformat|avutil|postproc|s
 TDL_API = "https://api.github.com/repos/lay295/TwitchDownloader/releases/latest"
 YTDLP_EXE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
 YTDLP_SUMS = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"
-YTDLP_CHECK_EVERY = 24 * 3600      # 6.44.0: how often yt-dlp is checked for a newer release on its own
+YTDLP_CHECK_EVERY = 24 * 3600      # 6.45.0: how often yt-dlp is checked for a newer release on its own
+# Deno, like yt-dlp, follows its latest release: YouTube changes what yt-dlp's scripts need, and yt-dlp keeps up with
+# Deno's newest. Deno publishes a SHA-256 beside each download; it's checked whenever GitHub serves it.
+DENO_ZIP = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
 UA = {"User-Agent": "ClipRadar/1.0 (+https://github.com)"}
 
 
@@ -156,6 +160,7 @@ def status() -> dict:
         "ffmpeg": bool(have("ffmpeg") and have("ffprobe")),
         "twitchdownloader": bool(have("TwitchDownloaderCLI")),
         "ytdlp_exe": bool(have("yt-dlp")),
+        "deno": bool(have("deno")),
         "can_download": paths.IS_WIN,
     }
 
@@ -279,7 +284,7 @@ def _ytdlp_sum(name: str = "yt-dlp.exe") -> str:
 
 
 def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop):
-    """6.44.0: checked before it's used, and put in place even while yt-dlp is running. It was written straight over
+    """6.45.0: checked before it's used, and put in place even while yt-dlp is running. It was written straight over
     yt-dlp.exe, which Windows refuses while a download, a live recording or a views read is using it ("Access is
     denied"), and then the error blamed the internet connection. Now: downloaded beside it, checked against the
     release's SHA-256 and run once (--version), then the running copy is renamed aside (Windows allows that) and the
@@ -328,7 +333,7 @@ _ytdlp_busy = None
 
 
 def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) -> bool:
-    """6.44.0: Twitch and YouTube change often and an old yt-dlp stops downloading; it was only updated when you
+    """6.45.0: Twitch and YouTube change often and an old yt-dlp stops downloading; it was only updated when you
     pressed Update downloader. Checks the latest release (a redirect, no API limit) when the copy in use is older
     than min_age, and gets it when it's newer. True when a newer yt-dlp was put in place. Windows only; never raises."""
     global _ytdlp_busy
@@ -367,7 +372,7 @@ def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) ->
 
 
 def start_background(log: Log = _noop):
-    """6.44.0: checks yt-dlp a minute after start-up, then about once a day."""
+    """6.45.0: checks yt-dlp a minute after start-up, then about once a day."""
     import threading
 
     def loop():
@@ -378,15 +383,49 @@ def start_background(log: Log = _noop):
     threading.Thread(target=loop, daemon=True, name="ytdlp-update").start()
 
 
+def _published_sha256(url: str) -> str:
+    """The SHA-256 a release publishes beside a download (url + ".sha256sum"), or "" when there's none."""
+    try:
+        req = urllib.request.Request(url + ".sha256sum", headers=UA)
+        with urllib.request.urlopen(req, timeout=30, context=_ctx()) as r:
+            text = r.read(4096).decode("utf-8", "replace")
+    except Exception:
+        return ""
+    m = re.search(r"\b[0-9a-fA-F]{64}\b", text)
+    return m.group(0).lower() if m else ""
+
+
+def get_deno(log: Log = _noop, progress: Progress = _noop, check: Check = _noop):
+    """deno.exe into the tools folder, next to yt-dlp.exe (jsruntime.py says why)."""
+    out = str(paths.TOOLS_WRITE)
+    os.makedirs(out, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        z = os.path.join(td, "deno.zip")
+        log("Downloading Deno (about 45 MB)...")
+        download(DENO_ZIP, z, progress, check)
+        want = _published_sha256(DENO_ZIP)
+        if want:
+            verify(z, want)
+        else:
+            log("  Deno's checksum wasn't available; using the download from its GitHub release as it came.")
+        extract_named(z, ["deno.exe"], out)
+    log("Deno ready.")
+
+
 def setup(want: list, log: Log = _noop, progress: Progress = _noop, check: Check = _noop) -> dict:
-    """want: any of 'ffmpeg', 'twitchdownloader', 'ytdlp'."""
+    """want: any of 'ffmpeg', 'twitchdownloader', 'ytdlp', 'deno'. Updating yt-dlp also fetches Deno when it's
+    missing (6.44.0): yt-dlp needs it for YouTube's HD versions."""
     if not paths.IS_WIN:
         raise RuntimeError("Automatic tool downloads are for Windows. On this system install "
                            "ffmpeg and yt-dlp with your package manager.")
     paths.ensure_dirs()
+    want = list(want)
+    asked = list(want)
+    if "ytdlp" in want and "deno" not in want and not have("deno"):
+        want.append("deno")
     steps = [(k, f) for k, f in (("ffmpeg", get_ffmpeg), ("twitchdownloader", get_twitchdownloader),
-                                 ("ytdlp", get_ytdlp)) if k in want]
-    failed, why = [], ""
+                                 ("ytdlp", get_ytdlp), ("deno", get_deno)) if k in want]
+    failed, why = [], {}
     for i, (key, fn) in enumerate(steps):
         lo, hi = i / len(steps), (i + 1) / len(steps)
         try:
@@ -395,12 +434,13 @@ def setup(want: list, log: Log = _noop, progress: Progress = _noop, check: Check
             if "Cancelled" in type(e).__name__ or str(e) == "Cancelled":
                 raise
             failed.append(key)
-            why = str(e)[:200]
-            log(f"Couldn't get {key}: {why}")
+            why[key] = str(e)[:200]
+            log(f"Couldn't get {key}: {why[key]}")
     progress(1.0)
-    if failed and len(failed) == len(steps):
-        if len(steps) == 1 and why:        # 6.44.0: one tool: its own reason, not always "check your internet"
-            raise RuntimeError(f"Couldn't update {steps[0][0]}: {why}")
+    gone = [k for k in failed if k in asked]
+    if gone and len(gone) == len([k for k, _ in steps if k in asked]):
+        if len(gone) == 1 and why.get(gone[0]):     # 6.45.0: one tool: its own reason, not always "check your internet"
+            raise RuntimeError(f"Couldn't update {gone[0]}: {why[gone[0]]}")
         raise RuntimeError("Couldn't download the tools. Check your internet connection and try again.")
     return status()
 

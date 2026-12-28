@@ -406,7 +406,7 @@ def stale_partials(roots: list, older_than: float = 24 * 3600) -> list:
                 continue
             for f in files:
                 # also a join that was stopped (vod.temp.*) and TwitchDownloader's unfinished file (4.45)
-                # 6.44.0: and TwitchDownloader's unfinished chat (chat.part.json)
+                # 6.45.0: and TwitchDownloader's unfinished chat (chat.part.json)
                 if (f.startswith("vod.") and (f.endswith((".part", ".ytdl")) or ".part-Frag" in f
                                               or f.startswith(("vod.temp.", "vod.landing.")) or f == "vod.tdl-part.mp4")
                         or f == "chat.part.json"):

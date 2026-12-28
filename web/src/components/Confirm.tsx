@@ -1,4 +1,6 @@
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useTimings } from '../motion'
 
 export interface Ask {
   title: string
@@ -23,19 +25,31 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      {open && <Dialog ask={open} onClose={close} />}
+      {/* 6.43.0: it fades away after an answer instead of vanishing (it still comes in as before, from the CSS) */}
+      <AnimatePresence>{open && <Dialog key="ask" ask={open} onClose={close} />}</AnimatePresence>
     </ConfirmContext.Provider>
   )
 }
 
 function Dialog({ ask, onClose }: { ask: Ask; onClose: (v: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const before = useRef<HTMLElement | null>(null)
+  // answered and fading: it takes no more clicks or keys, it's no longer a dialog to a screen reader, and the focus goes
+  // back at once, not when it's gone
+  const present = useIsPresent()
+  const tm = useTimings()
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null
+    before.current = document.activeElement as HTMLElement | null
     box.current?.querySelector<HTMLButtonElement>(ask.danger ? '[data-cancel]' : '[data-ok]')?.focus()
-    return () => before?.focus()
-  }, [ask.danger])
+    return () => before.current?.focus()
+  }, [ask])
+  useEffect(() => {
+    if (present) return
+    before.current?.focus()
+    before.current = null           // once: not again when it's finally gone, by then you may be somewhere else
+  }, [present])
   function onKey(e: KeyboardEvent) {
+    if (!present) return
     if (e.key === 'Escape') {
       e.preventDefault()
       onClose(false)
@@ -47,17 +61,19 @@ function Dialog({ ask, onClose }: { ask: Ask; onClose: (v: boolean) => void }) {
     }
   }
   return (
-    <div className="modal-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(false) }}>
+    <motion.div className="modal-back" initial={false} exit={{ opacity: 0, transition: tm.leave }}
+                inert={!present} {...(present ? {} : { 'aria-hidden': true })} style={{ pointerEvents: present ? 'auto' : 'none' }}
+                onMouseDown={e => { if (present && e.target === e.currentTarget) onClose(false) }}>
       <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-body"
            ref={box} onKeyDown={onKey}>
         <h2 id="ask-title">{ask.title}</h2>
         <p id="ask-body">{ask.body}</p>
         <div className="row modal-actions">
-          <button className="btn" data-cancel data-testid="confirm-no" onClick={() => onClose(false)}>{ask.cancel ?? 'Cancel'}</button>
-          <button className={`btn ${ask.danger ? 'danger' : 'primary'}`} data-ok data-testid="confirm-yes" onClick={() => onClose(true)}>{ask.ok ?? 'OK'}</button>
+          <button className="btn" data-cancel data-testid="confirm-no" onClick={() => { if (present) onClose(false) }}>{ask.cancel ?? 'Cancel'}</button>
+          <button className={`btn ${ask.danger ? 'danger' : 'primary'}`} data-ok data-testid="confirm-yes" onClick={() => { if (present) onClose(true) }}>{ask.ok ?? 'OK'}</button>
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }
 

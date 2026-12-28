@@ -222,7 +222,7 @@ run(S, 8 * 60)
 check("after Post: one try only, Needs you", len(log["uploads"]) == 1 and e["sched"]["tiktok"]["state"] == "needs"
       and "check your profile" in e["sched"]["tiktok"]["why"], e["sched"]["tiktok"])
 
-# ---- 6.44.0: a YouTube Short that failed after Publish was pressed: never tried again (its step is "publish")
+# ---- 6.45.0: a YouTube Short that failed after Publish was pressed: never tried again (its step is "publish")
 reset()
 clock("2026-11-30T12:00")
 S = FakeS()

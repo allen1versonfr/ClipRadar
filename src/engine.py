@@ -84,7 +84,7 @@ def which(name: str) -> Optional[str]:
         if found_here and name != "yt-dlp":
             return str(found_here[0])
     if found_here:
-        # 6.44.0: yt-dlp is in more than one tools folder once Update downloader has run (one in the app's own
+        # 6.45.0: yt-dlp is in more than one tools folder once Update downloader has run (one in the app's own
         # folder, one updated beside the data). The updated one was used first for ever, even after an app update
         # shipped a newer one: the newest file wins now (each is the latest release on the day it was fetched)
         def _mtime(c):
@@ -319,7 +319,7 @@ from acquire import (  # noqa: E402,F401
     probe_url, _reusable, _sidecar_chat, _size_of, _Soon, SOUND_GRACE_S, _sound_part, Source, _Stepper, TDL_PART,
     _video_format, _watch_stall, _with_info, _write_info, _youtube_chat, _yt_chat, _yt_emoji, _ytdlp_cli,
     _ytdlp_module,
-    # 6.44.0
+    # 6.45.0
     RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _twitch_token, _update_ytdlp, tdl_video_cmd,
 )
 
@@ -350,7 +350,7 @@ from whisper import (  # noqa: E402,F401
     _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,
-    _holder, WAIT_POLL, turn, busy_with, Unneeded,
+    _holder, WAIT_POLL, turn, busy_with, Unneeded, BATCH_FREE_GB, BATCH_FROM, BATCH_SIZE, _batch_size, _batched, _pipeline,
 )
 import render  # noqa: E402,F401
 from render import (  # noqa: E402,F401
@@ -368,4 +368,5 @@ from render import (  # noqa: E402,F401
     video_encoder, watermark_anchor, watermark_window, _with_rate, _wm_alpha, WM_POSITIONS, write_srt,
     _AMF_SPEED, _HW_Q, _QSV_SPEED,
     W, H, PUNCH_IN, PUNCH_HOLD, PUNCH_OUT, WM_TOP, WM_BOTTOM,
+    LOUD_KEYS, _LOUD_JSON, _Loudness, _pre_filters, _target, loudnorm, measure_loudness, parse_loudness,
 )

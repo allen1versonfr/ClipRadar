@@ -125,7 +125,7 @@ check("replace keeps timing", r[2]["start"] == 2)
 check("no pairs: unchanged", exports.replace_words(W("a b"), []) == W("a b"))
 pr = exports.prompt("JasonTheWeen", {"KEKW", "ICANT"}, ["Fortnite", "jasontheween"])
 check("words Whisper should expect", pr.startswith("JasonTheWeen, Fortnite") and "KEKW" in pr and pr.lower().count("jasontheween") == 1, pr)
-# 6.44.0: the emotes chat used most (not the shortest), and none chat used once or never
+# 6.45.0: the emotes chat used most (not the shortest), and none chat used once or never
 _em = {"W", "L", "EZ", "KEKW", "ICANT", "OMEGALUL", "Pog", "catJAM"}
 pr = exports.prompt("s", _em, [], {"KEKW": 50, "ICANT": 9, "OMEGALUL": 1, "W": 300, "catJAM": 3, "NotAnEmote": 99})
 check("the emotes chat used most, two letters and under left out", pr == "s, KEKW, ICANT, catJAM", pr)
