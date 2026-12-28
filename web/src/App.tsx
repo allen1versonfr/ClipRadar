@@ -13,7 +13,7 @@ import { ReviewView } from './features/review/ReviewView'
 import { useLiveAlerts } from './features/home/useLiveAlerts'
 
 // 6.44.0: Home and Moments come with the app; every other screen is its own file, loaded the first time it's opened
-// (then kept), so the window has less to read before it shows anything. Before, the whole interface was one 1.1 MB
+// (then kept), so the window has less to read before it shows anything. Before, the whole interface was one 1.2 MB
 // file. Each screen still opens at once from the second time on.
 const CompilationsView = lazy(() => import('./features/compilations/CompilationsView').then(m => ({ default: m.CompilationsView })))
 const ExportsView = lazy(() => import('./features/exports/ExportsView').then(m => ({ default: m.ExportsView })))
