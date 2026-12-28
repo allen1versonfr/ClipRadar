@@ -630,7 +630,9 @@ def _finish_post(S, it, plat, p, job: dict):
     state = (it.get("handoff") if plat == "tiktok" else it.get("yt")) or {}
     err = job.get("error") or state.get("error") or "The upload stopped."
     _log(p, "post", False, err)
-    if state.get("step") == "post":
+    # 6.44.0: YouTube's step is "publish" (TikTok's is "post"): a Short that failed after Publish went to the retry
+    # below and was uploaded again 15 minutes later, a second public Short
+    if state.get("step") in ("post", "publish"):
         _needs(S, it, plat, p, f"{err} It may have posted: check your profile before posting it again.")
     elif state.get("step") == "stopped":
         _needs(S, it, plat, p, "The upload was stopped before it finished.")
