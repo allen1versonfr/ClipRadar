@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.44.2] - 28/12/2026
+
+### Fixed
+- **Deleting a compilation you've just made no longer says another program has it open.** Clip Radar itself was still reading the
+  file, to make its picture for the Made tab. Delete now waits up to 5 seconds for a file that's in use. One that another
+  program really keeps open is still refused, with the same message.
+
 ## [6.44.0] - 28/12/2026
 
 ### Changed

@@ -47,6 +47,7 @@ _IDS = "(SELECT value FROM json_each(?))"      # any number of ids as one value:
 _making = threading.Lock()
 _job = [""]                                 # the one being made: the screen finds it again when you come back to it
 _notes_lock = threading.Lock()
+LET_GO = 5.0                                # seconds Delete waits for whatever has the file open
 _pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its pictures at once; FFmpeg makes two at a time
 
 
@@ -359,10 +360,19 @@ def delete(name: str, S=None):
         if _going(S, it, "yt") or _going(S, it, "handoff"):
             raise ValueError("It's being uploaded. Wait for that to finish, or cancel it first.")
     tid = thumbnail._tid(p)
-    try:
-        os.remove(p)
-    except OSError:
-        raise ValueError("Windows wouldn't delete it: another program has it open. Close it there and try again.")
+    # 6.44.2: Clip Radar's own FFmpeg may be reading it (its cover is made when Made first shows it), for a second or so
+    end = time.monotonic() + LET_GO
+    while True:
+        try:
+            os.remove(p)
+            break
+        except FileNotFoundError:           # gone meanwhile: what was asked for
+            break
+        except OSError:
+            if time.monotonic() < end:
+                time.sleep(0.1)
+                continue
+            raise ValueError("Windows wouldn't delete it: another program has it open. Close it there and try again.")
     thumbnail.drop(tid)
     _note(name, None)
 
