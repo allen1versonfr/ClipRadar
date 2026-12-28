@@ -2044,6 +2044,8 @@ def start(port: int = PORT):
     if not _worker_started[0]:
         _worker_started[0] = True
         diagnostics.start(sys.modules[__name__])
+        import jsruntime
+        jsruntime.on_path()              # 6.44.0: yt-dlp (module and .exe) finds Deno, for YouTube's HD versions
         _forget_tiktok_api()
         _clean_leftovers()
         load_queue()

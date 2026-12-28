@@ -992,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(live_glue.sources_view())
 
         if p == "/api/setup_tools":
-            want = [w for w in body.get("want", []) if w in ("ffmpeg", "twitchdownloader", "ytdlp", "laughter", "music_remover", "song_eraser")]
+            want = [w for w in body.get("want", []) if w in ("ffmpeg", "twitchdownloader", "ytdlp", "deno", "laughter", "music_remover", "song_eraser")]
             if not want:
                 return self._err("Nothing to download.")
             job = S.new_job("setup")

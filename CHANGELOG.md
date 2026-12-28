@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.44.0] - 28/12/2026
+
+### Changed
+- **YouTube videos come down in HD again.** YouTube now holds back its better versions (often leaving only 360p) unless yt-dlp
+  can run a JavaScript program called Deno to work out its player. Clip Radar fetches Deno once (about 45 MB) the first time you
+  open a YouTube link, and Settings › Downloads and tools › Update downloader fetches it too when it's missing. It sits next to
+  yt-dlp in the tools folder. If it can't be downloaded, YouTube works as before, and the log says so. Twitch and X don't need it.
+- **Deep scan hears long stretches about twice as fast.** Its 5 and 10 minute stretches are now heard in batches (faster-whisper's
+  batched mode): pieces of up to 30 seconds, cut at pauses, heard several at once. faster-whisper's own benchmark puts it at about
+  2x on the CPU and almost 4x on NVIDIA cards. It uses more memory while it runs, so the CPU hears 4 pieces at once, and only when
+  4 GB of memory is free; otherwise it hears the old way. A clip's captions (under a minute) are heard as before.
+- **Clip volume is steadier.** Each clip's loudness is measured first, while its captions and faces are worked out, and then the
+  whole clip is turned up or down once to your level (-14 LUFS by default). Before, the volume was evened out as it went, which
+  squeezed loud moments and often missed the level: a test clip with a quiet and a loud part came out at -11.2 LUFS before and
+  -14.5 LUFS now, with its loud and quiet parts kept. A clip whose peaks would go too high, or that can't be measured, is evened
+  out the old way.
+- **The app opens a little quicker.** Home and Moments come with the app, and every other screen loads the first time you open it,
+  so the window reads about a third less before it shows anything (1.1 MB down to about 0.73 MB).
+
+### Developers
+- `faster-whisper>=1.1.0` (batched mode) and `yt-dlp[default]>=2025.11.12` (JavaScript runtimes) in requirements.txt.
+- New `src/jsruntime.py` (Deno on PATH, fetched when missing) and `tools_setup.get_deno`; `whisper._hear` takes the device and
+  batches from `BATCH_FROM` seconds; `render.measure_loudness`, `render.loudnorm` and `audio_filter(o, measured)`.
+- New tests: `tests/test_jsruntime.py`, `tests/test_whisper_batched.py`, `tests/test_loudness.py` (in CI).
+
 ## [6.42.0] - 28/12/2026
 
 ### Added

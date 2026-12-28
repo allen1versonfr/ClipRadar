@@ -334,7 +334,7 @@ from whisper import (  # noqa: E402,F401
     _load_whisper, REHEAR_FROM, _release_later, _release_timer, release_whisper, transcribe, _transcribe, _transcribe_locked,
     whisper_available, _whisper_busy, whisper_cpu_threads, whisper_device, WHISPER_IDLE, WHISPER_KEEP,
     _whisper_lock, _whisper_used, _whisper_cache, _whisper_device, _whisper_said, SCAN_BEAM,
-    _holder, WAIT_POLL, turn, busy_with, Unneeded,
+    _holder, WAIT_POLL, turn, busy_with, Unneeded, BATCH_FREE_GB, BATCH_FROM, BATCH_SIZE, _batch_size, _batched, _pipeline,
 )
 import render  # noqa: E402,F401
 from render import (  # noqa: E402,F401
@@ -351,4 +351,5 @@ from render import (  # noqa: E402,F401
     text_width, title_border, TITLE_DEFAULT_Y, wrapped_lines, TITLE_GROW, TITLE_LEAST, TITLE_LINES, TITLE_STYLES, TITLE_TOP, title_top, TITLE_YELLOW,
     video_encoder, watermark_anchor, watermark_window, _with_rate, _wm_alpha, WM_POSITIONS, write_srt,
     W, H, PUNCH_IN, PUNCH_HOLD, PUNCH_OUT, WM_TOP, WM_BOTTOM,
+    LOUD_KEYS, _LOUD_JSON, _Loudness, _pre_filters, _target, loudnorm, measure_loudness, parse_loudness,
 )

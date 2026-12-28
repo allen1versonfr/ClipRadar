@@ -136,6 +136,7 @@ def release_whisper(idle: float = 0.0) -> bool:
         if not _whisper_cache or _whisper_busy[0] or time.time() - _whisper_used[0] < idle:
             return False
         _whisper_cache.clear()
+        _batched.clear()               # its pipeline holds the model too
     import gc
     gc.collect()
     return True
@@ -175,6 +176,7 @@ def _load_whisper(model_size: str, log: Log):
         # Deep Scan and title listening may use two sizes side by side; a third (switching
         # small -> medium in Settings) pushes out the one used longest ago
         _whisper_cache.pop(next(iter(_whisper_cache)))
+        _batched.clear()               # a pipeline holds its model: let both go
         import gc
         gc.collect()
     import gpu
@@ -309,7 +311,7 @@ def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: 
         check()
         model = _load_whisper(model_size, log)
         try:
-            return _hear(model, audio, language, prompt, progress, fast, check)
+            return _hear(model, audio, language, prompt, progress, fast, check, _whisper_device.get(model_size, ""))
         except Exception as e:
             if _whisper_device.get(model_size) != "cuda" or not _CARD_ERROR.search(str(e)):
                 raise
@@ -318,25 +320,76 @@ def _transcribe_locked(audio, model_size: str, language: str, log: Log, prompt: 
             print(f"  Whisper on the GPU stopped ({why}); this and the next {CARD_REST // 60} minutes on the CPU.", flush=True)
             _card_rest[0] = time.time() + CARD_REST
             _whisper_cache.pop(model_size, None)
+            _batched.clear()
             import gc
             gc.collect()
-            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast, check)
+            return _hear(_load_whisper(model_size, log), audio, language, prompt, progress, fast, check,
+                         _whisper_device.get(model_size, ""))
 
 
 SCAN_BEAM = 1          # 5.21.0: Deep scan hears with one guess at a time (about twice as fast); it only looks for gems,
                        # and a gem's caption is heard again the careful way (beam 5) when it's made
 
 
-def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False, check=_noop) -> list:
+# 6.44.0: a long stretch (Deep scan's 5 and 10 minutes, a whole file's captions) is heard in batches: faster-whisper's
+# BatchedInferencePipeline cuts it at pauses into pieces of up to 30 s and hears several at once. Its own benchmark
+# (13 minutes of audio): 1 m 42 s -> 51 s on the CPU (int8, 8 threads), 59 s -> 16 s on an NVIDIA card. The words come
+# the same way: no carried-over text (already off here), the same pauses, the same prompt for every piece. What it
+# costs is memory while it runs (that benchmark: 1.5 -> 3.6 GB on the CPU, 2.9 -> 4.5 GB on the card), so the CPU
+# hears fewer pieces at once, and a PC short of free memory hears the old way. A clip's caption (under a minute) is one
+# or two pieces, which batches don't speed up, so it's heard as before.
+BATCH_FROM = 60.0                  # seconds of audio: shorter stretches are heard one piece at a time
+BATCH_SIZE = {"cuda": 8, "cpu": 4}  # pieces heard at once
+BATCH_FREE_GB = 4.0                # free memory (GB) the CPU needs before it hears in batches
+_batched: dict = {}                # id(model) -> its BatchedInferencePipeline
+
+
+def _batch_size(device: str, seconds: float) -> int:
+    """How many pieces to hear at once: 0 for the old way (short audio, an unknown device, little free memory)."""
+    size = BATCH_SIZE.get(device, 0)
+    if not size or seconds < BATCH_FROM:
+        return 0
+    if device == "cpu":
+        try:
+            import psutil
+            if psutil.virtual_memory().available < BATCH_FREE_GB * 1024 ** 3:
+                return 0
+        except Exception:      # noqa: BLE001  no reading: the old way
+            return 0
+    return size
+
+
+def _pipeline(model):
+    """The model's BatchedInferencePipeline (made once per loaded model), or None with an older faster-whisper."""
+    key = id(model)
+    if key not in _batched:
+        try:
+            from faster_whisper import BatchedInferencePipeline
+            _batched.clear()               # one pipeline at a time: a model let go takes its pipeline with it
+            _batched[key] = (model, BatchedInferencePipeline(model=model))
+        except Exception:      # noqa: BLE001
+            return None
+    return _batched[key][1]
+
+
+def _hear(model, audio, language: str, prompt: str, progress: Progress, fast: bool = False, check=_noop,
+          device: str = "") -> list:
     kw = dict(language=language or None, word_timestamps=True, vad_filter=True, beam_size=SCAN_BEAM if fast else 5,
               vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False)
     if prompt:
         kw["initial_prompt"] = prompt[:400]
-    try:
-        segs, _ = model.transcribe(audio, **kw)
-    except TypeError:                      # an older faster-whisper without some of these options
-        kw.pop("condition_on_previous_text", None)
-        segs, _ = model.transcribe(audio, **kw)
+    batch = _batch_size(device, len(audio) / 16000)
+    pipe = _pipeline(model) if batch else None
+    if pipe is not None:
+        # without_timestamps=False: sentence-long segments, as below, so the checks for made-up text drop a sentence,
+        # not a whole 30 s piece
+        segs, _ = pipe.transcribe(audio, batch_size=batch, without_timestamps=False, **kw)
+    else:
+        try:
+            segs, _ = model.transcribe(audio, **kw)
+        except TypeError:                      # an older faster-whisper without some of these options
+            kw.pop("condition_on_previous_text", None)
+            segs, _ = model.transcribe(audio, **kw)
     words = []
     total = max(0.1, len(audio) / 16000)
     for seg in segs:

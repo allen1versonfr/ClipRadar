@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api/client'
 import { Ok, QueueSummary, Status } from './api/schemas'
 import { useConfirm } from './components/Confirm'
@@ -7,19 +7,23 @@ import { NavIcon } from './components/NavIcon'
 import { StatusBar } from './components/StatusBar'
 import { useReviewTodo } from './shell'
 import { usePoll } from './hooks/usePoll'
-import { CompilationsView } from './features/compilations/CompilationsView'
-import { ExportsView } from './features/exports/ExportsView'
-import { HistoryView } from './features/history/HistoryView'
 import { HomeView } from './features/home/HomeView'
-import { ResultsView } from './features/results/ResultsView'
-import { ScheduleView } from './features/schedule/ScheduleView'
 import { useScheduleEvents } from './features/schedule/events'
 import { ReviewView } from './features/review/ReviewView'
-import { SettingsView } from './features/settings/SettingsView'
-import { SegmentsView } from './features/segments/SegmentsView'
-import { StreamersView } from './features/streamers/StreamersView'
-import { VodExportView } from './features/vodexport/VodExportView'
 import { useLiveAlerts } from './features/home/useLiveAlerts'
+
+// 6.44.0: Home and Moments come with the app; every other screen is its own file, loaded the first time it's opened
+// (then kept), so the window has less to read before it shows anything. Before, the whole interface was one 1.1 MB
+// file. Each screen still opens at once from the second time on.
+const CompilationsView = lazy(() => import('./features/compilations/CompilationsView').then(m => ({ default: m.CompilationsView })))
+const ExportsView = lazy(() => import('./features/exports/ExportsView').then(m => ({ default: m.ExportsView })))
+const HistoryView = lazy(() => import('./features/history/HistoryView').then(m => ({ default: m.HistoryView })))
+const ResultsView = lazy(() => import('./features/results/ResultsView').then(m => ({ default: m.ResultsView })))
+const ScheduleView = lazy(() => import('./features/schedule/ScheduleView').then(m => ({ default: m.ScheduleView })))
+const SettingsView = lazy(() => import('./features/settings/SettingsView').then(m => ({ default: m.SettingsView })))
+const SegmentsView = lazy(() => import('./features/segments/SegmentsView').then(m => ({ default: m.SegmentsView })))
+const StreamersView = lazy(() => import('./features/streamers/StreamersView').then(m => ({ default: m.StreamersView })))
+const VodExportView = lazy(() => import('./features/vodexport/VodExportView').then(m => ({ default: m.VodExportView })))
 
 // The screens switch by #hash, so the app works the same at /next/ (while the original page stays
 // at /) and at / (CLIPRADAR_UI=web), and a reload keeps the screen.
@@ -154,6 +158,7 @@ export function App() {
           <button className="btn ghost sm" onClick={() => void quit(busy.current)} data-testid="quit">Quit</button></div>}
       </nav>
       <main className="main">
+        <Suspense fallback={<div className="screen-loading" role="status" aria-label="Opening" />}>
         {current.id === 'home' ? <HomeView status={status.data} refreshStatus={status.refresh} queue={queue.data} />
           : current.id === 'review' && !route.pid ? <ReviewView pid={undefined} />
           : current.id === 'exports' ? <ExportsView />
@@ -165,6 +170,7 @@ export function App() {
           : current.id === 'vod' ? <VodExportView />
           : current.id === 'segments' ? <SegmentsView open={route.pid} />
           : current.id === 'settings' ? <SettingsView status={status.data} refreshStatus={status.refresh} section={route.pid} /> : null}
+        </Suspense>
         {reviewing && (
           <div className="keep-alive" hidden={current.id !== 'review'}>
             <ReviewView pid={reviewing.pid} live={reviewing.live} active={current.id === 'review'} whisper={status.data?.whisper !== false} />
