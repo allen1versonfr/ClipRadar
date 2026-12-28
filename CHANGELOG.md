@@ -12,6 +12,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   file, to make its picture for the Made tab. Delete now waits up to 5 seconds for a file that's in use. One that another
   program really keeps open is still refused, with the same message.
 
+## [6.44.1] - 28/12/2026
+
+### Changed
+- **The menu is a little wider** (84 px, 76 before), so "Compilations" is the same size as every other name in it.
+- **Buttons, tabs and boxes line up.** Paddings, corners and small text that were a pixel or so apart now share the same sizes.
+- **Play, pause, the music note and the clock on a scheduled clip are drawn**, so they look the same whatever fonts the PC has.
+- **Results says "No data"** where a number is missing, instead of a dash.
+- Titles still being written in Moments' clip list are upright, not slanted.
+
+### Fixed
+- The streamer's name on a post in Results was the browser's violet. It's the same light colour as every other link.
+- "Your usual at 7 days" on a post's chart no longer sits under the post's own line when there's a clear place for it.
+
 ## [6.44.0] - 28/12/2026
 
 ### Changed

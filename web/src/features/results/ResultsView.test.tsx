@@ -215,7 +215,7 @@ describe('Results (5.10.0)', () => {
     expect(within(tile).getByRole('tooltip').textContent).toContain('since midnight')
     const chart = screen.getByTestId('results-daily-activity')
     expect(within(chart).getByRole('img').getAttribute('aria-label')).toContain('posts published as bars')
-    expect(chart.querySelector('tbody tr')!.textContent).toContain('12/1241,0001,000—1')
+    expect(chart.querySelector('tbody tr')!.textContent).toContain('12/1241,0001,000No data1')
   })
 
   it("6.12.0: says how much ranking uses views, what's working and when posts did best; not below 20 posts", async () => {

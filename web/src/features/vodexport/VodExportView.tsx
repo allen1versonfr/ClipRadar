@@ -4,6 +4,7 @@ import { Estimate, Job, JobStarted, Ok, Picked, PreviewCopy, SegAdded, SegSaved,
 import { CancelButton } from '../../components/CancelButton'
 import { ContextMenu, type MenuAt, type MenuItem } from '../../components/ContextMenu'
 import { useConfirm } from '../../components/Confirm'
+import { Glyph } from '../../components/Glyph'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -347,7 +348,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
                 <Seg label={`Music at ${fmtTime(s.start)}`} value={s.act} options={ACTIONS.filter(([a]) => a !== 'voice' || canErase(s))}
                      onChange={a => setAct(i, a as MusicAction)} />
                 {s.found && <p className="vodx-found small" data-testid="vodx-found">
-                  ♪ <b>{s.found.artist ? `${s.found.artist} – ` : ''}{s.found.title}</b>{' '}
+                  <Glyph id="note" /> <b>{s.found.artist ? `${s.found.artist} – ` : ''}{s.found.title}</b>{' '}
                   <span className="muted">{s.found.url ? (s.act === 'voice' ? 'recognised: its recording is taken out exactly' : 'recognised')
                     : "recognised, but its recording isn't on YouTube: the eraser model does it"}</span></p>}
                 {(s.act === 'voice' || !canRemove) && s.act !== 'keep' && (
