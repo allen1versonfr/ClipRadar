@@ -5,6 +5,7 @@
     plays to its end, in the order asked for
   - its shape is most of the clips', or the one you pick; the clips themselves aren't touched
   - a moment whose render is gone is left out and named; fewer than 2 clips is refused
+  - Delete waits for a file that's let go shortly after (6.44.2); one that stays open is refused and kept
   - cancelled, or broken: nothing half-made is left; a name already there isn't overwritten
 
   python tests/test_compilation.py
@@ -13,10 +14,12 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -164,6 +167,23 @@ def main():
     check("cancel stops it", refused(lambda: compilation.make([1, 2], "stopped", "oldest", check=stop), engine.Cancelled))
     left = os.listdir(r["folder"])
     check("nothing half-made is left", sorted(left) == sorted([r["name"], r2["name"]]), left)
+
+    # 6.44.2: Delete pressed while the file is being read (its cover being made). Only Windows refuses to delete an open file
+    busy = os.path.join(r["folder"], "Busy.mp4")
+    shutil.copy(blue, busy)
+    held = open(busy, "rb")
+    let_go = threading.Timer(1, held.close)
+    let_go.start()
+    said = refused(lambda: compilation.delete("Busy.mp4"))
+    let_go.join()
+    check("a file let go of a second after Delete is deleted", not said and not os.path.exists(busy), said)
+    if sys.platform == "win32":
+        shutil.copy(blue, busy)
+        compilation.LET_GO = 0.5
+        with open(busy, "rb"):
+            said = refused(lambda: compilation.delete("Busy.mp4"))
+        check("one another program keeps open is refused, and kept", "another program has it open" in said and os.path.isfile(busy), said)
+        os.remove(busy)
     ledger.stop(10)
     print("PASSED" if not failures else f"FAILED ({len(failures)}): {failures}")
     sys.exit(1 if failures else 0)

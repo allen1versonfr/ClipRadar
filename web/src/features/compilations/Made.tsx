@@ -72,7 +72,7 @@ export function Made({ list, loading, first, uploads, onChanged, onDeleted, onNe
           <button className="btn" onClick={() => void send('/api/open_folder', { folder: 'compilations', name: sel.name })}>Show in folder</button>
           {sel.moments.length > 0 && <Tip text="Puts the same clips back in New, in this order, to change them and make another. This one stays.">
             <button className="btn" onClick={() => onAgain(sel.moments, title(sel))} data-testid="cp-again">Change clips</button></Tip>}
-          <button className="btn ghost" onClick={() => void remove(sel)} data-testid="cp-delete">Delete</button>
+          <button className="btn ghost" disabled={going === sel.name} onClick={() => void remove(sel)} data-testid="cp-delete">Delete</button>
         </div>
         {sel.upload && <Upload m={sel} q={sel.upload} uploads={uploads} onChanged={onChanged} now={() => player.current?.currentTime ?? 0} />}
       </aside>
