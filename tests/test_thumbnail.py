@@ -84,6 +84,7 @@ _was = thumbnail.framing.second_look
 thumbnail.framing.second_look = lambda frame, f, shape=16 / 9: 0.9
 check("another person in the frame is found, for a call", thumbnail._second(_two, [[*_first, .99], [.6, .2, .8, .55, .9]], _first) == [.6, .2, .8, .55])
 check("not the same face again, nor a tiny picture of one", thumbnail._second(_two, [[*_first, .99], [.12, .22, .28, .58, .9], [.8, .1, .85, .2, .9]], _first) is None)
+check("nor faces in a web page on the screen, however alike", thumbnail._second(_two, [[.1, .2, .16, .31, .99], [.6, .2, .66, .3, .9]], [.1, .2, .16, .31]) is None)
 thumbnail.framing.second_look = _was
 check("a title becomes a few words, the last one starred", thumbnail.short_words("He finally beats the boss 😭 #fyp") == "finally beats *boss*", thumbnail.short_words("He finally beats the boss 😭 #fyp"))
 check("a short title stays whole", thumbnail.short_words("We got lost") == "We got *lost*", thumbnail.short_words("We got lost"))

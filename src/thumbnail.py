@@ -54,6 +54,8 @@ BIGGEST = 2_000_000     # bytes: YouTube's limit for a thumbnail
 SHORT = 180             # seconds: a tall or square video up to this long is a Short, and YouTube takes no thumbnail for one
 SURE = 0.48             # a face is one when a second look agrees this much (framing.second_look): parcels, sleeves and bottles got
                         # 0.45 at most, bar a helmet and one parcel (0.75); a head turned well away 0.5, most faces 0.9 and up
+TWO_UP = 0.2             # of the picture's height: two people are only told apart from pictures of people when both are this big
+                        # (on a real stream, faces in web pages and adverts on the screen were 0.09 to 0.18; a call's, 0.28 and up)
 _lock = threading.RLock()
 _files: dict = {}       # {tid: pr} of the segments and compilations asked about since Clip Radar opened
 _SMALL = {"a", "an", "and", "are", "as", "at", "be", "but", "for", "from", "his", "her", "in", "is", "it", "its", "of", "on",
@@ -257,12 +259,14 @@ def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False, shape: float
 
 
 def _second(frame: np.ndarray, faces: list, first, shape: float = 16 / 9):
-    """Another person in the same frame (a video call, a guest), for the Call look, or None. About as big as the first:
-    small ones are pictures in a list, or people in the game or a video being watched."""
+    """Another person in the same frame (a video call, a guest), for the Call look, or None. Both faces big and about the
+    same size: small ones are pictures in a list or a web page, or people in the game or a video being watched."""
     tall = first[3] - first[1]
+    if tall < TWO_UP:
+        return None
     for f in sorted(faces, key=lambda f: -(f[2] - f[0]) * (f[3] - f[1]) * f[4]):
         apart = not first[0] <= (f[0] + f[2]) / 2 <= first[2]
-        if apart and f[3] - f[1] >= 0.6 * tall and framing.second_look(frame, f, shape) >= SURE:
+        if apart and f[3] - f[1] >= max(TWO_UP, 0.6 * tall) and framing.second_look(frame, f, shape) >= SURE:
             return [round(float(v), 4) for v in f[:4]]
     return None
 
