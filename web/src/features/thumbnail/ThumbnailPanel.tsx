@@ -21,6 +21,11 @@ const LOOKS: Array<[Look, string, string]> = [
   ['split', 'Side by side', 'Two faces, half the picture each, with your words as a shout on top.'],
   ['react', 'Reaction', 'The streamer’s face huge on one side, over what they’re watching.']]
 
+const LABELS: Array<[string, string]> = [
+  ['FULL STREAM', 'Puts it along the bottom, to say this is the whole stream.'],
+  ['FULL VOD', 'Puts it along the bottom, to say this is the whole recording.'],
+  ['DAY 1', 'Puts it along the bottom, for a series. You can change the number after.']]
+
 /** The other moment the second person in a Call comes from, if it's not this frame. */
 const mateFrame = (d: Design, all: ThumbFrame[]) => ['call', 'split', 'react'].includes(d.look) && d.other && d.other !== 'same' && d.other !== d.frame
   ? all.find(f => f.id === d.other && (f.face || d.look === 'react')) : undefined
@@ -254,7 +259,9 @@ function Editor({ v, all, choices, n, d, designOf, note, busy, finding, inUse, p
           <div className="thumb-ctl">
             <label className="fld">Words <input className="input" value={d.words} maxLength={60} spellCheck data-testid="thumb-words" onChange={e => set({ words: e.target.value })} />
               <span className="muted small">Put *stars* around a word to colour it.</span></label>
-            <label className="fld">Bottom words <input className="input" value={d.words2 ?? ''} maxLength={24} spellCheck data-testid="thumb-words2" placeholder={look === 'call' ? 'Not used in a call' : 'LOL!'} disabled={look === 'call'} onChange={e => set({ words2: e.target.value })} /></label>
+            <label className="fld">Bottom words <input className="input" value={d.words2 ?? ''} maxLength={24} spellCheck data-testid="thumb-words2" placeholder={look === 'call' ? 'Not used in a call' : 'FULL STREAM, DAY 1, LOL!'} disabled={look === 'call'} onChange={e => set({ words2: e.target.value })} /></label>
+            {look !== 'call' && <div className="row wrap" role="group" aria-label="Ready-made bottom words">{LABELS.map(([t, why]) =>
+              <Tip key={t} text={why}><button className="btn sm" onClick={() => set({ words2: t })}>{t}</button></Tip>)}</div>}
             <div className="fld">Lettering <Seg label="Lettering" value={d.font} options={FONT_CHOICES} onChange={font => set({ font })} /></div>
             <div className="fld">Colour <div className="row thumb-colors" role="radiogroup" aria-label="Colour">{COLORS.map(([c, name]) =>
               <button key={c} role="radio" aria-checked={d.color === c} aria-label={name} title={name} className={d.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set({ color: c })} />)}</div></div>

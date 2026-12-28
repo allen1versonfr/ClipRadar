@@ -85,6 +85,8 @@ describe('Make a thumbnail', () => {
     expect(screen.getByTestId('thumb-alone').getAttribute('aria-checked')).toBe('true')
     fireEvent.click(screen.getByTestId('thumb-behind'))
     fireEvent.change(screen.getByTestId('thumb-words2'), { target: { value: 'lol' } })
+    fireEvent.click(screen.getByRole('button', { name: 'DAY 1' }))
+    expect((screen.getByTestId('thumb-words2') as HTMLInputElement).value).toBe('DAY 1')
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('thumb-label-add'))
     expect(screen.getAllByTestId('thumb-label')).toHaveLength(3)
     expect(screen.queryByTestId('thumb-label-add')).toBeNull()

@@ -12,7 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a green ring on whoever's talking and your words in a speech bubble. Pick it under Streamer, Call. One of the six is made this way
   (two when two people are on screen). The second person can be someone in the same frame or a face from another moment of the video.
 - **Side by side and Reaction thumbnails.** Two faces filling half the picture each, or your face huge on one side over what you're watching.
-- **Bottom words and name labels** on thumbnails: a second big shout along the bottom, and up to three names you drag to the right people.
+- **Bottom words and name labels** on thumbnails: a second big shout along the bottom (with FULL STREAM, FULL VOD and DAY 1 a press away), and up to three names you drag to the right people.
+
+### Changed
+- **Fewer words on thumbnails.** The words filled in from a title are three at most.
 
 ## [6.41.1] - 27/12/2026
 

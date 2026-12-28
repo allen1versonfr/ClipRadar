@@ -182,10 +182,10 @@ def _shown(pr: dict) -> list:
 
 
 def short_words(title: str) -> str:
-    """Two to four words of a title, the last one starred (it gets the colour): "He finally beats the boss 😭" gives
+    """Up to three words of a title (more reads worse small), the last one starred (it gets the colour): "He finally beats the boss 😭" gives
     "finally beats *boss*". "" when there's nothing to say."""
     words = re.findall(r"\$?[^\W_](?:[\w'’$%*-]|[.,](?=\d))*", re.sub(r"[#@]\S+", " ", title or ""))
-    if len(words) > 4:
+    if len(words) > 3:
         words = [w for w in words if w.lower() not in _SMALL] or words
         words = words[-3:]             # a title's point is at its end
     if not words:

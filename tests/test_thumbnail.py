@@ -88,7 +88,7 @@ check("nor faces in a web page on the screen, however alike", thumbnail._second(
 thumbnail.framing.second_look = _was
 check("a title becomes a few words, the last one starred", thumbnail.short_words("He finally beats the boss 😭 #fyp") == "finally beats *boss*", thumbnail.short_words("He finally beats the boss 😭 #fyp"))
 check("a short title stays whole", thumbnail.short_words("We got lost") == "We got *lost*", thumbnail.short_words("We got lost"))
-check("a price stays whole", thumbnail.short_words("$5,000 spin, no way.") == "$5,000 spin no *way*", thumbnail.short_words("$5,000 spin, no way."))
+check("a price stays whole", thumbnail.short_words("Wins $5,000, no way.") == "$5,000 no *way*", thumbnail.short_words("Wins $5,000, no way."))
 check("no words, nothing", thumbnail.short_words("😭 #fyp") == "")
 
 
