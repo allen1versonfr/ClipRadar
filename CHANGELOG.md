@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.42.0] - 28/12/2026
+
+### Added
+- **Call thumbnails.** A new style that looks like a Discord video call: one face in a big tile, or two side by side, with their names,
+  a green ring on whoever's talking and your words in a speech bubble. Pick it under Streamer, Call. One of the six is made this way
+  (two when two people are on screen). The second person can be someone in the same frame or a face from another moment of the video.
+
 ## [6.41.1] - 27/12/2026
 
 ### Fixed

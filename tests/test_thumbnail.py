@@ -78,6 +78,13 @@ else:
     cutout.matte_impl[0] = matte
 
 # ---- the words
+_two = np.zeros((720, 1280, 3), np.uint8)
+_first = [.1, .2, .3, .6]
+_was = thumbnail.framing.second_look
+thumbnail.framing.second_look = lambda frame, f, shape=16 / 9: 0.9
+check("another person in the frame is found, for a call", thumbnail._second(_two, [[*_first, .99], [.6, .2, .8, .55, .9]], _first) == [.6, .2, .8, .55])
+check("not the same face again, nor a tiny picture of one", thumbnail._second(_two, [[*_first, .99], [.12, .22, .28, .58, .9], [.8, .1, .85, .2, .9]], _first) is None)
+thumbnail.framing.second_look = _was
 check("a title becomes a few words, the last one starred", thumbnail.short_words("He finally beats the boss 😭 #fyp") == "finally beats *boss*", thumbnail.short_words("He finally beats the boss 😭 #fyp"))
 check("a short title stays whole", thumbnail.short_words("We got lost") == "We got *lost*", thumbnail.short_words("We got lost"))
 check("a price stays whole", thumbnail.short_words("$5,000 spin, no way.") == "$5,000 spin no *way*", thumbnail.short_words("$5,000 spin, no way."))

@@ -169,7 +169,7 @@ def path_of(pr: dict) -> str:
 
 def view(pr: dict) -> dict:
     d, p = _load(pr), path_of(pr)
-    return {"round": d["round"], "frames": _shown(pr), "design": d["design"] if p else None, "file": os.path.basename(p), "folder": os.path.dirname(p), "at": d["at"], "note": pr.get("yt_thumb_note") or ""}
+    return {"round": d["round"], "frames": _shown(pr), "design": d["design"] if p else None, "file": os.path.basename(p), "folder": os.path.dirname(p), "at": d["at"], "note": pr.get("yt_thumb_note") or "", "mixed": bool(pr.get("mixed"))}
 
 
 def _shown(pr: dict) -> list:
@@ -256,6 +256,17 @@ def _look(frame: np.ndarray, faces: list, cam, mixed: bool = False, shape: float
     return 0.3 + 0.35 * size + 0.35 * min(1.0, edges / 25) + 0.25 * lit + 0.5 * sure - 0.25, [round(float(v), 4) for v in f[:4]]
 
 
+def _second(frame: np.ndarray, faces: list, first, shape: float = 16 / 9):
+    """Another person in the same frame (a video call, a guest), for the Call look, or None. About as big as the first:
+    small ones are pictures in a list, or people in the game or a video being watched."""
+    tall = first[3] - first[1]
+    for f in sorted(faces, key=lambda f: -(f[2] - f[0]) * (f[3] - f[1]) * f[4]):
+        apart = not first[0] <= (f[0] + f[2]) / 2 <= first[2]
+        if apart and f[3] - f[1] >= 0.6 * tall and framing.second_look(frame, f, shape) >= SURE:
+            return [round(float(v), 4) for v in f[:4]]
+    return None
+
+
 def _full_frame(pr: dict, video: str, t: float) -> str:
     """The frame at t, up to 1920 wide, in the project's folder. Its id; "" when there's none."""
     fid = ("" if video == pr["video"] else "x") + str(int(round(t * 10)))
@@ -298,7 +309,7 @@ def _cam(pr: dict):
 
 
 def _looked(video: str, moments: list, cam, check, progress=lambda x: None, mixed: bool = False, shape: float = 16 / 9) -> list:
-    """[(how good, second, title, face)] of the moments whose frame could be read."""
+    """[(how good, second, title, face, second face)] of the moments whose frame could be read."""
     out = []
 
     def read(m):
@@ -309,14 +320,15 @@ def _looked(video: str, moments: list, cam, check, progress=lambda x: None, mixe
         for n, (m, frame) in enumerate(ex.map(read, moments)):
             check()
             if frame is not None:
-                score, face = _look(frame, framing.detect_fine(frame[None])[0], cam, mixed, shape)
-                out.append((score + 0.4 * m[2], m[0], m[1], face))
+                faces = framing.detect_fine(frame[None])[0]
+                score, face = _look(frame, faces, cam, mixed, shape)
+                out.append((score + 0.4 * m[2], m[0], m[1], face, _second(frame, faces, face, shape) if face else None))
             progress((n + 1) / len(moments))
     return out
 
 
-def _entry(fid: str, t: float, title: str, face, cam, round_: int, words: str, cut: str = "") -> dict:
-    return {"id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face and cam and _all_in_cam(face, cam) else None, "round": round_, "cut": cut}
+def _entry(fid: str, t: float, title: str, face, cam, round_: int, words: str, cut: str = "", face2=None) -> dict:
+    return {"face2": face2, "id": fid, "t": round(t, 1), "title": title, "words": words, "face": face, "cam": cam if face and cam and _all_in_cam(face, cam) else None, "round": round_, "cut": cut}
 
 
 def _cut_out(pr: dict, e: dict) -> None:
@@ -383,11 +395,11 @@ def find(pr: dict, check=lambda: None, progress=lambda x: None, step=lambda s: N
     step("Cutting out the streamer")
     round_, entries = d["round"] + 1, []
     spare = short_words(pr.get("title") or "") or "you have to *see* this"
-    for n, (_score, t, title, face) in enumerate(picks):
+    for n, (_score, t, title, face, face2) in enumerate(picks):
         check()
         fid = _full_frame(pr, video, t)
         if fid:
-            entries.append(_entry(fid, t, title, face, cam, round_, short_words(title) or spare, cut))
+            entries.append(_entry(fid, t, title, face, cam, round_, short_words(title) or spare, cut, face2))
             _cut_out(pr, entries[-1])
         progress(0.8 + 0.2 * (n + 1) / len(picks))
     if not entries:
@@ -427,7 +439,7 @@ def add_frame(pr: dict, t: float) -> dict:
     fid = _full_frame(pr, pr["video"], t)
     if not fid:
         raise RuntimeError("There's no picture at this point of the video.")
-    e = _entry(fid, t, "", got[0][3] if got else None, cam, 0, short_words(pr.get("title") or "") or "you have to *see* this")
+    e = _entry(fid, t, "", got[0][3] if got else None, cam, 0, short_words(pr.get("title") or "") or "you have to *see* this", face2=got[0][4] if got else None)
     _cut_out(pr, e)
     cutout.release()
     _add(pr, [e])
