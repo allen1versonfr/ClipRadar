@@ -11,6 +11,7 @@ just to get newer tools. Can also be run directly:  python tools_setup.py
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -293,7 +294,7 @@ def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop
     target = os.path.join(out, "yt-dlp.exe")
     new, old = os.path.join(out, "yt-dlp.new.exe"), os.path.join(out, "yt-dlp.old.exe")
     os.makedirs(out, exist_ok=True)
-    for f in (old, new):
+    for f in [new] + glob.glob(os.path.join(out, "yt-dlp.old*.exe")):
         try:
             os.remove(f)
         except OSError:
@@ -310,10 +311,10 @@ def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop
         if not ver:
             raise RuntimeError("The new yt-dlp didn't start, so the one you have was kept.")
         if os.path.exists(target):
-            try:
-                os.remove(old)
-            except OSError:
-                pass
+            if os.path.exists(old):
+                # 6.45.0: the copy put aside by the last update is still running (a long live recording): this one
+                # goes aside under a name of its own, since Windows won't replace a running .exe ("Access is denied")
+                old = os.path.join(out, f"yt-dlp.old-{int(time.time() * 1000)}.exe")
             os.replace(target, old)    # renaming a running .exe works on Windows; writing over it doesn't
         os.replace(new, target)
     except Exception:

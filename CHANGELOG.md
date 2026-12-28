@@ -26,7 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A VOD's chat could stop downloading for good.** A chat download stopped by closing Clip Radar left a file behind, and every later
   try quit on it, so moments were found by sound alone. Cleanup removes these files too.
 - **Updating the downloader while it was in use failed** with "Access is denied", and the message blamed your internet connection.
-  It now updates while yt-dlp runs, checks the new copy first, and says what went wrong.
+  It now updates while yt-dlp runs (even when an older copy is still busy with a long live recording), checks the new copy first,
+  and says what went wrong.
 - **The backup Twitch downloader could fill drive C:.** It kept its pieces in Windows' temporary folder, whatever drive your projects
   are on. They now stay beside the download. It also uses your Twitch sign-in (for subscriber-only VODs) and Download quality, and
   isn't tried after a download that failed because the drive is full.

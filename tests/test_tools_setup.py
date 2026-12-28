@@ -230,6 +230,29 @@ with tempfile.TemporaryDirectory() as td:
     assert target.read_bytes() == new_bytes and not (data_tools / "yt-dlp.new.exe").exists(), listing(str(data_tools))
     assert any("2026.12.20" in m for m in got), got
 
+    # 6.45.0: the copy the last update put aside is still running (it can't be deleted): the update still goes in
+    old_copy = data_tools / "yt-dlp.old.exe"
+    old_copy.write_bytes(b"still recording a live stream")
+    real_remove = os.remove
+
+    def locked_remove(p, *a, **k):
+        if os.path.normcase(str(p)) == os.path.normcase(str(old_copy)):
+            raise PermissionError(13, "Access is denied", str(p))
+        return real_remove(p, *a, **k)
+
+    new_bytes = b"newer yt-dlp"
+    good_sum = __import__("hashlib").sha256(new_bytes).hexdigest()
+    with (mock.patch.object(tools_setup, "download", fake_dl), mock.patch.object(tools_setup.os, "remove", locked_remove),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27")):
+        tools_setup.get_ytdlp()
+    assert target.read_bytes() == new_bytes and old_copy.read_bytes() == b"still recording a live stream", listing(str(data_tools))
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda name="yt-dlp.exe": good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27")):
+        tools_setup.get_ytdlp()        # nothing running now: the copies put aside are cleared
+    assert not [f for f in listing(str(data_tools)) if f.startswith("yt-dlp.old")], listing(str(data_tools))
+
     # checked on its own about once a day: only a newer release is fetched, and not again before min_age
     fetched = []
     with (mock.patch.object(tools_setup.paths, "IS_WIN", True),
