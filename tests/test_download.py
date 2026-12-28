@@ -72,6 +72,14 @@ if mode == "append":       # 5.34.0: Twitch's MP4 pieces, each added to vod.mp4.
             f.write(open(piece, "rb").read()); f.flush(); os.remove(piece); time.sleep(1)
     os.replace(out + ".part", out)
     sys.exit(0)
+if mode == "skips":         # 6.44.0: two pieces given up on (one reported twice), and retries paused between
+    assert "fragment:exp=1:10" in sys.argv, sys.argv
+    print("[download] Got error: HTTP Error 503. Retrying fragment 7 (1/20)...", flush=True)
+    print("[download] fragment not found; Skipping fragment 7 ...", flush=True)
+    print("[download] Skipping fragment 7 ...", flush=True)
+    print("[download] Skipping fragment 12 ...", flush=True)
+    open(out, "wb").write(b"x" * 100000)
+    sys.exit(0)
 if mode in ("join", "handoff"):
     with open(out, "wb") as f:                     # the downloaded pieces, before they're joined
         f.write(b"x" * 100000 * int(os.environ["FAKE_JOIN_S"]))
@@ -118,6 +126,11 @@ check("quiet but still writing its file: the download finishes", r is not None a
 check("the step says the video is being put together", any("together" in s for s in steps), steps[-3:])
 pcts = [int(s.rsplit(" ", 1)[1].rstrip("%")) for s in steps if s.startswith("Putting the video together, ")]
 check("and how far the joining has got", pcts and all(0 < p <= 100 for p in pcts) and pcts == sorted(pcts), steps[-5:])
+
+# 6.44.0: pieces yt-dlp left out are counted and said, not only in the last lines of its output
+logs.clear()
+r, err, took = run("skips")
+check("pieces left out of the download: said, with how many", r is not None and any("2 piece(s)" in m for m in logs), (err, logs[-3:]))
 
 # 5.34.0: joining Twitch's MP4 pieces keeps the total the same (each piece added, then deleted): still progress
 steps.clear()

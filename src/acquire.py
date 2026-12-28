@@ -872,7 +872,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
            "%(progress.fragment_count)s %(progress.speed)s %(progress.eta)s",
            "-f", fmt, "-o", os.path.join(out_dir, "vod.%(ext)s"), "--merge-output-format", "mp4",
            "-N", str(FRAGMENTS), "--throttled-rate", "100K", "--socket-timeout", "30", "--retries", "10", "--fragment-retries", "20",
-           "--match-filters", "!is_live", *NO_FASTSTART]
+           *RETRY_SLEEP, "--match-filters", "!is_live", *NO_FASTSTART]
     ff = which("ffmpeg")
     if ff:
         cmd += ["--ffmpeg-location", os.path.dirname(ff)]
@@ -885,6 +885,7 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
     st = _Stepper(progress, step, log)
     info = {}
     errors, tail = [], []
+    skipped = set()          # 6.44.0: pieces yt-dlp gave up on and left out of the video
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          text=True, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW,
                          **({} if os.name == "nt" else {"start_new_session": True}))
@@ -952,6 +953,9 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
                     pass
             elif line:
                 tail = (tail + [line])[-6:]
+                m = _SKIPPED.search(line)
+                if m:
+                    skipped.add(m.group(1))
                 if line.startswith("ERROR"):
                     errors.append(_clean_ytdlp_error(line))
                 if not re.search(r"retry|retrying|got error|unable to download fragment", line, re.I):
@@ -969,6 +973,10 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
         if info.get("is_live") or any("is_live" in t for t in tail):
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
         raise RuntimeError(errors[-1] if errors else (tail[-1] if tail else f"yt-dlp exited with code {p.returncode}"))
+    if skipped:
+        # 6.44.0: it was only in the last 6 lines of output, so nobody knew a clip cut across there could jump or freeze
+        log(f"{len(skipped)} piece(s) of the video couldn't be downloaded and were left out (Twitch pieces are about "
+            f"{TWITCH_PIECE_S} s each). A clip over that spot may jump or freeze: download it again to try for them.")
     return _finish_download(workdir, info.get("title") or "vod", info.get("duration"), progress, log,
                             str(info.get("uploader_id") or info.get("uploader") or "").lower(), out_dir, step, check,
                             land_in=land_in)
@@ -978,6 +986,12 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
 # speed: no rate limit is ever set, and --throttled-rate gets a fresh link when a site (YouTube) slows
 # one down to under 100 KB/s instead of letting it crawl.
 FRAGMENTS = 16
+# 6.44.0: a pause between tries, growing each time (1, 2, 4, 8 s, then 10 s for pieces and up to 30 s for the rest).
+# yt-dlp waits for nothing by default, so with 16 pieces at once a few seconds of trouble used up a piece's 20
+# tries at once, and yt-dlp then left the piece out of the video
+RETRY_SLEEP = ["--retry-sleep", "fragment:exp=1:10", "--retry-sleep", "http:exp=1:30"]
+_SKIPPED = re.compile(r"skipping fragment (\d+)", re.I)
+TWITCH_PIECE_S = 10
 DOWNLOAD_STALL_S = 180       # no output and no file growth for this long: the download is stuck
 SOUND_GRACE_S = 180          # the video is down: how much longer its sound-only copy may take
 
@@ -1514,7 +1528,7 @@ def _early_sound(soon: "_Soon", url: str, workdir: str, cookies_browser: str, co
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d, exist_ok=True)
         cmd = [exe, "--ignore-config", "--no-progress", "--no-warnings", "-f", fmt, "-N", str(FRAGMENTS), *NO_FASTSTART,
-               "--socket-timeout", "30", "--retries", "10", "--fragment-retries", "20",
+               "--socket-timeout", "30", "--retries", "10", "--fragment-retries", "20", *RETRY_SLEEP,
                "-o", os.path.join(d, "sound.%(ext)s")]
         ff = which("ffmpeg")
         if ff:
