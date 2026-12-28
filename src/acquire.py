@@ -567,6 +567,40 @@ def tdl_heights(max_height: int) -> list:
     return [max_height] + ([1080] if max_height <= 0 or max_height > 1080 else [])
 
 
+_BROWSER_SPEC = re.compile(r"(?P<name>[^+:]+)(?:\+(?P<keyring>[^:]+))?(?::(?P<profile>.*?))?(?:::(?P<container>.*))?")
+
+
+def _browser_twitch_token(spec: str, log: Log = _noop) -> str:
+    """6.46.0: the Twitch sign-in (its auth-token cookie) from the browser chosen under Settings › Downloads and tools ›
+    Use cookies from, for TwitchDownloader, which can't read a browser itself. Read with yt-dlp's own cookie reader, on
+    this PC; the token is never logged or kept. "" when there's no browser, no Twitch sign-in in it, or it can't be read
+    (Chrome and Edge on Windows lock their cookies away from other programs; Firefox doesn't)."""
+    m = _BROWSER_SPEC.fullmatch((spec or "").strip())
+    if not m:
+        return ""
+    try:
+        from yt_dlp.cookies import YDLLogger, extract_cookies_from_browser
+
+        class _Quiet(YDLLogger):           # nothing about the cookies goes to the log
+            def debug(self, *a, **k):
+                pass
+            info = warning = error = debug
+
+        jar = extract_cookies_from_browser(m["name"].lower(), m["profile"] or None, _Quiet(),
+                                           keyring=(m["keyring"] or "").upper() or None, container=m["container"] or None)
+        found = [c.value for c in jar if c.name == "auth-token" and (c.domain or "").lstrip(".").endswith("twitch.tv") and c.value]
+        if not found:
+            log(f"No Twitch sign-in found in {m['name'].title()}, so TwitchDownloader goes without one.")
+            return ""
+        import twitchauth
+        token = twitchauth.clean_token(found[-1])
+        log(f"TwitchDownloader is using your Twitch sign-in from {m['name'].title()}.")
+        return token
+    except Exception as e:      # noqa: BLE001  can't be read: as before, signed out
+        log(f"Couldn't read your Twitch sign-in from {m['name'].title()} ({type(e).__name__}), so TwitchDownloader goes without one.")
+        return ""
+
+
 def _twitch_token() -> str:
     try:
         import twitchauth
@@ -664,6 +698,9 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         # 6.46.0: Best, 1440p or 2160p refused (403) is tried once more at 1080p. Twitch can refuse a VOD's 2K and 4K
         # versions to a viewer who isn't signed in (2 of 3 VODs in a test), while 1080p and below download
         heights = tdl_heights(max_height)
+        # 6.46.0: Settings › Twitch's sign-in, else the one in the browser chosen under Use cookies from (read here, on
+        # this PC, and only ever given to TwitchDownloader for Twitch)
+        token = _twitch_token() or _browser_twitch_token(cookies_browser, log)
         for n_try, height in enumerate(heights):
             part = os.path.join(dl, TDL_PART)
             cache = os.path.join(dl, TDL_CACHE)
@@ -672,7 +709,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             except OSError:
                 pass
             shutil.rmtree(cache, ignore_errors=True)       # pieces of a download stopped part way
-            cmd = tdl_video_cmd(tdl, vod_id, part, cache, height, _twitch_token())
+            cmd = tdl_video_cmd(tdl, vod_id, part, cache, height, token)
             if which("ffmpeg"):
                 cmd += ["--ffmpeg-path", ffmpeg()]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

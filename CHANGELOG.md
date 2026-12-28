@@ -10,7 +10,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - **Best, 1440p and 2160p downloads that Twitch refused now come down at 1080p.** When the backup downloader is asked for the best
   quality, 1440p or 2160p and Twitch refuses it (it can hold 2K and 4K back from a viewer who isn't signed in), it tries once more
-  at 1080p instead of failing, and the log says so. Signing in under Settings › Twitch gives it your sign-in to try first.
+  at 1080p instead of failing, and the log says so.
+
+### Changed
+- **The backup Twitch downloader uses your browser's Twitch sign-in.** With nobody signed in under Settings › Twitch, it now uses
+  the sign-in from the browser chosen under Settings › Downloads and tools › Use cookies from, as the main downloader already
+  does. It's read on this PC and only given to Twitch. Firefox works; Chrome and Edge on Windows keep their cookies from other
+  programs, so pick Firefox there, or sign in under Settings › Twitch.
 
 ## [6.45.0] - 28/12/2026
 
