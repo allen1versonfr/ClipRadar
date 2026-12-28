@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.46.0] - 28/12/2026
+
+### Fixed
+- **Best, 1440p and 2160p downloads that Twitch refused now come down at 1080p.** When the backup downloader is asked for the best
+  quality, 1440p or 2160p and Twitch refuses it (it can hold 2K and 4K back from a viewer who isn't signed in), it tries once more
+  at 1080p instead of failing, and the log says so. Signing in under Settings › Twitch gives it your sign-in to try first.
+
 ## [6.45.0] - 28/12/2026
 
 ### Changed
