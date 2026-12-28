@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, beforeLine, bestFirst, groupViews, inSpan, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
+import { SPANS, against, beforeLine, bestFirst, groupViews, inSpan, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLabelAt, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -193,4 +193,16 @@ describe('a paused site (5.40.0)', () => {
     const t = pausedLine({ youtube: now + 3 * 3600, tiktok: now + 3600 }, now)
     expect(t.indexOf('TikTok')).toBeLessThan(t.indexOf('YouTube'))
   })
+})
+
+describe("the usual's label on a post's chart (6.44.1)", () => {
+  const at = (ys: number[]) => ys.map((y, i) => ({ x: [40, 120, 200, 276][i]!, y }))
+  it('sits on the left above the dashed line when the post climbs past it at the end', () =>
+    expect(usualLabelAt(at([104, 83, 64, 22]), 39)).toEqual({ x: 38, y: 35 }))
+  it('moves right when the post passes its usual early', () =>
+    expect(usualLabelAt(at([100, 50, 25, 15]), 90)).toEqual({ x: 280, y: 86 }))
+  it('goes under the line when both sides above it are taken', () =>
+    expect(usualLabelAt(at([42, 40, 38, 37]), 45)).toEqual({ x: 38, y: 57 }))
+  it('stays inside the drawing for a post with no readings', () =>
+    expect(usualLabelAt([], 105)).toEqual({ x: 38, y: 101 }))
 })

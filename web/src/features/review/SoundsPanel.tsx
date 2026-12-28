@@ -1,4 +1,5 @@
 import type { Clip, Cue, Sounds } from '../../api/schemas'
+import { Glyph } from '../../components/Glyph'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import type { RenderOpts } from '../../prefs'
@@ -49,7 +50,7 @@ export function SoundsPanel({ clip, opts, set, cues, own, sounds, now, onCues, o
                 <select className="input" disabled={kept} aria-label={`Sound at ${fmtT(c.t - clip.start)}`} value={c.s}
                         onChange={e => { put(i, { ...c, s: e.target.value }, 'sound change'); onTry(e.target.value) }}>{options(c.s)}</select>
                 <span className="rv-capbtns">
-                  <button className="ibtn" title="Hear it" onClick={() => onTry(c.s)} aria-label={`Hear the sound at ${fmtT(c.t - clip.start)}`}>▶</button>
+                  <button className="ibtn" title="Hear it" onClick={() => onTry(c.s)} aria-label={`Hear the sound at ${fmtT(c.t - clip.start)}`}><Glyph id="play" /></button>
                   {!kept && <button className="btn sm ghost" title="Move it to where the playhead is" onClick={() => put(i, { ...c, t: spot() }, 'sound moved')}
                                     aria-label={`Move the sound at ${fmtT(c.t - clip.start)} to the playhead`}>Move here</button>}
                   {!kept && <button className="ibtn" aria-label={`Remove the sound at ${fmtT(c.t - clip.start)}`} onClick={() => put(i, null, 'sound removed')}>×</button>}

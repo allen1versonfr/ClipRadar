@@ -12,7 +12,7 @@ import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
 import { StudioReportImport } from './StudioReportImport'
 import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
-import { bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, usualLabelAt, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -202,9 +202,9 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                   {!platform && <span>{fmtCount(views.tiktok)} TikTok · {fmtCount(views.youtube)} YouTube Shorts</span>}</span>
               </div>
               <div className="rs-side">
-            <Tile k="Views a day on average" v={views.perDay == null ? '—' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
+            <Tile k="Views a day on average" v={views.perDay == null ? 'No data' : fmtCount(Math.round(views.perDay))} s={daysLine(views, Number(viewSpan))}
                   tip="Total views divided by the number of days: on average, how many views a day your posts from that time bring in. If you started posting more recently than the time picked, it's over the days since your first post, so it isn't made to look lower than it is." />
-            <Tile k={hasReport ? 'Views today' : 'Estimated views today'} v={dailyToday?.views == null ? '—' : fmtCount(dailyToday.views)}
+            <Tile k={hasReport ? 'Views today' : 'Estimated views today'} v={dailyToday?.views == null ? 'No data' : fmtCount(dailyToday.views)}
                   s={dailyToday?.views == null ? 'No readings cover today yet'
                     : `${hasReport ? 'Includes Studio reports' : `From ${dailyToday.sampled} measured ${dailyToday.sampled === 1 ? 'post' : 'posts'}`}${hasReport && dailyToday.sampled ? ' and estimates' : ''}${dailyYesterday?.views == null ? '' : ` · ${fmtCount(dailyYesterday.views)} yesterday`}`}
                   tip="Studio reports use the reporting date for the selected account. Without a report, Clip Radar estimates views since midnight on this PC from public readings. Views outside those readings or on untracked posts may be missing." />
@@ -321,7 +321,7 @@ function PostList({ groups, all, needed, span, when, perDay, groupDay, shownKey,
             <span /><span className="n" /><Thumb src={n.thumb} />
             <div className="rs-what"><RowTitle title={n.title} on={needKey(n) === shownKey} onPick={() => pick(needKey(n))} platforms={[n.platform]} />
               <div className="t2">{[n.streamer, postedAt(n.at)].filter(Boolean).join(' · ')}</div></div>
-            <div><span className="warn-tx small">Link needed</span></div><div className="rs-pvs">—</div>
+            <div><span className="warn-tx small">Link needed</span></div><div className="rs-pvs muted small">No data</div>
           </li>
         ))}
         {shown.map((g, i) => {
@@ -513,7 +513,7 @@ function PostRow({ g, span, place, share, day, selected, onSelect, ticked, onTic
           {g.posts.map(x => (
             <div key={x.platform} className="rs-pv" data-testid="results-views" data-platform={x.platform}>
               {two && <span className={`plat ${x.platform}`}>{SITE[x.platform]}</span>}
-              <span><b>{x.views != null ? fmtCount(x.views) : '—'}</b><div className="t2">{basis(x)}</div></span>
+              <span><b>{x.views != null ? fmtCount(x.views) : 'No data'}</b><div className="t2">{basis(x)}</div></span>
             </div>
           ))}
         </div>
@@ -547,6 +547,7 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
   const y = (v: number) => 110 - (v / top) * 100
   const grid = [0, top / 2, top]
   const last = pts.at(-1)
+  const label = usualLabelAt(pts.map(d => ({ x: d.x, y: y(d.s!.views!) })), y(usual ?? 0))
   const current = p.snaps.find(s => s.m === 'life')
   return (
     <figure className="rs-fig">
@@ -560,7 +561,7 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
         {lo != null && hi != null && hi > lo && <rect className="band" x="34" width="248" y={y(hi)} height={y(lo) - y(hi)} data-testid="results-band" />}
         {usual != null && <>
           <line className="usual" x1="34" x2="282" y1={y(usual)} y2={y(usual)} />
-          <text x="120" y={y(usual) - 4}>your usual at 7 days: {fmtCount(usual)}</text>
+          <text x={label.x} y={label.y} textAnchor={label.x > 150 ? 'end' : 'start'} data-testid="results-usual">your usual at 7 days: {fmtCount(usual)}</text>
         </>}
         {pts.length > 1 && <polyline className="line" points={pts.map(d => `${d.x},${y(d.s!.views!)}`).join(' ')} />}
         {pts.map(d => <circle key={d.x} className="dot" cx={d.x} cy={y(d.s!.views!)} r="4.5" />)}
@@ -574,15 +575,15 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
             const s = p.snaps.find(x => x.m === m)
             return (
               <tr key={m}><td>{w}</td>
-                <td className="r tnum">{s?.views != null ? fmtCount(s.views) : '—'}</td>
-                <td className="r tnum">{s?.likes != null ? fmtCount(s.likes) : '—'}</td>
-                <td className="r tnum">{s?.comments != null ? fmtCount(s.comments) : '—'}</td></tr>
+                <td className="r tnum">{s?.views != null ? fmtCount(s.views) : 'No data'}</td>
+                <td className="r tnum">{s?.likes != null ? fmtCount(s.likes) : 'No data'}</td>
+                <td className="r tnum">{s?.comments != null ? fmtCount(s.comments) : 'No data'}</td></tr>
             )
           })}
           {current && <tr><td>Current total</td>
-            <td className="r tnum">{current.views != null ? fmtCount(current.views) : '—'}</td>
-            <td className="r tnum">{current.likes != null ? fmtCount(current.likes) : '—'}</td>
-            <td className="r tnum">{current.comments != null ? fmtCount(current.comments) : '—'}</td></tr>}
+            <td className="r tnum">{current.views != null ? fmtCount(current.views) : 'No data'}</td>
+            <td className="r tnum">{current.likes != null ? fmtCount(current.likes) : 'No data'}</td>
+            <td className="r tnum">{current.comments != null ? fmtCount(current.comments) : 'No data'}</td></tr>}
         </tbody>
       </table>
     </figure>
