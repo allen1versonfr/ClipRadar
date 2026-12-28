@@ -79,7 +79,7 @@ with mock.patch.dict(sys.modules, {"faster_whisper": fw, "psutil": psutil}):
     assert not m.calls and len(Pipe.made) == 1, (m.calls, Pipe.made)
     kw = Pipe.made[0].calls[0]
     assert kw["batch_size"] == 4 and kw["without_timestamps"] is False, kw
-    assert kw["initial_prompt"] == "Kai Cenat" and kw["word_timestamps"] and kw["vad_filter"], kw
+    assert kw["hotwords"] == "Kai Cenat" and "initial_prompt" not in kw and kw["word_timestamps"] and kw["vad_filter"], kw
     assert kw["vad_parameters"] == {"min_silence_duration_ms": 400} and kw["beam_size"] == whisper.SCAN_BEAM, kw
     assert kw["condition_on_previous_text"] is False, kw
 
