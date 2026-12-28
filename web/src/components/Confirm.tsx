@@ -34,7 +34,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 function Dialog({ ask, onClose }: { ask: Ask; onClose: (v: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const before = useRef<HTMLElement | null>(null)
-  // answered and fading: it takes no more clicks or keys, and the focus goes back at once, not when it's gone
+  // answered and fading: it takes no more clicks or keys, it's no longer a dialog to a screen reader, and the focus goes
+  // back at once, not when it's gone
   const present = useIsPresent()
   const tm = useTimings()
   useEffect(() => {
@@ -61,7 +62,7 @@ function Dialog({ ask, onClose }: { ask: Ask; onClose: (v: boolean) => void }) {
   }
   return (
     <motion.div className="modal-back" initial={false} exit={{ opacity: 0, transition: tm.leave }}
-                inert={!present} style={{ pointerEvents: present ? 'auto' : 'none' }}
+                inert={!present} {...(present ? {} : { 'aria-hidden': true })} style={{ pointerEvents: present ? 'auto' : 'none' }}
                 onMouseDown={e => { if (present && e.target === e.currentTarget) onClose(false) }}>
       <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-body"
            ref={box} onKeyDown={onKey}>

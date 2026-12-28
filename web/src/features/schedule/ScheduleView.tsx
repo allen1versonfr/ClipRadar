@@ -346,7 +346,7 @@ function Detail({ p, onClose, now, today, sibling, onSelect, onPostNow, onMove, 
   return (
     <motion.aside className="ex-detail sched-detail" aria-label="Selected post" data-testid="sched-detail"
                   initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0, transition: tm.enter }} exit={{ opacity: 0, x: 12, transition: tm.leave }}
-                  inert={!present} style={{ pointerEvents: present ? 'auto' : 'none' }}>
+                  inert={!present} {...(present ? {} : { 'aria-hidden': true })} style={{ pointerEvents: present ? 'auto' : 'none' }}>
       {onClose && <button className="ibtn sched-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>}
       <div className="phone">{p.thumb || p.item_status === 'done' ? <ClipPic key={p.item} item={p.item} rendered={p.item_status === 'done'} thumb={p.thumb} /> : <span className="phone-empty">No preview</span>}</div>
       <h2>{p.title}</h2>
