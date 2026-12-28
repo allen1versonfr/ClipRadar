@@ -606,20 +606,27 @@ def save_project(pid: str):
     ledger.folder_saved(pr["workdir"])      # 6.1.0: the ledger reads the folder it just saved
 
 
+# 6.44.0: one queue save at a time, from reading the queue to writing the file. Two at once (the usual delayed save
+# and the one right before Post or Publish is pressed) could write in the wrong order, so an older copy landed last
+# and the "Post may have been pressed" step was lost: after a crash in the next few seconds, the clip could post twice
+_queue_save_lock = threading.Lock()
+
+
 def save_queue():
-    for i in range(3):
+    with _queue_save_lock:
+        for i in range(3):
+            try:
+                with queue_lock:
+                    data = json.loads(persist._dumps(persist.queue_payload(queue)))
+                break
+            except RuntimeError:      # 5.29.1: a render changed a clip while it was read: read it again, not lose the save
+                if i == 2:
+                    raise
+                time.sleep(0.05)
         try:
-            with queue_lock:
-                data = json.loads(persist._dumps(persist.queue_payload(queue)))
-            break
-        except RuntimeError:      # 5.29.1: a render changed a clip while it was read: read it again, not lose the save
-            if i == 2:
-                raise
-            time.sleep(0.05)
-    try:
-        persist.write_json(QUEUE_FILE, data)
-    except OSError as e:
-        print(f"  Couldn't save the render queue: {e}", flush=True)
+            persist.write_json(QUEUE_FILE, data)
+        except OSError as e:
+            print(f"  Couldn't save the render queue: {e}", flush=True)
 
 
 def _run_save(key, fn):
