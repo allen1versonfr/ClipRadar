@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.43.0] - 28/12/2026
+
+### Changed
+- **Things move instead of jumping.** On the Exports wall, a poster slides to its new place when its clip is finished or
+  posted, and the others close up behind it. A message in the corner rises into place and fades as it goes, and the ones still
+  showing slide up. An "Are you sure?" box fades away after you answer, and the Schedule's panel slides away when you close it.
+  Each move is short (a sixth of a second at most), and only ever answers something you did or a clip moving on.
+- **"Show animations" off in Windows turns all of it off.** Things then just appear and go, as before.
+
 ## [6.42.0] - 28/12/2026
 
 ### Added
