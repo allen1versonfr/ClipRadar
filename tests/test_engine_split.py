@@ -55,9 +55,13 @@ MOVED = {
                 "whisper_device", "FEW_WORDS", "CARD_GAIN", "REHEAR_FROM", "_HALLUCINATION", "transcribe",
                 "_transcribe", "_transcribe_locked", "_hear", "extract_audio", "_whisper_cache", "_whisper_device",
                 "_whisper_said", "SCAN_BEAM",
+                # 6.44.0: long stretches heard in batches
+                "BATCH_FREE_GB", "BATCH_FROM", "BATCH_SIZE", "_batch_size", "_batched", "_pipeline",
                 # 5.23.1: whose turn it is on Whisper, so a job waiting for it says what for
                 "_holder", "WAIT_POLL", "turn", "busy_with", "Unneeded"],
-    "render": ["RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "CAM_LAYOUTS", "cam_shape", "_even",
+    "render": ["LOUD_KEYS", "_LOUD_JSON", "_Loudness", "_pre_filters", "_target", "loudnorm", "measure_loudness",  # 6.44.0
+               "parse_loudness",
+               "RenderOpts", "SHAPES", "out_size", "final_size", "audio_filter", "effective_layout", "CAM_LAYOUTS", "cam_shape", "_even",
                "MAX_FPS", "output_fps", "SPEEDS", "_num", "MAX_CAMS", "MAX_ZOOM", "MIN_CAM_PX", "crop_filter",
                "PUNCH_ZOOM", "PUNCH_MAX", "PUNCH_GAP", "PUNCH_EDGE", "punch_beats", "punch_filter",
                "build_filter", "_ass_color", "_ass_time", "_ass_escape", "FONTS", "FONT_SCALE",

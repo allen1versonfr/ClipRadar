@@ -131,6 +131,9 @@ def acquire(source: str, workroot: str, chat_file: str = "", max_height: int = 1
     meta = None
     if not vod_id and not project_video(workdir):
         # YouTube, X and others: find out what it is first (a video, a finished stream, a live one...)
+        if c["platform"] == "youtube":
+            import jsruntime
+            jsruntime.ensure(log, check)      # 6.44.0: without Deno, YouTube holds back its HD versions
         step("Checking the link")
         meta, err = probe_url(url, cookies_browser, cookie_file, _video_format(max_height))
         if meta is None and err:
