@@ -14,6 +14,7 @@ called stalled; and stopping it killed only yt-dlp's launcher while the real dow
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -447,9 +448,21 @@ finally:
 
 # TwitchDownloader: its output only becomes vod.mp4 when it says it's done
 TDL = r"""
-import os, sys, time
+import json, os, sys, time
 out = sys.argv[sys.argv.index("-o") + 1]
 mode = os.environ["TDL_MODE"]
+open(out + ".args", "w").write(json.dumps(sys.argv[1:]))
+overwrite = "--collision" in sys.argv and sys.argv[sys.argv.index("--collision") + 1] == "Overwrite"
+if os.path.exists(out) and not overwrite:
+    print("The file already exists. Overwrite? [Y] Yes / [N] No / [E] Exit: ", flush=True)
+    sys.exit(1)            # TwitchDownloader's Prompt, with nothing to read on stdin
+if sys.argv[1] == "chatdownload":
+    open(out, "w").write(json.dumps({"comments": [{"content_offset_seconds": 1.0, "message": {"body": "W"}, "commenter": {"name": "a"}}]}))
+    sys.exit(0)
+if "--temp-path" in sys.argv:
+    tp = sys.argv[sys.argv.index("--temp-path") + 1]
+    os.makedirs(os.path.join(tp, "piece"), exist_ok=True)
+    open(os.path.join(tp, "piece", "0.ts"), "wb").write(b"x" * 100)
 print("[STATUS] - Downloading 50%", flush=True)
 open(out, "wb").write(b"x" * 4096)
 if mode == "fail":
@@ -496,9 +509,28 @@ try:
         elif mode == "ok":
             check("TwitchDownloader finished: its file becomes vod.mp4",
                   isinstance(res, tuple) and res[0].endswith("vod.mp4") and not os.path.exists(os.path.join(wd, engine.TDL_PART)), res)
+            dl_dir = os.path.dirname(res[0]) if isinstance(res, tuple) else wd
+            args = json.load(open(os.path.join(dl_dir, engine.TDL_PART + ".args")))
+            # 6.44.0: never asks "overwrite?", keeps its pieces beside the download (not on C:), and takes Download quality
+            check("TwitchDownloader: overwrites, its pieces beside the download, the quality asked for",
+                  args[args.index("--collision") + 1] == "Overwrite" and args[args.index("-q") + 1] == "1080p"
+                  and args[args.index("--temp-path") + 1] == os.path.join(dl_dir, acquire.TDL_CACHE), args)
+            check("TwitchDownloader: its pieces are deleted afterwards", not os.path.exists(os.path.join(dl_dir, acquire.TDL_CACHE)))
         else:
             check("a stuck TwitchDownloader is stopped instead of waited for for ever",
                   isinstance(res, str) and has_vod is None and took < 30, (res, round(took, 1)))
+    # 6.44.0: a chat.part.json left by a chat download that was stopped no longer stops every later one
+    os.environ["TDL_MODE"] = "ok"
+    wd = tempfile.mkdtemp(prefix="vc_tdl_chat_")
+    open(os.path.join(wd, "chat.part.json"), "w").write('{"comments": [')
+    chat = acquire._download_chat("https://www.twitch.tv/videos/1", "1", wd, logs.append)
+    check("a chat.part.json left behind: the chat still downloads", len(chat) == 1 and os.path.isfile(os.path.join(wd, "chat.json")), chat)
+    # 6.44.0: a full drive isn't handed to TwitchDownloader to fill the same way
+    check("full drive: not tried with TwitchDownloader", acquire._DISK_FULL.search("ERROR: [Errno 28] No space left on device")
+          and acquire._DISK_FULL.search("There is not enough space on the disk") and not acquire._DISK_FULL.search("HTTP Error 403"))
+    check("TwitchDownloader: sign-in passed, Best available asks for no quality",
+          "--oauth" in acquire.tdl_video_cmd("t", "1", "o", "c", 0, "abc") and "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", 0)
+          and "--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", 720))
 finally:
     builtins.__import__ = real_import
     engine.which = acquire.which = real_which
