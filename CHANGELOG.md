@@ -34,6 +34,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A stopped Segments export left a half-made video** with the segment's name in the folder. It's now only named once it's finished.
 - **Two saves at once could undo the note that Post was pressed,** so a crash straight after could post a clip again.
 
+## [6.44.2] - 28/12/2026
+
+### Fixed
+- **Deleting a compilation you've just made no longer says another program has it open.** Clip Radar itself was still reading the
+  file, to make its picture for the Made tab. Delete now waits up to 5 seconds for a file that's in use. One that another
+  program really keeps open is still refused, with the same message.
+
+
 ## [6.44.1] - 28/12/2026
 
 ### Changed
