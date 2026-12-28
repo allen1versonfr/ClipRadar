@@ -144,7 +144,7 @@ export function App() {
         <img className="brand" src="/ui/icon.svg" alt="Clip Radar" width="44" height="44" />
         {VIEWS.map(v => (
           <a key={v.id} href={v.id === 'review' ? reviewHref : `#${v.id}`} data-testid={`nav-${v.id}`} aria-current={v.id === view ? 'page' : undefined}
-             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap', v.label.length > 11 && 'long'].filter(Boolean).join(' ')}>
+             className={[v.id === view && 'on', GROUP_STARTS.has(v.id) && 'gap'].filter(Boolean).join(' ')}>
             <NavIcon id={v.id} />
             <span>{v.label}</span>
             {badge(v.id) > 0 && <b className={`badge${v.id === 'schedule' ? ' err' : ''}`} data-testid={`badge-${v.id}`}

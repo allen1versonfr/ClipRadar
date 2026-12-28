@@ -517,3 +517,27 @@ export function reportImported(r: { found: string[]; skipped: string[]; days: nu
   if (r.skipped.length) said += ` Not read: ${r.skipped.join(', ')}.`
   return said
 }
+
+/** Where "your usual at 7 days" goes on a post's chart: beside the dashed line, on the first side the post's own line and
+ *  its number don't run through. Chart units: the words are about 145 wide and 12 tall, the drawing is 34 to 282 by 0 to 110. */
+export function usualLabelAt(pts: Array<{ x: number; y: number }>, usualY: number): { x: number; y: number } {
+  const last = pts.at(-1)
+  const lineAt = (x: number) => {
+    const i = pts.findIndex(p => p.x >= x)
+    if (i < 0 || (i === 0 && pts[0]!.x > x)) return null
+    const b = pts[i]!, a = pts[i - 1] ?? b
+    return b.x === a.x ? b.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+  }
+  const spots = [{ x: 38, y: usualY - 4 }, { x: 280, y: usualY - 4 }, { x: 38, y: usualY + 12 }, { x: 280, y: usualY + 12 }]
+    .filter(s => s.y <= 108 && s.y >= 10)
+  const clear = (s: { x: number; y: number }) => {
+    const left = s.x > 150 ? s.x - 145 : s.x, right = left + 145
+    for (let x = left; x <= right; x += 3) {
+      const v = lineAt(x)
+      if (v != null && v > s.y - 14 && v < s.y + 6) return false
+    }
+    const end = Math.min(262, last?.x ?? 0)          // the last reading's number, ending here, 8 above its dot
+    return !last || right < end - 32 || left > end || Math.abs(last.y - 8 - s.y) > 11
+  }
+  return spots.find(clear) ?? spots[0] ?? { x: 38, y: usualY - 4 }
+}

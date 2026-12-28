@@ -125,7 +125,7 @@ export function DailyActivity({ days, through, onThrough }: {
         <div className="table-scroll"><table className="ex-table">
           <thead><tr><th>Date</th><th>Posts published</th><th>Views</th><th>TikTok</th><th>YouTube</th><th>Posts measured</th></tr></thead>
           <tbody>{[...days].reverse().map(d => <tr key={d.day}>
-            <th scope="row">{dayShort(d.day)}</th><td>{d.posts}</td><td>{d.views?.toLocaleString() ?? '—'}</td>
+            <th scope="row">{dayShort(d.day)}</th><td>{d.posts}</td><td>{d.views?.toLocaleString() ?? 'No data'}</td>
             <td>{dailyPlatform(d, 'tiktok')}</td>
             <td>{dailyPlatform(d, 'youtube')}</td><td>{d.sampled}</td>
           </tr>)}</tbody>
@@ -138,7 +138,7 @@ export function DailyActivity({ days, through, onThrough }: {
 function dailyPlatform(day: PerfDay, platform: 'tiktok' | 'youtube') {
   const estimated = day[`${platform}_sampled`] > 0
   const studio = day.reported.includes(platform)
-  if (!studio && !estimated) return '—'
+  if (!studio && !estimated) return 'No data'
   return `${day[platform].toLocaleString()}${studio ? (estimated ? ' (Studio + est.)' : ' (Studio)') : ''}`
 }
 
