@@ -227,6 +227,9 @@ else:
     print("[skip] laughter detector model not present")
 
 # ------------------------------------------------------------------ Twitch sign-in helpers
+check("Twitch login accepts only Twitch domains and real subdomains",
+      all(twitchauth.twitch_domain(d) for d in ("twitch.tv", ".Twitch.TV", "www.twitch.tv"))
+      and not any(twitchauth.twitch_domain(d) for d in ("", None, "eviltwitch.tv", "twitch.tv.example.org")))
 check("token from a cookie line", twitchauth.clean_token("auth-token=abcdefghijklmnopqrstuvwxyz0123") == "abcdefghijklmnopqrstuvwxyz0123")
 check("token from 'OAuth xyz'", twitchauth.clean_token("OAuth abcdefghijklmnopqrstuvwxyz0123") == "abcdefghijklmnopqrstuvwxyz0123")
 try:

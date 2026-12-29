@@ -42,7 +42,8 @@ _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 def redact(text: str) -> str:
     """Best-effort text redaction. No full URLs (signed links can hide credentials in paths)."""
     text = str(text or "")
-    text = re.sub(r"""(?i)(--(?:cookies?|password|username|token|api-key|add-header|headers)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)""", r"\1***", text)
+    text = re.sub(r"""(?i)(--(?:oauth|cookies?|password|username|token|api-key|add-header|headers)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)""", r"\1***", text)
+    text = re.sub(r"""(?i)(--oauth["']\s*,\s*["']|auth-token\s+)[^\s"']+""", r"\1***", text)
     text = _HEADER.sub(r"\1***", text)
     text = re.sub(r"(?i)\b(bearer|oauth)\s+[^\s\"']+", r"\1 ***", text)
     text = _SECRET.sub(r"\1***", text)

@@ -461,13 +461,13 @@ def probe_url(url: str, cookies_browser: str = "", cookie_file: str = "", fmt: s
             p = procjob.run(cmd + [url], capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
                                encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
         except Exception as e:
-            return None, str(e)
+            return None, _clean_ytdlp_error(str(e))
         if p.returncode == 0 and p.stdout.strip().startswith("{"):
             try:
                 return json.loads(p.stdout), ""
             except ValueError:
                 pass
-        return None, (p.stderr or p.stdout or "").strip()
+        return None, _clean_ytdlp_error(p.stderr or p.stdout or "")
     try:
         import yt_dlp
     except ImportError:
@@ -483,7 +483,7 @@ def probe_url(url: str, cookies_browser: str = "", cookie_file: str = "", fmt: s
         with yt_dlp.YoutubeDL(opts) as y:
             return y.extract_info(url, download=False) or {}, ""
     except Exception as e:
-        return None, str(e)
+        return None, _clean_ytdlp_error(str(e))
 
 
 def _youtube_chat(url: str, workdir: str, log: Log, cookies_browser: str = "", cookie_file: str = "") -> list:
@@ -543,18 +543,16 @@ def _update_ytdlp(log: Log, step: Log) -> bool:
     return False
 
 
-def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, max_height: int, token: str = "") -> list:
+def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, max_height: int) -> list:
     """TwitchDownloaderCLI's VOD download (6.45.0). --collision Overwrite: a file left in the way made it ask
     "overwrite?" and, with nobody to answer, quit. --temp-path: its pieces went to Windows' temp folder on C:,
     which Clip Radar's space check never looked at (a 30 GB VOD filled C: with the projects on D:). -q: it took the
-    best quality whatever Download quality said (a name it doesn't have still gets the best, as before). --oauth:
-    the Twitch sign-in, so a subscriber-only VOD can download this way too."""
+    best quality whatever Download quality said (a name it doesn't have still gets the best, as before). Sign-in stays with
+    yt-dlp. TwitchDownloader's OAuth argument exposes the credential in the process list."""
     cmd = [tdl, "videodownload", "--id", vod_id, "-o", part, "-t", str(FRAGMENTS), "--collision", "Overwrite",
            "--temp-path", cache]
     if max_height > 0:
         cmd += ["-q", f"{max_height}p"]
-    if token:
-        cmd += ["--oauth", token]
     return cmd
 
 
@@ -565,48 +563,6 @@ def tdl_heights(max_height: int) -> list:
     """The qualities TwitchDownloader tries, in order (6.46.0): the one asked for, then 1080p when that was Best or
     above 1080p, since Twitch can refuse 2K and 4K to a viewer who isn't signed in."""
     return [max_height] + ([1080] if max_height <= 0 or max_height > 1080 else [])
-
-
-_BROWSER_SPEC = re.compile(r"(?P<name>[^+:]+)(?:\+(?P<keyring>[^:]+))?(?::(?P<profile>.*?))?(?:::(?P<container>.*))?")
-
-
-def _browser_twitch_token(spec: str, log: Log = _noop) -> str:
-    """6.46.0: the Twitch sign-in (its auth-token cookie) from the browser chosen under Settings › Downloads and tools ›
-    Use cookies from, for TwitchDownloader, which can't read a browser itself. Read with yt-dlp's own cookie reader, on
-    this PC; the token is never logged or kept. "" when there's no browser, no Twitch sign-in in it, or it can't be read
-    (Chrome and Edge on Windows lock their cookies away from other programs; Firefox doesn't)."""
-    m = _BROWSER_SPEC.fullmatch((spec or "").strip())
-    if not m:
-        return ""
-    try:
-        from yt_dlp.cookies import YDLLogger, extract_cookies_from_browser
-
-        class _Quiet(YDLLogger):           # nothing about the cookies goes to the log
-            def debug(self, *a, **k):
-                pass
-            info = warning = error = debug
-
-        jar = extract_cookies_from_browser(m["name"].lower(), m["profile"] or None, _Quiet(),
-                                           keyring=(m["keyring"] or "").upper() or None, container=m["container"] or None)
-        found = [c.value for c in jar if c.name == "auth-token" and (c.domain or "").lstrip(".").endswith("twitch.tv") and c.value]
-        if not found:
-            log(f"No Twitch sign-in found in {m['name'].title()}, so TwitchDownloader goes without one.")
-            return ""
-        import twitchauth
-        token = twitchauth.clean_token(found[-1])
-        log(f"TwitchDownloader is using your Twitch sign-in from {m['name'].title()}.")
-        return token
-    except Exception as e:      # noqa: BLE001  can't be read: as before, signed out
-        log(f"Couldn't read your Twitch sign-in from {m['name'].title()} ({type(e).__name__}), so TwitchDownloader goes without one.")
-        return ""
-
-
-def _twitch_token() -> str:
-    try:
-        import twitchauth
-        return twitchauth.token() or ""
-    except Exception:
-        return ""
 
 
 def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: int,
@@ -660,8 +616,9 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         except Cancelled:
             raise
         except Exception as e:
-            errs.append(str(e))
-            log(f"yt-dlp couldn't download it: {e}")
+            msg = _clean_ytdlp_error(str(e))
+            errs.append(msg)
+            log(f"yt-dlp couldn't download it: {msg}")
 
     # 2) yt-dlp Python module
     try:
@@ -698,9 +655,6 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         # 6.46.0: Best, 1440p or 2160p refused (403) is tried once more at 1080p. Twitch can refuse a VOD's 2K and 4K
         # versions to a viewer who isn't signed in (2 of 3 VODs in a test), while 1080p and below download
         heights = tdl_heights(max_height)
-        # 6.46.0: Settings › Twitch's sign-in, else the one in the browser chosen under Use cookies from (read here, on
-        # this PC, and only ever given to TwitchDownloader for Twitch)
-        token = _twitch_token() or _browser_twitch_token(cookies_browser, log)
         for n_try, height in enumerate(heights):
             part = os.path.join(dl, TDL_PART)
             cache = os.path.join(dl, TDL_CACHE)
@@ -709,20 +663,20 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             except OSError:
                 pass
             shutil.rmtree(cache, ignore_errors=True)       # pieces of a download stopped part way
-            cmd = tdl_video_cmd(tdl, vod_id, part, cache, height, token)
+            cmd = tdl_video_cmd(tdl, vod_id, part, cache, height)
             if which("ffmpeg"):
                 cmd += ["--ffmpeg-path", ffmpeg()]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                  stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace",
                                  creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))
             procjob.adopt(p)      # ends with Clip Radar, even if it crashes (Windows)
-            tail = []
+            refused = False
             last = [time.monotonic()]
             stalled = _watch_stall(p, dl, last)     # it had no stall check: a stuck one waited for ever
             try:
                 for line in _lines(p, check, lambda: stalled[0]):    # Cancel stops TwitchDownloaderCLI and its ffmpeg
                     last[0] = time.monotonic()
-                    tail = (tail + [line.strip()])[-8:]
+                    refused = refused or bool(_REFUSED.search(line))
                     m = re.search(r"(\d{1,3})%", line)
                     if m:
                         progress(min(0.999, int(m.group(1)) / 100))
@@ -734,21 +688,26 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             if p.returncode == 0 and os.path.isfile(part) and os.path.getsize(part) > 1024:
                 os.replace(part, os.path.join(dl, "vod.mp4"))
             video = _video_in(dl)
-            if stalled[0] and not video:
-                tail.append(f"stopped after {DOWNLOAD_STALL_S // 60} minutes with nothing written")
             if p.returncode == 0 and video:
                 title = f"Twitch VOD {vod_id}"
                 _save_meta(workdir, title=title)
                 progress(1.0)
                 return video, title
-            said = " / ".join(t for t in tail if t)
-            if n_try + 1 < len(heights) and _REFUSED.search(said):
+            if n_try + 1 < len(heights) and refused:
                 log(f"Twitch refused {'the best quality' if not height else f'{height}p'} (it can hold 2K and 4K back "
                     "from a viewer who isn't signed in). Trying 1080p.")
                 step("Twitch refused that quality; trying 1080p")
                 continue
             break
-        err = (err or "") + "\nTwitchDownloader: " + said[-300:]
+        # Never forward raw tool output: it can contain signed URLs or credentials.
+        said = f"exited with code {p.returncode}"
+        if stalled[0]:
+            said = f"stopped after {DOWNLOAD_STALL_S // 60} minutes with nothing written"
+        elif refused:
+            said = "403 Forbidden"
+        elif p.returncode == 0:
+            said = "no complete video"
+        err = (err or "") + "\nTwitchDownloader: " + said
 
     if not vod_id and "twitch.tv" not in url:
         raise RuntimeError(err or "yt-dlp is not installed")     # explained by sources.explain in acquire
@@ -1032,7 +991,9 @@ def _ytdlp_cli(exe, url, workdir, fmt, cookies_browser, log, progress, step, che
     if p.returncode != 0 or not _video_in(out_dir):
         if info.get("is_live") or any("is_live" in t for t in tail):
             raise RuntimeError("That stream is live. Wait until it ends and use the VOD link.")
-        raise RuntimeError(errors[-1] if errors else (tail[-1] if tail else f"yt-dlp exited with code {p.returncode}"))
+        if errors:
+            raise RuntimeError(errors[-1])
+        raise RuntimeError(_clean_ytdlp_error(tail[-1]) if tail else f"yt-dlp exited with code {p.returncode}")
     if skipped:
         # 6.45.0: it was only in the last 6 lines of output, so nobody knew a clip cut across there could jump or freeze
         log(f"{len(skipped)} piece(s) of the video couldn't be downloaded and were left out (Twitch pieces are about "
@@ -1489,6 +1450,8 @@ def _ytdlp_module(yt_dlp, url, workdir, fmt, cookies_browser, log, progress, ste
 
 
 def _clean_ytdlp_error(s: str) -> str:
+    import errorlog
+    s = errorlog.redact(s)
     s = re.sub(r"\x1b\[[0-9;]*m", "", s)
     s = s.replace("ERROR: ", "").strip()
     return s.splitlines()[0][:300] if s else "unknown error"
@@ -1523,12 +1486,12 @@ def _download_chat(url: str, vod_id: Optional[str], workdir: str, log: Log, info
                                  creationflags=CREATE_NO_WINDOW)
             procjob.adopt(p)
             try:
-                tail = p.communicate(timeout=3600)[0].decode("utf-8", "replace").strip()
+                p.communicate(timeout=3600)
             except subprocess.TimeoutExpired:
                 kill_tree(p)
                 raise RuntimeError("TwitchDownloaderCLI timed out after an hour")
             if p.returncode != 0 or not os.path.isfile(part):
-                raise RuntimeError(tail or f"TwitchDownloaderCLI exited with code {p.returncode}")
+                raise RuntimeError(f"TwitchDownloaderCLI exited with code {p.returncode}")
             # written whole, then put in place: a chat download stopped part way left a cut-off chat.json
             os.replace(part, out)
             chat = load_chat(out, info)

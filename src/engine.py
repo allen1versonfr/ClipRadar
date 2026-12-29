@@ -320,8 +320,8 @@ from acquire import (  # noqa: E402,F401
     _video_format, _watch_stall, _with_info, _write_info, _youtube_chat, _yt_chat, _yt_emoji, _ytdlp_cli,
     _ytdlp_module,
     # 6.45.0
-    RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _twitch_token, _update_ytdlp, tdl_video_cmd,
-    _REFUSED, tdl_heights, _BROWSER_SPEC, _browser_twitch_token,
+    RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _update_ytdlp, tdl_video_cmd,
+    _REFUSED, tdl_heights,
 )
 
 

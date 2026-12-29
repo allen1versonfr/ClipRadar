@@ -169,7 +169,7 @@ def run_window(url: str) -> bool:
             try:
                 for jar in w.get_cookies() or []:
                     for name, morsel in jar.items():
-                        if name == "auth-token" and morsel.value:
+                        if name == "auth-token" and morsel.value and twitchauth.twitch_domain(morsel["domain"]):
                             token = morsel.value
             except Exception:
                 pass
