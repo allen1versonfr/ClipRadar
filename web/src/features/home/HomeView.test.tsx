@@ -18,6 +18,7 @@ function fakeServer() {
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined
     calls.push([path, body])
     const answer = (() => {
+      if (path === '/api/obs') return { folder: '', note: '', running: false, waiting: 0 }
       if (path === '/api/analyze') return { job: 'j1' }
       if (path === '/api/job/j1') return jobAnswers.length > 1 ? jobAnswers.shift() : jobAnswers[0]
       if (path === '/api/sources') return { items: sources, limits: { downloads: 2, lives: 2 } }

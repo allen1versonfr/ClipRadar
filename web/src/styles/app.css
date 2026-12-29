@@ -280,6 +280,9 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .hero-box > .btn.primary { min-width: 200px; font-weight: 700; }
 .hero-set { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .hero-set .seg { align-self: auto; }
+.obs-folder { border-top: 1px solid var(--line); padding-top: 10px; overflow-wrap: anywhere; }
+.obs-folder p { margin: 5px 0 0; }
+.obs-folder .ellipsis { min-width: 90px; }
 .hero-sum { color: var(--tx1); min-width: 0; }
 .hero-panel { animation: screen-in 140ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .hero-panel { animation: none; } }
