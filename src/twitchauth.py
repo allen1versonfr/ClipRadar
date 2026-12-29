@@ -55,6 +55,12 @@ def token() -> str:
     return _load().get("token", "")
 
 
+def twitch_domain(domain: str) -> bool:
+    """Require a DNS label boundary for the embedded login's cookie."""
+    host = (domain or "").lower().removeprefix(".")
+    return host == "twitch.tv" or host.endswith(".twitch.tv")
+
+
 def clean_token(raw: str) -> str:
     """Accepts the cookie value, 'OAuth xyz', or a whole cookie line; returns the bare token."""
     t = (raw or "").strip().strip('"').strip("'")

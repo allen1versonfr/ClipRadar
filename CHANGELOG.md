@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.46.1] - 28/12/2026
+
+### Security
+- **Emergency Twitch sign-in fix.** In 6.46.0, the backup VOD downloader could expose a saved or browser sign-in
+  in its process arguments. TwitchDownloader now runs signed out and Clip Radar omits its raw output from errors.
+  Subscriber-only downloads depend on yt-dlp with your Twitch cookies. If you suspect exposure, revoke the affected Twitch session.
+
+### Fixed
+- TwitchDownloader remembers a 403 or Forbidden anywhere in the attempt, even before many more lines of output,
+  so Best, 1440p and 2160p can retry once at 1080p.
+- Manual and automatic yt-dlp updates share a lock. If the new executable can't move into place, Clip Radar tries
+  to restore the previous copy. Failed checks and installs can retry before the usual daily check.
+
 ## [6.46.0] - 28/12/2026
 
 ### Fixed

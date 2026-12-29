@@ -253,13 +253,83 @@ with tempfile.TemporaryDirectory() as td:
         tools_setup.get_ytdlp()        # nothing running now: the copies put aside are cleared
     assert not [f for f in listing(str(data_tools)) if f.startswith("yt-dlp.old")], listing(str(data_tools))
 
+    # Fail after the working exe was renamed. A failed restore must also leave a recoverable backup.
+    real_replace = os.replace
+    staged = data_tools / "yt-dlp.new.exe"
+    stamp = data_tools / ".ytdlp-checked"
+
+    def refuse_install(src, dest):
+        if Path(src) == staged:
+            raise PermissionError("install blocked")
+        real_replace(src, dest)
+
+    with (mock.patch.object(tools_setup, "download", fake_dl),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda: good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27"),
+          mock.patch.object(tools_setup, "have", lambda n: str(target)),
+          mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.28")):
+        target.write_bytes(b"working")
+        stamp.write_text("previous check")
+        # A file timestamp can be ahead of the process clock on a Windows runner.
+        os.utime(stamp, (time.time() + 60,) * 2)
+        with mock.patch.object(os, "replace", refuse_install):
+            assert not tools_setup.update_ytdlp_if_old(min_age=0)
+        assert target.read_bytes() == b"working"
+        assert not staged.exists()
+        assert not stamp.exists()
+        assert tools_setup.update_ytdlp_if_old() and target.read_bytes() == new_bytes
+        assert not tools_setup.update_ytdlp_if_old()
+        with mock.patch.object(tools_setup, "_latest_tag", side_effect=OSError("offline")):
+            assert not tools_setup.update_ytdlp_if_old(min_age=0)
+        assert not stamp.exists() and tools_setup.update_ytdlp_if_old()
+        stamp.unlink()
+
+        def refuse_both(src, dest):
+            if Path(dest) == target:
+                raise PermissionError("locked")
+            real_replace(src, dest)
+
+        with mock.patch.object(os, "replace", refuse_both):
+            try:
+                tools_setup.get_ytdlp()
+            except RuntimeError as exc:
+                assert str(old_copy) in str(exc)
+            else:
+                raise AssertionError("rollback failure went unreported")
+        assert old_copy.read_bytes() == new_bytes and not staged.exists()
+        old_copy.replace(target)
+
+    # Hold a manual download open while the automatic check tries to run.
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    entered, resume = threading.Event(), threading.Event()
+
+    def paused_download(*args):
+        entered.set()
+        assert resume.wait(10)
+        return fake_dl(*args)
+
+    with (mock.patch.object(tools_setup, "download", paused_download),
+          mock.patch.object(tools_setup, "_ytdlp_sum", lambda: good_sum),
+          mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.27"),
+          mock.patch.object(tools_setup, "_latest_tag") as lookup,
+          ThreadPoolExecutor(max_workers=1) as pool):
+        manual = pool.submit(tools_setup.get_ytdlp)
+        try:
+            assert entered.wait(10)
+            assert not tools_setup.update_ytdlp_if_old(min_age=0)
+            lookup.assert_not_called()
+        finally:
+            resume.set()
+        manual.result(timeout=10)
+
     # checked on its own about once a day: only a newer release is fetched, and not again before min_age
     fetched = []
     with (mock.patch.object(tools_setup.paths, "IS_WIN", True),
           mock.patch.object(tools_setup, "have", lambda n: str(target)),
           mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.27"),
           mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.20"),
-          mock.patch.object(tools_setup, "get_ytdlp", lambda log=None, *a: fetched.append(1))):
+          mock.patch.object(tools_setup, "_install_ytdlp", lambda log=None, *a: fetched.append(1))):
         assert tools_setup.update_ytdlp_if_old() is True and fetched == [1]
         assert tools_setup.update_ytdlp_if_old() is False and fetched == [1], "checked again within a day"
         assert tools_setup.update_ytdlp_if_old(min_age=0) is True and len(fetched) == 2
@@ -267,7 +337,7 @@ with tempfile.TemporaryDirectory() as td:
           mock.patch.object(tools_setup, "have", lambda n: str(target)),
           mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.20"),
           mock.patch.object(tools_setup, "ytdlp_version", lambda exe: "2026.12.20"),
-          mock.patch.object(tools_setup, "get_ytdlp", lambda log=None, *a: fetched.append(1))):
+          mock.patch.object(tools_setup, "_install_ytdlp", lambda log=None, *a: fetched.append(1))):
         assert tools_setup.update_ytdlp_if_old(min_age=0) is False and len(fetched) == 2, "already the latest"
 
     # one tool that fails says why, not always "check your internet connection"
