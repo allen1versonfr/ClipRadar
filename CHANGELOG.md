@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.49.0] - 29/12/2026
+
+### Changed
+- **Vlog picks follow Most replayed and scene breaks.** On captioned uploads without chat that use vlog ranking, a
+  high point in YouTube's replay graph can earn a clip even during quiet action. Automatic cuts use nearby chapters
+  and pauses in the captions to keep the setup and reaction together. On 57 vlogs with the graph available, the
+  clips covered 259 of 275 replay peaks, up from 232, with fewer clips. With the graph hidden both covered 109.
+
 ## [6.48.0] - 29/12/2026
 
 ### Changed
