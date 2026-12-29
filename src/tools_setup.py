@@ -357,7 +357,8 @@ def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) ->
     try:
         stamp = os.path.join(str(paths.TOOLS_WRITE), ".ytdlp-checked")
         try:
-            if time.time() - os.path.getmtime(stamp) < min_age:
+            # A forced retry must run even if Windows dated the stamp ahead of this process.
+            if min_age > 0 and time.time() - os.path.getmtime(stamp) < min_age:
                 return False
         except OSError:
             pass

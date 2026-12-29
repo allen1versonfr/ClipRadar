@@ -270,9 +270,13 @@ with tempfile.TemporaryDirectory() as td:
           mock.patch.object(tools_setup, "_latest_tag", lambda repo: "2026.12.28")):
         target.write_bytes(b"working")
         stamp.write_text("previous check")
+        # A file timestamp can be ahead of the process clock on a Windows runner.
+        os.utime(stamp, (time.time() + 60,) * 2)
         with mock.patch.object(os, "replace", refuse_install):
             assert not tools_setup.update_ytdlp_if_old(min_age=0)
-        assert target.read_bytes() == b"working" and not staged.exists() and not stamp.exists()
+        assert target.read_bytes() == b"working"
+        assert not staged.exists()
+        assert not stamp.exists()
         assert tools_setup.update_ytdlp_if_old() and target.read_bytes() == new_bytes
         assert not tools_setup.update_ytdlp_if_old()
         with mock.patch.object(tools_setup, "_latest_tag", side_effect=OSError("offline")):
