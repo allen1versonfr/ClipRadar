@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { whyPicked } from './whyPicked'
 import { api, ApiError } from '../../api/client'
 import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Sounds, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { dayOf } from '../history/history'
@@ -417,6 +418,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   // 6.28.0: who says each word (Text › Captions › A colour for each person), and the clip's sound effects (Sounds)
   const who = useSpeakers(c0, eo)
   const c = useMemo(() => (c0 && who.turns ? { ...c0, words: tagWords(c0.words, who.turns) } : c0), [c0, who.turns])
+  const explanation = c && whyPicked(c.reason, c.manual ? null : c.parts)
   const fx = useCues(c0, eo)
   const cueTimes = useMemo(() => fx.cues?.map(x => x.t), [fx.cues])
   usePlayCues(active && free == null ? fx.cues : null, Number(eo.sfx_volume ?? 100), getVideo, () => (player.current?.userMuted() ? 0 : player.current?.level() ?? 1))
@@ -1300,7 +1302,9 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                               onRemove={() => void removeClip(c)} />
 
 
-                {c.reason && <p className="muted small">{c.reason}</p>}
+                {explanation && <p className="rv-reason small">
+                  <b>{c.manual ? 'Source' : 'Why this clip?'}</b> {explanation}
+                </p>}
                 {kept && q?.status === 'error' && <p className="notice err" role="alert"><b>Render failed.</b>&nbsp;{q.error}</p>}
                 {isLive && <ClipHappened pid={c.pid} cid={c.id}
                                          version={`${c.listened}|${c.held}|${c.auto_log?.length ?? 0}|${q?.status ?? ''}`} />}

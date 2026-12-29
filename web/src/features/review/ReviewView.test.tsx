@@ -8,6 +8,7 @@ type Call = [string, Record<string, any> | undefined]
 let calls: Call[]
 let queue: Array<Record<string, unknown>>
 const CLIPS = [1, 2, 3].map(id => ({ id, pid: 'p1', start: id * 20, end: id * 20 + 15, title: `Clip ${id}`, quality: 90 - id * 20,
+  ...(id === 1 ? { reason: 'Laughter; chat spike', parts: { chat: 3, laugh: 1 } } : {}),
   vod: '/vod/p1', thumb: '/thumb.jpg', listened: true, titles: [`Clip ${id}`, `Other ${id}`], ...(id === 2 ? { live_moment: 4 } : {}) }))
 
 beforeEach(() => {
@@ -38,6 +39,14 @@ const renderReview = () => render(<ToastProvider><ConfirmProvider><ReviewView pi
 const posted = (path: string) => calls.filter(([p, b]) => p === path && b).map(([, b]) => b!)
 
 describe('Review', () => {
+  it('shows the saved ranking evidence only for the selected clip', async () => {
+    renderReview()
+    const rows = await screen.findAllByTestId('rv-row')
+    expect((await screen.findByText('Why this clip?')).parentElement?.textContent).toContain('Chat activity jumped · Laughter')
+    fireEvent.click(rows[1]!)
+    await waitFor(() => expect(screen.queryByText('Why this clip?')).toBeNull())
+  })
+
   it('a saved live stream marks the clips found while it was live, and says where they came from on hover', async () => {
     renderReview()
     await screen.findAllByTestId('rv-row')

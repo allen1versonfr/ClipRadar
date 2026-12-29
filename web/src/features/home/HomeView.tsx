@@ -13,6 +13,7 @@ import { RunningNow } from './RunningNow'
 import { Streams } from './Streams'
 import { TargetsCard } from './TargetsCard'
 import { useVod } from './VodCard'
+import { ObsFolder } from './ObsFolder'
 
 const MODES: Array<[Mode, string, string]> = [
   ['vod', 'Finished video', 'A past stream, a YouTube or X video, or a file on your PC. Clip Radar goes through all of it and suggests clips.'],
@@ -68,6 +69,7 @@ export function HomeView({ status, refreshStatus, queue }: { status: Status | un
         </div>
         {open && <div className="panel source hero-panel" id="home-settings" role="group" data-testid="home-settings"
                       aria-label={mode === 'live' ? 'Live clipping settings' : 'Finished video settings'}>{way.settings}</div>}
+        {mode === 'vod' && !status?.remote && <ObsFolder />}
         {vod.below}
         {mode === 'live' && live.below}
       </section>

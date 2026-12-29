@@ -90,6 +90,7 @@ import hashtags
 import learning
 import persist
 import session
+import obs_import
 import sfx
 import speakers
 import timing
@@ -132,6 +133,7 @@ import storage  # noqa: E402
 WORKROOT = locations.path("projects")        # where new projects go (Settings › Storage › Projects)
 PORT = int(os.environ.get("CLIPRADAR_PORT", "7860"))
 paths.ensure_dirs()
+obs = obs_import.Watcher(str(paths.DATA_DIR / "obs-imports.json"))
 os.makedirs(WORKROOT, exist_ok=True)
 
 
@@ -1399,7 +1401,8 @@ def do_analyze(job, body: dict):
         pr["vodx_hidden"] = True
     elif not body.get("restored"):
         session.unhide_vodx(s.workdir)
-    session.remember_vod(body, s.video, s.workdir)        # opened again next time Clip Radar starts (5.0.2)
+    if "obs_version" not in job:  # automatic imports are in Recent; never reopen unattended outside the writer guard
+        session.remember_vod(body, s.video, s.workdir)
     return project_view(pid)
 
 
@@ -2058,6 +2061,7 @@ def start(port: int = PORT):
         load_queue()
         live_glue.restore_recordings()
         session.start(sys.modules[__name__])   # the videos open when Clip Radar closed come back (5.0.2)
+        obs_import.start(sys.modules[__name__])
         import remote
         remote.apply(make_server)              # server mode, when it's on (5.2): the network listener
         autopilot.app_started()          # the start-up cleanup sweep: autopilot_steps.cleanup_start
