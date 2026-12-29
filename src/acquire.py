@@ -717,12 +717,14 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                                  creationflags=CREATE_NO_WINDOW, **({} if os.name == "nt" else {"start_new_session": True}))
             procjob.adopt(p)      # ends with Clip Radar, even if it crashes (Windows)
             tail = []
+            refused = False          # 6.46.1: Twitch's 403, seen on any line (it came 16 to 18 lines before the end)
             last = [time.monotonic()]
             stalled = _watch_stall(p, dl, last)     # it had no stall check: a stuck one waited for ever
             try:
                 for line in _lines(p, check, lambda: stalled[0]):    # Cancel stops TwitchDownloaderCLI and its ffmpeg
                     last[0] = time.monotonic()
                     tail = (tail + [line.strip()])[-8:]
+                    refused = refused or bool(_REFUSED.search(line))
                     m = re.search(r"(\d{1,3})%", line)
                     if m:
                         progress(min(0.999, int(m.group(1)) / 100))
@@ -742,7 +744,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                 progress(1.0)
                 return video, title
             said = " / ".join(t for t in tail if t)
-            if n_try + 1 < len(heights) and _REFUSED.search(said):
+            if n_try + 1 < len(heights) and refused and not video:
                 log(f"Twitch refused {'the best quality' if not height else f'{height}p'} (it can hold 2K and 4K back "
                     "from a viewer who isn't signed in). Trying 1080p.")
                 step("Twitch refused that quality; trying 1080p")

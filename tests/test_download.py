@@ -475,7 +475,11 @@ if sys.argv[1] == "chatdownload":
     sys.exit(0)
 q = sys.argv[sys.argv.index("-q") + 1] if "-q" in sys.argv else ""
 if mode == "refuse_hi" and q in ("", "1440p", "2160p"):
-    print("[ERROR] - Response status code does not indicate success: 403 (Forbidden).", flush=True)
+    # as TwitchDownloader prints it: the 403 and then a .NET stack trace, so it's far from the last lines (6.46.1)
+    print("[STATUS] - Fetching Video Info [1/5]", flush=True)
+    print("Unhandled exception. System.Net.Http.HttpRequestException: Response status code does not indicate success: 403 (Forbidden).", flush=True)
+    for k in range(17):
+        print(f"   at TwitchDownloaderCore.VideoDownloader.DownloadVideoPartsAsync(Frame{k}) in VideoDownloader.cs:line {100 + k}", flush=True)
     sys.exit(1)
 if "--temp-path" in sys.argv:
     tp = sys.argv[sys.argv.index("--temp-path") + 1]

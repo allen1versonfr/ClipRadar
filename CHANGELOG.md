@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.46.1] - 29/12/2026
+
+### Fixed
+- **The 1080p fallback now works.** When Twitch refused Best, 1440p or 2160p to someone who isn't signed in, the backup downloader
+  missed it and the download just failed: TwitchDownloader writes a long error report after the refusal, and only its last lines
+  were read. Every line is checked now, so it goes on at 1080p as 6.46.0 meant to.
+
 ## [6.46.0] - 28/12/2026
 
 ### Fixed
