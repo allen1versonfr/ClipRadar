@@ -50,7 +50,7 @@ MOVED = {
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times",
                 # 6.45.0
-                "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_twitch_token", "_update_ytdlp", "tdl_video_cmd", "_REFUSED", "tdl_heights", "_BROWSER_SPEC", "_browser_twitch_token"],
+                "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_update_ytdlp", "tdl_video_cmd", "_REFUSED", "tdl_heights"],
     "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",

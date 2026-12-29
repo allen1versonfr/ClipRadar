@@ -20,6 +20,7 @@ import shutil
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -284,7 +285,15 @@ def _ytdlp_sum(name: str = "yt-dlp.exe") -> str:
     return ""
 
 
+_ytdlp_busy = threading.Lock()
+
+
 def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop):
+    with _ytdlp_busy:
+        _install_ytdlp(log, progress, check)
+
+
+def _install_ytdlp(log: Log, progress: Progress = _noop, check: Check = _noop):
     """6.45.0: checked before it's used, and put in place even while yt-dlp is running. It was written straight over
     yt-dlp.exe, which Windows refuses while a download, a live recording or a views read is using it ("Access is
     denied"), and then the error blamed the internet connection. Now: downloaded beside it, checked against the
@@ -294,14 +303,10 @@ def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop
     target = os.path.join(out, "yt-dlp.exe")
     new, old = os.path.join(out, "yt-dlp.new.exe"), os.path.join(out, "yt-dlp.old.exe")
     os.makedirs(out, exist_ok=True)
-    for f in [new] + glob.glob(os.path.join(out, "yt-dlp.old*.exe")):
-        try:
-            os.remove(f)
-        except OSError:
-            pass                       # an old copy still running: removed next time
     log("Downloading the latest yt-dlp...")
-    download(YTDLP_EXE, new, progress, check)
+    moved = False
     try:
+        download(YTDLP_EXE, new, progress, check)
         want = _ytdlp_sum()
         if want:
             verify(new, want)
@@ -314,35 +319,39 @@ def get_ytdlp(log: Log = _noop, progress: Progress = _noop, check: Check = _noop
             if os.path.exists(old):
                 # 6.45.0: the copy put aside by the last update is still running (a long live recording): this one
                 # goes aside under a name of its own, since Windows won't replace a running .exe ("Access is denied")
-                old = os.path.join(out, f"yt-dlp.old-{int(time.time() * 1000)}.exe")
+                old = os.path.join(out, f"yt-dlp.old-{time.time_ns()}.exe")
             os.replace(target, old)    # renaming a running .exe works on Windows; writing over it doesn't
-        os.replace(new, target)
-    except Exception:
+            moved = True
         try:
-            os.remove(new)
+            os.replace(new, target)
         except OSError:
-            pass
-        raise
-    try:
-        os.remove(old)
-    except OSError:
-        pass
+            if moved:
+                try:
+                    os.replace(old, target)
+                except OSError as restore_error:
+                    raise RuntimeError(f"Could not restore yt-dlp. The previous copy is at {old}") from restore_error
+            raise
+    finally:
+        for leftover in (new, new + ".part"):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
+    # Only discard backups once there is a working executable in place.
+    for backup in glob.glob(os.path.join(out, "yt-dlp.old*.exe")):
+        try:
+            os.remove(backup)
+        except OSError:
+            pass  # still running, try again after the next install
     log(f"yt-dlp is up to date ({ver}).")
-
-
-_ytdlp_busy = None
 
 
 def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) -> bool:
     """6.45.0: Twitch and YouTube change often and an old yt-dlp stops downloading; it was only updated when you
     pressed Update downloader. Checks the latest release (a redirect, no API limit) when the copy in use is older
     than min_age, and gets it when it's newer. True when a newer yt-dlp was put in place. Windows only; never raises."""
-    global _ytdlp_busy
-    import threading
     if not paths.IS_WIN:
         return False
-    if _ytdlp_busy is None:
-        _ytdlp_busy = threading.Lock()
     if not _ytdlp_busy.acquire(blocking=False):
         return False
     try:
@@ -355,17 +364,23 @@ def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) ->
         exe = have("yt-dlp")
         latest = _latest_tag("yt-dlp/yt-dlp")
         current = ytdlp_version(exe) if exe else ""
+        updated = not current or current < latest
+        if updated:
+            log(f"Updating yt-dlp ({current or 'none'} to {latest})...")
+            _install_ytdlp(log)
+        # Only a successful check or install earns the full cooldown.
         try:
             os.makedirs(os.path.dirname(stamp), exist_ok=True)
-            open(stamp, "w").write(latest)       # checked: not again until min_age has passed
+            with open(stamp, "w") as f:
+                f.write(latest)
         except OSError:
             pass
-        if current and current >= latest:      # its versions are dates (2026.12.20), so they compare as text
-            return False
-        log(f"Updating yt-dlp ({current or 'none'} to {latest})...")
-        get_ytdlp(log)
-        return True
+        return updated
     except Exception as e:
+        try:
+            os.remove(stamp)  # an older daily check mustn't suppress a failed on-demand retry
+        except OSError:
+            pass
         log(f"Couldn't check yt-dlp for an update: {str(e)[:120]}")
         return False
     finally:
@@ -374,7 +389,6 @@ def update_ytdlp_if_old(log: Log = _noop, min_age: float = YTDLP_CHECK_EVERY) ->
 
 def start_background(log: Log = _noop):
     """6.45.0: checks yt-dlp a minute after start-up, then about once a day."""
-    import threading
 
     def loop():
         time.sleep(60)

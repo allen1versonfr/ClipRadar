@@ -42,6 +42,11 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
+for sample in ('--oauth "fakeSecret"', '--oauth=fakeSecret', "['--oauth', 'fakeSecret']",
+               'auth-token\tfakeSecret', 'auth-token=fakeSecret', 'Authorization: OAuth fakeSecret'):
+    check("Twitch sign-in hidden in diagnostics", "fakeSecret" not in errorlog.redact(sample))
+
+
 def lines():
     try:
         with open(errorlog.path(), encoding="utf-8") as f:

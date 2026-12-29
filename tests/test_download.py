@@ -475,7 +475,13 @@ if sys.argv[1] == "chatdownload":
     sys.exit(0)
 q = sys.argv[sys.argv.index("-q") + 1] if "-q" in sys.argv else ""
 if mode == "refuse_hi" and q in ("", "1440p", "2160p"):
-    print("[ERROR] - Response status code does not indicate success: 403 (Forbidden).", flush=True)
+    print("403" if q else "FORBIDDEN", flush=True)
+    for i in range(32):
+        print("cleanup", i, flush=True)
+    sys.exit(1)
+if mode == "secret":
+    print("Authorization: OAuth syntheticSecret1234567890", flush=True)
+    print("https://example.invalid/?sig=syntheticSecret1234567890", flush=True)
     sys.exit(1)
 if "--temp-path" in sys.argv:
     tp = sys.argv[sys.argv.index("--temp-path") + 1]
@@ -553,48 +559,29 @@ try:
     check("which qualities are tried", acquire.tdl_heights(720) == [720] and acquire.tdl_heights(1080) == [1080]
           and acquire.tdl_heights(2160) == [2160, 1080] and acquire.tdl_heights(0) == [0, 1080])
 
-    # 6.46.0: with no sign-in under Settings › Twitch, the one in the browser under Use cookies from (read on this PC)
-    import types as _types  # noqa: E402
+    # The fallback must not look up a token or forward private diagnostics.
     from unittest import mock as _mock  # noqa: E402
-    _tok = "abcdefghij0123456789abcdefghij"
-    _asked = []
-
-    class _Cookie:
-        def __init__(self, name, value, domain):
-            self.name, self.value, self.domain = name, value, domain
-
-    def _jar(name, profile=None, logger=None, keyring=None, container=None):
-        _asked.append((name, profile, keyring, container))
-        if name == "edge":
-            raise RuntimeError("Failed to decrypt with DPAPI")
-        return [_Cookie("auth-token", "nope", ".example.com"), _Cookie("auth-token", _tok, ".twitch.tv"),
-                _Cookie("persistent", "x", ".twitch.tv")]
-
-    _fake = _types.SimpleNamespace(YDLLogger=type("YDLLogger", (), {}), extract_cookies_from_browser=_jar)
-    with _mock.patch.dict(sys.modules, {"yt_dlp.cookies": _fake}), _mock.patch.object(acquire, "_twitch_token", lambda: ""):
+    import twitchauth  # noqa: E402
+    secret = "syntheticSecret1234567890"
+    with (_mock.patch.object(twitchauth, "token", return_value=secret) as saved,
+          _mock.patch.dict(sys.modules, {"yt_dlp.cookies": None})):
+        os.environ["TDL_MODE"] = "secret"
+        wd = tempfile.mkdtemp(prefix="vc_tdl_private_")
         logs.clear()
-        check("Firefox's Twitch sign-in is found", acquire._browser_twitch_token("firefox", logs.append) == _tok
-              and not any(_tok in m for m in logs), logs)
-        check("a profile and container are passed on", acquire._browser_twitch_token("firefox:work::none") == _tok
-              and _asked[-1] == ("firefox", "work", None, "none"), _asked[-1])
-        check("a browser that can't be read: no sign-in, and said", acquire._browser_twitch_token("edge", logs.append) == ""
-              and "Couldn't read" in logs[-1], logs[-1:])
-        check("no browser chosen: nothing read", acquire._browser_twitch_token("") == "" and len(_asked) == 3)
-        os.environ["TDL_MODE"] = "ok"
-        wd = tempfile.mkdtemp(prefix="vc_tdl_ff_")
-        res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 1080, "firefox", logs.append, lambda f: None,
-                                     steps.append, lambda: None)
-        args = json.load(open(os.path.join(os.path.dirname(res[0]), engine.TDL_PART + ".args")))
-        check("TwitchDownloader gets the browser's sign-in", args[args.index("--oauth") + 1] == _tok, args)
-    with _mock.patch.dict(sys.modules, {"yt_dlp.cookies": _fake}), _mock.patch.object(acquire, "_twitch_token", lambda: "settings0123456789abcdefghij"):
-        wd = tempfile.mkdtemp(prefix="vc_tdl_ff2_")
-        n = len(_asked)
-        res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 1080, "firefox", logs.append, lambda f: None,
-                                     steps.append, lambda: None)
-        args = json.load(open(os.path.join(os.path.dirname(res[0]), engine.TDL_PART + ".args")))
-        check("Settings › Twitch's sign-in comes first, and the browser isn't read",
-              args[args.index("--oauth") + 1] == "settings0123456789abcdefghij" and len(_asked) == n, args)
-
+        try:
+            engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 2160, "firefox", logs.append,
+                                   lambda f: None, steps.append, lambda: None)
+        except RuntimeError as exc:
+            message = str(exc)
+        else:
+            raise AssertionError("the fake downloader should have failed")
+        tries = open(os.path.join(wd, engine.TDL_PART + ".tries")).readlines()
+        check("no OAuth argument or saved credential and no retry for an unrelated error",
+              len(tries) == 1 and "--oauth" not in tries[0] and secret not in tries[0] and not saved.called)
+        check("tool output excluded from logs and final error", "TwitchDownloader" in message
+              and secret not in message + str(logs) + str(steps))
+    check("yt-dlp diagnostics hide Twitch credentials",
+          secret not in acquire._clean_ytdlp_error(f"ERROR: auth-token={secret}"))
     # 6.45.0: a chat.part.json left by a chat download that was stopped no longer stops every later one
     os.environ["TDL_MODE"] = "ok"
     wd = tempfile.mkdtemp(prefix="vc_tdl_chat_")
@@ -604,9 +591,9 @@ try:
     # 6.45.0: a full drive isn't handed to TwitchDownloader to fill the same way
     check("full drive: not tried with TwitchDownloader", acquire._DISK_FULL.search("ERROR: [Errno 28] No space left on device")
           and acquire._DISK_FULL.search("There is not enough space on the disk") and not acquire._DISK_FULL.search("HTTP Error 403"))
-    check("TwitchDownloader: sign-in passed, Best available asks for no quality",
-          "--oauth" in acquire.tdl_video_cmd("t", "1", "o", "c", 0, "abc") and "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", 0)
-          and "--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", 720))
+    check("TwitchDownloader: signed out at all qualities, Best asks for no quality",
+          "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", 0)
+          and all("--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", q) for q in (0, 720, 1080, 2160)))
 finally:
     builtins.__import__ = real_import
     engine.which = acquire.which = real_which
