@@ -625,7 +625,8 @@ class Analysis:
                 told = total([parts[k] for k in ("replay", "screenchat") if k in parts])
                 heard = self.score - told
                 replay = self.replay if w.get("replay", 1.0) > 0 else None
-                like = vlogrank.rank(self.rewatch, replay)
+                comments = self.comments if w.get("comments", 1.0) > 0 and self.replay is None else None
+                like = vlogrank.rank(self.rewatch, replay, comments)
                 parts["rewatch"] = vlogrank.reorder(heard, like) - heard
                 self.heard = self.score
                 self.score = (self.score + parts["rewatch"]).astype(np.float32)

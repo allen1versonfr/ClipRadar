@@ -5,6 +5,7 @@ docs/audits/vlog-picks-2026-12-28.md). A developer tool, not shipped.
   python scripts/eval_vlogs.py fetch CORPUS ID [ID ...]     # sound, captions, comments and graph (no picture)
   python scripts/eval_vlogs.py score CORPUS                 # this checkout's automatic picks
   python scripts/eval_vlogs.py score CORPUS --src OTHER/src # another checkout's, to compare
+  python scripts/eval_vlogs.py score CORPUS --count 5 --length 30   # same clip and time budget
   python scripts/eval_vlogs.py fit CORPUS                   # the numbers for src/vlogrank.py
 
 CORPUS holds a folder a video, and optionally plan.json ([{"id", "creator", "set"}]): `fit` leaves out videos whose set
@@ -110,7 +111,7 @@ def videos(corpus: str):
         yield os.path.basename(os.path.normpath(d)), an, y, graph
 
 
-def score(corpus: str, replay: bool = False):
+def score(corpus: str, replay: bool = False, count: int = 0, length: float = 0):
     import analysis
     got, luck = np.zeros(5), np.zeros(5)
     if replay:
@@ -120,7 +121,11 @@ def score(corpus: str, replay: bool = False):
         if replay:
             ytextra.apply(an, {**y, "heatmap": graph})
             an.combine(60)
-        spans = [(c.start, c.end) for c in analysis.pick_clips(an, 0)]
+        # A fixed budget measures the ranking alone. Disable the small silence snap in fixed
+        # mode so each version spends exactly the same number of seconds per clip.
+        if length:
+            an.fine = None
+        spans = [(c.start, c.end) for c in analysis.pick_clips(an, count, length)]
         m = marks(spans, graph, an.duration)
         got, luck = got + m, luck + by_luck(spans, graph, an.duration)
         print(f"{vid}  caught {m[0]:.0f}/{m[1]:.0f}, on a rewatched part {m[2]:.0f}/{m[3]:.0f}", flush=True)
@@ -164,14 +169,18 @@ def main():
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--src", default=os.path.join(HERE, "..", "src"))
     ap.add_argument("--replay", action="store_true", help="score with Most replayed visible (measures graph coverage only)")
+    ap.add_argument("--count", type=int, default=0, help="picks per upload (0 for automatic)")
+    ap.add_argument("--length", type=float, default=0, help="seconds per pick (0 for automatic)")
     a = ap.parse_args()
+    if a.count < 0 or a.length < 0 or ((a.count or a.length) and a.what != "score"):
+        ap.error("--count and --length are non-negative settings for score")
     if a.replay and a.what != "score":
         ap.error("--replay only applies to score")
     sys.path.insert(0, os.path.abspath(a.src))
     if a.what == "fetch":
         fetch(a.corpus, a.ids)
     elif a.what == "score":
-        score(a.corpus, a.replay)
+        score(a.corpus, a.replay, a.count, a.length)
     else:
         fit(a.corpus)
 
