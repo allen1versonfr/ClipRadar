@@ -324,6 +324,8 @@ def apply(an, d: dict):
     # captions only stand in for chat: with chat, chat already says which lines landed
     an.captions = caption_signal(an, d.get("words") or []) if not an.has_chat and an.has_audio else None
     an.chapters = d.get("chapters") or []
+    import vlogrank
+    an.rewatch = vlogrank.curve(an, d)
     return an
 
 

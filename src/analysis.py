@@ -488,6 +488,9 @@ class Analysis:
     comment_people: Optional[np.ndarray] = None
     captions: Optional[np.ndarray] = None  # 4.39: lines in YouTube's captions that land (no chat only), 0..1
     chapters: Optional[list] = None
+    # 6.47.0: how likely viewers are to go back to each second (vlogrank: no chat only); only its order counts
+    rewatch: Optional[np.ndarray] = None
+    heard: Optional[np.ndarray] = None     # the score before rewatch reordered it: where a clip starts and ends
     # 6.16.0: how much the chat in the picture speeds up (screenchat: a reposted VOD, no chat of its own), 0..1
     screen_chat: Optional[np.ndarray] = None
     # 4.45: Twitch VODs (twitchclips): how much viewers clipped each second 0..1, clips and their views there
@@ -614,6 +617,15 @@ class Analysis:
             parts["held"] = held / HELD_SCALE
         else:
             self.score = total(list(parts.values()))
+            self.heard = None
+            if self.rewatch is not None and len(self.rewatch) == n and not self.has_chat:
+                import vlogrank
+                # what YouTube's own graph and chat in the picture add stays on top: they say it outright
+                told = total([parts[k] for k in ("replay", "screenchat") if k in parts])
+                heard = self.score - told
+                parts["rewatch"] = vlogrank.reorder(heard, self.rewatch) - heard
+                self.heard = self.score
+                self.score = (self.score + parts["rewatch"]).astype(np.float32)
         self.parts = parts
         self.chat_weight_pct = chat_weight_pct
         return self.score
@@ -628,6 +640,7 @@ class Analysis:
                        surge=cut(self.surge), emote_z=cut(self.emote_z), emote_rate=cut(self.emote_rate),
                        react=cut(self.react), noise=cut(self.noise), replay=cut(self.replay),
                        comments=cut(self.comments), comment_people=cut(self.comment_people), captions=cut(self.captions),
+                       rewatch=cut(self.rewatch),
                        screen_chat=cut(self.screen_chat),
                        chapters=self.chapters, vclips=cut(self.vclips), vclip_people=cut(self.vclip_people),
                        vclip_views=cut(self.vclip_views), chat_rate=cut(self.chat_rate),
@@ -972,7 +985,8 @@ def smart_bounds(an: Analysis, peak: float, avail: Optional[int] = None,
     """Where a clip around a peak should start and end: back far enough to show what led up to it,
     on until the reaction has died down, within the requested range. Returns (start, end, complete); complete is
     False while live mode hasn't seen the reaction end yet."""
-    s = an.score
+    # rewatch rises and falls over a minute: clips cut to it came out twice as long
+    s = an.score if an.heard is None else an.heard
     n = len(s) if avail is None else min(len(s), int(avail))
     dur = min(an.duration, float(n))
     p = int(min(max(0, peak), n - 1))
@@ -1402,6 +1416,8 @@ def _reason(an: Analysis, i: int, chat: Optional[list], chat_t: list, delay: flo
         if top:
             parts.append(", ".join(f"{w} ×{k}" for w, k in top))
     if not parts:
+        if an.heard is not None and float(an.score[i] - an.heard[i]) > 0.5:
+            return "Like the parts viewers go back to in other videos"
         return "Activity peak"
     text = "; ".join(parts)
     return text[0].upper() + text[1:]
