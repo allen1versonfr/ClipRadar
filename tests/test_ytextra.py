@@ -236,7 +236,7 @@ finally:
     procjob.run, engine.which = _old_run, _old_which
 check("5.45.0: comments with no time in them: said", not none_ and said == ["Read 3 comments: none mentions a time in the video."], said)
 
-# ---- 6.47.0: a video without chat is ranked by what viewers go back to (vlogrank, issue 206)
+# ---- 6.48.0: a video without chat is ranked by what viewers go back to (vlogrank, issue 206)
 import detect  # noqa: E402
 import vlogrank as VR  # noqa: E402
 

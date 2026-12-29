@@ -488,7 +488,7 @@ class Analysis:
     comment_people: Optional[np.ndarray] = None
     captions: Optional[np.ndarray] = None  # 4.39: lines in YouTube's captions that land (no chat only), 0..1
     chapters: Optional[list] = None
-    # 6.47.0: how likely viewers are to go back to each second (vlogrank: no chat only); only its order counts
+    # 6.48.0: how likely viewers are to go back to each second (vlogrank: no chat only); only its order counts
     rewatch: Optional[np.ndarray] = None
     heard: Optional[np.ndarray] = None     # the score before rewatch reordered it: where a clip starts and ends
     # 6.16.0: how much the chat in the picture speeds up (screenchat: a reposted VOD, no chat of its own), 0..1

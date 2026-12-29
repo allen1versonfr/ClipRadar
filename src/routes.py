@@ -287,6 +287,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if p == "/api/obs":
+            if getattr(self.server, "remote", False):
+                return self._err("Manage recordings on the PC itself.", 403)
+            return self._json(S.obs.view())
         if p == "/api/remote":
             v = remote.view()
             if getattr(self.server, "remote", False):
@@ -912,6 +916,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, p: str, body: dict):
 
+        if p == "/api/obs":
+            if getattr(self.server, "remote", False):
+                return self._err("Manage recordings on the PC itself.", 403)
+            if not isinstance(body.get("folder"), str):
+                return self._err("Choose a recordings folder.")
+            try:
+                S.obs.configure(body["folder"])
+            except ValueError as e:
+                return self._err(str(e))
+            except OSError:
+                return self._err("Can’t read the folder or save the setting. Check access and try again.")
+            return self._json(S.obs.view())
+
         if p == "/api/analyze":
             src = (body.get("source") or "").strip()
             same = [j for j in list(S.jobs.values()) if j["kind"] == "analyze"
@@ -962,7 +979,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("It's still stopping the last step. Try again in a few seconds.")
             job = S.new_job("analyze")
             job["body"] = dict(old.get("body") or {})
-            S.run_job(job, lambda: S.do_analyze(job, job["body"]))
+            if "obs_version" in old:
+                job["obs_version"] = old["obs_version"]
+                S.run_job(job, lambda: S.obs.analyze(S, job))
+            else:
+                S.run_job(job, lambda: S.do_analyze(job, job["body"]))
             S.jobs.pop(old["id"], None)
             return self._json({"job": job["id"]})
 

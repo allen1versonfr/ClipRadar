@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.47.0" src="https://img.shields.io/badge/version-6.47.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.48.0" src="https://img.shields.io/badge/version-6.48.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -151,7 +151,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 24 Dec | 6.39 to 6.40 | **YouTube thumbnails** for exported VODs, segments and compilations: six to pick from, the streamer cut out, and it goes on the upload |
 | 26 Dec | 6.41 | **Facecam boxes that fit and keep up**, Upload all to YouTube that finishes, bigger titles, and long activities kept in one segment |
 | 28 Dec | 6.42 | **More thumbnail styles**: a Discord-style call, side by side and reaction, with bottom words and name labels |
-| 28 Dec | 6.47 | **Better picks on vlogs**: videos without chat are ranked by what viewers go back to, not mostly by how loud they are |
+| 29 Dec | 6.48 | **Better picks on vlogs**: videos without chat are ranked by what viewers go back to, not mostly by how loud they are |
 
 ### What's next
 

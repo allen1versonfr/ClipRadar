@@ -948,6 +948,7 @@ export const Clip = z.looseObject({
   title: z.string().default(''), titles: z.array(z.string()).default([]),
   description: z.string().optional(), hashtags: z.array(z.string()).optional(), emoji: z.string().default(''), post: z.string().default(''),
   reason: z.string().default(''), quality: z.number().default(0), vibe: z.string().default(''),
+  parts: z.record(z.string(), z.number()).nullish(),
   thumb: z.string().default(''), vod: z.string().default(''), listened: z.boolean().default(false),
   manual: z.boolean().optional(), held: z.string().default(''),
   userTrim: z.boolean().optional(), userTitle: z.boolean().optional(), userPost: z.boolean().optional(),

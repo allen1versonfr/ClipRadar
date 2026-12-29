@@ -1,5 +1,5 @@
 """
-Which seconds of a video without chat viewers go back to (6.47.0, issue 206).
+Which seconds of a video without chat viewers go back to (6.48.0, issue 206).
 
 Without chat, moments were ranked mostly by how loud they are, which on real vlogs is little better than chance. This
 is a small fixed formula (a logistic regression, no model file) over what's already known about the video: comments that

@@ -1,7 +1,7 @@
 # Better automatic picks on vlogs, 2026-12-28
 
 [Issue 206](https://github.com/allen1versonfr/ClipRadar/issues/206): on YouTube videos without chat, automatic picks missed
-about half of the moments viewers rewatch most. This changes the order moments are ranked in (`src/vlogrank.py`, 6.47.0).
+about half of the moments viewers rewatch most. This changes the order moments are ranked in (`src/vlogrank.py`, 6.48.0).
 
 **Result:** more rewatched moments caught with fewer clips, on vlogs it was tuned on and on vlogs it had never seen. It is
 an improvement, not a solution: well over half are still missed.

@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.47.0] - 28/12/2026
+## [6.48.0] - 29/12/2026
 
 ### Changed
 - **Better automatic picks on vlogs and other YouTube videos without chat.** They were ranked mostly by how loud each moment is,
@@ -13,6 +13,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the captions and the sound together. On 57 vlogs, more of the moments viewers rewatch most are caught (109 of 275, 97 before) with
   fewer clips, and 33% of clips land on a rewatched part (27% before). Most are still missed. It needs YouTube's captions and a
   video of up to an hour. Streams with chat are picked exactly as before.
+
+## [6.47.0] - 29/12/2026
+
+### Added
+- **Why a clip was picked.** Review now says, in a line or two, what made a clip stand out (for example a chat spike or a big
+  reaction), from the clip's own scores, with the line that was said when Deep scan heard it. Nothing about how clips are picked changes.
+- **OBS recordings come in by themselves.** Under Home › Finished video › OBS recordings, choose the folder OBS records to. Each new
+  recording is opened and looked through for moments once OBS has finished writing it, one at a time, and shows up in Your streams.
+  Recordings already in the folder are left alone (open them with Browse), nothing is copied, moved or uploaded, and only a folder on
+  this PC's own drives can be chosen. Stop watching turns it off.
 
 ## [6.46.1] - 28/12/2026
 
