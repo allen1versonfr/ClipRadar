@@ -12,7 +12,7 @@ import urllib.request
 from unittest.mock import patch
 
 scratch = tempfile.TemporaryDirectory()
-root = Path(scratch.name)
+root = Path(scratch.name)          # left as Windows gives it (it can hold short 8.3 names, as on CI)
 os.environ["CLIPRADAR_DATA"] = str(root / "data")
 os.environ["CLIPRADAR_WORK"] = str(root / "work")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))

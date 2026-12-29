@@ -18,12 +18,21 @@ FORMATS = {".mkv", ".mp4", ".mov", ".flv", ".ts", ".m4v"}
 REPARSE = stat.FILE_ATTRIBUTE_REPARSE_POINT
 
 
+def _long_name(folder):
+    """The folder with any short 8.3 parts written out (C:\\Users\\RUNNER~1 to C:\\Users\\runneradmin), so the link check
+    below compares like with like: resolve() always gives the long name, and a short one looked like a link (6.47.0)."""
+    import ctypes
+    buf = ctypes.create_unicode_buffer(32768)
+    n = ctypes.windll.kernel32.GetLongPathNameW(str(folder), buf, len(buf))
+    return buf.value if 0 < n < len(buf) else str(folder)
+
+
 def _folder(folder):
     import locations
     if os.name != "nt" or not os.path.isabs(folder) or folder.startswith(("\\\\", "//")):
         raise ValueError("Choose a local Windows recordings folder.")
     import ctypes
-    path = Path(folder)
+    path = Path(_long_name(folder))
     if (not path.name or ctypes.windll.kernel32.GetDriveTypeW(path.anchor) != 3
             or path.resolve(strict=True) != path or not path.is_dir()):
         raise ValueError("Choose a folder on a local fixed drive, outside links and network drives.")

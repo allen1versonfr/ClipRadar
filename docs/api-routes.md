@@ -1,6 +1,7 @@
 | Method | Path |
 |---|---|
 | GET | `/remote-login` |
+| GET | `/api/obs` |
 | GET | `/api/remote` |
 | GET | `/` |
 | GET | `/index.html` |
@@ -80,6 +81,7 @@
 | GET | `/api/compilation/{made|cover}/([^/]{1,250})` |
 | GET | `/api/frame/{id}` |
 | GET | `/files/{id}/{path}` |
+| POST | `/api/obs` |
 | POST | `/api/analyze` |
 | POST | `/api/locations` |
 | POST | `/api/storage/clear_cache` |

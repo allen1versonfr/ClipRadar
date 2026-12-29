@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.47.0] - 29/12/2026
+
+### Added
+- **Why a clip was picked.** Review now says, in a line or two, what made a clip stand out (for example a chat spike or a big
+  reaction), from the clip's own scores, with the line that was said when Deep scan heard it. Nothing about how clips are picked changes.
+- **OBS recordings come in by themselves.** Under Home › Finished video › OBS recordings, choose the folder OBS records to. Each new
+  recording is opened and looked through for moments once OBS has finished writing it, one at a time, and shows up in Your streams.
+  Recordings already in the folder are left alone (open them with Browse), nothing is copied, moved or uploaded, and only a folder on
+  this PC's own drives can be chosen. Stop watching turns it off.
+
 ## [6.46.1] - 28/12/2026
 
 ### Security
