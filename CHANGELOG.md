@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.50.0] - 29/12/2026
+
+### Changed
+- **Vlog ranking now works up to five hours.** For uploads longer than an hour, captions must cover at least half the
+  seconds. Videos with chat keep their stream ranking.
+- **When Most replayed is missing**, a timed comment and the surrounding half minute help distinguish a scene
+  from a brief spike. With the graph hidden on the same 57 vlogs, automatic picks covered 111 of 275 peaks
+  (109 before). At five 30-second clips per video, 71 peaks were covered (68 before).
+- When automatic captions run together for minutes and the first pass finds no standout lines, Clip Radar tries
+  shorter phrases. This can recover a reaction without changing the original captions.
+
 ## [6.49.0] - 29/12/2026
 
 ### Changed

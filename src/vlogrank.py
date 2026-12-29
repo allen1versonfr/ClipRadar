@@ -17,7 +17,8 @@ from typing import Optional
 import numpy as np
 
 MIN_WORDS = 300                 # fewer captions than this don't say where nobody is talking
-MAX_S = 3600                    # what it was fitted on: uploads of 15 to 50 minutes, not whole streams
+HOUR = 3600
+MAX_S = 5 * HOUR                # per-second features, at most 18,000 rows
 FEATURES = ("comment", "near_comment", "quiet", "captions", "loud", "scream", "laugh", "speech", "music", "chapter", "time")
 # fitted by fit() in scripts/eval_vlogs.py: each feature's usual value, its spread, and its weight
 MEAN = (0.05407, 0.3874, 0.1325, 0.1443, -0.0954, 0.03188, 0.01777, 0.02651, 0.08864, 0.1218, 0.5079)
@@ -46,6 +47,10 @@ def features(an, d: dict) -> Optional[np.ndarray]:
     for w in words:
         if 0 <= w["start"] < n:
             said[int(w["start"])] += 1
+    # The fit covered short edited uploads. On longer ones, require caption activity in
+    # at least half the seconds so a captioned intro cannot stand for a whole stream.
+    if an.duration > HOUR and np.count_nonzero(said) < n / 2:
+        return None
     said = usual(said, 31)
     comments = ytextra.comment_signal(d, n)[0]
     comments = np.zeros(n, np.float32) if comments is None else comments
@@ -116,10 +121,17 @@ def scene_breaks(d: dict, duration: float) -> list:
     return sorted(t for t in cuts if 0 <= t <= duration)
 
 
-def rank(like: np.ndarray, replay: Optional[np.ndarray]) -> np.ndarray:
+def rank(like: np.ndarray, replay: Optional[np.ndarray], comments: Optional[np.ndarray] = None) -> np.ndarray:
     """Give the middle of each distinct replay high its own candidate, even for a quiet scene."""
     if replay is None:
-        return like
+        if comments is None or not comments.any():
+            return like
+        import analysis
+
+        # Timestamps name the setup as well as the punchline. Prefer a run of support over
+        # a single loud second. The old order still gets twice as much say as its context.
+        context = analysis._rolling(like, 30, "mean")
+        return like + 0.5 * (context + _peak(comments, 45))
     ranked = like.copy()
     # Keep plateaus together. Ignore small bumps below 20% of the way from median to maximum.
     edges = np.flatnonzero(np.diff(replay)) + 1

@@ -271,8 +271,34 @@ m0, m1 = VR._moments(told.heard, 20, 36), VR._moments(told.score, 20, 36)
 check("vlog: the best moments have the scores the best moments had", np.allclose(m0[:8], m1[:8], atol=.05), (m0[:8], m1[:8]))
 check("vlog: the parts still add up to the score", abs(sum(detect.breakdown(told, 705).values()) - told.score[705]) < .2,
       (detect.breakdown(told, 705), told.score[705]))
-for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0]), ("over an hour", vlog(n=3700)[0])):
+for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0])):
     check(f"{why}: ranked as before", a_.rewatch is None and a_.heard is None)
+
+# Long edited uploads use the same path. Keep sparse captions and chat-driven streams out.
+for seconds in (3601, 4240, 5 * 3600):
+    extended, long_data = vlog(n=seconds)
+    check(f"vlog: handles {seconds} seconds end to end", extended.rewatch is not None
+          and len(extended.rewatch) == seconds and np.isfinite(extended.score).all()
+          and bool(engine.pick_clips(extended, 3)))
+check("vlog: chat stays on stream ranking at five hours", VR.curve(dataclasses.replace(extended, has_chat=True), long_data) is None)
+long_data["words"] = long_data["words"][:VR.MIN_WORDS * 5]
+check("vlog: too little speech for five hours", VR.curve(extended, long_data) is None)
+check("vlog: longer than five hours keeps the prior ranking", vlog(n=18001)[0].rewatch is None)
+
+unpunctuated = [{"start": i / 3, "end": (i + 1) / 3, "word": "word"} for i in range(900)]
+for pos, token in enumerate(("wait", "what", "actually", "no", "shot"), 450):
+    unpunctuated[pos]["word"] = token
+flat_track = Y.caption_signal(flat(False), unpunctuated)
+check("vlog: one continuous caption can still have a reaction", flat_track is not None
+      and flat_track[150:157].max() == 1 and not flat_track[15:120].any())
+check("vlog: scoring leaves the imported words alone", len(unpunctuated) == 900 and unpunctuated[450]["word"] == "wait")
+signal = np.zeros(120, np.float32)
+signal[70:80] = 1
+context = VR.rank(np.zeros(120), None, signal)
+check("vlog: a timestamp supports setup and payoff nearby", context[55] > 0 and context[90] > 0 and not context[10])
+check("vlog: no replay or timestamps leaves the model order alone", VR.rank(extended.rewatch, None) is extended.rewatch)
+check("vlog: graph visible keeps its order", np.array_equal(VR.rank(np.zeros(120), signal, signal),
+                                                         VR.rank(np.zeros(120), signal)))
 
 # A graph plateau should name a single moment. Its neighbours can have louder sound.
 base = np.zeros(12, np.float32)

@@ -306,7 +306,17 @@ def caption_signal(an, words: list) -> Optional[np.ndarray]:
     import gems
     if len(words) < 50:
         return None
-    scored = gems.score_sentences(an, gems.sentences(words))
+    lines = gems.sentences(words)
+    signal = _line_signal(an, lines)
+    if signal is not None or not any(line["end"] - line["start"] > 30 for line in lines):
+        return signal
+    # Missing punctuation can turn a whole vlog into one sentence. Only retry flat tracks.
+    return _line_signal(an, gems.sentences(words, max_seconds=6))
+
+
+def _line_signal(an, lines: list) -> Optional[np.ndarray]:
+    import gems
+    scored = gems.score_sentences(an, lines)
     if len(scored) < 20:
         return None
     v = np.array([s["score"] for s in scored], dtype=np.float32)
