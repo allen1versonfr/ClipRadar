@@ -273,6 +273,32 @@ check("vlog: the parts still add up to the score", abs(sum(detect.breakdown(told
       (detect.breakdown(told, 705), told.score[705]))
 for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0]), ("over an hour", vlog(n=3700)[0])):
     check(f"{why}: ranked as before", a_.rewatch is None and a_.heard is None)
+
+# A graph plateau should name a single moment. Its neighbours can have louder sound.
+base = np.zeros(12, np.float32)
+graph = np.array([0, 0, .1, 0, .9, .9, .9, .9, 0, .5, 0, 0], np.float32)
+check("vlog: distinct replay highs, flat top counted once", np.flatnonzero(VR.rank(base, graph)).tolist() == [6, 9])
+check("vlog: ranking leaves the fallback intact", not base.any())
+scene, meta = vlog(quiet=(470, 476))
+meta["chapters"] = [[0, 500, "Setup"], [500, 1200, "Next"]]
+meta["heatmap"] = [[i, i + 12, .95 if i == 480 else .1] for i in range(0, 1200, 12)]
+Y.apply(scene, meta)
+scene.combine(0)
+check("vlog: the replay centre gets a pick even without a loud moment",
+      engine.pick_clips(scene, 1)[0].peak == 486)
+check("vlog: the next line after a pause and the chapter are scene breaks", scene.scene_cuts == [0, 476, 500, 1200])
+check("vlog: keep setup and payoff inside the scene", VR.scene_bounds(scene.scene_cuts, 469, 507, 486, 15, 45) == (476, 500))
+check("vlog: a short scene cannot override the minimum", VR.scene_bounds(scene.scene_cuts, 469, 507, 486, 30, 45) == (469, 507))
+fixed = engine.pick_clips(scene, 1, length=22)[0]
+check("vlog: fixed length still applies", fixed.end - fixed.start == 22)
+check("vlog: a graph without highs leaves the model order alone",
+      np.array_equal(VR.rank(scene.rewatch, np.zeros(1200)), scene.rewatch))
+scene.combine(0, {"replay": 0})
+fallback, _ = vlog(quiet=(470, 476))
+Y.apply(fallback, {**meta, "heatmap": []})
+fallback.combine(0)
+check("vlog: turning replay off removes its anchor", np.allclose(scene.score, fallback.score))
+check("vlog: a subclip has its own scene times", scene.part(450, 550).scene_cuts == [0, 26, 50, 100])
 same = np.zeros(300, np.float32)
 check("nothing to tell apart: nothing breaks, nothing is made up", np.isfinite(VR.reorder(same, same)).all() and not VR.reorder(same, same).any())
 

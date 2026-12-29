@@ -326,6 +326,7 @@ def apply(an, d: dict):
     an.chapters = d.get("chapters") or []
     import vlogrank
     an.rewatch = vlogrank.curve(an, d)
+    an.scene_cuts = vlogrank.scene_breaks(d, an.duration) if an.rewatch is not None else None
     return an
 
 

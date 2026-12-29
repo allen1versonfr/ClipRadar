@@ -490,6 +490,7 @@ class Analysis:
     chapters: Optional[list] = None
     # 6.48.0: how likely viewers are to go back to each second (vlogrank: no chat only); only its order counts
     rewatch: Optional[np.ndarray] = None
+    scene_cuts: Optional[list] = None
     heard: Optional[np.ndarray] = None     # the score before rewatch reordered it: where a clip starts and ends
     # 6.16.0: how much the chat in the picture speeds up (screenchat: a reposted VOD, no chat of its own), 0..1
     screen_chat: Optional[np.ndarray] = None
@@ -623,7 +624,9 @@ class Analysis:
                 # what YouTube's own graph and chat in the picture add stays on top: they say it outright
                 told = total([parts[k] for k in ("replay", "screenchat") if k in parts])
                 heard = self.score - told
-                parts["rewatch"] = vlogrank.reorder(heard, self.rewatch) - heard
+                replay = self.replay if w.get("replay", 1.0) > 0 else None
+                like = vlogrank.rank(self.rewatch, replay)
+                parts["rewatch"] = vlogrank.reorder(heard, like) - heard
                 self.heard = self.score
                 self.score = (self.score + parts["rewatch"]).astype(np.float32)
         self.parts = parts
@@ -641,6 +644,7 @@ class Analysis:
                        react=cut(self.react), noise=cut(self.noise), replay=cut(self.replay),
                        comments=cut(self.comments), comment_people=cut(self.comment_people), captions=cut(self.captions),
                        rewatch=cut(self.rewatch),
+                       scene_cuts=([0, *(t - a for t in self.scene_cuts if a < t < b), b - a] if self.scene_cuts else None),
                        screen_chat=cut(self.screen_chat),
                        chapters=self.chapters, vclips=cut(self.vclips), vclip_people=cut(self.vclip_people),
                        vclip_views=cut(self.vclip_views), chat_rate=cut(self.chat_rate),
@@ -1286,6 +1290,9 @@ def pick_clips(an: Analysis, count: int = 10, length: float = 0, lead: float = 0
         else:
             trig = detect.find_trigger(an, idx, back)
             st, en, _ = smart_bounds(an, idx, None, min_len, max_len, trigger=trig)
+            if an.scene_cuts and an.heard is not None:
+                import vlogrank
+                st, en = vlogrank.scene_bounds(an.scene_cuts, st, en, idx, min_len, max_len)
             if ds or de:      # learned from how you trim this streamer's clips
                 st2, en2 = max(0.0, st + ds), min(an.duration, en + de)
                 if min_len <= en2 - st2 <= max_len and st2 < idx < en2:   # your lengths still apply

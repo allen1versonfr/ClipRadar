@@ -102,3 +102,47 @@ def reorder(score: np.ndarray, like: np.ndarray, gap: int = 20) -> np.ndarray:
     xs = np.concatenate([[min(lo, a[0]) - 1e-3], a, [max(hi, a[-1]) + 1e-3]])
     ys = np.concatenate([[min(float(score.min()), b[0])], b, [b[-1]]])
     return np.interp(like, xs, ys).astype(np.float32)
+
+
+def scene_breaks(d: dict, duration: float) -> list:
+    """Chapters and pauses between lines. A silent stretch can be the action, so split at the next line."""
+    cuts = {0.0, duration}
+    for a, b, _ in d.get("chapters") or []:
+        cuts.update((a, b))
+    words = d.get("words") or []
+    for prev, word in zip(words, words[1:]):
+        if word["start"] - prev["end"] >= 2:
+            cuts.add(word["start"])
+    return sorted(t for t in cuts if 0 <= t <= duration)
+
+
+def rank(like: np.ndarray, replay: Optional[np.ndarray]) -> np.ndarray:
+    """Give the middle of each distinct replay high its own candidate, even for a quiet scene."""
+    if replay is None:
+        return like
+    ranked = like.copy()
+    # Keep plateaus together. Ignore small bumps below 20% of the way from median to maximum.
+    edges = np.flatnonzero(np.diff(replay)) + 1
+    ceiling = float(like.max())
+    for a, b in zip(edges, edges[1:]):
+        level = replay[a]
+        if level >= 0.2 and level > replay[a - 1] and level > replay[b]:
+            ranked[(a + b) // 2] = ceiling + level
+    return ranked
+
+
+def scene_bounds(cuts, start, end, peak, min_len, max_len):
+    """Keep a nearby setup and reaction. Respect the chosen length when scenes are short."""
+    k = int(np.searchsorted(cuts, peak, side="right"))
+    if k == 0 or k == len(cuts):
+        return start, end
+    a, b = cuts[k - 1], cuts[k]
+    if b - a < min_len:
+        return start, end
+    # A long chapter may contain many stories. Only move to a break near the original cut.
+    left = a if a >= start - 5 and a <= peak - 2 else start
+    right = b if b <= end + 5 and b >= peak + 2 else end
+    left, right = round(left, 2), round(right, 2)
+    if min_len <= right - left <= max_len and right <= cuts[-1]:
+        return left, right
+    return start, end
