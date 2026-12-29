@@ -13,6 +13,7 @@ const signals: Record<string, [string, string]> = {
   screenchat: ['chat', 'On-screen chat sped up'],
   replay: ['replay', 'Viewers replayed this part'],
   comments: ['comments', 'Comments pointed here'],
+  rewatch: ['rewatch', 'Like parts viewers go back to in other videos'],
   captions: ['captions', 'A line stood out in captions'],
 }
 

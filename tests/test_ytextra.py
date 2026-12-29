@@ -24,6 +24,8 @@ for _s in (sys.stdout, sys.stderr):
 os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+import dataclasses
+
 import numpy as np  # noqa: E402
 
 import engine  # noqa: E402
@@ -233,6 +235,46 @@ try:
 finally:
     procjob.run, engine.which = _old_run, _old_which
 check("5.45.0: comments with no time in them: said", not none_ and said == ["Read 3 comments: none mentions a time in the video."], said)
+
+# ---- 6.48.0: a video without chat is ranked by what viewers go back to (vlogrank, issue 206)
+import detect  # noqa: E402
+import vlogrank as VR  # noqa: E402
+
+
+def vlog(comments=(), quiet=None, n=1200, has_chat=False, words=True):
+    """20 minutes of someone talking, a loud moment every 90 s; quiet: seconds where nobody speaks."""
+    rng = np.random.default_rng(4)
+    ev = {k: np.zeros(n, np.float32) for k in ("laugh", "scream", "cheer", "speech", "music")}
+    sound = rng.normal(0, .6, n).astype(np.float32)
+    for t in range(60, n - 60, 90):
+        sound[t:t + 6] += 2.5
+    a = engine.Analysis(float(n), np.zeros(n, np.float32), sound, has_chat, True, events=ev,
+                        weights={})
+    said_ = [{"start": t + k / 3, "end": t + (k + 1) / 3, "word": "word"} for t in range(n) for k in range(3)
+             if not (quiet and quiet[0] <= t < quiet[1])] if words else []
+    d = {"comments": [list(c) for c in comments], "words": said_, "duration": float(n)}
+    Y.apply(a, d)
+    a.combine(0)
+    return a, d
+
+
+plain, _ = vlog()
+told, d_ = vlog([(700.0, "this part", "u", 0)], (690, 730))
+place = lambda x: float((x < x[700:712].max()).mean())  # noqa: E731
+check("vlog: where a comment points and the talking stops ranks higher than its sound alone",
+      place(told.score) > .98 and place(told.score) > place(told.heard) + .01, (place(told.score), place(told.heard)))
+check("vlog: the clip is there", any(c.start <= 712 and c.end >= 700 for c in engine.pick_clips(told, 5)),
+      [(c.start, c.end) for c in engine.pick_clips(told, 5)])
+check("vlog: its clips are cut by the sound, so they aren't longer",
+      engine.smart_bounds(told, 705)[:2] == engine.smart_bounds(dataclasses.replace(told, score=told.heard, heard=None), 705)[:2])
+m0, m1 = VR._moments(told.heard, 20, 36), VR._moments(told.score, 20, 36)
+check("vlog: the best moments have the scores the best moments had", np.allclose(m0[:8], m1[:8], atol=.05), (m0[:8], m1[:8]))
+check("vlog: the parts still add up to the score", abs(sum(detect.breakdown(told, 705).values()) - told.score[705]) < .2,
+      (detect.breakdown(told, 705), told.score[705]))
+for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0]), ("over an hour", vlog(n=3700)[0])):
+    check(f"{why}: ranked as before", a_.rewatch is None and a_.heard is None)
+same = np.zeros(300, np.float32)
+check("nothing to tell apart: nothing breaks, nothing is made up", np.isfinite(VR.reorder(same, same)).all() and not VR.reorder(same, same).any())
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

@@ -16,3 +16,8 @@ it('handles older projects, manual picks and missing evidence', () => {
   expect(whyPicked('Added by hand', null)).toBe('Added by hand')
   expect(whyPicked('', { chat: -2, audio: 0, unknown: 10 })).toBe('')
 })
+
+it('says when a clip was picked for being like the parts viewers go back to', () => {
+  expect(whyPicked('', { rewatch: 3, comments: 1, audio: 0.5 })).toBe('Like parts viewers go back to in other videos · Comments pointed here')
+  expect(whyPicked('', { rewatch: -3, audio: 0.5 })).toBe('Audio got louder')
+})

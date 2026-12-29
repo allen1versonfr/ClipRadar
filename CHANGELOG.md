@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.48.0] - 29/12/2026
+
+### Changed
+- **Better automatic picks on vlogs and other YouTube videos without chat.** They were ranked mostly by how loud each moment is,
+  which says little on an edited video. Now it counts where comments point, where the talking stops because something is happening,
+  the captions and the sound together. On 57 vlogs, more of the moments viewers rewatch most are caught (109 of 275, 97 before) with
+  fewer clips, and 33% of clips land on a rewatched part (27% before). Most are still missed. It needs YouTube's captions and a
+  video of up to an hour. Streams with chat are picked exactly as before.
+
 ## [6.47.0] - 29/12/2026
 
 ### Added
