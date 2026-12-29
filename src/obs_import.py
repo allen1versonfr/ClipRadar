@@ -32,7 +32,7 @@ def _folder(folder):
     if os.name != "nt" or not os.path.isabs(folder) or folder.startswith(("\\\\", "//")):
         raise ValueError("Choose a local Windows recordings folder.")
     import ctypes
-    path = Path(_long_name(folder))
+    given, path = Path(folder), Path(_long_name(folder))
     if (not path.name or ctypes.windll.kernel32.GetDriveTypeW(path.anchor) != 3
             or path.resolve(strict=True) != path or not path.is_dir()):
         raise ValueError("Choose a folder on a local fixed drive, outside links and network drives.")
@@ -40,7 +40,9 @@ def _folder(folder):
         root = locations.folder(key)
         if root and path.is_relative_to(Path(root).resolve()):
             raise ValueError("Choose a recordings folder outside Clip Radar’s work and export folders.")
-    return path
+    # Checked in long form, but handed back as chosen, so recording paths match what Browse and
+    # a manual open use for the same files (6.47.0).
+    return given
 
 
 def _check_video(path):
