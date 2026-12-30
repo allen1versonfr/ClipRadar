@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.51.1] - 30/12/2026
+
+### Fixed
+- Auto-frame finds a webcam that's only on screen for part of a stream, when the rest is a full-screen camera.
+  From half the video on it picks Cam + game. With less, it keeps following the person, and Cam + game or
+  Cam only get the right box when you pick them.
+- Auto-frame no longer boxes a tiny avatar when a real webcam is there.
+
 ## [6.51.0] - 30/12/2026
 
 ### Fixed
