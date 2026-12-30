@@ -135,6 +135,8 @@ if faces_on:
     check("it's them that's kept", rgba[size["height"] // 2, size["width"] // 2, 3] > 250 and (not REAL or rgba[2, 2, 3] == 0), rgba[:, :, 3].mean())
     check("the cut-out isn't cut off at the sides", REAL or (p["left"], p["right"]) == (False, False), p)
     jpg = thumbnail.frame_path(pr, f["id"])
+    x_, y_, w_, h_ = f["cam"]
+    narrow = [x_ + .03, y_, w_ - .055, h_]             # the whole webcam is found since 6.51.0: this is one found too narrow
     if not REAL:
         # the stand-in's someone is 68 % of the facecam wide and to its bottom; the one at the edge is another person
         c, b = f["cam"], p["box"]
@@ -148,7 +150,7 @@ if faces_on:
                 a[:, :int(a.shape[1] * .3)] = 1
             return a
         cutout.matte_impl[0] = cut_off
-        wide = cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "wide.png"))
+        wide = cutout.person(jpg, 1280, 720, f["face"], narrow, os.path.join(tmp, "wide.png"))
         check("a facecam found too narrow is looked at wider", len(seen) == 2 and seen[1][1] / seen[1][0] > seen[0][1] / seen[0][0] and not wide["left"], (seen, wide))
         cutout.matte_impl[0] = matte
     was, cutout.matte_impl[0] = cutout.matte_impl[0], lambda rgb: np.zeros(rgb.shape[:2], np.float32)
@@ -163,9 +165,9 @@ if faces_on:
         a[int(h * .1):int(h * .6), int(w * .7):int(w * .88)] = 1
         return a
     cutout.matte_impl[0] = matte
-    check("a cut-out with a wavy outline is used", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "yes.png")) is not None)
+    check("a cut-out with a wavy outline is used", cutout.person(jpg, 1280, 720, f["face"], narrow, os.path.join(tmp, "yes.png")) is not None)
     cutout.matte_impl[0] = by_a_tv
-    check("one with a piece of a TV on it isn't", cutout.person(jpg, 1280, 720, f["face"], f["cam"], os.path.join(tmp, "no.png")) is None)
+    check("one with a piece of a TV on it isn't", cutout.person(jpg, 1280, 720, f["face"], narrow, os.path.join(tmp, "no.png")) is None)
 
     # 6.40.2: a face has to be in the picture that's saved, not in the keyframe seconds before it
     cutout.matte_impl[0] = matte

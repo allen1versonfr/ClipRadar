@@ -320,7 +320,13 @@ def thumbs(frames: np.ndarray) -> list:
     out = []
     for f in frames:
         small = f[::8, ::8].astype(np.float32)
-        hist = np.concatenate([np.histogram(small[..., c], bins=16, range=(0, 256))[0] for c in range(3)])
+        # The decoder sends uint8 RGB. The top four bits give exactly the
+        # original 16 bins per channel without rebuilding three sets of edges.
+        if f.dtype == np.uint8:
+            bins = f[::8, ::8] >> 4
+            hist = np.concatenate([np.bincount(bins[..., c].ravel(), minlength=16) for c in range(3)])
+        else:
+            hist = np.concatenate([np.histogram(small[..., c], bins=16, range=(0, 256))[0] for c in range(3)])
         out.append((small.mean(axis=2), hist / max(1.0, hist.sum() / 3)))
     return out
 
@@ -669,18 +675,45 @@ def crop_frac(info: dict, o) -> float:
     return min(1.0, min(sw, sh * W / H) / max(1.0, float(getattr(o, "game_zoom", 1.0))) / sw)
 
 
-def _faces_of(video: str, start: float, end: float, cpath: str = "") -> tuple:
+def _static_faces(dets: list, samples: list) -> list:
+    """Static overlays in full-frame tracking. Use decoded samples and keep manual targets selectable."""
+    import framecams
+    if len(samples) < 5 or not any(dets):
+        return []
+    indices, frames = zip(*samples)
+    times = [i / SAMPLE_FPS for i in indices]
+    places = framecams.group(times, [dets[i] for i in indices])
+    photos = [p for p in places if len(p["at"]) >= len(times) * 0.4 and framecams._picture(frames, times, p)]
+    if not photos:
+        return []
+    return [[i, j] for i, fs in enumerate(dets) for j, f in enumerate(fs)
+            if any(indices[p["at"][0]] <= i <= indices[p["at"][-1]] + (indices[1] - indices[0] - 1) and framecams._alike(framecams._c(f), p["face"])
+                   for p in photos)]
+
+
+def _faces_of(video: str, start: float, end: float, cpath: str = "", automatic: bool = True) -> tuple:
     """(the faces in each look at a clip, when its shots change, how it was looked at), kept in cpath."""
+    def filtered(faces, still):
+        if automatic and still:
+            ignore = {(i, j) for i, j in still}
+            return [[f for j, f in enumerate(fs) if (i, j) not in ignore] for i, fs in enumerate(faces)]
+        return faces
+
     if cpath and os.path.isfile(cpath):
         try:
             with open(cpath, encoding="utf-8") as f:
                 d = json.load(f)
-            return [[tuple(x) for x in faces] for faces in d["faces"]], d["cuts"], d["looks"]
+            return filtered([[tuple(x) for x in faces] for faces in d["faces"]], d["still"]), d["cuts"], d["looks"]
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    dets, th = [], []
+    dets, th, samples = [], [], []
+    # Two monochrome frames per second, bounded even for long trims.
+    stride = max(1, round(SAMPLE_FPS / 2), int(np.ceil((end - start) * SAMPLE_FPS / 120)))
     for frames in stream_frames(video, start, end):
+        first = len(dets)
         dets += detect(frames, KEEP_SCORE)
+        for i in range((-first) % stride, len(frames), stride):
+            samples.append((first + i, frames[i, ..., 1].copy()))
         th += thumbs(frames)
     cuts = cut_times(video, start, find_cuts(th))
     seen = lambda ds: sum(1 for d in ds if any(f[4] >= MIN_SCORE for f in d)) / max(1, len(ds))  # noqa: E731
@@ -694,14 +727,15 @@ def _faces_of(video: str, start: float, end: float, cpath: str = "") -> tuple:
             fine += detect_fine(big, KEEP_SCORE)
         if len(fine) == len(dets) and seen(fine) > seen(dets):
             dets, looks = fine, "looked again closer"
+    still = _static_faces(dets, samples)
     if cpath and dets:
         try:
             os.makedirs(os.path.dirname(cpath), exist_ok=True)
             from persist import write_json
-            write_json(cpath, {"faces": [[[round(float(v), 4) for v in f] for f in d] for d in dets], "cuts": list(cuts), "looks": looks})
+            write_json(cpath, {"faces": [[[round(float(v), 4) for v in f] for f in d] for d in dets], "cuts": list(cuts), "looks": looks, "still": still})
         except OSError:
             pass
-    return dets, cuts, looks
+    return filtered(dets, still), cuts, looks
 
 
 def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = "", log=lambda m: None,
@@ -716,7 +750,7 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
     picks = tuple((round(max(0.0, t - start), 2), x, y) for t, x, y in picks if start - 0.5 <= t < end)
     clip = [os.path.basename(video), os.path.getsize(video) if os.path.exists(video) else 0, round(start, 2), round(end, 2)]
     sha = lambda v: hashlib.sha1(json.dumps(v).encode()).hexdigest()[:16]  # noqa: E731
-    key = sha([*clip, target, point, round(cf, 3), 7, *([picks, prefer] if picks or prefer else [])])
+    key = sha([*clip, target, point, round(cf, 3), 9, *([picks, prefer] if picks or prefer else [])])
     cpath = os.path.join(cache_dir, f"track_{key}.json") if cache_dir else ""
     if cpath and os.path.isfile(cpath):
         try:
@@ -724,7 +758,8 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
                 return json.load(f)
         except (OSError, ValueError):
             pass
-    dets, cuts, looks = _faces_of(video, start, end, os.path.join(cache_dir, f"faces_{sha(clip)}.json") if cache_dir else "")
+    dets, cuts, looks = _faces_of(video, start, end, os.path.join(cache_dir, f"faces_{sha(clip)}.json") if cache_dir else "",
+                                  automatic=target == "auto" and not picks and not prefer)
     res = follow(dets, SAMPLE_FPS, target, point, fallback=point[0], crop_frac=cf, cuts=cuts, picks=picks, prefer=prefer)
     log(f"Framing: {res['reason'].lower()} ({int(res['coverage'] * 100)}% of frames, {looks})")
     if cpath:
@@ -748,6 +783,8 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
     best, need = None, max(4, n * 0.4)
     for p in framecams.group(list(range(n)), [framecams.people(fs) for fs in detections]):
         w = p["face"][2]
+        if w <= 0.2 and len(p["at"]) >= 3 and gray is not None and framecams._picture(gray, list(range(n)), p):
+            continue
         home = next((h for h in homes or [] if framecams.same_place(h["face"], p["face"])), None)
         # 6.27.0: there by its room counts as seen, and a camera is chosen over a bigger face in a video being watched
         seen = max(len(p["at"]), home["there"] * n) if home and len(p["at"]) >= 3 else len(p["at"])
@@ -766,10 +803,14 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
     if still.mean() < 0.7:
         return None
     face = (mx, my, float(np.median(b[still, 2])), float(np.median(b[still, 3])))
-    edges = framecams._edges(gray[best["at"]], face) if gray is not None else None
+    panel = framecams._panel(gray, face, best["at"])
+    edges = panel or (framecams._edges(gray[best["at"]], face) if gray is not None else None)
     if edges is None and best["home"]:
         edges = best["home"]["edges"]
-    box = framecams.auto_box(face, None, edges or ([None] * 4 if gray is not None else None))
+    if panel:
+        box = framecams.panel_box(panel)
+    else:
+        box = framecams.auto_box(face, None, edges or ([None] * 4 if gray is not None else None))
     if edges is None:
         # no border anywhere: someone in the middle, or as tall as the picture, is the picture, not a camera in it
         middle = face[2] >= 0.1 and box[0] > 0.0 and box[0] + box[2] < 1.0 and abs(mx - 0.5) < 0.25
@@ -811,7 +852,7 @@ def pictures(video: str, duration: float, frames: np.ndarray, homes: list) -> li
     return out
 
 
-LOOK_V = 6                    # what a saved look holds, and how it was worked out
+LOOK_V = 8                    # what a saved look holds, and how it was worked out
 _suggest_locks: dict = {}
 
 

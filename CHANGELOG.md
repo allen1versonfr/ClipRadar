@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.51.0] - 30/12/2026
+
+### Fixed
+- Windows follows the display scale when moving Clip Radar between monitors.
+  Paused previews draw titles and boxes at the screen resolution up to 1920 px.
+- Facecam tracking checks for changing thumbnails and stationary props beside a moving streamer.
+  Layout uses the current video frame when available so you can draw the box immediately.
+- Auto-frame measures the edges of a desktop webcam and keeps its full box as the streamer
+  leans or turns away. It checks for size changes and ignores brief browser and game portraits.
+  The box stops above a taskbar under the webcam and isn't narrowed by the outline of someone who sways.
+- 7TV searches load the channel and public results together. Repeat searches reuse recent results,
+  and titles with several emotes can load their pictures together.
+
 ## [6.50.0] - 29/12/2026
 
 ### Changed

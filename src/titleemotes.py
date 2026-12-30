@@ -21,6 +21,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 import emotes
@@ -98,7 +100,30 @@ def _row(e: dict, where: str) -> dict:
     return {"name": e["name"], "id": e["id"], "from": where, "animated": bool(e.get("animated"))}
 
 
+# One cold channel fetch per streamer, even when several previews and the picker open together.
+_channel_locks = [threading.Lock() for _ in range(32)]
+_searches: OrderedDict = OrderedDict()
+_search_locks = [threading.Lock() for _ in range(32)]
+
+
+def channel_rows(d: dict) -> list:
+    """Shared with chat loading so opening the title picker doesn't fetch the same set again."""
+    rows = []
+    for e in (d.get("emote_set") or {}).get("emotes") or []:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not isinstance(e.get("data") or {}, dict):
+            continue
+        entry = dict(e.get("data") or {}, id=e.get("id"), name=e.get("name"))
+        if _ok(entry):
+            rows.append(_row(entry, "channel"))
+    return rows
+
+
 def channel(twitch_id: str = "", login: str = "") -> list:
+    with _channel_locks[hash(login.lower() or twitch_id) % len(_channel_locks)]:
+        return _channel(twitch_id, login)
+
+
+def _channel(twitch_id: str = "", login: str = "") -> list:
     """The channel's own 7TV emotes, looked up at most once a day. [] without any, or when they can't be reached."""
     twitch_id = re.sub(r"\D", "", str(twitch_id or "")) or (emotes.user_id(login) if login and not _late("id " + login) else "")
     if not twitch_id:
@@ -112,8 +137,7 @@ def channel(twitch_id: str = "", login: str = "") -> list:
         return had.get("rows", [])
     try:
         d = emotes._get(f"{emotes.API['7tv']}/v3/users/twitch/{twitch_id}")
-        rows = [_row(dict(e.get("data") or {}, id=e.get("id"), name=e.get("name")), "channel") for e in (d.get("emote_set") or {}).get("emotes") or []
-                if isinstance(e, dict) and _ok(dict(e.get("data") or {}, id=e.get("id"), name=e.get("name")))]
+        rows = channel_rows(d)
     except urllib.error.HTTPError as e:
         if e.code != 404:
             _missed[key] = time.time()
@@ -127,14 +151,32 @@ def channel(twitch_id: str = "", login: str = "") -> list:
     return rows
 
 
+def _popular(q: str) -> list:
+    # Only successful public searches are reusable. Channel aliases stay local to the project.
+    with _search_locks[hash(q) % len(_search_locks)]:
+        with _lock:
+            hit = _searches.get(q)
+            if hit and time.monotonic() - hit[0] < 300:
+                return hit[1]
+        rows = _post(q, SHOWN, False)
+        with _lock:
+            _searches[q] = (time.monotonic(), rows)
+            _searches.move_to_end(q)
+            if len(_searches) > 96:
+                _searches.popitem(last=False)
+        return rows
+
+
 def search(q: str, twitch_id: str = "", login: str = "") -> dict:
     """{"items": [{"name", "id", "from": "channel" or "7tv", "animated"}], "error"}."""
     q = (q or "").strip().strip(":")[:40]
-    own = [r for r in channel(twitch_id, login) if q.lower() in r["name"].lower()]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        public = pool.submit(_popular, q)
+        own = [r for r in channel(twitch_id, login) if q.lower() in r["name"].lower()]
     own.sort(key=lambda r: (not r["name"].lower().startswith(q.lower()), len(r["name"]) if q else 0))
     error, more = "", []
     try:
-        more = _post(q, SHOWN, False)
+        more = public.result()
     except Exception:       # noqa: BLE001
         error = "Couldn't reach 7TV. Check your internet connection, then try again."
     have = {r["id"] for r in own[:SHOWN]}
@@ -226,7 +268,9 @@ def picture(eid: str) -> str:
 def pictures(title: str, twitch_id: str = "", login: str = "") -> dict:
     """{name: (path, width, height)} for the emotes in a title that have a picture. Never raises."""
     out: dict = {}
-    for n in names(title)[:MOST] if ":" in (title or "") else []:
+    wanted = names(title)[:MOST] if ":" in (title or "") else []
+
+    def load(n: str) -> None:
         try:
             path = picture(find(n, twitch_id, login))
             size = _size(path) if path else None
@@ -234,7 +278,15 @@ def pictures(title: str, twitch_id: str = "", login: str = "") -> dict:
                 out[n] = (path, *size)
         except Exception as e:       # noqa: BLE001  a title without its picture is still a title
             print(f"  7TV emote {n} skipped: {str(e)[:120]}", flush=True)
-    return out
+
+    if len(wanted) <= 1:
+        for n in wanted:
+            load(n)
+        return out
+    # Independent CDN requests, bounded even for a full title. Preserve insertion order.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(load, wanted))
+    return {n: out[n] for n in wanted if n in out}
 
 
 def of_project(pr: dict) -> tuple:
