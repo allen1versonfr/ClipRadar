@@ -750,7 +750,7 @@ def track(video: str, start: float, end: float, info: dict, o, cache_dir: str = 
     picks = tuple((round(max(0.0, t - start), 2), x, y) for t, x, y in picks if start - 0.5 <= t < end)
     clip = [os.path.basename(video), os.path.getsize(video) if os.path.exists(video) else 0, round(start, 2), round(end, 2)]
     sha = lambda v: hashlib.sha1(json.dumps(v).encode()).hexdigest()[:16]  # noqa: E731
-    key = sha([*clip, target, point, round(cf, 3), 8, *([picks, prefer] if picks or prefer else [])])
+    key = sha([*clip, target, point, round(cf, 3), 9, *([picks, prefer] if picks or prefer else [])])
     cpath = os.path.join(cache_dir, f"track_{key}.json") if cache_dir else ""
     if cpath and os.path.isfile(cpath):
         try:
@@ -803,10 +803,14 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
     if still.mean() < 0.7:
         return None
     face = (mx, my, float(np.median(b[still, 2])), float(np.median(b[still, 3])))
-    edges = framecams._edges(gray[best["at"]], face) if gray is not None else None
+    panel = framecams._panel(gray, face, best["at"])
+    edges = panel or (framecams._edges(gray[best["at"]], face) if gray is not None else None)
     if edges is None and best["home"]:
         edges = best["home"]["edges"]
-    box = framecams.auto_box(face, None, edges or ([None] * 4 if gray is not None else None))
+    if panel:
+        box = framecams.panel_box(panel)
+    else:
+        box = framecams.auto_box(face, None, edges or ([None] * 4 if gray is not None else None))
     if edges is None:
         # no border anywhere: someone in the middle, or as tall as the picture, is the picture, not a camera in it
         middle = face[2] >= 0.1 and box[0] > 0.0 and box[0] + box[2] < 1.0 and abs(mx - 0.5) < 0.25
@@ -848,7 +852,7 @@ def pictures(video: str, duration: float, frames: np.ndarray, homes: list) -> li
     return out
 
 
-LOOK_V = 7                    # what a saved look holds, and how it was worked out
+LOOK_V = 8                    # what a saved look holds, and how it was worked out
 _suggest_locks: dict = {}
 
 

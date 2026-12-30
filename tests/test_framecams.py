@@ -9,6 +9,7 @@ for the video and are learned from; picking who to follow; and nothing found lea
 from __future__ import annotations
 
 import os
+from unittest import mock
 import shutil
 import subprocess
 import sys
@@ -254,6 +255,47 @@ check("a short-lived reaction inset does not become the streamer's guest",
       all(len(ii) == 1 and fc.same_place(ps[ii[0]]["face"], ME) for ii in active), active)
 _, ps, active, _ = through(reacting, reacting)
 check("two persistent corner cameras still work", all(len(ii) == 2 for ii in active), active)
+
+# A square camera in a corner and a wide camera midway down the side.
+# Faces move inside the room while the desktop stays paused. The vertical
+# stripe in the room is a shelf, not the end of the camera.
+samples = np.full((10, SH_, SW_), 26, dtype=np.uint8)
+samples[:, 316:, :126] = 172
+samples[:, 316:, 100:102] = 104
+for i, sample in enumerate(samples):
+    sample[350:425, 24 + i:60 + i] = 90 + i * 9
+points = list(range(len(samples)))
+bounds = fc._panel(samples, (0.07, 0.82, 0.04, 0.09), points)
+check("the whole inset, including the space above the head", bounds and np.allclose(bounds, [0, 316 / SH_, 126 / SW_, 1], atol=0.003), bounds)
+check("a desk with no camera edges has no inset", fc._panel(np.full_like(samples, 28), ME, points) is None)
+sample_ = np.full_like(samples, 24)
+sample_[:, 170:308, -180:] = 182
+mid_ = (0.84, 0.49, 0.043, 0.09)
+side_ = fc._panel(sample_, mid_, points)
+check("a side camera stops at both seams", side_ and np.allclose(side_, [460 / SW_, 170 / SH_, 1, 308 / SH_], atol=0.003), side_)
+sample_[6:] = 24
+check("the camera's two seams leave with it", side_ and fc._visible_panel(sample_, side_).tolist() == [True] * 6 + [False] * 4)
+panel_raw = {"cams": [{"face": list(mid_), "panel": True, "edges": side_, "track": []}], "segs": [[0.0, [0]]]}
+panel_clip = fc.resolve(panel_raw, 0, 16, want=lambda n: 0.55)
+check("the picker and export receive the whole webcam even in a narrow cell",
+      side_ and panel_clip[0]["rects"] == [fc.panel_box(side_)] and "moves" not in panel_clip[0], panel_clip)
+check("a hand-drawn crop still wins inside a detected webcam",
+      fc.resolve(panel_raw, 0, 16, drawn=[[0.78, 0.4, 0.15, 0.2]])[0]["rects"] == [[0.78, 0.4, 0.15, 0.2]])
+
+# A browser player can carry a second, temporary inset while the
+# streamer's own webcam is off. Neither should fill the rest of the clip.
+page = {"face": (0.5, 0.5, 0.1, 0.22), "edges": [0.06, 0.16, 0.77, 0.87]}
+short_panel = (0.82, 0.4, 0.05, 0.10)
+small = np.full((16, SH_, SW_), 24, dtype=np.uint8)
+small[:5, 96:325, 450:] = 149
+for i, look in enumerate(small):
+    look[182:241, 290:340] = 80 + 8 * i
+    if i < 5:
+        look[175:220, 511:540] = 72 + 12 * i
+with mock.patch.object(fc, "_edges", side_effect=lambda frames, face, **kw: page["edges"] if face[0] < 0.6 else None):
+    pl, on = fc.cameras([2 * i for i in range(16)], [[F(page["face"])] + ([F(short_panel)] if i < 5 else []) for i in range(16)],
+                        [[] for _ in range(20)], small, [])
+check("a temporary sidebar player does not become the webcam on an embedded video", not any(on), on)
 
 # ---------------------------------------------------------------- 6.41.0: the camera's size, a bigger scene, a call, moving
 SIZED = {"kw": 5.5, "kh": 4.5, "ox": 0.5, "oy": 0.45}         # how someone cuts a whole camera

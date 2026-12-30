@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Paused previews draw titles and boxes at the screen resolution up to 1920 px.
 - Facecam tracking checks for changing thumbnails and stationary props beside a moving streamer.
   Layout uses the current video frame when available so you can draw the box immediately.
+- Auto-frame measures the edges of a desktop webcam and keeps its full box as the streamer
+  leans or turns away. It checks for size changes and ignores brief browser and game portraits.
 - 7TV searches load the channel and public results together. Repeat searches reuse recent results,
   and titles with several emotes can load their pictures together.
 

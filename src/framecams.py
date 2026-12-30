@@ -37,7 +37,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 7
+VERSION = 11
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -121,9 +121,10 @@ def group(ts: list, dets: list) -> list:
             if best is not None:
                 places[best[1]]["at"].append(i)
                 places[best[1]]["all"].append(c)
+                places[best[1]]["scores"].append(f[4])
                 taken.add(best[1])
             elif f[4] >= framing.MIN_SCORE:
-                places.append({"at": [i], "all": [c]})
+                places.append({"at": [i], "all": [c], "scores": [f[4]]})
                 taken.add(len(places) - 1)
     for p in places:
         p["face"] = tuple(float(v) for v in np.median(np.array(p["all"]), axis=0))
@@ -176,8 +177,11 @@ def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
         quiet = np.percentile(delta, 90, axis=1) < STILL
         share = quiet.mean()
         if 0.5 <= share < 0.8 and p.get("all"):
-            travel = np.ptp(np.asarray(p["all"])[:, :2], axis=0)
-            if np.any(travel > 0.06 * np.asarray(face[2:])):
+            # A hand passing a fixed prop can shift the detector for one
+            # look. Check motion during the quiet pairs themselves.
+            centres = np.asarray(p["all"])[:, :2]
+            steps = np.abs(centres[b[valid]] - centres[a[valid]])
+            if np.any(steps[quiet] > 0.06 * np.asarray(face[2:])):
                 return False
         if share >= 0.5:
             # Exact duplicate frames (a frozen feed) tell us nothing about the person.
@@ -261,7 +265,7 @@ def _split(places: list, gray: np.ndarray) -> list:
             out.append(p)
             continue
         for part in (slice(0, best[1]), slice(best[1], n)):
-            q = {"at": p["at"][part], "all": p["all"][part]}
+            q = {"at": p["at"][part], "all": p["all"][part], "scores": p["scores"][part]}
             q["face"] = tuple(float(v) for v in np.median(np.array(q["all"]), axis=0))
             todo.append(q)
     return sorted(out, key=lambda p: p["at"][0])
@@ -371,14 +375,77 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
             home = home_of(p)
             shown = gray[np.flatnonzero(p["here"])[:24]]
             # what this clip shows, then what the rest of the video showed, and only then a line that may be a shelf
-            p["edges"] = _fill(_edges(shown, p["face"], lines=False), home, gray[p["at"]], p["face"]) or _edges(shown, p["face"])
+            panel = _panel(gray, p["face"], p["at"])
+            p["panel"] = bool(panel)
+            if panel:
+                p["edges"] = panel
+                visible = _visible_panel(gray, panel)
+                p["here"] |= visible
+                # The same person can stay put as the inset gets resized.
+                # Recheck a sustained loss of both seams against the new
+                # scene, without decoding any more source frames.
+                changed = [i for i in p["at"] if not visible[i]]
+                if len(changed) >= 4 and not visible[changed[0]:changed[-1] + 1].any():
+                    other = _panel(gray, p["face"], changed)
+                    if other and max(abs(a - b) for a, b in zip(panel, other)) > 0.004:
+                        p["resize"] = (changed[0], changed[-1], other)
+            else:
+                p["edges"] = _fill(_edges(shown, p["face"], lines=False), home, gray[p["at"]], p["face"]) or _edges(shown, p["face"])
             p["own"] = _own(p["edges"], p["face"])
+            # In a room shot, a shelf can look like a border. Leave space
+            # to follow someone standing up past a partial border.
+            edges = p["edges"]
+            if (not panel and not p["steady"] and edges and p["face"][2] >= 0.07
+                    and abs(p["face"][0] - 0.5) < 0.2 and (edges[1] is None or edges[3] in (None, 1.0))
+                    and np.ptp([f[1] for f in p["all"]]) > 0.5 * p["face"][3]):
+                p["edges"] = [0.0, 0.0, 1.0, 1.0]
+                p["own"] = False
+                p["room_shot"] = True
+        # A brief face in a browser or a game portrait isn't a reason to
+        # carry a box through the entire clip. Keep short clips, established
+        # cameras, and newly moved webcams with their own visible borders.
+        if n >= 10 and len(across) >= 10:
+            players = [p["edges"] for p in out if p["hits"] < 2 and not home_of(p) and not p["own"]
+                       and p["edges"] and all(e is not None and 0 < e < 1 for e in p["edges"])]
+
+            def supported(p: dict) -> bool:
+                if p["hits"] >= 2 or home_of(p):
+                    return True
+                if not p["hits"] and p["here"].sum() < n / 2 and players:
+                    return False  # a second, short-lived player on the same page
+                if any(_in(p["face"], edges) for edges in players):
+                    return False
+                # A shelf and the chat scrolling past it can suggest two
+                # edges around a toy. Require repeated confident detections.
+                scores = p.get("scores")
+                if scores and sum(s >= 0.9 for s in scores) < len(scores) / 2:
+                    return False
+                clear = scores and len(scores) >= GUEST_LOOKS and min(scores) >= 0.95
+                return p["own"] or p["here"].sum() >= n / 2 or (clear and not players)
+            out = [p for p in out if supported(p)]
         out = _join(out)
         for p in out:
             home = home_of(p)
             there = home["there"] if home else 0.8 * p["hits"] / max(1, len(across))
             p["presence"] = there
             p["weight"] = _worth(p["face"], there, p["own"]) * p["cover"] * min(1.0, float(p["here"].sum()) / 4)
+        # A full-screen conversation has no persistent inset. A passing
+        # vertical line behind a participant can look like a camera edge.
+        # Prefer the larger sustained face over the background in this case.
+        if len(out) > 1 and not any(p["own"] and p["presence"] >= 0.35 for p in out):
+            speakers = [p for p in out if not p["own"] and len(p["at"]) >= n / 2 and p["hits"] >= 4]
+            if len(speakers) >= 2 and not any(p["steady"] for p in speakers):
+                widest = max(p["face"][2] for p in speakers)
+                for p in out:
+                    p["weight"] *= min(1.0, p["face"][2] / widest)
+                    if p["own"] and len(p["at"]) < n / 2:
+                        p["weight"] = _worth(p["face"], p["presence"], False) * p["cover"] * min(1.0, p["face"][2] / widest)
+        # Split tracks can make a transient guest look present for the
+        # entire shot. Prefer the panel with a continuous face in it.
+        panels = [p for p in out if p["own"] and p["steady"]]
+        if len(panels) > 1:
+            for p in panels:
+                p["weight"] *= max(0.4, len(p["at"]) / n)
     on: list = []
     best = max(out, key=lambda p: p["weight"], default=None)
     top = best["weight"] if best else 0.0
@@ -401,7 +468,10 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
         if not act:
             on.append([])
             continue
-        main = max(act, key=lambda k: out[k]["weight"])
+        # A small borderless webcam can stay in place while the watched
+        # video changes. Its priority ends when the inset leaves the frame.
+        insets = [k for k in act if gray is not None and _inset(out[k])]
+        main = max(insets or act, key=lambda k: out[k]["weight"])
         keep = [main]
         for k in sorted(act, key=lambda k: -out[k]["weight"]):
             p = out[k]
@@ -422,10 +492,12 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
 def _join(places: list) -> list:
     """Places with the same border are one camera, and someone who moved about in it: one box, not a jump between two."""
     out: list = []
-    for p in sorted(places, key=lambda p: -len(p["at"])):
+    for p in sorted(places, key=lambda p: (not p.get("panel"), -len(p["at"]))):
         def same(q) -> bool:
             sides = [(a, b) for a, b in zip(p["edges"] or [None] * 4, q["edges"] or [None] * 4)]
             both = [abs(a - b) <= 0.012 for a, b in sides if a is not None and b is not None]
+            if q.get("panel") and _in(p["face"], q["edges"]) and not set(p["at"]) & set(q["at"]):
+                return same_place(p["face"], q["face"]) and (not p.get("panel") or all(both))
             return (len(both) >= 2 and all(both) and p["own"] and q["own"] and same_place(p["face"], q["face"])
                     and not set(p["at"]) & set(q["at"]))
         twin = next((q for q in out if same(q)), None)
@@ -450,11 +522,23 @@ def _call(p: dict, main: dict) -> bool:
     return _corner(b) < 0.9 and 0.6 < a[2] / b[2] < 1.7 and abs(a[1] - b[1]) <= 0.7 * max(a[3], b[3])
 
 
+def _inset(p: dict) -> bool:
+    x, y, w, _ = p["face"]
+    return (w <= 0.065 and p["steady"] and min(x, 1 - x) < 0.2
+            and (min(y, 1 - y) < 0.3 or p["own"] or min(x, 1 - x) < 0.16)
+            and (p.get("panel") or p["presence"] >= 0.35 or len(p["at"]) >= 8))
+
+
 def _guest(p: dict, main: dict) -> bool:
     """Someone beside the streamer is a guest: in the same camera, or in one of their own where cameras go. Someone in the
     middle of the picture, or much bigger, is in the video they're watching (6.27.0)."""
     if main["own"] and _in(p["face"], main["edges"]):
         return True
+    if main.get("panel") and _inset(main) and not _call(p, main):
+        if not p.get("panel") or (len(p["at"]) < len(main["at"]) / 2 and p["hits"] < main["hits"]):
+            return False
+    if _inset(main) and not _inset(p) and not _call(p, main) and not p["own"]:
+        return False
     if not main["own"] and not p["own"] and 0.6 < p["face"][2] / main["face"][2] < 1.7:
         return True                          # two people on one full-screen camera
     # A reaction inset can have its own border and even sit in a corner. When
@@ -540,6 +624,135 @@ def _borders(m: np.ndarray, times: float = 2.0) -> np.ndarray:
     out_, in_ = _beyond(moves), _beyond(moves[::-1])[::-1]
     return np.where(peak & (after > times * before + 4.0) & (out_[1:] > 0.4 * after), sharp,
                     np.where(peak & (before > times * after + 4.0) & (in_[:-1] > 0.4 * before), -sharp, 0.0))
+
+
+def _visible_panel(gray: np.ndarray, edges: list) -> np.ndarray:
+    """Both seams still visible when someone ducks down or looks away."""
+    left, top, right, bottom = [round(e * n) for e, n in zip(edges, (SW, SH, SW, SH))]
+
+    def seam(m: np.ndarray, start: int, stop: int, at: int) -> np.ndarray:
+        strip = m[:, start:stop, at - 2 : at + 2].astype(np.int16)
+        diff = np.abs(np.diff(strip, axis=2))
+        return np.minimum(diff, 36).mean(axis=1).max(axis=1) >= 9
+
+    return seam(gray, top, bottom, left if left > SW - right else right) & seam(
+        gray.transpose(0, 2, 1), left, right, top if top > SH - bottom else bottom
+    )
+
+
+def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
+    """Verify two perpendicular seams around an inset on already decoded
+    samples. A shelf runs through the room, an inset ends at its other seam."""
+    cx, cy, w, h = face
+    if gray is None or len(at) < 4 or gray.shape[1:] != (SH, SW) or w > 0.13 or h > 0.27 or min(cx, 1 - cx) > 0.33:
+        return None
+    # Work from the nearest corner. Bound the number and area of the strips.
+    frames = gray[at[:: max(1, len(at) // 5)][:5]]
+    if cx > 0.5:
+        frames, cx = frames[:, :, ::-1], 1 - cx
+    if cy > 0.5:
+        frames, cy = frames[:, ::-1], 1 - cy
+
+    def lines(m: np.ndarray, at: float, size: float, across: float, tall: float) -> dict:
+        n, z = m.shape[2], m.shape[1]
+        a, b = int(n * (at + size * 0.6)), min(n, int(n * (at + 0.28)))
+        i, j = max(0, int(z * (across - 0.24))), int(z * (across + tall * 0.7))
+        if a + 1 >= b or i + 3 >= j:
+            return {}
+        delta = np.abs(np.diff(m[:, i:j, a:b].astype(np.int16), axis=2))
+        scores = np.minimum(delta, 36).mean(axis=(0, 1))
+        # A tiled game can have just as many equally bright grid lines
+        # as it has tiles. Fall back to the motion border in that case.
+        if np.count_nonzero(scores > 28) >= 5:
+            return {}
+        choices: dict = {}
+        for k in scores.argsort()[::-1]:
+            if scores[k] < 6 or len(choices) >= 7:
+                break
+            edge = int(a + k + 1)
+            if any(abs(edge - c) <= 3 for c in choices):
+                continue
+            strip = m[:, :, edge - 1 : edge + 1].astype(np.int16)
+            choices[edge] = np.minimum(np.abs(strip[:, :, 1] - strip[:, :, 0]), 36).mean(axis=0)
+        return choices
+
+    cols = lines(frames, cx, w, cy, h)
+    if not cols:
+        return None
+    rows_view = frames.transpose(0, 2, 1)
+    rows = lines(rows_view, cy, h, cx, w) if cy <= 0.33 else {}
+
+    def outside(m: np.ndarray, stop: int, centre: float) -> int:
+        hi = int(min(centre * 0.7, 0.08) * m.shape[2])
+        if hi < 4:
+            return 0
+        delta = np.abs(np.diff(m[:, :stop, :hi].astype(np.int16), axis=2))
+        v = np.minimum(delta, 48).mean(axis=(0, 1))
+        if v.max() > 17 and v.max() > np.median(v) * 3:
+            return int(v.argmax()) + 1
+        if hi >= 16 and v[:15].max() > 15 and v[:15].max() > np.median(v[:15]) * 2:
+            return int(v[:15].argmax()) + 1
+        return 0
+
+    # Reward a long seam, especially when it stops at the other edge.
+    def quality(line: np.ndarray, lo: int, end: int) -> float:
+        inner = line[lo:end].mean()
+        outer = line[end + 2 : end + 26].mean()
+        return inner + 0.34 * (inner - outer)
+
+    # A webcam halfway down the side has a visible top edge too.
+    best, score = None, 34.0
+    for x, c in cols.items():
+        top = 0
+        if cy > 0.33:
+            lim = int((cy - h * 0.55) * SH)
+            lo = int(max(0, cy - 0.24) * SH)
+            v = np.abs(np.diff(frames[:, lo:lim, :x].astype(np.int16), axis=1))
+            sc = np.minimum(v, 36).mean(axis=(0, 2))
+            if not sc.size or sc.max() <= 15:
+                continue
+            top = int(lo + sc.argmax() + 1)
+            start = int((cy + h * 0.55) * SH)
+            v = np.diff(frames[:, start : start + 120, :x].astype(np.int16), axis=1)
+            sc = np.minimum(abs(v), 36).mean(axis=(0, 2))
+            if not sc.size or sc.max() < 9:
+                continue
+            bottom = int(start + sc.argmax() + 1)
+            if bottom <= top or not 0.5 < x / (bottom - top) < 2.0:
+                continue
+            weight = quality(c, top, bottom) + sc.max()
+            if weight > score:
+                score, best = weight, (x, bottom, top)
+            continue
+        for y, r in rows.items():
+            if not 0.4 < x / (y - top) < 2.15:
+                continue
+            a, b = quality(c, top, y), quality(r, 0, x)
+            if min(a, b) < 9 or a + b <= score:
+                continue
+            score, best = a + b, (x, y, top)
+    if not best:
+        return None
+    # Recheck the complete side now that its endpoints are known.
+    right, bottom, top = best
+    strip = np.abs(np.diff(frames[:, top:bottom, max(0, right - 4) : right + 4].astype(np.int16), axis=2))
+    right += int(np.minimum(strip, 52).mean(axis=(0, 1)).argmax()) - 3
+    left = outside(frames[:, top:], bottom - top, cx)
+    if not top:
+        top = outside(rows_view, right, cy)
+    if (
+        bottom <= top
+        or not 0.40 <= (right - left) / (bottom - top) <= 1.83
+        or (right - left) > 0.45 * SW
+        or not left < cx * SW < right
+        or not top < cy * SH < bottom
+    ):
+        return None
+    if face[0] > 0.5:
+        left, right = SW - right, SW - left
+    if face[1] > 0.5:
+        top, bottom = SH - bottom, SH - top
+    return [round(float(v) / n, 4) for v, n in zip((left, top, right, bottom), (SW, SH, SW, SH))]
 
 
 def _edges(gray: np.ndarray, face: tuple, lines: bool = True) -> Optional[list]:
@@ -695,6 +908,13 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
         return {"v": VERSION, "cams": [], "segs": []}
     g = np.concatenate(gray)
     places, on = cameras(ts, dets, across, g, known)
+    for k, place in enumerate(places.copy()):
+        if place.get("resize"):
+            first, last, edges = place["resize"]
+            replacement = len(places)
+            places.append(dict(place, edges=edges))
+            for i in range(first, last + 1):
+                on[i] = [replacement if c == k else c for c in on[i]]
     segs: list = []
     for i, cams in enumerate(on):
         if segs and segs[-1][1] == cams:
@@ -716,7 +936,8 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
         out[0][0] = a
     used = sorted({c for _, cams, _ in out for c in cams})
     cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": places[c]["edges"] or [None] * 4,
-             "track": _track(ts, places[c])} for c in used]
+             "panel": places[c].get("panel", False), "room_shot": places[c].get("room_shot", False),
+             "track": [] if places[c].get("panel") else _track(ts, places[c])} for c in used]
     return {"v": VERSION, "auto": auto, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
 
 
@@ -900,6 +1121,12 @@ def whole(box) -> bool:
     return float(box[2]) > WHOLE_W and float(box[3]) > WHOLE_H
 
 
+def panel_box(edges: list) -> list:
+    """The complete source inset, independent of the export cell's aspect ratio."""
+    left, top, right, bottom = edges
+    return [left, top, round(right - left, 4), round(bottom - top, 4)]
+
+
 def auto_box(face, shape: Optional[dict] = None, edges: Optional[list] = None) -> list:
     """The box around a face: cut the way you cut them (shape), else head and shoulders inside the camera's edges. Never
     the whole picture (6.26.0): on a full-screen camera it's a closer box around the person."""
@@ -1001,7 +1228,22 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
         if d is not None:
             got.append(("yours", [round(float(v), 4) for v in d], None))
         else:
-            got.append(("learned" if shape else "auto", auto_box(face, shape, c.get("edges")), None))
+            if c.get("panel") and not shape:
+                got.append(("auto", panel_box(c["edges"]), None))
+                continue
+            if c.get("room_shot") and not shape:
+                # Allow for a return from outside the frame between samples.
+                # The first face we see may already be sitting down.
+                room = {"kw": 7.5, "kh": 3.6, "ox": 0.5, "oy": 0.55}
+                got.append(("auto", auto_box(face, room, c["edges"]), None))
+                continue
+            crop_face = face
+            if (not shape and len(raw["cams"]) > 1 and face[2] < 0.04 and _corner(face) < 0.7
+                    and not any(e is not None for e in c.get("edges") or [])):
+                # A distant group in an open shot needs context. Give the
+                # crop more room without moving the tracked face itself.
+                crop_face = [*face[:2], max(0.07, face[2]), max(0.15, face[3])]
+            got.append(("learned" if shape else "auto", auto_box(crop_face, shape, c.get("edges")), None))
     skip = [src not in ("fixed", "yours") and camlearn.skipped(streamer, c["face"]) for c, (src, *_) in zip(raw.get("cams") or [], got)]
     segs = [(float(t), on) for t, on in raw.get("segs") or []] or [(start, [])]
     out: list = []
@@ -1040,6 +1282,8 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
         if want and cells:
             shape_ = want(len(cells))
             for x in cells:
+                if x["src"] == "auto" and x.get("cam") and x["cam"].get("panel"):
+                    continue  # the same source rectangle as a hand-drawn box
                 sides = x.get("edges")
                 if x.get("cam") and all(e is None for e in sides or [None]) and x["face"][3] * FACE_H > MOST_H:
                     sides = [0.0, 0.0, 1.0, 1.0]        # 6.41.0: someone close to a camera that fills the picture: it's all theirs
