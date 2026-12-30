@@ -80,20 +80,29 @@ const keyFor = (c: Clip, o: RenderOpts, ver: number) => JSON.stringify([c.pid, c
 export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOpts, onError: (m: string) => void) {
   const [found, setFound] = useState<Record<string, { key: string; cams: Cams | null }>>({})
   const [ver, setVer] = useState(0)
-  const busy = useRef(new Set<string>())
+  const busy = useRef('')                                  // the look that's running, and the newest one asked for meanwhile
+  const waiting = useRef<[Clip, string, RenderOpts] | null>(null)
   const wants = followsCams(o) || picksFace(o)
   const key = c && wants ? keyFor(c, o, ver) : ''
   const have = c ? found[clipKey(c)] : undefined
   const done = !!key && have?.key === key
   const nextKey = next && done && followsCams(o) ? keyFor(next, o, ver) : ''
 
-  const look = (x: Clip, k: string) => {
-    if (busy.current.has(k)) return
-    busy.current.add(k)
-    api(CamsView, '/api/framing/cams', { pid: x.pid, start: x.start, end: x.end, opts: o })
+  // One at a time: a browser opens six connections to the app, and a look takes seconds. A few trims in a row filled them
+  // all, and your edits (Undo all edits too) weren't saved until the looks were done.
+  const look = (x: Clip, k: string, opts = o) => {
+    if (busy.current) { waiting.current = busy.current === k ? null : [x, k, opts]; return }
+    busy.current = k
+    api(CamsView, '/api/framing/cams', { pid: x.pid, start: x.start, end: x.end, opts })
       .then(r => ({ segs: r.cams.map(s => ({ ...s, t: s.t + x.start, moves: s.moves?.map(m => m.map(([t, bx, by]) => [t! + x.start, bx!, by!])) })), reason: r.reason, fixed: r.fixes.boxes, follow: r.fixes.follow, available: r.available }))
       .catch(() => null)              // the drawn boxes are shown, as they'd be rendered
-      .then(cams => { busy.current.delete(k); setFound(m => ({ ...m, [clipKey(x)]: { key: k, cams } })) })
+      .then(cams => {
+        busy.current = ''
+        setFound(m => ({ ...m, [clipKey(x)]: { key: k, cams } }))
+        const w = waiting.current
+        waiting.current = null
+        if (w) look(...w)
+      })
   }
   useEffect(() => {
     if (!c || !key || done) return

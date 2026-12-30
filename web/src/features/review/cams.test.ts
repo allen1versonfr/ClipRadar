@@ -1,12 +1,39 @@
-import { describe, expect, it } from 'vitest'
-import type { CamSeg } from '../../api/schemas'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CamSeg, Clip } from '../../api/schemas'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
-import { boxesAt, camsAt, followsCams, mostCams, moveFix, nearbyCams, removeFix, withCams } from './cams'
+import { boxesAt, camsAt, followsCams, mostCams, moveFix, nearbyCams, removeFix, useCams, withCams } from './cams'
 import { drawLayout } from './draw'
 
 const A = [0, 0.7, 0.2, 0.3], B = [0.7, 0, 0.3, 0.4], fa = [0.1, 0.85, 0.05, 0.1], fb = [0.85, 0.2, 0.1, 0.18]
 const segs: CamSeg[] = [{ t: 100, rects: [A], faces: [fa], src: ['auto'] }, { t: 115, rects: [B, A], faces: [fb, null], src: ['fixed', 'added:2'] }]
 const o = (p: Record<string, unknown> = {}) => ({ ...RENDER_DEFAULTS, ...p }) as RenderOpts
+
+describe('looking for the facecam (6.52.1)', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  it('one look at a time, then only the newest one asked for: trims in a row leave the connections free for saving', async () => {
+    vi.useFakeTimers()
+    const starts: number[] = [], answer: Array<() => void> = []
+    vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) => new Promise(ok => {
+      starts.push(JSON.parse(String(init.body)).start)
+      answer.push(() => ok(new Response(JSON.stringify({ cams: [], reason: '', fixes: { boxes: 0, follow: [] }, available: true }))))
+    })))
+    const opts = o({ layout: 'split', cam_track: 'auto' }), clip = (start: number) => ({ pid: 'p', id: 1, start, end: 60 }) as Clip
+    const { result, rerender } = renderHook(({ s }) => useCams(clip(s), undefined, opts, () => {}), { initialProps: { s: 1 } })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    await settle()
+    for (const s of [2, 3, 4]) { rerender({ s }); await settle() }
+    expect(starts).toEqual([1])
+    answer[0]!()
+    await settle()
+    expect(starts).toEqual([1, 4])
+    expect(result.current.loading).toBe(true)
+    answer[1]!()
+    await settle()
+    expect(starts).toEqual([1, 4])
+    expect(result.current.loading).toBe(false)
+  })
+})
 
 describe('facecams that follow by themselves (6.16.0)', () => {
   it('uses the boxes from the last change before the moment shown', () => {
