@@ -223,6 +223,12 @@ for i in range(len(cards)):
     cards[i, 100:196, 100:180] = np.roll(photo, 5 * (i // 3), axis=1)
 check("a slideshow of thumbnails is not a moving person", fc._picture(cards, [0.5 * i for i in range(12)], {"at": list(range(12)), "face": PF}))
 # Make the same choice when following in a full-frame crop, even with a larger still face.
+# Regularly spaced samples can line up with a streamer's movement. Here the face
+# comes back to its original position every other second but plainly moves between.
+sway = np.stack([np.roll(g_[0], 8 * ((i // 2) % 2), axis=1) for i in range(24)])
+seen_sway = [[F((PF[0] + 8 * ((i // 2) % 2) / 640, *PF[1:]))] for i in range(24)]
+check("periodic head movement survives the video-wide layout check", framing.find_facecam(seen_sway, sway) is not None)
+
 card_faces = [[F(PF), F(ME)] for _ in cards]
 samples_ = [(i, g) for i, g in enumerate(cards)]
 check("only the thumbnail is suppressed in automatic full-frame tracking",
@@ -232,7 +238,7 @@ check("the final unsampled frame also stays with the moving face",
 
 # The full-frame tracker keeps a tuple of sampled planes to avoid a second full-size copy.
 frozen_ = [(i, g_[0]) for i in range(12)]
-check("a frozen feed doesn't remove the manual or automatic full-frame target", framing._static_faces(card_faces, frozen_) == [])
+check("a frozen feed leaves both targets available", framing._static_faces(card_faces, frozen_) == [])
 
 
 # A pale toy can be too plain for is_still. The stream around it moves, its own pixels do not.

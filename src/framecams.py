@@ -171,7 +171,15 @@ def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
     if valid.any():
         diff = samples[a[valid]] - samples[b[valid]]
         delta = np.abs(diff - np.median(diff, axis=1, keepdims=True))
-        if np.count_nonzero(np.percentile(delta, 90, axis=1) < STILL) * 2 >= len(diff):
+        # The sample interval can line up with a repeated head movement.
+        # Let real changes in position outweigh a bare majority of quiet pairs.
+        quiet = np.percentile(delta, 90, axis=1) < STILL
+        share = quiet.mean()
+        if 0.5 <= share < 0.8 and p.get("all"):
+            travel = np.ptp(np.asarray(p["all"])[:, :2], axis=0)
+            if np.any(travel > 0.06 * np.asarray(face[2:])):
+                return False
+        if share >= 0.5:
             # Exact duplicate frames (a frozen feed) tell us nothing about the person.
             return any(not np.array_equal(gray[i][::12, ::12], gray[j][::12, ::12]) for i, j in zip(at, at[1:]))
     if len(at) < 5:

@@ -777,7 +777,7 @@ def find_facecam(detections: list, gray: Optional[np.ndarray] = None, homes: Opt
     best, need = None, max(4, n * 0.4)
     for p in framecams.group(list(range(n)), [framecams.people(fs) for fs in detections]):
         w = p["face"][2]
-        if gray is not None and framecams._picture(gray, list(range(n)), p):
+        if w <= 0.2 and len(p["at"]) >= 3 and gray is not None and framecams._picture(gray, list(range(n)), p):
             continue
         home = next((h for h in homes or [] if framecams.same_place(h["face"], p["face"])), None)
         # 6.27.0: there by its room counts as seen, and a camera is chosen over a bigger face in a video being watched
