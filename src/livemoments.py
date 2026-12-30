@@ -8,8 +8,7 @@ while it was live weren't there.
   save(live_dir, clips)   every moment of the session, written to <live folder>/moments.json as they change
   load(live_dir)          those moments again (also after a restart)
   to_vod(clips, dur, gaps) the same moments as clips of the saved stream: where each sits in the stream, and what
-                          you did to it (kept or skipped, titles, post text). Captions are heard again, since
-                          their word times belong to the moment's own short video.
+                          you did to it (kept or skipped, titles, post text), what was heard and your content flags.
   merge_out(found, live)  5.17.0: the saved stream is scanned as well, and its moments join the live ones; a moment
                           found both ways is the live one (what you did to it while live stays)
 
@@ -27,11 +26,11 @@ FILE = "moments.json"
 V = 1
 MIN_LEFT = 5.0     # seconds: a moment cut short by the end of the saved stream, with less than this left, is dropped
 
-# what carries over from a live moment to the same moment in the saved stream; anything timed against the
-# moment's own video (words, captions edits, marks) doesn't
+# what carries over from a live moment to the same moment in the saved stream as it is; what's timed against the
+# moment's own video (sounds, words, content fixes) is moved in to_vod
 CARRY = ("state", "title", "titles", "description", "hashtags", "emoji", "post", "postText", "reason", "quality",
          "vibe", "manual", "userTrim", "userTitle", "userPost", "title_a", "title_b", "title_b_named", "gain",
-         "noCaptions", "noWatermark", "score", "feat", "parts", "kind", "skipWhy", "foundBy")
+         "noCaptions", "noWatermark", "score", "feat", "parts", "kind", "skipWhy", "foundBy", "auto_title", "title_src")
 
 
 def save(live_dir: str, clips: list):
@@ -97,6 +96,15 @@ def to_vod(clips: list, duration: float, gaps=()) -> list:
         if isinstance(d.get("sfx"), list):      # 6.28.0: sounds you placed, in the moment's own video: moved with it
             off = span[0] - float(d["start"])
             out[-1]["sfx"] = [dict(c, t=round(_shift(float(c["t"]) + off, gaps), 2)) for c in d["sfx"]]
+        if d.get("listened") and d.get("words"):
+            # 6.52.0: what was heard, and what you decided about its content flags, moved the same way: they were heard
+            # again when the clip was, and until then a flagged moment said nothing was flagged, with its mutes gone
+            import checkflow
+            to = lambda t, off=span[0] - float(d["start"]): _shift(float(t) + off, gaps)      # noqa: E731
+            for k in ("words", "words_edit"):
+                if d.get(k):
+                    out[-1][k] = [dict(w, start=round(to(w["start"]), 3), end=round(to(w["end"]), 3)) for w in d[k]]
+            out[-1].update(listened=True, wordsEdited=bool(d.get("wordsEdited")), check=checkflow.moved(d, to))
     out.sort(key=lambda c: c["start"])
     return out
 

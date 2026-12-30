@@ -22,7 +22,7 @@ from typing import Optional
 import paths
 import persist
 
-MAX_VODS = 3              # the newest VODs opened again (each one is a job: its analysis, thumbnails)
+MAX_VODS = 8              # the newest VODs opened again (each one is a job: its analysis, thumbnails)
 MAX_HIDDEN = 50           # Moments videos kept off Export VOD's list (Clear list): a workdir each
 MAX_LIGHT = 8             # videos opened only to export (a probe each: quick)
 _lock = threading.Lock()

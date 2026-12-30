@@ -1153,9 +1153,15 @@ _FP_JS = r"""(() => {
     out.marks = [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => scrub(e.getAttribute('data-e2e')).slice(0, 60)))]
       .sort().slice(0, %MARKS%);
   } catch (e) { out.marks_error = true; }
+  const says = b => scrub(b.innerText || b.textContent || b.getAttribute('aria-label')).slice(0, 30);
+  try {          // 6.52.0: what's open over the page, and what can be pressed in it: a question it can't answer is told apart
+    out.dialogs = [...document.querySelectorAll('[role=dialog], [role=alertdialog], tp-yt-paper-dialog, ytcp-dialog, ytcp-prechecks-warning-dialog, ytcp-uploads-dialog')]
+      .filter(shown).slice(0, 8).map(d => ({ tag: d.tagName.toLowerCase(), id: d.id, in: d.parentElement ? d.parentElement.tagName.toLowerCase() : '',
+        buttons: [...d.querySelectorAll('button, [role=button]')].filter(shown).slice(0, 12).map(b => (b.id ? b.id + ': ' : '') + says(b)) }));
+  } catch (e) { out.dialogs_error = true; }
   try {
     out.buttons = [...document.querySelectorAll('button, [role=button]')].filter(b => !b.closest('[contenteditable]'))
-      .slice(0, %BUTTONS%).map(b => scrub(b.innerText || b.getAttribute('aria-label')).slice(0, 30));
+      .slice(0, %BUTTONS%).map(says);
   } catch (e) { out.buttons_error = true; }
   return out;
 })()"""
@@ -1376,4 +1382,5 @@ from youtube_auto import (  # noqa: E402,F401
     DESC_BOX, DETAILS_TRIES, PRESS_AGAIN, PRESSES, PICKER, SENT_QUIET, SENT_STALL, STALE, _busy, _used, _ANY_SHOWN, _CLOSE, _CREATE, _LIMIT, _OVER, _PROBLEM, _SENDING,
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
     YT_THUMB, THUMB_WAIT, THUMB_LEFT, _put_thumbnail,
+    WIZARD, _IN, _inner, _ANYWAY, _GOT_IT, _GO_BACK, _DIALOGS, _OUT_DIALOGS, _ASKED, _SAYS, _CHECKING, GOT_IT_AFTER, CHECKS_AGAIN, CHECKS_GIVE, THUMB_SHOW, _THUMB_BOXES, _THUMB_SHOWS, _THUMB_DONE, _thumbnail,
 )

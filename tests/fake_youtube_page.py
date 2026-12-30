@@ -20,8 +20,13 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     checks    True: Publish asks "We're still checking your content" first, with YouTube's own button ids: Go back is
               the primary button, Publish anyway the secondary one (6.31.1). "words": in a language Clip Radar doesn't know
               "published": it publishes, and "Video published" says it's still checking (6.41.0)
+              6.52.0: "swap": an old question without buttons still in the page, and the new one has Publish anyway as the
+              primary button and Got it as the secondary; "gotit": Got it is all there is, the first two times Publish is
+              pressed; "gotit-closes": Got it closes the upload dialog too
+    next      "vanish": Next closes the dialog; "limit": Next says the day's limit is reached (6.52.0)
     deaf_publish  how many presses of Publish do nothing (6.31.1)
-    thumb     False: no box for a thumbnail (6.39.0; what went in the box is "thumb" in videos_)
+    thumb     False: no box for a thumbnail (6.39.0; what went in the box is "thumb" in videos_). 6.52.0: "drops": the first
+              one put in is ignored; "loses": it's gone again once who it's for is chosen, once; "never": it's never taken
     create    False: no Create button (the page can only be loaded again)
 """
 
@@ -75,7 +80,7 @@ function dialog() {
       <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
       <div id=description-textarea><div id=textbox contenteditable=true aria-label="Tell viewers about your video"></div></div>
       <ytcp-video-info><a></a></ytcp-video-info>
-      <div class=thumbs><input type=file accept="image/*" style="display:none"></div>
+      <ytcp-thumbnail-uploader class=thumbs><button>Upload file</button><input type=file accept="image/*" style="display:none"></ytcp-thumbnail-uploader>
       <div class=kids></div>
       <ytcp-button id=toggle-button>Show more</ytcp-button>
       <div class=more hidden><div id=tags-container><input id=text-input aria-label=Tags></div><div class=lang></div></div>
@@ -89,7 +94,14 @@ function dialog() {
   for (const [n, t] of [['PRIVATE', 'Private'], ['UNLISTED', 'Unlisted'], ['PUBLIC', 'Public']])
     $('.vis').append(radio(n, t, x => { v.vis = x; }));
   $('#toggle-button').onclick = () => { $('.more').hidden = !$('.more').hidden; $('#toggle-button').innerText = $('.more').hidden ? 'Show more' : 'Show less'; };
-  if (O.thumb) $('.thumbs input').onchange = e => { v.thumb = e.target.files[0].name; }; else $('.thumbs').remove();
+  let drops = O.thumb === 'drops' ? 1 : O.thumb === 'never' ? 99 : 0, loses = O.thumb === 'loses';
+  if (O.thumb) $('.thumbs input').onchange = e => {
+    if (drops-- > 0) return;
+    v.thumb = e.target.files[0].name;
+    const i = document.createElement('img'); i.src = URL.createObjectURL(e.target.files[0]); i.width = 40; i.height = 22;
+    setTimeout(() => $('.thumbs').append(i), 400);
+  }; else $('.thumbs').remove();
+  $('.kids').addEventListener('click', () => { if (loses) { loses = false; v.thumb = ''; $('.thumbs img').remove(); } });
   if (O.language !== 'missing') {
     const trig = document.createElement('ytcp-dropdown-trigger'), list = document.createElement('div');
     trig.setAttribute('role', 'button'); trig.innerText = 'Select'; list.hidden = true;
@@ -117,17 +129,39 @@ function dialog() {
     }, 300);
   });
   $('#next-button').onclick = () => {
+    if (O.next === 'vanish') { d.remove(); return; }
+    if (O.next === 'limit') { $('.error-area').innerText = 'Daily upload limit reached'; return; }
     v.step++;
     $('.details').hidden = true; $('.other').hidden = v.step >= 3; $('.vis').hidden = v.step < 3;
     if (v.step >= 3) { $('#next-button').hidden = true; $('#done-button').hidden = false; }
   };
   const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, thumb: v.thumb || '', state});
   $('#close-button').onclick = () => { if (v.n && !v.state) { v.state = 'draft'; save('draft'); } d.hidden = true; };
-  let deaf = O.deaf_publish, sure = false;
+  let deaf = O.deaf_publish, sure = false, gotit = String(O.checks).startsWith('gotit') ? 2 : 0;
   $('#done-button').onclick = async () => {
     if (!v.kids || !v.vis || v.state === 'published') return;
     if (deaf > 0) { deaf--; return; }
-    if (O.checks && O.checks !== 'published' && !sure) {
+    if (gotit > 0) {
+      gotit--;
+      const c = document.createElement('ytcp-prechecks-warning-dialog');
+      c.innerHTML = "<tp-yt-paper-dialog role=dialog><h2>We're still checking your content</h2><ytcp-button id=primary-action-button><button>Got it</button></ytcp-button></tp-yt-paper-dialog>";
+      c.querySelector('button').onclick = () => { c.hidden = true; if (O.checks === 'gotit-closes') d.hidden = true; };
+      document.body.append(c);
+      return;
+    }
+    if (O.checks === 'swap' && !sure) {
+      const old = document.createElement('ytcp-prechecks-warning-dialog');
+      old.innerHTML = "<tp-yt-paper-dialog role=dialog>We're still checking your content</tp-yt-paper-dialog>";
+      const c = document.createElement('ytcp-prechecks-warning-dialog');
+      c.innerHTML = `<tp-yt-paper-dialog role=dialog><h2>We're still checking your content</h2>
+        <ytcp-button id=secondary-action-button><button>Got it</button></ytcp-button>
+        <ytcp-button id=primary-action-button><button><div>Publish anyway</div></button></ytcp-button></tp-yt-paper-dialog>`;
+      c.querySelector('#secondary-action-button button').onclick = () => { c.hidden = true; post('/gotit', {}); };
+      c.querySelector('#primary-action-button button').onclick = () => { c.hidden = true; sure = true; $('#done-button').onclick(); };
+      document.body.append(old, c);
+      return;
+    }
+    if (O.checks && !/^(published|gotit)/.test(O.checks) && !sure) {
       const w = O.checks === 'words' ? ['Još provjeravamo', 'Natrag', 'Svejedno objavi'] : ["We're still checking your content", 'Go back', 'Publish anyway'];
       const c = document.createElement('ytcp-prechecks-warning-dialog');
       c.innerHTML = `<tp-yt-paper-dialog><h2>${w[0]}</h2><div id=dialog-buttons><ytcp-button id=primary-action-button><button>${w[1]}</button></ytcp-button>
@@ -196,17 +230,20 @@ class _H(BaseHTTPRequestHandler):
                 if v["state"] != "cancelled":
                     v.update({k: x for k, x in d.items() if k not in ("page", "n")})
                     v["times"] = v.get("times", 0) + (d["state"] == "published")
+            elif self.path == "/gotit":
+                s.gotit += 1
             elif self.path == "/sent":
                 s.videos_[d["n"] - 1]["sent"] = True
         self._send(json.dumps(out), "application/json")
 
 
 def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True,
-          checks=False, deaf_publish: int = 0, thumb: bool = True):
+          checks=False, deaf_publish: int = 0, thumb=True, next: str = ""):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create,
-                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb}
+                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb, "next": next}
+    srv.gotit = 0
     srv.lock, srv.videos_, srv.open, srv.loads, srv.tabs = threading.Lock(), [], set(), 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
     threading.Thread(target=srv.serve_forever, daemon=True).start()

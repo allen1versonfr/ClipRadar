@@ -29,6 +29,7 @@ import uuid
 import autoexport
 import engine
 import live
+import samestream
 import hotkey
 import detect
 import emotes
@@ -84,14 +85,32 @@ def _known_title(source: str) -> str:
     return _titles["by"].get(source, "")
 
 
+HOME_KEEPS = 1800            # seconds a finished video stays on Home › Running now
+KEEP_ENDED = 3 * 86400       # seconds a stream that ended stays in Moments, also after a restart
+
+
 def sources_view() -> dict:
-    """Everything going on, per source (Home › Sources): VODs being opened and streams being clipped."""
+    """Everything going on, per source (Home › Sources): VODs being opened and streams being clipped. "hidden" ones are
+    only for Review's list of open videos."""
     out = []
+    now = time.time()
+    # the newest job of each stream open in Moments (a VOD and its export are one stream)
+    newest = {}
+    for j in sorted(S.jobs.values(), key=lambda j: j["started"]):
+        pid = (j.get("result") or {}).get("pid", "") if j["kind"] == "analyze" and j["status"] == "done" else ""
+        if pid:
+            newest[(S.projects.get(pid) or {}).get("stream") or pid] = j["id"]
     for j in sorted(S.jobs.values(), key=lambda j: j["started"]):
         # 5.29.1: half an hour after it ended (it was after it started, so a long download that had just finished
         # dropped out at once, and one cancelled after a minute stayed)
-        if j["kind"] != "analyze" or (j["status"] in ("done", "cancelled")
-                                      and time.time() - float(j.get("ended") or j["started"]) > 1800):
+        if j["kind"] != "analyze":
+            continue
+        # 6.52.0: a video that's still open stays in Review for as long as it is. It dropped out there too, so
+        # everything opened in the evening was gone from Moments by the morning
+        old = j["status"] in ("done", "cancelled") and now - float(j.get("ended") or j["started"]) > HOME_KEEPS
+        if old and (j["status"] == "cancelled" or (j.get("result") or {}).get("pid", "") not in S.projects):
+            continue
+        if j["status"] == "done" and j["id"] not in newest.values():
             continue
         body = j.get("body") or {}
         c = sources.classify(body.get("source", ""))
@@ -106,17 +125,23 @@ def sources_view() -> dict:
                     "pid": res.get("pid", ""), "error": (j.get("error") or "").splitlines()[0] if j.get("error") else "",
                     "started": j["started"], "ended": j.get("ended"),
                     # 5.29.1: Hide on a finished one takes it off Home › Running now only; Review still lists it
-                    "hidden": bool(j.get("hidden")),
+                    "hidden": bool(j.get("hidden")) or old,
                     # for Review's list of open videos: what's left to review in each, and how long it is
                     "todo": sum(1 for d in pr.get("clips", []) if d.get("state", "todo") == "todo"),
                     "duration": round(float(getattr(an, "duration", 0) or 0), 1)})
+    # opened from its recording, a stream's live moments are in there, with what you did to them
+    opened = {pr.get("live_dir") for pr in list(S.projects.values()) if pr.get("live_dir")}
     for sess in list(S.live_sessions.values()):
-        if sess.status not in LIVE_ON and time.time() - sess.started > 6 * 3600:
+        # 6.52.0: counted from when it ended. It was from when it started, so a stream of six hours or more took its
+        # moments with it out of Review the moment it was over
+        over = now - (getattr(sess, "ended_at", 0) or now) if sess.status not in LIVE_ON else 0
+        if over > KEEP_ENDED or (sess.status not in LIVE_ON and samestream.norm(sess.dir) in opened):
             continue
         out.append({"type": "live", "id": sess.id, "status": sess.status, "title": sess.title, "source": sess.source,
                     "label": sources.classify(sess.source)["label"] if not sess.channel else "Twitch livestream",
                     "recorded": sess.recorded, "moments": len(sess.moments), "chat_state": sess.chat_state(),
                     "error": sess.error, "started": sess.started, "trouble": dict(sess.trouble),
+                    "hidden": over > 6 * 3600 or bool(getattr(sess, "hidden", False)),
                     # the full stream being saved (keeping), joined into one video (saving), saved, or not (5.5)
                     "vod": (getattr(sess, "vod", None) or {}).get("state", "off")})
     p = exports.load()
@@ -208,10 +233,13 @@ def live_on_moment(sess, m: dict):
     S.save_project_soon(mid, 0.5)           # kept in the session's folder, for the saved stream (livemoments.py)
 
 
-def keep_place(sess, over: str = ""):
+RESUME, ENDED = "resume-live.json", "ended-live.json"
+
+
+def keep_place(sess, over: str = "", ended: float = 0):
     """Where a session is, for restore_recordings: kept while it records (live.LiveSession._keep_place) and when it closes.
     6.23.1: it was only written on a clean close, so after a crash the stream's clips were forgotten, or it went back to
-    the last clean close, hours earlier."""
+    the last clean close, hours earlier. ended: it's over and saved; kept so its moments are in Review after a restart (6.52.0)."""
     import persist
     moments = {}
     keys = ("video", "chat", "title", "workdir", "info", "clips", "chat_delay", "source",
@@ -220,22 +248,26 @@ def keep_place(sess, over: str = ""):
         pr = S.projects.get(pid)
         if pr:
             moments[pid] = {key: pr[key] for key in keys if key in pr}
-    persist.write_json(os.path.join(sess.dir, "resume-live.json"),
-                       dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.recording_of,
+    if ended and not moments:
+        return
+    extra = dict(ended=ended, status=sess.status, title=sess.title, channel=sess.channel, vod=dict(sess.vod),
+                 final=getattr(sess, "_final", None), segments=[], loud=[], fine=[]) if ended else {}
+    persist.write_json(os.path.join(sess.dir, ENDED if ended else RESUME),
+                       dict(dict(id=sess.id, dir=sess.dir, seg_dir=sess.seg_dir, broadcast_id=sess.recording_of,
                             started=sess.started, segments=sess.segments, loud=sess.loud, fine=sess.fine,
                             run=sess._run, moment_n=sess._moment_n, moments=moments,
                             vod_upto=sess._vod_upto, vod_bytes=sess._vod_bytes,
                             seg_number=sess._seg_number, seq=sess._last_recorded_seq,
                             over=over, user_stopped=bool(sess.extra.get("user_stopped")),
-                            params=dict(sess.extra["params"], save_vod=sess.save_vod)))
+                            params=dict(sess.extra["params"], save_vod=sess.save_vod)), **extra))
 
 
-def _newer_edits(folder: str) -> dict:
+def _newer_edits(folder: str, than: str = RESUME) -> dict:
     """{moment number: its clip} from moments.json when it's newer than the session's place: a keep, a skip or a title from
     the last minute before a crash."""
     import livemoments
     try:
-        if os.path.getmtime(os.path.join(folder, livemoments.FILE)) < os.path.getmtime(os.path.join(folder, "resume-live.json")):
+        if os.path.getmtime(os.path.join(folder, livemoments.FILE)) < os.path.getmtime(os.path.join(folder, than)):
             return {}
     except OSError:
         return {}
@@ -249,6 +281,12 @@ def _session_ended(sess):
         keep_place(sess)
         sess.restart_saved = True
     else:
+        sess.ended_at = time.time()
+        try:
+            keep_place(sess, ended=sess.ended_at)
+        except Exception:       # noqa: BLE001  a full disk: what comes after the stream still runs
+            import errorlog
+            errorlog.exc("live:keep-ended")
         autopilot.session_ended(sess)
 
 
@@ -397,7 +435,7 @@ def start_live_session(src: str, body: dict, resume=None):
         sess._vod_upto = resume.get("vod_upto")
         sess._vod_bytes = resume.get("vod_bytes", 0)
         sess._scan_from = int(sess.recorded)
-        edits = _newer_edits(sess.dir)
+        edits = _newer_edits(sess.dir, ENDED if resume.get("ended") else RESUME)
         for pid, pr in resume.get("moments", {}).items():
             if os.path.isfile(pr.get("video", "")):
                 for d in pr.get("clips", []):
@@ -405,6 +443,19 @@ def start_live_session(src: str, body: dict, resume=None):
                 S.projects[pid] = dict(pr, tx_lock=threading.Lock(), analysis=None)
                 sess.moments.append(pid)
     S.live_sessions[sid] = sess
+    if resume and resume.get("ended"):        # only to be reviewed: nothing records
+        sess.title, sess.channel, sess.ended_at = resume["title"], resume["channel"], resume["ended"]
+        engine._save_meta(sess.dir, title=sess.title, streamer=sess.channel or "")
+        sess.vod.update(resume.get("vod") or {})
+        if resume.get("final"):
+            sess._final = resume["final"]
+        sess._finished = sess._end_told = True
+        sess._set_status(resume["status"])
+        try:
+            os.rmdir(sess.seg_dir)             # made by the session; pieces a failed save left stay
+        except OSError:
+            pass
+        return sess
     sess.start()
     recwatch.ensure(S)
     return sess
@@ -421,6 +472,31 @@ def restore_recordings():
         except Exception:
             import errorlog
             errorlog.exc("live:restore")
+
+
+def restore_ended():
+    """6.52.0: streams that ended in the last days are back in Review after a restart, their moments as you left them. Not
+    one whose recording was opened in Moments since: they're in there."""
+    import glob
+    import persist
+    for path in glob.glob(os.path.join(S.WORKROOT, "live_*", ENDED)):
+        try:
+            saved = persist.read_json(path)
+            if not saved or saved["id"] in S.live_sessions:
+                continue
+            if time.time() - saved["ended"] > KEEP_ENDED:
+                os.remove(path)
+                continue
+            rec = (saved.get("vod") or {}).get("path") or ""
+            if rec and os.path.isfile(os.path.join(engine.local_workdir(S.WORKROOT, rec), "project.json")):
+                continue
+            if not any(os.path.isfile(pr.get("video", "")) for pr in saved["moments"].values()):
+                continue
+            body = dict(saved["params"], save_vod=False, prep_songs=False, events=False, emotes=False, replay=None)
+            start_live_session.__wrapped__(body["source"], body, resume=saved)
+        except Exception:
+            import errorlog
+            errorlog.exc("live:restore-ended")
 
 
 def live_view(sess) -> dict:

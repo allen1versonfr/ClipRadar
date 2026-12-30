@@ -846,7 +846,9 @@ def _stream(c: sqlite3.Connection, workdir: str, meta: Optional[dict] = None, li
     if row:
         sid = row[0]
     else:
+        # cleaned_from: an Export VOD belongs to the stream it was made from (samestream.py)
         for alias in (["live:" + live_id] if live_id else []) + (
+                ["dir:" + _norm_path(str(meta["cleaned_from"]))] if meta.get("cleaned_from") else []) + (
                 ["src:" + _norm_path(facts["source"])] if facts.get("kind") == "file" and facts["source"]
                 and not os.path.exists(facts["source"]) else []):
             r = c.execute("SELECT stream_id FROM stream_aliases WHERE alias=?", (alias,)).fetchone()

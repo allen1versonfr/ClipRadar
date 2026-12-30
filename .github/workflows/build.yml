@@ -316,6 +316,7 @@ jobs:
           python tests/test_live_replay.py     # 5.46.0: a saved video read as if live, faster
           python tests/test_export_alerts.py   # 5.46.0: a notification when an export ends
           python tests/test_backup.py          # 5.46.0: settings backup and restore
+          python tests/test_same_stream.py     # 6.52.0: a stream and its export are one, and still there in the morning (needs FFmpeg)
           python tests/test_live_moments.py    # a saved stream opens with its live moments (needs FFmpeg)
           python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)
           python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg
@@ -333,6 +334,7 @@ jobs:
           python tests/test_studio_check.py
           python tests/test_studio_list.py
           python tests/test_youtube_auto.py
+          python tests/test_youtube_dialog.py
           python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
           python tests/test_studio_handoff.py
           python tests/test_web_schedule.py

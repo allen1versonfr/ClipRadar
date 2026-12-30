@@ -997,7 +997,7 @@ class Handler(BaseHTTPRequestHandler):
                     S.jobs.pop(job["id"], None)
             def drop(sess):
                 if sess.status not in live_glue.LIVE_ON:
-                    sess.started = 0                    # drops out of the list
+                    sess.hidden = True                  # its moments stay in Review, as a finished video does (6.52.0)
             if body.get("all"):
                 for job in [j for j in list(S.jobs.values()) if j.get("kind") == "analyze"]:
                     forget(job)

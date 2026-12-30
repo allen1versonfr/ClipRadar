@@ -644,7 +644,7 @@ function PreviewPanel({ v, vid, now, setNow, seek, songs, setSongs, addSong, sel
   const [segEdits, setSegEdits] = useState<Array<{ id: string; name: string }>>([])
   const [sent, setSent] = useState<SentPart[]>([])
   const loadEdits = useCallback(() => api(Segments, '/api/segments').then(r => {
-    setSegEdits(r.edits.filter(e => e.pid === v.pid).map(e => ({ id: e.id, name: e.name })))
+    setSegEdits(r.edits.filter(e => e.pid === v.pid || (!!v.cleaned && e.pid === v.cleaned)).map(e => ({ id: e.id, name: e.name })))
     setSent([...sentParts(r.edits, v.pid), ...(v.cleaned ? sentParts(r.edits, v.cleaned) : [])])   // the recording's: the same times
   }).catch(() => {}), [v.pid, v.cleaned])
   useEffect(() => { void loadEdits() }, [loadEdits])
