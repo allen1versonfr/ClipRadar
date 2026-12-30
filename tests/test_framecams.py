@@ -294,6 +294,14 @@ shared[:, 459:] = 93
 floating = fc._panel(shared, (0.15, 0.76, 0.06, 0.12), points)
 check("a floating webcam stops above the desktop taskbar",
       floating and np.allclose(floating, [0, 290 / SH_, 180 / SW_, 437 / SH_], atol=0.003), floating)
+# A thin black strip between a webcam and the screen's edge, beside a room full of other lines (6.51.1).
+lined = np.zeros_like(samples)
+lined[:, :150, :430] = 80
+lined[:, 150:, 430:600] = 80
+lined[:, :75, 430:634] = 12 + (np.arange(204) % 2 * 9).astype(np.uint8)
+lined[:, 75:150, 430:634] = 2 + (np.arange(204) % 2 * 9).astype(np.uint8)
+strip_ = fc._panel(lined, (0.83, 0.15, 0.045, 0.1), points)
+check("a thin strip beside the webcam isn't part of it", strip_ and np.allclose(strip_, [430 / SW_, 0, 634 / SW_, 150 / SH_], atol=0.004), strip_)
 # An outline that sways with the person is on one line in only some looks: it isn't where the webcam starts.
 swaying = np.full_like(samples, 32)
 swaying[:, 320:, :180] = 184
@@ -307,6 +315,28 @@ busy_ = rng_.integers(0, 255, (SH_, SW_), np.uint8)
 again = np.stack([np.roll(busy_, 9 * (i // 4), axis=1) for i in range(16)])
 spot = {"at": list(range(16)), "face": (0.5, 0.5, 0.1, 0.15), "all": [(0.5, 0.5, 0.1, 0.15)] * 16}
 check("a moving person seen in repeated keyframes isn't a picture", not fc._picture(again, list(range(16)), spot))
+# A stream that switches between a full-screen camera and a webcam in the corner (6.51.1).
+rng2 = np.random.default_rng(5)
+part, seen_ = [], []
+for i in range(24):
+    look = rng2.integers(20, 60, (SH_, SW_), np.uint8)
+    corner = i % 4 == 0
+    if corner:
+        look[320:, :180] = 184
+    x_, y_, w_, h_ = (0.14 + 0.002 * (i % 3), 0.82, 0.05, 0.11) if corner else (0.5, 0.45, 0.16, 0.36)
+    fx, fy = int((x_ - w_ / 2) * SW_), int((y_ - h_ / 2) * SH_)
+    look[fy:fy + int(h_ * SH_), fx:fx + int(w_ * SW_)] = rng2.integers(90, 160, (int(h_ * SH_), int(w_ * SW_)), np.uint8)
+    part.append(look)
+    seen_.append([(x_ - w_ / 2, y_ - h_ / 2, x_ + w_ / 2, y_ + h_ / 2, 0.99)])
+part = np.stack(part)
+some_ = framing.part_time_webcam(seen_, part)
+check("a webcam that's only there part of the time is found, whole", some_ and np.allclose(some_["cam"], [0, 320 / SH_, 180 / SW_, 160 / SH_], atol=0.004)
+      and some_["seen"] < 0.5, some_)
+check("and isn't there when no look has one", framing.part_time_webcam([s for s in seen_ if s[0][0] > 0.3], part[[i for i in range(24) if i % 4]]) is None)
+mostly = {"layout": "full", "track": "auto", "cam_some": [0, 0.6, 0.3, 0.4], "confidence": 1.0, "reason": ""}
+check("Cam + game takes that box when you pick it", framing.fit(mostly, "split")["set"].get("cam") == [0, 0.6, 0.3, 0.4])
+check("and Auto-frame still follows the person by itself", framing.fit(mostly, "split", picked=False)["set"].get("layout") == "full"
+      and "cam" not in framing.fit(mostly, "split", picked=False)["set"])
 panel_raw = {"cams": [{"face": list(mid_), "panel": True, "edges": side_, "track": []}], "segs": [[0.0, [0]]]}
 panel_clip = fc.resolve(panel_raw, 0, 16, want=lambda n: 0.55)
 check("the picker and export receive the whole webcam even in a narrow cell",

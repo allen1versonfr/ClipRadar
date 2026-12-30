@@ -37,7 +37,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 12
+VERSION = 13
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -692,7 +692,7 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
     rows_view = frames.transpose(0, 2, 1)
     rows = lines(rows_view, cy, h, cx, w) if cy <= 0.33 else {}
 
-    def outside(m: np.ndarray, stop: int, centre: float) -> int:
+    def outside(m: np.ndarray, stop: int, centre: float, side: bool = False) -> int:
         hi = int(min(centre * 0.7, 0.16) * m.shape[2])
         if hi < 4:
             return 0
@@ -700,7 +700,7 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
         v = np.minimum(delta, 48).mean(axis=(0, 1))
         # An inset can sit just above the taskbar. A line on the chair
         # or mic only covers part of its height and must not shrink it.
-        for part, level, contrast in ((v, 17, 3.0), (v[:15], 15, 2.0)):
+        for part, level, contrast, faint in ((v, 17, 3.0, False), (v[:15], 15, 2.0, False), *([(v[:15], 15, 1.6, True)] if side else [])):
             floor = max(level, np.median(part) * contrast)
             for k in np.argsort(-part, kind="stable")[:6].tolist():
                 if part[k] <= floor:
@@ -710,7 +710,11 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
                 if k > 0.04 * m.shape[2] and past.size and past.mean() > 0.95 * part[k]:
                     continue
                 # A webcam's border stays put. An outline that moves with the person is only on this line in some looks.
-                if np.sort(np.minimum(delta[:, :, k], 48).mean(axis=1))[1] < 0.5 * part[k]:
+                each = np.sort(np.minimum(delta[:, :, k], 48).mean(axis=1))
+                if each[1] < 0.5 * part[k]:
+                    continue
+                # A fainter one, beside a thin strip of the page (a scroll bar), has to be as clear in every look and stop where the webcam does.
+                if faint and (each[0] < 0.8 * part[k] or not past.size or past.mean() > 0.2 * part[k]):
                     continue
                 strength = np.minimum(delta[:, :, k], 48).mean(axis=0)
                 ends = min(strength[:stop // 3].mean(), strength[-stop // 3:].mean())
@@ -761,7 +765,7 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
     right, bottom, top = best
     strip = np.abs(np.diff(frames[:, top:bottom, max(0, right - 4) : right + 4].astype(np.int16), axis=2))
     right += int(np.minimum(strip, 52).mean(axis=(0, 1)).argmax()) - 3
-    left = outside(frames[:, top:], bottom - top, cx)
+    left = outside(frames[:, top:], bottom - top, cx, side=True)
     if not top:
         top = outside(rows_view, right, cy)
     if (
