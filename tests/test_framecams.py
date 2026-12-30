@@ -255,6 +255,16 @@ check("a short-lived reaction inset does not become the streamer's guest",
       all(len(ii) == 1 and fc.same_place(ps[ii[0]]["face"], ME) for ii in active), active)
 _, ps, active, _ = through(reacting, reacting)
 check("two persistent corner cameras still work", all(len(ii) == 2 for ii in active), active)
+# Only one side has enough contrast to verify both perpendicular seams.
+# The other guest has an independent motion border in the paused room.
+primary = {"face": (0.1, 0.81, 0.04, 0.08), "panel": True, "steady": True, "own": True,
+           "edges": [0, 0.64, 0.2, 1], "at": list(range(13)), "hits": 17, "presence": 0.46}
+recurring = {"face": (0.82, 0.26, 0.07, 0.16), "steady": True, "own": True,
+             "edges": [0.65, 0, 1, 0.56], "at": list(range(15)), "hits": 18, "presence": 0.75}
+check("an established guest survives when only the opposite inset has two clear seams", fc._guest(recurring, primary))
+check("a brief reaction panel stays out", not fc._guest(dict(recurring, at=[1, 2, 3, 4], hits=2, presence=0.1), primary))
+check("a few weak hits on a prop do not outrank a persistent face",
+      not fc._inset(dict(primary, scores=[0.77, 0.82, 0.85], panel=False)))
 
 # A square camera in a corner and a wide camera midway down the side.
 # Faces move inside the room while the desktop stays paused. The vertical

@@ -418,6 +418,8 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 # A shelf and the chat scrolling past it can suggest two
                 # edges around a toy. Require repeated confident detections.
                 scores = p.get("scores")
+                if scores and not p["own"] and p["face"][2] < 0.04 and sum(scores) / len(scores) < 0.95:
+                    return False
                 if scores and sum(s >= 0.9 for s in scores) < len(scores) / 2:
                     return False
                 clear = scores and len(scores) >= GUEST_LOOKS and min(scores) >= 0.95
@@ -442,10 +444,10 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                         p["weight"] = _worth(p["face"], p["presence"], False) * p["cover"] * min(1.0, p["face"][2] / widest)
         # Split tracks can make a transient guest look present for the
         # entire shot. Prefer the panel with a continuous face in it.
-        panels = [p for p in out if p["own"] and p["steady"]]
-        if len(panels) > 1:
-            for p in panels:
-                p["weight"] *= max(0.4, len(p["at"]) / n)
+        if any(p["steady"] and len(p["at"]) >= 0.75 * n for p in out):
+            for p in out:
+                if not p.get("panel"):
+                    p["weight"] *= len(p["at"]) / n
     on: list = []
     best = max(out, key=lambda p: p["weight"], default=None)
     top = best["weight"] if best else 0.0
@@ -524,6 +526,8 @@ def _call(p: dict, main: dict) -> bool:
 
 def _inset(p: dict) -> bool:
     x, y, w, _ = p["face"]
+    if not p.get("panel") and p.get("scores") and sum(p["scores"]) / len(p["scores"]) < 0.9:
+        return False
     return (w <= 0.065 and p["steady"] and min(x, 1 - x) < 0.2
             and (min(y, 1 - y) < 0.3 or p["own"] or min(x, 1 - x) < 0.16)
             and (p.get("panel") or p["presence"] >= 0.35 or len(p["at"]) >= 8))
@@ -534,8 +538,12 @@ def _guest(p: dict, main: dict) -> bool:
     middle of the picture, or much bigger, is in the video they're watching (6.27.0)."""
     if main["own"] and _in(p["face"], main["edges"]):
         return True
-    if main.get("panel") and _inset(main) and not _call(p, main):
-        if not p.get("panel") or (len(p["at"]) < len(main["at"]) / 2 and p["hits"] < main["hits"]):
+    if not _call(p, main) and len(p["at"]) < len(main["at"]) / 2 and p["hits"] < main["hits"]:
+        return False
+    if main.get("panel") and _inset(main) and not _call(p, main) and not p.get("panel"):
+        # Allow a recurring, independently bordered guest. The edge of a
+        # video being watched is not enough without repeated sightings.
+        if not p["own"] or p["presence"] < 0.25:
             return False
     if _inset(main) and not _inset(p) and not _call(p, main) and not p["own"]:
         return False
