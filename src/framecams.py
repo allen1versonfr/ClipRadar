@@ -36,7 +36,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 6
+VERSION = 7
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -150,16 +150,39 @@ def is_still(a: np.ndarray, b: np.ndarray, face) -> Optional[bool]:
 
 def _picture(gray: np.ndarray, ts: list, p: dict) -> bool:
     """This place in a clip is a picture, not a camera: the same in most looks a second and a half or more apart."""
-    at, said, j = p["at"], [], 0
-    for i in at:
-        while j < len(at) and ts[at[j]] - ts[i] < 1.5:
-            j += 1
-        if j == len(at):
-            break
-        s = is_still(gray[i], gray[at[j]], p["face"])
-        if s is not None:
-            said.append(s)
-    return len(said) >= 1 and sum(said) >= 0.5 * len(said)
+    at, face = p["at"], p["face"]
+    if len(at) < 2 or len(gray) != len(ts) or ts[at[-1]] - ts[at[0]] < 1.5:
+        return False
+    # Compare neighbouring looks as well. A thumbnail grid can replace every card
+    # before the next long comparison. Reuse the small patches for both tests.
+    patches = [_inner(gray[i], face) for i in at]
+    if not patches[0].size:
+        return False
+    samples = np.stack(patches).reshape(len(at), -1)
+    detail = samples.std(axis=1)
+    times = np.asarray(ts)[at]
+    pairs = np.searchsorted(times, times + 1.5)
+    a = np.flatnonzero(pairs < len(at))
+    b = pairs[a]
+    valid = (detail[a] >= 8) & (detail[b] >= 8)
+    if valid.any():
+        diff = samples[a[valid]] - samples[b[valid]]
+        delta = np.abs(diff - np.median(diff, axis=1, keepdims=True))
+        if np.count_nonzero(np.percentile(delta, 90, axis=1) < STILL) * 2 >= len(diff):
+            # Exact duplicate frames (a frozen feed) tell us nothing about the person.
+            return any(not np.array_equal(gray[i, ::12, ::12], gray[j, ::12, ::12]) for i, j in zip(at, at[1:]))
+    if len(at) < 5:
+        return False
+    # A toy or thumbnail stays registered to the same pixels, even when lighting
+    # changes. Demand repeated holds and independent movement elsewhere on screen.
+    diff = np.diff(samples, axis=0)
+    fixed = np.mean(np.abs(diff - np.median(diff, axis=1, keepdims=True)) < 3, axis=1) >= 0.95
+    if fixed.mean() < 0.6 or np.median(detail) < 1.5:
+        return False
+    background = gray[at, ::16, ::16].astype(np.int16)
+    changing = (np.abs(np.diff(background, axis=0)) > 12).mean(axis=(1, 2)) > 0.02
+    return bool(np.count_nonzero(fixed & changing) >= 3)
+
 
 
 def _around(gray: np.ndarray, face) -> np.ndarray:
@@ -202,6 +225,14 @@ def _split(places: list, gray: np.ndarray) -> list:
         n = len(p["at"])
         best = None
         if n >= 5 and len(out) + len(todo) < 24:
+            # If even the extremes cannot pass the movement test, no split
+            # of the medians can. Don't copy full frames or scan a stationary room.
+            positions = np.asarray(p["all"])
+            x, y, w, _ = positions.min(axis=0)
+            right, bottom, widest, _ = positions.max(axis=0)
+            if right - x < 0.35 * w and bottom - y < 0.35 * positions[:, 3].min() and widest < 1.2 * w:
+                out.append(p)
+                continue
             cells = _around(gray[p["at"]], p["face"])
             for k in range(2, n - 1):
                 a, b = list(range(k)), list(range(k, n))
@@ -335,6 +366,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
         for p in out:
             home = home_of(p)
             there = home["there"] if home else 0.8 * p["hits"] / max(1, len(across))
+            p["presence"] = there
             p["weight"] = _worth(p["face"], there, p["own"]) * p["cover"] * min(1.0, float(p["here"].sum()) / 4)
     on: list = []
     best = max(out, key=lambda p: p["weight"], default=None)
@@ -414,6 +446,11 @@ def _guest(p: dict, main: dict) -> bool:
         return True
     if not main["own"] and not p["own"] and 0.6 < p["face"][2] / main["face"][2] < 1.7:
         return True                          # two people on one full-screen camera
+    # A reaction inset can have its own border and even sit in a corner. When
+    # the same webcam persists elsewhere in the stream, require the second
+    # inset to recur too. Keep shared rooms and side-by-side calls.
+    if main.get("presence", 0) >= 0.55 and p.get("presence", 0) < 0.35 * main["presence"] and not _call(p, main):
+        return False
     return _call(p, main) or _corner(p["face"]) >= (0.6 if p["own"] else 0.9)
 
 

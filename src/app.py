@@ -16,7 +16,16 @@ import threading
 import time
 import webbrowser
 
-import paths
+# pywebview otherwise selects system DPI when the first window opens. Set the
+# process default before imports can create a hidden window on another thread.
+if sys.platform == "win32" and "--browser" not in sys.argv:
+    import ctypes
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
+    except (AttributeError, OSError):
+        pass  # older Windows uses pywebview's default
+
+import paths  # noqa: E402
 
 paths.ensure_dirs()
 _fixed_paths = paths.fix_moved_paths()        # upgraded from VodClipper: saved paths follow the moved folders

@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.51.0] - 30/12/2026
+
+### Fixed
+- Windows follows the display scale when moving Clip Radar between monitors.
+- Facecam tracking checks for changing thumbnails and stationary props beside a moving streamer.
+  Layout uses the current video frame when available so you can draw the box immediately.
+- 7TV searches load the channel and public results together. Repeat searches reuse recent results,
+  and titles with several emotes can load their pictures together.
+
 ## [6.50.0] - 29/12/2026
 
 ### Changed

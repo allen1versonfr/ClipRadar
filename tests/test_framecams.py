@@ -214,7 +214,33 @@ check("and so with a stream's noise on it, or the screen a bit darker", fc.is_st
 check("someone who moved a little isn't", fc.is_still(g_[0], np.roll(g_[1], (1, 2), (0, 1)), PF) is False)
 check("too small or too plain: it can't say", fc.is_still(g_[0], g_[1], (.2, .3, .01, .01)) is None and fc.is_still(g_[0], g_[1], (.8, .8, .1, .1)) is None)
 check("looks too close together say nothing", not fc._picture(g_, [0.0, 0.5], {"at": [0, 1], "face": PF})
-      and fc._picture(g_, [0.0, 2.0], {"at": [0, 1], "face": PF}))
+      and fc._picture(np.stack([g_[0], noisy]), [0.0, 2.0], {"at": [0, 1], "face": PF}))
+
+
+# A changing recommendations grid can replace every image before the old 1.5s comparison.
+cards = np.stack([look_(i, []) for i in range(12)])
+for i in range(len(cards)):
+    cards[i, 100:196, 100:180] = np.roll(photo, 5 * (i // 3), axis=1)
+check("a slideshow of thumbnails is not a moving person", fc._picture(cards, [0.5 * i for i in range(12)], {"at": list(range(12)), "face": PF}))
+# Make the same choice when following in a full-frame crop, even with a larger still face.
+card_faces = [[F(PF), F(ME)] for _ in cards]
+samples_ = [(i, g) for i, g in enumerate(cards)]
+check("only the thumbnail is suppressed in automatic full-frame tracking",
+      framing._static_faces(card_faces, samples_) == [[i, 0] for i in range(len(cards))])
+
+# A pale toy can be too plain for is_still. The stream around it moves, its own pixels do not.
+toy = np.stack([look_(i, []) for i in range(12)])
+toy[:, 100:196, 100:180] = 123 + photo // 16
+check("a fixed low-contrast prop beside moving content is ignored", fc._picture(toy, list(range(12)), {"at": list(range(12)), "face": PF}))
+check("a frozen whole video alone is inconclusive", not fc._picture(np.repeat(g_[:1], 8, axis=0), list(range(8)),
+                                                                   {"at": list(range(8)), "face": PF}))
+# Same face twice, once in a persistent webcam and once in an inset reaction video.
+reacting = [([mycam, there], [ME, YOU]) for _ in range(18)]
+_, ps, active, _ = through([([mycam], [ME])] * 20 + reacting[:4], reacting)
+check("a short-lived reaction inset does not become the streamer's guest",
+      all(len(ii) == 1 and fc.same_place(ps[ii[0]]["face"], ME) for ii in active), active)
+_, ps, active, _ = through(reacting, reacting)
+check("two persistent corner cameras still work", all(len(ii) == 2 for ii in active), active)
 
 # ---------------------------------------------------------------- 6.41.0: the camera's size, a bigger scene, a call, moving
 SIZED = {"kw": 5.5, "kh": 4.5, "ox": 0.5, "oy": 0.45}         # how someone cuts a whole camera

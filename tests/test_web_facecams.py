@@ -135,6 +135,8 @@ with sync_playwright() as pw:
         srv.shutdown()
         sys.exit(0)
     page = browser.new_page(viewport={"width": 1366, "height": 900}, device_scale_factor=1)
+    extractions = []
+    page.on("request", lambda r: extractions.append(r.url) if "/api/frame/" in r.url else None)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
@@ -169,6 +171,8 @@ with sync_playwright() as pw:
     rows = pr["clips"]
     pick_clip(12.0)
     page.wait_for_function("(() => { const v = document.querySelector('[data-testid=rv-video]'); return v && v.readyState >= 2 })()", timeout=60000)
+    at(16)
+    # Don't let a cached server thumbnail disguise a slow picker.
     page.get_by_role("tab", name="Layout", exact=True).click()
     note = page.get_by_test_id("rv-cams-note")
     check("the facecam is found by itself, and that it moves is said", wait_until(lambda: "changes" in note.inner_text(), 40), note.inner_text())
@@ -176,6 +180,10 @@ with sync_playwright() as pw:
     check("the preview shows the camera where it is", wait_until(lambda: page.evaluate(COUNT) == [RED]), page.evaluate(COUNT))
     shot("1-before")
     at(26)
+    picker_img = page.get_by_test_id("rv-picker").locator("img")
+    check("drawing uses the decoded video on seek without extracting a new JPEG on the server",
+          picker_img.evaluate("img => img.src.startsWith('data:image/') && img.naturalWidth > 0") and not extractions, extractions)
+
     check("and follows it when it's moved and made bigger", wait_until(lambda: page.evaluate(COUNT) == [BLUE]), page.evaluate(COUNT))
     boxes = lambda: page.evaluate("[...document.querySelectorAll('[data-testid=rv-cambox]')].map(b => [b.style.left, b.style.top, b.style.width, b.style.height].map(parseFloat))")  # noqa: E731
     check("the Layout tab's picture has the box at that moment", wait_until(lambda: len(boxes()) == 1 and boxes()[0][0] > 60), boxes())
@@ -261,6 +269,19 @@ with sync_playwright() as pw:
     page.evaluate("document.querySelector('[data-testid=rv-picker]').scrollIntoView({block: 'center'})")
     page.wait_for_timeout(300)
     shot("7-narrow")
+    # Move the existing page between monitor scales without reloading or losing a saved box.
+    cdp = page.context.new_cdp_session(page)
+    for width, height, scale in [(1920, 1080, 1), (2560, 1440, 1.5), (1920, 1080, 2), (1920, 1080, 1)]:
+        cdp.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False})
+        page.wait_for_function("scale => devicePixelRatio === scale", arg=scale)
+        page.wait_for_timeout(100)
+        check(f"picker is usable at {width} x {height} scale {scale}", page.evaluate("""() => {
+          const p = document.querySelector('[data-testid=rv-picker]'), img = p.querySelector('img')
+          return img.naturalWidth > 0 && p.clientWidth > 100 && Math.abs(p.clientHeight - p.clientWidth * img.naturalHeight / img.naturalWidth) <= 2 &&
+            document.documentElement.scrollWidth <= innerWidth + 1 && [...p.querySelectorAll('[data-testid=rv-cambox]')].every(b =>
+              b.offsetLeft >= -1 && b.offsetTop >= -1 && b.offsetLeft + b.offsetWidth <= p.clientWidth + 1 && b.offsetTop + b.offsetHeight <= p.clientHeight + 1)
+        }"""))
+    cdp.send("Emulation.clearDeviceMetricsOverride")
     check("no errors in the page", not errors, errors[:4])
     browser.close()
 

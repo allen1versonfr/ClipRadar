@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 import paths
@@ -179,10 +180,19 @@ def _store(key: str, d: dict):
 def _fetch_lists(twitch_id: str, log) -> dict:
     """{service: [names]} for one channel ('' = the global lists). Services that fail are left out."""
     out = {}
-    for svc, (chan_url, glob_url, parse) in SOURCES.items():
-        url = (glob_url if not twitch_id else chan_url).format(base=API[svc], id=twitch_id)
+    # Fetch independently, merge and log in the original order. No network work under the cache lock.
+    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
+        pending = {svc: pool.submit(_get, (chan if twitch_id else glob).format(base=API[svc], id=twitch_id))
+                   for svc, (chan, glob, _) in SOURCES.items()}
+    for svc, (_, _, parse) in SOURCES.items():
         try:
-            out[svc] = sorted(set(parse(_get(url))))
+            data = pending[svc].result()
+            out[svc] = sorted(set(parse(data)))
+            if svc == "7tv" and twitch_id and str(twitch_id).isdigit() and isinstance(data, dict) and isinstance(data.get("emote_set"), dict):
+                import titleemotes
+                rows = titleemotes.channel_rows(data)
+                with _lock:
+                    _store(f"7tv_{twitch_id}", {"t": time.time(), "rows": rows})
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 out[svc] = []                      # the channel just doesn't use this service
