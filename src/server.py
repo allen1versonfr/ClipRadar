@@ -842,7 +842,8 @@ def _merge_live_into_saved(pid: str, workdir: str, count: int, length: float, ch
 
 
 def save_project_soon(pid: str, delay: float = 1.0):
-    _save_later(("project", pid), lambda: save_project(pid), delay)
+    live = (projects.get(pid) or {}).get("live")        # a live session's moments are in one file: one save for them all
+    _save_later(("live", live) if live else ("project", pid), lambda: save_project(pid), delay)
 
 
 def save_queue_soon(delay: float = 0.3):

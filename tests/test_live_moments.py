@@ -94,6 +94,34 @@ def test_server_keeps_every_moment_of_the_session():
             server.projects.pop(k, None)
 
 
+def test_a_decision_after_the_stream_ended_is_saved():
+    """Issue 325: a live moment kept or skipped once its stream was over was only written when another moment came."""
+    import json
+    import urllib.request
+    import server
+    d = tempfile.mkdtemp(prefix="vc_live_")
+    srv = server.make_server("127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def post(pid, state):
+        req = urllib.request.Request(url + "/api/clip_state", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"pid": pid, "id": int(pid[1:]), "state": state, "delay": 0.05}).encode())
+        assert json.loads(urllib.request.urlopen(req, timeout=20).read())["ok"]
+    server.projects.update({f"m{n}": {"live": "s1", "workdir": d, "clips": [moment(n, 10.0 * n)]} for n in (1, 2)})
+    try:
+        post("m1", "kept")
+        post("m2", "skipped")
+        end = time.time() + 5
+        while time.time() < end and [m["state"] for m in livemoments.load(d)] != ["kept", "skipped"]:
+            time.sleep(0.05)
+        assert [m["state"] for m in livemoments.load(d)] == ["kept", "skipped"], livemoments.load(d)
+    finally:
+        srv.shutdown()
+        for k in ("m1", "m2"):
+            server.projects.pop(k, None)
+
+
 def test_saved_stream_opens_with_the_live_moments():
     import server
     import test_live_vod as tv

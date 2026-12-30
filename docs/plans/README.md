@@ -18,7 +18,7 @@ tests, and the risks.
 | [Clip Intelligence, part 2: later](clip-intelligence-future.md) | — | Roadmap with shipped daily Results coverage and Studio report import marked through v6.6.4 |
 | [Clipping in the background while gaming](background-clipping.md) | — | **Done (6.18.0 to 6.20.0).** Heavy work waits for a game, titles use a lighter Whisper, and Make titles while I play is optional. Native code wasn't needed: [docs/audits/gaming-2026-12-22.md](../audits/gaming-2026-12-22.md). Replaces the Rust/C++ draft of December 2026 |
 | [A new look: big video, posters and one voice](fresh-look.md) | — | **Done (6.21.0 to 6.25.0)**, with mock-ups: colours, menu and Home, then Moments, then Exports and Schedule, then Results and the rest |
-| [Making full use of the ledger](ledger-full-use.md) | #325 | Proposed: nothing built |
+| [Making full use of the ledger](ledger-full-use.md) | #325 | Phase 1 built (6.52.2), the rest waits |
 
 **Clip Intelligence** is split in two on purpose. Part 1 tracks the shipped ledger foundation and the planned matching, streamer pages, History tab, and learning from views. Its phase 5 carries out phases 3–5 of
 [learning-from-views.md](learning-from-views.md), using that plan's thresholds. Part 2 keeps the larger ideas

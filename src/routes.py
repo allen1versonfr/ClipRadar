@@ -2173,8 +2173,7 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 return self._err("That clip is gone.", 404)
             S._apply_clip_state(pr, d, body)
-            if not pr.get("live"):
-                S.save_project_soon(body["pid"], float(body.get("delay", 0.5) or 0))
+            S.save_project_soon(body["pid"], float(body.get("delay", 0.5) or 0))    # 6.52.2: a live moment too
             return self._json({"ok": True})
 
         if p == "/api/listen":
