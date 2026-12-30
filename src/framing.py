@@ -320,7 +320,13 @@ def thumbs(frames: np.ndarray) -> list:
     out = []
     for f in frames:
         small = f[::8, ::8].astype(np.float32)
-        hist = np.concatenate([np.histogram(small[..., c], bins=16, range=(0, 256))[0] for c in range(3)])
+        # The decoder sends uint8 RGB. The top four bits give exactly the
+        # original 16 bins per channel without rebuilding three sets of edges.
+        if f.dtype == np.uint8:
+            bins = f[::8, ::8] >> 4
+            hist = np.concatenate([np.bincount(bins[..., c].ravel(), minlength=16) for c in range(3)])
+        else:
+            hist = np.concatenate([np.histogram(small[..., c], bins=16, range=(0, 256))[0] for c in range(3)])
         out.append((small.mean(axis=2), hist / max(1.0, hist.sum() / 3)))
     return out
 
