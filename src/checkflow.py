@@ -208,6 +208,22 @@ def refresh(d: dict, cfg: Optional[dict] = None, has_audio: bool = True):
         d["safety"] = annotate(d["safety"], d, cfg, has_audio)
 
 
+def moved(d: dict, to) -> dict:
+    """d's decisions and fixes for the same moment in another video, where time t is to(t) (livemoments.to_vod)."""
+    old = d.get("check") or {}
+    at = {"start": to(d["start"])}
+    fps = {f["fp"]: fingerprint(f, at) for f in (d.get("safety") or {}).get("flags", []) if f.get("fp")}
+    fixes = []
+    for fx in old.get("fixes") or []:
+        fx = dict(fx, fp=fps.get(fx["fp"], fx["fp"]))
+        if fx.get("span"):
+            fx["span"] = [round(to(t), 3) for t in fx["span"]]
+        fx["prev"] = {k: round(to(v), 3) if k in ("start", "end") else v for k, v in (fx.get("prev") or {}).items()}
+        fixes.append(fx)
+    return {"decisions": {fps.get(fp, fp): dec for fp, dec in (old.get("decisions") or {}).items()}, "fixes": fixes,
+            "log": list(old.get("log") or []), "excluded": bool(old.get("excluded"))}
+
+
 def mark_changed(d: dict):
     """The clip was edited: its last check may be out of date."""
     ck = state(d)

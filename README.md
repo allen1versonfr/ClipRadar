@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.51.1" src="https://img.shields.io/badge/version-6.51.1-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.52.0" src="https://img.shields.io/badge/version-6.52.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -156,6 +156,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 29 Dec | 6.50 | **Longer vlogs**: up to five hours, better use of timestamps without a replay graph and a second pass for captions without punctuation |
 | 29 Dec | 6.49 | **Vlog scenes**: quiet replay peaks get a pick of their own and automatic cuts follow nearby chapter breaks and pauses |
 | 29 Dec | 6.48 | **Better picks on vlogs**: videos without chat are ranked by what viewers go back to, not mostly by how loud they are |
+| 30 Dec | 6.52 | **One stream, one place**: a VOD and its export share their review and stay in Moments overnight, and YouTube uploads that press the right button |
 
 ### What's next
 

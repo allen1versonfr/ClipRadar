@@ -36,6 +36,7 @@ import whisper
 import exports
 import locations
 import paths
+import persist
 import vodexport
 import render_queue
 
@@ -65,6 +66,11 @@ def stream_date(pr: Optional[dict], video: str = "") -> str:
     if isinstance(t, (int, float)) and t > 0:
         return engine.date_text(float(t))
     up = str(meta.get("uploaded") or "")
+    if not up and meta.get("cleaned_from"):        # an export: the day of the stream it's of, not the day it was made
+        was = engine._meta(str(meta["cleaned_from"]))
+        d = stream_date({"workdir": meta["cleaned_from"], "video": was.get("source")}) if was else ""
+        if d:
+            return d
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", up)
     if m:
         return f"{m[2]}{engine.NAME_SLASH}{m[3]}{engine.NAME_SLASH}{m[1]}"
@@ -92,6 +98,11 @@ def dated(name: str, date: str, add: bool = False) -> str:
     return name
 
 
+def undated(name: str) -> str:
+    """A name without the date typed in it."""
+    return " ".join(DATE_FIELD.sub(" ", TYPED_DATE.sub(" ", str(name or ""))).split())
+
+
 def _date_of(e: dict, pr: Optional[dict] = None) -> str:
     """The edit's stream date: worked out from its video when that's open (and kept with the edit), else as kept."""
     if pr:
@@ -109,20 +120,14 @@ def _file() -> str:
 def _load() -> list:
     global _edits
     if _edits is None:
-        try:
-            with open(_file(), encoding="utf-8") as f:
-                data = json.load(f)
-            _edits = [e for e in data.get("edits", []) if isinstance(e, dict) and e.get("id")]
-        except (OSError, ValueError, AttributeError):
-            _edits = []
+        # 6.52.0: with a backup. A file that couldn't be read once was taken as no edits, and the next save made it so
+        data = persist.read_kept(_file(), "Your segments") or {}
+        _edits = [e for e in data.get("edits") or [] if isinstance(e, dict) and e.get("id")]
     return _edits
 
 
 def _save() -> None:
-    tmp = _file() + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"edits": _load()}, f, ensure_ascii=False)
-    os.replace(tmp, _file())
+    persist.write_kept(_file(), {"edits": _load()})
 
 
 def _find(eid: str) -> dict:
@@ -268,14 +273,15 @@ def add(S, pid: str, start: float, end: float, name: str = "", edit_id: str = ""
     with _lock:
         if edit_id:
             e = _find(edit_id)
-            if e["pid"] != pid:
+            if e["pid"] not in (pid, pr.get("cleaned")):         # made on the video this is the export of: the same times
                 raise ValueError("That edit is of another video. An edit holds parts of one video.")
         else:
             n = sum(1 for x in _load() if x["pid"] == pid) + 1
             title = pr.get("title") or os.path.basename(pr["video"])
             e = {"id": uuid.uuid4().hex[:8], "name": f"{title} edit" + (f" {n}" if n > 1 else ""), "pid": pid,
                  "video": pr["video"], "title": title, "duration": round(dur, 1), "segments": [], "ver": 0,
-                 "created": time.time()}
+                 # 6.52.0: on from the start, as it was forgotten for each new edit; untick it for no date
+                 "add_date": True, "created": time.time()}
             _date_of(e, pr)
             _load().insert(0, e)
         if len(e["segments"]) >= MAX_SEGMENTS:

@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.52.0] - 30/12/2026
+
+### Changed
+- **A stream and its exported VOD are one stream.** Opening either one shows the moments you kept, skipped and edited in the
+  other, and Home lists the stream once. This works for downloaded VODs as well as live recordings, and for exports made
+  before this version when their name and length match. The flagged words, the suggested segments and your edit in Segments
+  come along too.
+- **New edits in Segments add the stream's date to their names**, and so to their YouTube titles. Untick Add the stream's date
+  for an edit without it. An exported VOD's YouTube title starts with the stream's own title and date.
+
+### Fixed
+- **A stream you worked on in the evening is still there in the morning.** A live stream of six hours or more left Moments as
+  soon as it ended, and an opened VOD left it half an hour after it was ready. Open videos now stay listed, and a stream that
+  ended stays for three days, also after Clip Radar restarts or updates itself.
+- Hide on Home no longer takes a stream out of Moments too.
+- **The content check keeps working on saved streams.** Flags you muted or dismissed on a live moment came back empty in the
+  saved stream, and a clip nobody had listened to yet said nothing was flagged. It now says it hasn't been checked.
+- **YouTube: Publish anyway is pressed, not Got it.** Clip Radar now finds the button by its words, in whichever window YouTube
+  asks. If Got it is the only button, it is pressed and Publish is tried again while YouTube checks the video, for up to five
+  minutes.
+- **YouTube: buttons are only pressed in the upload window your video is in**, not in one left over from the video before.
+- **YouTube: a thumbnail counts as added only once YouTube shows it.** It's put in again if YouTube drops it, and you're told
+  when it may be missing.
+- YouTube: an upload stops right away, and says why, when YouTube closes its window or the day's upload limit is reached.
+- YouTube: dates in titles use normal slashes, so searching for the date finds the video, and a long title keeps its date.
+- YouTube: the description of a VOD opened from a file on your PC no longer includes where that file is.
+- Your edits in Segments have a backup copy, so a file that can't be read no longer empties the list.
+
 ## [6.51.1] - 30/12/2026
 
 ### Fixed

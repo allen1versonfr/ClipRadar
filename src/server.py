@@ -68,6 +68,7 @@ import titlelearn
 import titles
 import hotkey
 import safety
+import samestream
 import screenchat
 import updater
 import chatsignal
@@ -350,8 +351,10 @@ def new_job(kind: str) -> dict:
     diagnostics.event("job_created", job_id=jid, feature=kind)
     # forgotten an hour after it ended (5.29.1: it was an hour after it started, so a long download that had just
     # finished was gone, from Running now and Review's list of open videos, as soon as anything else started)
+    # 6.52.0: not the one that opened a video that's still open, as Review lists it by that
     for old in [k for k, j in list(jobs.items()) if j["status"] != "running"
-                and time.time() - float(j.get("ended") or j["started"]) > 3600]:
+                and time.time() - float(j.get("ended") or j["started"]) > 3600
+                and not (j["kind"] == "analyze" and j["status"] == "done" and (j["result"] or {}).get("pid") in projects)]:
         jobs.pop(old, None)
     return job
 
@@ -682,13 +685,13 @@ def _live_dir_for(workdir: str, video: str, duration: float) -> str:
     v = Path(video)
     name = v.parent.name if v.stem.lower() == "vod" and v.parent.name else v.stem
     here = os.path.normcase(os.path.abspath(workdir))
-    full = FULL_VOD.fullmatch(v.stem)
+    full = samestream.FULL_VOD.fullmatch(v.stem)
     roots = locations.project_roots() or [WORKROOT]
     if full:
         # an Export VOD of it ("<title> (full VOD).mp4"): the whole stream from start to end, only its sound changed
         # (songs erased, words muted), so its moments are where the recording's are. Named after the project's title
         # as it was then ("11/30/2026" became "11302026"), so it's matched on letters and digits, and on length
-        key = _alnum(full.group(1))
+        key = samestream.alnum(full.group(1))
         cands = [os.path.join(r, d) for r in roots for d in _listdir(r)]
     else:
         cands = [os.path.join(r, engine._slug(name)) for r in roots]
@@ -700,7 +703,7 @@ def _live_dir_for(workdir: str, video: str, duration: float) -> str:
         if not live_dir:
             continue
         if full:
-            names = {_alnum(str(m.get("title") or "")), _alnum(Path(str(m.get("source") or "")).stem)}
+            names = {samestream.alnum(str(m.get("title") or "")), samestream.alnum(Path(str(m.get("source") or "")).stem)}
             if key not in names or not duration:
                 continue
         elif os.path.basename(str(m.get("source") or "")).lower() != v.name.lower():
@@ -710,6 +713,33 @@ def _live_dir_for(workdir: str, video: str, duration: float) -> str:
         engine._save_meta(workdir, recorded_live=True, live_dir=live_dir, vod_gaps=m.get("vod_gaps") or [])
         return live_dir
     return ""
+
+
+def _same_stream(workdir: str, video: str) -> str:
+    """6.52.0: the video being opened and the others of its stream (a VOD or recording, and its Export VOD) are one: what
+    you did to the moments in whichever was used last comes along. Returns the stream: its own video's folder."""
+    try:
+        root, others = samestream.twins(locations.project_roots() or [WORKROOT], workdir, video,
+                                        float(engine.probe(video).get("duration") or 0))
+        if not others:
+            return root
+        for wd in others:
+            if ("project", _pid_for(wd)) in _save_timers:
+                save_project(_pid_for(wd))
+        if samestream.norm(root) != samestream.norm(workdir) and not engine._meta(workdir).get("cleaned_from"):
+            engine._save_meta(workdir, cleaned_from=root)
+        came = samestream.take_review(workdir, others, _project_sig({"video": video}))
+        if came:
+            pid, old = _pid_for(workdir), _pid_for(came)
+            with queue_lock:         # its finished clips are this one's now: not offered again as not rendered
+                for it in queue:
+                    if it.get("pid") == old and it.get("status") == "done":
+                        it["pid"] = pid
+            save_queue_soon()
+        return root
+    except Exception:       # noqa: BLE001  the video still opens, as a stream of its own
+        errorlog.exc("samestream", what=os.path.basename(workdir))
+        return workdir
 
 
 def _live_folder(path: str) -> str:
@@ -724,13 +754,6 @@ def _live_folder(path: str) -> str:
         if os.path.isdir(p):
             return p
     return ""
-
-
-FULL_VOD = re.compile(r"(.+) \(full VOD\)(?: \(\d+\))?")      # vodexport.output_name
-
-
-def _alnum(s: str) -> str:
-    return re.sub(r"[^0-9a-z]", "", s.lower())
 
 
 def _listdir(root: str) -> list:
@@ -783,6 +806,8 @@ def _live_clips(pid: str, workdir: str, taken: Optional[set] = None, check=lambd
     for d, m in zip(ds, ms):
         d.update({k: v for k, v in m.items() if k not in ("start", "end", "peak", "score")})
         d["orig"] = [d["start"], d["end"]]
+        if d.get("listened"):       # 6.52.0: heard while it was live, so its content flags are there at once
+            checkflow.check(d, None, pr["info"].get("has_audio", True))
     return ds
 
 
@@ -1039,6 +1064,8 @@ def clip_dicts(pid: str, clips: list, kind: str = "hype", progress=None) -> list
         d["fps"] = pr["info"].get("fps", 30.0)
         # quick first title from chat alone; replaced once the clip has been listened to
         _title_clip(pr, d, [], used)
+        if not d["listened"] and pr["info"].get("has_audio", True):
+            d.pop("safety", None)       # 6.52.0: nothing was heard yet: "Nothing flagged" would be a guess
         out.append(d)
     return out
 
@@ -1145,6 +1172,8 @@ def _revive(pid: str, d: dict) -> dict:
     d.setdefault("kind", "hype")
     d.setdefault("words", [])
     d["fps"] = pr["info"].get("fps", 30.0)
+    if not d.get("listened") and pr["info"].get("has_audio", True):
+        d.pop("safety", None)           # saved before 6.52.0 as "Nothing flagged" with nothing heard
     if isinstance(d.get("safety"), dict) and "status" not in d["safety"]:
         checkflow.refresh(d, None, pr["info"].get("has_audio", True))     # saved by 3.2: add statuses
     return d
@@ -1261,6 +1290,7 @@ def do_analyze(job, body: dict):
     if platform != "local":
         outcome.log("download", "ok", platform=platform, fresh=downloading[0])     # fresh: not downloaded before
     step("Finding the best moments")
+    stream = _same_stream(s.workdir, s.video)
     # a VOD you opened before keeps its own detection settings; otherwise use what was asked for
     saved = persist.load_project(os.path.join(s.workdir, "project.json"), _project_sig({"video": s.video}))
     asked = dict(body.get("detect") or {})
@@ -1306,7 +1336,7 @@ def do_analyze(job, body: dict):
                      "analysis": an, "info": info, "clips": [], "chat_delay": delay,
                      "source": src, "clips_ver": 0, "streamer": s.streamer, "length": length,
                      "count": count, "tx_lock": threading.Lock(), "gems": [], "detect": det,
-                     "book": {"next": 1, "moments": []}}
+                     "book": {"next": 1, "moments": []}, "stream": samestream.norm(stream)}
     pr = projects[pid]
     pr["streamer_display"] = engine._meta(s.workdir).get("streamer_display", "")
     if s.streamer.startswith("@") and _channel_owner(pr):
@@ -1379,6 +1409,7 @@ def do_analyze(job, body: dict):
         tuned = sum(1 for c in clips if abs(c.tuned) > 0.05)
         if tuned:
             log(f"Ranking tuned to what you kept and skipped before ({learning.describe(s.streamer)['using']}).")
+    pr["live_dir"] = samestream.norm(_live_dir_for(s.workdir, s.video, float(an.duration or 0)))
     save_project_soon(pid, 0.1)
     if not saved:
         previews._warm_framing(pr)
@@ -2060,6 +2091,7 @@ def start(port: int = PORT):
         _clean_leftovers()
         load_queue()
         live_glue.restore_recordings()
+        live_glue.restore_ended()
         session.start(sys.modules[__name__])   # the videos open when Clip Radar closed come back (5.0.2)
         obs_import.start(sys.modules[__name__])
         import remote
@@ -2188,6 +2220,7 @@ from live_glue import (  # noqa: E402,F401
     REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
     _known_title, _titles, sources_view, start_live_session, restore_recordings, keep_place, _newer_edits,
+    restore_ended, RESUME, ENDED, HOME_KEEPS, KEEP_ENDED,
 )
 
 
