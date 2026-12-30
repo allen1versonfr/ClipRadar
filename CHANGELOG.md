@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.52.1] - 30/12/2026
+
+### Fixed
+- **Edits in Moments are saved right away again.** After a few trims or layout changes in a row, Clip Radar searched for the
+  facecam several times at once. Until those searches finished, no edit was saved, including Undo all edits, and closing Clip
+  Radar in that time lost it. It now searches once at a time and skips the searches that are already out of date.
+
 ## [6.52.0] - 30/12/2026
 
 ### Changed
