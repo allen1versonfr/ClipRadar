@@ -294,6 +294,14 @@ shared[:, 459:] = 93
 floating = fc._panel(shared, (0.15, 0.76, 0.06, 0.12), points)
 check("a floating webcam stops above the desktop taskbar",
       floating and np.allclose(floating, [0, 290 / SH_, 180 / SW_, 437 / SH_], atol=0.003), floating)
+# A thin black strip between a webcam and the screen's edge, beside a room full of other lines (6.51.1).
+lined = np.zeros_like(samples)
+lined[:, :150, :430] = 80
+lined[:, 150:, 430:600] = 80
+lined[:, :75, 430:634] = 12 + (np.arange(204) % 2 * 9).astype(np.uint8)
+lined[:, 75:150, 430:634] = 2 + (np.arange(204) % 2 * 9).astype(np.uint8)
+strip_ = fc._panel(lined, (0.83, 0.15, 0.045, 0.1), points)
+check("a thin strip beside the webcam isn't part of it", strip_ and np.allclose(strip_, [430 / SW_, 0, 634 / SW_, 150 / SH_], atol=0.004), strip_)
 # An outline that sways with the person is on one line in only some looks: it isn't where the webcam starts.
 swaying = np.full_like(samples, 32)
 swaying[:, 320:, :180] = 184

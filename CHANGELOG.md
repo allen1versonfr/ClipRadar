@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   From half the video on it picks Cam + game. With less, it keeps following the person, and Cam + game or
   Cam only get the right box when you pick them.
 - Auto-frame no longer boxes a tiny avatar when a real webcam is there.
+- A webcam's box no longer takes in a thin strip of the page, like a scroll bar, between it and the screen's edge.
 
 ## [6.51.0] - 30/12/2026
 
