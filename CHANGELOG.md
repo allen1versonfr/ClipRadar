@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Layout uses the current video frame when available so you can draw the box immediately.
 - Auto-frame measures the edges of a desktop webcam and keeps its full box as the streamer
   leans or turns away. It checks for size changes and ignores brief browser and game portraits.
+  The box stops above a taskbar under the webcam and isn't narrowed by the outline of someone who sways.
 - 7TV searches load the channel and public results together. Repeat searches reuse recent results,
   and titles with several emotes can load their pictures together.
 

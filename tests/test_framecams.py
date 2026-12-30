@@ -285,6 +285,28 @@ side_ = fc._panel(sample_, mid_, points)
 check("a side camera stops at both seams", side_ and np.allclose(side_, [460 / SW_, 170 / SH_, 1, 308 / SH_], atol=0.003), side_)
 sample_[6:] = 24
 check("the camera's two seams leave with it", side_ and fc._visible_panel(sample_, side_).tolist() == [True] * 6 + [False] * 4)
+# Desktop sharing can leave a taskbar below the webcam. A mic cuts
+# through part of its left side, but the inset reaches the screen edge.
+shared = np.full_like(samples, 32)
+shared[:, 290:437, :180] = 184
+shared[:, 290:350, :12] = 70
+shared[:, 459:] = 93
+floating = fc._panel(shared, (0.15, 0.76, 0.06, 0.12), points)
+check("a floating webcam stops above the desktop taskbar",
+      floating and np.allclose(floating, [0, 290 / SH_, 180 / SW_, 437 / SH_], atol=0.003), floating)
+# An outline that sways with the person is on one line in only some looks: it isn't where the webcam starts.
+swaying = np.full_like(samples, 32)
+swaying[:, 320:, :180] = 184
+for i in range(len(swaying)):
+    swaying[i, 330:470, :48 + (0, 3, 6, 3)[i % 4]] = 110
+whole_ = fc._panel(swaying, (0.15, 0.82, 0.06, 0.12), points)
+check("a swaying outline inside a webcam isn't its border", whole_ and whole_[0] == 0 and abs(whole_[2] - 180 / SW_) < 0.003, whole_)
+# The same keyframe looked at several times isn't a person holding still.
+rng_ = np.random.default_rng(3)
+busy_ = rng_.integers(0, 255, (SH_, SW_), np.uint8)
+again = np.stack([np.roll(busy_, 9 * (i // 4), axis=1) for i in range(16)])
+spot = {"at": list(range(16)), "face": (0.5, 0.5, 0.1, 0.15), "all": [(0.5, 0.5, 0.1, 0.15)] * 16}
+check("a moving person seen in repeated keyframes isn't a picture", not fc._picture(again, list(range(16)), spot))
 panel_raw = {"cams": [{"face": list(mid_), "panel": True, "edges": side_, "track": []}], "segs": [[0.0, [0]]]}
 panel_clip = fc.resolve(panel_raw, 0, 16, want=lambda n: 0.55)
 check("the picker and export receive the whole webcam even in a narrow cell",

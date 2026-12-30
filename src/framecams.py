@@ -37,7 +37,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 11
+VERSION = 12
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -155,6 +155,9 @@ def is_still(a: np.ndarray, b: np.ndarray, face) -> Optional[bool]:
 def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
     """This place in a clip is a picture, not a camera: the same in most looks a second and a half or more apart."""
     at, face = p["at"], p["face"]
+    # The very same frame again (a frozen feed, or two looks at one keyframe) says nothing about the person.
+    fresh = [k for k, i in enumerate(at) if not k or not np.array_equal(gray[i][::12, ::12], gray[at[k - 1]][::12, ::12])]
+    at = [at[k] for k in fresh]
     if len(at) < 2 or len(gray) != len(ts) or ts[at[-1]] - ts[at[0]] < 1.5:
         return False
     # Compare neighbouring looks as well. A thumbnail grid can replace every card
@@ -179,13 +182,12 @@ def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
         if 0.5 <= share < 0.8 and p.get("all"):
             # A hand passing a fixed prop can shift the detector for one
             # look. Check motion during the quiet pairs themselves.
-            centres = np.asarray(p["all"])[:, :2]
+            centres = np.asarray(p["all"])[fresh, :2]
             steps = np.abs(centres[b[valid]] - centres[a[valid]])
             if np.any(steps[quiet] > 0.06 * np.asarray(face[2:])):
                 return False
         if share >= 0.5:
-            # Exact duplicate frames (a frozen feed) tell us nothing about the person.
-            return any(not np.array_equal(gray[i][::12, ::12], gray[j][::12, ::12]) for i, j in zip(at, at[1:]))
+            return True
     if len(at) < 5:
         return False
     # A toy or thumbnail stays registered to the same pixels, even when lighting
@@ -691,15 +693,29 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
     rows = lines(rows_view, cy, h, cx, w) if cy <= 0.33 else {}
 
     def outside(m: np.ndarray, stop: int, centre: float) -> int:
-        hi = int(min(centre * 0.7, 0.08) * m.shape[2])
+        hi = int(min(centre * 0.7, 0.16) * m.shape[2])
         if hi < 4:
             return 0
         delta = np.abs(np.diff(m[:, :stop, :hi].astype(np.int16), axis=2))
         v = np.minimum(delta, 48).mean(axis=(0, 1))
-        if v.max() > 17 and v.max() > np.median(v) * 3:
-            return int(v.argmax()) + 1
-        if hi >= 16 and v[:15].max() > 15 and v[:15].max() > np.median(v[:15]) * 2:
-            return int(v[:15].argmax()) + 1
+        # An inset can sit just above the taskbar. A line on the chair
+        # or mic only covers part of its height and must not shrink it.
+        for part, level, contrast in ((v, 17, 3.0), (v[:15], 15, 2.0)):
+            floor = max(level, np.median(part) * contrast)
+            for k in np.argsort(-part, kind="stable")[:6].tolist():
+                if part[k] <= floor:
+                    break
+                # A seam well inside the picture that runs on past the inset belongs to what's behind it, like a taskbar.
+                past = np.minimum(np.abs(np.diff(m[:, stop + 2:stop + stop // 2, k:k + 2].astype(np.int16), axis=2)), 48)
+                if k > 0.04 * m.shape[2] and past.size and past.mean() > 0.95 * part[k]:
+                    continue
+                # A webcam's border stays put. An outline that moves with the person is only on this line in some looks.
+                if np.sort(np.minimum(delta[:, :, k], 48).mean(axis=1))[1] < 0.5 * part[k]:
+                    continue
+                strength = np.minimum(delta[:, :, k], 48).mean(axis=0)
+                ends = min(strength[:stop // 3].mean(), strength[-stop // 3:].mean())
+                if ends > 8 and (k < 0.08 * m.shape[2] or strength[:stop // 2].mean() > 13):
+                    return k + 1
         return 0
 
     # Reward a long seam, especially when it stops at the other edge.
