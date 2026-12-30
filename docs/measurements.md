@@ -58,6 +58,29 @@ Two of the 20 picks touched the same source moment. The trial contained 3/9 rang
 
 The [2026-12-28 post-ranking check](plans/ledger-full-use.md) had 965 seven-day readings, including 797 linked to a moment. Pairwise ordering accuracy was 0.531 for the model, 0.527 for shorter clips first and 0.500 for chance. That grades the relative ordering of published posts.
 
+### 2026-12-30 Vlog timing and ranking follow-up
+
+[Issue #206](https://github.com/allen1versonfr/ClipRadar/issues/206) **stays open. Viral coverage and viral pick hit rate remain unmeasured.** The same seven-day evidence still has no verified positive under both rules. We knew the earlier scores while designing this local experiment. It used the same development uploads and no held-out data. No release or stream ranking changed.
+
+We kept the original pool of up to 25 candidates and the same scene suggestions. We favoured candidates whose times agreed with the scene picks and shifted each window by up to eight seconds to keep setup, reaction and a nearby pause. Both runs used five 30-second picks per upload. Viewer comments, replay graphs and future view counts were hidden. Frozen SHA-256 prefixes were `7acbaf09ba55` for the pilot and `9cd98aaf025f` for the follow-up.
+
+**Previously published ranges.** Read each arrow from the pilot to the follow-up. Pick overlap uses only uploads with links. The other columns count distinct published ranges. One suggestion must preserve the requested portion. The published ranges still need human payoff review.
+
+| Sample | Picks overlapping any range | Ranges touched | At least half kept | Centre included | Last 10 s kept | Touched in the pool |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 44 uploads, 220 picks, four with links | 6/20 → 6/20 | 5/9 → 6/9 | 2/9 → 5/9 | 3/9 → 6/9 | 2/9 → 3/9 | 9/9 |
+| 98 unique uploads, 490 picks, six with links | 9/30 → 9/30 | 8/16 → 9/16 | 5/16 → 7/16 | 6/16 → 8/16 | 3/16 → 4/16 | 16/16 |
+
+**Replay and viewer marks.** With both replay and timestamped comments withheld, the picks caught 16/147 → 18/147 viewer marks on 26 of the requested 44 uploads.
+
+| Replay-graded subset | Clip hits | Distinct peaks caught |
+| --- | ---: | ---: |
+| Nine from the requested 44 | 11/45 → 14/45 | 3/31 → 3/31 |
+| Original 57 | 92/285 → 93/285 | 53/275 → 50/275 |
+| Combined 63 after deduplication | 101/315 → 103/315 | 55/301 → 52/301 |
+
+The update reached one more published scene in each overlapping sample and kept more endings. It lost three replay peaks on the combined set. The next check needs independently verified viral examples from fresh uploads.
+
 ## Live and VOD
 
 ### 2026-12-29 · first paired Twitch replay
@@ -176,6 +199,7 @@ Each row keeps its original test set and budget. The VOD figures below predate t
 | 2026-12-29 | [6.49.0, same 57](audits/vlog-scenes-2026-12-29.md), Automatic | Hidden hits 167/512, peaks 109/275. Supplied replay raised peaks from 232/275 to 259/275. |
 | 2026-12-29 | [6.50.0, same 57](audits/vlog-fallback-2026-12-29.md), hidden replay | Automatic peaks 109 → 111 of 275, hits 167/512 → 166/481. Five × 30 s hits 108 → 113 of 285, peaks 68 → 71 of 275. |
 | 2026-12-29 | Local scenes, paired Twitch replay and published-clip pilot | Results above. The scene test and pilot are development experiments. The Twitch comparison uses saved proposals before export. |
+| 2026-12-30 | [Vlog timing and ranking](#2026-12-30-vlog-timing-and-ranking-follow-up), same five × 30 s | Previously published ranges touched rose 8/16 → 9/16. Replay coverage fell 55/301 → 52/301. Viral coverage remains unmeasured. |
 
 ### Evidence and future updates
 
