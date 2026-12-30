@@ -1,6 +1,6 @@
 # Making full use of the ledger
 
-**Status:** proposed, nothing built. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
+**Status:** phase 1 built in 6.52.2, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
 
 **In short:** the ledger's 5,653 decisions don't improve ranking just by being read. Letting the keep/skip model see all of
 them changed nothing measurable. What's scarce is moments Clip Radar *missed*: 106, from 9 VODs, with nothing saved about
@@ -53,7 +53,7 @@ also flattered, because viewers' clips help rank a VOD.
    recordings, most of what gets clipped, never say what was missed.
 2. **A missed moment keeps no signals**, so it can't be learned from once the video is gone.
 3. **The ledger and `learning.json` disagree.** Of 3,363 learned decisions, 382 (11%) are undecided in the ledger, 73 aren't
-   in it, and 13 are the opposite. The cause isn't known. Until it is, the ledger can't replace `learning.json`.
+   in it, and 13 are the opposite. Until they agree, the ledger can't replace `learning.json`. Cause found in phase 1.
 
 ## Phases (one pull request each)
 
@@ -61,6 +61,12 @@ also flattered, because viewers' clips help rank a VOD.
 - Find why the 382 decisions are missing. Fix the cause, and restore them only where the evidence is clear.
 - Add the test above as `scripts/eval_decisions.py`, run on a copy as `eval_views.py` is.
 - **Done when** new decisions agree in both places, with a test for the cause.
+- **Found (6.52.2):** a project file saved before a decision but read after it took the decision back in the ledger
+  (`ledger._decide`), and live moments' decisions weren't saved to their file once the stream was over
+  (`/api/clip_state`), so their file stayed out of date. On a copy, undecided went from 341 to 93 of 3,568 and opposite from
+  13 to 10. The 93 can't be told from the ledger alone: 85 were decided on live moments whose file never had them and that
+  the ledger has no decision for, and 8 were put back to review by a restart. 66 more are from folders deleted before the
+  ledger existed.
 
 ### 2. Save why a moment was missed
 - `viewer_moments` gains the signals at that moment, its score, and the reason: below the bar, merged into another clip, cut

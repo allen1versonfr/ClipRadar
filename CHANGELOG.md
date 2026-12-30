@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.52.2] - 30/12/2026
+
+### Fixed
+- **History no longer forgets clips you kept or skipped.** When Clip Radar read a stream's file from before you pressed Keep
+  or Skip, it put the clip back to undecided in History. An older file no longer changes a newer decision, and the decisions
+  lost this way come back the first time this version starts.
+- **Keeps, skips and edits on a live stream's moments are saved right away, also after the stream ended.** They were only
+  written to disk when the stream found another moment or ended, so a restart could bring those moments back as not reviewed.
+
 ## [6.52.1] - 30/12/2026
 
 ### Fixed

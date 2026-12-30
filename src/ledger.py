@@ -1117,12 +1117,15 @@ def _decide(c: sqlite3.Connection, mid: int, kind: str, origin: str, at: float, 
             file_todo: bool = False) -> bool:
     """A decision, added only when it changes the moment's current one (kept, skipped, undone). folder: the project
     folder it was made in. file_todo: a project file says the clip is still to review, which undoes only a decision
-    made in that same folder (a moved file opened in a new folder is a new review, not an undo)."""
+    made in that same folder (a moved file opened in a new folder is a new review, not an undo). A file (by "") saved
+    before the current decision says nothing about it: read late, it took back keeps and skips (issue 325)."""
     detail = {"dir": _norm_path(folder)} if folder else None
     if kind == "post_chosen":
         return _event(c, f"m:{mid}", kind, origin, at, by, detail)
-    cur = c.execute("SELECT kind, detail FROM events WHERE subject=? AND kind IN ('kept','skipped','undone') "
+    cur = c.execute("SELECT kind, detail, at FROM events WHERE subject=? AND kind IN ('kept','skipped','undone') "
                     "ORDER BY at DESC, id DESC LIMIT 1", (f"m:{mid}",)).fetchone()
+    if cur and not by and at < cur[2]:
+        return False
     now_kind = cur[0] if cur else ""
     if kind == now_kind or (kind == "undone" and now_kind in ("", "undone")):
         return False
@@ -1618,7 +1621,13 @@ def _import_performance(c: sqlite3.Connection, data):
 
 
 def _after_pass(c: sqlite3.Connection):
-    """Posts whose moment wasn't known when they were added get it; files that are gone are marked so (§9)."""
+    """Posts whose moment wasn't known when they were added get it; files that are gone are marked so (§9). Keeps and
+    skips of yours that an older file took back before 6.52.2 (_decide) are the moment's decision again."""
+    c.execute("""UPDATE moments SET decision=e.kind FROM (
+                   SELECT subject, kind, by, row_number() OVER (PARTITION BY subject ORDER BY at DESC, id DESC) AS n
+                   FROM events WHERE kind IN ('kept','skipped','undone')) AS e
+                 WHERE e.n=1 AND e.by='you' AND e.kind<>'undone' AND e.subject='m:' || moments.moment_id
+                   AND moments.decision<>e.kind""")
     for pid, lkey in c.execute("SELECT post_id, learn_key FROM posts WHERE moment_id IS NULL AND learn_key<>''").fetchall():
         r = c.execute("SELECT moment_id FROM moment_aliases WHERE alias=?", ("k:" + lkey,)).fetchone()
         if r:
