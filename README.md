@@ -21,6 +21,8 @@
   &nbsp;·&nbsp;
   <a href="#posting-to-tiktok">Posting to TikTok</a>
   &nbsp;·&nbsp;
+  <a href="docs/measurements.md">Hit rates and accuracy</a>
+  &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
