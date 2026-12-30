@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - Windows follows the display scale when moving Clip Radar between monitors.
+  Paused previews draw titles and boxes at the screen resolution up to 1920 px.
 - Facecam tracking checks for changing thumbnails and stationary props beside a moving streamer.
   Layout uses the current video frame when available so you can draw the box immediately.
 - 7TV searches load the channel and public results together. Repeat searches reuse recent results,

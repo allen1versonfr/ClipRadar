@@ -25,7 +25,8 @@ import math
 import os
 import subprocess
 import threading
-from typing import Optional
+from statistics import median
+from typing import Optional, Sequence
 
 import numpy as np
 
@@ -110,7 +111,9 @@ def group(ts: list, dets: list) -> list:
             for k, p in enumerate(places):
                 if k in taken:
                     continue
-                ref = tuple(np.median(np.array(p["all"][-5:]), axis=0))
+                # Four coordinates over at most five looks. Avoid allocating a
+                # NumPy array and sorting it on every candidate comparison.
+                ref = tuple(median(coords) for coords in zip(*p["all"][-5:]))
                 if same_place(c, ref):
                     far = abs(c[0] - ref[0]) + abs(c[1] - ref[1])
                     if best is None or far < best[0]:
@@ -148,7 +151,7 @@ def is_still(a: np.ndarray, b: np.ndarray, face) -> Optional[bool]:
     return float(np.percentile(np.abs(d - np.median(d)), 90)) < STILL
 
 
-def _picture(gray: np.ndarray, ts: list, p: dict) -> bool:
+def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
     """This place in a clip is a picture, not a camera: the same in most looks a second and a half or more apart."""
     at, face = p["at"], p["face"]
     if len(at) < 2 or len(gray) != len(ts) or ts[at[-1]] - ts[at[0]] < 1.5:
@@ -170,7 +173,7 @@ def _picture(gray: np.ndarray, ts: list, p: dict) -> bool:
         delta = np.abs(diff - np.median(diff, axis=1, keepdims=True))
         if np.count_nonzero(np.percentile(delta, 90, axis=1) < STILL) * 2 >= len(diff):
             # Exact duplicate frames (a frozen feed) tell us nothing about the person.
-            return any(not np.array_equal(gray[i, ::12, ::12], gray[j, ::12, ::12]) for i, j in zip(at, at[1:]))
+            return any(not np.array_equal(gray[i][::12, ::12], gray[j][::12, ::12]) for i, j in zip(at, at[1:]))
     if len(at) < 5:
         return False
     # A toy or thumbnail stays registered to the same pixels, even when lighting
@@ -179,7 +182,7 @@ def _picture(gray: np.ndarray, ts: list, p: dict) -> bool:
     fixed = np.mean(np.abs(diff - np.median(diff, axis=1, keepdims=True)) < 3, axis=1) >= 0.95
     if fixed.mean() < 0.6 or np.median(detail) < 1.5:
         return False
-    background = gray[at, ::16, ::16].astype(np.int16)
+    background = np.asarray([gray[i][::16, ::16] for i in at], dtype=np.int16)
     changing = (np.abs(np.diff(background, axis=0)) > 12).mean(axis=(1, 2)) > 0.02
     return bool(np.count_nonzero(fixed & changing) >= 3)
 

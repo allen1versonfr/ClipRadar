@@ -269,11 +269,20 @@ with sync_playwright() as pw:
     page.evaluate("document.querySelector('[data-testid=rv-picker]').scrollIntoView({block: 'center'})")
     page.wait_for_timeout(300)
     shot("7-narrow")
+    at(60)
     # Move the existing page between monitor scales without reloading or losing a saved box.
     cdp = page.context.new_cdp_session(page)
     for width, height, scale in [(1920, 1080, 1), (2560, 1440, 1.5), (1920, 1080, 2), (1920, 1080, 1)]:
         cdp.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False})
         page.wait_for_function("scale => devicePixelRatio === scale", arg=scale)
+        page.wait_for_function("""() => {
+          const c = document.querySelector('[data-testid=clip-preview]'), r = c.getBoundingClientRect()
+          const goal = Math.min(1920, Math.max(960, Math.max(r.width, r.height) * devicePixelRatio))
+          return Math.abs(Math.max(c.width, c.height) - goal) <= 2
+        }""", timeout=5000)
+        dims = page.get_by_test_id("clip-preview").evaluate("c => [c.width, c.height]")
+        check(f"paused preview uses extra pixels on the scaled display ({scale}x)", max(dims) > 960 if scale > 1 else max(dims) == 960, dims)
+        shot("dpi-" + str(scale))
         page.wait_for_timeout(100)
         check(f"picker is usable at {width} x {height} scale {scale}", page.evaluate("""() => {
           const p = document.querySelector('[data-testid=rv-picker]'), img = p.querySelector('img')

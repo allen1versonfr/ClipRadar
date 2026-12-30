@@ -227,6 +227,13 @@ card_faces = [[F(PF), F(ME)] for _ in cards]
 samples_ = [(i, g) for i, g in enumerate(cards)]
 check("only the thumbnail is suppressed in automatic full-frame tracking",
       framing._static_faces(card_faces, samples_) == [[i, 0] for i in range(len(cards))])
+check("the final unsampled frame also stays with the moving face",
+      framing._static_faces(card_faces * 2, [(i * 2, frame) for i, frame in samples_]) == [[i, 0] for i in range(2 * len(cards))])
+
+# The full-frame tracker keeps a tuple of sampled planes to avoid a second full-size copy.
+frozen_ = [(i, g_[0]) for i in range(12)]
+check("a frozen feed doesn't remove the manual or automatic full-frame target", framing._static_faces(card_faces, frozen_) == [])
+
 
 # A pale toy can be too plain for is_still. The stream around it moves, its own pixels do not.
 toy = np.stack([look_(i, []) for i in range(12)])

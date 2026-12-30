@@ -676,13 +676,12 @@ def _static_faces(dets: list, samples: list) -> list:
         return []
     indices, frames = zip(*samples)
     times = [i / SAMPLE_FPS for i in indices]
-    gray = np.stack(frames)
     places = framecams.group(times, [dets[i] for i in indices])
-    photos = [p for p in places if len(p["at"]) >= len(times) * 0.4 and framecams._picture(gray, times, p)]
+    photos = [p for p in places if len(p["at"]) >= len(times) * 0.4 and framecams._picture(frames, times, p)]
     if not photos:
         return []
     return [[i, j] for i, fs in enumerate(dets) for j, f in enumerate(fs)
-            if any(indices[p["at"][0]] <= i <= indices[p["at"][-1]] and framecams._alike(framecams._c(f), p["face"])
+            if any(indices[p["at"][0]] <= i <= indices[p["at"][-1]] + (indices[1] - indices[0] - 1) and framecams._alike(framecams._c(f), p["face"])
                    for p in photos)]
 
 
@@ -706,9 +705,9 @@ def _faces_of(video: str, start: float, end: float, cpath: str = "", automatic: 
     stride = max(1, round(SAMPLE_FPS / 2), int(np.ceil((end - start) * SAMPLE_FPS / 120)))
     for frames in stream_frames(video, start, end):
         first = len(dets)
+        dets += detect(frames, KEEP_SCORE)
         for i in range((-first) % stride, len(frames), stride):
             samples.append((first + i, frames[i, ..., 1].copy()))
-        dets += detect(frames, KEEP_SCORE)
         th += thumbs(frames)
     cuts = cut_times(video, start, find_cuts(th))
     seen = lambda ds: sum(1 for d in ds if any(f[4] >= MIN_SCORE for f in d)) / max(1, len(ds))  # noqa: E731
