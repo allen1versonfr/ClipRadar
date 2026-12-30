@@ -5,12 +5,14 @@ docs/audits/vlog-picks-2026-12-28.md). A developer tool, not shipped.
   python scripts/eval_vlogs.py fetch CORPUS ID [ID ...]     # sound, captions, comments and graph (no picture)
   python scripts/eval_vlogs.py score CORPUS                 # this checkout's automatic picks
   python scripts/eval_vlogs.py score CORPUS --src OTHER/src # another checkout's, to compare
+  python scripts/eval_vlogs.py score CORPUS --count 5 --length 30   # same clip and time budget
   python scripts/eval_vlogs.py fit CORPUS                   # the numbers for src/vlogrank.py
 
 CORPUS holds a folder a video, and optionally plan.json ([{"id", "creator", "set"}]): `fit` leaves out videos whose set
 is "hold". Keep it outside the repository: the sound and comments are other people's.
 
-The graph is the answer key, so it's taken out before anything is ranked. A rewatched moment is a peak of 0.55 or more,
+With --replay the graph is an input too, so the result only measures how much of it the clips cover.
+By default the graph is the answer key, so it's taken out before anything is ranked. A rewatched moment is a peak of 0.55 or more,
 30 s from any higher one, not in the first 60 s or the last 30 s; it's caught when a clip comes within 3 s of its middle.
 A clip is on a rewatched part when it touches one of 0.45 or more. "random" is what as many clips of the same lengths
 catch when put anywhere: compare against it, since longer clips catch more by luck alone.
@@ -109,11 +111,21 @@ def videos(corpus: str):
         yield os.path.basename(os.path.normpath(d)), an, y, graph
 
 
-def score(corpus: str):
+def score(corpus: str, replay: bool = False, count: int = 0, length: float = 0):
     import analysis
     got, luck = np.zeros(5), np.zeros(5)
-    for vid, an, _y, graph in videos(corpus):
-        spans = [(c.start, c.end) for c in analysis.pick_clips(an, 0)]
+    if replay:
+        import ytextra
+        print("Most replayed visible: measuring graph coverage only.")
+    for vid, an, y, graph in videos(corpus):
+        if replay:
+            ytextra.apply(an, {**y, "heatmap": graph})
+            an.combine(60)
+        # A fixed budget measures the ranking alone. Disable the small silence snap in fixed
+        # mode so each version spends exactly the same number of seconds per clip.
+        if length:
+            an.fine = None
+        spans = [(c.start, c.end) for c in analysis.pick_clips(an, count, length)]
         m = marks(spans, graph, an.duration)
         got, luck = got + m, luck + by_luck(spans, graph, an.duration)
         print(f"{vid}  caught {m[0]:.0f}/{m[1]:.0f}, on a rewatched part {m[2]:.0f}/{m[3]:.0f}", flush=True)
@@ -156,12 +168,21 @@ def main():
     ap.add_argument("corpus")
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--src", default=os.path.join(HERE, "..", "src"))
+    ap.add_argument("--replay", action="store_true", help="score with Most replayed visible (measures graph coverage only)")
+    ap.add_argument("--count", type=int, default=0, help="picks per upload (0 for automatic)")
+    ap.add_argument("--length", type=float, default=0, help="seconds per pick (0 for automatic)")
     a = ap.parse_args()
+    if a.count < 0 or a.length < 0 or ((a.count or a.length) and a.what != "score"):
+        ap.error("--count and --length are non-negative settings for score")
+    if a.replay and a.what != "score":
+        ap.error("--replay only applies to score")
     sys.path.insert(0, os.path.abspath(a.src))
     if a.what == "fetch":
         fetch(a.corpus, a.ids)
+    elif a.what == "score":
+        score(a.corpus, a.replay, a.count, a.length)
     else:
-        (score if a.what == "score" else fit)(a.corpus)
+        fit(a.corpus)
 
 
 if __name__ == "__main__":

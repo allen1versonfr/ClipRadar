@@ -263,6 +263,7 @@ def bank(streamer: str = "") -> list:
     """The segments you named, newest first, as [{"name", "sig"}]: this streamer's (or, for a video with no streamer
     known, those made on videos with none)."""
     who = (streamer or "").lower()
+    import segments
     out, per = [], {}
     with _lock:
         data = _load()
@@ -272,7 +273,9 @@ def bank(streamer: str = "") -> list:
             if (r.get("streamer") or "") != who:
                 continue
             for n in r.get("names") or []:
-                if per.get(n["name"], 0) < MAX_NAMES:
+                # 6.52.0: a name you typed a date in is what the part's called, not that day: it kept today's date off it
+                n = dict(n, name=segments.undated(n["name"]))
+                if n["name"] and per.get(n["name"], 0) < MAX_NAMES:
                     per[n["name"]] = per.get(n["name"], 0) + 1
                     out.append(n)
     return out

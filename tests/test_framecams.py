@@ -9,6 +9,7 @@ for the video and are learned from; picking who to follow; and nothing found lea
 from __future__ import annotations
 
 import os
+from unittest import mock
 import shutil
 import subprocess
 import sys
@@ -214,7 +215,149 @@ check("and so with a stream's noise on it, or the screen a bit darker", fc.is_st
 check("someone who moved a little isn't", fc.is_still(g_[0], np.roll(g_[1], (1, 2), (0, 1)), PF) is False)
 check("too small or too plain: it can't say", fc.is_still(g_[0], g_[1], (.2, .3, .01, .01)) is None and fc.is_still(g_[0], g_[1], (.8, .8, .1, .1)) is None)
 check("looks too close together say nothing", not fc._picture(g_, [0.0, 0.5], {"at": [0, 1], "face": PF})
-      and fc._picture(g_, [0.0, 2.0], {"at": [0, 1], "face": PF}))
+      and fc._picture(np.stack([g_[0], noisy]), [0.0, 2.0], {"at": [0, 1], "face": PF}))
+
+
+# A changing recommendations grid can replace every image before the old 1.5s comparison.
+cards = np.stack([look_(i, []) for i in range(12)])
+for i in range(len(cards)):
+    cards[i, 100:196, 100:180] = np.roll(photo, 5 * (i // 3), axis=1)
+check("a slideshow of thumbnails is not a moving person", fc._picture(cards, [0.5 * i for i in range(12)], {"at": list(range(12)), "face": PF}))
+# Make the same choice when following in a full-frame crop, even with a larger still face.
+# Regularly spaced samples can line up with a streamer's movement. Here the face
+# comes back to its original position every other second but plainly moves between.
+sway = np.stack([np.roll(g_[0], 8 * ((i // 2) % 2), axis=1) for i in range(24)])
+seen_sway = [[F((PF[0] + 8 * ((i // 2) % 2) / 640, *PF[1:]))] for i in range(24)]
+check("periodic head movement survives the video-wide layout check", framing.find_facecam(seen_sway, sway) is not None)
+
+card_faces = [[F(PF), F(ME)] for _ in cards]
+samples_ = [(i, g) for i, g in enumerate(cards)]
+check("only the thumbnail is suppressed in automatic full-frame tracking",
+      framing._static_faces(card_faces, samples_) == [[i, 0] for i in range(len(cards))])
+check("the final unsampled frame also stays with the moving face",
+      framing._static_faces(card_faces * 2, [(i * 2, frame) for i, frame in samples_]) == [[i, 0] for i in range(2 * len(cards))])
+
+# The full-frame tracker keeps a tuple of sampled planes to avoid a second full-size copy.
+frozen_ = [(i, g_[0]) for i in range(12)]
+check("a frozen feed leaves both targets available", framing._static_faces(card_faces, frozen_) == [])
+
+
+# A pale toy can be too plain for is_still. The stream around it moves, its own pixels do not.
+toy = np.stack([look_(i, []) for i in range(12)])
+toy[:, 100:196, 100:180] = 123 + photo // 16
+check("a fixed low-contrast prop beside moving content is ignored", fc._picture(toy, list(range(12)), {"at": list(range(12)), "face": PF}))
+check("a frozen whole video alone is inconclusive", not fc._picture(np.repeat(g_[:1], 8, axis=0), list(range(8)),
+                                                                   {"at": list(range(8)), "face": PF}))
+# Same face twice, once in a persistent webcam and once in an inset reaction video.
+reacting = [([mycam, there], [ME, YOU]) for _ in range(18)]
+_, ps, active, _ = through([([mycam], [ME])] * 20 + reacting[:4], reacting)
+check("a short-lived reaction inset does not become the streamer's guest",
+      all(len(ii) == 1 and fc.same_place(ps[ii[0]]["face"], ME) for ii in active), active)
+_, ps, active, _ = through(reacting, reacting)
+check("two persistent corner cameras still work", all(len(ii) == 2 for ii in active), active)
+# Only one side has enough contrast to verify both perpendicular seams.
+# The other guest has an independent motion border in the paused room.
+primary = {"face": (0.1, 0.81, 0.04, 0.08), "panel": True, "steady": True, "own": True,
+           "edges": [0, 0.64, 0.2, 1], "at": list(range(13)), "hits": 17, "presence": 0.46}
+recurring = {"face": (0.82, 0.26, 0.07, 0.16), "steady": True, "own": True,
+             "edges": [0.65, 0, 1, 0.56], "at": list(range(15)), "hits": 18, "presence": 0.75}
+check("an established guest survives when only the opposite inset has two clear seams", fc._guest(recurring, primary))
+check("a brief reaction panel stays out", not fc._guest(dict(recurring, at=[1, 2, 3, 4], hits=2, presence=0.1), primary))
+check("a few weak hits on a prop do not outrank a persistent face",
+      not fc._inset(dict(primary, scores=[0.77, 0.82, 0.85], panel=False)))
+
+# A square camera in a corner and a wide camera midway down the side.
+# Faces move inside the room while the desktop stays paused. The vertical
+# stripe in the room is a shelf, not the end of the camera.
+samples = np.full((10, SH_, SW_), 26, dtype=np.uint8)
+samples[:, 316:, :126] = 172
+samples[:, 316:, 100:102] = 104
+for i, sample in enumerate(samples):
+    sample[350:425, 24 + i:60 + i] = 90 + i * 9
+points = list(range(len(samples)))
+bounds = fc._panel(samples, (0.07, 0.82, 0.04, 0.09), points)
+check("the whole inset, including the space above the head", bounds and np.allclose(bounds, [0, 316 / SH_, 126 / SW_, 1], atol=0.003), bounds)
+check("a desk with no camera edges has no inset", fc._panel(np.full_like(samples, 28), ME, points) is None)
+sample_ = np.full_like(samples, 24)
+sample_[:, 170:308, -180:] = 182
+mid_ = (0.84, 0.49, 0.043, 0.09)
+side_ = fc._panel(sample_, mid_, points)
+check("a side camera stops at both seams", side_ and np.allclose(side_, [460 / SW_, 170 / SH_, 1, 308 / SH_], atol=0.003), side_)
+sample_[6:] = 24
+check("the camera's two seams leave with it", side_ and fc._visible_panel(sample_, side_).tolist() == [True] * 6 + [False] * 4)
+# Desktop sharing can leave a taskbar below the webcam. A mic cuts
+# through part of its left side, but the inset reaches the screen edge.
+shared = np.full_like(samples, 32)
+shared[:, 290:437, :180] = 184
+shared[:, 290:350, :12] = 70
+shared[:, 459:] = 93
+floating = fc._panel(shared, (0.15, 0.76, 0.06, 0.12), points)
+check("a floating webcam stops above the desktop taskbar",
+      floating and np.allclose(floating, [0, 290 / SH_, 180 / SW_, 437 / SH_], atol=0.003), floating)
+# A thin black strip between a webcam and the screen's edge, beside a room full of other lines (6.51.1).
+lined = np.zeros_like(samples)
+lined[:, :150, :430] = 80
+lined[:, 150:, 430:600] = 80
+lined[:, :75, 430:634] = 12 + (np.arange(204) % 2 * 9).astype(np.uint8)
+lined[:, 75:150, 430:634] = 2 + (np.arange(204) % 2 * 9).astype(np.uint8)
+strip_ = fc._panel(lined, (0.83, 0.15, 0.045, 0.1), points)
+check("a thin strip beside the webcam isn't part of it", strip_ and np.allclose(strip_, [430 / SW_, 0, 634 / SW_, 150 / SH_], atol=0.004), strip_)
+# An outline that sways with the person is on one line in only some looks: it isn't where the webcam starts.
+swaying = np.full_like(samples, 32)
+swaying[:, 320:, :180] = 184
+for i in range(len(swaying)):
+    swaying[i, 330:470, :48 + (0, 3, 6, 3)[i % 4]] = 110
+whole_ = fc._panel(swaying, (0.15, 0.82, 0.06, 0.12), points)
+check("a swaying outline inside a webcam isn't its border", whole_ and whole_[0] == 0 and abs(whole_[2] - 180 / SW_) < 0.003, whole_)
+# The same keyframe looked at several times isn't a person holding still.
+rng_ = np.random.default_rng(3)
+busy_ = rng_.integers(0, 255, (SH_, SW_), np.uint8)
+again = np.stack([np.roll(busy_, 9 * (i // 4), axis=1) for i in range(16)])
+spot = {"at": list(range(16)), "face": (0.5, 0.5, 0.1, 0.15), "all": [(0.5, 0.5, 0.1, 0.15)] * 16}
+check("a moving person seen in repeated keyframes isn't a picture", not fc._picture(again, list(range(16)), spot))
+# A stream that switches between a full-screen camera and a webcam in the corner (6.51.1).
+rng2 = np.random.default_rng(5)
+part, seen_ = [], []
+for i in range(24):
+    look = rng2.integers(20, 60, (SH_, SW_), np.uint8)
+    corner = i % 4 == 0
+    if corner:
+        look[320:, :180] = 184
+    x_, y_, w_, h_ = (0.14 + 0.002 * (i % 3), 0.82, 0.05, 0.11) if corner else (0.5, 0.45, 0.16, 0.36)
+    fx, fy = int((x_ - w_ / 2) * SW_), int((y_ - h_ / 2) * SH_)
+    look[fy:fy + int(h_ * SH_), fx:fx + int(w_ * SW_)] = rng2.integers(90, 160, (int(h_ * SH_), int(w_ * SW_)), np.uint8)
+    part.append(look)
+    seen_.append([(x_ - w_ / 2, y_ - h_ / 2, x_ + w_ / 2, y_ + h_ / 2, 0.99)])
+part = np.stack(part)
+some_ = framing.part_time_webcam(seen_, part)
+check("a webcam that's only there part of the time is found, whole", some_ and np.allclose(some_["cam"], [0, 320 / SH_, 180 / SW_, 160 / SH_], atol=0.004)
+      and some_["seen"] < 0.5, some_)
+check("and isn't there when no look has one", framing.part_time_webcam([s for s in seen_ if s[0][0] > 0.3], part[[i for i in range(24) if i % 4]]) is None)
+mostly = {"layout": "full", "track": "auto", "cam_some": [0, 0.6, 0.3, 0.4], "confidence": 1.0, "reason": ""}
+check("Cam + game takes that box when you pick it", framing.fit(mostly, "split")["set"].get("cam") == [0, 0.6, 0.3, 0.4])
+check("and Auto-frame still follows the person by itself", framing.fit(mostly, "split", picked=False)["set"].get("layout") == "full"
+      and "cam" not in framing.fit(mostly, "split", picked=False)["set"])
+panel_raw = {"cams": [{"face": list(mid_), "panel": True, "edges": side_, "track": []}], "segs": [[0.0, [0]]]}
+panel_clip = fc.resolve(panel_raw, 0, 16, want=lambda n: 0.55)
+check("the picker and export receive the whole webcam even in a narrow cell",
+      side_ and panel_clip[0]["rects"] == [fc.panel_box(side_)] and "moves" not in panel_clip[0], panel_clip)
+check("a hand-drawn crop still wins inside a detected webcam",
+      fc.resolve(panel_raw, 0, 16, drawn=[[0.78, 0.4, 0.15, 0.2]])[0]["rects"] == [[0.78, 0.4, 0.15, 0.2]])
+
+# A browser player can carry a second, temporary inset while the
+# streamer's own webcam is off. Neither should fill the rest of the clip.
+page = {"face": (0.5, 0.5, 0.1, 0.22), "edges": [0.06, 0.16, 0.77, 0.87]}
+short_panel = (0.82, 0.4, 0.05, 0.10)
+small = np.full((16, SH_, SW_), 24, dtype=np.uint8)
+small[:5, 96:325, 450:] = 149
+for i, look in enumerate(small):
+    look[182:241, 290:340] = 80 + 8 * i
+    if i < 5:
+        look[175:220, 511:540] = 72 + 12 * i
+with mock.patch.object(fc, "_edges", side_effect=lambda frames, face, **kw: page["edges"] if face[0] < 0.6 else None):
+    pl, on = fc.cameras([2 * i for i in range(16)], [[F(page["face"])] + ([F(short_panel)] if i < 5 else []) for i in range(16)],
+                        [[] for _ in range(20)], small, [])
+check("a temporary sidebar player does not become the webcam on an embedded video", not any(on), on)
 
 # ---------------------------------------------------------------- 6.41.0: the camera's size, a bigger scene, a call, moving
 SIZED = {"kw": 5.5, "kh": 4.5, "ox": 0.5, "oy": 0.45}         # how someone cuts a whole camera

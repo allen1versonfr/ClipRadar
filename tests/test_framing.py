@@ -167,6 +167,12 @@ calm = np.random.default_rng(4).integers(0, 255, (9, 16, 3), dtype=np.uint8)
 other = np.random.default_rng(9).integers(0, 255, (9, 16, 3), dtype=np.uint8)
 big_ = lambda small: np.kron(small, np.ones((27, 20, 1), dtype=np.uint8))[:240, :320]  # noqa: E731
 frames = np.stack([big_(calm)] * 6 + [big_(other)] * 6)
+# Exercise every bin boundary, including black and white, against the original histogram.
+ramp = np.repeat(np.arange(256, dtype=np.uint8), 8).reshape(1, 256, 8, 1).repeat(8, axis=1).repeat(3, axis=3)
+for test_frames in (frames, ramp):
+    check("cut histograms and brightness agree exactly with the float path",
+          all(np.array_equal(a, b) and np.array_equal(c, d)
+              for (a, c), (b, d) in zip(framing.thumbs(test_frames), framing.thumbs(test_frames.astype(np.float32)))))
 check("a cut is found", framing.find_cuts(framing.thumbs(frames)) == [6], framing.find_cuts(framing.thumbs(frames)))
 moving = np.stack([np.roll(big_(calm), 24 * k, axis=1) for k in range(12)])
 check("a camera moving isn't a cut", framing.find_cuts(framing.thumbs(moving)) == [])

@@ -121,7 +121,9 @@ SERVER_MOVED = {
     "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "live_on_moment", "_live_delay",
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "keep_place", "_newer_edits", "live_view",
-                  "_session_ended"],
+                  "_session_ended",
+                  # 6.52.0: streams that ended, back in Review after a restart
+                  "restore_ended", "RESUME", "ENDED", "HOME_KEEPS", "KEEP_ENDED"],
     "previews": ["preview_path", "start_preview", "_framing_dir", "_warm_framing", "_auto_layout",
                  "_cams_for", "cams_view", "fix_framing", "faces_at", "follows",
                  "_framing_for", "PREVIEW_KEYS", "_preview_cache", "_preview_lock", "PREVIEW_CACHE_MAX",
@@ -142,7 +144,9 @@ STUDIO_MOVED = {
                      # 6.31.0: many uploads on one page
                      "DESC_BOX", "DETAILS_TRIES", "PRESS_AGAIN", "PRESSES", "PICKER", "SENT_QUIET", "SENT_STALL", "STALE", "_busy", "_used", "_ANY_SHOWN", "_CLOSE", "_CREATE", "_LIMIT", "_OVER", "_PROBLEM", "_SENDING",
                      "_UPLOAD_ITEM", "_again", "_create_menu", "_details", "_is_studio", "_no_language", "_refused", "_same_page", "sending", "wait_sent",
-                     "YT_THUMB", "THUMB_WAIT", "THUMB_LEFT", "_put_thumbnail"],    # 6.39.0: the thumbnail
+                     "YT_THUMB", "THUMB_WAIT", "THUMB_LEFT", "_put_thumbnail",    # 6.39.0: the thumbnail
+                     # 6.52.0: the dialog the video is in, its questions, and a thumbnail that has to show
+                     "WIZARD", "_IN", "_inner", "_ANYWAY", "_GOT_IT", "_GO_BACK", "_DIALOGS", "_OUT_DIALOGS", "_ASKED", "_SAYS", "_CHECKING", "GOT_IT_AFTER", "CHECKS_AGAIN", "CHECKS_GIVE", "THUMB_SHOW", "_THUMB_BOXES", "_THUMB_SHOWS", "_THUMB_DONE", "_thumbnail"],
                         # 6.6.5: a tab still sending a video is left alone
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}

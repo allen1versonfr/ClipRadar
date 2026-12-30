@@ -35,13 +35,15 @@ HALLUCINATION = re.compile(r"thank(s| you) for watching|subscribe|♪|amara\.org
 GEM_ID = 10000
 
 
-def sentences(words: list) -> list:
+def sentences(words: list, max_seconds: float = 0) -> list:
+    """Optionally break up long runs of automatic captions with no sentence marks."""
     out, cur = [], []
     for w in words:
         txt = (w.get("word") or "").strip()
         if not txt:
             continue
-        if cur and (w["start"] - cur[-1]["end"] > 0.7 or w.get("turn")):     # a pause, or someone else speaks
+        if cur and (w["start"] - cur[-1]["end"] > 0.7 or w.get("turn")
+                    or (max_seconds and w["start"] - cur[0]["start"] >= max_seconds)):
             out.append(cur)
             cur = []
         cur.append(w)

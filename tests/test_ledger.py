@@ -252,6 +252,36 @@ def t_hooks():
     b.stop()
 
 
+def t_older_file():
+    """A project file saved before you decided, read after it (issue 325): your decision stays."""
+    b = Box()
+    wd = b.folder("vod", TW, clips=[clip(1, 100.0), clip(2, 300.0), clip(3, 500.0)])
+    pr = {"workdir": wd, "source": TW["source"], "streamer": "jason", "live": ""}
+    b.catch_up(wd)
+    saved = os.path.join(wd, "project.json")
+    os.utime(saved, (time.time() - 60, time.time() - 60))
+    ledger.decision(pr, clip(1, 100.0), "skip")
+    ledger.decision(pr, clip(2, 300.0), "keep")
+    ledger.folder_saved(wd)                 # the save from before the decisions, read after them
+    ledger.flush()
+    decided = "SELECT decision FROM moments ORDER BY peak"
+    check("a file saved before a skip or a keep doesn't take it back",
+          b.rows(decided) == [("skipped",), ("kept",), ("",)], b.rows(decided))
+    check("... nor adds an undo", b.one("SELECT count(*) FROM events WHERE kind='undone'") == 0)
+    b.folder("vod", TW, clips=[clip(1, 100.0, "skipped"), clip(2, 300.0), clip(3, 500.0, "kept")])
+    os.utime(saved, (time.time() + 60, time.time() + 60))
+    b.catch_up(wd)
+    check("a file saved after it still counts: an undo, and a keep the hook missed",
+          b.rows(decided) == [("skipped",), ("",), ("kept",)], b.rows(decided))
+
+    # what older versions left: your skip is the newest event, but the moment lost it. The next pass puts it back
+    ledger.write(lambda c: c.execute("UPDATE moments SET decision=''"))
+    b.catch_up()
+    check("a decision of yours that was taken back this way is restored; one you undid isn't",
+          b.rows(decided)[:2] == [("skipped",), ("",)], b.rows(decided))
+    b.stop()
+
+
 def t_import_twice_and_resume():
     b = Box(start=False)
     for i in range(6):
@@ -693,7 +723,7 @@ def t_queue_full():
         ledger._q, ledger.MAX_QUEUE = old_q, old
 
 
-for t in (t_identity, t_hooks, t_import_twice_and_resume, t_lost_render_hook, t_alias_not_moment, t_moved_file,
+for t in (t_identity, t_hooks, t_older_file, t_import_twice_and_resume, t_lost_render_hook, t_alias_not_moment, t_moved_file,
           t_migrations, t_damaged, t_threads, t_speed, t_never_fails, t_off_and_missing, t_delete_keeps_history,
           t_started_at, t_live_to_vod, t_queue_full):
     try:

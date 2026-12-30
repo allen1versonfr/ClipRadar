@@ -14,7 +14,6 @@ replaces it here (storage._remove = fake), where the code that calls it looks it
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import time
@@ -227,13 +226,14 @@ def hide_recent(workroot: str, source: str) -> int:
     n = 0
     if not source or not os.path.isdir(workroot):
         return 0
-    for d in os.listdir(workroot):
-        meta_p = os.path.join(workroot, d, "meta.json")
-        try:
-            m = json.load(open(meta_p, encoding="utf-8"))
-        except Exception:
-            continue
-        if m.get("source") == source:
+    import samestream
+    metas = samestream.folders([workroot])
+    of = samestream.origins(metas)
+    # 6.52.0: the whole stream's, or its export would take the row's place
+    gone = {samestream.norm(of[wd]) for wd, m in metas.items() if m.get("source") == source}
+    for wd, m in metas.items():
+        meta_p = os.path.join(wd, "meta.json")
+        if samestream.norm(of[wd]) in gone:
             m["recent_hidden"] = time.time() + 1
             persist.write_json(meta_p, m, indent=1)
             n += 1
@@ -242,30 +242,25 @@ def hide_recent(workroot: str, source: str) -> int:
 
 def recent_projects(workroot: str, limit: int = 8) -> list:
     from engine import project_video
-    out = []
-    if not os.path.isdir(workroot):
-        return out
-    for d in os.listdir(workroot):
-        meta_p = os.path.join(workroot, d, "meta.json")
-        if not os.path.exists(meta_p):
-            continue
-        try:
-            m = json.load(open(meta_p, encoding="utf-8"))
-        except Exception:
-            continue
+    import samestream
+    streams: dict = {}               # 6.52.0: one row for a stream, not another for its exported VOD
+    metas = samestream.folders([workroot])
+    of = samestream.origins(metas)
+    for wd, m in metas.items():
+        d = os.path.basename(wd)
         src = m.get("source", "")
-        if m.get("live"):
-            continue
         if float(m.get("recent_hidden") or 0) > float(m.get("updated") or 0):
             continue                    # 5.45.0: taken off Recent, until it's opened again (that saves it, newer)
         if not src or (m.get("local") and not os.path.exists(src)):
             continue
         if not m.get("local") and not project_video(os.path.join(workroot, d)):
             continue
-        out.append({"title": m.get("title", d), "source": src, "updated": m.get("updated", 0),
+        streams.setdefault(samestream.norm(of[wd]), []).append(
+                   {"title": m.get("title", d), "source": src, "updated": m.get("updated", 0),
                     "duration": m.get("duration", 0), "review": m.get("review"),
                     # 6.21.0: Home › Your streams: how loud it was, and its picture (a video saved before has no signal)
                     "signal": m.get("signal") or None, "cover": m.get("cover") or "", "workdir": os.path.join(workroot, d)})
+    out = [samestream.newest_reviewed(rows) for rows in streams.values()]
     out.sort(key=lambda x: -x["updated"])
     return out[:limit]
 

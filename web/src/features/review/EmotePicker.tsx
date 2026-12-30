@@ -24,7 +24,7 @@ export function EmotePicker({ pid, onPick, onClose }: { pid: string; onPick: (na
       api(TitleEmotes, `/api/title-emotes?q=${encodeURIComponent(q.trim())}&pid=${encodeURIComponent(pid)}`)
         .then(r => { if (on) { setFound(r); setFoundFor(q.trim()); setError(r.error) } })
         .catch((e: unknown) => { if (on) setError(e instanceof Error ? e.message : String(e)) })
-    }, q ? 300 : 0)
+    }, q ? 140 : 0)
     return () => { on = false; clearTimeout(t) }
   }, [q, pid])
   async function choose(name: string, id: string) {
@@ -62,8 +62,8 @@ export function EmotePicker({ pid, onPick, onClose }: { pid: string; onPick: (na
               <section key={from} aria-label={head}>
                 <h3 className="sub">{head}</h3>
                 <ul>{mine.map(e => (
-                  <li key={e.id}><button type="button" title={e.name} onClick={() => void choose(e.name, e.id)} data-testid="rv-emote">
-                    <img src={pictureOf(e.id, e.animated)} alt="" loading="lazy" /><span>{e.name}</span></button></li>))}</ul>
+                  <li key={e.id}><button type="button" title={e.name} disabled={waiting || picking} onClick={() => void choose(e.name, e.id)} data-testid="rv-emote">
+                    <img src={pictureOf(e.id, e.animated)} alt="" loading="lazy" decoding="async" /><span>{e.name}</span></button></li>))}</ul>
               </section>)
           })}
         </div>

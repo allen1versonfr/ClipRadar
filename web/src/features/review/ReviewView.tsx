@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { whyPicked } from './whyPicked'
 import { api, ApiError } from '../../api/client'
 import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Sounds, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
@@ -443,17 +443,41 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
   // Layout › Facecam › Follow by itself: the boxes over this clip, and your corrections (also who Follow face follows)
   const upNext = c && !yt ? nextTodo(clips, c) : undefined
   const camBox = useCams(c, upNext && upNext !== base ? upNext : undefined, eo, m => toast(m, 'err'))
-  // the Layout tab shows the moment you're paused at, else one well into the clip
-  const [pausedAt, setPausedAt] = useState<number | null>(null)
-  useEffect(() => { setPausedAt(null) }, [cur])
-  useEffect(() => {
-    if (tab !== 'layout') return
-    const t = setInterval(() => {
-      const v = getVideo()
-      if (v && v.paused && v.readyState >= 2 && c && v.currentTime > c.start + 0.2 && v.currentTime < c.end) setPausedAt(v.currentTime)
-    }, 300)
-    return () => clearInterval(t)
-  }, [tab, getVideo, c?.start, c?.end])
+  // Freeze the decoded frame on entry, then only on pause or a completed seek.
+  // Never seek the player or show the previous clip's frame during navigation.
+  const [layoutSnapshot, setSnapshot] = useState<{ key: string; at: number; url: string } | null>(null)
+  const frameKey = tab === 'layout' ? JSON.stringify([cur, c?.pid, c?.vod || meta?.vod, c?.start, c?.end]) : ''
+  const layoutFrame = tab === 'layout' && layoutSnapshot?.key === frameKey ? layoutSnapshot : null
+  useLayoutEffect(() => {
+    if (tab !== 'layout') { setSnapshot(null); return }
+    const v = getVideo(), start = c?.start, end = c?.end
+    if (!v || start == null || end == null) return
+    let previous = -1
+    function capture() {
+      if (!v || start == null || end == null || v.seeking || v.readyState < 2 || !v.videoWidth ||
+          v.currentTime < start || v.currentTime >= end || v.currentTime === previous) return
+      const at = v.currentTime
+      previous = at
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.min(1280, v.videoWidth)
+      canvas.height = Math.max(1, Math.round(canvas.width * v.videoHeight / v.videoWidth))
+      try {
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
+        setSnapshot({ key: frameKey, at, url: canvas.toDataURL('image/jpeg', 0.91) })
+      } catch { setSnapshot(null) } // restricted sources use the server frame
+    }
+    capture()
+    v.addEventListener('pause', capture)
+    v.addEventListener('seeked', capture)
+    v.addEventListener('loadeddata', capture)
+    return () => {
+      v.removeEventListener('pause', capture)
+      v.removeEventListener('seeked', capture)
+      v.removeEventListener('loadeddata', capture)
+    }
+  }, [tab, frameKey, getVideo, c?.start, c?.end])
 
   // following the face (Layout › Follow the face): the crop's path for this clip, worked out by Clip Radar
   const trackFor = c
@@ -1282,7 +1306,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     onTry={key => { hushSounds(); void playSound(key, (player.current?.userMuted() ? 0.6 : player.current?.level() ?? 1) * Number(eo.sfx_volume ?? 100) / 100) }}
                     onSeek={t => { const vid = getVideo(); if (vid) { vid.currentTime = clamp(t, c.start, c.end - 0.05); void vid.play().catch(() => {}) } }}
                     onFolder={() => { api(Ok, '/api/sfx/folder', {}).then(() => toast('Put your sounds in the folder that opened, then come back here.')).catch(e => toast(err(e), 'err')) }} />}
-              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameAt={pausedAt ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
+              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameUrl={layoutFrame?.url ?? ''} frameAt={layoutFrame?.at ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
                                                 cams={camBox.cams} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}

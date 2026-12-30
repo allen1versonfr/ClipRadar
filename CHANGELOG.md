@@ -5,6 +5,91 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.52.2] - 30/12/2026
+
+### Fixed
+- **History no longer forgets clips you kept or skipped.** When Clip Radar read a stream's file from before you pressed Keep
+  or Skip, it put the clip back to undecided in History. An older file no longer changes a newer decision, and the decisions
+  lost this way come back the first time this version starts.
+- **Keeps, skips and edits on a live stream's moments are saved right away, also after the stream ended.** They were only
+  written to disk when the stream found another moment or ended, so a restart could bring those moments back as not reviewed.
+
+## [6.52.1] - 30/12/2026
+
+### Fixed
+- **Edits in Moments are saved right away again.** After a few trims or layout changes in a row, Clip Radar searched for the
+  facecam several times at once. Until those searches finished, no edit was saved, including Undo all edits, and closing Clip
+  Radar in that time lost it. It now searches once at a time and skips the searches that are already out of date.
+
+## [6.52.0] - 30/12/2026
+
+### Changed
+- **A stream and its exported VOD are one stream.** Opening either one shows the moments you kept, skipped and edited in the
+  other, and Home lists the stream once. This works for downloaded VODs as well as live recordings, and for exports made
+  before this version when their name and length match. The flagged words, the suggested segments and your edit in Segments
+  come along too.
+- **New edits in Segments add the stream's date to their names**, and so to their YouTube titles. Untick Add the stream's date
+  for an edit without it. An exported VOD's YouTube title starts with the stream's own title and date.
+
+### Fixed
+- **A stream you worked on in the evening is still there in the morning.** A live stream of six hours or more left Moments as
+  soon as it ended, and an opened VOD left it half an hour after it was ready. Open videos now stay listed, and a stream that
+  ended stays for three days, also after Clip Radar restarts or updates itself.
+- Hide on Home no longer takes a stream out of Moments too.
+- **The content check keeps working on saved streams.** Flags you muted or dismissed on a live moment came back empty in the
+  saved stream, and a clip nobody had listened to yet said nothing was flagged. It now says it hasn't been checked.
+- **YouTube: Publish anyway is pressed, not Got it.** Clip Radar now finds the button by its words, in whichever window YouTube
+  asks. If Got it is the only button, it is pressed and Publish is tried again while YouTube checks the video, for up to five
+  minutes.
+- **YouTube: buttons are only pressed in the upload window your video is in**, not in one left over from the video before.
+- **YouTube: a thumbnail counts as added only once YouTube shows it.** It's put in again if YouTube drops it, and you're told
+  when it may be missing.
+- YouTube: an upload stops right away, and says why, when YouTube closes its window or the day's upload limit is reached.
+- YouTube: dates in titles use normal slashes, so searching for the date finds the video, and a long title keeps its date.
+- YouTube: the description of a VOD opened from a file on your PC no longer includes where that file is.
+- Your edits in Segments have a backup copy, so a file that can't be read no longer empties the list.
+
+## [6.51.1] - 30/12/2026
+
+### Fixed
+- Auto-frame finds a webcam that's only on screen for part of a stream, when the rest is a full-screen camera.
+  From half the video on it picks Cam + game. With less, it keeps following the person, and Cam + game or
+  Cam only get the right box when you pick them.
+- Auto-frame no longer boxes a tiny avatar when a real webcam is there.
+- A webcam's box no longer takes in a thin strip of the page, like a scroll bar, between it and the screen's edge.
+
+## [6.51.0] - 30/12/2026
+
+### Fixed
+- Windows follows the display scale when moving Clip Radar between monitors.
+  Paused previews draw titles and boxes at the screen resolution up to 1920 px.
+- Facecam tracking checks for changing thumbnails and stationary props beside a moving streamer.
+  Layout uses the current video frame when available so you can draw the box immediately.
+- Auto-frame measures the edges of a desktop webcam and keeps its full box as the streamer
+  leans or turns away. It checks for size changes and ignores brief browser and game portraits.
+  The box stops above a taskbar under the webcam and isn't narrowed by the outline of someone who sways.
+- 7TV searches load the channel and public results together. Repeat searches reuse recent results,
+  and titles with several emotes can load their pictures together.
+
+## [6.50.0] - 29/12/2026
+
+### Changed
+- **Vlog ranking now works up to five hours.** For uploads longer than an hour, captions must cover at least half the
+  seconds. Videos with chat keep their stream ranking.
+- **When Most replayed is missing**, a timed comment and the surrounding half minute help distinguish a scene
+  from a brief spike. With the graph hidden on the same 57 vlogs, automatic picks covered 111 of 275 peaks
+  (109 before). At five 30-second clips per video, 71 peaks were covered (68 before).
+- When automatic captions run together for minutes and the first pass finds no standout lines, Clip Radar tries
+  shorter phrases. This can recover a reaction without changing the original captions.
+
+## [6.49.0] - 29/12/2026
+
+### Changed
+- **Vlog picks follow Most replayed and scene breaks.** On captioned uploads without chat that use vlog ranking, a
+  high point in YouTube's replay graph can earn a clip even during quiet action. Automatic cuts use nearby chapters
+  and pauses in the captions to keep the setup and reaction together. On 57 vlogs with the graph available, the
+  clips covered 259 of 275 replay peaks, up from 232, with fewer clips. With the graph hidden both covered 109.
+
 ## [6.48.0] - 29/12/2026
 
 ### Changed

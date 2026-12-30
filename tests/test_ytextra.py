@@ -271,8 +271,60 @@ m0, m1 = VR._moments(told.heard, 20, 36), VR._moments(told.score, 20, 36)
 check("vlog: the best moments have the scores the best moments had", np.allclose(m0[:8], m1[:8], atol=.05), (m0[:8], m1[:8]))
 check("vlog: the parts still add up to the score", abs(sum(detect.breakdown(told, 705).values()) - told.score[705]) < .2,
       (detect.breakdown(told, 705), told.score[705]))
-for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0]), ("over an hour", vlog(n=3700)[0])):
+for why, a_ in (("with chat", vlog(has_chat=True)[0]), ("without captions", vlog(words=False)[0])):
     check(f"{why}: ranked as before", a_.rewatch is None and a_.heard is None)
+
+# Long edited uploads use the same path. Keep sparse captions and chat-driven streams out.
+for seconds in (3601, 4240, 5 * 3600):
+    extended, long_data = vlog(n=seconds)
+    check(f"vlog: handles {seconds} seconds end to end", extended.rewatch is not None
+          and len(extended.rewatch) == seconds and np.isfinite(extended.score).all()
+          and bool(engine.pick_clips(extended, 3)))
+check("vlog: chat stays on stream ranking at five hours", VR.curve(dataclasses.replace(extended, has_chat=True), long_data) is None)
+long_data["words"] = long_data["words"][:VR.MIN_WORDS * 5]
+check("vlog: too little speech for five hours", VR.curve(extended, long_data) is None)
+check("vlog: longer than five hours keeps the prior ranking", vlog(n=18001)[0].rewatch is None)
+
+unpunctuated = [{"start": i / 3, "end": (i + 1) / 3, "word": "word"} for i in range(900)]
+for pos, token in enumerate(("wait", "what", "actually", "no", "shot"), 450):
+    unpunctuated[pos]["word"] = token
+flat_track = Y.caption_signal(flat(False), unpunctuated)
+check("vlog: one continuous caption can still have a reaction", flat_track is not None
+      and flat_track[150:157].max() == 1 and not flat_track[15:120].any())
+check("vlog: scoring leaves the imported words alone", len(unpunctuated) == 900 and unpunctuated[450]["word"] == "wait")
+signal = np.zeros(120, np.float32)
+signal[70:80] = 1
+context = VR.rank(np.zeros(120), None, signal)
+check("vlog: a timestamp supports setup and payoff nearby", context[55] > 0 and context[90] > 0 and not context[10])
+check("vlog: no replay or timestamps leaves the model order alone", VR.rank(extended.rewatch, None) is extended.rewatch)
+check("vlog: graph visible keeps its order", np.array_equal(VR.rank(np.zeros(120), signal, signal),
+                                                         VR.rank(np.zeros(120), signal)))
+
+# A graph plateau should name a single moment. Its neighbours can have louder sound.
+base = np.zeros(12, np.float32)
+graph = np.array([0, 0, .1, 0, .9, .9, .9, .9, 0, .5, 0, 0], np.float32)
+check("vlog: distinct replay highs, flat top counted once", np.flatnonzero(VR.rank(base, graph)).tolist() == [6, 9])
+check("vlog: ranking leaves the fallback intact", not base.any())
+scene, meta = vlog(quiet=(470, 476))
+meta["chapters"] = [[0, 500, "Setup"], [500, 1200, "Next"]]
+meta["heatmap"] = [[i, i + 12, .95 if i == 480 else .1] for i in range(0, 1200, 12)]
+Y.apply(scene, meta)
+scene.combine(0)
+check("vlog: the replay centre gets a pick even without a loud moment",
+      engine.pick_clips(scene, 1)[0].peak == 486)
+check("vlog: the next line after a pause and the chapter are scene breaks", scene.scene_cuts == [0, 476, 500, 1200])
+check("vlog: keep setup and payoff inside the scene", VR.scene_bounds(scene.scene_cuts, 469, 507, 486, 15, 45) == (476, 500))
+check("vlog: a short scene cannot override the minimum", VR.scene_bounds(scene.scene_cuts, 469, 507, 486, 30, 45) == (469, 507))
+fixed = engine.pick_clips(scene, 1, length=22)[0]
+check("vlog: fixed length still applies", fixed.end - fixed.start == 22)
+check("vlog: a graph without highs leaves the model order alone",
+      np.array_equal(VR.rank(scene.rewatch, np.zeros(1200)), scene.rewatch))
+scene.combine(0, {"replay": 0})
+fallback, _ = vlog(quiet=(470, 476))
+Y.apply(fallback, {**meta, "heatmap": []})
+fallback.combine(0)
+check("vlog: turning replay off removes its anchor", np.allclose(scene.score, fallback.score))
+check("vlog: a subclip has its own scene times", scene.part(450, 550).scene_cuts == [0, 26, 50, 100])
 same = np.zeros(300, np.float32)
 check("nothing to tell apart: nothing breaks, nothing is made up", np.isfinite(VR.reorder(same, same)).all() and not VR.reorder(same, same).any())
 

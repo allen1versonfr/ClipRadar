@@ -997,7 +997,7 @@ class Handler(BaseHTTPRequestHandler):
                     S.jobs.pop(job["id"], None)
             def drop(sess):
                 if sess.status not in live_glue.LIVE_ON:
-                    sess.started = 0                    # drops out of the list
+                    sess.hidden = True                  # its moments stay in Review, as a finished video does (6.52.0)
             if body.get("all"):
                 for job in [j for j in list(S.jobs.values()) if j.get("kind") == "analyze"]:
                     forget(job)
@@ -2173,8 +2173,7 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 return self._err("That clip is gone.", 404)
             S._apply_clip_state(pr, d, body)
-            if not pr.get("live"):
-                S.save_project_soon(body["pid"], float(body.get("delay", 0.5) or 0))
+            S.save_project_soon(body["pid"], float(body.get("delay", 0.5) or 0))    # 6.52.2: a live moment too
             return self._json({"ok": True})
 
         if p == "/api/listen":

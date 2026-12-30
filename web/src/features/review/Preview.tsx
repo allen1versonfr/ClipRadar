@@ -40,13 +40,42 @@ export function Preview({ clip, video, thumb, opts, marks, safety, replace, trac
   const scale = 960 / Math.max(ow, oh), W = Math.round(ow * scale / 2) * 2, H = Math.round(oh * scale / 2) * 2
 
   useEffect(() => {
-    let raf = 0
-    const draw = () => {
+    const canvas = cv.current
+    if (!canvas) return
+    // Size the paused image to the display's pixels. Keep playback at its
+    // original budget and never change the coordinate space during a drag.
+    let cssExtent = 0, raf = 0, lastDraw = 0, lastTime = -1
+    let lastProps: typeof p.current | undefined
+    // The app has its own zoom on top of Windows scaling. The observer's
+    // contentRect is before zoom, so measure the painted rectangle on resize.
+    const measure = () => {
+      const rect = canvas.getBoundingClientRect()
+      cssExtent = Math.max(rect.width, rect.height)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(canvas)
+    measure()
+    window.addEventListener('resize', measure)
+    const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
       const el = cv.current, g = el?.getContext('2d')
       if (!el || !g) return
+      const v = video(), img = frame.current
+      const paused = v?.paused && !v.seeking && v.readyState >= 2
+      const extent = paused ? Math.min(1920, Math.max(960, cssExtent * window.devicePixelRatio)) : 960
+      const w = Math.round(W * extent / 1920) * 2, h = Math.round(H * extent / 1920) * 2
+      if (!drag.current && (el.width !== w || el.height !== h)) {
+        el.width = w
+        el.height = h
+      } else if (paused && extent > 960 && !drag.current && !inside.current && lastTime === v.currentTime &&
+                 lastProps === p.current && now - lastDraw < 150) {
+        return  // idle: allow late fonts or emotes to appear without redrawing at 4K every refresh
+      }
+      lastDraw = now
+      lastTime = v?.currentTime ?? -1
+      lastProps = p.current
       const { clip: c, opts: o, marks: ms, safety: sf, replace: rp, track: tr, cams: cs, extras: ex, guides: gd } = p.current
-      const Wd = el.width, Ht = el.height, v = video(), img = frame.current
+      const Wd = el.width, Ht = el.height
       g.fillStyle = '#000'; g.fillRect(0, 0, Wd, Ht)
       hits.current = {}
       let src: CanvasImageSource | null = null, sw = 0, sh = 0
@@ -90,8 +119,8 @@ export function Preview({ clip, video, thumb, opts, marks, safety, replace, trac
       if (sel) drawSelection(g, hits.current[sel], !!drag.current)
     }
     raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [video])
+    return () => { cancelAnimationFrame(raf); observer?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [video, W, H])
 
   const pt = (e: PointerEvent) => {
     const r = cv.current!.getBoundingClientRect()

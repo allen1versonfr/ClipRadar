@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import { type CamSeg, ExportFormat, FramingSuggest } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
@@ -243,8 +243,8 @@ const CAM_TRACK: Array<[string, string, string]> = [
     + 'Fix a box by dragging: Clip Radar remembers how you cut it for this streamer. Where no face is found, the box you drew is used.'],
   ['off', 'Fixed', 'The box stays exactly where you draw it, in every clip.']]
 
-export function LayoutPanel({ opts, set, pid, thumb = '', frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, camsBusy = false, onFix }: {
-  opts: RenderOpts; set: SetOpts; pid: string; frameAt: number
+export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, camsBusy = false, onFix }: {
+  opts: RenderOpts; set: SetOpts; pid: string; frameAt: number; frameUrl?: string | undefined
   /** a picture of the clip, for the Look choices */
   thumb?: string; framePresets: Preset[]; trackNote: string
   onSavePresets: (list: Preset[]) => Promise<void>
@@ -293,6 +293,16 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameAt, framePresets,
     set({ cam: left[0]!, cams: left.slice(1), layout_auto: false })
     setCamAt(Math.max(0, ci - 1))
   }
+  // The parent captures in a layout effect. Don't launch FFmpeg from the
+  // first render while the player is handing us an already decoded frame.
+  const fallback = `/api/frame/${pid}?t=${shownAt}`
+  const [serverFrame, setServerFrame] = useState('')
+  useEffect(() => {
+    if (frameUrl !== '') return
+    const timer = setTimeout(() => setServerFrame(fallback), 150)
+    return () => clearTimeout(timer)
+  }, [frameUrl, fallback])
+  const image = frameUrl || (frameUrl === undefined || serverFrame === fallback ? fallback : '')
   const picker = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; prev: number[] }>(undefined)
   const rel = (e: PointerEvent) => {
@@ -347,7 +357,7 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameAt, framePresets,
         <div className="fld">Facecam
           {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => { setDraft(null); set({ cam_track: v }) }} />}
           <div ref={picker} className="rv-picker" data-testid="rv-picker"
-               onPointerDown={e => { const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
+               onPointerDown={e => { if (!image) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
                onPointerMove={e => {
                  const d = drag.current
                  if (!d) return
@@ -369,7 +379,8 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameAt, framePresets,
                    onFix?.({ do: 'learn', t: shownAt, box: cam })
                  }
                }}>
-            <img src={`/api/frame/${pid}?t=${shownAt}`} alt="A frame from the stream" draggable={false} />
+            {image ? <img src={image} alt="A frame from the stream" draggable={false} />
+              : <div style={{ aspectRatio: '16 / 9' }} role="status">Loading frame…</div>}
             {rects.map((b, i) => [i === ci ? cam : b, i] as const).map(([r, i]) => (
               <div key={i} className={`rv-cambox${i === ci ? '' : ' other'}`} data-testid="rv-cambox"
                    style={{ left: `${r[0]! * 100}%`, top: `${r[1]! * 100}%`, width: `${r[2]! * 100}%`, height: `${r[3]! * 100}%` }}>

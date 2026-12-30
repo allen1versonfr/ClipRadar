@@ -28,6 +28,7 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
 <body><h1>Upload videos</h1>
 <ytcp-uploads-file-picker><button onclick="document.getElementById('f').click()">Select files</button>
 <input id=f type=file name=Filedata style="display:none"></ytcp-uploads-file-picker>
+<ytcp-uploads-dialog>
 <div id=details hidden>
   <div id=title-textarea><div id=textbox contenteditable=true aria-label="Add a title that describes your video"></div></div>
   <ytcp-video-info>Video link <a href="https://youtube.com/shorts/BGQWPY4IigY">https://youtube.com/shorts/BGQWPY4IigY</a></ytcp-video-info>
@@ -43,7 +44,6 @@ UPLOAD = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
   </div>
   <button id=publish onclick="window.__published = true">Publish</button>
 </div>
-<ytcp-uploads-dialog>
   <button id=next-button onclick="window.__step++; if (window.__step >= 3) { this.hidden = true; document.getElementById('vis').hidden = false }">Next</button>
   <div id=vis hidden>
     <tp-yt-paper-radio-button name=PRIVATE onclick="window.__vis = 'PRIVATE'; pick(this)">Private</tp-yt-paper-radio-button>

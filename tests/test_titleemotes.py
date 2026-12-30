@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import zlib
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,6 +111,29 @@ check("spelling leaves an emote's name alone", spelling.fix("dont :teh:")[0].end
 
 # ---------------------------------------------------------------- which picture
 r = te.search("k", "1")
+# A cold lookup must overlap the independent requests even when one service stalls.
+barrier = threading.Barrier(2)
+
+
+def rendezvous(*args):
+    barrier.wait(timeout=3)
+    return []
+
+
+with patch.object(te, "channel", rendezvous), patch.object(te, "_post", rendezvous):
+    check("a cold channel and a public query overlap", not te.search("cold", "9")["error"])
+before_search = len(hits)
+check("reopening the picker uses both cached lists", te.search("k", "1") == r and len(hits) == before_search)
+check("the public cache never carries another streamer's aliases", all(x["from"] != "channel" for x in te.search("k")["items"]))
+# Reuse 7TV's alias metadata already received from the chat lookup.
+import emotes  # noqa: E402
+
+with patch.object(emotes, "_get", return_value={"emote_set": {"emotes": [{"id": OWN, "name": "WaveAlias", "data": {"flags": 0}}]}}):
+    emotes._fetch_lists("3333", lambda m: None)
+with patch.object(emotes, "_get", side_effect=AssertionError("duplicate channel lookup")):
+    check("the chat fetch also primes titles, including channel aliases", te.find("WaveAlias", "3333") == OWN)
+
+
 check("the channel's own come first, each once", [(e["name"], e["id"], e["from"]) for e in r["items"]][:2] == [("KEKW", OWN, "channel"), ("KEKW", TOP, "7tv")], r)
 check("nothing marked as sexual, or that can't be written in a title", not {"rude", "xx", "with space"} & {e["name"] for e in te.search("", "1")["items"]})
 check("the channel's own is what its titles mean", te.find("KEKW", "1") == OWN)

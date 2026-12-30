@@ -38,6 +38,14 @@ import studio_auto  # noqa: E402  shared plumbing, read as studio_auto.<name> at
 YT_TITLE_MAX = 100            # YouTube's title limit (characters)
 
 
+_ANY_SHOWN = "(function shown(e) { return !!e && (e.getClientRects().length > 0 || [...e.children].some(shown)) })"
+# 6.52.0: the upload dialog the video went into (upload_youtube keeps it), or before that the newest open one. Everything typed, picked or pressed for a
+# video is looked for in it alone. Controls were taken from anywhere on the page: the dialog of the video before, or the
+# video list behind it. (The whole page only when YouTube has no element of that name at all.)
+WIZARD = ("(() => { const shown = " + _ANY_SHOWN + ", all = [...document.querySelectorAll('ytcp-uploads-dialog')].filter(e => shown(e)), "
+          "mine = window.__clipradar_dialog; if (!mine) return all.pop() || null; if (all.includes(mine)) return mine; "
+          "return all.filter(d => ![...d.querySelectorAll('ytcp-uploads-file-picker')].some(e => shown(e))).pop() || null })()")
+_IN = f"({WIZARD} || (document.querySelector('ytcp-uploads-dialog') ? document.createElement('i') : document))"
 # How YouTube Studio's upload dialog is recognised. Each is a JavaScript expression run in the page.
 YT = {
     # the hidden file box behind "Select files"
@@ -56,13 +64,13 @@ YT = {
 # of the details step; the description's own box is never taken for it.
 # 6.31.0: the box you can see first. One Studio page now takes several uploads, and the dialogs of the ones before can
 # stay in it, hidden: their boxes, link and "Video published" are never this video's.
-DESC_BOX = ("(() => { const all = [...document.querySelectorAll('#description-textarea #textbox, ytcp-video-description "
+DESC_BOX = ("(() => { const all = [..." + _IN + ".querySelectorAll('#description-textarea #textbox, ytcp-video-description "
             "[contenteditable=true], [contenteditable=true][aria-label*=viewers i]')]; "
             "return all.find(e => e.getClientRects().length) || all[0] || null })()")
 TITLE_BOX = ("(() => { const d = " + DESC_BOX + "; "
-             "const all = [...document.querySelectorAll('#title-textarea #textbox'), ...document.querySelectorAll("
-             "'ytcp-video-title [contenteditable=true]'), ...document.querySelectorAll('[contenteditable=true][aria-label*=title i]'), "
-             "...document.querySelectorAll('ytcp-uploads-dialog [contenteditable=true], #textbox[contenteditable=true]')]"
+             "const w = " + _IN + "; const all = [...w.querySelectorAll('#title-textarea #textbox'), ...w.querySelectorAll("
+             "'ytcp-video-title [contenteditable=true]'), ...w.querySelectorAll('[contenteditable=true][aria-label*=title i]'), "
+             "...w.querySelectorAll('[contenteditable=true]')]"
              ".filter(e => e !== d && !e.closest('#description-textarea, ytcp-video-description')); "
              "return all.find(e => e.getClientRects().length) || all[0] || null })()")
 TITLE_SETTLE = 3            # times the title is looked at again after the description: YouTube may put the file's name back
@@ -72,7 +80,7 @@ TITLE_SETTLE = 3            # times the title is looked at again after the descr
 # PC (scripts/studio_check.py --site youtube) checks them against YouTube itself.
 def _dialog_control(selector: str) -> str:
     """The active instance of a Studio control; old steps can leave hidden duplicates in the DOM."""
-    return (f"[...document.querySelectorAll({json.dumps(selector)})].find(e => e.getClientRects().length "
+    return (f"[...{_IN}.querySelectorAll({json.dumps(selector)})].find(e => e.getClientRects().length "
             "&& getComputedStyle(e).visibility === 'visible') || null")
 
 
@@ -100,27 +108,45 @@ YT_DIALOG = {
 }
 # 5.33.0: pressing Publish (or Schedule) while YouTube is still running its copyright checks brings up "We're still
 # checking your content" with Go back and Publish anyway: it sat there, and the upload ended "YouTube didn't say it's out".
-# With Press Post for me on, Publish anyway is pressed (you chose to publish). Found by its element, else by a shown
-# dialog that says it's still checking; its button by id, else by its words. Kept apart from YT_DIALOG as YT_LINK is.
+# With Press Post for me on, Publish anyway is pressed (you chose to publish).
+# 6.52.0: YouTube changed that question: Publish anyway is where it was, in the other button's place, or not there at all
+# (only Got it). It was found by the place of its button, so Got it was pressed, and only in the first such dialog, which
+# could be an old one left in the page. Publish anyway is now found by its words in every dialog that's open; the place
+# is only for a language not listed here, and never a button that says Got it or Go back.
 _CHECKS_WORDS = "still checking|weiterhin|todavía|toujours en cours|ancora|ainda|nog steeds|まだ|仍在|여전히"
+_ANYWAY = r"\banyway|trotzdem|de todos modos|de todas formas|quand même|comunque|mesmo assim|\btoch\b|このまま|仍然|仍要|그래도"
+_GOT_IT = (r"^(got it|ok|okay|understood|close|dismiss|verstanden|alles klar|schließen|entendido|aceptar|cerrar|compris|j'ai compris|"
+           r"fermer|ho capito|chiudi|entendi|fechar|begrepen|sluiten|わかりました|閉じる|知道了|关闭|확인|닫기)[.!]?$")
+_GO_BACK = r"^(go back|back|cancel|zurück|abbrechen|volver|atrás|cancelar|retour|annuler|indietro|annulla|voltar|terug|annuleren|戻る|キャンセル|返回|取消|돌아가기|취소)$"
+_DIALOGS = "ytcp-prechecks-warning-dialog, ytcp-dialog, ytcp-confirmation-dialog, tp-yt-paper-dialog, [role=dialog], [role=alertdialog]"
+_OUT_DIALOGS = "ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog"
+# the questions open over the upload dialog, the newest first: [{d: the dialog, buttons: those that can be seen}]. Never the
+# upload dialog itself (its Checks step says it's checking too) or "Video published"; one with nothing to press isn't open
+_ASKED = (
+    "(() => { const seen = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'; "
+    f"return [...document.querySelectorAll({json.dumps(_DIALOGS)})].reverse().filter(d => !d.closest({json.dumps(_OUT_DIALOGS)}) && "
+    f"!d.querySelector({json.dumps('ytcp-uploads-dialog, #done-button, #next-button, #title-textarea, ' + _OUT_DIALOGS)}))"
+    ".map(d => ({d, buttons: [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')].filter(b => seen(b) && "
+    "!b.querySelector('button'))})).filter(q => q.buttons.length) })()")
+_SAYS = "(b => (b.innerText || b.textContent || '').trim() || (b.getAttribute('aria-label') || '').trim())"
+_CHECKING = (f"{_ASKED}.filter(q => q.d.closest('ytcp-prechecks-warning-dialog') || q.d.querySelector('ytcp-prechecks-warning-dialog') || "
+             f"(!q.d.closest('ytcp-uploads-dialog') && new RegExp({json.dumps(_CHECKS_WORDS)}, 'i').test(q.d.innerText || '')))")
 YT_CHECKS = {
-    # never the upload dialog itself, whose Checks step also says it's checking
-    # shown: it or something in it takes up room (YouTube's own elements can be display: contents, or kept once closed)
-    "checks_dialog": ("((shown => [...document.querySelectorAll('ytcp-prechecks-warning-dialog')].find(shown) || [...document."
-                      "querySelectorAll('tp-yt-paper-dialog, ytcp-dialog, [role=dialog]')].find(d => shown(d) && "
-                      "!d.closest('ytcp-uploads-dialog, ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog') && "
-                      "!d.querySelector('ytcp-uploads-dialog, #done-button, ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog') && "
-                      "new RegExp('" + _CHECKS_WORDS + "', 'i').test(d.innerText || '')))(function shown(e) { "
-                      "return e.getClientRects().length > 0 || [...e.children].some(shown) }) || null)"),
+    "checks_dialog": f"(({_CHECKING})[0] || {{}}).d || null",
+    "publish_anyway": (
+        f"(() => {{ const says = {_SAYS}, is = (b, re) => new RegExp(re, 'i').test(says(b)); "
+        f"const any = {_ASKED}.flatMap(q => q.buttons).find(b => is(b, {json.dumps(_ANYWAY)}) || b.closest('#publish-anyway-button')); "
+        f"if (any) return any; const all = {_CHECKING}.flatMap(q => q.buttons); "
+        "return all.find(b => is(b, '^(publish|schedule|save)\\\\b')) || all.find(b => b.closest('#publish-button, #secondary-action-button') "
+        f"&& !is(b, {json.dumps(_GOT_IT)}) && !is(b, {json.dumps(_GO_BACK)})) || null }})()"),
+    # only when it's all there is to press: with another button beside it, it's a question that isn't known
+    "got_it": (f"(() => {{ const says = {_SAYS}; const all = (({_CHECKING})[0] || {{buttons: []}}).buttons"
+               ".filter(b => says(b) && !/^(close|x|×|learn more)$/i.test(says(b)));"
+               f" return all.length === 1 && new RegExp({json.dumps(_GOT_IT)}, 'i').test(says(all[0])) ? all[0] : null }})()"),
 }
-# 6.31.1: by its words first, then YouTube's own ids: Publish anyway is the secondary button and Go back the primary one.
-# The primary one was taken first, which went back to the visibility step and left the video there.
-YT_CHECKS["publish_anyway"] = (
-    "(d => { if (!d) return null; const all = [...d.querySelectorAll('button, ytcp-button, tp-yt-paper-button, [role=button]')]"
-    ".filter(b => b.getClientRects().length); return all.find(b => "
-    "/anyway|trotzdem|de todos modos|quand même|comunque|mesmo assim|toch|このまま|仍然|그래도/i.test(b.innerText || "
-    "b.getAttribute('aria-label') || '')) || (d.matches('ytcp-prechecks-warning-dialog') && "
-    "all.find(b => /^(publish-button|secondary-action-button)$/.test(b.id))) || null })(" + YT_CHECKS["checks_dialog"] + ")")
+GOT_IT_AFTER = 2.0           # seconds the question gets to show Publish anyway before Got it is all there is
+CHECKS_AGAIN = 20.0          # seconds between presses of Publish once YouTube only said Got it
+CHECKS_GIVE = 300            # seconds YouTube's checks get, in all, after a Got it
 PRESS_AGAIN = 6.0            # seconds after a press the page didn't react to before it's pressed again (6.31.1)
 PRESSES = 3                  # times Publish, and Publish anyway, are pressed at most
 CHECKS_WAIT = 60             # seconds after Publish for YouTube to say it's out, or to ask about its checks
@@ -129,19 +155,19 @@ VISIBILITY = {"public": "PUBLIC", "unlisted": "UNLISTED", "private": "PRIVATE"}
 # YouTube Studio on a signed-in PC (a failed scheduled upload records a fingerprint with them): Who posts it starts on
 # Clip Radar, and anything that doesn't match falls back to Clip Radar publishing it at the time.
 YT_SCHEDULE = {
-    "schedule_option": ("document.querySelector('#schedule-radio-button, tp-yt-paper-radio-button[name=SCHEDULE], "
-                        "ytcp-video-visibility-select #second-container-expand-button')"),
+    "schedule_option": _dialog_control("#schedule-radio-button, tp-yt-paper-radio-button[name=SCHEDULE], "
+                                       "ytcp-video-visibility-select #second-container-expand-button"),
     "schedule_date": "document.querySelector('#datepicker-trigger input, ytcp-date-picker input, #datepicker-trigger tp-yt-paper-input input')",
     "schedule_time": "document.querySelector('#time-of-day-container input, #time-of-day-trigger input, ytcp-time-of-day-picker input')",
-    "schedule_button": "document.querySelector('#done-button')",
+    "schedule_button": _dialog_control("#done-button"),
 }
 # 5.9.0 (docs/plans/learning-from-views.md): the new video's link, which the details step shows next to the preview as
 # soon as the file is in (before Publish). Kept apart from YT for the same reason as YT_DIALOG.
 YT_LINK = {
     # the link's span was .video-url-fadeable, then (2026-11-30) .ytcpVideoInfoVideoUrlFadeable: matched by its stem
-    "link": ("[...document.querySelectorAll('ytcp-video-info a[href*=youtu], [class*=VideoUrlFadeable] a[href*=youtu], "
+    "link": (f"[...{_IN}.querySelectorAll('ytcp-video-info a[href*=youtu], [class*=VideoUrlFadeable] a[href*=youtu], "
              ".video-url-fadeable a[href*=youtu]')].find(a => a.getClientRects().length)"
-             " || [...document.querySelectorAll('ytcp-uploads-dialog a, ytcp-video-info a, ytcp-video-upload-dialog a, ytcp-video-share-dialog a, ytcp-uploads-still-processing-dialog a')].find(a => a.getClientRects().length && /youtu\\.be\\/|youtube\\.com\\/(shorts|watch|video)/.test(a.href))"),
+             f" || [...{_IN}.querySelectorAll('a'), ...document.querySelectorAll('ytcp-video-share-dialog a, ytcp-uploads-still-processing-dialog a')].find(a => a.getClientRects().length && /youtu\\.be\\/|youtube\\.com\\/(shorts|watch|video)/.test(a.href))"),
 }
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 90               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
@@ -164,9 +190,9 @@ SENT_STALL = 15 * 60         # seconds without any progress before waiting for t
 
 # 6.31.0: Studio takes one video after another on the same page (Create › Upload videos), and goes on sending the ones
 # before. Each used to get a tab of its own: nine segments, nine tabs.
-_ANY_SHOWN = "(function shown(e) { return !!e && (e.getClientRects().length > 0 || [...e.children].some(shown)) })"
 # the empty "Select files" step you can see (a hidden one, or a thumbnail's file box, is never it)
-PICKER = (f"([...document.querySelectorAll('ytcp-uploads-file-picker')].filter({_ANY_SHOWN})"
+# 6.52.0: in the dialog the rest is done in: with two open, the video went into one and its title was looked for in the other
+PICKER = (f"([...{_IN}.querySelectorAll('ytcp-uploads-file-picker')].filter({_ANY_SHOWN})"
           ".map(e => e.querySelector('input[type=file]')).find(e => e && !e.files.length) || null)")
 # what's open over the page from the upload before: "Video published" (or still processing), then its dialog
 _OVER = (f"([...document.querySelectorAll('ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog')].find({_ANY_SHOWN})"
@@ -175,7 +201,7 @@ _CLOSE = (f"(d => !d ? null : [...d.querySelectorAll('#close-button, #close-icon
           "button, ytcp-button')].find(e => e.getClientRects().length && (/^close/.test(e.id) || /^(close|save and close)$/i.test("
           f"(e.getAttribute('aria-label') || e.innerText || '').trim()))) || null)({_OVER})")
 # what YouTube says is wrong with the upload, in its dialog ("Daily upload limit reached")
-_PROBLEM = ("(([...document.querySelectorAll('ytcp-uploads-dialog .error-area, ytcp-uploads-dialog .error-short, ytcp-uploads-dialog "
+_PROBLEM = (f"(([...{_IN}.querySelectorAll('.error-area, .error-short, "
             "[class*=error-message]')].filter(e => e.getClientRects().length).map(e => (e.innerText || '').trim()).find(Boolean)) || '')"
             ".replace(/\\s+/g, ' ').slice(0, 200)")
 _LIMIT = re.compile(r"daily (?:video )?upload limit|upload limit reached|too many uploads", re.I)
@@ -193,7 +219,8 @@ def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_
         # Some Studio builds show the address in a read-only field or plain text beside Copy link.
         candidates = (f"(() => {{ const link = {YT_LINK['link']}; "
                       "const fields = [...document.querySelectorAll('ytcp-video-info, ytcp-video-share-dialog, "
-                      "ytcp-uploads-still-processing-dialog, [class*=VideoUrlFadeable], #video-url')].filter(e => e.getClientRects().length); "
+                      "ytcp-uploads-still-processing-dialog, [class*=VideoUrlFadeable], #video-url')].filter(e => e.getClientRects().length && "
+                      f"(!e.closest('ytcp-uploads-dialog') || e.closest('ytcp-uploads-dialog') === {WIZARD})); "
                       "return [link?.href, ...fields.flatMap(e => [e.innerText, e.value, "
                       "...Array.from(e.querySelectorAll('input, a[href]'), f => f.value || f.href)])].filter(Boolean) })()")
         values = page.eval(candidates, timeout=10) or []
@@ -209,8 +236,13 @@ def video_link(page: cdp.Page, check: Callable[[], None], seconds: float = LINK_
 
 
 def youtube_title(text: str) -> str:
-    """A title YouTube takes: one line, no angle brackets (YouTube refuses them), at most 100 characters."""
-    t = re.sub(r"\s+", " ", (text or "").replace("<", "").replace(">", "")).strip()
+    """A title YouTube takes: one line, no angle brackets (YouTube refuses them), at most 100 characters. 6.52.0: a date in it
+    has real slashes (file names can't, so theirs only look like it: a search for the date didn't find the video), and a
+    long title is cut before the date at its end, not through it."""
+    t = re.sub(r"\s+", " ", (text or "").replace("<", "").replace(">", "").replace("\u2215", "/")).strip()
+    date = re.search(r"\s\d{1,4}[/.\-]\d{1,2}[/.\-]\d{2,4}$", t)
+    if len(t) > YT_TITLE_MAX and date:
+        return t[:YT_TITLE_MAX - len(date[0])].rstrip() + date[0]
     return t[:YT_TITLE_MAX].rstrip()
 
 
@@ -263,6 +295,7 @@ def _same_page(page: cdp.Page, check: Callable[[], None]) -> bool:
         studio_auto._clear_dialog(page)
         page.call("Page.enable")
         page.call("Page.bringToFront")
+        page.eval("window.__clipradar_dialog = null, true", timeout=5)
         for _ in range(6):
             check()
             if page.eval(f"!!({PICKER})", timeout=5):
@@ -272,6 +305,8 @@ def _same_page(page: cdp.Page, check: Callable[[], None]) -> bool:
             if not studio_auto._click_ready(page, _CLOSE, check, 3):
                 return False
             time.sleep(0.4)
+        if page.eval(f"!!({_OVER}) || !!({YT_CHECKS['checks_dialog']})", timeout=5):
+            return False                    # the last video's dialog won't go: its buttons would be taken for the next one's
         return _create_menu(page, check) and studio_auto._wait(page, PICKER, 10, check)
     except (cdp.CDPError, OSError):
         return False
@@ -331,13 +366,13 @@ def _is_studio(tab_url: str, url: str) -> bool:
     return tab_url.startswith("https://studio.youtube.com") or tab_url.startswith(re.sub(r"[?#].*$", "", url))
 
 
-def _refused(page: cdp.Page) -> None:
-    """Stops the upload when YouTube's dialog says what's wrong with it."""
+def _refused(page: cdp.Page, only_limit: bool = False) -> None:
+    """Stops the upload when YouTube's dialog says what's wrong with it. only_limit: only the day's limit."""
     said = str(page.eval(_PROBLEM, timeout=10) or "")
     if _LIMIT.search(said):
         raise studio_auto.StudioError("limit", "YouTube says this channel has reached its upload limit for today. "
                                       "Upload the rest tomorrow.")
-    if said:
+    if said and not only_limit:
         raise studio_auto.StudioError("upload", f"YouTube couldn't take the video: {said}")
 
 
@@ -375,8 +410,15 @@ def _keep_title(page: cdp.Page, title: str, check: Callable[[], None], wait: flo
     return ok
 
 
+def _inner(what: str) -> str:
+    """6.52.0: the button inside YouTube's own button element, once both can be pressed. A click on the element alone doesn't
+    reach what listens on the button in it; one on the button reaches both."""
+    return (f"(e => {{ if (!({studio_auto._enabled('e')})) return e; "
+            f"return [...e.querySelectorAll('button')].find(b => {studio_auto._enabled('b')}) || e }})({what})")
+
+
 def _click(page: cdp.Page, what: str) -> bool:
-    return studio_auto._click_ready(page, what, lambda: None, 0)
+    return studio_auto._click_ready(page, _inner(what), lambda: None, 0)
 
 
 def _picked(what: str) -> str:
@@ -404,14 +446,17 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
     """5.33.0: after Publish or Schedule was pressed: wait for YouTube to say it's out. When it asks first ("We're still
     checking your content"), Publish anyway is pressed (out["anyway"] says so) and the wait goes on. True once out.
     6.31.1: when the page didn't react (button, the one pressed, is still there to press and nothing was asked), it's pressed
-    again: the same video in the same dialog, so it can't go out twice."""
+    again: the same video in the same dialog, so it can't go out twice.
+    6.52.0: when all YouTube offers is Got it (out["got_it"]), that is pressed, then Publish again every CHECKS_AGAIN seconds
+    while its checks run, for CHECKS_GIVE at most."""
     done = YT_DIALOG["published"]
     seconds = seconds or CHECKS_WAIT
     end = time.time() + seconds
-    pressed, anyway, last = 1, 0, time.time()
+    pressed, anyway, last, asked = 1, 0, time.time(), 0.0
     while time.time() < end:
         check()
         if page.eval(f"!!({YT_CHECKS['publish_anyway']})", timeout=10):
+            asked = 0.0
             if (not anyway or (anyway < PRESSES and time.time() - last >= PRESS_AGAIN)) and _click(page, YT_CHECKS["publish_anyway"]):
                 out["anyway"] = True
                 anyway += 1
@@ -425,9 +470,18 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
         if page.eval(f"!!({done})", timeout=10):
             return True
         if page.eval(f"!!({YT_CHECKS['checks_dialog']})", timeout=10):
+            asked = asked or time.time()
+            if time.time() - asked >= GOT_IT_AFTER and _click(page, YT_CHECKS["got_it"]):
+                if not out.get("got_it"):
+                    out["got_it"], end = True, time.time() + CHECKS_GIVE
+                last, asked = time.time(), 0.0
             time.sleep(0.5)
             continue
-        if button and pressed < PRESSES and time.time() - last >= PRESS_AGAIN and _click(page, button):
+        asked = 0.0
+        if out.get("got_it") and time.time() - last > PRESS_AGAIN and not page.eval(f"!!({WIZARD})", timeout=10):
+            return False                    # it took the video and closed: nothing here says whether it went out
+        again = CHECKS_AGAIN if out.get("got_it") else PRESS_AGAIN
+        if button and (pressed < PRESSES or out.get("got_it")) and time.time() - last >= again and _click(page, button):
             pressed += 1
             last = time.time()
         time.sleep(0.5)
@@ -437,7 +491,7 @@ def _out_or_anyway(page: cdp.Page, check: Callable[[], None], out: dict, seconds
 def _submit(page: cdp.Page, button: str, check: Callable, out: dict) -> bool:
     """Losing the connection after a final click is never a reason to start another upload."""
     try:
-        if not studio_auto._click_ready(page, button, check, 60):
+        if not studio_auto._click_ready(page, _inner(button), check, 60):
             return False
         out["pressed"] = True
         return _out_or_anyway(page, check, out, button=button)
@@ -498,25 +552,68 @@ def _set_english(page: cdp.Page, step: Callable, check: Callable) -> str:
 
 
 # 6.39.0: the Details step's thumbnail box (a picture's file box, never the video's), in the dialog that's open
-YT_THUMB = ("([...document.querySelectorAll('input[type=file]')].filter(e => !e.closest('ytcp-uploads-file-picker') && "
-            "(/image/i.test(e.accept) || e.closest('ytcp-thumbnail-uploader, ytcp-thumbnail-editor, ytcp-thumbnails-compact-editor, "
-            "ytcp-thumbnails-compact-editor-uploader, ytcp-video-thumbnail-editor'))).find(e => { const d = e.closest("
-            "'ytcp-uploads-dialog'); return !d || (" + _ANY_SHOWN + ")(d) }) || null)")
+_THUMB_BOXES = ("ytcp-thumbnail-uploader, ytcp-thumbnail-editor, ytcp-thumbnails-compact-editor-uploader, "
+                "ytcp-thumbnails-compact-editor, ytcp-video-thumbnail-editor")
+YT_THUMB = (f"([...{_IN}.querySelectorAll('input[type=file]')].find(e => !e.closest('ytcp-uploads-file-picker') && "
+            f"(/image/i.test(e.accept) || e.closest('{_THUMB_BOXES}'))) || null)")
+# 6.52.0: what that box shows: its pictures, buttons and state. It changes once YouTube has the picture. "" while the
+# picture is still going in, "refused" when YouTube says something's wrong with it
+_THUMB_SHOWS = (f"(e => {{ if (!e) return ''; const b = e.closest('{_THUMB_BOXES}') || e.parentElement; "
+                "if (/OngoingTransfer/i.test(b.className + [...b.querySelectorAll('*')].map(x => x.getAttribute('class') || '').join(' '))) return ''; "
+                "if (/too (large|big)|couldn.t|can.t be|failed|try again|not supported/i.test(b.innerText || '')) return 'refused'; "
+                "const seen = x => x.getClientRects().length > 0; return JSON.stringify([/Selected/.test(b.className), "
+                "[...b.querySelectorAll('img')].filter(seen).map(i => i.currentSrc || i.src).filter(Boolean), "
+                "[...b.querySelectorAll('*')].filter(seen).map(x => x.style.backgroundImage).filter(x => x && x !== 'none'), "
+                f"[...b.querySelectorAll('button')].filter(seen).map({_SAYS})]) }})({YT_THUMB})")
+# the picture's own "crop it" window, when YouTube opens one
+_THUMB_DONE = ("([...document.querySelectorAll('ytcp-image-editor-dialog, ytcp-thumbnail-editor-dialog')].filter(" + _ANY_SHOWN + ")"
+               ".flatMap(d => [...d.querySelectorAll('button')]).find(b => /^(done|save|apply)$/i.test(" + _SAYS + "(b)) || "
+               "b.closest('#done-button, #save-button')) || null)")
 THUMB_WAIT = 8              # seconds for that box to show
-THUMB_LEFT = "The thumbnail didn't go in. Add it in YouTube Studio yourself: it's in the Pictures folder next to your projects."
+THUMB_SHOW = 10             # seconds YouTube gets to show the picture in it, before it's put in again, once
+THUMB_LEFT = ("YouTube didn't show the thumbnail, so it may be missing. Check it in YouTube Studio: the picture is in the Pictures "
+              "folder next to your projects.")
 
 
-def _put_thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Callable[[], None]) -> bool:
+def _put_thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Callable[[], None], out: dict) -> bool:
     """The thumbnail put in its box. Never stops an upload: YouTube takes one only from an account with a checked phone
-    number, and a page without the box is left for you."""
+    number, and a page without the box is left for you. 6.52.0: True only once YouTube shows it. Having put it in was
+    taken for that, and a box YouTube draws again while it reads the video loses it. out["thumb_shown"]: what it showed."""
     step("Adding the thumbnail")
     try:
-        return bool(os.path.isfile(path) and studio_auto._wait(page, f"!!{YT_THUMB}", THUMB_WAIT, check)
-                    and studio_auto._attach_file(page, YT_THUMB, path, check))
+        if not os.path.isfile(path) or not studio_auto._wait(page, f"!!{YT_THUMB}", THUMB_WAIT, check):
+            return False
+        before = out.setdefault("thumb_before", page.eval(_THUMB_SHOWS, timeout=10) or "")
+        for _ in range(2):
+            # emptied first: a box that has this file already says nothing when it's given it again
+            page.eval(f"(e => {{ if (e) e.value = ''; return true }})({YT_THUMB})", timeout=10)
+            if not studio_auto._attach_file(page, YT_THUMB, path, check):
+                return False
+            end = time.monotonic() + THUMB_SHOW
+            while time.monotonic() < end:
+                check()
+                _click(page, _THUMB_DONE)
+                now = page.eval(_THUMB_SHOWS, timeout=10) or ""
+                if now == "refused":
+                    return False
+                if now and now != before:
+                    out["thumb_shown"] = now
+                    return True
+                time.sleep(0.25)
+        return False
     except cdp.CDPError as e:
         if not str(e).startswith(studio_auto.PAGE_SCRIPT):
             raise                           # the window's connection: _details goes on in a new one
         return False
+
+
+def _thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Callable[[], None], out: dict) -> str:
+    """The thumbnail put in: "", or what's left to do, with what the page looked like in the error log."""
+    if _put_thumbnail(page, path, step, check, out):
+        return ""
+    studio_auto._record_failure("youtube", studio_auto.StudioError("thumbnail", THUMB_LEFT),
+                                studio_auto.fingerprint(page, "youtube", private=(path,)))
+    return THUMB_LEFT
 
 
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None], out: dict | None = None) -> dict:
@@ -529,7 +626,7 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     for k, v in {"audience": False, "tags": False, "visibility": False, "published": False, "left": "", "url": ""}.items():
         out.setdefault(k, v)
     if opts.get("thumbnail") and "thumbnail" not in out:
-        out["thumbnail"] = "" if _put_thumbnail(page, str(opts["thumbnail"]), step, check) else THUMB_LEFT
+        out["thumbnail"] = _thumbnail(page, str(opts["thumbnail"]), step, check, out)
     if not out["audience"]:
         step("Setting who it's for")
         audience = YT_DIALOG["kids_yes" if opts.get("kids") else "kids_no"]
@@ -550,13 +647,22 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
         out["language"] = _set_english(page, step, check)
     # The optional link can appear during the wizard. Never hold up an upload waiting for it.
     out["url"] = video_link(page, check, seconds=0)
+    # 6.52.0: still there after the rest of the details? The box as it was before means YouTube let it go: once more
+    if out.get("thumb_shown") and page.eval(_THUMB_SHOWS, timeout=10) == out["thumb_before"]:
+        out["thumbnail"] = _thumbnail(page, str(opts["thumbnail"]), step, check, out)
     step("Going to the visibility step")
     visibility = studio_auto._shown(YT_DIALOG["visibility"])
-    end = time.monotonic() + NEXT_WAIT
+    end, gone, had = time.monotonic() + NEXT_WAIT, 0, page.eval(f"!!({WIZARD})", timeout=10)
     while time.monotonic() < end:
         check()
         if page.eval(visibility, timeout=10):
             break
+        # 6.52.0: a dialog that's gone, or the day's limit, ends it here. Next was looked for the whole 90 s
+        _refused(page, only_limit=True)
+        gone = gone + 1 if had and not page.eval(f"!!({WIZARD})", timeout=10) else 0
+        if gone >= 5:
+            raise studio_auto.StudioError("details", "YouTube closed its upload window before the video was published. If it's "
+                                          "in YouTube Studio as a draft, publish it there; otherwise upload it again.")
         if not out["url"]:
             out["url"] = video_link(page, check, seconds=0)
         # Next can be disabled or replaced between steps. Never click a hidden step.
@@ -603,8 +709,13 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     if _submit(page, YT_DIALOG["done"], check, out):
         out["published"] = True
     elif not out.get("pressed"):
+        _refused(page)
         out["left"] = "YouTube did not enable Publish. Check the upload in the YouTube window."
+    elif out.get("got_it"):
+        out["left"] = ("YouTube is still checking this video and wouldn't publish it yet. Look at it in YouTube Studio: if it "
+                       "says Draft, publish it there once the checks are done.")
     else:
+        _refused(page, only_limit=True)
         out["left"] = "Clip Radar pressed Publish, but YouTube didn't say it's out. Check the YouTube window."
     return out
 
@@ -678,7 +789,7 @@ def _details(page: cdp.Page, title: str, description: str, opts: dict | None, st
     # Studio was brought forward before selecting the file. A closed tab at this point
     # does not invalidate a confirmed publish.
     rest["url"] = rest.get("url") or done["link"] or video_link(page, check, seconds=0)
-    return done["typed"], done["wrote"], {k: v for k, v in rest.items() if k not in ("typed", "wrote", "link")}
+    return done["typed"], done["wrote"], {k: v for k, v in rest.items() if k not in ("typed", "wrote", "link", "thumb_before", "thumb_shown")}
 
 
 def upload_youtube(path: str, title: str, description: str, url: str, step: Callable[[str], None],
@@ -745,6 +856,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         file_requested = True
         _mark_sending(page, path)  # a lost reply can still mean the file went in; keep the tab safe
         box = PICKER if page.eval(f"!!({PICKER})", timeout=5) else YT["file"]
+        page.eval(f"(e => {{ window.__clipradar_dialog = e && e.closest('ytcp-uploads-dialog'); return true }})({box})", timeout=10)
         if not studio_auto._attach_file(page, box, path, check):
             raise studio_auto.StudioError("file box", "Couldn't find YouTube Studio's upload box.")
         done: dict = {}

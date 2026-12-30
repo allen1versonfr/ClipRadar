@@ -50,6 +50,7 @@ import studio
 import studio_auto
 import youtube_auto
 import ytextra
+import samestream
 import thumbnail
 import voicekeep
 import seglearn
@@ -356,28 +357,24 @@ _library: dict = {}       # pid -> (workdir, video, title): what library() last 
 def library(S) -> list:
     """VODs Clip Radar downloaded before, and files opened before, that aren't open now and are still on disk."""
     out = []
-    done = autoexport.finished()
-    for root in (locations.project_roots() or [S.WORKROOT]):
-        try:
-            names = os.listdir(root)
-        except OSError:
+    metas = samestream.folders(locations.project_roots() or [S.WORKROOT])
+    # the untouched originals of a stream that was exported too (6.52.0: also one you exported yourself)
+    done = autoexport.finished() | {samestream.norm(o) for wd, o in samestream.origins(metas).items()
+                                    if o != wd and os.path.isfile(str(metas[wd].get("source") or ""))}
+    for wd, meta in metas.items():
+        if not meta.get("source"):
             continue
-        for d in names:
-            wd = os.path.join(root, d)
-            meta = engine._meta(wd)
-            if not meta or meta.get("live") or not meta.get("source"):
-                continue
-            video = str(meta["source"]) if meta.get("local") else engine.project_video(wd)
-            if not video or not os.path.isfile(video):
-                continue
-            pid = S._pid_for(wd)
-            if listed(S.projects.get(pid)):
-                continue
-            title = str(meta.get("title") or d)
-            _library[pid] = (wd, video, title)
-            out.append({"pid": pid, "title": title, "duration": round(float(meta.get("duration") or 0), 1),
-                        "updated": float(meta.get("updated") or 0), "where": "file" if meta.get("local") else "downloaded",
-                        "original": autoexport.norm(wd) in done})
+        video = str(meta["source"]) if meta.get("local") else engine.project_video(wd)
+        if not video or not os.path.isfile(video):
+            continue
+        pid = S._pid_for(wd)
+        if listed(S.projects.get(pid)):
+            continue
+        title = str(meta.get("title") or os.path.basename(wd))
+        _library[pid] = (wd, video, title)
+        out.append({"pid": pid, "title": title, "duration": round(float(meta.get("duration") or 0), 1),
+                    "updated": float(meta.get("updated") or 0), "where": "file" if meta.get("local") else "downloaded",
+                    "original": autoexport.norm(wd) in done})
     out.sort(key=lambda x: -x["updated"])
     return out[:LIBRARY_MAX]
 
@@ -504,9 +501,6 @@ def put_in_place(S, pid: str, out: str, spans: Optional[list] = None) -> str:
     words muted in the export, masked in what was heard too (None: not known, so what was heard isn't carried over).
     Returns the export's project id, or '' when the recording has to stay: something is running on it, it was taken
     off the list, or the export is another length."""
-    import segments
-    import seglearn
-    import segscan
     pr = S.projects.get(pid)
     if not listed(pr) or busy(S, pid, pr) or not os.path.isfile(out or ""):
         return ""
@@ -518,6 +512,27 @@ def put_in_place(S, pid: str, out: str, spans: Optional[list] = None) -> str:
     dur = float(engine.probe(out).get("duration") or 0)
     if abs(dur - _duration(pr)) > max(3.0, dur * 0.01):
         return ""
+    marked = bool(exports.long_watermark())
+    carry(pr, wd, out, dur, spans, marked)
+    npid = open_known(S, wd, out, pr.get("title") or "")
+    np_ = S.projects[npid]
+    np_["cleaned"], np_["marked"] = S._pid_for(pr["workdir"]), marked
+    np_["vod_out"], np_["vod_out_duration"] = out, dur
+    for k in ("vod_yt", "vod_yt_job", "vodexport_job"):
+        if pr.get(k):
+            np_[k] = pr[k]
+    take_off(S, pid)
+    return npid
+
+
+def carry(pr: dict, wd: str, out: str, dur: float, spans: Optional[list], marked: bool) -> None:
+    """What's known of a video, for its whole export (out, project folder wd; the same length, start to end): that it's
+    the same stream, its streamer, games and date, the suggested segments, what was heard and its flagged words. spans:
+    the words muted in it (None: not known, so nothing heard is carried). 6.52.0: for every export, not only the ones made
+    when a stream was saved."""
+    import segments
+    import seglearn
+    import segscan
     meta = engine._meta(pr["workdir"])
     keep = {k: meta[k] for k in ("streamer", "streamer_id", "streamer_display", "game", "games", "category", "started_at",
                                  "uploaded") if meta.get(k)}
@@ -528,7 +543,7 @@ def put_in_place(S, pid: str, out: str, spans: Optional[list] = None) -> str:
             keep["uploaded"] = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}"
     os.makedirs(wd, exist_ok=True)
     engine._save_meta(wd, source=out, local=True, title=pr.get("title") or "", duration=round(dur, 1),
-                      cleaned_from=pr["workdir"], marked=bool(exports.long_watermark()), **keep)
+                      cleaned_from=pr["workdir"], marked=marked, **keep)
     new = {"video": out, "workdir": wd}
     sig = _sig(new)
     found = load_found(pr)
@@ -544,15 +559,11 @@ def put_in_place(S, pid: str, out: str, spans: Optional[list] = None) -> str:
         with pr["tx_lock"]:
             tx = {k: dict(v, words=mask_spoken(list(v["words"]), spans)) for k, v in pr["tx"].items()}
         listening._save_transcripts(dict(new, tx=tx, tx_lock=threading.Lock()))
-    npid = open_known(S, wd, out, pr.get("title") or "")
-    np_ = S.projects[npid]
-    np_["cleaned"], np_["marked"] = S._pid_for(pr["workdir"]), bool(exports.long_watermark())
-    np_["vod_out"], np_["vod_out_duration"] = out, dur
-    for k in ("vod_yt", "vod_yt_job", "vodexport_job"):
-        if pr.get(k):
-            np_[k] = pr[k]
-    take_off(S, pid)
-    return npid
+    load_flags(pr)
+    fl = pr["vod_flags"]
+    if spans is not None and fl:            # the words still said in it
+        left = [f for f in fl["flags"] if not any(a <= (f["start"] + f["end"]) / 2 <= b for a, b in spans)]
+        _write_json(_flags_file(new), dict(fl, flags=left, video=sig))
 
 
 def take_off(S, pid: str) -> None:
@@ -1580,6 +1591,11 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     pr.pop("vod_trimmed", None)
     pr.pop("vod_trim_job", None)
     pr.pop("vod_yt", None)
+    try:
+        carry(pr, engine.local_workdir(S.WORKROOT, path), path, dur, o["word_spans"], bool(o["marks"]))
+    except Exception:       # noqa: BLE001  the export is made all the same
+        import errorlog
+        errorlog.exc("vodexport:carry")
     _link_live(S, pr, video, path, dur)
     return {"path": path, "name": name, "folder": outdir, "srt": os.path.basename(srt) if srt else "",
             "muted_words": r["muted_words"], "muted_music": r["muted_music"], "voice_music": r["voice_music"],
@@ -1797,7 +1813,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     path = trim_source(pr)
     if not path or not os.path.isfile(path):
         raise RuntimeError("Export the video first: there's no exported file to upload yet.")
-    title = youtube_auto.youtube_title(str(body.get("title") or pr.get("title") or ""))
+    title = youtube_auto.youtube_title(str(body.get("title") or yt_text(pr)["title"]))
     desc = str(body.get("description") or "")[:5000]
     import performance
     import ytclips
@@ -1836,7 +1852,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
             if e.step == "browser":
                 studio.open_url(YT_UPLOAD_URL)
                 where = "YouTube Studio, opening in your browser now"
-            item["yt"].update(auto="failed", error=str(e))
+            item["yt"].update(auto="failed", step=e.step, error=str(e))     # step: may_be_out, so it isn't sent twice
             performance._save()
             pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)}
             raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
@@ -1853,7 +1869,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
         state = "published" if r.get("published") else "ready"
         pr["vod_yt"] = {"at": time.time(), "state": state, "language": r.get("language", ""), "left": r.get("left", ""), "url": r.get("url", ""),
                         "thumbnail": r.get("thumbnail", "")}
-        item["yt"] = {"at": time.time(), "auto": state}
+        item["yt"] = {"at": time.time(), "auto": state, "left": r.get("left", ""), "thumbnail": r.get("thumbnail") or ""}
         performance.track(item, "youtube", r.get("url", ""), "youtube_dialog")
         if state == "published":
             # 6.31.0: a VOD takes a while to be sent after Publish: the job says so until YouTube has it
@@ -2600,9 +2616,15 @@ def yt_text(pr: dict) -> dict:
     filled in for the whole video, as Segments and Exports do for theirs."""
     import server
     import ytclips
-    title = pr.get("title") or os.path.splitext(os.path.basename(pr.get("video") or ""))[0]
+    import segments
+    # 6.52.0: the stream's own title and its day. An export opened by itself is named after its file ("… (full VOD)")
+    root = str((engine._meta(pr["workdir"]) if pr.get("workdir") else {}).get("cleaned_from") or "")
+    title = (str(engine._meta(root).get("title") or "") if root else "") or pr.get("title") \
+        or os.path.splitext(os.path.basename(pr.get("video") or ""))[0]
+    title = segments.dated(re.sub(r" \(full VOD\)( \(\d+\))?$", "", title), segments.stream_date(pr), True).replace(engine.NAME_SLASH, "/")
+    link = str(pr.get("source") or "")              # for a file on this PC it's its path: never in a description
     try:
-        return ytclips.texts({"title": title, "platform": "youtube", "link": pr.get("source") or "",
+        return ytclips.texts({"title": title, "platform": "youtube", "link": link if link.startswith("http") else "",
                               "name_fields": {"streamer": server._streamer_name(pr)}})
     except Exception:       # noqa: BLE001  the box still opens, with the video's name
         return {"title": title, "description": ""}
