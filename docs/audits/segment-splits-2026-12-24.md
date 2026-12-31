@@ -35,3 +35,18 @@ settled looking at all three, so other streams may do a little worse. It's one s
 `segscan.looks()` takes each frame's colours, rough layout and where it moves, and `segscan.stretches()` finds all the cuts together (kernel
 change-point detection): the ones that leave each stretch most like itself, with every cut paid for. Before, each moment was compared with the
 minutes around it, against a bar for that stream. The new part takes a few seconds on the 9-hour stream.
+
+## One category all through (30/12/2026, for 6.56.1)
+
+Stretches were only looked for when the category changed during the stream, so a VOD that was Just Chatting throughout was still cut the old
+way. Two streams from issue 212 were run again, with what had been learned on the PC that uses the app (the start at 0:00 isn't counted):
+
+| Stream | Tolerance | Changes | 6.56.0 found | Cuts too many | 6.56.1 found | Cuts too many |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4:32 hours, one category | 60 s | 15 | 5 | 2 | **9** | 4 |
+| 6:48 hours, three categories | 30 s | 13 | 7 | 4 | 7 | 4 |
+
+The longest part of the first went from 2:11 hours to 0:49. The 2:04 hours of Fortnite in the second, taken as a stream of their own, went
+from 3 parts to 1.
+
+A stream recorded live has no category saved, so it's still cut the old way.

@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.56.1] - 30/12/2026
+
+### Fixed
+- **Suggest segments follows the camera on a stream that never changes category** (issue 212). The better splitting from 6.33.0 only ran
+  when the Twitch category changed during the stream, so one that was Just Chatting all through could have a part of over 2 hours.
+
 ## [6.56.0] - 30/12/2026
 
 ### Added

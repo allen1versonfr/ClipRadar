@@ -2389,6 +2389,8 @@ def find_segments(S, job: dict, pr: dict, body: dict) -> dict:
     games += [{"start": float(a), "game": str(title)} for a, b, title in ((pr.get("yt") or {}).get("chapters") or []) if float(a) > 0]
     # 5.25.0: what each part is called comes from the category it's in, the stream's first one included
     chapters = [{"start": float(g.get("start", 0)), "game": str(g.get("game") or "")} for g in meta.get("games") or []]
+    if not chapters and meta.get("game"):       # 6.56.1: "games" is only there when it changed: one category all through
+        chapters = [{"start": 0.0, "game": str(meta["game"])}]
     desc = segscan.describe(frames) if len(frames) else None
     check()
     # 5.24.0: these look at Cancel as they go (segscan, segfind, seglearn: the running job's check), a 6-hour VOD's
