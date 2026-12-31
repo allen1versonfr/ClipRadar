@@ -1,6 +1,6 @@
 # Results: bring the charts back into view
 
-**Status:** someday. Nothing built, no date. Checked against 6.48.0 on 2026-12-28.
+**Status:** dropped on 2026-12-31 (issue 327, not planned). Nothing built. Checked against 6.48.0 on 2026-12-28.
 
 **In short:** no chart was ever removed from Results. 6.25.0 moved them from above the list of posts to the bottom of the page,
 where they're easy to take for gone. The code, the data and the tests are all still there, so this is a layout change, not new
