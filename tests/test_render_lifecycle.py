@@ -178,6 +178,30 @@ with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, cens
     check("a swear word crossing the clip start is still censored even with serious-only Review flags",
           bool(spans) and spans[0][0] == 0 and words[0]["word"] == "f***", (words, spans))
 
+# 6.59.0: Mute it in Review was pressed on a title's rough times (12.6 to 12.9); the word is said at 12.2 to 12.5
+with patch.object(safety, "load_config", return_value=dict(safety.DEFAULTS, mute_voice=False)):
+    late = dict(fake_clip, fix_spans=[(12.6, 12.9, "mute")], words=[{"start": 11.9, "end": 12.2, "word": "the"},
+                {"start": 12.2, "end": 12.5, "word": "fuck"}, {"start": 12.6, "end": 12.9, "word": "man"}])
+    words, _, _, spans, _ = render_queue._render_inputs(late, fake_project, render.RenderOpts(captions=True), lambda: None, preview=True)
+    s0 = late["start"]
+    check("a fix made in Review mutes the word where it was heard for the render",
+          [(round(a + s0, 2), round(b + s0, 2), m) for a, b, m in spans] == [(12.12, 12.58, "mute")], spans)
+    check("and only that word is hidden in the captions", [w["word"] for w in words] == ["the", "f***", "man"], words)
+    words, _, _, spans, _ = render_queue._render_inputs(dict(late, words=[{"start": 11.9, "end": 12.2, "word": "the"}]), fake_project,
+                                                        render.RenderOpts(captions=True), lambda: None, preview=True)
+    check("not heard this time: muted where the fix was made", [(round(a + s0, 2), round(b + s0, 2)) for a, b, _ in spans] == [(12.6, 12.9)], spans)
+
+import listening  # noqa: E402
+_w = tempfile.mkdtemp(prefix="cr_tx_")
+_tx = {"words": [], "covered": [[0, 30]], "rough": [[0, 20]], "light": [[0, 5]]}
+for exact, want in ((None, [(0, 20)]), (True, [(0, 5)])):
+    with open(os.path.join(_w, "transcripts.json"), "w", encoding="utf-8") as f:
+        json.dump({"video": "", "tx": {"small|en": _tx}, **({"exact": True} if exact else {})}, f)
+    _pr = {"workdir": _w, "video": os.path.join(_w, "none.mp4")}
+    listening._load_transcripts(_pr)
+    check(f"words the card heard before 6.59.0 are heard again for a caption (exact: {exact})", _pr["tx"]["small|en"]["light"] == want, _pr)
+shutil.rmtree(_w, ignore_errors=True)
+
 if not shutil.which("ffmpeg"):
     print("PASSED (FFmpeg parts skipped: FFmpeg isn't installed)" if not failures else f"FAILED: {', '.join(failures)}")
     sys.exit(1 if failures else 0)
@@ -520,5 +544,52 @@ check("two saves at once: the newer one is what's on disk", _mark == "newer", _m
 server.SHUTTING_DOWN[0] = True
 srv.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)
+
+class Same:
+    """A stand-in voice splitter: all of it is voice."""
+    dim_f, dim_t = 3072, 256
+
+    def run(self, x):
+        return x
+
+
+class Nothing(Same):
+    """No voice at all."""
+
+    def run(self, x):
+        return np.zeros_like(x)
+
+
+# 6.59.0: a muted word: only the voice goes. "Same" says all of it is voice, "Nothing" none, so what's left is known
+import numpy as np  # noqa: E402
+import voicekeep  # noqa: E402
+voicekeep.session_impl[0] = Same()
+_v = tempfile.mkdtemp(prefix="cr_voice_")
+_src, _out = os.path.join(_v, "a.wav"), os.path.join(_v, "b.flac")
+subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=8", "-ac", "2", _src], check=True)
+
+
+def _sound(p):
+    raw = subprocess.run([engine.ffmpeg(), "-v", "error", "-i", p, "-ac", "1", "-ar", "44100", "-f", "f32le", "-"], capture_output=True).stdout
+    return np.frombuffer(raw, dtype="<f4")
+
+
+_loud = lambda x, a, b: float(np.abs(x[int(a * 44100):int(b * 44100)]).max())      # noqa: E731
+made, left = render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice"), (6.0, 6.2, "bleep")], _out)
+a0, b0 = _sound(_src), _sound(_out)
+check("the voice is out of the whole word, and the bleep is still to do", made == _out and left == [(6.0, 6.2, "bleep")]
+      and _loud(b0, 3.0, 3.5) < 0.05 * _loud(a0, 3.0, 3.5), (left, _loud(b0, 3.0, 3.5)))
+check("the rest of the sound is as it was, in step", len(a0) == len(b0) and float(np.abs(a0 - b0)[:int(2.9 * 44100)].max()) < 1e-3
+      and float(np.abs(a0 - b0)[int(3.6 * 44100):].max()) < 1e-3)
+voicekeep.session_impl[0] = Nothing()
+render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice")], _out)
+check("the game plays on under it", abs(_loud(_sound(_out), 3.0, 3.5) - _loud(a0, 3.0, 3.5)) < 1e-3)
+_keep, voicekeep.keep_voice = voicekeep.keep_voice, lambda *a, **k: 1 / 0
+check("if the splitter fails, the word is muted whole, never let through",
+      render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice")], _out) == ("", [(3.0, 3.5, "mute")]))
+voicekeep.keep_voice = _keep
+voicekeep.session_impl[0] = None
+shutil.rmtree(_v, ignore_errors=True)
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

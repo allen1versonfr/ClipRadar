@@ -9,6 +9,9 @@ folder, each checked against the SHA-256 pinned here, and can be removed. gpu.py
 Measured on an RX 7600 XT, 300 s of a real stream, large-v3 (issue 46): about 2x real time against 1.5x on the CPU, and
 48 s of CPU time against 800 s, which is what a live session needs. Its words are a little less accurate and their
 timing looser (about 220 ms against faster-whisper's 80 ms), so final captions stay on faster-whisper.
+6.59.0: words whose times are used (captions, censoring) are heard with DTW, which times them by what the model listened
+to: on 10 real clips the typical difference from faster-whisper went from 160 to 20 ms, with the same words heard. It
+can't use flash attention, so listening takes about 1.8 times as long; titles and Deep scan go without.
 
 --mc 0 matches condition_on_previous_text=False, but it also drops the prompt (whisper.cpp caps the prompt at the same
 number). A context big enough to keep the prompt scored worse on that test, so this engine runs without one.
@@ -213,19 +216,62 @@ def _write_wav(path: str, audio: np.ndarray) -> None:
         f.writeframes((np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
 
 
-def command(size: str, language: str) -> list:
+def command(size: str, language: str, exact: bool = False) -> list:
     """The same choices as whisper._transcribe: beam 5 (1 for titles' lighter model), no carried-over text, the same silence
-    and speech lengths."""
-    return [str(exe()), "-m", str(model_file(size)), "-f", "a.wav", "-of", "a", "-oj", "-l", language or "auto",
+    and speech lengths. exact: with DTW word times (_dtw_times)."""
+    return [str(exe()), "-m", str(model_file(size)), "-f", "a.wav", "-of", "a", "-l", language or "auto",
+            *(["-ojf", "-nfa", "-dtw", size.replace("large-v3", "large.v3").replace("-turbo", ".turbo")] if exact else ["-oj"]),
             "-bs", "1" if size in LIGHTER.values() else "5",
             "-mc", "0", "-ml", "1", "-sow", "-pp", "-t", str(max(1, min(4, (os.cpu_count() or 2) - 1))),
             "--vad", "-vm", str(folder() / VAD[0]), "-vsd", "400", "-vspd", "0", "-vp", "400"]
 
 
+LONGEST = 0.8              # seconds a word is taken to last: after a pause, DTW only says when it ended
+
+
+def _dtw_times(segments: list) -> list:
+    """[(start, end)] of one-word segments. DTW marks where each token ends, so a word starts where the one before it ended.
+    Its times leave out the silences the speech detector cut; a segment's own time has them put back and its first
+    token's doesn't, and the difference is what to add. A segment without DTW times keeps its own."""
+    out, before = [], 0.0
+    for s in segments:
+        a, b = s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000
+        toks = s.get("tokens") or []
+        marks = [t["t_dtw"] for t in toks if t.get("t_dtw", -1) >= 0 and re.search(r"\w", t.get("text", ""))
+                 and not t["text"].startswith("[_")]
+        if marks:
+            b = max(before + 0.05, marks[-1] / 100 + a - toks[0]["offsets"]["from"] / 1000)
+            a = max(before, b - LONGEST)
+        out.append((a, b))
+        before = b
+    return out
+
+
+SILENT = 18.0              # dB: a word this much quieter than the sound right after it was timed onto the silence before it
+SHORT = 0.15               # seconds: a word given less than this, with a gap after it, was cut off early
+
+
+def _over_sound(words: list, audio: np.ndarray) -> None:
+    """A word timed onto silence, or given almost no time, lasts through the sound that follows, up to the next word: a mute
+    there covered nothing, or only the word's first sound. Its start stays, so nothing that was covered is uncovered."""
+    n = audio.size // 160          # 10 ms
+    level = 20 * np.log10(np.sqrt((audio[:n * 160].reshape(n, 160).astype(np.float64) ** 2).mean(axis=1)) + 1e-5)
+    for w, after in zip(words, words[1:] + [{"start": n / 100}]):
+        a, b = int(w["start"] * 100), int(w["end"] * 100)
+        near = level[b:int(min(after["start"], w["end"] + 0.7) * 100)]
+        if not near.size or not level[a:b].size or (b - a >= SHORT * 100 and near.max() < level[a:b].max() + SILENT):
+            continue
+        end = first = b + int(np.argmax(near >= near.max() - SILENT))
+        most = min(n, int(min(after["start"], first / 100 + LONGEST) * 100))
+        while end < most and level[end:end + 5].max() > near.max() - 20:
+            end += 1
+        w["end"] = end / 100
+
+
 def _words(data: dict, stop: re.Pattern) -> list:
     """whisper-cli's one-word segments as whisper.transcribe's words, without made-up phrases ("thanks for watching")."""
-    words = [{"start": s["offsets"]["from"] / 1000, "end": s["offsets"]["to"] / 1000, "word": s["text"].strip()}
-             for s in data.get("transcription", []) if s.get("text", "").strip()]
+    segs = [s for s in data.get("transcription", []) if s.get("text", "").strip()]
+    words = [{"start": a, "end": b, "word": s["text"].strip()} for s, (a, b) in zip(segs, _dtw_times(segs))]
     text, at = "", []
     for i, w in enumerate(words):                 # the phrases span words, so look at the joined text
         at += [i] * (len(w["word"]) + 1)
@@ -237,10 +283,11 @@ def _words(data: dict, stop: re.Pattern) -> list:
 def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str], None], stop: re.Pattern = re.compile(r"$^"),
                progress: Callable[[float], None] = lambda f: None, check: Callable[[], None] = lambda: None,
                who: str = "", waiting: Optional[Callable[[str], None]] = None,
-               still: Optional[Callable[[], bool]] = None) -> list:
+               still: Optional[Callable[[], bool]] = None, exact: bool = False) -> list:
     """16 kHz mono float32 samples -> [{"start", "end", "word"}]. Raises Failed for the CPU to take over.
     who / waiting / still: as whisper.transcribe (what this is, called while another job has the card's Whisper, and
-    whether it still needs hearing after that wait). Waiting for the card's turn looks at Cancel too."""
+    whether it still needs hearing after that wait). Waiting for the card's turn looks at Cancel too.
+    exact: the words' times are used, not only the words (command)."""
     import whisper
     with whisper.turn(_lock, "card", who, check, waiting, still):
         work = tempfile.mkdtemp(prefix="vk_")
@@ -249,7 +296,7 @@ def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str],
         try:
             _write_wav(os.path.join(work, "a.wav"), audio)
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            p = subprocess.Popen(command(size, language), cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            p = subprocess.Popen(command(size, language, exact), cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", creationflags=flags)
             procjob.adopt(p)      # ends with Clip Radar, even if it crashes (Windows)
             on_card = False
@@ -268,6 +315,8 @@ def transcribe(audio: np.ndarray, size: str, language: str, log: Callable[[str],
                 raise Failed("Vulkan found no graphics card to use")
             with open(os.path.join(work, "a.json"), encoding="utf-8") as f:
                 words = _words(json.load(f), stop)
+            if exact:
+                _over_sound(words, audio)
         except Failed as e:
             _strike(str(e))
             raise

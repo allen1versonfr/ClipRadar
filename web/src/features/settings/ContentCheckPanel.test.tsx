@@ -45,6 +45,19 @@ describe('Content check', () => {
     expect((within(table).getByLabelText('Censor Gambling') as HTMLInputElement).disabled).toBe(true)   // not checked, so nothing to censor
   })
 
+  it('Mute can keep the game sound, once the voice splitter is installed', async () => {
+    cfg = { ...cfg, censor: 'mute', mute_voice: true, voice_available: false }
+    renderPanel()
+    expect((await screen.findByLabelText<HTMLInputElement>('Keep the game sound under muted words')).disabled).toBe(true)
+    cleanup()
+    cfg.voice_available = true
+    renderPanel()
+    const box = await screen.findByLabelText<HTMLInputElement>('Keep the game sound under muted words')
+    expect(box.checked).toBe(true)
+    fireEvent.click(box)
+    await waitFor(() => expect(posted()).toContainEqual({ mute_voice: false }))
+  })
+
   it('saves a category, censoring, and the choices, as the current UI does', async () => {
     renderPanel()
     fireEvent.click(await screen.findByLabelText('Check Gambling'))

@@ -262,7 +262,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
     pid: v.pid, captions: 'off', words: c.words, size: c.size, quality: c.quality, whisper_model: model, language,
     hw_encode: base.hw_encode,
     music: songs.filter(s => s.act !== 'keep').map(s => (s.act === 'voice' && songSource(s) ? [s.start, s.end, s.act, songSource(s)] : [s.start, s.end, s.act])),
-    word_spans: ticked.map(f => [Math.max(0, f.start - 0.05), f.end + 0.05]),
+    word_spans: ticked.map(f => [Math.max(0, f.start - 0.08), f.end + 0.08]),
     claim_check: claimCheck,
   })
   async function start(path: string, body: object, what: string) {

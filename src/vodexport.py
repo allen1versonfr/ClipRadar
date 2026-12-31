@@ -2724,4 +2724,4 @@ def suggested(pr: dict) -> tuple:
         # without the song eraser, an Erase song stretch is muted, unless you said which song it is (that needs no model)
         music = [(a, b, "mute" if m == "voice" and not can_erase() and (a, b) not in named else m) for a, b, m in sorted(music)]
     flags = (load_flags(pr) or {}).get("flags") or []
-    return music, [(max(0.0, f["start"] - 0.05), f["end"] + 0.05) for f in flags if f.get("on")]
+    return music, [(max(0.0, f["start"] - safety.PAD), f["end"] + safety.PAD) for f in flags if f.get("on")]

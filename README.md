@@ -157,6 +157,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 29 Dec | 6.49 | **Vlog scenes**: quiet replay peaks get a pick of their own and automatic cuts follow nearby chapter breaks and pauses |
 | 29 Dec | 6.48 | **Better picks on vlogs**: videos without chat are ranked by what viewers go back to, not mostly by how loud they are |
 | 30 Dec | 6.52 | **One stream, one place**: a VOD and its export share their review and stay in Moments overnight, and YouTube uploads that press the right button |
+| 31 Dec | 6.59 | **Muted swears stay muted**: mutes land on the word, the game keeps playing under them, and shouted swears are caught |
 | 31 Dec | 6.60 | **The picture check, rebuilt**: it finds far more real guns and smoking, and stops taking white clothes in a white room for nudity |
 
 ### What's next
