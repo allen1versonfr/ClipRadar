@@ -347,6 +347,8 @@ def _start_browser(exe: str, url: str, recovering: bool = False) -> int:
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     _state["proc"] = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       creationflags=flags if sys.platform == "win32" else 0)
+    if os.environ.get("CLIPRADAR_STUDIO_HEADLESS") == "1":
+        procjob.adopt(_state["proc"])       # tests: 15 hidden browsers were still open days later, holding 5 GB (6.54.1)
     end = time.time() + 30
     while time.time() < end:
         if cdp.alive(port):

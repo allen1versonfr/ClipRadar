@@ -443,5 +443,15 @@ finally:
     if p:
         p.kill()
 
+# 6.54.1: a test's browser closes with the test, however it ends (they were left open, hidden, for days)
+if sys.platform == "win32":
+    os.environ["CLIPRADAR_DATA"] = tempfile.mkdtemp(prefix="vc_test_")
+    code = ("import os, sys; sys.path.insert(0, sys.argv[1]); import studio_auto as s; "
+            "print(s._start_browser(s.find_browser(), 'about:blank'), len(s._profile_processes()), flush=True); os._exit(0)")
+    r = subprocess.run([sys.executable, "-c", code, os.path.join(HERE, "..", "src")], capture_output=True, text=True, timeout=90)
+    opened = [int(x) for x in r.stdout.split()[-2:]] or [0, 0]
+    time.sleep(2)
+    check("a test's browser closes with it", all(opened) and not cdp.alive(opened[0]), (r.stdout, r.stderr[-300:]))
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

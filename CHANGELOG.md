@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.54.1] - 30/12/2026
+
+### Fixed
+- **Clip Radar tells you when a stuck copy keeps it from opening.** If the copy already open froze, or Windows couldn't finish
+  closing it, every new start quit without a word. After 15 seconds without an answer it now says so, and what to do.
+- Clip Radar's own tests close the browsers they open. They stayed open, hidden, and used up the PC's memory.
+
 ## [6.54.0] - 30/12/2026
 
 ### Added
