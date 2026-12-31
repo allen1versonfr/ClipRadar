@@ -59,6 +59,8 @@ MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) 
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
 BACKUPS = 3
+LIVE_CLIPS_AFTER = 24 * 3600
+LIVE_CLIPS_UNTIL = 60 * 86400      # Twitch keeps no broadcast longer than this
 ASK_EVERY = 2.0             # §5: at most one createdAt request to Twitch every this many seconds
 LINK_S = 4.0                # a live moment and a VOD moment this close in wall-clock time are the same (same_moment)
 BUSY_MS = 5000
@@ -1239,6 +1241,9 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
             dur = meta.get("duration")
             missed.store(c, sid, missed.of_project(proj, twitchclips.load(workdir),
                                                    float(dur) if isinstance(dur, (int, float)) else None), proj.get("missed"))
+            if sid.startswith("twitch:"):       # its live recording's list is of the same clips: this one says more
+                c.execute("DELETE FROM viewer_moments WHERE stream_id IN (SELECT substr(what, 7) FROM imports WHERE kind='clips' "
+                          "AND sig=?)", (sid[7:],))
     c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,?) ON CONFLICT(what) DO UPDATE SET "
               "sig=excluded.sig, at=excluded.at", (what, sig, time.time(), "dir"))
     return True
@@ -1571,6 +1576,8 @@ def _catch_up_all(c: sqlite3.Connection, stop_ev: Optional[threading.Event], ins
         imp.update(state="done", finished=time.time())
         _state["last_catch_up"] = time.time()
         _state["counts"] = _counts_quick(c)
+        if not inside and _state.get("network"):
+            _fill_live_clips(c, stop_ev)        # after "done": the first time takes minutes, and History is ready
     except Exception:
         imp.update(state="failed")
         raise
@@ -1604,6 +1611,58 @@ def _fill_started_at(c: sqlite3.Connection, stop_ev: Optional[threading.Event], 
             if t:
                 _link_live(c)
         _hooks_between(c)
+
+
+def _fill_live_clips(c: sqlite3.Connection, stop_ev: Optional[threading.Event]):
+    """6.54.0: what viewers clipped of a stream recorded live, for "What it missed" (missed.of_live): once per recording,
+    LIVE_CLIPS_AFTER after its last moment, when most clips have been made. imports remembers it as clips:<stream>, with
+    the VOD's id ('' when Twitch no longer has one). When Twitch can't be asked, the next catch-up tries again."""
+    import missed
+    import twitchclips
+    rows = c.execute("SELECT stream_id, streamer, started_at, (SELECT max(first_seen) FROM moments m WHERE m.stream_id = "
+                     "s.stream_id) last FROM streams s WHERE kind='live' AND platform='twitch' AND started_at IS NOT NULL AND "
+                     "streamer<>'' AND last BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM imports WHERE what = 'clips:' || s.stream_id)",
+                     (time.time() - LIVE_CLIPS_UNTIL, time.time() - LIVE_CLIPS_AFTER)).fetchall()
+    if not rows:
+        return
+    folders = {}
+    for p in _folders():
+        m = _read(os.path.join(p, "meta.json"))
+        if isinstance(m, dict) and m.get("live") and m.get("started_at"):
+            folders[(str(m.get("streamer") or "").lower(), m["started_at"])] = p
+    vods: dict = {}
+    for sid, who, t0, _last in rows:
+        folder = folders.get((who, t0))
+        if not folder:
+            continue
+        try:
+            if who not in vods:
+                if not _wait(stop_ev):
+                    return
+                vods[who] = twitchclips.vods_of(who)
+            vod = next((v for v, a, n in vods[who] if a - 120 <= t0 < a + n), "")
+            got: Optional[dict] = {}
+            if vod and not c.execute("SELECT 1 FROM viewer_moments WHERE stream_id=?", (f"twitch:{vod}",)).fetchone():
+                if not _wait(stop_ev):
+                    return
+                got = twitchclips.fetch(vod)
+        except Exception as e:      # noqa: BLE001
+            return _failed("twitch live clips", e)
+        if got is None:
+            return
+        ds = [d for d in (_read(os.path.join(folder, "moments.json")) or {}).get("moments") or [] if isinstance(d, dict)]
+        more = [{"start": a, "end": b} for a, b in c.execute(
+            """SELECT start, "end" FROM moments WHERE stream_id=? AND found_by<>'' """, (sid,))]    # also ones you deleted
+        with c:
+            if got:
+                missed.store(c, sid, missed.of_live(ds, t0, got, more))
+            c.execute("INSERT OR REPLACE INTO imports(what, sig, at, kind) VALUES (?,?,?,'clips')", ("clips:" + sid, vod, time.time()))
+        _hooks_between(c)
+
+
+def _wait(stop_ev: Optional[threading.Event]) -> bool:
+    """ASK_EVERY between two questions to Twitch; False when the ledger is stopping."""
+    return not (stop_ev or threading.Event()).wait(ASK_EVERY)
 
 
 def _hooks_between(c: sqlite3.Connection):
