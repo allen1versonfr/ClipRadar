@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Why a moment was missed is saved with it.** For each moment viewers clipped, or you added, that Clip Radar hadn't
   suggested, it now saves its score, what each signal gave it and the reason: nothing stood out there, it scored too low, the
   list was already full, it was too close to another clip, a suggested clip left its payoff out, or it was in the first or last minute.
-  That stays after the VOD is deleted. Moments saved before this version have no reason.
+  "What it missed" in History shows the reason, also after the VOD is deleted. Moments saved before this version have none.
 
 ### Fixed
 - **Edits in Moments no longer wait behind content checks.** Each edit starts a check that can take half a minute, and after a

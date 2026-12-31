@@ -1,6 +1,6 @@
 # Making full use of the ledger
 
-**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0 (its reason isn't on screen yet), the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
+**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
 
 **In short:** the ledger's 5,653 decisions don't improve ranking just by being read. Letting the keep/skip model see all of
 them changed nothing measurable. What's scarce is moments Clip Radar *missed*: 106, from 9 VODs, with nothing saved about
