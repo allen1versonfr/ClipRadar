@@ -431,7 +431,8 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
           : !v.copyable ? "This video's picture can't be copied into an .mp4 as it is, so every frame is made again."
           : view.watermark && !v.marked && c.size === 'source' ? 'Your YouTube watermark goes on it (Settings › Watermark), so every frame is made again. That takes much longer than copying the picture.'
           : 'A new size means every frame is made again. Original skips that.'} Saved in VODs › Exported VODs
-          (<a href="#settings/storage">Settings › Storage</a>), apart from your clips and the streams recorded live.</p>
+          (<a href="#settings/storage">Settings › Storage</a>), apart from your clips and the streams recorded live.
+          Exporting this video again replaces its last export once the new one is finished.</p>
       </section>
 
       <footer className="vodx-go">

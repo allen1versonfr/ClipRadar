@@ -542,6 +542,11 @@ export const StorageUse = z.looseObject({
   workroot: z.string().default(''),
   uninstaller: z.boolean().default(false),
 })
+/** 6.56.0: the videos in VODs › Recorded streams or Exported VODs (/api/storage/files); open: the programs that have it open */
+export const StoredVideos = z.looseObject({
+  files: z.array(z.looseObject({ file: z.string(), bytes: z.number().default(0), open: z.array(z.string()).default([]) })).default([]),
+})
+export type StoredVideo = z.infer<typeof StoredVideos>['files'][number]
 export const Deleted = z.looseObject({
   deleted: z.number().default(0),
   freed: z.number().default(0),

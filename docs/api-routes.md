@@ -71,6 +71,7 @@
 | GET | `/api/project/{id}` |
 | GET | `/api/clips/{id}` |
 | GET | `/api/storage` |
+| GET | `/api/storage/files` |
 | GET | `/api/job/{id}` |
 | GET | `/export/{id}` |
 | GET | `/vod/{id}` |
