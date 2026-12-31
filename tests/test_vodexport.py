@@ -555,6 +555,15 @@ if shutil.which("ffmpeg"):
         check("and says it couldn't run", "couldn't run" in (r.get("warning") or ""), r.get("warning"))
         # 5.8.4 (issue 139): the check says in the log when it starts and how long it took, so an export's log shows
         # whether it ran (one on 11/23 logged nothing for it)
+        def some_unsure(*a, missed=None, **k):
+            missed.append((12.0, 18.0))
+            return []
+        songid.still_heard = some_unsure
+        job = wait(vodexport.start_export(server, PID, {"captions": "off", "music": [[10, 20, "voice"]]}))
+        w_ = (job.get("result") or {}).get("warning") or ""
+        check("parts that couldn't be checked are listed, not called clear (6.65.0)", job["status"] == "done"
+              and "1 part of the erased songs couldn't be checked: 0:12-0:18" in w_
+              and not any("recognisable any more" in ln for ln in job["log"]), (w_, job["log"][-6:]))
         songid.still_heard = lambda *a, **k: []
         job = wait(vodexport.start_export(server, PID, {"captions": "off", "music": [[10, 20, "voice"]]}))
         check("the YouTube check says when it starts, and on how much sound",

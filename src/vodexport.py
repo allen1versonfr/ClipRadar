@@ -1467,12 +1467,16 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
             # 5.8.4: said when it starts (issue 139: an export on 11/23 logged nothing for its check at all, so whether it
             # ran couldn't be told afterwards)
             log(f"Checking YouTube won't still hear the songs in {engine.fmt_ts(sum(q - p for p, q in erased))} of erased sound...")
+            unsure: list = []
             try:
                 sep = can_erase() and songerase.available()
+                was = songerase.status().get("where")
                 left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep,
-                                          waiting=lambda what: step(f"Waiting for {what}" if what else checking))
-                if gamehold.held[0] == held:
-                    exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep), sum(q - p for p, q in erased),
+                                          waiting=lambda what: step(f"Waiting for {what}" if what else checking), missed=unsure)
+                ran = songerase.status().get("where")
+                # not when it waited for a game or for Shazam, or the model moved partway: that isn't its speed
+                if gamehold.held[0] == held and not unsure and (not sep or (ran and was in ("", ran))):
+                    exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep, ran == "gpu"), sum(q - p for p, q in erased),
                                     time.time() - t_claim)
             except engine.Cancelled:
                 raise
@@ -1482,7 +1486,13 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                 _warn(job, "The check that YouTube won't still hear the songs couldn't run this time "
                            f"({_reason(e)}); the songs were erased as usual.")
             else:
-                if not left:
+                if unsure:
+                    parts = ", ".join(f"{engine.fmt_ts(a + p)}-{engine.fmt_ts(a + q)}" for p, q in unsure)
+                    log(f"Couldn't be checked, no answer after a second try: {parts}.")
+                    _warn(job, f"{len(unsure)} part{'s' if len(unsure) != 1 else ''} of the erased songs couldn't be checked: "
+                               + ", ".join(parts.split(", ")[:5]) + (f" and {len(unsure) - 5} more (all in the log)" if len(unsure) > 5 else "")
+                               + ". The songs were erased there as usual, but may still be recognisable.")
+                if not left and not unsure:
                     log(f"Checked in {engine.fmt_ts(time.time() - t_claim)}: none of the erased songs is recognisable any more.")
             if left:
                 spans += [(p, q, "mute") for p, q, _ in left]

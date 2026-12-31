@@ -188,10 +188,12 @@ check("beside a sample heard as it is, the quieter rest of the song found", [(a,
 
 # 5.7.8: Shazam not answering at all: the check gives up after a few requests, not one 30 s wait per sample for hours
 def no_answer(x):
-    songid._fails[0] += 1
+    asks.append(1)
     time.sleep(0.05)
-    return None
+    return songid.NO_ANSWER
 songid._ask = no_answer
+asks: list = []
+real_wait, songid.RETRY_WAIT = songid.RETRY_WAIT, 0.0
 t0 = time.time()
 try:
     songid.still_heard(lambda t, k: hour[:, int(t * SR):int((t + k) * SR)], [(0.0, 3600.0)])
@@ -200,7 +202,47 @@ except RuntimeError as ex:
     gave_up = str(ex)
 check("Shazam not answering: the check stops, and says why", gave_up == "Shazam isn't answering" and time.time() - t0 < limit(10),
       (gave_up, round(time.time() - t0, 1)))
-songid._ask = lambda x: songid._fails.__setitem__(1, songid._fails[1] + 1)      # answered: nothing heard
+check("and hardly any were sent", len(asks) <= 2 * (songid.DEAF + songid.AT_ONCE), len(asks))
+
+# 6.65.0: no answer isn't "no song": it said none was recognisable when Shazam had answered nothing, or had stopped
+part = lambda t, k: hour[:, int(t * SR):int((t + k) * SR)]      # noqa: E731
+for secs in (10.0, 30.0, 60.0):
+    for sep in (False, True):
+        try:
+            songid.still_heard(part, [(0.0, secs)], separate=sep)
+            said = "all clear"
+        except RuntimeError as ex:
+            said = str(ex)
+        check(f"{secs:.0f} s of song and no answer isn't an all-clear (model: {sep})", said == "Shazam isn't answering", said)
+
+
+def answers_first(n, then=songid.NO_ANSWER):
+    seen = []
+    return lambda x: seen.append(1) or (None if len(seen) <= n else then)
+
+
+for sep in (False, True):
+    songid._ask, miss = answers_first(3), []
+    left = songid.still_heard(part, [(0.0, 600.0)], separate=sep, missed=miss)
+    check(f"the connection lost partway: the rest is given as not checked (model: {sep})",
+          left == [] and miss and miss[-1][1] == 600.0 and sum(b - a for a, b in miss) >= 600 - 3 * 12, miss)
+songid._ask, miss = answers_first(50), []                       # every sample as it is answered, then none
+songid.still_heard(part, [(0.0, 600.0)], missed=miss)
+check("lost while the music is pulled out: those samples aren't checked", len(miss) >= 10, miss)
+
+flaky: list = []
+songid._ask = lambda x: flaky.append(1) or (songid.NO_ANSWER if len(flaky) in (2, 5) else None)
+miss = []
+songid.still_heard(part, [(0.0, 120.0)], separate=False, missed=miss)
+check("one that isn't answered is asked again, and then it's checked", not miss and len(flaky) == 12, (miss, len(flaky)))
+flaky.clear()
+songid._ask = lambda x: flaky.append(1) or (songid.NO_ANSWER if len(flaky) == 5 else None)      # 4 as they are, then the model's
+songid.still_heard(part, [(0.0, 48.0)], missed=miss)
+check("the same for one with the music pulled out", not miss and len(flaky) == 6, (miss, len(flaky)))
+songid._ask = lambda x: None
+songid.still_heard(lambda t, k: np.zeros((2, 0), np.float32) if t == 12.0 else part(t, k), [(0.0, 48.0)], separate=False, missed=miss)
+check("sound that couldn't be read isn't taken for silence", miss == [(12.0, 24.0)], miss)
+songid.RETRY_WAIT = real_wait
 left = songid.still_heard(lambda t, k: hour[:, int(t * SR):int((t + 120) * SR)][:, :int(k * SR)], [(0.0, 120.0)], separate=False)
 check("answered with nothing heard isn't giving up", left == [], left)
 

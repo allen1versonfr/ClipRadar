@@ -85,6 +85,22 @@ exporteta._eraser_block = real_block
 check("the YouTube check over 4 h 21 min of song on a graphics card: under an hour, not 10 h", cl["steps"]["claim"] < 3600, cl["steps"])
 plain = exporteta.plan(**dict(base, copying=True, size="source", encoder="", claim_s=15660.0, separate=False))
 check("without the model, quicker", plain["steps"]["claim"] < cl["steps"]["claim"], (plain["steps"], cl["steps"]))
+# 6.65.0: a speed from before the processor and the card had one each isn't read, and neither is used for the other
+exporteta._keep("vodclaim2|model", 0.7771)
+long = dict(base, copying=True, size="source", encoder="", claim_s=24400.0, separate=True)
+real_block, exporteta._eraser_block = exporteta._eraser_block, lambda: 6.12
+check("the old mixed speed isn't read: 6 h 47 min of song on the card is about an hour, not 8 h 43 min",
+      3000 < exporteta.plan(**long)["steps"]["claim"] < 5400, exporteta.plan(**long)["steps"])
+exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(True, False), 777.0, 1000.0)      # the processor
+check("nor is the processor's", exporteta.plan(**long)["steps"]["claim"] < 5400, exporteta.plan(**long)["steps"])
+exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(True, True), 6000.0, 1000.0)      # the card
+check("the card's own is", abs(exporteta.plan(**long)["steps"]["claim"] - 24400 / 6) < 1, exporteta.plan(**long)["steps"])
+exporteta._eraser_block = lambda: None
+check("and on the processor, the processor's", abs(exporteta.plan(**long)["steps"]["claim"] - 24400 / 0.777) < 1,
+      exporteta.plan(**long)["steps"])
+exporteta._eraser_block = real_block
+exporteta.persist.write_json(exporteta._FILE(), {k: v for k, v in exporteta.persist.read_json(exporteta._FILE(), {}).items()
+                                                 if not k.startswith("vodclaim2")})
 exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(True), 3600.0, 600.0)     # this PC: an hour of song in 10 min
 cl2 = exporteta.plan(**dict(base, copying=True, size="source", encoder="", claim_s=3600.0, separate=True))
 check("once timed here, the whole check's own time, the model's runs not added again", abs(cl2["steps"]["claim"] - 600) < 1,
