@@ -317,6 +317,7 @@ jobs:
           python tests/test_live_replay.py     # 5.46.0: a saved video read as if live, faster
           python tests/test_export_alerts.py   # 5.46.0: a notification when an export ends
           python tests/test_backup.py          # 5.46.0: settings backup and restore
+          python tests/test_storage_files.py  # 6.56.0: one video deleted at a time, and an export made again replaces the last (needs FFmpeg)
           python tests/test_same_stream.py     # 6.52.0: a stream and its export are one, and still there in the morning (needs FFmpeg)
           python tests/test_live_moments.py    # a saved stream opens with its live moments (needs FFmpeg)
           python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)

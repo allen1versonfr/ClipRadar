@@ -206,6 +206,44 @@ def delete_folder(folder: str, keep=()) -> dict:
     return {"deleted": count - sum(1 for f in failed if str(f).lower().endswith(VIDEO_EXT)), "freed": freed, "failed": failed}
 
 
+def _with_video(path: str) -> list:
+    """A video and what goes with it: the files beside it with its name (subtitles, notes), never another video."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    folder = os.path.dirname(path)
+    return [path] + [os.path.join(folder, n) for n in os.listdir(folder)
+                     if os.path.splitext(n)[0] == stem and not n.lower().endswith(VIDEO_EXT)]
+
+
+def folder_videos(folder: str) -> list:
+    """6.56.0: each video in one of those folders, the newest first: {"file": its path inside the folder, "bytes": with its
+    subtitles, "open": the programs that have it open}."""
+    import filelocks
+    rows = []
+    for path in _folder_files(folder):
+        if path.lower().endswith(VIDEO_EXT):
+            try:
+                at = os.path.getmtime(path)
+            except OSError:
+                continue
+            who = [w.rsplit(" (pid ", 1)[0] for w in filelocks.who_has(path) if not w.endswith(f"(pid {os.getpid()})")]
+            rows.append((at, {"file": os.path.relpath(path, folder), "bytes": _size(_with_video(path)), "open": list(dict.fromkeys(who))}))
+    return [r for _at, r in sorted(rows, key=lambda x: x[0], reverse=True)]
+
+
+def video_in(folder: str, file: str) -> str:
+    """The full path of one video folder_videos lists, or '': nothing outside the folder can be named."""
+    return next((p for p in _folder_files(folder) if p.lower().endswith(VIDEO_EXT) and os.path.relpath(p, folder) == file), "")
+
+
+def delete_video(path: str) -> dict:
+    """6.56.0: delete one video and its subtitles. The video goes first: one that can't be deleted keeps them."""
+    freed, failed = _remove([path])
+    if not failed:
+        more, failed = _remove(_with_video(path)[1:])
+        freed += more
+    return {"deleted": 0 if os.path.exists(path) else 1, "freed": freed, "failed": failed}
+
+
 def delete_clips(workroot: str) -> dict:
     """Delete every rendered TikTok clip. Downloaded VODs are kept."""
     files = []

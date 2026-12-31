@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
-import { Cleanup, Cleared, Deleted, Locations, Ok, Picked, StorageUse } from '../../api/schemas'
+import { Cleanup, Cleared, Deleted, Locations, Ok, Picked, StorageUse, StoredVideos, type StoredVideo } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { useToast } from '../../components/Toasts'
 import { fmtBytes, plural } from '../../format'
@@ -9,6 +9,15 @@ import { Help } from '../../components/Tip'
 
 const errText = (e: unknown) => e instanceof Error ? e.message : String(e)
 const DAYS: Array<[number, string]> = [[1, '1 day'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']]
+
+/** Said before deleting: which videos are still open, and where. Clip Radar closes its own; another program has to. */
+const openNote = (files: StoredVideo[]) => {
+  const others = files.filter(f => f.open.some(x => x !== 'Clip Radar'))
+  const who = [...new Set(others.flatMap(f => f.open))].filter(x => x !== 'Clip Radar').join(' and ')
+  const one = files.length === 1
+  return (files.some(f => f.open.includes('Clip Radar')) ? ` ${one ? "It's" : 'Some are'} open in Clip Radar now, and will close there.` : '')
+    + (others.length ? ` ${one ? "It's" : plural(others.length, 'video is', 'videos are')} still open in ${who}: close ${others.length === 1 ? 'it' : 'them'} there first, or ${others.length === 1 ? "it won't" : "they won't"} be deleted.` : '')
+}
 
 /** What the last automatic cleanup did, in a sentence (empty before the first run). */
 export function lastCleanup(l: Cleanup['last']): string {
@@ -27,6 +36,41 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
   const use = usePoll(() => api(StorageUse, '/api/storage'), 30_000)
   const clean = usePoll(() => api(Cleanup, '/api/cleanup'), 60_000)
   const [busy, setBusy] = useState('')
+
+  // 6.56.0: the videos of a folder, listed when asked for
+  const [files, setFiles] = useState<Partial<Record<'recorded' | 'exported', StoredVideo[]>>>({})
+  const loadFiles = async (k: 'recorded' | 'exported') => (await api(StoredVideos, `/api/storage/files?what=${k}`)).files
+  async function toggleFiles(k: 'recorded' | 'exported') {
+    if (files[k]) return setFiles(f => ({ ...f, [k]: undefined }))
+    try {
+      const got = await loadFiles(k)
+      setFiles(f => ({ ...f, [k]: got }))
+    } catch (e) {
+      toast(errText(e), 'err')
+    }
+  }
+  async function removeOne(k: 'recorded' | 'exported', file: string) {
+    setBusy('one')
+    try {
+      const now = await loadFiles(k)          // asked again: it may have been opened, or deleted, since the list was made
+      setFiles(f => ({ ...f, [k]: now }))
+      const v = now.find(x => x.file === file)
+      if (!v) toast("That video isn't there any more.", 'err')
+      else if (await confirm({ title: k === 'recorded' ? 'Delete this recorded stream?' : 'Delete this exported VOD?', ok: 'Delete video', danger: true,
+        body: `${file} (${fmtBytes(v.bytes)}) is deleted, and it can't be undone. `
+          + (k === 'recorded' ? 'Rendered clips, Segments exports and its exported VOD are kept, but no more clips can be made from this file.'
+            : 'The stream it was made from is kept if you still have it.') + openNote([v]) })) {
+        const r = await api(Deleted, '/api/delete', { what: k, file })
+        toast(r.deleted ? `Deleted 1 video and freed ${fmtBytes(r.freed)}.` : "It's in use, so it wasn't deleted. Close any player showing it and try again.", r.deleted ? '' : 'err')
+        const left = await loadFiles(k)
+        setFiles(f => ({ ...f, [k]: left }))
+      }
+    } catch (e) {
+      toast(errText(e), 'err')
+    }
+    setBusy('')
+    await Promise.all([use.refresh(), locs.refresh()])
+  }
 
   async function setFolder(key: string, value: string) {
     try {
@@ -67,6 +111,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
   async function remove(what: 'vods' | 'clips' | 'recorded' | 'exported' | 'compilations' | 'backups' | 'segments') {
     const u = use.data
     if (!u) return
+    const open = what === 'recorded' || what === 'exported' ? openNote(await loadFiles(what).catch(() => [])) : ''
     const ok = what === 'segments'
       ? await confirm({ title: 'Clear exported segments?', ok: 'Clear segments', danger: true,
           body: `Frees ${fmtBytes(u.segments.bytes)} in ${u.segments.path}. Segment edits and source videos are kept. You can export them again.` })
@@ -80,7 +125,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
       ? await confirm({ title: `Delete ${plural(u[what].count, what === 'recorded' ? 'recorded stream' : 'exported VOD')}?`,
           ok: what === 'recorded' ? 'Delete recordings' : 'Delete exported VODs', danger: true,
           body: `Frees ${fmtBytes(u[what].bytes)}. Everything in ${u[what].path} is deleted, and it can't be undone. `
-            + (what === 'recorded' ? 'Clips made from them and their Segments exports are kept.' : 'The streams they were made from are kept, and you can export them again.') })
+            + (what === 'recorded' ? 'Clips made from them and their Segments exports are kept.' : 'The streams they were made from are kept, and you can export them again.') + open })
       : what === 'vods'
       ? await confirm({ title: `Delete ${plural(u.vods.count, 'downloaded stream')}?`, ok: 'Delete VODs', danger: true,
           body: `Frees ${fmtBytes(u.vods.bytes)}. Rendered clips are kept, and so are any videos of your own that you opened with Browse. You can download a VOD again from its link.` })
@@ -98,6 +143,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
       toast(errText(e), 'err')
     }
     setBusy('')
+    setFiles({})
     await Promise.all([use.refresh(), locs.refresh()])
   }
   // a choice shows at once, and the server's answer takes over once it's saved
@@ -160,8 +206,21 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
           <div className="store-row" key={k}>
             <div><span>{k === 'recorded' ? 'Recorded streams (VODs › Recorded streams)' : k === 'compilations' ? 'Compilations (VODs › Compilations)' : k === 'backups' ? 'Horizontal backups (VODs › Horizontal backups)' : 'Exported VODs (VODs › Exported VODs)'}</span>
               <span className="tnum muted" data-testid={`${k}-use`}>{!u ? '' : u[k].bytes ? `${plural(u[k].count, 'video')}, ${fmtBytes(u[k].bytes)}` : 'None'}</span></div>
-            <button className="btn danger" disabled={!u?.[k].bytes || !!busy} data-testid={`${k}-delete`} onClick={() => void remove(k)}>
-              {busy === k ? 'Deleting…' : 'Delete all'}</button>
+            <span className="row wrap">
+              {(k === 'recorded' || k === 'exported') && !!u?.[k].count && (
+                <button className="btn" aria-expanded={!!files[k]} data-testid={`${k}-show`} onClick={() => void toggleFiles(k)}>{files[k] ? 'Hide videos' : 'Show videos'}</button>)}
+              <button className="btn danger" disabled={!u?.[k].bytes || !!busy} data-testid={`${k}-delete`} onClick={() => void remove(k)}>
+                {busy === k ? 'Deleting…' : 'Delete all'}</button>
+            </span>
+            {(k === 'recorded' || k === 'exported') && files[k] && (
+              <ul className="loc-list store-files" data-testid={`${k}-files`}>
+                {files[k].map(v => (
+                  <li key={v.file}>
+                    <div className="loc-main"><code title={v.file}>{v.file}</code>
+                      <small className="muted tnum">{fmtBytes(v.bytes)}{v.open.length ? ` · open in ${v.open.join(', ')}` : ''}</small></div>
+                    <button className="btn sm" disabled={!!busy} aria-label={`Delete ${v.file}`} onClick={() => void removeOne(k, v.file)}>Delete</button>
+                  </li>))}
+              </ul>)}
           </div>))}
         <div className="store-row">
           <div><span>Exported segments</span>

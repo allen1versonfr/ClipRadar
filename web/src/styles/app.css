@@ -534,6 +534,7 @@ details.adv > .fine + .row { margin-top: 8px; }
 .store-rows { display: flex; flex-direction: column; gap: 8px; }
 .store-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; background: var(--bg1); border-radius: var(--r); }
 .store-row > div { display: flex; flex-direction: column; gap: 2px; }
+.store-files { flex: 1 1 100%; min-width: 0; }
 .clean-auto { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .clean-auto h3 { margin: 0; font-size: 13px; font-weight: 650; }
 .fld.inline { flex-direction: row; align-items: center; gap: 8px; }

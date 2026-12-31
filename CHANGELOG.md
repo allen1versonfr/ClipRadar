@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.56.0] - 30/12/2026
+
+### Added
+- **Delete one recorded stream or exported VOD** (issue 213). Settings › Storage › Show videos lists each with its size, and
+  deletes the one you pick with its subtitles. It works while a stream is being clipped.
+- **A warning when a video is still open.** Before deleting one, or all of them, Storage names the program that has it open.
+
+### Changed
+- **Exporting a VOD again replaces its last export** once the new one is finished, instead of adding a "(2)" copy. It keeps the
+  last one's file name. If that file is open or in use, or it's another stream with the same title, both are kept.
+- **Export names keep the time readable**: "10-12 PM", as recorded streams have it, not "1012 PM".
+
 ## [6.55.0] - 30/12/2026
 
 ### Added

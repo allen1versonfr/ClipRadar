@@ -682,12 +682,53 @@ def can_copy(o: dict, info: dict) -> bool:
 
 
 def output_name(pr: dict, outdir: str) -> str:
-    base = exports.safe(pr.get("title") or os.path.splitext(os.path.basename(pr["video"]))[0] or "VOD")
+    # 6.56.0: "10:12 PM" as a recorded stream's name has it (10-12 PM); a ":" can't be in a file's name
+    base = exports.safe(re.sub(r"(?<=\d):(?=\d)", "-", pr.get("title") or "") or os.path.splitext(os.path.basename(pr["video"]))[0] or "VOD")
     name, n = f"{base} (full VOD).mp4", 2
     while os.path.exists(os.path.join(outdir, name)):
         name = f"{base} (full VOD) ({n}).mp4"
         n += 1
     return name
+
+
+def replace_earlier(S, pr: dict, path: str, srt: str, log) -> tuple:
+    """6.56.0: a finished export (and its subtitles) takes the place of the last one made of the same video, under that one's
+    name, so its uploads and edits stay with it. Known by the project it was made from, never by its name alone: two streams
+    can have one title. One that's in use stays, and the new export keeps a name of its own. Returns (path, srt)."""
+    norm, outdir = samestream.norm, os.path.dirname(path)
+    old = [p for p in (os.path.join(outdir, n) for n in os.listdir(outdir) if n.lower().endswith(".mp4"))
+           if samestream.FULL_VOD.fullmatch(os.path.splitext(os.path.basename(p))[0]) and norm(p) not in (norm(path), norm(pr["video"]))
+           and norm(str(engine._meta(engine.local_workdir(S.WORKROOT, p)).get("cleaned_from") or "")) == norm(pr["workdir"])]
+    if not old:
+        return path, srt
+    last = max(old, key=os.path.getmtime)
+    if any(norm(x.get("video") or "") == norm(last) and busy(S, pid, x) for pid, x in list(S.projects.items())):
+        log(f"{os.path.basename(last)} is in use, so this export is kept beside it.")
+        return path, srt
+    try:
+        os.replace(path, last)
+    except OSError:
+        log(f"{os.path.basename(last)} is open in another program, so this export is kept beside it.")
+        return path, srt
+    log(f"It replaced the earlier export, {os.path.basename(last)}.")
+    if srt:
+        try:
+            os.replace(srt, os.path.splitext(last)[0] + ".srt")
+            srt = os.path.splitext(last)[0] + ".srt"
+        except OSError:
+            log(f"The earlier subtitles are open in another program: the new ones are in {os.path.basename(srt)}.")
+    return last, srt
+
+
+def _heard_again(S, path: str) -> None:
+    """The replaced export, when it's open here: its flagged words and what was heard are the new file's (carry wrote them)."""
+    for x in list(S.projects.values()):
+        if samestream.norm(x.get("video") or "") == samestream.norm(path):
+            x.pop("vod_flags", None)
+            if x.get("tx_lock"):
+                with x["tx_lock"]:
+                    x["tx"] = {}
+                    listening._load_transcripts(x)
 
 
 # ---------------------------------------------------------------- hearing, and the flagged words queue
@@ -1585,6 +1626,8 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
         srt = os.path.splitext(path)[0] + ".srt"
         render.write_srt(r["words"], r["ro"], srt, dur)
     took = time.time() - t0
+    path, srt = replace_earlier(S, pr, path, srt, S.job_logger(job))
+    name = os.path.basename(path)
     S.job_logger(job)(f"Saved {name} in {engine.fmt_ts(took)}.")
     pr["vod_out"] = path
     pr["vod_out_duration"] = dur
@@ -1596,6 +1639,7 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
     except Exception:       # noqa: BLE001  the export is made all the same
         import errorlog
         errorlog.exc("vodexport:carry")
+    _heard_again(S, path)
     _link_live(S, pr, video, path, dur)
     return {"path": path, "name": name, "folder": outdir, "srt": os.path.basename(srt) if srt else "",
             "muted_words": r["muted_words"], "muted_music": r["muted_music"], "voice_music": r["voice_music"],

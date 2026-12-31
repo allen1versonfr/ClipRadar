@@ -656,6 +656,18 @@ class Handler(BaseHTTPRequestHandler):
             st = S._storage_all()
             st["uninstaller"] = bool(S.uninstaller_path())
             return self._json(st)
+        if p == "/api/storage/files":
+            # 6.56.0: the videos in VODs › Recorded streams or Exported VODs, each with what has it open
+            what = (q.get("what") or [""])[0]
+            if what not in locations.SUBFOLDERS:
+                return self._err("Unknown folder.")
+            folder = locations.folder(what)
+            here = {os.path.normcase(os.path.abspath(pr.get("video") or "")) for pr in list(S.projects.values())}
+            rows = storage.folder_videos(folder)
+            for r in rows:
+                if os.path.normcase(os.path.abspath(os.path.join(folder, r["file"]))) in here:
+                    r["open"].insert(0, "Clip Radar")
+            return self._json({"files": rows})
         m = re.fullmatch(r"/api/job/(\w+)", p)
         if m:
             job = S.jobs.get(m.group(1))
@@ -1387,19 +1399,27 @@ class Handler(BaseHTTPRequestHandler):
             what = body.get("what")
             if what not in ("vods", "clips", "segments") + tuple(locations.SUBFOLDERS):
                 return self._err("Unknown delete request.")
-            if live_glue.live_active():
+            one = ""
+            if body.get("file"):
+                # 6.56.0: one video of the folder. Live clipping doesn't use the finished ones, so it can go on
+                one = storage.video_in(locations.folder(what), str(body["file"])) if what in locations.SUBFOLDERS else ""
+                if not one:
+                    return self._err("That video isn't there any more.", 404)
+            if live_glue.live_active() and not one:
                 return self._err("Stop live clipping first, then delete.", 409)
-            if S.busy():
+            if S.busy(include_live=not one):
                 return self._err("Wait for the current download or render to finish (or cancel it), then try again.", 409)
             if what in ("vods", "recorded"):
-                left = widebackup.waiting("" if what == "vods" else locations.folder("recorded"))
+                left = widebackup.waiting(one or ("" if what == "vods" else locations.folder("recorded")))
                 if left:
-                    return self._err(f"{left} horizontal backup{'s are' if left != 1 else ' is'} still to be saved from these videos. Try again in "
+                    return self._err(f"{left} horizontal backup{'s are' if left != 1 else ' is'} still to be saved from {'this video' if one else 'these videos'}. Try again in "
                                      "a few minutes, or turn off Save horizontal backups in Settings › Export format first.", 409)
             if what in locations.SUBFOLDERS or what == "segments":
                 # 5.45.0: VODs › Recorded streams or Exported VODs. A video with a job running on it is left alone.
                 using = [pr.get("video") for pid, pr in S.projects.items() if vodexport.busy(S, pid, pr)]
-                res = storage.delete_folder(locations.folder(what), keep=using)
+                if one and any(v and os.path.normcase(os.path.abspath(v)) == os.path.normcase(os.path.abspath(one)) for v in using):
+                    return self._err("Clip Radar is still working on this video. Wait for it to finish, then try again.", 409)
+                res = storage.delete_video(one) if one else storage.delete_folder(locations.folder(what), keep=using)
                 for pid, pr in list(S.projects.items()):
                     if pr.get("video") and not os.path.exists(pr["video"]):
                         S.projects.pop(pid, None)

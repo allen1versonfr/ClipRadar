@@ -15,6 +15,7 @@ let calls: Call[]
 let picked: string
 let locErrors: Record<string, string>
 let cleanCfg: Record<string, unknown>
+let stored: Array<{ file: string; bytes: number; open: string[] }>
 
 function fakeServer() {
   return vi.fn(async (path: string, init?: RequestInit) => {
@@ -28,6 +29,7 @@ function fakeServer() {
         if (body) cleanCfg = body.config as Record<string, unknown>
         return { config: cleanCfg, last: { at: 0, freed: 0, removed: [], failed: [] } }
       }
+      if (path.startsWith('/api/storage/files')) return { files: stored }
       if (path === '/api/pick_file') return { path: picked }
       if (path === '/api/delete') return { deleted: 3, freed: 12e9, failed: [] }
       if (path === '/api/storage/clear_cache') return { freed: 3e6, locations: LOCS }
@@ -42,6 +44,7 @@ beforeEach(() => {
   picked = ''
   locErrors = {}
   cleanCfg = { temp: true, skipped: false, vods: false, vod_days: 7 }
+  stored = [{ file: 'b.mp4', bytes: 17e9, open: [] }, { file: 'a.mp4', bytes: 13e9, open: [] }]
   vi.stubGlobal('fetch', fakeServer())
 })
 afterEach(() => {
@@ -96,6 +99,25 @@ describe('Storage', () => {
     expect(dialog.textContent).toContain("Recorded streams is deleted, and it can't be undone")
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete recordings' }))
     await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'recorded' }]))
+  })
+  it('6.56.0: shows each recorded stream and deletes the one picked, saying first what has it open', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('recorded-show'))
+    const list = await screen.findByTestId('recorded-files')
+    expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual(['b.mp417.0 GBDelete', 'a.mp413.0 GBDelete'])
+    expect(screen.queryByTestId('exported-show')).toBeNull()           // nothing in it
+    stored = [stored[0]!, { ...stored[1]!, open: ['Clip Radar', 'vlc.exe'] }]     // opened since it was listed
+    fireEvent.click(within(list).getByRole('button', { name: 'Delete a.mp4' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this recorded stream?' })
+    expect(screen.getByTestId('recorded-delete').textContent).toBe('Delete all')     // not "Deleting…": it's one video
+    expect(dialog.textContent).toContain("a.mp4 (13.0 GB) is deleted, and it can't be undone.")
+    expect(dialog.textContent).toContain("open in Clip Radar now, and will close there. It's still open in vlc.exe: close it there first, or it won't be deleted.")
+    stored = [stored[0]!]
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete video' }))
+    await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'recorded', file: 'a.mp4' }]))
+    await waitFor(() => expect(within(screen.getByTestId('recorded-files')).getAllByRole('listitem').length).toBe(1))
+    fireEvent.click(screen.getByTestId('recorded-show'))
+    expect(screen.queryByTestId('recorded-files')).toBeNull()
   })
   it('clears exported segments after confirmation', async () => {
     renderPanel()
