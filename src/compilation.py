@@ -445,13 +445,13 @@ def _bad_words(path: str, title: str, length: float, mode: str, model: str, lang
         raise RuntimeError(f"Couldn't listen for words to censor in \"{title}\" ({str(e)[:160]}), so the "
                            "compilation wasn't made. Try again, or set Censoring to Leave in.") from e
     _words, spans, _mode = safety.censored(words, safety.scan(words, "", "", cfg), cfg)
-    return [(a, min(b, length), mode) for a, b in spans]
+    return safety.voiced([(a, min(b, length), mode) for a, b in spans], cfg)
 
 
 def _one(src: str, info: dict, out: str, size: tuple, check, spans: list | None = None, level: bool = False):
     """One clip at the compilation's size, frame rate and sound (silence where it has none), the same length for both. In a
     horizontal video, a clip that's taller goes on a blurred copy of itself (6.35.0; bars before), as Layout › Blur-fit does.
-    spans: [(start, end, mode)] to mute or bleep. level: its sound at the usual volume (a backup has its stream's own, and a
+    spans: [(start, end, mode)] to mute, bleep or take only the voice out of. level: its sound at the usual volume (a backup has its stream's own, and a
     quiet stream's would be lost next to the others)."""
     w, h = size
     fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic"
@@ -463,19 +463,23 @@ def _one(src: str, info: dict, out: str, size: tuple, check, spans: list | None 
         vf = f"[0:v:0]{fit},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p[v]"
     dur = max(0.1, float(info["duration"]))
     af = ("loudnorm=I=-14:TP=-1.5:LRA=11," if level else "") + "aresample=48000:async=1:first_pts=0,apad"
-    cmds = f"{out}.cmd"
+    cmds, voiced, extra, ain = f"{out}.cmd", f"{out}.voice.flac", [], "0:a:0"
     if spans and info["has_audio"]:
         import render
-        graph, timed = render.mute_graph(spans, dur, af, cmd_name=os.path.basename(cmds))
+        made, spans = render.without_voice(src, 0.0, dur, spans, voiced, check)
+        if made:
+            extra, ain = ["-i", made], "1:a:0"
+    if spans and info["has_audio"]:
+        graph, timed = render.mute_graph(spans, dur, af, ain, cmd_name=os.path.basename(cmds))
         if timed:
             with open(cmds, "w", encoding="utf-8") as f:
                 f.write(timed)
         vf, snd = f"{vf};{graph}", ["-map", "[a]"]
     else:
-        snd = ["-map", "0:a:0", "-af", af] if info["has_audio"] else ["-map", "1:a:0"]
+        snd = ["-map", ain, "-af", af] if info["has_audio"] else ["-map", "1:a:0"]
     quiet = [] if info["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     name, args = engine.video_encoder(engine.RenderOpts())
-    engine.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-i", src, *quiet, "-filter_complex", vf, "-map", "[v]", *snd,
+    engine.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-i", src, *extra, *quiet, "-filter_complex", vf, "-map", "[v]", *snd,
                 "-t", f"{dur:.3f}", *args, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
                 "-video_track_timescale", "90000", out], check=check, cwd=os.path.dirname(out))
 

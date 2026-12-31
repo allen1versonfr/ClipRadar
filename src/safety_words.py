@@ -19,7 +19,7 @@ safety.py decodes them when it loads.
 TERMS = {
     "slurs_rot13": [
         "avttre~", "avttn~", "snttbg~", "snt~", "ergneq~", "gneq~", "genaal~", "puvax~", "fcvp~", "xvxr~",
-        "jrgonpx~", "tbbx~", "ornare~", "enturnq~", "gbjryurnq~", "qlxr~", "pbba", "cnxv~",
+        "jrgonpx~", "tbbx~", "ornare~", "enturnq~", "gbjryurnq~", "qlxr~", "pbba", "cnxv~", "avttnu~", "avtn~",
     ],
     "harassment": [
         "kill yourself", "kill urself", "kill your self", "kys", "go die", "neck yourself", "hang yourself",
@@ -39,7 +39,7 @@ TERMS = {
     ],
     "sexual": [
         "porn*", "onlyfans", "fansly", "nude~", "naked:1", "horny", "cum", "cumming", "boobs", "tits", "titties", "dildo~",
-        "blowjob~", "handjob~", "masturbat*", "cock~", "pussy", "penis", "vagina", "sexting", "nsfw", "hentai",
+        "blowjob~", "handjob~", "masturbat*", "cock~", "pussy", "pussies", "penis", "vagina", "sexting", "nsfw", "hentai",
         "send nudes", "strip club", "milf~", "orgasm~", "erection", "jerk off", "jerking off", "whore~", "slut~",
         # 5.28.0: TikTok removes asking for pictures and sextortion outright, and sends people off to OnlyFans
         "only fans", "send me pics", "send pics", "sextortion:3", "corn star~",
@@ -56,6 +56,11 @@ TERMS = {
         "dickhead~", "cunt~:2", "piss~", "pissed", "wanker~", "twat~", "bollocks", "prick~", "dumbass~", "jackass~",
         "dipshit~", "shithead~", "shitshow", "fuckboy~", "batshit",
         "damn~", "goddamn*", "ass", "asses", "fucking", "fuckin", "fukin", "fuk~", "shitty", "motherfucker~",
+        # 6.59.0: run together with another word ("fuckass", "fanfuckingtastic", "shittalked"), and spellings that got
+        # through in real transcripts. Not "hoe" (a tool in games), "mf" (MF DOOM), "knob" or "crap"
+        "*fuck*", "shit*", "bitch*", "biatch~", "horseshit", "dogshit", "apeshit", "shite", "dammit", "dicked", "dickrid*",
+        "deadass", "badass~", "bigass", "fatass~", "grownass", "goodass", "stupidass", "headass", "longass", "uglyass",
+        "tightass~", "weirdass", "lazyass", "brokeass", "smartass~", "halfass~", "lameass", "wanking",
     ],
     "gambling": [
         # not "slots" or "betting" alone: inventory slots, "I'm betting he dies"
@@ -144,11 +149,11 @@ PLATFORM_TERMS = {
     "picture gun": ("fyf", "limited_ads"), "picture smoke": ("fyf", "limited_ads"), "picture nude": ("removed", "removed"),
 }
 # swear words YouTube counts as "stronger profanity": in a title or caption, no ad revenue (milder ones: limited ads)
-STRONG = {"fuck~", "motherfuck*", "fck~", "cunt~:2", "fuckboy~"}
+STRONG = {"fuck~", "*fuck*", "motherfuck*", "fck~", "cunt~:2", "fuckboy~"}
 
 NOT_FLAGGED = {
     "spicy", "spicier", "spiciest", "tardy", "tardiness", "cocky", "cockier", "cockiest", "cockiness",
-    "prickly", "dickens", "pissarro", "fagin", "shitake", "shiitake",
+    "prickly", "dickens", "pissarro", "fagin", "shitake", "shiitake", "shiitakes", "shitakes", "shitaki",
 }
 
 SAFE_PHRASES = [

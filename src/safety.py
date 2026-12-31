@@ -81,11 +81,15 @@ HINTS = {
 }
 LEVELS = ["clean", "low", "medium", "high"]
 CENSOR_MODES = ("off", "mask", "mute", "bleep")
+# seconds muted on each side of a flagged word. Measured on 31 swears in real clips (6.59.0): with exact word times 0.08 let
+# out as little as 0.12 and took less of the words beside it, and moving the edges to the quietest moment near did no better
+PAD = 0.08
 
 DEFAULTS = {
     "enabled": True,                                   # scan clips at all
     "categories": {k: True for k in CATEGORIES},       # what to look for
     "censor": "off",                                   # off | mask (captions only) | mute | bleep
+    "mute_voice": True,                                # 6.59.0: Mute takes out only the voice (voicekeep), where it's installed
     "censor_categories": ["slurs", "harassment", "personal", "custom", "sexual", "profanity"],
     "hold": True,                                      # hold back clips with high-risk flags from going out on their own
     "custom": [],                                      # extra words or phrases
@@ -186,7 +190,7 @@ def _clean(d: dict) -> dict:
         return out
     if "enabled" in d:
         out["enabled"] = bool(d["enabled"])
-    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen", "picture"):
+    for k in ("hold", "auto", "remember_dismissed", "auto_recheck", "learn_takedowns", "screen", "picture", "mute_voice"):
         if k in d:
             out[k] = bool(d[k])
     if d.get("sensitivity") in SENSITIVITY:
@@ -246,6 +250,7 @@ def norm(token: str) -> str:
     characters (zero-width spaces) are gone."""
     t = unicodedata.normalize("NFKD", token)
     t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = re.sub(r"!+(?=\W*$)", "", t)            # 6.59.0: "shit!" is shouted, not "shiti"; "sh!t" still reads as an i
     t = t.lower().translate(LOOKALIKE).translate(LEET)
     return re.sub(r"[^0-9a-zÀ-ɏ]", "", t)
 
@@ -259,6 +264,8 @@ def _token_regex(spec: str) -> str:
         body += SUFFIX
     elif mode == "*":
         body += "[0-9a-zÀ-ɏ]*"
+    if spec.startswith("*"):
+        body = "[0-9a-zÀ-ɏ]*" + body
     return "^" + body + "$"
 
 
@@ -306,7 +313,7 @@ def _first_index(terms: list) -> dict:
         return got[1]
     idx: dict = {}
     for n, (cat, sev, regs, term) in enumerate(terms):
-        first = norm(term.split()[0].rstrip("~*"))[:1]
+        first = "" if term.startswith("*") else norm(term.split()[0].rstrip("~*"))[:1]      # "": tried at every word
         idx.setdefault(first, []).append((n, cat, sev, regs, term))
     _by_first.clear()
     _by_first[id(terms)] = (terms, idx)
@@ -327,7 +334,7 @@ PERSONAL = [
     ("phone number", re.compile(r"(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)")),
     ("email address", re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)),
     ("email address", re.compile(r"\b[\w.]+ at (?:gmail|yahoo|hotmail|outlook|icloud|proton(?:mail)?) dot com\b", re.I)),
-    ("street address", re.compile(r"\b\d{1,5} (?:[a-z]+ ){1,3}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|"
+    ("street address", re.compile(r"(?<![\w$£€,.])\d{1,5} (?:[a-z]+ ){1,3}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|"
                                   r"boulevard|blvd|court|ct|way|place|pl|terrace|circle)\b", re.I)),
     ("card number", re.compile(r"(?<!\d)(?:\d{4}[\s-]?){3}\d{4}(?!\d)")),
     # said one digit at a time: ten or eleven digits in a row
@@ -377,7 +384,7 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
     found = []
     idx = _first_index(_terms(cfg))
     for i, w in enumerate(normed):
-        for order, cat, sev, regs, term in idx.get(w[:1], ()) if w else ():
+        for order, cat, sev, regs, term in (*idx.get(w[:1], ()), *idx.get("", ())) if w else ():
             n = len(regs)
             if i + n <= len(normed) and all(regs[k].match(normed[i + k]) for k in range(n)):
                 if n == 1 and normed[i] in NOT_FLAGGED:
@@ -386,6 +393,14 @@ def _scan_tokens(tokens: list, cfg: dict, speech: bool = False) -> list:
                     continue                     # "suicide squad", "terrorists win"
                 found.append((order, i, (cat, sev, i, i + n - 1, term)))
     hits = [h for _, _, h in sorted(found, key=lambda x: (x[0], x[1]))]      # in the order every term was tried before
+    # 6.59.0: a swear joined on with a hyphen ("big-ass", "piece-of-shit")
+    for i, t in enumerate(tokens):
+        if "-" in t and i not in safe and not any(h[2] <= i <= h[3] for h in hits):
+            parts = [p for p in (norm(x) for x in t.split("-")) if p and p not in NOT_FLAGGED]
+            hit = next(((cat, sev, i, i, term) for cat, sev, regs, term in _terms(cfg)
+                        if cat == "profanity" and len(regs) == 1 and any(regs[0].match(p) for p in parts)), None)
+            if hit:
+                hits.append(hit)
     # 5.28.0: spelled out a letter at a time ("k y s", "f u c k"): three or more one-letter words in a row, read as one
     taken_ = {k for h in hits for k in range(h[2], h[3] + 1)}
     i = 0
@@ -578,8 +593,18 @@ def censored(words: list, result: dict, cfg: Optional[dict] = None) -> tuple:
         for k in range(f["first"], f["last"] + 1):
             if k < len(out):
                 out[k]["word"] = mask(out[k]["word"])
-        spans.append((max(0.0, f["start"] - 0.12), f["end"] + 0.12))
+        spans.append((max(0.0, f["start"] - PAD), f["end"] + PAD))
     return out, (spans if mode in ("mute", "bleep") else []), mode
+
+
+def voiced(spans: list, cfg: Optional[dict] = None) -> list:
+    """[(start, end, mode)] with "mute" as "voice" (only the voice goes, the game and music play on) when Settings › Content
+    check says so and the voice splitter is here."""
+    import voicekeep
+    cfg = cfg or load_config()
+    if not cfg.get("mute_voice", True) or not any(m == "mute" for _, _, m in spans) or not voicekeep.available():
+        return spans
+    return [(a, b, "voice" if m == "mute" else m) for a, b, m in spans]
 
 
 def mask_text(text: str, cfg: Optional[dict] = None) -> str:
@@ -608,6 +633,8 @@ def public_config() -> dict:
                      "words": t["words"], "bumps": [{"key": k, "label": CATEGORIES[k]["label"], "posts": n}
                                                     for k, n in t["bumps"].items() if k in CATEGORIES]}
     cfg["rules"] = rules_sig(cfg)
+    import voicekeep
+    cfg["voice_available"] = voicekeep.available()
     try:
         import screen
         cfg["screen_available"] = screen.available()

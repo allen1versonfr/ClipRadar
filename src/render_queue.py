@@ -501,6 +501,9 @@ def _look(it: dict, video: str, cfg: dict, check):
     visual.ensure(it, video, cfg, check)
 
 
+FIX_NEAR = 0.4         # seconds around a fix made in Review that its word is looked for in the words heard for the render
+
+
 def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] = None, preview: bool = False) -> tuple:
     """Captions, title and censoring for a render of it['start']..it['end'] (a clip, or a few seconds
     of one for the exact preview). Returns (words, title, post, spans, mode)."""
@@ -578,7 +581,7 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
         it["said"] = " ".join(str(w.get("word") or "").strip() for w in words)[:performance.SAID_MOST]
     # content check: flag, and (if switched on) mask and bleep what it finds
     title, post = it.get("title_art") or it["title"], it.get("post", "")
-    spans, mode = [], "off"
+    spans, mode, said = [], "off", []
     if cfg.get("enabled", True):
         # 5.28.0: the text on screen too (read once for this start and end; Review's Check now may have already)
         # 5.28.0: the text on screen is read while the clip encodes (see _screen_done), so a render takes no longer;
@@ -592,11 +595,13 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
             t.start()
         res = safety.scan(words or [], title, post, cfg, screen=screen.relative(it), visual=visual.relative(it))
         it["safety"] = {"level": res["level"], "flags": res["flags"][:20]}
+        keep = set(it.get("keep_fps") or [])
+        said = [f for f in res["flags"] if f["source"] == "speech"
+                and checkflow.fingerprint(f, {"start": it["start"]}) not in keep]
         if censoring:
             censor_result = (res if cfg.get("sensitivity", "all") == "all" else
                              safety.scan(words or [], title, post, dict(cfg, sensitivity="all")))
             # flags you left alone or dismissed in Review aren't censored
-            keep = set(it.get("keep_fps") or [])
             res_c = dict(censor_result, flags=[f for f in censor_result["flags"]
                                      if checkflow.fingerprint(f, {"start": it["start"]}) not in keep])
             words, spans, mode = safety.censored(words or [], res_c, cfg)
@@ -607,10 +612,15 @@ def _render_inputs(it: dict, pr: dict, ro, check, timer: Optional[timing.Timer] 
     for a, b, kind in it.get("fix_spans") or []:
         ra, rb = a - it["start"], b - it["start"]
         if rb > 0 and ra < it["end"] - it["start"]:
-            spans.append((max(0.0, ra), rb, kind))
+            # 6.59.0: the fix was made on words heard for a title, whose times can be off by a few tenths: every flagged word
+            # by it is covered where it was heard now
+            near = [f for f in said if f["end"] > ra - FIX_NEAR and f["start"] < rb + FIX_NEAR]
+            spans += [(max(0.0, f["start"] - safety.PAD), f["end"] + safety.PAD, kind) for f in near] or [(max(0.0, ra), rb, kind)]
+            hide = [(f["start"], f["end"]) for f in near] or [(ra, rb)]
             if words:
-                words = [dict(w, word=safety.mask(w["word"])) if ra - 0.02 <= w["start"] <= rb else w for w in words]
+                words = [dict(w, word=safety.mask(w["word"])) if any(x - 0.02 <= w["start"] <= y for x, y in hide) else w for w in words]
             it["censored"] = it.get("censored", 0) + 1
+    spans = safety.voiced(spans, cfg)
     if words:
         words = exports.replace_words(words, exports.load().get("replace"))   # Settings › Captions › Replace words
     if not ro.captions:

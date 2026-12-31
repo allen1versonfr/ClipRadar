@@ -244,9 +244,10 @@ def _read(pipe, n: int) -> np.ndarray:
 
 
 def _keep_voice_unlocked(video: str, spans: list, out_path: str, start: float = 0.0, length: float = 0.0,
-               progress=_noop, check=_noop) -> dict:
+               progress=_noop, check=_noop, drop: bool = False) -> dict:
     """The sound of `video` from `start` for `length` seconds (0 = to the end), written to out_path (FLAC,
     44.1 kHz stereo) with the music taken out inside spans [(start, end)] (seconds from `start`).
+    drop: the other way round (6.59.0): the voice taken out inside the spans, everything else left.
     Returns {"blocks": how many went through the model, "seconds": how much sound that was}."""
     import engine
     sep = Separator()
@@ -297,9 +298,9 @@ def _keep_voice_unlocked(video: str, spans: list, out_path: str, start: float = 
                 tail = nxt[:, :trim]
                 ctx[:, trim + gen:trim + gen + tail.shape[1]] = tail if n == gen else 0
                 voice = sep.block(ctx)[:, :n]
-                out = mix * voice + (1.0 - mix) * cur
+                out = cur - mix * voice if drop else mix * voice + (1.0 - mix) * cur
                 ran += 1
-            elif mix is not None:
+            elif mix is not None and not drop:
                 out = cur * (1.0 - mix)
             touched += mix is not None
             with w.waiting():
@@ -316,7 +317,7 @@ def _keep_voice_unlocked(video: str, spans: list, out_path: str, start: float = 
             err = enc.stderr.read().decode("utf-8", "replace")
         w.raise_if()
         if enc.wait() != 0:
-            raise RuntimeError("Couldn't write the sound with the music removed: " + err.strip()[-300:])
+            raise RuntimeError(f"Couldn't write the sound with the {'voice' if drop else 'music'} removed: " + err.strip()[-300:])
     except Exception:
         w.raise_if()
         raise

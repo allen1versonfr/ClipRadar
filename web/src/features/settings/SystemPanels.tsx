@@ -218,7 +218,7 @@ const TOOLS: Array<[name: string, key: 'ffmpeg' | 'ytdlp' | 'twitchdownloader' |
   ['Whisper', 'whisper', 'Captions, titles and Deep scan', ''],
   ['Laughter detector', 'laughter', 'Hears laughter, screams and cheering', 'laughter'],
   ['Song eraser', 'song_eraser', 'Export VOD and Segments: Erase song takes a song out, singing and all, and keeps talking and game sound (TIGER, about 7 MB)', 'song_eraser'],
-  ['Music remover (older)', 'music_remover', 'Keeps only voices, so a song\'s singing stays. Used for Erase song only without the song eraser (UVR-MDX-NET-Voc_FT, about 64 MB)', 'music_remover'],
+  ['Music remover (older)', 'music_remover', 'Keeps only voices, so a song\'s singing stays. Used to mute only the voice when a word is censored, and for Erase song without the song eraser (UVR-MDX-NET-Voc_FT, about 64 MB)', 'music_remover'],
 ]
 
 /** Settings › Downloads and tools: download quality, browser cookies, and the tools Clip Radar uses. */

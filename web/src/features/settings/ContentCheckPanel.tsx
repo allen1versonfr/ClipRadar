@@ -116,6 +116,13 @@ export function ContentCheckPanel() {
             <Seg label="When something is flagged" value={c.censor} options={CENSOR} onChange={v => void save({ censor: v as Safety['censor'] })} />
             <span className="hint">{CENSOR_HINT[c.censor]}</span>
           </div>
+          {c.censor === 'mute' && (
+            <Tip start text={c.voice_available
+              ? 'Takes out only voices for the moment a word is muted, so the game and music play on. Someone singing in a song drops out too. Adds a few seconds to a clip for each word. Switched off, everything goes silent for that moment. Export VOD and Segments always go silent.'
+              : 'Needs the music remover: get it in Settings › Downloads and tools. Until then, everything goes silent for the moment a word is muted.'}>
+              <label className="chk"><input type="checkbox" checked={c.mute_voice && c.voice_available} disabled={!c.voice_available}
+                                            onChange={toggle('mute_voice')} /><span>Keep the game sound under muted words</span></label>
+            </Tip>)}
           <Tip start text={c.screen_available
             ? "Reads the words written on screen too (a chat overlay, alerts, usernames, a website, an email or address), a frame every 2 seconds, with Windows' own text reader. It adds a few seconds to Check now and to each render. For what the picture itself shows, turn on Look at the picture."
             : "Needs Windows 10 or 11: it uses Windows' own text reader. It isn't there on this computer, so only words said, the title and the caption are checked."}>

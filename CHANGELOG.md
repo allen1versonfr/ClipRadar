@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.59.0] - 31/12/2026
+
+### Added
+- **Mute only the voice.** With Mute it on, a flagged word in a clip or compilation is taken out of the voice and the game's sound plays
+  on. It needs the music remover (Settings › Downloads and tools); without it, everything goes silent for that moment as before. To
+  switch it off: Settings › Content check › Keep the game sound under muted words. Export VOD and Segments still go silent.
+
+### Changed
+- **Mutes and bleeps land on the word** when captions are made on the graphics card. Whisper's own word times are read more exactly. On 22
+  real clips, checked against a second speech model, 2 of 40 swears could still be heard for over 50 ms, down from 15 of 38, and less
+  of the words beside them is muted. Captions take longer to make: up to about 1.8 times in tests. Videos heard on the graphics card
+  before this update are heard again when you make captions.
+
+### Fixed
+- **A shouted swear is caught.** "!" was read as the letter i, so "shit!" was never flagged, muted or hidden in captions.
+- **Swears joined to another word are caught**: "big-ass", "piece-of-shit", "fuckass", "deadass", "dogshit".
+- **An amount of money isn't taken for a street address** ("$10,000 to St. Jude").
+- **A mute set in Review covers the word** when the final captions time it a little differently.
+
 ## [6.58.0] - 31/12/2026
 
 ### Changed

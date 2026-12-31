@@ -205,7 +205,7 @@ v = livemoments.to_vod([m], 3600)[0]
 checkflow.check(v)
 got = [(f["status"], f["start"]) for f in v["safety"]["flags"] if f["source"] == "speech"]
 check("its flags are there, still muted and dismissed", [x[0] for x in got] == ["corrected", "dismissed"], got)
-check("the mute is where the word is in the stream", v["check"]["fixes"][0]["span"] == [103.95, 104.45] and v["words"][0]["start"] == 104.0, v["check"])
+check("the mute is where the word is in the stream", v["check"]["fixes"][0]["span"] == [round(104.0 - checkflow.safety.PAD, 2), round(104.4 + checkflow.safety.PAD, 2)] and v["words"][0]["start"] == 104.0, v["check"])
 
 # ---- segments.json
 segments._edits = [{"id": "a", "name": "one", "segments": []}]
