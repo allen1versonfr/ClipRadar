@@ -549,15 +549,26 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
       return
     }
     clearTimeout(scanT.current.get(k))
-    scanT.current.set(k, setTimeout(async () => {
-      const x = clipsRef.current.find(y => keyOf(y) === k)
-      if (!x) return
+    scanT.current.set(k, setTimeout(() => { void recheck(k) }, 350))
+  }
+  // One at a time, then the clips edited meanwhile: a check can take half a minute, a browser opens six connections to the
+  // app, and a few edits in a row filled them all, so the next edit wasn't saved until a check was done (as in useCams).
+  const checking = useRef(false)
+  const recheckNext = useRef(new Set<string>())
+  async function recheck(k: string) {
+    if (checking.current) { recheckNext.current.add(k); return }
+    const x = clipsRef.current.find(y => keyOf(y) === k)
+    if (x) {
+      checking.current = true
       try {
         const r = await api(Rechecked, '/api/check', { ...snapshot(x), action: '' })
         const v = r.clips[0]
         if (v) update(k, y => ({ ...y, safety: v.safety ?? y.safety, check: v.check ?? y.check }), 'no')
       } catch { /* the next edit checks again */ }
-    }, 350))
+      checking.current = false
+    }
+    const [n] = recheckNext.current
+    if (n !== undefined) { recheckNext.current.delete(n); void recheck(n) }
   }
   /** After a trim: a clip cut past the words heard is listened to again, so its captions and title fit. */
   function afterTrim(x: Clip) {
