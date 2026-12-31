@@ -1,6 +1,6 @@
 # Making full use of the ledger
 
-**Status:** phase 1 built in 6.52.2, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
+**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
 
 **In short:** the ledger's 5,653 decisions don't improve ranking just by being read. Letting the keep/skip model see all of
 them changed nothing measurable. What's scarce is moments Clip Radar *missed*: 106, from 9 VODs, with nothing saved about
@@ -73,6 +73,10 @@ also flattered, because viewers' clips help rank a VOD.
   in the wrong place, or no peak. Saved while the video is analysed. This is a new ledger version, with a migration.
 - "What it missed" in History shows the reason.
 - **Done when** a new VOD's missed moments all carry a reason after its video is deleted.
+- **Built in 6.53.0:** `missed.explain` works it out each time the project is saved, and `viewer_moments` (ledger version 6)
+  keeps `why`, `score` and `signals`. Two reasons were added to the four above: the list was already full, and the moment was
+  in the first or last minute, which an automatic list skips. On 18 real videos' curves with made-up viewer moments, every
+  missed one got a reason, in 9 ms at most. The 106 missed before this have none: their analysis is gone.
 
 ### 3. Viewer clips for live recordings
 - **Check first, on about 10 past streams:** can Twitch's clips be placed in a recording by time to within a few seconds?

@@ -76,6 +76,32 @@ describe('Review', () => {
     expect(said.querySelector('[data-help="Posted before"]')).toBeTruthy()
   })
 
+  it('6.53.0: one content recheck at a time, so edits in a row are saved while it runs', async () => {
+    const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
+    const done: Array<() => void> = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const r = await base(path, init)
+      if (path === '/api/check') await new Promise<void>(ok => done.push(ok))
+      return r
+    }))
+    renderReview()
+    await screen.findAllByTestId('rv-row')
+    const title = await screen.findByTestId('rv-title-input')
+    fireEvent.change(title, { target: { value: 'One' } })
+    await waitFor(() => expect(done).toHaveLength(1), { timeout: 5000 })
+    for (const t of ['Two', 'Three']) {
+      fireEvent.change(title, { target: { value: t } })
+      await act(async () => { await new Promise(ok => setTimeout(ok, 600)) })
+    }
+    expect(posted('/api/check').map(b => b.title)).toEqual(['One'])
+    await waitFor(() => expect(posted('/api/clip_state').at(-1)?.title).toBe('Three'))
+    await act(async () => done[0]!())
+    await waitFor(() => expect(posted('/api/check').map(b => b.title)).toEqual(['One', 'Three']))
+    await waitFor(() => expect(done).toHaveLength(2))
+    await act(async () => done[1]!())
+    expect(posted('/api/check')).toHaveLength(2)
+  })
+
   it('6.15.0: a clip with a running joke says where it was said before', async () => {
     const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => path === '/api/history/callbacks?pid=p1'

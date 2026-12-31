@@ -80,6 +80,7 @@ import checkflow
 import detect
 import livefind
 import livemoments
+import missed
 import emotes
 import errorlog
 import diagnostics
@@ -594,6 +595,7 @@ def save_project(pid: str):
         return
     try:
         data = json.loads(json.dumps(persist.project_payload(pr, _project_sig(pr))))
+        data["missed"] = missed.explain(pr["analysis"], data, twitchclips.load(pr["workdir"]))
     except RuntimeError:            # a background job changed a clip mid-copy: try again in a moment
         save_project_soon(pid)
         return

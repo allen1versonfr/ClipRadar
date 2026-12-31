@@ -54,7 +54,7 @@ from typing import Callable, Optional
 
 import titleemotes
 
-SCHEMA = 5
+SCHEMA = 6
 MAX_QUEUE = 10_000          # §10: beyond this, hook jobs are dropped (logged) and catch_up recovers them from the files
 BATCH = 500                 # jobs written in one transaction
 CATCH_UP_EVERY = 10 * 60    # seconds
@@ -289,9 +289,19 @@ def _m5(c: sqlite3.Connection):
     """, 5)
 
 
+def _m6(c: sqlite3.Connection):
+    """Version 6 (6.53.0): why Clip Radar missed a viewers' moment (`why`, a key of missed.WHY; '' when it suggested it, or
+    for one read before 6.53.0), its score there and what each signal gave it (JSON), kept once the video is deleted."""
+    _script(c, """
+    ALTER TABLE viewer_moments ADD COLUMN why TEXT NOT NULL DEFAULT '';
+    ALTER TABLE viewer_moments ADD COLUMN score REAL;
+    ALTER TABLE viewer_moments ADD COLUMN signals TEXT NOT NULL DEFAULT '{}';
+    """, 6)
+
+
 # MIGRATIONS[i] takes a ledger at version i to version i + 1. Forward only; one function each, each tested from every
 # earlier version (tests/test_ledger.py).
-MIGRATIONS = [_m1, _m2, _m3, _m4, _m5]
+MIGRATIONS = [_m1, _m2, _m3, _m4, _m5, _m6]
 
 
 def migrate(c: sqlite3.Connection) -> int:
@@ -1228,7 +1238,7 @@ def _import_dir(c: sqlite3.Connection, workdir: str, force: bool = False) -> boo
             import twitchclips
             dur = meta.get("duration")
             missed.store(c, sid, missed.of_project(proj, twitchclips.load(workdir),
-                                                   float(dur) if isinstance(dur, (int, float)) else None))
+                                                   float(dur) if isinstance(dur, (int, float)) else None), proj.get("missed"))
     c.execute("INSERT INTO imports(what, sig, at, kind) VALUES (?,?,?,?) ON CONFLICT(what) DO UPDATE SET "
               "sig=excluded.sig, at=excluded.at", (what, sig, time.time(), "dir"))
     return True

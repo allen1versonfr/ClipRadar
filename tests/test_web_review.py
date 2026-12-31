@@ -115,7 +115,7 @@ def wait_until(fn, timeout=10):
     while time.time() < end:
         if fn():
             return True
-        time.sleep(0.1)
+        page.wait_for_timeout(100)      # not time.sleep: with page.route on, the page's requests wait while this script sleeps
     return fn()
 
 

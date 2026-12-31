@@ -1414,7 +1414,7 @@ export const MissedMoments = z.looseObject({ streams: z.number().default(0), cli
   added: z.number().default(0), missed: z.array(z.looseObject({
     start: z.number(), end: z.number(), title: z.string().default(''), views: z.number().default(0), clips: z.number().default(0),
     added: z.boolean().default(false), streamer: z.string().default(''), stream: z.string().default(''), when: z.number().nullish(),
-    link: z.string().default('') })).default([]) })
+    why: z.string().default(''), link: z.string().default('') })).default([]) })
 export type MissedMoments = z.infer<typeof MissedMoments>
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
