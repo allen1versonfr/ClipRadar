@@ -1,6 +1,6 @@
 # Making full use of the ledger
 
-**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0 (its reason isn't on screen yet), the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
+**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0 (its reason isn't on screen yet), phase 3 in 6.54.0, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
 
 **In short:** the ledger's 5,653 decisions don't improve ranking just by being read. Letting the keep/skip model see all of
 them changed nothing measurable. What's scarce is moments Clip Radar *missed*: 106, from 9 VODs, with nothing saved about
@@ -84,6 +84,15 @@ also flattered, because viewers' clips help rank a VOD.
 - Then fetch them after a stream ends and fill in `viewer_moments`. They're used as an answer key, never to rank that
   recording, and nothing waits on them.
 - **Done when** live recordings show up in "What it missed".
+- **The check (2026-12-30), 12 recordings, by matching the sound of viewers' clips with saved moments:** counting from the
+  recording's start, 81 of 83 solid matches were within 5 s. That hid a trap: a recording that loses its connection is shorter
+  than the broadcast from then on, by 26 s on one stream and 53 minutes on another. Each live moment knows when it aired, which
+  corrects it: on 7 of the recordings, checked again, every solid match was within 4.1 s, also after the 53 minutes.
+- **Built in 6.54.0:** `ledger._fill_live_clips` asks Twitch once per recording, a day after its last moment, and
+  `missed.of_live` places the clips. Clips inside a hole or after the last moment are left out. No reason is saved for these:
+  the recording's analysis is gone by then. Nothing is written in the recording's folder.
+- **On a copy of the owner's ledger:** 70 recordings asked about, 57 with a VOD still on Twitch, 51 with clips that count: 547
+  moments viewers clipped, 246 suggested (45%), 301 missed. Before this it was 176 moments on 11 VODs.
 
 ### 4. Change how moments are found (waits for data)
 - **Starts at** 300 missed moments with reasons, from 30 streams and 8 streamers.
