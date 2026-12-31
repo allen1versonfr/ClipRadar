@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   list was already full, it was too close to another clip, a suggested clip left its payoff out, or it was in the first or last minute.
   That stays after the VOD is deleted. Moments saved before this version have no reason.
 
+### Fixed
+- **Edits in Moments no longer wait behind content checks.** Each edit starts a check that can take half a minute, and after a
+  few edits in a row nothing more was saved until one finished. Closing Clip Radar in that time lost those edits. It now runs
+  one check at a time, then one for what you changed meanwhile.
+
 ### Changed
 - History's database has a new layout. If you go back to 6.52.2 or older, History is shown but not added to.
 
