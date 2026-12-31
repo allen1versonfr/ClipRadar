@@ -64,6 +64,58 @@ check("release: merged and conflicting ones read as such",
       dev.pr_fields({"state": "closed", "merged": True}, [])["state"] == "MERGED"
       and dev.pr_fields({"state": "open", "mergeable": False}, [])["mergeable"] == "CONFLICTING")
 
+# 6.66.0: lint with no ruff installs the one CI uses, or is skipped and says why, instead of failing check
+calls = []
+
+
+def fake_run(answers):
+    def run(cmd, **k):
+        calls.append(cmd)
+        code, text = answers.pop(0)
+        return subprocess.CompletedProcess(cmd, code, text, "")
+    return run
+
+
+none = (1, "/usr/bin/python3: No module named ruff")
+found, why = dev.run_lint(fake_run([none, (0, ""), (0, "All checks passed!")]))
+check("lint: ruff missing is installed, at CI's version, and lint runs", (found, why) == ("", "") and len(calls) == 3
+      and calls[1][-1] == f"ruff=={dev.ruff_version()}" and dev.ruff_version(), calls)
+calls.clear()
+found, why = dev.run_lint(fake_run([none, (1, "ERROR: Could not find a version that satisfies the requirement")]))
+check("lint: when it can't be installed, it's skipped and says why", found == "" and "couldn't be" in why and "satisfies" in why, why)
+found, why = dev.run_lint(fake_run([(1, "src/a.py:1:1: F401 unused import")]))
+check("lint: what ruff finds still fails check", "F401" in found and why == "", (found, why))
+
+# 6.66.0: ci says how the checks stand while it waits, and stops after its time instead of being killed
+t = [0.0]
+states = [[{"name": "build", "bucket": "pending", "link": ""}, {"name": "gate", "bucket": "pass", "link": ""}]] * 40
+real_checks = dev.checks
+dev.checks = lambda pr: states[min(int(t[0] // 30), len(states) - 1)]
+import io  # noqa: E402
+import contextlib  # noqa: E402
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf):
+        code = dev.ci("7", wait=3, sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
+finally:
+    dev.checks = real_checks
+said = buf.getvalue().splitlines()
+check("ci: stops after its time with exit 2, saying what's still running and how to go on",
+      code == 2 and "Still waiting after 3 min" in said[-1] and "build" in said[-1] and "dev.py ci 7" in said[-1], said)
+check("ci: says how they stand about once a minute", 3 <= len(said) - 1 <= 4 and said[0].startswith("1 of 2 checks done"), said)
+check("ci: the most it waits is under a cloud session's 10 minute command limit", dev.CI_WAIT < 10)
+
+# 6.66.0: which changes skip the render tests and the Windows build (build.yml's gate)
+check("app-change: notes and the dev tool alone skip the full build",
+      not dev.app_change(["scripts/dev.py", "tests/test_dev_tool.py", "CHANGELOG.md", "docs/plans/x.md", "CLAUDE.md"]))
+for f in ("src/live.py", "web/src/App.tsx", "tests/test_live.py", "scripts/ci_tests.py", "scripts/release_assets.py",
+          "scripts/build_exe.bat", ".github/workflows/build.yml", "installer/setup.iss", "requirements.txt", "src/web/README.md"):
+    check(f"app-change: {f} gets the full build", dev.app_change(["scripts/dev.py", f]))
+check("app-change: no files known: the full build", dev.app_change([]) and dev.app_change(["", " "]))
+p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "app-change"], input="README.md\nscripts/dev.py\n",
+                   capture_output=True, text=True)
+check("app-change: as build.yml calls it", p.returncode == 0 and p.stdout.strip() == "false", p.stdout + p.stderr)
+
 pr = {"state": "OPEN", "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}
 ok = [{"bucket": "pass"}, {"bucket": "skipping"}]
 check("a pull request that's ready is merged", dev.not_ready(pr, ok, False) == "")

@@ -7,7 +7,9 @@ installer nor the portable version has it.
   python scripts/dev.py web                     type check, unit tests and build of the screens
   python scripts/dev.py bump X.Y.Z              the version, the README badge, the changelog heading and the routes list
   python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules
-  python scripts/dev.py ci PR                   wait for a pull request's checks, and show why one failed
+                                                (ruff is installed if it's missing, or lint is skipped and says why)
+  python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (9 minutes at most, saying how they stand
+                                                each minute), and show why one failed; exit 2 if they're still running
   python scripts/dev.py release PR              merge it and wait until its release has its files (notes, tests and scripts
                                                 are only merged). Only once the owner said so
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
@@ -181,11 +183,57 @@ def check() -> int:
         ci_ = f.read()
     bad += [f"{os.path.basename(t)} isn't run in build.yml" for t in glob.glob(os.path.join(ROOT, "tests", "test_*.py"))
             if os.path.basename(t) not in ci_]
-    lint = subprocess.run([sys.executable, "-m", "ruff", "check", "src", "tests", "scripts"], cwd=ROOT, capture_output=True, text=True)
-    if lint.returncode:
-        bad.append("lint: " + (lint.stdout + lint.stderr).strip()[-1500:])
-    print("\n".join("[FAILED] " + b for b in bad) or f"[ok] versions, test list and lint ({v})")
+    lint, note = run_lint()
+    if lint:
+        bad.append("lint: " + lint)
+    print("\n".join("[FAILED] " + b for b in bad) or f"[ok] versions, test list{' and lint' if not note else ''} ({v})")
+    if note:
+        print(f"[skipped] lint: {note}")
     return test(["test_api_contract", "test_engine_split"]) or (1 if bad else 0)
+
+
+def ruff_version() -> str:
+    """The ruff CI lints with (build.yml's pip install ruff==X), so a lint here matches it; '' if it isn't found."""
+    try:
+        with open(os.path.join(ROOT, ".github", "workflows", "build.yml"), encoding="utf-8") as f:
+            m = re.search(r"\bruff==([\w.]+)", f.read())
+        return m[1] if m else ""
+    except OSError:
+        return ""
+
+
+def run_lint(run=subprocess.run) -> tuple:
+    """(what lint found, '') or ('', why lint was skipped). 6.66.0: with no ruff (a Claude Code session in the cloud), the
+    version CI uses is installed once; if that fails, lint is skipped with the reason, as CI still lints every pull
+    request, instead of failing check."""
+    cmd = [sys.executable, "-m", "ruff", "check", "src", "tests", "scripts"]
+    lint = run(cmd, cwd=ROOT, capture_output=True, text=True)
+    said = (lint.stdout + lint.stderr).strip()
+    if lint.returncode and "No module named ruff" in said:
+        want = ruff_version()
+        got = run([sys.executable, "-m", "pip", "install", "--quiet", f"ruff=={want}" if want else "ruff"],
+                  cwd=ROOT, capture_output=True, text=True)
+        if got.returncode:
+            why = (got.stdout + got.stderr).strip().splitlines()
+            return "", f"ruff isn't installed and couldn't be ({(why[-1] if why else 'pip failed')[:200]}); CI lints the pull request"
+        lint = run(cmd, cwd=ROOT, capture_output=True, text=True)
+        said = (lint.stdout + lint.stderr).strip()
+    return (said[-1500:] if lint.returncode else ""), ""
+
+
+# ---------------------------------------------------------------- which changes need the full build
+
+# 6.66.0: a pull request (or a merge) that changes only these runs the quick checks (lint and unit tests) and skips the
+# render tests and the Windows build. Anything else, the app, the tests, the installer, the workflows, the scripts the
+# build or a test uses, still gets all of it.
+DEV_ONLY = (r"[^/]*\.md", r"docs/.*\.md", r"docs/images/.*", r"anti-slop/.*", r"\.claude/.*", r"scripts/dev\.py",
+            r"tests/test_dev_tool\.py")
+
+
+def app_change(files: list) -> bool:
+    """Whether these changed files need the full build and every test: True unless each one is in DEV_ONLY (none: True)."""
+    files = [f.strip() for f in files if f.strip()]
+    return not files or not all(any(re.fullmatch(p, f) for p in DEV_ONLY) for f in files)
 
 
 # ---------------------------------------------------------------- GitHub
@@ -217,11 +265,33 @@ def checks(pr: str) -> list:
     return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
-def ci(pr: str) -> int:
+CI_WAIT = 9          # minutes ci waits at most: under the 10 a Claude Code session gives one command
+CI_EVERY = 30        # seconds between looks
+
+
+def progress(got: list, minutes: float) -> str:
+    """One line on how the checks stand: how many are done, and which are still running."""
+    left = [c["name"] for c in got if c["bucket"] == "pending"]
+    done = len(got) - len(left)
+    return (f"{done} of {len(got)} checks done after {minutes:.0f} min" + (f"; still running: {', '.join(left)}" if left else "")
+            if got else f"No checks yet after {minutes:.0f} min")
+
+
+def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -> int:
+    """Waits for a pull request's checks, saying how they stand each minute, and shows why one failed. 6.66.0: it stops
+    after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit."""
+    t0, said = clock(), -1.0
     got, none = checks(pr), 0
     while any(c["bucket"] == "pending" for c in got) or (not got and none < 10):      # just pushed: they take a moment to show
+        minutes = (clock() - t0) / 60
+        if minutes >= wait:
+            print(f"Still waiting after {wait:g} min: {progress(got, minutes)}. Run it again: python scripts/dev.py ci {pr}", flush=True)
+            return 2
+        if minutes - said >= 1 or said < 0:
+            print(progress(got, minutes), flush=True)
+            said = minutes
         none += not got
-        time.sleep(30)
+        sleep(CI_EVERY)
         got = checks(pr)
     bad = [c for c in got if c["bucket"] in ("fail", "cancel")]
     print("\n".join(f"[{c['bucket']}] {c['name']}" for c in got) or "It has no checks.", flush=True)
@@ -495,7 +565,10 @@ def main(argv: list) -> int:
     sub.add_parser("web")
     sub.add_parser("bump").add_argument("version")
     sub.add_parser("check")
-    sub.add_parser("ci").add_argument("pr")
+    sub.add_parser("app-change", help="for build.yml: true if the changed files (one a line, on stdin) need the full build")
+    p = sub.add_parser("ci")
+    p.add_argument("pr")
+    p.add_argument("--wait", type=float, default=CI_WAIT, help=f"minutes to wait at most (default {CI_WAIT})")
     sub.add_parser("release").add_argument("pr")
     p = sub.add_parser("lab")
     p.add_argument("script")
@@ -506,8 +579,8 @@ def main(argv: list) -> int:
     p.add_argument("--check-songs", action="store_true")
     sub.add_parser("ledger").add_argument("file", nargs="?", default="")
     a = ap.parse_args(argv)
-    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check,
-            "ci": lambda: ci(a.pr), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
+    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
+            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
             "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file)}[a.cmd]()
 
 

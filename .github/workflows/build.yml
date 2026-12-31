@@ -9,7 +9,8 @@ name: Build and test
 # render and UI tests, and the app build with its end-to-end and install tests. The release job waits
 # for all three. A merge to main whose code a pull request already tested in full (the same files and
 # a passing run) only builds and publishes: running every test again on identical code took another
-# 36 minutes before each release.
+# 36 minutes before each release. A pull request or merge that changes only notes and the dev tool (scripts/dev.py,
+# DEV_ONLY there) runs the quick checks alone: lint and the unit tests, no render tests and no Windows build.
 on:
   workflow_dispatch:
   pull_request:
@@ -34,7 +35,50 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tested: ${{ steps.g.outputs.tested }}
+      # 6.66.0: false when only notes and the dev tool changed (scripts/dev.py, DEV_ONLY): the quick checks still run,
+      # the render tests and the Windows build don't. A job skipped this way counts as passed for a merge.
+      app: ${{ steps.app.outputs.app }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/dev.py
+          sparse-checkout-cone-mode: false
+
+      - id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          files="$RUNNER_TEMP/changed.txt"
+          : > "$files"
+          ok=true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            page=1
+            while :; do
+              got=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" --jq '.[].filename') || { ok=false; break; }
+              [ -n "$got" ] && echo "$got" >> "$files"
+              if [ "$(printf '%s\n' "$got" | grep -c .)" -lt 100 ]; then break; fi
+              page=$((page + 1))
+            done
+          elif [ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/main ]; then
+            gh api "repos/$REPO/commits/$SHA" --jq '.files[].filename' >> "$files" || ok=false
+            # GitHub lists at most 300 files of a commit: more than that is never taken for a small change
+            if [ "$(grep -c . "$files")" -ge 300 ]; then ok=false; fi
+          else
+            ok=false                      # a tag or a run by hand: everything
+          fi
+          app=true
+          if [ "$ok" = true ] && [ -s "$files" ]; then
+            app=$(python3 scripts/dev.py app-change < "$files")
+          fi
+          if [ "$app" = false ]; then
+            echo "::notice title=Notes and dev tool only::$(tr '\n' ' ' < "$files")- the render tests and the Windows build are skipped"
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
       - id: g
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,7 +270,7 @@ jobs:
   # nothing is left out. When one part grows past the build job, split it again.
   render:
     needs: gate
-    if: needs.gate.outputs.tested != 'true'
+    if: needs.gate.outputs.tested != 'true' && needs.gate.outputs.app != 'false'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -346,6 +390,7 @@ jobs:
 
   build:
     needs: gate
+    if: needs.gate.outputs.app != 'false'
     runs-on: windows-latest
     env:
       # Code signing runs only once a certificate is in the repo's secrets (docs/code-signing.md).

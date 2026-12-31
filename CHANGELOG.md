@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Development
+- **Pull requests that change only notes and the dev tool skip the render tests and the Windows build.** Lint and the unit tests
+  still run. Notes are `.md` files at the top, in `docs/` and `anti-slop/`, and `.claude/`; the dev tool is `scripts/dev.py` and
+  its test. Anything else (the app, the tests, the installer, the workflows, the other scripts) still gets every check. The same
+  holds for the merge on main, which then has nothing to release. The gate job decides, with `scripts/dev.py app-change`.
+- **`scripts/dev.py check` installs ruff when it's missing**, at the version CI uses, and if it can't, skips lint and says why
+  instead of failing.
+- **`scripts/dev.py ci` says how the checks stand each minute and stops after 9 minutes** (`--wait MIN` to change it), with exit
+  code 2 and what's still running, so a command time limit doesn't cut it off with nothing said.
+
 ## [6.66.0] - 31/12/2026
 
 ### Fixed
