@@ -122,7 +122,7 @@ export function ContentCheckPanel() {
             <label className="chk"><input type="checkbox" checked={c.screen && c.screen_available} disabled={!c.screen_available}
                                           onChange={toggle('screen')} /><span>Read the text on screen</span></label>
           </Tip>
-          <Tip start text={`Looks at a frame every 2 seconds for a real gun, smoking or vaping, and nudity. A game's guns aren't flagged. It misses some: a flag is worth a look, and no flag doesn't mean it's clear. It adds a few seconds to Check now and runs while a clip exports. Turning it on downloads ${c.picture_state.mb || 118} MB once. Nothing leaves this computer.`}>
+          <Tip start text={`Looks at a frame every 2 seconds for a real gun, smoking or vaping, and nudity. A game's guns aren't flagged. It misses small things, like a gun across the room or a cigarette far from the camera, so no flag doesn't mean it's clear. It takes about 5 seconds for each minute of clip, sometimes up to 30, in Check now and when a clip exports. It uses the processor, not the graphics card. Turning it on downloads ${c.picture_state.mb || 209} MB once. Nothing leaves this computer.`}>
             <label className="chk"><input type="checkbox" checked={c.picture} onChange={toggle('picture')} /><span>Look at the picture</span></label>
           </Tip>
           {c.picture && pending.picture === undefined && !c.picture_state.ready && (c.picture_state.downloading

@@ -3,7 +3,7 @@ What a clip's picture shows (6.32.0, visual.py): a real gun, smoking or vaping, 
 
   python tests/test_visual.py
 
-The models are swapped for a stand-in (visual.LOOKER): how well they see is in docs/audits/picture-check-2026-12-24.md.
+The models are swapped for a stand-in (visual.LOOKER): how well they see is in docs/audits/picture-check-2026-12-31.md.
 The frames are taken from a real video with FFmpeg when FFmpeg is there.
 """
 import hashlib
@@ -37,16 +37,59 @@ def check(name, ok, detail=""):
 
 
 # ---------------------------------------------------------------- what's in one frame
-never = lambda: 1 / 0  # noqa: E731  the nudity model isn't asked
-check("a real gun", visual.judge({"weapons": 0.8, "game": 0.1}, never) == {"gun"})
-check("a game's gun isn't one", visual.judge({"weapons": 0.1, "game": 0.8}, never) == set())
-check("smoking", visual.judge({"smoke": 0.6}, never) == {"smoke"})
-check("nudity needs both models", visual.judge({"nude": 0.6}, lambda: 0.99) == {"nude"}
-      and visual.judge({"nude": 0.6}, lambda: 0.5) == set())
-check("a drawn or game character isn't nudity", visual.judge({"nude": 0.5, "game": 0.4}, never) == set())
-check("the nudity model is only asked when a frame is close to it", visual.judge({"nude": 0.1}, never) == set())
-check("the descriptions ship with the app, each group that's judged among them",
-      visual._prompts() is not None and {g for g, _ in visual.LIMITS.values()} | {"game"} <= set(visual._load_groups()[1]))
+check("a real gun", visual.judge({"gun": 2.1, "smoke": 0.0}) == {"gun"})
+check("nearly a gun isn't one", visual.judge({"gun": 1.9, "smoke": 0.0}) == set())
+check("smoking", visual.judge({"gun": -3.0, "smoke": 1.9}) == {"smoke"})
+check("a drawn or game character isn't near nudity", visual.near_nudity({"nude": 0.6, "game": 0.1})
+      and not visual.near_nudity({"nude": 0.5, "game": 0.4}) and not visual.near_nudity({"nude": 0.1, "game": 0.0}))
+check("the descriptions ship with the app, the ones nudity needs among them",
+      visual._shipped("visual_prompts.npz") is not None and {"nude", "game"} <= set(visual._load_groups()[1]))
+kinds, weights, bias = visual._load_heads()
+check("so does the classifier, a row for each kind it has a limit for", set(kinds) == set(visual.LIMITS)
+      and weights.shape == (len(kinds), visual._load_groups()[0].shape[1]) and bias.shape == (len(kinds),), weights.shape)
+toward = weights[kinds.index("gun")] / np.linalg.norm(weights[kinds.index("gun")])
+found = visual.objects(np.stack([-toward, toward]))["gun"]
+check("a gun in one of a frame's squares is enough", abs(found - visual.objects(toward[None])["gun"]) < 0.01 and found > visual.LIMITS["gun"], found)
+
+
+def looked(real):
+    """The frames as in_pairs() sees them, and which ones it looked at. real: what each one shows."""
+    asked = []
+    return visual.in_pairs(len(real), lambda i, kinds: asked.append(i) or real[i] & kinds), sorted(asked)
+
+
+check("nothing in a clip: only every other frame is looked at", looked([set()] * 6)[1] == [0, 2, 4])
+check("beside a hit, the ones between are too", looked([set(), set(), {"gun"}, set(), set(), set()])[1] == [0, 1, 2, 3, 4])
+same = True
+some = [set(), {"gun"}, {"nude"}, {"gun", "nude"}]
+for n in range(4 ** 6):                     # every way 6 frames can show two kinds, and the first 5 of them
+    real = [some[n >> 2 * i & 3] for i in range(6)]
+    same = same and all(visual.merge(looked(r)[0], 0, 2) == visual.merge(r, 0, 2) for r in (real, real[:5]))
+check("and the flags are the same as looking at every frame", same)
+
+
+class Net:
+    """A model that answers with fixed numbers."""
+    def __init__(self, out):
+        self.out, self.asked = out, 0
+
+    def run(self, _names, _inputs):
+        self.asked += 1
+        return [np.array([self.out], np.float32)]
+
+
+def two_models(marqo, levels):
+    nets = {"visual_nudity.onnx": Net(marqo), "visual_levels.onnx": Net(levels)}
+    visual._sessions.update(nets)
+    try:
+        return visual.nudity([np.zeros((visual.NUDE, visual.NUDE, 3), np.uint8)] * 3), nets["visual_levels.onnx"].asked
+    finally:
+        visual._sessions.clear()
+
+
+check("nudity needs both nudity models", two_models([5, 0], [0, 0, 0, 5]) == (True, 1), two_models([5, 0], [0, 0, 0, 5]))
+check("bare arms and legs aren't nudity (white clothes in a white room were)", two_models([5, 0], [0, 0, 5, 1]) == (False, 1))
+check("the second isn't asked when the first says no", two_models([0, 5], [0, 0, 0, 5]) == (False, 0))
 
 # ---------------------------------------------------------------- frames in a row
 G, N = {"gun"}, set()
@@ -68,7 +111,7 @@ check("switching it doesn't bring back flags you dismissed", safety.rules_sig(OF
 check("the setting is kept", safety.save_config({"picture": True})["picture"] is True
       and safety.save_config({"picture": False})["picture"] is False)
 st = safety.public_config()["picture_state"]
-check("Settings is told it isn't downloaded, and how big it is", st["ready"] is False and st["mb"] == 118, st)
+check("Settings is told it isn't downloaded, and how big it is", st["ready"] is False and st["mb"] == 209, st)
 
 d = {"id": "c1", "start": 100.0, "end": 130.0, "title": "", "post": "", "words": [],
      "visual": {"span": [100.0, 130.0], "v": visual.VERSION, "seen": [{"start": 110.0, "end": 114.0, "kind": "gun"},

@@ -1,4 +1,4 @@
-Look at the picture (Settings > Content check): SigLIP 2 and Marqo's nudity model
+Look at the picture (Settings > Content check): SigLIP 2, and Marqo's and Freepik's nudity models
 
 SigLIP 2 (saved as visual_siglip2.onnx, 96 MB), by Google, says which description a frame is most like. Clip Radar downloads
 the picture half of it; visual_prompts.npz holds its text half's answers for the descriptions in scripts/visual_prompts.py.
@@ -13,4 +13,16 @@ nsfw-image-detection-384 (saved as visual_nudity.onnx, 22 MB), by Marqo, says wh
   ONNX (what's downloaded)    https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx (model.onnx)
   SHA-256                     e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2
 
-Licence of both: Apache License 2.0. Clip Radar doesn't change them, and checks each download against its hash.
+nsfw_image_detector (saved as visual_levels.onnx, 91 MB), by Freepik, says how much a picture shows: nothing, low, medium or high.
+  Weights                     https://huggingface.co/Freepik/nsfw_image_detector
+  ONNX (what's downloaded)    https://huggingface.co/sitatech/freepik_nsfw_detector_onnx (onnx/model_int8.onnx)
+  SHA-256                     fb601c3c3521b065f694bf46e6effffdf7b35642dd0837b6360e0c282233e410
+
+Licences: Apache License 2.0 for SigLIP 2 and Marqo's model, MIT for Freepik's (the
+ONNX copy of it states none of its own). Clip Radar doesn't change them, and checks each
+download against its hash.
+
+visual_heads.npz is Clip Radar's own (scripts/visual_heads.py). The pictures it learned from, which aren't in it:
+  WeaponDetection, CC BY 4.0       https://huggingface.co/datasets/Subh775/WeaponDetection (from yolov7test on Roboflow)
+  smoking_classification           https://huggingface.co/datasets/ccclllwww/smoking_classification (Apache License 2.0)
+  frames of the owner's own recordings

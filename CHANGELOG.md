@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.60.0] - 31/12/2026
+
+### Changed
+- **Look at the picture finds more real guns and smoking** (issue 187). On test pictures it catches 89% of real guns (it was 53%) and
+  70% of smoking (it was 14%), when they're large and clear. It still misses most small ones, like a gun across the room.
+- **It keeps less of your PC busy at once.** It uses 2 processor threads instead of 4, and gives its memory back after each clip instead of
+  holding it until the app closes. It does more work in all: about 5 seconds for a minute of clip, and up to 30 on some close-ups.
+- **It downloads 209 MB instead of 118**, for one more nudity model. With the setting already on, press Finish the
+  download under it in Settings; pictures aren't looked at until then.
+
+### Fixed
+- **White clothes in a white room are no longer flagged as nudity.** A second nudity model now has to agree.
+
 ## [6.58.0] - 31/12/2026
 
 ### Changed
