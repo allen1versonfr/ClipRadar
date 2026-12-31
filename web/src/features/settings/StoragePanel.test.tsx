@@ -109,6 +109,7 @@ describe('Storage', () => {
     stored = [stored[0]!, { ...stored[1]!, open: ['Clip Radar', 'vlc.exe'] }]     // opened since it was listed
     fireEvent.click(within(list).getByRole('button', { name: 'Delete a.mp4' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete this recorded stream?' })
+    expect(screen.getByTestId('recorded-delete').textContent).toBe('Delete all')     // not "Deleting…": it's one video
     expect(dialog.textContent).toContain("a.mp4 (13.0 GB) is deleted, and it can't be undone.")
     expect(dialog.textContent).toContain("open in Clip Radar now, and will close there. It's still open in vlc.exe: close it there first, or it won't be deleted.")
     stored = [stored[0]!]

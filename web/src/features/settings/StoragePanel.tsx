@@ -50,7 +50,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
     }
   }
   async function removeOne(k: 'recorded' | 'exported', file: string) {
-    setBusy(k)
+    setBusy('one')
     try {
       const now = await loadFiles(k)          // asked again: it may have been opened, or deleted, since the list was made
       setFiles(f => ({ ...f, [k]: now }))
