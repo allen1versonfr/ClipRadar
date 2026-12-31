@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 # the sections moved out of engine.py so far: module -> the names it took
 MOVED = {
     "storage": ["VIDEO_EXT", "_keep_history", "_folder_files", "delete_folder", "folder_use", "_with_video", "folder_videos", "video_in", "delete_video", "cover_file", "hide_recent", "storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
-                "_has_vod", "_clip_files", "_size", "_dir_size", "_remove", "_prune"],
+                "_has_vod", "_clip_files", "_size", "_dir_size", "_remove", "_local_video", "_prune"],
     "acquire": ["Source", "started_at", "local_workdir", "_meta", "acquire", "LOW_HEIGHT", "low_quality", "_video_format",
                 "_write_info", "_sound_part", "_size_of", "_Soon", "_check_download_space", "probe_url",
                 "_youtube_chat", "_download_video", "_Stepper", "_finish_download", "_ytdlp_cli", "FRAGMENTS",
@@ -118,7 +118,7 @@ SERVER_MOVED = {
                   "WHO", "waiting_text",
                   # 6.45.0
                   "_emotes_used", "_used_cache"],
-    "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
+    "live_glue": ["REPLAY_SPEEDS", "replay_source", "LIVE_ON", "live_active", "live_list", "buffers", "_same_source", "_known_title", "_titles", "sources_view", "on_hotkey",
                   "PriorityGate", "live_gate", "_live_prio", "live_on_moment", "_live_delay",
                   "LIVE_VOD_CHECK", "live_vod_setting", "_live_outcome", "start_live_session", "restore_recordings", "keep_place", "_newer_edits", "live_view",
                   "_session_ended",

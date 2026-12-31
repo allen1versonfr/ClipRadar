@@ -52,6 +52,28 @@ describe('Exports', () => {
     await waitFor(() => expect(sent).toEqual([{ platform: 'shorts', items: ['d1'] }]))
   })
 
+  it('6.63.0: a caption typed in the panel is kept before the clip is posted', async () => {
+    const calls: Array<[string, unknown]> = []
+    const done = { id: 'c1', status: 'done', stage: 'done', title: 'Clutch', duration: 20, post: 'old', history: [] }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push([path, init?.body ? JSON.parse(String(init.body)) : undefined])
+      const body = path === '/api/queue' ? { items: [done], eta: null }
+        : path === '/api/queue/post-selected' ? { job: 'bulk1' }
+        : path === '/api/job/bulk1' ? { id: 'bulk1', kind: 'post-selected', status: 'done', result: { posted: 1 } }
+        : { ok: true }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    render(<ConfirmProvider><ToastProvider><ExportsView /></ToastProvider></ConfirmProvider>)
+    fireEvent.change(await screen.findByTestId('tt-caption'), { target: { value: 'new words' } })
+    fireEvent.click(screen.getByTestId('ex-tick-all'))
+    fireEvent.click(screen.getByRole('button', { name: 'Post selected to TikTok' }))
+    fireEvent.click(await screen.findByTestId('confirm-yes'))
+    await waitFor(() => expect(calls.some(c => c[0] === '/api/queue/post-selected')).toBe(true))
+    const paths = calls.map(c => c[0])
+    expect(calls).toContainEqual(['/api/post_text', { item: 'c1', caption: 'new words' }])
+    expect(paths.indexOf('/api/post_text')).toBeLessThan(paths.indexOf('/api/queue/post-selected'))
+  })
+
   it('lists renders newest first, with honest status for each stage', async () => {
     vi.stubGlobal('fetch', server([]))
     render(<ToastProvider><ExportsView /></ToastProvider>)

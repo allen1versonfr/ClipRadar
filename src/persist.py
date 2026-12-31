@@ -95,15 +95,27 @@ def read_json(path: str, default=None):
         return default
 
 
+def file_gone(path: str) -> bool:
+    """Whether a file was deleted: it isn't there, and its drive is. On a drive that isn't plugged in it's only away."""
+    if not path:
+        return True
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    return not os.path.isfile(path) and (not drive or os.path.exists(drive + os.sep))
+
+
 def read_kept(path: str, what: str) -> Optional[dict]:
     """A file saved with write_kept: the file, else its backup (<path>.bak), else None.
 
     6.0.0: performance.json and learning.json used to read an unreadable file as empty, and the next save wrote the
     empty data over it: one bad read lost every view reading. Now a file that exists but can't be read is copied
     aside first (<path>.unreadable-<time>), so whatever is saved next can't erase it, and the backup is used."""
-    d = read_json(path)
-    if isinstance(d, dict):
-        return d
+    for wait in (0.05, 0.15, 0):         # 6.63.0: a virus scanner can hold a file for a moment
+        d = read_json(path)
+        if isinstance(d, dict):
+            return d
+        if not os.path.exists(path):
+            break
+        time.sleep(wait)
     bak = read_json(path + ".bak")
     if os.path.exists(path):
         aside = f"{path}.unreadable-{int(time.time())}"
@@ -243,7 +255,7 @@ def restore_queue(data) -> list:
             continue
         st = it.get("status")
         if st == "done":
-            if not it.get("path") or not os.path.isfile(it["path"]):
+            if file_gone(it.get("path") or ""):          # 6.63.0: on an unplugged drive it stays, for when it's back
                 # 5.11.0: a clip with a post scheduled stays, so its post says the file is gone (Needs you) instead of
                 # vanishing with it
                 sched = it.get("sched") if isinstance(it.get("sched"), dict) else {}

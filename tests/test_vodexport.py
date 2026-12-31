@@ -792,6 +792,20 @@ if shutil.which("ffmpeg"):
         import performance
         check("VOD upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"
               and p.get("kind") == "vod" for p in performance.results([])["items"]))
+    # 6.63.0: stopped once Publish was pressed: it may be out, so pressing Upload again asks first
+    def publishes_then_stops(path, title, desc, url, step, check_, opts=None):
+        step("Publishing")
+        raise engine.Cancelled()
+    with (patch.object(ytclips, "load", return_value=dict(ytclips.DEFAULTS, publish=True)),
+          patch.object(vodexport.studio_auto, "available", return_value=True),
+          patch.object(vodexport.youtube_auto, "upload_youtube", side_effect=publishes_then_stops) as upload):
+        wait(server.jobs[vodexport.to_youtube(server, PID, {"auto": True})["job"]])
+        check("VOD upload stopped after Publish: it says it may be out", "may be out already" in server.projects[PID]["vod_yt"].get("error", ""),
+              server.projects[PID]["vod_yt"])
+        got = vodexport.to_youtube(server, PID, {"auto": True})
+        check("and it's asked before it goes up again", got == {"maybe_out": True} and upload.call_count == 1, got)
+        wait(server.jobs[vodexport.to_youtube(server, PID, {"auto": True, "again": True})["job"]])
+        check("Upload again sends it", upload.call_count == 2)
     check("a title YouTube takes", vodexport.studio_auto.youtube_title("  My <best>\n stream " + "x" * 200) ==
           ("My best stream " + "x" * 200)[:100].rstrip())
 else:

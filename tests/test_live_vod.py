@@ -146,6 +146,16 @@ def test_failed_join_keeps_the_pieces():
         engine.run = real
     assert s.vod["state"] == "failed" and "disk error" in s.vod["note"] and s.seg_dir in s.vod["note"]
     assert all(os.path.exists(p) for p in ps), "the stream isn't lost when joining fails"
+    # 6.63.0: nor by Clear temporary files, or the automatic cleanup, now or after a restart (nothing but the disk says so)
+    real_path = locations.path
+    locations.path = lambda k: os.path.dirname(os.path.dirname(s.seg_dir)) if k == "temp" else real_path(k)
+    try:
+        r = locations.clear_temp()
+        assert all(os.path.exists(p) for p in ps) and r["kept"] > 0 and r["freed"] == 0, r
+        s.delete_buffer()
+        assert not os.path.exists(os.path.dirname(s.seg_dir)), "let go once it isn't needed"
+    finally:
+        locations.path = real_path
     assert not any(f.startswith("vod") for _r, _d, fs in os.walk(WORK) for f in fs if "saving" in f)
 
 

@@ -176,5 +176,29 @@ r = posting.youtube_job(S, it, publish=True, quiet=True)
 check("youtube quiet: nothing is opened on the PC", studio.opened == [], studio.opened)
 check("youtube quiet: the item says it failed", it["yt"]["auto"] == "failed" and it["yt"]["step"] == "details", it["yt"])
 
+# ---- 6.63.0: stopped once Post or Publish was pressed, it may be out: the item keeps that step, so nothing sends it again
+import engine  # noqa: E402
+
+
+def ends(words, error):
+    def up(*a, **k):
+        step = next(x for x in a[3:] if callable(x))
+        for w in words:
+            step(w)
+        raise error
+    return up
+
+
+for kind, key, press, job in (("tiktok", "handoff", "Pressing Post", posting.tiktok_job), ("youtube", "yt", "Publishing", posting.youtube_job)):
+    for what, error in (("cancelled", engine.Cancelled()), ("an unexpected error", ValueError("odd")),
+                        *([("the window lost", studio_auto.StudioError("details", "Lost contact"))] if kind == "youtube" else [])):
+        for words in ((), (press,)):
+            studio_auto.upload = youtube_auto.upload_youtube = ends(words, error)
+            it = item()
+            job(FakeS(), it, True, quiet=True)
+            check(f"{kind}: {what} {'after' if words else 'before'} {press}: {'it may be out' if words else 'it can go again'}",
+                  it[key]["auto"] == "failed" and ytclips.may_be_out(it[key]) is bool(words), it[key])
+check("and it says so", "may be out already" in it["yt"]["error"], it["yt"])
+
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)

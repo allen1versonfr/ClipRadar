@@ -132,4 +132,5 @@ with sync_playwright() as pw:
         srv.shutdown()
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
-sys.exit(1 if failures else 0)
+sys.stdout.flush()
+os._exit(1 if failures else 0)          # a session thread still printing crashed Python as it closed

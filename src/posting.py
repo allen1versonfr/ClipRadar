@@ -55,6 +55,19 @@ def kept_step(S, job: dict, it: dict, key: str, names: dict):
     return step
 
 
+PRESSED = ("post", "publish")
+
+
+def stop(rec: dict, step: str, error: str, site: str):
+    """An upload that ended without its answer (cancelled, Clip Radar closing, an unexpected error). Once Post or Publish
+    was pressed the item keeps that step (6.63.0): it was overwritten, so a clip that had gone out was posted again."""
+    if rec.get("step") in PRESSED:
+        step = rec["step"]
+        error = (f"It stopped after Clip Radar pressed {'Post' if step == 'post' else 'Publish'}, so it may be out already. "
+                 f"Look on {site} before you upload it again.")
+    rec.update(auto="failed", step=step, error=error)
+
+
 def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "by_hand", schedule_at: str = "") -> dict:
     """Start uploading the clip to TikTok Studio in Clip Radar's own window. Returns {"job": id, "press_post": bool};
     the job's result is studio_auto.upload's ({"posted", "pressed", "url"?}). Raises RuntimeError when it can't start."""
@@ -98,13 +111,13 @@ def tiktok_job(S, it: dict, press_post: bool, quiet: bool = False, how: str = "b
         except engine.Cancelled:
             outcome.log("upload", "cancelled", site="tiktok")
             # 4.45: stopped (Clip Radar closing): it stayed "Uploading…" for good
-            it["handoff"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
+            stop(it["handoff"], "stopped", "The upload was stopped before it finished.", "TikTok")
             save(S, it)
             raise
         except Exception as e:
             outcome.log("upload", "failed", site="tiktok", step="error")
             # 4.45: anything else also left it "Uploading…" for good, and blocked the button's status
-            it["handoff"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
+            stop(it["handoff"], "browser", str(e)[:300] or type(e).__name__, "TikTok")
             save(S, it)
             raise
         outcome.log("upload", "ok", site="tiktok", posted=r["posted"], pressed=r["pressed"],

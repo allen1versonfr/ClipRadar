@@ -1860,6 +1860,7 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     title = youtube_auto.youtube_title(str(body.get("title") or yt_text(pr)["title"]))
     desc = str(body.get("description") or "")[:5000]
     import performance
+    import posting
     import ytclips
     item = performance.external_item(path, "vod", title, float((pr.get("vod_out_duration") if path == pr.get("vod_out") else None) or (pr.get("info") or {}).get("duration") or 0),
                                      str(pr.get("workdir") or ""), str(pr.get("streamer") or ""))
@@ -1876,21 +1877,33 @@ def to_youtube(S, pid: str, body: dict) -> dict:
     old = _busy(S, pr, "vod_yt_job")
     if old:
         return {"job": old["id"]}
+    opts = dict(ytclips.upload_opts(ytclips.load()), thumbnail=thumbnail.path_of(pr))
+    if body.get("publish") is False:
+        opts["publish"] = False             # a stream exported on its own: Publish is left to you, as its choice says
+    if opts.get("publish") and not body.get("again") and ytclips.may_be_out(item.get("yt") or {}):
+        # 6.63.0: the last upload stopped once Publish was pressed: asked before it goes up a second time
+        return {"maybe_out": True}
     job = S.new_job("youtube")
     job["pid"] = pid
     pr["vod_yt_job"] = job["id"]
     pr["vod_yt"] = {"at": time.time(), "state": "working"}
-    opts = dict(ytclips.upload_opts(ytclips.load()), thumbnail=thumbnail.path_of(pr))
-    if body.get("publish") is False:
-        opts["publish"] = False             # a stream exported on its own: Publish is left to you, as its choice says
     item["yt"] = {"at": time.time(), "auto": "working"}
     performance.track(item, "youtube", how="youtube_dialog")
 
+    def failed(step: str, error: str) -> str:
+        posting.stop(item["yt"], step, error, "YouTube")
+        performance._save()
+        pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": item["yt"]["error"]}
+        return item["yt"]["error"]
+
     def go():
         try:
-            r = youtube_auto.upload_youtube(path, title, desc, YT_UPLOAD_URL, S.job_step(job), S.job_check(job), opts=opts)
+            r = youtube_auto.upload_youtube(path, title, desc, YT_UPLOAD_URL, posting.kept_step(S, job, item, "yt", {"Publishing": "publish"}),
+                                            S.job_check(job), opts=opts)
         except studio_auto.StudioError as e:
             outcome.log("upload", "failed", site="youtube", step=e.step)
+            if e.step in ("browser", "details") and item["yt"].get("step") == "publish":
+                raise RuntimeError(failed(e.step, str(e))) from None
             studio.reveal(path)                 # finish it by hand: the file, shown
             where = "the YouTube window"
             if e.step == "browser":
@@ -1905,9 +1918,9 @@ def to_youtube(S, pid: str, body: dict) -> dict:
                 outcome.log("upload", "cancelled", site="youtube")
             else:
                 outcome.log("upload", "failed", site="youtube", step="error")
-            item["yt"].update(auto="failed", error=str(e)[:300] or type(e).__name__)
-            performance._save()
-            pr["vod_yt"] = {"at": time.time(), "state": "failed", "error": str(e)[:300] or type(e).__name__}
+            why = failed("stopped" if isinstance(e, engine.Cancelled) else "error", str(e)[:300] or type(e).__name__)
+            if item["yt"]["step"] == "publish" and not isinstance(e, engine.Cancelled):
+                raise RuntimeError(why) from e
             raise
         outcome.log("upload", "ok", site="youtube", title=r.get("title"), description=r.get("description"))
         state = "published" if r.get("published") else "ready"

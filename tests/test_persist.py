@@ -125,6 +125,12 @@ check("queue.json leaves out cancelled items and the cancel flag",
       [i["id"] for i in data["items"]] == ["a1", "a2", "a3", "a4", "a5", "a7"] and "cancel" not in data["items"][0])
 got = {i["id"]: i for i in persist.restore_queue(data)}
 check("finished clips come back if their file is there", "a1" in got and "a2" not in got)
+away = {"id": "u1", "start": 1, "end": 20, "status": "done", "path": os.path.join(tmp, "away.mp4")}
+real_exists = os.path.exists
+os.path.exists = lambda p: False if str(p).rstrip("\\/") in (os.path.splitdrive(tmp)[0], "") else real_exists(p)
+if os.name == "nt":             # drives are Windows'
+    check("a clip on a drive that isn't plugged in stays in Exports (6.63.0)", [i["id"] for i in persist.restore_queue({"v": data["v"], "items": [away]})] == ["u1"])
+os.path.exists = real_exists
 check("an unfinished render starts again", got.get("a3", {}).get("status") == "queued"
       and got["a3"]["progress"] == 0 and got["a3"]["cancel"] is False)
 check("queued and failed renders come back", got.get("a4", {}).get("status") == "queued" and got.get("a5", {}).get("status") == "error")

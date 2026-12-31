@@ -147,6 +147,7 @@
 | POST | `/api/targets/{add|update|remove}` |
 | POST | `/api/queue/post-selected` |
 | POST | `/api/yt_handoff` |
+| POST | `/api/post_text` |
 | POST | `/api/handoff` |
 | POST | `/api/preview` |
 | POST | `/api/studio` |

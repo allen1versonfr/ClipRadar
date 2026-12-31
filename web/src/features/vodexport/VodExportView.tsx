@@ -1074,6 +1074,7 @@ function Chapters({ v, desc, setDesc }: { v: VodExportVideo; desc: string; setDe
 /** Upload the exported file using Settings › YouTube, or open Studio and show the file for a manual upload. */
 function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refresh: () => Promise<void> }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const copy = useCopy()
   const [title, setTitle] = useState(v.yt_text?.title || v.title)
   const [desc, setDesc] = useState(v.yt_text?.description ?? '')
@@ -1090,7 +1091,13 @@ function YouTubePanel({ v, view, refresh }: { v: VodExportVideo; view: VodExport
       if (!auto) void copy(`${title.trim()}
 
 ${desc.trim()}`.trim(), 'Title and description')
-      const r = await api(VodYoutube, '/api/vodexport/youtube', { pid: v.pid, title, description: desc, auto })
+      const body = { pid: v.pid, title, description: desc, auto }
+      let r = await api(VodYoutube, '/api/vodexport/youtube', body)
+      if (r.maybe_out) {
+        if (!await confirm({ title: 'Upload it again?', ok: 'Upload again',
+          body: 'The last upload stopped after Clip Radar pressed Publish, so this video may be on YouTube already. Look on your channel first.' })) return
+        r = await api(VodYoutube, '/api/vodexport/youtube', { ...body, again: true })
+      }
       if (r.opened) toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.' + (r.thumbnail ? ` Your thumbnail, ${r.thumbnail}, is in the Pictures folder next to your projects.` : ''))
       await refresh()
     } catch (e) { toast(err(e), 'err') }

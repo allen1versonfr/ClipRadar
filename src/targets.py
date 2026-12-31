@@ -115,8 +115,27 @@ def _clean(t: dict) -> Optional[dict]:
 PARAM_KEYS = ("opts", "model", "language", "max_height", "cookies", "chat_delay", "emotes", "events")
 
 
+def _read() -> dict:
+    """What's in targets.json. 6.63.0: a failed read counted as no targets, and the next save wrote that over them all:
+    it's tried again, then the backup is used (persist.read_kept, which sets an unreadable file aside)."""
+    f = _file()
+    d = persist.read_json(f)
+    if isinstance(d, dict):
+        if not os.path.exists(f + ".bak"):
+            persist.write_json(f + ".bak", d)
+        return d
+    with _lock:                 # only here: a slow check of a YouTube target holds it for seconds
+        d = persist.read_kept(f, "Your targets") or {}
+        if os.path.exists(f):
+            try:
+                persist.write_json(f, d)            # readable again, so it isn't set aside at every look
+            except OSError:
+                pass
+        return d
+
+
 def load() -> list:
-    d = persist.read_json(_file(), {}) or {}
+    d = _read()
     out = []
     for t in d.get("targets") or []:
         if isinstance(t, dict):
@@ -129,9 +148,9 @@ def load() -> list:
 def _save(ts: list, **more) -> None:
     """The targets, keeping what else is in the file (the alerts' settings, which streams were alerted)."""
     os.makedirs(str(paths.DATA_DIR), exist_ok=True)
-    d = persist.read_json(_file(), {}) or {}
+    d = _read()
     d.update(more, targets=ts)
-    persist.write_json(_file(), d)
+    persist.write_kept(_file(), d)
 
 
 # ---------------------------------------------------------------- alerts (5.23.0)
@@ -146,7 +165,7 @@ def clean_alerts(a: Optional[dict]) -> dict:
 
 def alerts() -> dict:
     """How you're told a target went live: {"desktop", "app", "discord"}."""
-    return clean_alerts((persist.read_json(_file(), {}) or {}).get("alerts"))
+    return clean_alerts(_read().get("alerts"))
 
 
 def set_alerts(patch: dict) -> dict:
@@ -163,7 +182,7 @@ def set_alerts(patch: dict) -> dict:
 
 
 def _alerted() -> dict:
-    return dict((persist.read_json(_file(), {}) or {}).get("alerted") or {})
+    return dict(_read().get("alerted") or {})
 
 
 def alert(t: dict, stream: str, how: Optional[dict] = None, test: bool = False) -> dict:

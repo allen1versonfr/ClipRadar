@@ -526,7 +526,7 @@ export const Locations = z.looseObject({
   locations: z.array(Location).default([]),
   errors: z.record(z.string(), z.string()).default({}),
 })
-export const Cleared = z.looseObject({ freed: z.number().default(0), locations: z.array(Location).default([]) })
+export const Cleared = z.looseObject({ freed: z.number().default(0), /** 6.63.0: recorded pieces of streams not saved yet */ kept: z.number().default(0), locations: z.array(Location).default([]) })
 
 const Count = z.looseObject({ count: z.number().default(0), bytes: z.number().default(0) })
 export const StorageUse = z.looseObject({
@@ -1238,7 +1238,7 @@ export const VodExport = z.looseObject({
 })
 export const SegLearn = VodExport.shape.seglearn
 export const VodOpened = z.looseObject({ pid: z.string() })
-export const VodYoutube = z.looseObject({ job: z.string().optional(), opened: z.boolean().optional(), thumbnail: z.string().optional() })
+export const VodYoutube = z.looseObject({ job: z.string().optional(), /** 6.63.0: the last upload stopped after Publish was pressed: asked first */ maybe_out: z.boolean().optional(), opened: z.boolean().optional(), thumbnail: z.string().optional() })
 export type VodExport = z.infer<typeof VodExport>
 
 /** Segments (segments.py): parts of one video, edited together and exported as one video. */

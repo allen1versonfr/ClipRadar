@@ -127,9 +127,18 @@ def _remove(paths_: list) -> tuple:
     return freed, failed
 
 
+def _local_video(pdir: str) -> bool:
+    """Whether the folder is the review of a video kept somewhere else that's still there (a recorded stream, a video
+    opened from the PC), or on a drive that isn't plugged in."""
+    import persist
+    m = persist.read_json(os.path.join(pdir, "meta.json"))
+    return isinstance(m, dict) and bool(m.get("local")) and not persist.file_gone(str(m.get("source") or ""))
+
+
 def _prune(pdir: str):
-    """Remove a project folder once it holds neither a VOD nor any clips."""
-    if not _has_vod(pdir) and not _clip_files(pdir):
+    """Remove a project folder once it holds neither a VOD nor any clips. 6.63.0: never the review of a video that's
+    still on the PC: Delete clips and Delete VODs took it with them."""
+    if not _has_vod(pdir) and not _clip_files(pdir) and not _local_video(pdir):
         shutil.rmtree(pdir, ignore_errors=True)
     else:
         import locations
@@ -156,6 +165,8 @@ def delete_vods(workroot: str) -> dict:
         v = _vod_files(pdir)
         count += 1 if _has_vod(pdir) else 0
         files += v
+        if _local_video(pdir):
+            continue
         for name in ("chat.json", "analysis.npz"):
             if os.path.isfile(os.path.join(pdir, name)):
                 files.append(os.path.join(pdir, name))
