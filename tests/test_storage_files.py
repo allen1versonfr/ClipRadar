@@ -133,7 +133,11 @@ def project(pid, title):
 
 def export(pid):
     job = server.new_job("vodexport")
-    r = vodexport.run_export(server, job, pid, vodexport.options_for(server.projects[pid], {"captions": "off"}))
+    try:
+        r = vodexport.run_export(server, job, pid, vodexport.options_for(server.projects[pid], {"captions": "off"}))
+    except BaseException:
+        job["status"] = "error"             # as the app's own job runner does: its file name is free again
+        raise
     job["status"] = "done"
     return r, "\n".join(job["log"])
 
