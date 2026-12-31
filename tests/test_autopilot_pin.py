@@ -188,6 +188,7 @@ class FakeSession:
         self.lat = {"title": [], "render": [], "total": []}
         self.last_lat: dict = {}
         self.logged: list = []
+        self._finished = False
         server.live_sessions[self.id] = self
 
     def grades(self, ranks):
