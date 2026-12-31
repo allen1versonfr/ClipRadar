@@ -85,13 +85,23 @@ export async function autoThumbnail(of: ThumbFile, stopped: () => boolean, onJob
   return true
 }
 
-/** The panel for an exported segment or a compilation, in its YouTube box (6.40.0). again: asked for again when this changes. */
-export function FileThumbnail({ of, now, again }: { of: ThumbFile; now?: () => number; again?: unknown }) {
+/** The panel for an exported segment or a compilation, in its YouTube box (6.40.0). again: asked for again when this changes. auto
+ *  (6.61.0): one with none yet gets the first of six by itself. Don't use takes it off for good: its frames are still there. */
+export function FileThumbnail({ of, now, again, auto }: { of: ThumbFile; now?: () => number; again?: unknown; auto?: boolean }) {
   const [busy, setBusy] = useState(false)
   const { data, refresh } = usePoll(useCallback(() => api(FileThumb, fileUrl(of)), [fileUrl(of)]), 700, busy)
   const running = data?.job?.status === 'running'
   useEffect(() => { void refresh() }, [again, refresh])
   useEffect(() => { setBusy(running) }, [running])
+  const wants = !!auto && !!data && !data.short && data.exists && !data.job && !data.thumb?.file && !data.thumb?.frames.length
+  const started = useRef(false), gone = useRef(false)
+  useEffect(() => { gone.current = false; return () => { gone.current = true } }, [])
+  useEffect(() => {
+    if (!wants || started.current) return
+    started.current = true
+    // it says so in the panel when it can't, and the button to make them is still there
+    void autoThumbnail(of, () => gone.current, () => void refresh()).catch(() => {}).then(() => { if (!gone.current) void refresh() })
+  }, [wants, of, refresh])
   if (!data) return null
   if (data.short) return <p className="hint" data-testid="thumb-short">This goes up as a Short, and YouTube doesn't take a thumbnail for those.</p>
   return <ThumbnailPanel v={data} now={now} refresh={refresh} inBox />

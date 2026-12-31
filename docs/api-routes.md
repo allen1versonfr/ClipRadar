@@ -78,6 +78,7 @@
 | GET | `/api/queue/thumb/{id}` |
 | GET | `/api/compilation` |
 | GET | `/api/compilation/clips` |
+| GET | `/api/compilation/last_month` |
 | GET | `/api/compilation/{clip|pic}/{id}` |
 | GET | `/api/compilation/{made|cover}/([^/]{1,250})` |
 | GET | `/api/frame/{id}` |
@@ -113,6 +114,7 @@
 | POST | `/api/history/question` |
 | POST | `/api/history/question/remove` |
 | POST | `/api/compilation/plan` |
+| POST | `/api/compilation/chapters` |
 | POST | `/api/compilation/delete` |
 | POST | `/api/compilation` |
 | POST | `/api/performance/forget` |

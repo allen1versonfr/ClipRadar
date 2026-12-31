@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { Ok, YtHandoff, type Compilations, type MadeCompilation } from '../../api/schemas'
+import { ChapterCheck, Ok, YtHandoff, type Compilations, type MadeCompilation } from '../../api/schemas'
 import { useConfirm } from '../../components/Confirm'
 import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -90,6 +90,14 @@ function Upload({ m, q, uploads, onChanged, now }: { now: () => number; m: MadeC
   const [picked, setPicked] = useState<Record<string, Site>>({})
   const tab = picked[key] ?? getPref<Site>(key, wide ? 'youtube' : 'tiktok')
   const done = async () => onChanged()
+  const toast = useToast()
+  const check = useCallback((description: string) => api(ChapterCheck, '/api/compilation/chapters', { name: m.name, description }), [m.name])
+  /** Chapters YouTube wouldn't take don't go up, or into what's copied. */
+  async function prepare(description: string) {
+    const r = await check(description)
+    if (r.why) toast(`The chapters were left out. ${r.why}`)
+    return r.description
+  }
   return (
     <div className="cp-upload" data-testid="cp-upload">
       <div className="seg ex-tabs" role="tablist" aria-label="Where to upload it">
@@ -101,9 +109,24 @@ function Upload({ m, q, uploads, onChanged, now }: { now: () => number; m: MadeC
         <TikTokPanel q={q} onChanged={done} uploads={uploads} /></div>
       <div className="ex-col" role="tabpanel" id="cp-pane-youtube" aria-labelledby="cp-up-youtube" hidden={tab !== 'youtube'}>
         <YouTubeBox id={q.id} title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} state={q.yt}
-                    can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={done}
+                    can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={done} prepare={prepare}
+                    note={text => <Chapters text={text} check={check} none={m.chapters?.why ?? ''} />}
                     send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })}>
-          <FileThumbnail key={m.name} of={{ made: m.name }} now={now} again={m.at} /></YouTubeBox></div>
+          <FileThumbnail key={m.name} of={{ made: m.name }} now={now} again={m.at} auto={m.best} /></YouTubeBox></div>
     </div>
   )
+}
+
+/** 6.61.0: under the description, whether YouTube will show its chapters. Asked again a moment after you stop typing. */
+function Chapters({ text, check, none }: { text: string; check: (text: string) => Promise<ChapterCheck>; none: string }) {
+  const [got, setGot] = useState<ChapterCheck>()
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => void check(text).then(r => { if (live) setGot(r) }, () => {}), 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [text, check])
+  if (!got) return null
+  if (got.why) return <p className="hint warn-tx" role="status" data-testid="cp-chapters">The chapters will be left out when you upload. {got.why}</p>
+  if (got.count) return <p className="hint" role="status" data-testid="cp-chapters">{plural(got.count, 'chapter')}, each where its clip starts. You can change the names, or delete the lines for none.</p>
+  return none ? <p className="hint" role="status" data-testid="cp-chapters">No chapters. {none}</p> : null
 }

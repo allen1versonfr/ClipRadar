@@ -73,6 +73,66 @@ def save(patch: dict) -> dict:
         return cur
 
 
+# ---------------------------------------------------------------- chapters (6.8.0; for compilations too since 6.61.0)
+
+CHAPTER_MIN = 10          # seconds: YouTube's shortest chapter
+CHAPTERS_LEAST = 3        # YouTube shows chapters only when there are at least this many
+DESC_MAX = 5000           # characters YouTube takes in a description
+_CHAPTER = re.compile(r"[ \t]*((?:\d{1,2}:)?\d{1,2}:\d\d)(?!\d)[ \t]*(?:[-\u2013\u2014|][ \t]*)?(.*)")
+
+
+def stamp(t: float) -> str:
+    """A chapter's time as YouTube reads it: 0:00, 42:10, 1:02:03."""
+    t = int(t)
+    h, m, sec = t // 3600, t // 60 % 60, t % 60
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def chapter_text(rows: list) -> str:
+    return "\n".join(f"{stamp(t)} {name}" for t, name in rows)
+
+
+def chapter_fault(rows: list, dur: float, what: str = "this video") -> str:
+    """Which of YouTube's rules these chapters [(start, name)] break, "" for none. Checked on the whole seconds YouTube reads.
+    https://support.google.com/youtube/answer/9884579"""
+    least = f"YouTube needs each chapter to be at least {CHAPTER_MIN} seconds long."
+    if len(rows) < CHAPTERS_LEAST:
+        return f"YouTube needs at least {CHAPTERS_LEAST} chapters, and {what} gives {len(rows)}."
+    if int(rows[0][0]) != 0:
+        return "YouTube needs the first chapter to start at 0:00."
+    for (a, x), (b, y) in zip(rows, rows[1:]):
+        if int(b) < int(a):
+            return f"\u201c{y}\u201d has to start after \u201c{x}\u201d."
+        if int(b) - int(a) < CHAPTER_MIN:
+            return f"\u201c{x}\u201d and \u201c{y}\u201d start less than {CHAPTER_MIN} seconds apart. {least}"
+    if dur and dur - int(rows[-1][0]) < CHAPTER_MIN:
+        return f"\u201c{rows[-1][1]}\u201d starts less than {CHAPTER_MIN} seconds before the end. {least}"
+    return ""
+
+
+def check_chapters(description: str, dur: float) -> dict:
+    """A description as you left it: {"description", "count", "why"}. When its chapters break a rule, they're taken out of it
+    and why says which. A single time that isn't 0:00 is taken as something you wrote, not a chapter."""
+    lines = (description or "").split("\n")
+    found = [(i, m) for i, m in ((i, _CHAPTER.fullmatch(x.rstrip())) for i, x in enumerate(lines)) if m]
+    if not found or (len(found) == 1 and not re.fullmatch(r"[0:]+", found[0][1][1])):
+        return {"description": description or "", "count": 0, "why": ""}
+    rows, why = [], ""
+    for _i, m in found:
+        parts, name = [int(x) for x in m[1].split(":")], m[2].strip()
+        if any(x > 59 for x in parts[1:]):
+            why = why or f"{m[1]} isn't a time."
+        if not name:
+            why = why or f"The chapter at {m[1]} has no name."
+        rows.append((sum(x * 60 ** k for k, x in enumerate(reversed(parts))), name))
+    why = why or chapter_fault(rows, dur)
+    if not why:
+        return {"description": description, "count": len(rows), "why": ""}
+    gone = {i for i, _m in found}
+    left = "\n".join(x for i, x in enumerate(lines) if i not in gone)
+    return {"description": re.sub(r"\n{3,}", "\n\n", left).strip(), "count": 0, "why": why}
+
+
 def _caption_words(post: str) -> str:
     """The post caption without its hashtags: "Jason blitz the lobby\\n\\n#twitch #clips" -> "Jason blitz the lobby"."""
     return " ".join(w for w in post.split() if not re.fullmatch(r"#\w*[^\W\d]\w*", w))     # "#1" isn't a tag

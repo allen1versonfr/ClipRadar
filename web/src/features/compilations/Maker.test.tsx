@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '../../components/Confirm'
 import { ToastProvider } from '../../components/Toasts'
 import type { Draft } from './draft'
 import { Maker } from './Maker'
@@ -14,9 +15,11 @@ function show(n: number, start: number[]) {
   const all = Array.from({ length: n }, (_, i) => clip(i + 1))
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const limit = Number(new URL(path, 'http://x').searchParams.get('limit'))
+    if (path.startsWith('/api/compilation/last_month')) return new Response(JSON.stringify({ month: '2026-11', name: 'Best of nova, November 2026', moments: [2, 1] }))
     const ids = init?.body ? (JSON.parse(String(init.body)) as { moments: number[] }).moments : []
     const body = path.startsWith('/api/compilation/plan')
-      ? { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20 })), missing: [], missing_ids: [] }
+      ? { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20, used: id === 2 ? ['Old one'] : [] })), missing: [], missing_ids: [],
+        twice: ids.includes(1) && ids.includes(3) ? [{ moment_id: 3, title: 'Clip 3', with: 'Clip 1' }] : [] }
       : { clips: limit ? all.slice(0, limit) : all, total: n, streamers: [{ name: 'nova', clips: n }], any: true, ledger: 'ok' }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
@@ -27,7 +30,7 @@ function show(n: number, start: number[]) {
     return <Maker draft={draft} setDraft={p => setDraft(d => ({ ...d, ...p(d) }))} job={undefined} running={false}
                   onStarted={() => {}} made="" onSeeMade={() => {}} onNew={() => {}} />
   }
-  render(<ToastProvider><Host /></ToastProvider>)
+  render(<ToastProvider><ConfirmProvider><Host /></ConfirmProvider></ToastProvider>)
   return () => now
 }
 const button = async () => {
@@ -53,6 +56,36 @@ describe('Select all', () => {
     fireEvent.click(b)
     expect(await screen.findByText('They’re all in the video already.')).toBeTruthy()
     expect(moments()).toHaveLength(500)
+  })
+})
+
+describe('Used before, and in twice (6.61.0)', () => {
+  it('says which, and the video can still be made', async () => {
+    const moments = show(3, [1, 2, 3])
+    const box = await screen.findByTestId('cp-again-warn')
+    expect(box.textContent).toContain('“Clip 3” is the same moment as “Clip 1”.')
+    expect(box.textContent).toContain('“Clip 2” was in Old one.')
+    expect(screen.getByTestId<HTMLButtonElement>('cp-make').disabled).toBe(false)
+    fireEvent.click(screen.getByText('Take one out'))
+    await waitFor(() => expect(moments()).toEqual([1, 2]))
+  })
+
+  it('Select all says how many were in already', async () => {
+    show(5, [3])
+    fireEvent.click(await button())
+    expect(await screen.findByText('Added 4. 1 was in the video already.')).toBeTruthy()
+  })
+})
+
+describe('Best of last month (6.61.0)', () => {
+  it('asks before it replaces your clips, then fills the video in and starts nothing', async () => {
+    const moments = show(3, [3])
+    fireEvent.click(await screen.findByTestId('cp-last-month'))
+    fireEvent.click(await screen.findByText('Replace'))
+    await waitFor(() => expect(moments()).toEqual([2, 1]))
+    expect((await screen.findByTestId<HTMLInputElement>('cp-name')).value).toBe('Best of nova, November 2026')
+    expect(screen.getByRole('radio', { name: 'Horizontal' }).getAttribute('aria-checked')).toBe('true')
+    expect(vi.mocked(fetch).mock.calls.filter(c => c[0] === '/api/compilation' || String(c[0]).includes('handoff'))).toHaveLength(0)
   })
 })
 

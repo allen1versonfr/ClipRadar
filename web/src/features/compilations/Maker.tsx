@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { CompilationClips, CompilationPlan, JobStarted, type CompilationClip, type Job } from '../../api/schemas'
+import { CompilationClips, CompilationPlan, JobStarted, LastMonth, type CompilationClip, type Job } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { EmptyState } from '../../components/EmptyState'
+import { useConfirm } from '../../components/Confirm'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
@@ -44,6 +45,8 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   made: string; onSeeMade: () => void; onNew: () => void
 }) {
   const toast = useToast()
+  const confirm = useConfirm()
+  const who = useRef<HTMLSelectElement>(null)
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
   const [streamer, setStreamer] = useState('')
@@ -86,13 +89,28 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
     try {
       const all = (await ask({ limit: '0' })).clips.map(c => c.moment_id)
       if (all.every(id => moments.includes(id))) toast('They’re all in the video already.')
-      else setDraft(d => ({ moments: [...new Set([...d.moments, ...all])] }))
+      else {
+        const had = all.filter(id => moments.includes(id)).length
+        setDraft(d => ({ moments: [...new Set([...d.moments, ...all])] }))
+        if (had) toast(`Added ${all.length - had}. ${had} ${had === 1 ? 'was' : 'were'} in the video already.`)
+      }
+    } catch (e) { toast(err(e), 'err') }
+  }
+  /** 6.61.0: last month's best 10 of the streamer picked, wide, best first, with a name. Nothing is made or uploaded yet. */
+  async function lastMonth() {
+    const name = streamer || (d?.streamers.length === 1 ? d.streamers[0]!.name : '')
+    if (!name) { toast('Pick a streamer first.', 'err'); who.current?.focus(); return }
+    try {
+      const got = await api(LastMonth, `/api/compilation/last_month?${new URLSearchParams({ streamer: name })}`)
+      if (moments.length && !await confirm({ title: 'Replace the clips in your video?', ok: 'Replace', body: `${plural(moments.length, 'clip')} ${moments.length === 1 ? 'makes' : 'make'} way for ${name}’s best from ${monthName(got.month)}. The clips themselves are kept.` })) return
+      setTyped(''); setQ(''); setScore('0'); setStreamer(name); setTime(got.month); setSort('best'); setWatching(false)
+      setDraft(() => ({ moments: got.moments, name: got.name, order: 'picked', shape: 'horizontal', best: true }))
     } catch (e) { toast(err(e), 'err') }
   }
   async function make() {
     setBusy(true)
     try {
-      onStarted((await api(JobStarted, '/api/compilation', { moments, name: draft.name, order, shape: draft.shape, censor,
+      onStarted((await api(JobStarted, '/api/compilation', { moments, name: draft.name, order, shape: draft.shape, censor, best: draft.best,
         whisper_model: String(renderOpts().whisper_model || 'small'), language: String(renderOpts().language || '') })).job)
     } catch (e) { toast(err(e), 'err') } finally { setBusy(false) }
   }
@@ -111,7 +129,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
           <div className="cp-bar" role="group" aria-label="Find clips">
             <input className="input" type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Search titles and what was said"
                    aria-label="Search your clips" spellCheck={false} data-testid="cp-search" />
-            <select className="input" aria-label="Streamer" value={streamer} onChange={e => setStreamer(e.target.value)} data-testid="cp-streamer">
+            <select ref={who} className="input" aria-label="Streamer" value={streamer} onChange={e => setStreamer(e.target.value)} data-testid="cp-streamer">
               <option value="">All streamers</option>
               {streamer && !d?.streamers.some(s => s.name === streamer) && <option value={streamer}>{streamer}</option>}
               {d?.streamers.map(s => <option key={s.name} value={s.name}>{s.name} ({s.clips})</option>)}
@@ -132,6 +150,8 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
               <button className="btn" onClick={() => void addBest()} disabled={!d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
             <Tip text="Adds every clip that matches what’s picked above, in the order shown.">
               <button className="btn" onClick={() => void addAll()} disabled={allIn || !d?.total} data-testid="cp-all">Select all</button></Tip>
+            <Tip text={`Starts a horizontal video with the ${BEST} highest scored clips from the picked streamer’s streams last month, best first. Fills in the name, YouTube description and thumbnail for you to check. Nothing uploads until you press Upload.`}>
+              <button className="btn" onClick={() => void lastMonth()} disabled={running || !d} data-testid="cp-last-month">Best of last month</button></Tip>
           </div>
           {clips.state === 'error' && <p className="banner err" role="alert">{clips.error} <button className="btn sm" onClick={clips.reload}>Try again</button></p>}
           {!d && clips.state === 'loading' && <p className="muted" role="status">Loading…</p>}
@@ -154,11 +174,12 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
           {plan.state === 'error' && moments.length > 0 && <p className="err-tx" role="alert">{plan.error}</p>}
           {gone.length > 0 && <p className="cp-gone">{plural(gone.length, 'clip')} left out: the file isn’t on this PC any more.
             <button className="btn sm" onClick={() => setDraft(x => ({ moments: x.moments.filter(id => !gone.includes(id)) }))}>Take {gone.length === 1 ? 'it' : 'them'} out</button></p>}
+          <Again clips={picked} twice={(plan.data?.twice ?? []).filter(t => moments.includes(t.moment_id))} onOut={toggle} />
           {picked.length > 0 && <>
             <Order clips={picked} onMove={place} onOut={toggle} disabled={running} />
             <div className="row wrap">
               <button className="btn sm" onClick={() => setWatching(!watching)} aria-pressed={watching} data-testid="cp-watch">{watching ? 'Stop watching' : 'Watch it through'}</button>
-              <button className="btn sm ghost" onClick={() => { setWatching(false); setDraft(() => ({ moments: [] })) }} disabled={running}>Take all out</button>
+              <button className="btn sm ghost" onClick={() => { setWatching(false); setDraft(() => ({ moments: [], best: false })) }} disabled={running}>Take all out</button>
             </div>
             <div className="cp-set"><span>Order</span><Seg label="Order" value={order} options={ORDERS} onChange={v => setDraft(() => (v === 'picked' ? { order: v, moments: picked.map(c => c.moment_id) } : { order: v }))} /></div>
             <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} />
@@ -200,7 +221,25 @@ function Card({ c, n, on, onToggle }: { c: CompilationClip; n: number; on: boole
         <span className="t1">{c.title}</span>
       </button>
       <span className="t2">{[c.streamer, c.score != null && `score ${c.score}`].filter(Boolean).join(' · ')}</span>
+      {c.used.length > 0 && <span className="t2" data-testid="cp-used">In {c.used[0]}{c.used.length > 1 && ` and ${c.used.length - 1} more`}</span>}
     </li>
+  )
+}
+
+/** 6.61.0: clips that are in twice, or were in a compilation you made before. It never stops you making the video. */
+function Again({ clips, twice, onOut }: { clips: CompilationPlan['clips']; twice: CompilationPlan['twice']; onOut: (id: number) => void }) {
+  const before = new Map<string, string[]>()
+  for (const c of clips) for (const n of c.used) before.set(n, [...(before.get(n) ?? []), c.title])
+  if (!twice.length && !before.size) return null
+  const names = [...before].slice(0, 3)
+  return (
+    <div className="cp-again" role="status" data-testid="cp-again-warn">
+      {twice.map(t => <p key={t.moment_id} className="cp-gone">{t.title === t.with ? `“${t.title}” is in twice.` : `“${t.title}” is the same moment as “${t.with}”.`}
+        <button className="btn sm" onClick={() => onOut(t.moment_id)}>Take one out</button></p>)}
+      {names.map(([name, titles], i) => <p key={name} className="warn-tx">
+        {titles.length === 1 ? `“${titles[0]}” was` : `${titles.length} of these clips were`} in {name}.
+        {i === names.length - 1 && <>{before.size > 3 && ` Some were in ${plural(before.size - 3, 'other compilation')} too.`} <Help label="Used before" text="Clip Radar looks at the compilations on this PC, and at ones you deleted after uploading them. One made before 6.24.0 can’t say which clips are in it. You can still use the clip." /></>}</p>)}
+    </div>
   )
 }
 

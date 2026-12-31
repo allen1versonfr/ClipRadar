@@ -2593,17 +2593,6 @@ def view(S) -> dict:
                                                                       cfg.get("censor_categories", []) if c in safety.CATEGORIES]}
 
 
-CHAPTER_MIN = 10.0        # seconds: YouTube's shortest chapter
-CHAPTERS_LEAST = 3        # YouTube shows chapters only when there are at least this many
-
-
-def stamp(t: float) -> str:
-    """A chapter's time as YouTube reads it: 0:00, 42:10, 1:02:03."""
-    t = int(t)
-    h, m, sec = t // 3600, t // 60 % 60, t % 60
-    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
-
-
 def _guard_chapters(pr: dict, pid: str) -> Optional[dict]:
     try:
         return chapters(pr, pid)
@@ -2619,6 +2608,7 @@ def chapters(pr: dict, pid: str = "") -> Optional[dict]:
     each at least 10 seconds long. When the segments don't meet them, there's no text and why says which rule.
     {"edit", "text", "why"}, or None when no edit of this video has segments."""
     import segments
+    import ytclips
     video = os.path.normcase(os.path.abspath(str(pr.get("video") or "")))
     edits = [e for e in segments._load() if any(s.get("on", True) for s in e.get("segments") or [])
              and ((pid and e.get("pid") in (pid, pr.get("cleaned") or pid))      # made on the recording: the same times
@@ -2637,23 +2627,13 @@ def chapters(pr: dict, pid: str = "") -> Optional[dict]:
             rows.append([start, name[:100]])
     rows.sort(key=lambda r: r[0])
     out = {"edit": str(e.get("name") or "Segments"), "text": "", "why": ""}
-    if rows and rows[0][0] < CHAPTER_MIN:
+    if rows and rows[0][0] < ytclips.CHAPTER_MIN:
         rows[0][0] = 0.0
     elif rows:
         rows.insert(0, [0.0, "Stream starts"])
-    if len(rows) < CHAPTERS_LEAST:
-        out["why"] = f"YouTube needs at least {CHAPTERS_LEAST} chapters, and this edit gives {len(rows)}."
-        return out
-    for a, b in zip(rows, rows[1:]):
-        if b[0] - a[0] < CHAPTER_MIN:
-            out["why"] = (f"“{a[1]}” and “{b[1]}” start less than {int(CHAPTER_MIN)} seconds apart, and YouTube needs "
-                          f"each chapter to be at least {int(CHAPTER_MIN)} seconds long.")
-            return out
-    if dur and dur - rows[-1][0] < CHAPTER_MIN:
-        out["why"] = (f"“{rows[-1][1]}” starts less than {int(CHAPTER_MIN)} seconds before the end, and YouTube needs "
-                      f"each chapter to be at least {int(CHAPTER_MIN)} seconds long.")
-        return out
-    out["text"] = "\n".join(f"{stamp(t)} {name}" for t, name in rows)
+    out["why"] = ytclips.chapter_fault(rows, dur, "this edit")
+    if not out["why"]:
+        out["text"] = ytclips.chapter_text(rows)
     return out
 
 

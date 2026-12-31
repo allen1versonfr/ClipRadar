@@ -718,6 +718,11 @@ class Handler(BaseHTTPRequestHandler):
                                                     int(g("offset", "0")), int(g("limit", "60")), int(g("score", "0")), g("month")))
             except ValueError:
                 return self._err("That request isn't complete.")
+        if p == "/api/compilation/last_month":
+            try:
+                return self._json(compilation.last_month((q.get("streamer") or [""])[0][:80]))
+            except ValueError as e:
+                return self._err(str(e))
         m = re.fullmatch(r"/api/compilation/(clip|pic)/(\w+)", p)
         if m:
             return self._compilation_file(compilation.clip_path(m.group(2), (q.get("shape") or [""])[0]), m.group(1) == "pic")
@@ -1237,9 +1242,13 @@ class Handler(BaseHTTPRequestHandler):
                 r = compilation.plan(body.get("moments"), order, shape)
             except ValueError as e:
                 return self._err(str(e))
-            return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length", "how")} for x in r["clips"]],
+            return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length", "how", "used")} for x in r["clips"]],
+                               "twice": r["twice"],
                                "missing": r["missing"], "missing_ids": r["missing_ids"], "shape": shape,
                                "censor": compilation.censor_default()})
+        if p == "/api/compilation/chapters":
+            # 6.61.0: the description as it's typed, its chapters checked against YouTube's rules
+            return self._json(compilation.check_description(str(body.get("name") or ""), str(body.get("description") or "")[:5000]))
         if p == "/api/compilation/delete":
             try:
                 compilation.delete(str(body.get("name") or ""), S)
@@ -1635,6 +1644,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("That clip isn't rendered yet.")
             if isinstance(body.get("title"), str) or isinstance(body.get("description"), str):
                 it["yt_text"] = {"title": str(body.get("title") or "")[:200], "description": str(body.get("description") or "")[:5000]}
+                if str(it["id"]).startswith("compilation-"):        # never sent with chapters YouTube wouldn't take
+                    it["yt_text"]["description"] = compilation.check_description(os.path.basename(it["path"]), it["yt_text"]["description"])["description"]
             try:
                 r = ytclips.start_upload(S, it) if body.get("auto") else ytclips.pass_through(it)
             except RuntimeError as e:

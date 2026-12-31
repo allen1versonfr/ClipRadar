@@ -1428,21 +1428,32 @@ export type MissedMoments = z.infer<typeof MissedMoments>
 export const CompilationPlan = z.looseObject({
   clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0),
     /** for a horizontal video: its backup, one made from its stream, a wide render with its edits, or on a blurred background */
-    how: z.enum(['', 'wide', 'remake', 'edited', 'blur']).catch('').default('') })).default([]),
+    how: z.enum(['', 'wide', 'remake', 'edited', 'blur']).catch('').default(''),
+    /** 6.61.0: the compilations it's in already, newest first */
+    used: z.array(z.string()).default([]) })).default([]),
+  /** 6.61.0: clips that are in more than once, each with the title of the earlier one */
+  twice: z.array(z.looseObject({ moment_id: z.number(), title: z.string(), with: z.string() })).default([]),
   missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]),
   /** 6.38.0: the shape Auto picks ("" when it's the shape most clips have), and the censoring used when none is picked */
   shape: z.string().default(''), censor: z.enum(['mute', 'bleep', 'off']).catch('mute').default('mute') })
 export type CompilationPlan = z.infer<typeof CompilationPlan>
 /** GET /api/compilation/clips (compilation.clips, 6.24.0): rendered clips that are on this PC */
 export const CompilationClip = z.looseObject({ moment_id: z.number(), title: z.string().default(''), streamer: z.string().default(''),
-  score: z.number().nullish(), when: z.number().default(0), length: z.number().default(0) })
+  score: z.number().nullish(), when: z.number().default(0), length: z.number().default(0), used: z.array(z.string()).default([]) })
 export type CompilationClip = z.infer<typeof CompilationClip>
 export const CompilationClips = z.looseObject({ clips: z.array(CompilationClip).default([]), total: z.number().default(0),
   streamers: z.array(z.looseObject({ name: z.string(), clips: z.number() })).default([]), months: z.array(z.looseObject({ month: z.string(), clips: z.number() })).default([]), any: z.boolean().default(false), ledger: z.string().default('') })
 export type CompilationClips = z.infer<typeof CompilationClips>
+/** GET /api/compilation/last_month?streamer= (compilation.last_month, 6.61.0) */
+export const LastMonth = z.looseObject({ month: z.string(), name: z.string(), moments: z.array(z.number()) })
+/** POST /api/compilation/chapters (ytclips.check_chapters): the description without chapters YouTube wouldn't take, and why */
+export const ChapterCheck = z.looseObject({ description: z.string(), count: z.number(), why: z.string() })
+export type ChapterCheck = z.infer<typeof ChapterCheck>
 /** GET /api/compilation (compilation.state): the ones made, and the job making one now */
 export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),
   shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]),
+  /** 6.61.0: why it has no chapters, and whether it's Best of last month's, whose thumbnail is made by itself */
+  chapters: z.looseObject({ why: z.string().default('') }).optional(), best: z.boolean().default(false),
   /** 6.37.0: what the upload buttons work on, as an Exports clip */
   upload: QueueItem.optional() })
 export type MadeCompilation = z.infer<typeof MadeCompilation>

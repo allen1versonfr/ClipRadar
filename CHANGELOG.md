@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.61.0] - 31/12/2026
+
+### Added
+- **YouTube chapters on compilations** (issue 332). The description ends with one chapter per clip, from the clips' titles and where they
+  start in the finished video. If an edit breaks YouTube's rules, you're told why, and the chapters are left out of the upload; the rest
+  of the description stays. YouTube needs at least 3 chapters of 10 seconds or more. Compilations made before this version get none,
+  because where their clips start wasn't saved.
+- **Duplicate warnings.** Compilations says when the same moment is in twice, and when a clip was in an earlier compilation, and which
+  one. You can still use it.
+- **Best of last month.** Pick a streamer and press it: last month's 10 best clips, as a horizontal video, with the name, description
+  and thumbnail filled in. It asks before replacing clips you picked, and nothing is uploaded until you press Upload.
+
 ## [6.60.0] - 31/12/2026
 
 ### Changed

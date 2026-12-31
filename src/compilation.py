@@ -10,10 +10,14 @@ without encoding a second time. The result goes in VODs > Compilations and is it
 
 6.24.0: they have their own screen. clips() is what can go in one, made() what's been made. What went into each is kept in
 compilations.json in the data folder; one made before that is listed too, with its length read from the file.
+
+6.61.0: YouTube chapters in its description (chapters(), from where each clip really starts), a warning for a clip that's in
+twice or was in an earlier one (_used, plan's "twice"), and Best of last month (last_month()).
 """
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
 import os
@@ -51,17 +55,36 @@ LET_GO = 5.0                                # seconds Delete waits for whatever 
 _pics = threading.BoundedSemaphore(2)       # a wall of clips asks for all its pictures at once; FFmpeg makes two at a time
 
 
+def _links(c, ids) -> dict:
+    """{moment id: the ids of the same moment found another way (live and in the VOD)}, both ways round."""
+    links: dict = {}
+    some = json.dumps(list(ids))
+    for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN {_IDS} OR b IN {_IDS}", (some, some)):
+        links.setdefault(a, set()).add(b)
+        links.setdefault(b, set()).add(a)
+    return links
+
+
+def _used(c) -> dict:
+    """{moment id: the compilations it's in already, newest first}, by what's noted of each. One with no note can't say."""
+    of: dict = {}
+    for name, n in reversed(_notes().items()):
+        for m in n.get("moments") or []:
+            of.setdefault(m, []).append(os.path.splitext(name.split("|")[0])[0])
+    out = {m: list(x) for m, x in of.items()}
+    for m, same in _links(c, of).items():
+        for x in same:
+            out.setdefault(m, []).extend(n for n in of.get(x, []) if n not in out.get(m, []))
+    return out
+
+
 def _files(c, ids: list, shape: str = "") -> dict:
     """{moment id: (path, length, how, render id)}: its newest render still on the disk, on its own or a linked moment (live
     and VOD), or its horizontal backup when no render is. For a horizontal video how is "wide" (its backup: the clip as it was
     streamed), "remake" (one can be made from the stream, still on this PC), "edited" (a wide render, with the clip's edits in
     it) or "blur" (the clip goes in as it is, on a blurred background), the first there is (6.38.0: backups before renders);
     path is what there is now. For a vertical one a vertical render goes before a wide one."""
-    links: dict = {}
-    some = json.dumps(ids)
-    for a, b in c.execute(f"SELECT a, b FROM moment_links WHERE a IN {_IDS} OR b IN {_IDS}", (some, some)):
-        links.setdefault(a, set()).add(b)
-        links.setdefault(b, set()).add(a)
+    links = _links(c, ids)
     want = sorted(set(ids) | {x for m in ids for x in links.get(m, ())})
     by: dict = {}
     for r in c.execute(f"""SELECT v.moment_id, v.path, v.start, v."end", v.version_id, v.platform, v.opts, v.learn_key, v.title,
@@ -117,9 +140,12 @@ def _length(a, b) -> float:
 
 def plan(ids, order: str = "oldest", shape: str = "") -> dict:
     """What a compilation of these moments would hold: {"clips": [{"moment_id", "title", "path", "length", "how", "render"}] in order
-    (how: see _files), "missing": [titles with no render on this PC], "missing_ids"}."""
+    (how: see _files), "missing": [titles with no render on this PC], "missing_ids", "twice": [{"moment_id", "title", "with": the
+    title of the earlier one}] for a clip that's in more than once: asked for twice (it goes in once), or the same moment
+    found live and in the VOD (both go in)}. Each clip has "used", the compilations it's in already."""
     try:
-        ids = list(dict.fromkeys(int(x) for x in ids or []))
+        asked = [int(x) for x in ids or []]
+        ids = list(dict.fromkeys(asked))
     except (TypeError, ValueError):
         raise ValueError("That request isn't complete.")
     if order not in ORDERS:
@@ -132,6 +158,7 @@ def plan(ids, order: str = "oldest", shape: str = "") -> dict:
             f"""SELECT m.moment_id, m.title, coalesce(s.started_at, m.first_seen), m.start, m.quality FROM moments m LEFT JOIN
                 streams s ON s.stream_id = m.stream_id WHERE m.moment_id IN {_IDS}""", (json.dumps(ids),))} if ids else {}
         files = _files(c, ids, shape) if ids else {}
+        links, used = (_links(c, ids), _used(c)) if ids else ({}, {})
     finally:
         c.close()
     got = [rows[i] for i in ids if i in rows]
@@ -141,9 +168,19 @@ def plan(ids, order: str = "oldest", shape: str = "") -> dict:
         got.sort(key=lambda r: -(r[4] or 0))
     else:
         got.sort(key=lambda r: (r[2] or 0, r[3] or 0), reverse=order == "newest")
+    called = lambda i: rows[i][1] or "Untitled moment"       # noqa: E731
+    twice = [{"moment_id": i, "title": called(i), "with": called(i)} for i in ids if i in files and asked.count(i) > 1] if len(asked) > len(ids) else []
+    seen: set = set()
+    for r in got:
+        if r[0] in files:
+            first = next((x for x in links.get(r[0], ()) if x in seen), None)
+            if first is not None:
+                twice.append({"moment_id": r[0], "title": called(r[0]), "with": called(first)})
+            seen.add(r[0])
     return {"clips": [{"moment_id": r[0], "title": r[1] or "Untitled moment", "path": files[r[0]][0], "length": files[r[0]][1],
-                       "how": files[r[0]][2], "render": files[r[0]][3]}
+                       "how": files[r[0]][2], "render": files[r[0]][3], "used": used.get(r[0], [])}
                       for r in got if r[0] in files],
+            "twice": twice,
             "missing": [r[1] or "Untitled moment" for r in got if r[0] not in files],
             "missing_ids": [r[0] for r in got if r[0] not in files]}
 
@@ -157,7 +194,7 @@ def pick_shape(ids, order: str = "oldest") -> str:
 def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", offset: int = 0, limit: int = PAGE,
           least: int = 0, month: str = "") -> dict:
     """The clips that can go in a compilation, those whose rendered file is on this PC: {"clips": [{"moment_id", "title",
-    "streamer", "score", "when", "length"}], "total", "streamers": [{"name", "clips"}], "any": whether there are any without
+    "streamer", "score", "when", "length", "used"}], "total", "streamers": [{"name", "clips"}], "any": whether there are any without
     the filters, "ledger"}. q is History's search; days: rendered in the last so many days, 0 for any time.
     least: only those scored at least this, 0 for any, with no score too (6.34.0). limit: 0 for all of them.
     month: "2026-12" for clips of streams that month, by this PC's clock (when the clip was rendered, where the stream's date
@@ -177,6 +214,7 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
                              s.started_at, v.version_id
                              FROM versions v JOIN moments m ON m.moment_id = v.moment_id LEFT JOIN streams s ON
                              s.stream_id = m.stream_id WHERE v.path <> '' ORDER BY v.rendered_at DESC""").fetchall()
+        used = _used(c)
     except sqlite3.OperationalError:            # a ledger from before moments had a score
         return out
     finally:
@@ -187,7 +225,7 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
     for mid, path, a, b, at, title, who, score, began, vid in rows:
         if mid not in got and (vid in backups or os.path.isfile(path)):
             got[mid] = {"moment_id": mid, "title": title or "Untitled moment", "streamer": who or "", "when": at,
-                        "score": round(score) if score is not None else None, "length": _length(a, b)}
+                        "score": round(score) if score is not None else None, "length": _length(a, b), "used": used.get(mid, [])}
             of[mid] = time.strftime("%Y-%m", time.localtime(began or at))
     since = time.time() - days * 86400 if days > 0 else 0
     fit = [x for x in got.values() if x["when"] >= since and (found is None or x["moment_id"] in found)
@@ -211,6 +249,23 @@ def clips(q: str = "", streamer: str = "", days: int = 0, sort: str = "newest", 
                months=[{"month": m, "clips": k} for m, k in sorted(months.items(), reverse=True)],
                streamers=[{"name": n, "clips": k} for n, k in sorted(names.items(), key=lambda x: (-x[1], x[0]))])
     return out
+
+
+BEST = 10                                   # as Add the best 10
+
+
+def last_month(streamer: str, now: float | None = None) -> dict:
+    """Best of last month: {"month", "name", "moments"}, the best 10 of that streamer's clips from last month's streams, best
+    first. The same clips you'd get by picking the streamer and the month and pressing Add the best 10."""
+    if not streamer:
+        raise ValueError("Pick a streamer first.")
+    t = time.localtime(now)
+    y, m = (t.tm_year, t.tm_mon - 1) if t.tm_mon > 1 else (t.tm_year - 1, 12)
+    when = f"{calendar.month_name[m]} {y}"
+    got = clips(streamer=streamer, month=f"{y}-{m:02d}", sort="best", limit=BEST)["clips"]
+    if not got:
+        raise ValueError(f"No clips of {streamer} from {when} are on this PC.")
+    return {"month": f"{y}-{m:02d}", "name": f"Best of {streamer}, {when}"[:80], "moments": [x["moment_id"] for x in got]}
 
 
 def clip_path(moment_id, shape: str = "") -> str:
@@ -251,8 +306,19 @@ def made_path(name: str) -> str:
     return p if os.path.isfile(p) else ""
 
 
+def chapters(n: dict) -> dict:
+    """6.61.0: YouTube chapters for a compilation, from its note: {"text", "why"}, one a clip. No text when they'd break one of
+    YouTube's rules, and why says which."""
+    parts = n.get("parts") or []
+    if not parts:
+        return {"text": "", "why": "Clip Radar didn't keep where each clip starts in this one."}
+    rows = [(a, " ".join(str(t or "").replace("<", "").replace(">", "").split())[:100] or f"Clip {i}") for i, (a, _len, t) in enumerate(parts, 1)]
+    why = ytclips.chapter_fault(rows, n.get("duration") or 0)
+    return {"text": "" if why else ytclips.chapter_text(rows), "why": why}
+
+
 def made() -> list:
-    """The compilations on this PC, newest first: [{"name", "bytes", "at", "duration", "shape", "clips", "moments"}]. clips is 0
+    """The compilations on this PC, newest first: [{"name", "bytes", "at", "duration", "shape", "clips", "moments", "chapters", "best"}]. clips is 0
     and moments empty for one Clip Radar has no note of (made before 6.24.0, or put there by you)."""
     folder = locations.folder("compilations")
     notes, out = _notes(), []
@@ -274,7 +340,8 @@ def made() -> list:
             except Exception:       # noqa: BLE001  not a video, or still being copied there: listed, and asked again next time
                 n = {}
         out.append({"name": e.name, "bytes": st.st_size, "at": st.st_mtime, "duration": n.get("duration") or 0,
-                    "shape": n.get("shape") or "", "clips": n.get("clips") or 0, "moments": n.get("moments") or []})
+                    "shape": n.get("shape") or "", "clips": n.get("clips") or 0, "moments": n.get("moments") or [], "chapters": chapters(n),
+                    "best": bool(n.get("best"))})
     return sorted(out, key=lambda x: -x["at"])
 
 
@@ -311,8 +378,9 @@ def _streamers(lists: list) -> list:
     return out
 
 
-def _texts(name: str, shape: str, streamer: str) -> dict:
-    """What it's posted with until you change it: its name, your hashtags, and Settings › YouTube's templates."""
+def _texts(name: str, shape: str, streamer: str, chapters: str = "") -> dict:
+    """What it's posted with until you change it: its name, your hashtags, and Settings › YouTube's templates, with its
+    chapters under them (all of them or none: too many for YouTube's description would be cut off)."""
     title = os.path.splitext(name)[0]
     tags = " ".join(hashtags.post_tags([], streamer, "tiktok"))
     it = {"title": title, "post": f"{title}\n\n{tags}".strip(), "platform": "youtube" if shape == "horizontal" else "tiktok",
@@ -320,13 +388,19 @@ def _texts(name: str, shape: str, streamer: str) -> dict:
     yt = ytclips.texts(it)
     # it's of many streams, so there's no one link to put after this
     yt["description"] = re.sub(r"^(From .+'s) stream:[ \t]*$", r"\1 streams", yt["description"], flags=re.M)
+    whole = f"{yt['description']}\n\n{chapters}".strip()
+    if chapters and len(whole) <= ytclips.DESC_MAX:
+        yt["description"] = whole
     return dict(it, yt_texts=yt)
 
 
 def _upload(S, m: dict, streamer: str, kept: dict) -> dict:
     """What the upload buttons need, as Exports gives them for a clip: its texts, and what was done with it."""
     iid = _post_id(made_path(m["name"]))
-    it, new = kept.get(iid) or {}, _texts(m["name"], m["shape"], streamer)
+    it, new = kept.get(iid) or {}, _texts(m["name"], m["shape"], streamer, m["chapters"]["text"])
+    ch = m["chapters"]
+    if ch["text"] and ch["text"] not in new["yt_texts"]["description"]:
+        ch.update(text="", why=f"There are too many to fit in the {ytclips.DESC_MAX:,} characters YouTube takes.")
     yt = it.get("yt")
     if yt and yt.get("auto") == "working" and not _going(S, it, "yt"):
         yt = dict(yt, auto="failed", error="Clip Radar was closed before the upload finished. Upload it again, or finish it in YouTube Studio.")
@@ -340,7 +414,7 @@ def post_item(S, iid: str) -> dict | None:
         p = made_path(m["name"])
         if p and _post_id(p) == iid:
             who = _streamers([m["moments"]])[0]
-            new = _texts(m["name"], m["shape"], who)
+            new = _texts(m["name"], m["shape"], who, m["chapters"]["text"])
             old = next((x for x in performance.external_items() if x["id"] == iid), {})
             it = performance.external_item(p, "compilation", (old.get("yt_text") or {}).get("title") or new["title"], m["duration"], streamer=who,
                                            sig=f"|{int(os.path.getmtime(p))}")
@@ -350,11 +424,21 @@ def post_item(S, iid: str) -> dict | None:
     return None
 
 
+def check_description(name: str, text: str) -> dict:
+    """What you wrote for YouTube, with its chapters checked against the video as it is (ytclips.check_chapters). As it is when
+    the compilation was deleted meanwhile."""
+    p = made_path(name)
+    if not p:
+        return {"description": text, "count": 0, "why": ""}
+    return ytclips.check_chapters(text, _notes().get(name, {}).get("duration") or float(engine.probe(p)["duration"]))
+
+
 def delete(name: str, S=None):
     """Deletes one compilation. The clips it was made from are kept."""
     p = made_path(name)
     if not p:
         raise ValueError("That compilation isn't there any more.")
+    it: dict = {}
     if S:
         it = next((x for x in performance.external_items() if x["id"] == _post_id(p)), {})
         if _going(S, it, "yt") or _going(S, it, "handoff"):
@@ -374,7 +458,11 @@ def delete(name: str, S=None):
                 continue
             raise ValueError("Windows wouldn't delete it: another program has it open. Close it there and try again.")
     thumbnail.drop(tid)
+    had = _notes().get(name, {}).get("moments")
     _note(name, None)
+    # one that went up is remembered: its clips were in it all the same. "|" can't be in a file's name
+    if had and any(it.get(k) and it[k].get("auto") != "failed" for k in ("yt", "handoff")):
+        _note(f"{name}|{time.time():.0f}", {"moments": had})
 
 
 def pic(src: str) -> str:
@@ -493,8 +581,9 @@ def _free_name(folder: str, name: str) -> str:
 
 
 def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, check=lambda: None, step=lambda s: None,
-         log=lambda s: None, censor: str = "off", model: str = "small", lang: str = "") -> dict:
-    """censor: mute, bleep or off (_bad_words), on every clip in it, whatever was done in the clip itself."""
+         log=lambda s: None, censor: str = "off", model: str = "small", lang: str = "", best: bool = False) -> dict:
+    """censor: mute, bleep or off (_bad_words), on every clip in it, whatever was done in the clip itself. best: it's Best of last
+    month's, so Made makes its thumbnail by itself."""
     if shape not in SHAPES:
         shape = pick_shape(ids, order)
     p = plan(ids, order, shape)
@@ -509,7 +598,7 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
     if shape not in SHAPES:
         shape = _shape(infos)
         if shape == "horizontal":               # Auto, and most are wide: the others are found wide too
-            return make(ids, name, order, shape, progress, check, step, log, censor, model, lang)
+            return make(ids, name, order, shape, progress, check, step, log, censor, model, lang, best)
     total = sum(float(i["duration"]) for i in infos)
     folder = locations.folder("compilations")
     os.makedirs(folder, exist_ok=True)
@@ -567,6 +656,8 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
             progress(0.95 * (first + (1 - first) * done / max(total, 0.1)))
         check()
         step("Joining the clips")
+        # as long as each part came out, which is where the next one starts: a clip's own length isn't in whole frames
+        lengths = [float(engine.probe(x)["duration"]) for x in parts]
         lst = os.path.join(tmp, "list.txt")
         with open(lst, "w", encoding="utf-8") as f:
             f.writelines(f"file '{os.path.basename(x)}'\n" for x in parts)
@@ -585,8 +676,8 @@ def make(ids, name: str, order: str, shape: str = "", progress=lambda x: None, c
         os.replace(whole, out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    at = [sum(float(i["duration"]) for i in infos[:n]) for n in range(len(infos))]
-    _note(os.path.basename(out), {"parts": [[round(a, 1), round(float(i["duration"]), 1), x["title"]] for a, i, x in zip(at, infos, clips)],
+    _note(os.path.basename(out), {"parts": [[round(sum(lengths[:n]), 2), round(lengths[n], 2), x["title"]] for n, x in enumerate(clips)],
+                                  **({"best": True} if best else {}),
                                   "bytes": os.path.getsize(out), "duration": round(got["duration"], 1), "shape": shape,
                                   "clips": len(clips), "moments": [x["moment_id"] for x in clips]})
     log(f"Saved {os.path.basename(out)}: {len(clips)} clips, {total:.0f} s.")
@@ -620,7 +711,7 @@ def start(S, body: dict) -> dict:
         try:
             _sweep()
             return make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job),
-                        censor, model, lang)
+                        censor, model, lang, body.get("best") is True)
         finally:
             _making.release()
     try:

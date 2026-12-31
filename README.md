@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.60.0" src="https://img.shields.io/badge/version-6.60.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.61.0" src="https://img.shields.io/badge/version-6.61.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -78,7 +78,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
 - **A week of posts.** Set your posting times once, and Clip Radar posts your clips to TikTok and YouTube Shorts at those times. Schedule shows the week, and you drag a clip to move it.
 - **See what worked.** Results shows your views on TikTok and YouTube, your posts from best to worst, and what your best ones have in common.
-- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there.
+- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there, with YouTube chapters. **Best of last month** fills one in for you, and you're told when a clip was used before.
 - **A memory.** History keeps every moment Clip Radar found, searchable by what was said, and Streamers has a page for each streamer.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.
 
@@ -214,7 +214,7 @@ Prefer not to install? Use [ClipRadar-portable.zip](https://github.com/allen1ver
 | **Exports** | Kept clips render here as a wall of posters (or a list), named after their titles, with the post caption saved next to them as `.txt`. Select one to watch it, post it, or schedule it. |
 | **Schedule** | Clips you scheduled for TikTok and YouTube Shorts, as a week you can drag them around in, or a list. Clip Radar posts each one at its time while it's open (closing the window hides it in the notification area), and anything that needs you is at the top. Posting times are in Settings › Posting schedule, where posts can also go to TikTok's or YouTube's own schedule so your PC can be off (5.13.0). |
 | **Results** | Your views, and your posts from best to worst. Pick how far back to look at the top. |
-| **Compilations** | Click rendered clips or press **Select all**, put them in order, and press **Make the video**. |
+| **Compilations** | Click rendered clips or press **Select all** or **Best of last month**, put them in order, and press **Make the video**. |
 
 Clips are saved to `Videos\Clip Radar`. The full guide ships with the app as `README.txt`, and you can also read it in [docs/user-guide.txt](docs/user-guide.txt).
 
