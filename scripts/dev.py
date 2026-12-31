@@ -1,0 +1,365 @@
+"""
+What working on Clip Radar repeats, one command each. For development only: nothing in the app uses it, and neither the
+installer nor the portable version has it.
+
+  python scripts/dev.py tree NAME BRANCH        a new checkout beside this one on a new branch of main, ready to test in
+  python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time
+  python scripts/dev.py web                     type check, unit tests and build of the screens
+  python scripts/dev.py bump X.Y.Z              the version, the README badge, the changelog heading and the routes list
+  python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules
+  python scripts/dev.py ci PR                   wait for a pull request's checks, and show why one failed
+  python scripts/dev.py release PR              merge it and wait until its release has its files. Only once the owner said so
+  python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
+                                                it gets S (the server), D (its folder), project(video) and uploads (what was sent)
+  python scripts/dev.py export VIDEO [--erase 10-40 ...] [--check-songs]
+                                                Export VOD on one file, without the app. --check-songs sends the erased
+                                                parts' sound to Shazam, as the app does
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import datetime
+import glob
+import json
+import os
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+REPO = "allen1versonfr/ClipRadar"
+WHY = re.compile(r"\[FAIL|FAILED|Traceback|^\w*(Error|Exception)\b|##\[error\]|Fatal Python|✗|AssertionError")
+
+
+def out(*cmd: str, cwd: str = ROOT, ok: bool = True) -> str:
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if ok and p.returncode:
+        raise SystemExit(f"{' '.join(cmd[:4])} failed: {(p.stderr or p.stdout).strip()[-600:]}")
+    return p.stdout.strip()
+
+
+def gh(*a: str, ok: bool = True) -> str:
+    exe = shutil.which("gh") or r"C:\Program Files\GitHub CLI\gh.exe"
+    return out(exe, *a, ok=ok)
+
+
+def main_checkout() -> str:
+    """The first checkout, which has the tools and the screens' packages; the others are its worktrees."""
+    return os.path.dirname(out("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def test_env() -> dict:
+    return dict(os.environ, PYTHONUTF8="1", PATH=os.path.join(main_checkout(), "tools") + os.pathsep + os.environ["PATH"])
+
+
+# ---------------------------------------------------------------- code
+
+def tree(name: str, branch: str) -> int:
+    path = os.path.normpath(os.path.join(os.path.dirname(main_checkout()), name))
+    out("git", "fetch", "-q", "origin")
+    out("git", "worktree", "add", "--no-track", "-b", branch, path, "origin/main")
+    mods = os.path.join(main_checkout(), "web", "node_modules")
+    if os.name == "nt" and os.path.isdir(mods):
+        out("cmd", "/c", "mklink", "/J", os.path.normpath(os.path.join(path, "web", "node_modules")), os.path.normpath(mods))
+        print(f'Remove web\\node_modules with: cmd /c rmdir "{os.path.normpath(os.path.join(path, "web", "node_modules"))}" before deleting the folder.')
+    print(path)
+    return 0
+
+
+def pick(files: list, names: list, changed: list) -> list:
+    """The test files whose name has one of the names in it; without names, the changed ones and the changed modules' own."""
+    want = [n.removesuffix(".py") for n in names]
+    if not names:
+        want = [os.path.basename(c)[:-3] for c in changed if re.fullmatch(r"(src|tests|scripts)/\w+\.py", c)]
+    return [f for f in files if any(w in os.path.basename(f) for w in want)]
+
+
+def changed_files() -> list:
+    base = out("git", "merge-base", "HEAD", "origin/main")
+    return sorted(set(out("git", "diff", "--name-only", base).split("\n") + out("git", "ls-files", "-o", "--exclude-standard").split("\n")) - {""})
+
+
+def why(text: str, most: int = 12) -> list:
+    return [ln.strip()[:300] for ln in text.splitlines() if WHY.search(ln.strip())][:most]
+
+
+def test(names: list) -> int:
+    files = pick(sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py"))), names, [] if names else changed_files())
+    if not files:
+        print("No test file matches.")
+        return 1
+    env, logs = test_env(), tempfile.mkdtemp(prefix="cr_tests_")
+
+    def one(f: str) -> tuple:
+        log, t0 = os.path.join(logs, os.path.basename(f) + ".txt"), time.monotonic()
+        with open(log, "w", encoding="utf-8") as fh:
+            try:
+                code = subprocess.run([sys.executable, f], cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT, timeout=900).returncode
+            except subprocess.TimeoutExpired:
+                code = "stopped after 15 minutes"
+        return f, code, time.monotonic() - t0, log
+    bad = 0
+    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+        for f, code, took, log in ex.map(one, files):
+            print(f"[{'ok' if code == 0 else 'FAILED'}] {os.path.basename(f)} ({took:.0f} s)", flush=True)
+            if code != 0:
+                bad += 1
+                with open(log, encoding="utf-8", errors="replace") as fh:
+                    print("\n".join("    " + ln for ln in why(fh.read())) + f"\n    exit {code}, all of it: {log}", flush=True)
+    print(f"{len(files) - bad} of {len(files)} passed.")
+    return 1 if bad else 0
+
+
+def web() -> int:
+    for cmd in ("npx tsc -b --noEmit", "npx vitest run", "npm run build"):
+        p = subprocess.run(cmd, cwd=os.path.join(ROOT, "web"), shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print(f"[{'FAILED' if p.returncode else 'ok'}] {cmd}", flush=True)
+        if p.returncode:
+            print((p.stdout + p.stderr)[-4000:])
+            return 1
+    return 0
+
+
+# ---------------------------------------------------------------- a version
+
+def _edit(name: str, change) -> None:
+    with open(os.path.join(ROOT, name), encoding="utf-8", newline="") as f:
+        s = f.read()
+    with open(os.path.join(ROOT, name), "w", encoding="utf-8", newline="") as f:
+        f.write(change(s))
+
+
+def bumped(changelog: str, version: str, day: str) -> str:
+    """The changelog with this version's heading above the newest one, unless it's there."""
+    if f"## [{version}]" in changelog:
+        return changelog
+    nl = "\r\n" if "\r\n" in changelog else "\n"
+    return re.sub(r"(?m)^## \[\d", lambda m: f"## [{version}] - {day}{nl}{nl}### Fixed{nl}- {nl}{nl}{m[0]}", changelog, count=1)
+
+
+def version() -> str:
+    with open(os.path.join(ROOT, "src", "version.py"), encoding="utf-8") as f:
+        return re.search(r'VERSION = "([^"]+)"', f.read())[1]
+
+
+def bump(new: str) -> int:
+    if not re.fullmatch(r"\d+\.\d+\.\d+", new):
+        raise SystemExit("A version is three numbers, like 6.66.0.")
+    old = version()
+    _edit("src/version.py", lambda s: s.replace(f'"{old}"', f'"{new}"'))
+    _edit("README.md", lambda s: s.replace(f"badge/version-{old}-", f"badge/version-{new}-").replace(f'alt="Version {old}"', f'alt="Version {new}"'))
+    _edit("CHANGELOG.md", lambda s: bumped(s, new, datetime.date.today().strftime("%d/%m/%Y")))
+    routes()
+    print(f"{old} -> {new}. Fill in its part of CHANGELOG.md.")
+    return 0
+
+
+def routes() -> None:
+    text = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "api_routes.py")], cwd=ROOT, env=dict(os.environ, PYTHONUTF8="1"),
+                          capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    _edit("docs/api-routes.md", lambda s: text.replace("\n", "\r\n") if "\r\n" in s else text)
+
+
+def check() -> int:
+    v, bad = version(), []
+    for name, want in (("README.md", f"badge/version-{v}-"), ("CHANGELOG.md", f"## [{v}]")):
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            if want not in f.read():
+                bad.append(f"{name} doesn't have {v}")
+    with open(os.path.join(ROOT, ".github", "workflows", "build.yml"), encoding="utf-8") as f:
+        ci_ = f.read()
+    bad += [f"{os.path.basename(t)} isn't run in build.yml" for t in glob.glob(os.path.join(ROOT, "tests", "test_*.py"))
+            if os.path.basename(t) not in ci_]
+    lint = subprocess.run([sys.executable, "-m", "ruff", "check", "src", "tests", "scripts"], cwd=ROOT, capture_output=True, text=True)
+    if lint.returncode:
+        bad.append("lint: " + (lint.stdout + lint.stderr).strip()[-1500:])
+    print("\n".join("[FAILED] " + b for b in bad) or f"[ok] versions, test list and lint ({v})")
+    return test(["test_api_contract", "test_engine_split"]) or (1 if bad else 0)
+
+
+# ---------------------------------------------------------------- GitHub
+
+def checks(pr: str) -> list:
+    return json.loads(gh("pr", "checks", pr, "-R", REPO, "--json", "name,bucket,link", ok=False) or "[]")
+
+
+def ci(pr: str) -> int:
+    got, none = checks(pr), 0
+    while any(c["bucket"] == "pending" for c in got) or (not got and none < 10):      # just pushed: they take a moment to show
+        none += not got
+        time.sleep(30)
+        got = checks(pr)
+    bad = [c for c in got if c["bucket"] in ("fail", "cancel")]
+    print("\n".join(f"[{c['bucket']}] {c['name']}" for c in got) or "It has no checks.", flush=True)
+    for c in bad:
+        job = c["link"].rsplit("/job/", 1)[-1]
+        log = gh("api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job}/logs", ok=False)
+        log = re.sub(r"(?m)^\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", log))
+        print(f"\n{c['name']}: {c['link']}\n" + "\n".join("    " + ln for ln in why(log, 25)))
+    return 0 if got and not bad else 1
+
+
+def not_ready(pr: dict, got: list, main_busy: bool) -> str:
+    """Why this pull request can't be merged now, or ''."""
+    if pr["state"] != "OPEN":
+        return f"It's {pr['state'].lower()}."
+    if pr["baseRefName"] != "main":
+        return f"It goes into {pr['baseRefName']}, not main."
+    if not got or any(c["bucket"] not in ("pass", "skipping") for c in got):
+        return "Its checks haven't all passed."
+    if pr["mergeable"] != "MERGEABLE" or pr["mergeStateStatus"] != "CLEAN":
+        return f"GitHub says it can't be merged cleanly ({pr['mergeStateStatus'].lower()})."
+    return "The release before it is still being built." if main_busy else ""
+
+
+def _main_runs() -> list:
+    return json.loads(gh("run", "list", "-R", REPO, "--branch", "main", "--event", "push", "--limit", "10", "--json", "databaseId,status,conclusion,headSha"))
+
+
+def release(pr: str) -> int:
+    d = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "number,title,state,isDraft,baseRefName,mergeable,mergeStateStatus,headRefOid"))
+    no = not_ready(d, checks(pr), any(r["status"] != "completed" for r in _main_runs()))
+    if no:
+        raise SystemExit(f"Not merged. {no}")
+    raw = gh("api", f"repos/{REPO}/contents/src/version.py?ref={d['headRefOid']}", "-H", "Accept: application/vnd.github.raw")
+    v = re.search(r'VERSION = "([^"]+)"', raw)[1]
+    if gh("release", "view", f"v{v}", "-R", REPO, "--json", "tagName", ok=False):
+        raise SystemExit(f"Not merged. {v} is released already: this one needs a version of its own.")
+    if d["isDraft"]:
+        gh("pr", "ready", pr, "-R", REPO)
+    gh("pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", d["headRefOid"], "--subject", f"{d['title']} (#{d['number']})")
+    sha = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "mergeCommit"))["mergeCommit"]["oid"]
+    print(f"Merged as {sha[:7]}. Waiting for the release of {v}.", flush=True)
+    for _ in range(180):                    # an hour and a half
+        time.sleep(30)
+        run = next((r for r in _main_runs() if r["headSha"] == sha), None)
+        if run and run["status"] == "completed":
+            break
+    else:
+        raise SystemExit("Merged, but its release build hasn't finished.")
+    if run["conclusion"] != "success":
+        raise SystemExit(f"Merged, but its release build ended as {run['conclusion']}: gh run view {run['databaseId']} -R {REPO}")
+    r = json.loads(gh("release", "view", f"v{v}", "-R", REPO, "--json", "isDraft,assets"))
+    names = {a["name"] for a in r["assets"] if a["size"]}
+    missing = {"ClipRadar-Setup.exe", "ClipRadar-portable.zip", f"ClipRadar-{v}-source.zip"} - names
+    if r["isDraft"] or missing:
+        raise SystemExit(f"Merged, but the release isn't whole: {'a draft' if r['isDraft'] else 'missing ' + ', '.join(sorted(missing))}.")
+    print(f"{v} is out, with its installer, portable version and source.")
+    return 0
+
+
+# ---------------------------------------------------------------- one piece of the app, without the app
+
+def _app(folder: str) -> dict:
+    """The app's modules on a throwaway folder: none of the owner's settings, videos or accounts, and no real upload."""
+    os.environ.update(CLIPRADAR_DATA=os.path.join(folder, "data"), CLIPRADAR_WORK=os.path.join(folder, "work"), CLIPRADAR_NO_BROWSER="1")
+    os.environ["PATH"] = test_env()["PATH"]
+    for d in ("data", "work"):
+        os.makedirs(os.path.join(folder, d))
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    import engine
+    import paths
+    import server
+    import songerase
+    import studio_auto
+    import youtube_auto
+    model = os.path.join(os.environ.get("LOCALAPPDATA") or "", paths.DATA_NAME, "models", songerase.MODEL_NAME)
+    if songerase.model_path() is None and os.path.isfile(model):        # the installed app's song eraser, only read
+        songerase.model_path = lambda: Path(model)
+    uploads: list = []
+
+    def sent(site: str, answer: dict):
+        def up(path, title, *a, **k):
+            uploads.append({"site": site, "path": path, "title": title})
+            return dict(answer)
+        return up
+    studio_auto.available = lambda: True
+    studio_auto.upload = sent("tiktok", {"posted": True, "pressed": True, "url": ""})
+    youtube_auto.upload_youtube = sent("youtube", {"ready": True, "url": ""})
+
+    def project(video: str, pid: str = "p1", title: str = "") -> str:
+        video = os.path.abspath(video)
+        wd = os.path.join(folder, "work", pid)
+        os.makedirs(wd, exist_ok=True)
+        info = engine.probe(video)
+        title = title or os.path.splitext(os.path.basename(video))[0]
+        engine._save_meta(wd, source=video, title=title, duration=info["duration"])
+        server.projects[pid] = {"video": video, "workdir": wd, "title": title, "info": info, "clips": [], "chat": [], "duration": info["duration"]}
+        return pid
+    return {"S": server, "D": folder, "project": project, "uploads": uploads}
+
+
+def lab(script: str, args: list) -> int:
+    app = _app(tempfile.mkdtemp(prefix="cr_lab_"))
+    sys.argv = [script, *args]
+    code = 0
+    try:
+        runpy.run_path(script, init_globals=app, run_name="__main__")
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else int(bool(e.code))
+    except Exception:       # noqa: BLE001  the script's own error, as Python would show it
+        import traceback
+        traceback.print_exc()
+        code = 1
+    print(f"Made-up uploads: {len(app['uploads'])}. Its folder: {app['D']}")
+    return code
+
+
+def export(video: str, erase: list, songs: bool) -> int:
+    if not os.path.isfile(video):
+        raise SystemExit(f"There's no {video}.")
+    spans = []
+    for e in erase:
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)", e)
+        if not m or float(m[1]) >= float(m[2]):
+            raise SystemExit("--erase takes seconds from and to, like 10-40.")
+        spans.append([float(m[1]), float(m[2]), "voice"])
+    if songs and not spans:
+        raise SystemExit("--check-songs listens to the erased parts: say which with --erase.")
+    app = _app(tempfile.mkdtemp(prefix="cr_export_"))
+    import vodexport
+    S, pid = app["S"], app["project"](video)
+    job = S.new_job("vodexport")
+    r = vodexport.run_export(S, job, pid, vodexport.options_for(S.projects[pid], {"music": spans, "claim_check": songs}))
+    print(json.dumps({k: r[k] for k in ("path", "took", "copied", "voice_music", "muted_music", "warning")}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def main(argv: list) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+    p = sub.add_parser("tree")
+    p.add_argument("name")
+    p.add_argument("branch")
+    sub.add_parser("test").add_argument("names", nargs="*")
+    sub.add_parser("web")
+    sub.add_parser("bump").add_argument("version")
+    sub.add_parser("check")
+    sub.add_parser("ci").add_argument("pr")
+    sub.add_parser("release").add_argument("pr")
+    p = sub.add_parser("lab")
+    p.add_argument("script")
+    p.add_argument("args", nargs=argparse.REMAINDER)
+    p = sub.add_parser("export")
+    p.add_argument("video")
+    p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
+    p.add_argument("--check-songs", action="store_true")
+    a = ap.parse_args(argv)
+    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check,
+            "ci": lambda: ci(a.pr), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
+            "export": lambda: export(a.video, a.erase, a.check_songs)}[a.cmd]()
+
+
+if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    _code = main(sys.argv[1:])
+    sys.stdout.flush()
+    os._exit(_code)         # the app's own background threads don't hold it up

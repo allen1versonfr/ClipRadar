@@ -15,6 +15,9 @@
 - **Turn on Auto-fix for every pull request you open** (`mcp__ccd_pr__set_monitor`, `auto_fix: true`), right after
   opening it, then fix CI failures, conflicts and review comments as they come in. If the app refuses, say so once and
   carry on; the owner turns it on from the pull request's row.
+- **`python scripts/dev.py`** does what every session repeats: `tree` (a new checkout), `test`, `web`, `bump`, `check`
+  (before a push), `ci PR`, `release PR` (once it may be released), `lab SCRIPT` (try a bug on a throwaway app with made-up
+  uploads) and `export VIDEO`. Use it instead of writing those steps again; add a command only for something repeated often.
 - **Running tests on the owner's PC.** A worktree has no `tools` folder, so put the main checkout's on the PATH before
   running tests that need FFmpeg, ffprobe, yt-dlp or TwitchDownloaderCLI: in PowerShell
   `$env:PATH = "$env:USERPROFILE\code\vodclipper\tools;$env:PATH"`, in Git Bash

@@ -312,7 +312,7 @@ src/
   tools_setup.py  downloads FFmpeg, yt-dlp and TwitchDownloader
   ui/             the logo, Inter and the caption fonts (OFL / Apache)
 web/              the interface (React and TypeScript), built into src/web
-scripts/          install, run and build scripts
+scripts/          install, run and build scripts; dev.py has the commands development repeats
 installer/        Inno Setup script
 tests/            unit tests, and end-to-end tests with a fake Twitch chat and mock Twitch and GitHub APIs
 docs/             user guide, plans and images
