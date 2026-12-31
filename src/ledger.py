@@ -1655,7 +1655,9 @@ def _fill_live_clips(c: sqlite3.Connection, stop_ev: Optional[threading.Event]):
             """SELECT start, "end" FROM moments WHERE stream_id=? AND found_by<>'' """, (sid,))]    # also ones you deleted
         with c:
             if got:
-                missed.store(c, sid, missed.of_live(ds, t0, got, more))
+                rows = missed.of_live(ds, t0, got, more)
+                auto = [{"start": d.get("abs_start"), "end": d.get("abs_end")} for d in ds if not d.get("manual")]
+                missed.store(c, sid, rows, missed.live_reasons(folder, rows, auto + more))
             c.execute("INSERT OR REPLACE INTO imports(what, sig, at, kind) VALUES (?,?,?,'clips')", ("clips:" + sid, vod, time.time()))
         _hooks_between(c)
 

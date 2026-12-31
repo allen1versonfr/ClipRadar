@@ -167,6 +167,28 @@ check("viewers' clips are placed in the recording, also after a lost stretch", [
 check("without airing times nothing is placed", missed.of_live([dict(d, lat={}) for d in LIVE], T0, VOD) == [])
 check("a moment you deleted was still suggested", missed.of_live(LIVE, T0, VOD, [{"start": 1190, "end": 1235}])[2][5] == 1)
 
+# 6.55.0: why a live recording missed them, from what it noted as it passed on moments
+import types  # noqa: E402
+import detect  # noqa: E402
+nd = os.path.join(WORK, "noted")
+os.makedirs(nd)
+nf = os.path.join(nd, missed.PASSED_FILE)
+real_breakdown, detect.breakdown = detect.breakdown, lambda an, p: {"chat": 1.0}
+an_ = types.SimpleNamespace(score=np.linspace(0, 5, 3000))
+rows_ = [(100, 130, "a", 900, 1, 0, 0), (200, 230, "b", 900, 1, 0, 0), (300, 330, "c", 900, 1, 0, 0), (400, 430, "d", 900, 1, 0, 0),
+         (500, 530, "e", 900, 1, 1, 0), (10, 40, "f", 900, 1, 0, 0), (600, 630, "g", 900, 1, 0, 0)]
+missed.note_passed(nf, an_, 128, "crowd")
+check("a recording from before 6.55.0 gets no reasons, and no file", missed.live_reasons(nd, rows_, []) == [] and not os.path.exists(nf))
+open(nf, "w").close()
+for p, w in ((104, "learned"), (128, "crowd"), (128, "confidence"), (234, "repeat"), (420, "crowd"), (625, "learned"), (515, "crowd")):
+    missed.note_passed(nf, an_, p, w)
+with open(nf, "a", encoding="utf-8") as f:
+    f.write('{"at": 12')
+got = missed.live_reasons(nd, rows_, [{"start": 395, "end": 410}])
+check("each missed live moment has its reason", [d["why"] for d in got] == ["below", "merged", "no_peak", "cut", "edge", "learned"], got)
+check("with its score and signals", got[0]["score"] == round(float(an_.score[128]), 2) and got[0]["signals"] == {"chat": 1.0}, got[0])
+detect.breakdown = real_breakdown
+
 import twitchclips  # noqa: E402
 asked: list = []
 ANSWER: dict = {"vods": OSError("offline")}
@@ -205,6 +227,7 @@ look()
 s = missed.summary()
 check("a live recording shows up in What it missed", (s["streams"], s["clipped"], s["found"]) == (1, 4, 2)
       and {m["title"] for m in s["missed"]} == {"missed live", "you added it"}, s)
+check("a missed live moment has no reason without the notes", {m["why"] for m in s["missed"]} == {""}, s)
 check("nothing was written in the recording's folder", sorted(os.listdir(lwd)) == ["meta.json", "moments.json"])
 n = len(asked)
 look()

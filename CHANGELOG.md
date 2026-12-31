@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.55.0] - 30/12/2026
+
+### Added
+- **"What it missed" says why for live recordings too.** While it records, Clip Radar notes each moment it passes on: when,
+  why, its score and its signals. A day later, when viewers' clips are looked up, each missed one gets its reason. Two are new:
+  only one or two people in chat, and not like the clips you usually keep. Recordings started before this version have none.
+
 ## [6.54.1] - 30/12/2026
 
 ### Fixed
