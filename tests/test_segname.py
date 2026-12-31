@@ -148,6 +148,11 @@ got = segname.topic(["hooded", "eyes"] * 5 + ["so"], Counter(), 8, segfind._STOP
 check("... nor two words side by side in one minute", got == "", got)
 got = segname.topic(["place"] * 6, Counter(place=7), 8, segfind._STOP, minutes=[0, 5, 10, 15, 20, 25])
 check("... nor one word said in most parts", got == "", got)
+every5 = [i * 5 for i in range(8)]
+got = segname.topic(["win"] * 8, Counter(), 8, segfind._STOP, minutes=every5, total=Counter(win=26))
+check("6.57.0: a word said mostly in other parts isn't this one's topic", got == "", got)
+got = segname.topic(["hair"] * 8, Counter(), 8, segfind._STOP, minutes=every5, total=Counter(hair=10))
+check("... one said mostly here is", got == "hair", got)
 check("contractions and filler are never a topic (\"talks about they're\", \"i'll never\")", segname.topic(
       ["they're gonna cook the turkey they're", "i'll never do it you're and he's turkey cook"] * 3, Counter(), 5, set())
       == "turkey cook")

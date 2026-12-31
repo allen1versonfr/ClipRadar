@@ -431,9 +431,10 @@ with sync_playwright() as pw:
           page.get_by_test_id("rv-facts").inner_text())
     dur = pr["analysis"].duration
     gap = next(t for t in range(5, int(dur) - 5) if not any(d["start"] - 3 <= t <= d["end"] + 3 for d in pr["clips"] + pr.get("gems", [])))
-    page.evaluate("document.querySelector('[data-testid=rv-heat]').scrollIntoView({block: 'center'})")
-    hb = page.get_by_test_id("rv-heat").bounding_box()
-    page.mouse.click(hb["x"] + gap / dur * hb["width"], hb["y"] + hb["height"] / 2)
+    heat = page.get_by_test_id("rv-heat")
+    hb = heat.bounding_box()
+    # the element, not a spot on the page: that waits for it to stop moving while the page settles
+    heat.click(position={"x": gap / dur * hb["width"], "y": hb["height"] / 2})
     free = page.get_by_test_id("rv-free")
     free.wait_for(timeout=5000)
     check("clicking the overview outside the clips previews that moment", "Previewing" in free.inner_text(), free.inner_text())
@@ -448,12 +449,11 @@ with sync_playwright() as pw:
     added = next(d["id"] for d in server.projects[pid]["clips"] if d["id"] not in before)
     # the server has it before the page does (its answer is still on the way): wait for the page
     check("and opens it", wait_until(lambda: page.locator("[data-testid=rv-row][aria-current=true]").count() == 1 and free.count() == 0, 5))
-    page.evaluate("document.querySelector('[data-testid=rv-heat]').scrollIntoView({block: 'center'})")
-    hb = page.get_by_test_id("rv-heat").bounding_box()
+    hb = heat.bounding_box()
     cs = server.projects[pid]["clips"]
     other = next(d for d in cs if d["id"] != added and not any(
         e is not d and e["start"] <= (d["start"] + d["end"]) / 2 <= e["end"] for e in cs))   # nothing else covers its middle
-    page.mouse.click(hb["x"] + (other["start"] + other["end"]) / 2 / dur * hb["width"], hb["y"] + hb["height"] / 2)
+    heat.click(position={"x": (other["start"] + other["end"]) / 2 / dur * hb["width"], "y": hb["height"] / 2})
     check("clicking a clip on the overview opens it", wait_until(lambda: page.get_by_test_id("rv-title-input").input_value() == (other.get("title") or "")),
           (page.get_by_test_id("rv-title-input").input_value(), other.get("title")))
 

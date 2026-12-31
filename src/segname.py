@@ -181,13 +181,16 @@ def activity(text: str, minutes: float, chapter: str = "", quiet: bool = False,
     return (cat or "talk"), ""
 
 
-def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=(), minutes: Optional[list] = None) -> str:
+def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=(), minutes: Optional[list] = None,
+          total: Optional[Counter] = None) -> str:
     """What a part is about, in two or three words: two words said side by side often ("ordering lunch"), else the
     one or two words said most in it and in few other parts ("lunch and pizza"). raw: its words, as said.
     minutes: the minute each was said in. 6.56.1: a word has to come back in 3 different minutes (2 in a part under 10
     minutes) and counts 3 times in each at most: a line of a song, or a word Whisper repeats ("rama", 84 times in 12
     seconds), isn't what 40 minutes are about.
-    Nor is one word said in more than half of the parts ("talks about after")."""
+    Nor is one word said in more than half of the parts ("talks about after").
+    total: how often each word is said in the whole stream. 6.57.0: one word is said at least 4 times, half of them here
+    ("win": 8 of 26 in the part it named; "hair": 44 of 50)."""
     bad = set(stop) | _NOT_TOPIC | {w for a in avoid for w in _norm(a).split()}
     said = [(w, m) for t, m in zip(raw, minutes or range(len(raw))) for w in _norm(t).split()]
     if not said:
@@ -204,7 +207,9 @@ def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=(), minutes: Op
             out[x] += min(c, 3) if back[x] >= least else 0
         return out
 
-    one = often((w, m) for w, m in said if keep(w) and df.get(w, 0) <= max(2, n_parts / 2))
+    here = Counter(w for w, _ in said)
+    one = often((w, m) for w, m in said if keep(w) and df.get(w, 0) <= max(2, n_parts / 2)
+                and (total is None or here[w] >= max(4, total[w] / 2)))
     two = often(((a, b), m) for (a, m), (b, _) in zip(said, said[1:]) if a != b and keep(a) and keep(b))
     singles = sorted(((c * idf(w), w) for w, c in one.items() if c >= 2 and not flagged(w)), reverse=True)
     pairs = sorted(((c * (idf(a) + idf(b)), f"{a} {b}") for (a, b), c in two.items()
@@ -254,11 +259,12 @@ def distinct(names: list, topics: list) -> list:
 
 
 def describe(raw: list, seconds: float, chapter: str, quiet: bool, df: Counter, n_parts: int, stop: set,
-             who: str = "", moving: bool = False, minutes: Optional[list] = None) -> tuple:
-    """(name, kind, topic) of one part. minutes: topic()."""
+             who: str = "", moving: bool = False, minutes: Optional[list] = None,
+             total: Optional[Counter] = None) -> tuple:
+    """(name, kind, topic) of one part. minutes, total: topic()."""
     text = _norm(" ".join(raw))
     kind, what = activity(text, seconds / 60.0, chapter, quiet, moving)
-    about = topic(raw, df, n_parts, stop, [what, who], minutes) if kind in ("talk", "react", "game") else ""
+    about = topic(raw, df, n_parts, stop, [what, who], minutes, total) if kind in ("talk", "react", "game") else ""
     return title(who, kind, what, about), kind, about
 
 

@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.57.0] - 30/12/2026
+
+### Changed
+- **Suggest segments cuts a recording less often** (issue 348). When the picture goes back to what was on a few minutes before (a chat
+  between two matches, a giveaway's window and back), the way back isn't a new part. For streams with no Twitch category saved, such as
+  the ones recorded live.
+- **Fewer vague names**: a word has to belong to its part. One said just as much in the rest of the stream isn't its topic any more, and
+  the part is "chats".
+
 ## [6.56.1] - 30/12/2026
 
 ### Fixed
