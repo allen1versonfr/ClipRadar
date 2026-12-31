@@ -226,6 +226,18 @@ if audio_events.available():
 else:
     print("[skip] laughter detector model not present")
 
+# 6.64.0: a recording that goes on after a restart: what's heard is put where it was said, and nothing before it
+real = audio_events.logmel, audio_events.classify, audio_events._groups
+audio_events.logmel = lambda c: np.zeros((64, int(len(c) / audio_events.SR * audio_events.FPS)), dtype=np.float32)
+audio_events.classify = lambda b: np.zeros((b.shape[0], max(1, b.shape[2] // 32), 527), dtype=np.float32)
+audio_events._groups = lambda out: {k: np.ones(out.shape[:2], dtype=np.float32) for k in audio_events.GROUPS}
+late = audio_events.Scanner(600)
+late.feed(np.zeros(60 * audio_events.SR, dtype=np.float32))
+hit = np.nonzero(late.result(660)["laugh"] > 0.5)[0]
+audio_events.logmel, audio_events.classify, audio_events._groups = real
+check("laughter after a restart 10 minutes in is at 10 minutes, not at the start", hit.size > 30 and hit.min() >= 600 and hit.max() < 660,
+      (int(hit.min()), int(hit.max())) if hit.size else None)
+
 # ------------------------------------------------------------------ Twitch sign-in helpers
 check("Twitch login accepts only Twitch domains and real subdomains",
       all(twitchauth.twitch_domain(d) for d in ("twitch.tv", ".Twitch.TV", "www.twitch.tv"))

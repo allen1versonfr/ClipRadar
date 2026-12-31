@@ -101,8 +101,13 @@ check("no temp files left behind", sorted(os.listdir(tmp)) == ["project.json"], 
 check("a review for a different video is set aside, not applied",
       persist.load_project(path, "999") is None and os.path.exists(os.path.join(tmp, "project.old.json"))
       and not os.path.exists(path))
+persist.write_kept(path, persist.project_payload(pr, "12345"))
 with open(path, "w") as f:
     f.write('{"v": 1, "clips": [')                # cut off half-way
+check("a damaged review comes back from its backup (6.64.0)", (persist.load_project(path, "12345") or {}).get("clips", [{}])[0].get("title") == "Mine")
+os.remove(path + ".bak")
+with open(path, "w") as f:
+    f.write('{"v": 1, "clips": [')
 check("a damaged project.json is ignored", persist.load_project(path, "12345") is None)
 check("review summary", persist.summary([{"state": "kept"}, {"state": "skipped"}, {}, {"kind": "gem", "state": "kept"}])
       == {"kept": 1, "skipped": 1, "todo": 1})

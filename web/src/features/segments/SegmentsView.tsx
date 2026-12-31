@@ -160,6 +160,12 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
     const t = setTimeout(() => void save(), 600)
     return () => clearTimeout(t)
   }, [draft, dirty, save])
+  // 6.64.0: a save that failed is tried again, not only at the next change
+  useEffect(() => {
+    if (saving !== 'error') return
+    const t = setTimeout(() => void save(), 5000)
+    return () => clearTimeout(t)
+  }, [saving, save])
   // leaving the screen before the save went out: send it now
   const saveOnLeave = useRef(save)
   saveOnLeave.current = save
@@ -333,7 +339,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
                  onChange={e => change(x => ({ ...x, name: e.target.value }))} />
         </label>
         <span className="small muted" role="status" data-testid="segv-saved">
-          {saving === 'saving' || dirty ? 'Saving…' : saving === 'error' ? <span className="err-tx">Not saved. Check that Clip Radar is running.</span> : 'Saved'}
+          {saving === 'error' ? <span className="err-tx">Not saved. Check that Clip Radar is running.</span> : saving === 'saving' || dirty ? 'Saving…' : 'Saved'}
         </span>
         <button className="btn danger sm" onClick={() => void remove()}>Delete edit</button>
       </header>

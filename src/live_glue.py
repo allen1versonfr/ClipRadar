@@ -447,6 +447,11 @@ def start_live_session(src: str, body: dict, resume=None):
                     d.update(edits.get(d.get("moment"), {}))
                 S.projects[pid] = dict(pr, tx_lock=threading.Lock(), analysis=None)
                 sess.moments.append(pid)
+                for d in pr.get("clips", []):          # 6.64.0: clipped already: one just before the restart was made twice
+                    if d.get("abs_end"):
+                        sess.taken.append((d["abs_start"], d["abs_end"]))
+                        if not d.get("manual"):
+                            sess.auto_peaks.append(d["at"])
     S.live_sessions[sid] = sess
     if resume and resume.get("ended"):        # only to be reviewed: nothing records
         sess.title, sess.channel, sess.ended_at = resume["title"], resume["channel"], resume["ended"]

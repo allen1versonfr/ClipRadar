@@ -316,7 +316,7 @@ def trim_memory(now: Optional[float] = None) -> dict:
             out["chat"] += 1
     for jid, j in list(jobs.items()):
         # 6.6.6: an hour after it ended (it was after it started, so a long export's result went soon after it finished)
-        if j.get("status") != "running" and now - float(j.get("ended") or j.get("started") or now) > JOB_KEEP:
+        if j.get("status") != "running" and now - float(j.get("ended") or j.get("started") or now) > JOB_KEEP and not _opened(j):
             jobs.pop(jid, None)
             out["jobs"] += 1
     with queue_lock:
@@ -344,6 +344,11 @@ _keeper = threading.Thread(target=_memory_keeper, name="memory", daemon=True)
 # jobs
 # --------------------------------------------------------------------------
 
+def _opened(j: dict) -> bool:
+    """The job that opened a video that's still open: Review lists the video by it, so it's kept (6.52.0)."""
+    return j["kind"] == "analyze" and j["status"] == "done" and (j["result"] or {}).get("pid") in projects
+
+
 def new_job(kind: str) -> dict:
     jid = uuid.uuid4().hex[:10]
     job = {"id": jid, "kind": kind, "status": "running", "step": "Starting", "progress": 0.0,
@@ -355,7 +360,7 @@ def new_job(kind: str) -> dict:
     # 6.52.0: not the one that opened a video that's still open, as Review lists it by that
     for old in [k for k, j in list(jobs.items()) if j["status"] != "running"
                 and time.time() - float(j.get("ended") or j["started"]) > 3600
-                and not (j["kind"] == "analyze" and j["status"] == "done" and (j["result"] or {}).get("pid") in projects)]:
+                and not _opened(j)]:
         jobs.pop(old, None)
     return job
 
@@ -603,7 +608,7 @@ def save_project(pid: str):
         print(f"  Couldn't save the project: {e}", flush=True)
         return
     try:
-        persist.write_json(os.path.join(pr["workdir"], "project.json"), data)
+        persist.write_kept(os.path.join(pr["workdir"], "project.json"), data)      # 6.64.0: with a backup
         an = pr["analysis"]
         engine._save_meta(pr["workdir"], review=persist.summary(data["clips"]), cover=home_cover(data["clips"]),
                           signal=home_signal(an.score, an.duration, data["clips"]))

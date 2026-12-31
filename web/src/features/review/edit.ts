@@ -44,7 +44,8 @@ export function fmtA(t: number): string {
 
 // ---- undo / redo: every edit to a clip's cut, title and post caption
 
-export const EDIT_KEYS = ['start', 'end', 'userTrim', 'title', 'userTitle', 'postText', 'userPost', 'words', 'wordsEdited', 'wordsOrig', 'sfx'] as const
+export const EDIT_KEYS = ['start', 'end', 'userTrim', 'title', 'userTitle', 'postText', 'userPost', 'words', 'wordsEdited', 'wordsOrig', 'sfx',
+  'noCaptions', 'noWatermark'] as const
 export type Snap = Pick<Clip, (typeof EDIT_KEYS)[number]>
 export const snapOf = (c: Clip): Snap => ({ start: c.start, end: c.end, userTrim: !!c.userTrim, title: c.title,
   userTitle: !!c.userTitle, postText: c.postText, userPost: !!c.userPost, words: c.words, wordsEdited: !!c.wordsEdited, wordsOrig: c.wordsOrig, sfx: c.sfx ?? null })

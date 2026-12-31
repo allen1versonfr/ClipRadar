@@ -61,6 +61,20 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     expect(await screen.findByText('Deleted 2 edits.')).toBeTruthy()
   })
 
+  it('6.64.0: a save that failed says so, then it is tried again', async () => {
+    let fails = true
+    const base = server([])
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path !== '/api/segments/save') return base(path, init)
+      return fails ? new Response('{"error":"disk full"}', { status: 500 }) : new Response('{"ok":true,"ver":2}', { status: 200 })
+    }))
+    renderIt()
+    fireEvent.change(await screen.findByTestId('segv-name'), { target: { value: 'Renamed' } })
+    await waitFor(() => expect(screen.getByTestId('segv-saved').textContent).toMatch(/^Not saved/), { timeout: 3000 })
+    fails = false
+    await waitFor(() => expect(screen.getByTestId('segv-saved').textContent).toBe('Saved'), { timeout: 8000 })
+  }, 15000)
+
   it('exports each ticked segment as its own video by default', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     vi.stubGlobal('fetch', server(calls))

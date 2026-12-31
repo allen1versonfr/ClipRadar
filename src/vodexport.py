@@ -681,13 +681,22 @@ def can_copy(o: dict, info: dict) -> bool:
             and info.get("vcodec") in COPY_CODECS)
 
 
-def output_name(pr: dict, outdir: str) -> str:
+_naming: dict = {}              # file -> the job exporting to it
+_naming_lock = threading.Lock()
+
+
+def output_name(pr: dict, outdir: str, job: Optional[dict] = None) -> str:
+    """A name no file has, nor another export going on now (6.64.0: two streams with one title both took it)."""
     # 6.56.0: "10:12 PM" as a recorded stream's name has it (10-12 PM); a ":" can't be in a file's name
     base = exports.safe(re.sub(r"(?<=\d):(?=\d)", "-", pr.get("title") or "") or os.path.splitext(os.path.basename(pr["video"]))[0] or "VOD")
     name, n = f"{base} (full VOD).mp4", 2
-    while os.path.exists(os.path.join(outdir, name)):
-        name = f"{base} (full VOD) ({n}).mp4"
-        n += 1
+    with _naming_lock:
+        while os.path.exists(os.path.join(outdir, name)) or \
+                _naming.get(samestream.norm(os.path.join(outdir, name)), {}).get("status") == "running":
+            name = f"{base} (full VOD) ({n}).mp4"
+            n += 1
+        if job is not None:
+            _naming[samestream.norm(os.path.join(outdir, name))] = job
     return name
 
 
@@ -1617,7 +1626,7 @@ def run_export(S, job: dict, pid: str, o: dict) -> dict:
             pass
     else:
         render_queue._check_space(outdir, dur * render_opts(S, o, info).scale * 0.5)   # a wide frame at stream bitrates
-    name = output_name(pr, outdir)
+    name = output_name(pr, outdir, job)
     path = os.path.join(outdir, name)
     t0 = time.time()
     r = render_range(S, job, pr, o, 0.0, dur, path, whole=True)

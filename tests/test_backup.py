@@ -39,6 +39,7 @@ put("learning.json", {"clips": [1, 2, 3]})
 put("remote.json", {"code": "123456", "sessions": ["secret"]})
 with open(os.path.join(D, "twitch.dat"), "w") as f:
     f.write("token")
+put("autoexport.json", {"items": [{"id": "tonight", "video": "v.mp4"}]})
 put("locations.json", {"clips": "D:/Clips"})
 
 out = tempfile.mkdtemp(prefix="vc_bk_")
@@ -48,7 +49,7 @@ check("one file, named for the day, with the settings in it", os.path.basename(p
       and b["files"]["export.json"]["preset"] == "x" and b["files"]["targets.json"]["targets"][0]["channel"] == "nova", p)
 check("the screens' own choices too (only Clip Radar's)", b["prefs"] == {"vc_liveMinQ": "75"}, b["prefs"])
 check("never sign-ins, the phone link, this PC's folders; nor what it learned unless asked",
-      not {"remote.json", "twitch.dat", "locations.json", "learning.json", "perf.json", "queue.json"} & set(b["files"])
+      not {"remote.json", "twitch.dat", "locations.json", "learning.json", "perf.json", "queue.json", "autoexport.json"} & set(b["files"])
       and "alerted" not in b["files"]["targets.json"], sorted(b["files"]))
 p2 = backup.make({}, learned=True, folder=out)
 check("what it learned, when asked; a second backup the same day gets its own name",
