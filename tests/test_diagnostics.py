@@ -99,6 +99,53 @@ with tempfile.TemporaryDirectory() as root:
                 httpd.shutdown()
                 httpd.server_close()
 
+        def test_05_low_memory_names_programs(self):
+            # 6.66.0: which programs hold the memory, Clip Radar's own apart (its helpers, and its browser window found
+            # by its profile), by name only
+            profile = os.path.normcase(os.path.join("C:\\Data", "studio-browser"))
+
+            class P:
+                def __init__(self, pid, name, mb, line="", private=True):
+                    self.pid = pid
+                    mi = SimpleNamespace(rss=mb * 2 ** 20, **({"private": mb * 2 ** 20} if private else {}))
+                    self.info = {"name": name, "memory_info": mi}
+                    self._line = line
+
+                def cmdline(self):
+                    return self._line.split()
+
+            procs = [P(1, "python.exe", 400), P(2, "ffmpeg.exe", 300), P(3, "ffmpeg.exe", 200),
+                     P(4, "msedge.exe", 900, f"msedge.exe --user-data-dir={profile} --no-first-run"),
+                     P(5, "msedge.exe", 700, f"msedge.exe --user-data-dir={profile} --type=renderer"),
+                     P(6, "msedge.exe", 2500, "msedge.exe --profile-directory=Default"),
+                     P(7, "Game.exe", 6000), P(8, "Discord.exe", 350, private=False), P(9, "tiny.exe", 1)]
+            got = diagnostics.memory_hogs(procs, own={1, 2, 3}, profile=profile)["programs"]
+            self.assertEqual(len(got), diagnostics.HOGS)
+            self.assertEqual([g["name"] for g in got[:3]], ["Game.exe", "msedge.exe", "msedge.exe"])
+            self.assertEqual((got[0]["bytes"], got[0]["clipradar"]), (6000 * 2 ** 20, False))
+            yours, mine = got[1], got[2]
+            self.assertEqual((yours["count"], yours["clipradar"]), (1, False))          # your everyday Edge
+            self.assertEqual((mine["count"], mine["bytes"], mine["clipradar"]), (2, 1600 * 2 ** 20, True))
+            ff = next(g for g in got if g["name"] == "ffmpeg.exe")
+            self.assertEqual((ff["count"], ff["clipradar"]), (2, True))
+            self.assertNotIn("tiny.exe", [g["name"] for g in got])
+            self.assertNotIn("studio-browser", json.dumps(got))                       # no command lines kept
+            self.assertEqual(diagnostics.memory_hogs([], own=set(), profile="").get("programs"), None)
+
+            # in the warning: straight away, then at most every 5 minutes while it stays low, and again after it recovers
+            seen = []
+            with patch.object(diagnostics, "event", side_effect=lambda kind, **kw: seen.append((kind, kw))), \
+                    patch.object(diagnostics, "memory_hogs", return_value={"programs": [{"name": "Game.exe"}]}):
+                diagnostics._hogs["at"] = None
+                low = {"memory": {"free": 100 * 2 ** 20}}
+                for t in (1000, 1030, 1060, 1000 + diagnostics.HOGS_EVERY):
+                    diagnostics._health(low, t)
+                diagnostics._health({"memory": {"free": 4 * 2 ** 30}}, 1400)
+                diagnostics._health(low, 1430)
+            warned = [kw for kind, kw in seen if kind == "low_memory"]
+            self.assertEqual(len(warned), 5)
+            self.assertEqual(["programs" in w for w in warned], [True, False, False, True, True])
+
         def test_04_redaction(self):
             for value in ("Cookie: id=SECRET; session=TEST", 'Authorization: Bearer SECRET',
                           "https://signed.test/SECRET", "--password 'SECRET'",

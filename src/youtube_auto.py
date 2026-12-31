@@ -366,12 +366,71 @@ def _is_studio(tab_url: str, url: str) -> bool:
     return tab_url.startswith("https://studio.youtube.com") or tab_url.startswith(re.sub(r"[?#].*$", "", url))
 
 
+# 6.66.0: the day's upload limit is remembered. Only the upload that met it stopped: Upload all pressed again five minutes
+# later put six more videos in, and the four YouTube wouldn't publish were left as drafts in Studio. YouTube lifts the
+# limit 24 hours later, so YouTube uploads wait until then; nothing is put in before.
+LIMIT_SECONDS = 24 * 3600
+LIMIT_FILE = "youtube_limit.json"
+
+
+def _limit_path() -> str:
+    import paths
+    return os.path.join(str(paths.DATA_DIR), LIMIT_FILE)
+
+
+def note_limit(at: float | None = None) -> None:
+    """YouTube just said the channel reached its upload limit for today."""
+    import persist
+    try:
+        persist.write_json(_limit_path(), {"at": float(time.time() if at is None else at)})
+    except OSError:
+        pass
+
+
+def limit_until(now: float | None = None) -> float:
+    """When YouTube uploads may start again (time.time()), or 0 when the limit wasn't met in the last 24 hours."""
+    import persist
+    data = persist.read_json(_limit_path(), {}) or {}
+    try:
+        at = float(data.get("at") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return 0.0
+    now = time.time() if now is None else now
+    if at > now + 3600:                       # a clock that went back: don't hold uploads for days
+        return 0.0
+    return at + LIMIT_SECONDS if now < at + LIMIT_SECONDS else 0.0
+
+
+def clear_limit() -> None:
+    """Upload to YouTube again now, before the 24 hours are up."""
+    try:
+        os.remove(_limit_path())
+    except OSError:
+        pass
+
+
+def _clock(t: float) -> str:
+    """A time as the PC's clock shows it, for a message: 12:15 PM."""
+    return time.strftime("%I:%M %p", time.localtime(t)).lstrip("0")
+
+
+def limit_wait(now: float | None = None) -> None:
+    """Raises the "limit" StudioError while the day's limit from the last 24 hours holds; nothing is opened."""
+    until = limit_until(now)
+    if until:
+        raise studio_auto.StudioError("limit", f"YouTube said this channel reached its upload limit for today at "
+                                      f"{_clock(until - LIMIT_SECONDS)}. YouTube uploads wait until {_clock(until)} "
+                                      "tomorrow, so no video is left as a draft. To try before then: Settings › YouTube › "
+                                      "Upload again now.")
+
+
 def _refused(page: cdp.Page, only_limit: bool = False) -> None:
     """Stops the upload when YouTube's dialog says what's wrong with it. only_limit: only the day's limit."""
     said = str(page.eval(_PROBLEM, timeout=10) or "")
     if _LIMIT.search(said):
+        note_limit()
         raise studio_auto.StudioError("limit", "YouTube says this channel has reached its upload limit for today. "
-                                      "Upload the rest tomorrow.")
+                                      f"YouTube uploads wait until {_clock(time.time() + LIMIT_SECONDS)} tomorrow.")
     if said and not only_limit:
         raise studio_auto.StudioError("upload", f"YouTube couldn't take the video: {said}")
 
@@ -803,6 +862,7 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
         e = studio_auto.StudioError("file", "The exported file isn't there any more. Export the video again first.")
         studio_auto._record_failure("youtube", e, None)
         raise e
+    limit_wait()                              # 6.66.0: before anything opens or is put in
     step = watch = studio_auto.Watch(step)
     title = youtube_title(title)
     description = (description or "").replace("<", "").replace(">", "").strip()       # 6.31.0: YouTube refuses them here too

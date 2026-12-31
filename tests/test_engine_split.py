@@ -146,7 +146,9 @@ STUDIO_MOVED = {
                      "_UPLOAD_ITEM", "_again", "_create_menu", "_details", "_is_studio", "_no_language", "_refused", "_same_page", "sending", "wait_sent",
                      "YT_THUMB", "THUMB_WAIT", "THUMB_LEFT", "_put_thumbnail",    # 6.39.0: the thumbnail
                      # 6.52.0: the dialog the video is in, its questions, and a thumbnail that has to show
-                     "WIZARD", "_IN", "_inner", "_ANYWAY", "_GOT_IT", "_GO_BACK", "_DIALOGS", "_OUT_DIALOGS", "_ASKED", "_SAYS", "_CHECKING", "GOT_IT_AFTER", "CHECKS_AGAIN", "CHECKS_GIVE", "THUMB_SHOW", "_THUMB_BOXES", "_THUMB_SHOWS", "_THUMB_DONE", "_thumbnail"],
+                     "WIZARD", "_IN", "_inner", "_ANYWAY", "_GOT_IT", "_GO_BACK", "_DIALOGS", "_OUT_DIALOGS", "_ASKED", "_SAYS", "_CHECKING", "GOT_IT_AFTER", "CHECKS_AGAIN", "CHECKS_GIVE", "THUMB_SHOW", "_THUMB_BOXES", "_THUMB_SHOWS", "_THUMB_DONE", "_thumbnail",
+                     # 6.66.0: the day's upload limit, remembered for 24 hours
+                     "LIMIT_FILE", "LIMIT_SECONDS", "_clock", "_limit_path", "clear_limit", "limit_until", "limit_wait", "note_limit"],
                         # 6.6.5: a tab still sending a video is left alone
 }
 HUBS = {"engine": MOVED, "server": SERVER_MOVED, "studio_auto": STUDIO_MOVED}

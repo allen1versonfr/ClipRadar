@@ -212,6 +212,8 @@ export const YouTubeSettings = z.looseObject({
   visibility: z.enum(['public', 'unlisted', 'private']).catch('public'), kids: z.boolean().default(false),
   title: z.string().default('{title}'), description: z.string().default(''), tags: z.string().default(''), publish: z.boolean().default(false),
   tokens: z.array(z.string()).default([]),
+  /** 6.66.0: when YouTube uploads may start again (seconds since 1970) after the day's limit; 0 when they can now */
+  limit_until: z.number().default(0),
 })
 export type YouTubeSettings = z.infer<typeof YouTubeSettings>
 export const YtHandoff = z.looseObject({ title: z.string().default(''), description: z.string().default(''), job: z.string().optional(), thumbnail: z.string().default('') })

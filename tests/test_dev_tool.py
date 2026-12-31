@@ -36,6 +36,34 @@ check("a version's heading goes above the newest", new.index("## [6.2.0] - 02/12
 check("and only once", dev.bumped(new, "6.2.0", "03/12/2026") == new)
 check("a log's failures are found", dev.why("fine\n[FAIL] a: 1\nValueError: x\nok") == ["[FAIL] a: 1", "ValueError: x"])
 
+# 6.66.0: without GraphQL, gh pr checks answers nothing: the check runs come from the REST API instead
+answers = {"pr checks": "", "api repos/allen1versonfr/ClipRadar/pulls/7": '{"head": {"sha": "abc"}}',
+           "api repos/allen1versonfr/ClipRadar/commits/abc/check-runs?per_page=100": '{"check_runs": ['
+           '{"name": "checks", "status": "in_progress", "conclusion": null, "html_url": "https://x/runs/1/job/2"},'
+           '{"name": "build", "status": "completed", "conclusion": "failure", "html_url": "https://x/runs/1/job/3"},'
+           '{"name": "gate", "status": "completed", "conclusion": "success", "html_url": ""},'
+           '{"name": "docs", "status": "completed", "conclusion": "skipped", "html_url": ""}]}'}
+real_gh = dev.gh
+dev.gh = lambda *a, ok=True: next((v for k, v in answers.items() if " ".join(a).startswith(k)), "")
+try:
+    got = dev.checks("7")
+finally:
+    dev.gh = real_gh
+check("checks: read from the REST API when gh pr checks answers nothing",
+      [(c["name"], c["bucket"]) for c in got] == [("checks", "pending"), ("build", "fail"), ("gate", "pass"), ("docs", "skipping")]
+      and got[1]["link"].endswith("/job/3"), got)
+check("checks: a cancelled run is cancel", dev.bucket({"status": "completed", "conclusion": "cancelled"}) == "cancel")
+
+# 6.66.0: release without GraphQL: the pull request read from the REST API, in gh pr view's words
+f = dev.pr_fields({"number": 9, "title": "T", "state": "open", "draft": True, "merged": False, "mergeable": True,
+                   "mergeable_state": "clean", "base": {"ref": "main"}, "head": {"sha": "abc"}}, [{"path": "src/version.py"}])
+check("release: the REST API's pull request in gh's words, and ready to merge once it's out of draft",
+      (f["state"], f["isDraft"], f["mergeable"], f["mergeStateStatus"], f["baseRefName"], f["headRefOid"]) ==
+      ("OPEN", True, "MERGEABLE", "CLEAN", "main", "abc") and dev.not_ready(f, [{"bucket": "pass"}], False) == "", f)
+check("release: merged and conflicting ones read as such",
+      dev.pr_fields({"state": "closed", "merged": True}, [])["state"] == "MERGED"
+      and dev.pr_fields({"state": "open", "mergeable": False}, [])["mergeable"] == "CONFLICTING")
+
 pr = {"state": "OPEN", "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}
 ok = [{"bucket": "pass"}, {"bucket": "skipping"}]
 check("a pull request that's ready is merged", dev.not_ready(pr, ok, False) == "")

@@ -1343,17 +1343,36 @@ class LiveSession:
         old, self.min_quality = self.min_quality, new
         if new >= old or not self.low:
             return
-        back = sorted(p for p, q in self.low.items() if q >= new)
+        cleared = sorted(p for p, q in self.low.items() if q >= new and not self._can_cut(p))
+        back = sorted(p for p, q in self.low.items() if q >= new and p not in cleared)
         for p in back:
             self.low.pop(p, None)
             self.passed = [(x, w) for x, w in self.passed if not (w == "confidence" and abs(x - p) <= 12)]
             self.skipped["confidence"] = max(0, self.skipped.get("confidence", 0) - 1)
         self._back += back
-        stay = len(self.low)
+        stay = len(self.low) - len(cleared)
         self.log(f"Lowest score now {new}: " + (f"{len(back)} moment{'s' if len(back) != 1 else ''} passed on for "
                  f"{'their' if len(back) != 1 else 'its'} score {'are' if len(back) != 1 else 'is'} clipped now"
-                 if back else "no moment passed on for its score clears it")
+                 if back else "no moment passed on for its score " + ("can be clipped now" if cleared else "clears it"))
+                 + (f"; {len(cleared)} {'are' if len(cleared) != 1 else 'is'} from too long ago: "
+                    f"{'their' if len(cleared) != 1 else 'its'} video was already cleared from the buffer"
+                    if cleared else "")
                  + (f"; {stay} still under it stay passed on." if stay else "."))
+
+    def _history(self) -> float:
+        """Seconds of stream kept before a moment's peak for it to be cut, as _cleanup keeps them for a waiting one."""
+        upper = self.length or self.length_range[1]
+        return max(75.0, upper + 30 if upper > analysis.MAX_LEN else 0.0)
+
+    def _can_cut(self, p: float) -> bool:
+        """6.66.0: the recorded pieces a moment at p would be cut from are still on disk. Lowering the lowest score
+        brought back moments from hours before, long gone from the rolling buffer, and each one ended "Couldn't cut a
+        moment" (24 of them on two nights). Every piece is kept while the whole stream is being saved."""
+        lo = max(0.0, float(p) - self._history())
+
+        def kept(t: float) -> bool:
+            return any(g["start"] <= t < g["start"] + g["dur"] + 0.5 and os.path.exists(g["path"]) for g in self.segments)
+        return kept(float(p)) and kept(lo)
 
     def _detect(self, final: bool = False):
         n = len(self.loud)

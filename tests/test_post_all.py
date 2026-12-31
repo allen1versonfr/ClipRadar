@@ -215,6 +215,14 @@ try:
               [r["state"] for r in rows] == ["published"] * 3 + ["failed"] * 2 and all("upload limit" in r["error"] for r in rows[3:])
               and len(srv.videos_) == 3, rows)
         finish(srv)
+        # 6.66.0: and the next batch doesn't put more in: they'd be left as drafts
+        check("... the limit is remembered for the next uploads, for 24 hours", youtube_auto.limit_until() > time.time() + 23 * 3600,
+              youtube_auto.limit_until())
+        srv, rows, job = batch(2)
+        check("... a batch started after it puts nothing in, and says why", not srv.videos_ and all(r["state"] == "failed" and
+              "upload limit" in r["error"] for r in rows), (srv.videos_, rows))
+        finish(srv)
+        youtube_auto.clear_limit()
 
         # 6.31.1, reported: it stopped on the last step with Public picked and "Checking 4%" at the bottom. YouTube asks
         # about its checks there, and Go back was pressed instead of Publish anyway

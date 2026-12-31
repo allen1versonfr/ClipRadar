@@ -190,8 +190,31 @@ def check() -> int:
 
 # ---------------------------------------------------------------- GitHub
 
+def bucket(run: dict) -> str:
+    """gh pr checks' bucket (pass, fail, pending, skipping, cancel) for a check run as the REST API gives it."""
+    if run.get("status") != "completed":
+        return "pending"
+    return {"success": "pass", "neutral": "pass", "skipped": "skipping", "cancelled": "cancel"}.get(run.get("conclusion"), "fail")
+
+
+def _json(text: str, empty):
+    try:
+        return json.loads(text) if text else empty
+    except ValueError:
+        return empty
+
+
 def checks(pr: str) -> list:
-    return json.loads(gh("pr", "checks", pr, "-R", REPO, "--json", "name,bucket,link", ok=False) or "[]")
+    got = _json(gh("pr", "checks", pr, "-R", REPO, "--json", "name,bucket,link", ok=False), [])
+    if got:
+        return got
+    # 6.66.0: where gh can't use GitHub's GraphQL (a Claude Code session in the cloud), gh pr checks answers nothing,
+    # and ci said "It has no checks" while they ran: the pull request's head commit's check runs, from the REST API
+    sha = (_json(gh("api", f"repos/{REPO}/pulls/{pr}", ok=False), {}).get("head") or {}).get("sha")
+    if not sha:
+        return []
+    runs = _json(gh("api", f"repos/{REPO}/commits/{sha}/check-runs?per_page=100", ok=False), {}).get("check_runs") or []
+    return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
 def ci(pr: str) -> int:
@@ -238,20 +261,77 @@ def _main_runs() -> list:
     return json.loads(gh("run", "list", "-R", REPO, "--branch", "main", "--event", "push", "--limit", "10", "--json", "databaseId,status,conclusion,headSha"))
 
 
+# 6.66.0: where gh can't use GitHub's GraphQL (a Claude Code session in the cloud), gh pr view, pr ready, pr merge and
+# release view fail. Each is tried first, as on the owner's PC, then done with the REST API.
+
+def pr_view(pr: str) -> dict:
+    """The pull request as gh pr view --json gives the fields release reads."""
+    d = _json(gh("pr", "view", pr, "-R", REPO, "--json", "number,title,state,isDraft,baseRefName,mergeable,mergeStateStatus,headRefOid,files",
+                 ok=False), {})
+    if d:
+        return d
+    r = _json(gh("api", f"repos/{REPO}/pulls/{pr}"), {})
+    files, page = [], 1
+    while True:
+        got = _json(gh("api", f"repos/{REPO}/pulls/{pr}/files?per_page=100&page={page}"), [])
+        files += [{"path": f["filename"]} for f in got]
+        if len(got) < 100:
+            break
+        page += 1
+    return pr_fields(r, files)
+
+
+def pr_fields(r: dict, files: list) -> dict:
+    """The REST API's pull request in gh pr view's words."""
+    m = r.get("mergeable")
+    return {"number": r.get("number"), "title": r.get("title", ""),
+            "state": "MERGED" if r.get("merged") else str(r.get("state", "")).upper(), "isDraft": bool(r.get("draft")),
+            "baseRefName": (r.get("base") or {}).get("ref", ""), "headRefOid": (r.get("head") or {}).get("sha", ""),
+            "mergeable": "MERGEABLE" if m is True else "CONFLICTING" if m is False else "UNKNOWN",
+            "mergeStateStatus": str(r.get("mergeable_state") or "unknown").upper(), "files": files}
+
+
+def release_view(tag: str) -> dict:
+    """{'isDraft', 'assets': [{'name', 'size'}]} of a release, or {} when there's none."""
+    d = _json(gh("release", "view", tag, "-R", REPO, "--json", "tagName,isDraft,assets", ok=False), {})
+    if d:
+        return d
+    r = _json(gh("api", f"repos/{REPO}/releases/tags/{tag}", ok=False), {})
+    if not r.get("tag_name"):
+        return {}
+    return {"tagName": r["tag_name"], "isDraft": bool(r.get("draft")),
+            "assets": [{"name": a.get("name", ""), "size": a.get("size", 0)} for a in r.get("assets") or []]}
+
+
+def merge(d: dict) -> str:
+    """Marks it ready and squash-merges its head as it was checked. The merge commit's sha."""
+    pr, title = str(d["number"]), f"{d['title']} (#{d['number']})"
+    if d["isDraft"]:
+        p = subprocess.run([shutil.which("gh") or "gh", "pr", "ready", pr, "-R", REPO], capture_output=True, text=True)
+        if p.returncode:
+            gh("api", "-X", "POST", f"repos/{REPO}/pulls/{pr}/ccr/ready_for_review")
+    p = subprocess.run([shutil.which("gh") or "gh", "pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", d["headRefOid"],
+                        "--subject", title], capture_output=True, text=True)
+    if p.returncode == 0:
+        return json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "mergeCommit"))["mergeCommit"]["oid"]
+    r = _json(gh("api", "-X", "PUT", f"repos/{REPO}/pulls/{pr}/merge", "-f", "merge_method=squash", "-f", f"sha={d['headRefOid']}",
+                 "-f", f"commit_title={title}"), {})
+    if not r.get("merged"):
+        raise SystemExit(f"Not merged: {r.get('message') or 'GitHub refused it'}")
+    return r["sha"]
+
+
 def release(pr: str) -> int:
-    d = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "number,title,state,isDraft,baseRefName,mergeable,mergeStateStatus,headRefOid,files"))
+    d = pr_view(pr)
     no = not_ready(d, checks(pr), any(r["status"] != "completed" for r in _main_runs()))
     if no:
         raise SystemExit(f"Not merged. {no}")
     makes = releases([f["path"] for f in d["files"]])
     raw = gh("api", f"repos/{REPO}/contents/src/version.py?ref={d['headRefOid']}", "-H", "Accept: application/vnd.github.raw")
     v = re.search(r'VERSION = "([^"]+)"', raw)[1]
-    if makes and gh("release", "view", f"v{v}", "-R", REPO, "--json", "tagName", ok=False):
+    if makes and release_view(f"v{v}"):
         raise SystemExit(f"Not merged. {v} is released already: this one needs a version of its own.")
-    if d["isDraft"]:
-        gh("pr", "ready", pr, "-R", REPO)
-    gh("pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", d["headRefOid"], "--subject", f"{d['title']} (#{d['number']})")
-    sha = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "mergeCommit"))["mergeCommit"]["oid"]
+    sha = merge(d)
     if not makes:
         print(f"Merged as {sha[:7]}. It has no version of its own, so nothing is released.")
         return 0
@@ -265,7 +345,7 @@ def release(pr: str) -> int:
         raise SystemExit("Merged, but its release build hasn't finished.")
     if run["conclusion"] != "success":
         raise SystemExit(f"Merged, but its release build ended as {run['conclusion']}: gh run view {run['databaseId']} -R {REPO}")
-    r = json.loads(gh("release", "view", f"v{v}", "-R", REPO, "--json", "isDraft,assets"))
+    r = release_view(f"v{v}") or {"isDraft": True, "assets": []}
     names = {a["name"] for a in r["assets"] if a["size"]}
     missing = {"ClipRadar-Setup.exe", "ClipRadar-portable.zip", f"ClipRadar-{v}-source.zip"} - names
     if r["isDraft"] or missing:

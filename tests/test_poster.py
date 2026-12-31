@@ -112,9 +112,14 @@ def fake_yt(path, title, description, url, step, check=lambda: None, opts=None):
     log["yt"].append((title, (opts or {}).get("publish"), T[0]))
     if mode.get("yt") == "after_publish":
         raise studio_auto.StudioError("publish", "Lost the YouTube Studio window after pressing Publish.")
+    if mode.get("yt") == "limit":
+        lifted[0] = T[0] + 20 * 3600                 # as youtube_auto.note_limit: YouTube lifts it 24 hours after
+        raise studio_auto.StudioError("limit", "YouTube says this channel has reached its upload limit for today.")
     return {"ready": True, "published": True}
 
 
+lifted = [0.0]                                       # when YouTube's day's limit lifts (poster._limit_until)
+poster._limit_until = lambda: lifted[0] if lifted[0] > T[0] else 0.0
 studio_auto.available = lambda: True
 studio_auto.check_page = fake_check
 studio_auto.upload = fake_upload
@@ -235,6 +240,26 @@ check("after Publish: one try only, Needs you", len(log["yt"]) == 1 and ey["sche
 run(S, 30)
 check("after Publish: still never uploaded again", len(log["yt"]) == 1, log["yt"])
 mode["yt"] = "ok"
+
+# ---- 6.66.0: YouTube's day's limit: tried again once YouTube lifts it, not twice in half an hour and then Needs you
+reset()
+clock("2026-11-30T12:00")
+S = FakeS()
+el = item(S)
+poster.schedule_post(S, el, "shorts")
+mode["yt"] = "limit"
+run(S, 8 * 60)
+pl = el["sched"]["shorts"]
+check("limit: one try, then waiting for the limit to lift", len(log["yt"]) == 1 and pl["state"] == "retry" and pl["go"] >= lifted[0],
+      (log["yt"], pl))
+mode["yt"] = "ok"
+run(S, 60)
+check("limit: nothing more is put in while it holds", len(log["yt"]) == 1, log["yt"])
+clock(plus=lifted[0] - T[0] - 120)
+run(S, 10)
+check("limit: posted once it's lifted", len(log["yt"]) == 2 and pl["state"] == "posted" and log["yt"][1][2] >= lifted[0],
+      (log["yt"], pl))
+lifted[0] = 0.0
 
 # ---- two posts due at once: one after the other, TikTok first
 reset()

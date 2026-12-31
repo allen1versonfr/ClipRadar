@@ -59,6 +59,9 @@ class ReplaySession(live.LiveSession):
                            "quality": quality if quality is not None else self.grade(sc, an), "score": sc})  # as LiveSession does
         self.clip_scores.append(sc)
 
+    def _can_cut(self, p):
+        return True                              # nothing is recorded or cut here (6.66.0: LiveSession checks its pieces)
+
 
 def replay(loud, fine=None, chat=None, step: float = 2.0, chat_on: bool = True, chat_lost_at: float = None,
            clock_rate: float = 1.0, emote_set=None, end: bool = True, **session):

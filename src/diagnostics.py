@@ -46,6 +46,12 @@ _baselines = defaultdict(lambda: deque(maxlen=20))
 _latest = {}
 _track = {}
 _gpu_cache = {"at": 0.0, "value": None}
+# 6.66.0: low memory says which programs hold it. Clip Radar's own process and its helpers were about 1 GB of 16 while the
+# PC had a few MB left, and the recordings froze; the rest couldn't be told apart (its browser window runs on its own).
+LOW_MEMORY = 512 * 1024 ** 2
+HOGS = 5                      # programs named in a low memory warning
+HOGS_EVERY = 300              # seconds between those lists while memory stays low (a list reads every process)
+_hogs = {"at": None}
 
 
 def _folder():
@@ -264,6 +270,68 @@ def _snapshot(S):
     return sample
 
 
+def _browser_profile() -> str:
+    """The folder Clip Radar's own browser window keeps its profile in, as in its command line ('' if unknown)."""
+    try:
+        import studio_auto
+        return os.path.normcase(os.path.normpath(os.path.join(str(paths.DATA_DIR), studio_auto.PROFILE)))
+    except Exception:
+        return ""
+
+
+def memory_hogs(processes=None, own=None, profile=None, most: int = HOGS) -> dict:
+    """6.66.0: which programs hold the PC's memory when it runs low, the most first: each program's name, how many
+    of it run, the memory they hold together (private, else working set), and whether it's Clip Radar's: its own
+    process and helpers, or its browser window (found by its profile in the command line, which isn't kept).
+    Names only: no folders, command lines or window titles. Also the page file's free room. {} if it can't be read.
+    processes/own/profile: for tests (psutil's processes, Clip Radar's process ids, its browser's profile folder)."""
+    try:
+        import psutil
+    except Exception:
+        psutil = None
+    if processes is None:
+        if psutil is None:
+            return {}
+        try:
+            me = psutil.Process()
+            own = {me.pid} | {c.pid for c in me.children(recursive=True)}
+        except Exception:
+            own = set()
+        processes = psutil.process_iter(["name", "memory_info"])
+    own = own or set()
+    profile = _browser_profile() if profile is None else profile
+    errors = (psutil.Error,) if psutil is not None else ()
+    by = {}
+    for p in processes:
+        try:
+            info = getattr(p, "info", None) or {}
+            mi = info.get("memory_info")
+            if mi is None:
+                continue
+            name = str(info.get("name") or "?")[:60]
+            held = int(getattr(mi, "private", 0) or getattr(mi, "rss", 0) or 0)
+            mine = p.pid in own
+            if not mine and profile and re.search(r"(msedge|chrome|chromium|brave)", name, re.I):
+                try:
+                    line = os.path.normcase(" ".join(p.cmdline()))
+                    mine = profile in line
+                except Exception:
+                    pass
+            key = (name.lower(), mine)
+            row = by.setdefault(key, {"name": name, "count": 0, "bytes": 0, "clipradar": mine})
+            row["count"] += 1
+            row["bytes"] += held
+        except errors + (AttributeError, TypeError, ValueError, OSError):
+            continue
+    out = {"programs": sorted(by.values(), key=lambda r: -r["bytes"])[:most]} if by else {}
+    if psutil is not None:
+        try:
+            out["pagefile_free_bytes"] = int(psutil.swap_memory().free)
+        except Exception:
+            pass
+    return out
+
+
 def _health(sample, now):
     """Warn once per unchanged interval, not each poll. Long steps can be legitimate."""
     active = {}
@@ -285,8 +353,14 @@ def _health(sample, now):
     _track.clear()
     _track.update(active)
     mem = sample.get("memory", {})
-    if mem.get("free") is not None and mem.get("free") < 512 * 1024 ** 2:
-        event("low_memory", level="warning", free_bytes=mem["free"])
+    if mem.get("free") is not None and mem.get("free") < LOW_MEMORY:
+        extra = {}
+        if _hogs["at"] is None or now - _hogs["at"] >= HOGS_EVERY:
+            _hogs["at"] = now
+            extra = memory_hogs()
+        event("low_memory", level="warning", free_bytes=mem["free"], **extra)
+    else:
+        _hogs["at"] = None                  # the next time it's low gets a list straight away
     for disk, free in sample.get("free_disk_bytes", {}).items():
         if free < 1024 ** 3:
             event("low_disk_space", level="warning", disk=disk, free_bytes=free)

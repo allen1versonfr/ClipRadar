@@ -99,6 +99,7 @@ try:
         except studio_auto.StudioError as e:
             got = e.step
         check(f"6.52.0: Next, {mode}: said at once, not after 90 s", got == step_ and time.time() - t0 < 30, (got, time.time() - t0))
+    youtube_auto.clear_limit()                 # 6.66.0: the limit is remembered; the uploads here are tests
 
     # ---- 6.52.0: the date in a title
     long = youtube_auto.youtube_title("word " * 30 + "12\u221514\u22152026")

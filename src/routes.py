@@ -525,7 +525,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/export":
             return self._json(S.export_view())
         if p == "/api/youtube":
-            return self._json(dict(ytclips.load(), tokens=list(ytclips.TOKENS), defaults=ytclips.DEFAULTS))
+            return self._json(dict(ytclips.load(), tokens=list(ytclips.TOKENS), defaults=ytclips.DEFAULTS,
+                                   limit_until=youtube_auto.limit_until()))
         if p == "/api/targets":
             # Home › Targets: the streamers clipped on their own as soon as they go live (5.5, targets.py)
             return self._json(targets.view(S))
@@ -1547,9 +1548,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/youtube":
             # Settings › YouTube: how clips go to YouTube (5.1)
+            if body and body.get("clear_limit"):
+                youtube_auto.clear_limit()          # 6.66.0: Upload again now, before YouTube's 24 hours are up
+                body = {k: v for k, v in body.items() if k != "clear_limit"}
             cfg = ytclips.save(body) if body else ytclips.load()
             _uploads_cache["at"] = 0.0
-            return self._json(dict(cfg, tokens=list(ytclips.TOKENS), defaults=ytclips.DEFAULTS))
+            return self._json(dict(cfg, tokens=list(ytclips.TOKENS), defaults=ytclips.DEFAULTS,
+                                   limit_until=youtube_auto.limit_until()))
 
         if p == "/api/autoexport/remove":
             # Export VOD: a stream waiting to be exported on its own isn't (5.18.0)
