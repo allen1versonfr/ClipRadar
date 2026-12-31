@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.56.1] - 30/12/2026
+
+### Fixed
+- **Suggest segments follows the camera on a stream that never changes category** (issue 212). The better splitting from 6.33.0 only ran
+  when the Twitch category changed during the stream, so one that was Just Chatting all through could have a part of over 2 hours.
+- **A minute or two of silence no longer ends a part on its own** (issue 212): the picture has to change a little as well.
+- **Two changes of place 2 to 3 minutes apart are both found**; the second was dropped.
+- **Parts are named after what keeps coming up**, not a word said many times in one breath: a line of a song, or a word speech recognition
+  repeated. When nothing does, the name is just "chats".
+
 ## [6.56.0] - 30/12/2026
 
 ### Added

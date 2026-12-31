@@ -26,6 +26,8 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from typing import Optional
+
 _WORD = re.compile(r"[^\W\d_][^\W_]*(?:'[^\W\d_]+)?", re.UNICODE)
 
 # Twitch categories that aren't games: what the streamer does in them (anything else is a game)
@@ -96,7 +98,7 @@ TIKTOK_SURE = {"tiktok", "tiktoks", "tik tok", "tik toks", "fyp", "for you page"
 _NOT_TOPIC = set("""video videos youtube tiktok tiktoks react reacting reaction watch watching stream streaming
 streamer chat chatter chatters twitch subs sub subscribe follow follows followers live clip clips game games play
 playing played gonna wanna gotta yeah okay alright guys bro dude wait rewind pause skip next scroll swipe insane
-crazy funny cursed comments documentary fyp hungry""".split())
+crazy funny cursed comments documentary fyp hungry music""".split())
 
 
 # 5.42.0: everyday words that said "talks about i'll never" and "you're and he's" ("never", "again"); and any word with
@@ -109,7 +111,9 @@ hello welcome goodbye though although however anyway put puts keep kept give gav
 use used start started call called work whole part every each word words
 one two three four five six seven eight nine ten twenty thirty fifty hundred thousand million
 saying says telling asking wear wearing move moving drive driving walk walking turn turned picture pictures
-size mode easy hard mmm girl girls boy boys man men woman women booty""".split())      # 6.33.0: the last three lines
+size mode easy hard mmm girl girls boy boys man men woman women booty
+exclamation question upbeat chuckles laughs duh buh dun""".split())      # 6.33.0: the last four lines; 6.56.1: the last, "exclamation point"
+                                                        # being a chat command read out and "upbeat music" what Whisper hears in a song
 
 
 _FLAGGED: dict = {}
@@ -177,17 +181,31 @@ def activity(text: str, minutes: float, chapter: str = "", quiet: bool = False,
     return (cat or "talk"), ""
 
 
-def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=()) -> str:
+def topic(raw: list, df: Counter, n_parts: int, stop: set, avoid=(), minutes: Optional[list] = None) -> str:
     """What a part is about, in two or three words: two words said side by side often ("ordering lunch"), else the
-    one or two words said most in it and in few other parts ("lunch and pizza"). raw: its words, as said."""
+    one or two words said most in it and in few other parts ("lunch and pizza"). raw: its words, as said.
+    minutes: the minute each was said in. 6.56.1: a word has to come back in 3 different minutes (2 in a part under 10
+    minutes) and counts 3 times in each at most: a line of a song, or a word Whisper repeats ("rama", 84 times in 12
+    seconds), isn't what 40 minutes are about.
+    Nor is one word said in more than half of the parts ("talks about after")."""
     bad = set(stop) | _NOT_TOPIC | {w for a in avoid for w in _norm(a).split()}
-    seq = [w for t in raw for w in _norm(t).split()]
-    if not seq:
+    said = [(w, m) for t, m in zip(raw, minutes or range(len(raw))) for w in _norm(t).split()]
+    if not said:
         return ""
+    least = 3 if minutes and minutes[-1] - minutes[0] >= 10 else 2
     keep = lambda w: len(w) >= 3 and w not in bad and w not in _FILLER and "'" not in w and not w.isdigit()  # noqa: E731
     idf = lambda w: math.log((1 + n_parts) / (1 + df.get(w, 0))) + 0.1     # noqa: E731
-    one = Counter(w for w in seq if keep(w))
-    two = Counter((a, b) for a, b in zip(seq, seq[1:]) if a != b and keep(a) and keep(b))
+
+    def often(pairs):
+        per = Counter(pairs)
+        back = Counter(x for x, _ in per)
+        out: Counter = Counter()
+        for (x, _), c in per.items():
+            out[x] += min(c, 3) if back[x] >= least else 0
+        return out
+
+    one = often((w, m) for w, m in said if keep(w) and df.get(w, 0) <= max(2, n_parts / 2))
+    two = often(((a, b), m) for (a, m), (b, _) in zip(said, said[1:]) if a != b and keep(a) and keep(b))
     singles = sorted(((c * idf(w), w) for w, c in one.items() if c >= 2 and not flagged(w)), reverse=True)
     pairs = sorted(((c * (idf(a) + idf(b)), f"{a} {b}") for (a, b), c in two.items()
                     if c >= 2 and not flagged(a) and not flagged(b)), reverse=True)
@@ -236,11 +254,11 @@ def distinct(names: list, topics: list) -> list:
 
 
 def describe(raw: list, seconds: float, chapter: str, quiet: bool, df: Counter, n_parts: int, stop: set,
-             who: str = "", moving: bool = False) -> tuple:
-    """(name, kind, topic) of one part."""
+             who: str = "", moving: bool = False, minutes: Optional[list] = None) -> tuple:
+    """(name, kind, topic) of one part. minutes: topic()."""
     text = _norm(" ".join(raw))
     kind, what = activity(text, seconds / 60.0, chapter, quiet, moving)
-    about = topic(raw, df, n_parts, stop, avoid=[what, who]) if kind in ("talk", "react", "game") else ""
+    about = topic(raw, df, n_parts, stop, [what, who], minutes) if kind in ("talk", "react", "game") else ""
     return title(who, kind, what, about), kind, about
 
 

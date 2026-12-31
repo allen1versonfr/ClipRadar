@@ -197,6 +197,26 @@ finally:
 check("6.33.0: no category known, no stretches; Just Chatting, they're looked for",
       j1["status"] == j2["status"] == "done" and without == 0 and len(looked) >= 1, (j1.get("error"), j2.get("error"), looked))
 
+# 6.56.1 (issue 212): a VOD in one category all through has no list of changes, only the category
+wd1b = server.projects[pid1b]["workdir"]
+looked.clear()
+segscan.stretches = lambda *a, **k: looked.append(1) or real_stretches(*a, **k)
+try:
+    engine._save_meta(wd1b, games=[], game="Just Chatting")
+    j3 = suggest()
+    chatting = len(looked)
+    engine._save_meta(wd1b, games=[], game="Fortnite")
+    j4 = suggest()
+    one_game = [p["start"] for p in vodexport.load_found(server.projects[pid1b])["parts"]]
+    engine._save_meta(wd1b, games=[], game="")
+    j5 = suggest()
+    unknown = [p["start"] for p in vodexport.load_found(server.projects[pid1b])["parts"]]
+finally:
+    segscan.stretches = real_stretches
+check("6.56.1: one category all through is known too", j3["status"] == "done" and chatting >= 1, (j3.get("error"), looked))
+check("... and one game all through isn't cut more for it", j4["status"] == j5["status"] == "done" and set(one_game) <= set(unknown),
+      (one_game, unknown))
+
 # 6.41.0: a long giveaway going between the same three screens came out as 33 parts: a cut has to be worth it for the whole
 # stream. Chat 20 min, a game 60, the giveaway 180 (a wheel, a list and a chat window in turn, 6 minutes each), a goodbye 6
 rng = np.random.default_rng(6)
@@ -211,6 +231,10 @@ check("6.41.0: a 3-hour giveaway between three windows isn't cut at each (33 par
       not [t for t in kept if 80 * 60 < t < 245 * 60] and {20 * 60.0, 80 * 60.0, 260 * 60.0} <= set(kept), [round(t / 60) for t in kept])
 mine_ = 80 * 60.0 + 5 * 360.0
 check("... and a cut that has to stay does", mine_ in segscan.worth(look, changes, {mine_}))
+silent = 50 * 60.0
+half_ = segscan.worth(look, changes + [silent], half={silent})
+check("6.56.1: a silence in the middle of one activity doesn't cut it, even at half the price", half_ == kept, [round(t / 60) for t in half_])
+check("... and one with the picture changing a little does", mine_ in segscan.worth(look, changes, half={mine_}))
 check("two long activities, told apart once each, are never joined", segscan.worth(look[:int(80 * 60 / segscan.STEP)], [1200.0]) == [1200.0])
 check("nothing to weigh: nothing cut", segscan.worth(look, []) == [] and segscan.worth(look[:3], [2.0]) == [2.0])
 

@@ -140,6 +140,14 @@ check("its words around its name still say it is", segname.spoken_game(
       segname._norm("fortnite storm zone build victory royale storm zone"), 20) == "Fortnite")
 check("6.33.0: nor numbers and doing words (\"talks about wear and picture\", \"five and jarvis\")", segname.topic(
     ["wear picture five saying"] * 6 + ["jarvis"] * 3, segname.Counter(), 5, set()) == "jarvis")
+# 6.56.1 (issue 212): what comes back over the part, not what's said a lot in one breath
+burst, when = ["rama"] * 84 + ["steak"] * 5, [3] * 84 + [5, 9, 17, 25, 33]
+got = segname.topic(burst, Counter(), 8, segfind._STOP, minutes=when)
+check("6.56.1: a word repeated 84 times in a minute isn't the topic, one that comes back is", got == "steak", got)
+got = segname.topic(["hooded", "eyes"] * 5 + ["so"], Counter(), 8, segfind._STOP, minutes=[4] * 10 + [30])
+check("... nor two words side by side in one minute", got == "", got)
+got = segname.topic(["place"] * 6, Counter(place=7), 8, segfind._STOP, minutes=[0, 5, 10, 15, 20, 25])
+check("... nor one word said in most parts", got == "", got)
 check("contractions and filler are never a topic (\"talks about they're\", \"i'll never\")", segname.topic(
       ["they're gonna cook the turkey they're", "i'll never do it you're and he's turkey cook"] * 3, Counter(), 5, set())
       == "turkey cook")
