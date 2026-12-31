@@ -52,6 +52,7 @@ import numpy as np
 import engine
 
 import analysis
+import missed
 import procjob
 
 SEG_SECONDS = 10
@@ -260,6 +261,10 @@ class LiveSession:
         self.temp_buffer = bool(temp_root)
         self.moment_dir = os.path.join(self.dir, "moments")
         os.makedirs(self.seg_dir, exist_ok=True)
+        # 6.55.0: what it passes on, for missed.live_reasons. Only made here: a recording that began without it has no reasons
+        self.passed_file = os.path.join(self.dir, missed.PASSED_FILE)
+        if not resume:
+            open(self.passed_file, "w", encoding="utf-8").close()
         os.makedirs(self.moment_dir, exist_ok=True)
         # 6.1.0: the session's id, so the ledger knows its moments' keys (live_id|second) after a restart
         engine._save_meta(self.dir, title=self.title, source=self.source, live=True, streamer=self.channel or "",
@@ -1415,7 +1420,7 @@ class LiveSession:
             cand = self._cand.pop(p, {})
             if any(st < te - 2 and en > ts + 2 for ts, te in self.taken) or \
                     any(abs(p - q) < max(self.min_gap, self.DUP_GAP) for q in self.auto_peaks):
-                self._pass(p, "repeat", f"Skipped {engine.fmt_ts(p)}: same moment as one already clipped")
+                self._pass(p, "repeat", f"Skipped {engine.fmt_ts(p)}: same moment as one already clipped", an)
                 continue
             adj = 0.0
             if self.adjust is not None:
@@ -1424,14 +1429,14 @@ class LiveSession:
                 except Exception:
                     adj = 0.0
                 if s[p] + adj < self.threshold:
-                    self._pass(p, "learned", f"Passed on a moment at {engine.fmt_ts(p)}: not like the clips you usually keep")
+                    self._pass(p, "learned", f"Passed on a moment at {engine.fmt_ts(p)}: not like the clips you usually keep", an)
                     continue
             if self.chat_usable() and not self._crowd_ok(an, p, chat):
-                self._pass(p, "crowd", f"Passed on {engine.fmt_ts(p)}: only chat, and only one or two people")
+                self._pass(p, "crowd", f"Passed on {engine.fmt_ts(p)}: only chat, and only one or two people", an)
                 continue
             q = self.grade(float(s[p]) + adj, an)
             if q < self.min_quality:
-                self._pass(p, "confidence", f"Passed on a moment at {engine.fmt_ts(p)}: score {q}, under your minimum of {self.min_quality}")
+                self._pass(p, "confidence", f"Passed on a moment at {engine.fmt_ts(p)}: score {q}, under your minimum of {self.min_quality}", an)
                 self.low[int(p)] = q
                 del_old = [k for k in self.low if k < p - 4 * 3600]        # only the last hours are kept
                 for k in del_old:
@@ -1460,7 +1465,7 @@ class LiveSession:
                 self.forming.pop(p, None)
                 self._cand.pop(p, None)
 
-    def _pass(self, p: float, why: str, msg: str):
+    def _pass(self, p: float, why: str, msg: str, an):
         """A moment not clipped, for this reason. The last minute is looked at again on every pass (scores
         near the live edge still change, and a moment can still be clipped later), so the same moment comes
         back here again and again: say so and count it once per reason, not on every pass."""
@@ -1470,6 +1475,7 @@ class LiveSession:
         del self.passed[:-200]
         self.skipped[why] = self.skipped.get(why, 0) + 1
         self.log(msg)
+        missed.note_passed(self.passed_file, an, p, why)
 
     def _crowd_ok(self, an, p: float, chat: list) -> bool:
         """A moment carried by chat alone needs a crowd: more people than usual reacting, not one

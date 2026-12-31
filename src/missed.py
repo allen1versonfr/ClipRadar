@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import os
 from typing import Optional
 
 JOIN_S = 20.0           # clips that end this close together are of the same moment (scripts/rankmetrics.py)
@@ -24,6 +25,11 @@ LOST_S = 10.0           # a recording missing this much more at one moment than 
 # minute, which an automatic list skips. merged: too close to a suggestion to be a clip of its own. below: it scored,
 # under the list's bar. full: it was over the bar, and others took the places on the list
 WHY = ("no_peak", "below", "full", "merged", "cut", "edge")
+# 6.55.0: a live recording's reasons, from what it noted as it passed on a moment (live._pass) -> why. crowd: only one or
+# two people in chat. learned: not like the clips you keep
+LIVE_WHY = {"confidence": "below", "repeat": "merged", "crowd": "crowd", "learned": "learned"}
+PASSED_FILE = "passed.jsonl"
+PASSED_S = 5.0          # how far viewers' clips can be off in a recording (of_live, measured within 4.1 s)
 
 
 def group(clips: list, duration: Optional[float] = None) -> list:
@@ -133,6 +139,45 @@ def of_live(moments: list, started_at: float, viewers: dict, suggested: Optional
         lost = min(before, after, key=lambda m: abs(m[0] - t))[1]
         clips.append(dict(c, start=max(0.0, float(c["start"]) - lead - lost), end=t - lost))
     return of_project({"clips": ds + list(suggested or [])}, {"clips": clips}) or []
+
+
+def note_passed(path: str, an, p: float, why: str):
+    """A live recording passed on the moment at p: a line in its folder. Never stops the recording."""
+    try:
+        import detect
+        if os.path.isfile(path):
+            line = {"at": float(p), "why": why, "score": round(float(an.score[int(p)]), 2), "signals": detect.breakdown(an, int(p))}
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+    except Exception as e:      # noqa: BLE001
+        print(f"  Couldn't note a moment passed on: {e}", flush=True)
+
+
+def live_reasons(folder: str, rows: list, suggested: list) -> list:
+    """6.55.0: explain's list for a live recording: what it noted nearest the end of each missed clip, where the moment is.
+    Nothing noted there: nothing stood out. suggested: {start, end} of what it did suggest."""
+    try:
+        with open(os.path.join(folder, PASSED_FILE), encoding="utf-8") as f:
+            noted = []
+            for line in f:
+                try:
+                    d = json.loads(line)
+                    noted.append((float(d["at"]), LIVE_WHY[d["why"]], d.get("score"), d.get("signals") or {}))
+                except (ValueError, KeyError, TypeError):
+                    continue                    # cut short by a crash
+    except OSError:
+        return []                               # recorded before 6.55.0
+    out = []
+    for a, b, *_rest in (r for r in rows if not r[5]):
+        near = [d for d in noted if a - PASSED_S <= d[0] <= b + PASSED_S]
+        # the last word on it when one moment was passed on twice
+        _at, why, score, signals = min(reversed(near), key=lambda d: abs(d[0] - b)) if near else (0, "no_peak", None, {})
+        if any(_over(d, a, b) for d in suggested):
+            why = "cut"
+        elif not near and b < 60:
+            why = "edge"
+        out.append({"start": a, "end": b, "why": why, "score": score, "signals": signals})
+    return out
 
 
 def explain(an, proj: dict, viewers: dict) -> list:

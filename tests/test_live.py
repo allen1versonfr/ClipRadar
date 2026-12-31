@@ -8,6 +8,7 @@ worked out live, repeats, the minimum score, early candidates, latency, and prio
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -114,6 +115,10 @@ if weak:
     said = [m for m in lines if m.startswith(("Passed on", "Skipped"))]
     check("a moment passed on is logged and counted once", said and len(said) == len(set(said))
           and sum(s5b.skipped.values()) == len(said), (said, s5b.skipped))
+    with open(s5b.passed_file, encoding="utf-8") as f:
+        noted = [json.loads(line) for line in f]
+    check("6.55.0: and noted once in its folder, with its score and signals", len(noted) == len(said)
+          and any(d["why"] == "confidence" and d["score"] > 0 and d["signals"] for d in noted), noted)
 # a long session full of big moments: scored like a VOD's clips, 90+ only for its best few
 N8 = 4 * 3600
 rng8 = np.random.default_rng(8)

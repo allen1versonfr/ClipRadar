@@ -1,6 +1,6 @@
 # Making full use of the ledger
 
-**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0, phase 3 in 6.54.0, the rest not started. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
+**Status:** phase 1 built in 6.52.2, phase 2 in 6.53.0, phase 3 in 6.54.0. Phases 4 and 5 were checked early on 2026-12-30: nothing to change yet. Measured on a copy of the owner's ledger on 2026-12-28, with the code of 6.48.0.
 
 **In short:** the ledger's 5,653 decisions don't improve ranking just by being read. Letting the keep/skip model see all of
 them changed nothing measurable. What's scarce is moments Clip Radar *missed*: 106, from 9 VODs, with nothing saved about
@@ -97,9 +97,28 @@ also flattered, because viewers' clips help rank a VOD.
 ### 4. Change how moments are found (waits for data)
 - **Starts at** 300 missed moments with reasons, from 30 streams and 8 streamers.
 - Fix the most common reason first. It ships only if it passes the ranking rule in [README.md](README.md).
+- **Checked early (2026-12-30): no change to how moments are found.** No missed moment had a reason yet, so the live log was
+  used instead: 19 recordings of 4 streamers, 21 to 28 Dec, 134 missed moments. "By chance" is the same viewers' moments moved
+  3 to 10 minutes.
+
+  | What the detector did | Times | Clipped by viewers | By chance |
+  |---|---|---|---|
+  | Suggested it | 2,326 | 11.7% | 6.7% |
+  | Passed: same moment as another clip | 251 | 10.8% | 5.6% |
+  | Passed: not like the clips you keep | 605 | 6.9% | 5.8% |
+  | Passed: score too low | 930 | 7.3% | 7.5% |
+  | Passed: one or two people in chat | 295 | 7.5% | 7.6% |
+
+  What it turns away for its score or its chat is no better than chance, so a lower bar would mostly add clips to skip.
+  The "same moment" ones are next to a clip already. 55% of the misses on all 51 recordings are within 30 s of a suggestion,
+  but so are 55% of the same moments moved, so that says nothing about where clips are cut.
+- **Built in 6.55.0, to reach the 300:** a live recording notes what it passes on (`passed.jsonl` in its folder), and
+  `missed.live_reasons` gives its missed moments their reason. Phase 3 saved none, and most missed moments are live ones.
 
 ### 5. Keep/skip learning from the ledger (waits for a pass)
 - Run `eval_decisions.py` again at 1,600 keeps, about twice today's. Try words, and leaving out skips made in bulk.
+- **Run early (2026-12-30), 944 keeps, 127 streams: nothing passes.** Today 0.718; score alone 0.715 (-0.014 to +0.008);
+  whole ledger 0.717 (-0.006 to +0.004); without bulk skips 0.722 (-0.007 to +0.016); with words 0.731 (-0.004 to +0.030).
 - Move learning to the ledger only if a version beats today's with the interval above 0 on streams made after this plan.
 - If the score alone still does as well by then, consider removing keep/skip ranking instead.
 

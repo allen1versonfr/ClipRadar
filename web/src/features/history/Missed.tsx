@@ -8,11 +8,12 @@ const TIP = 'Counts moments two or more Twitch clips were made of, or with 500+ 
   + 'recordings a day old. Deep scan finds count as '
   + 'suggested. Clip Radar also uses viewers’ clips to find moments, so this shows what it still left out. Not every one is a good clip: '
   + 'some are in-jokes or mistakes. It’s most viewed first, up to 30, and only the streamer filter applies. A row ends with why it was '
-  + 'missed, for VODs opened since 6.53.0.'
+  + 'missed, for VODs opened since 6.53.0 and streams recorded since 6.55.0.'
 
 /** missed.WHY, as a row says it. One this version doesn't know says nothing. */
 const WHY: Record<string, string> = { no_peak: 'nothing stood out in chat or sound', below: 'scored too low', full: 'the clip list was full',
-  merged: 'too close to another clip', cut: 'a clip there left out the main part', edge: 'in the first or last minute' }
+  merged: 'too close to another clip', cut: 'a clip there left out the main part', edge: 'in the first or last minute',
+  crowd: 'only one or two people in chat', learned: 'not like the clips you usually keep' }
 
 /** 6.15.0: moments viewers clipped, or you added, that Clip Radar hadn't suggested (missed.summary). */
 export function Missed({ streamer }: { streamer: string }) {
