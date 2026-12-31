@@ -77,6 +77,9 @@ s0.pending.clear()
 s0.manual.append((100.0, 130.0))
 check("or for a \"clip that\" to be recorded", s0.piece_seconds() == 4)
 
+s1 = live.LiveSession("t", "x.m3u8", tempfile.mkdtemp(), events=False, temp_root=tempfile.mkdtemp())
+check("6.55.0: a recording that buffers in Temporary files starts, and has its notes file", os.path.isfile(s1.passed_file))
+
 loud, chat = stream()
 truth = [{"at": t} for t in TRUTH]
 old = lr.replay(loud, chat=chat, step=live.SEG_SECONDS)

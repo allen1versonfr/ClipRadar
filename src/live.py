@@ -264,6 +264,7 @@ class LiveSession:
         # 6.55.0: what it passes on, for missed.live_reasons. Only made here: a recording that began without it has no reasons
         self.passed_file = os.path.join(self.dir, missed.PASSED_FILE)
         if not resume:
+            os.makedirs(self.dir, exist_ok=True)        # with the buffer in Temporary files, nothing has made it yet
             open(self.passed_file, "w", encoding="utf-8").close()
         os.makedirs(self.moment_dir, exist_ok=True)
         # 6.1.0: the session's id, so the ledger knows its moments' keys (live_id|second) after a restart
