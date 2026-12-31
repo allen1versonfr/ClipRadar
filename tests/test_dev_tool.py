@@ -54,6 +54,16 @@ check("checks: read from the REST API when gh pr checks answers nothing",
       and got[1]["link"].endswith("/job/3"), got)
 check("checks: a cancelled run is cancel", dev.bucket({"status": "completed", "conclusion": "cancelled"}) == "cancel")
 
+# 6.66.0: release without GraphQL: the pull request read from the REST API, in gh pr view's words
+f = dev.pr_fields({"number": 9, "title": "T", "state": "open", "draft": True, "merged": False, "mergeable": True,
+                   "mergeable_state": "clean", "base": {"ref": "main"}, "head": {"sha": "abc"}}, [{"path": "src/version.py"}])
+check("release: the REST API's pull request in gh's words, and ready to merge once it's out of draft",
+      (f["state"], f["isDraft"], f["mergeable"], f["mergeStateStatus"], f["baseRefName"], f["headRefOid"]) ==
+      ("OPEN", True, "MERGEABLE", "CLEAN", "main", "abc") and dev.not_ready(f, [{"bucket": "pass"}], False) == "", f)
+check("release: merged and conflicting ones read as such",
+      dev.pr_fields({"state": "closed", "merged": True}, [])["state"] == "MERGED"
+      and dev.pr_fields({"state": "open", "mergeable": False}, [])["mergeable"] == "CONFLICTING")
+
 pr = {"state": "OPEN", "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}
 ok = [{"bucket": "pass"}, {"bucket": "skipping"}]
 check("a pull request that's ready is merged", dev.not_ready(pr, ok, False) == "")
