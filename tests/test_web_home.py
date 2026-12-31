@@ -158,6 +158,8 @@ with sync_playwright() as pw:
           job["body"]["length"] == 0 and (det["min_len"], det["max_len"]) == (300, 300), det)
 
     # back in the new UI: Recent has it, and a click opens it again (no second download)
+    # saved now: the usual save comes a moment later, and Home asks for its list only every 30 s
+    server.save_project(page.evaluate("ClipRadarTest.open().id"))
     page.goto(url + "/next/#home")
     page.wait_for_selector("[data-testid=recent-row]", timeout=15000)
     check("Your streams lists the video", "home_test" in page.locator("[data-testid=recent-table]").inner_text())
