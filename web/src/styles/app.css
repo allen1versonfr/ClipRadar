@@ -233,6 +233,8 @@ h1 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em
 .cp-reel h2 { margin: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
 .cp-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cp-none { margin: 0; padding: 36px 24px; border-radius: 14px; background: var(--bg2); color: var(--tx1); line-height: 1.5; text-align: center; }
+.cp-again { display: flex; flex-direction: column; gap: 6px; }
+.cp-again p { margin: 0; line-height: 1.45; }
 .cp-gone { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--warn); }
 /* any number of clips: it scrolls on its own, so what's under it stays in reach */
 .cp-order { list-style: none; margin: 0; padding: 3px 0; display: flex; flex-direction: column; gap: 4px; max-height: max(200px, calc(50 * var(--vh))); overflow-y: auto; }

@@ -7,6 +7,7 @@ The Compilations screen (6.24.0) in a real browser, on the real server, with rea
   - Make the video joins them in that order; leaving the screen meanwhile and coming back finds it again
   - Made lists it with its length and clips; Change clips brings the clips back; Delete deletes that file only
   - History's Pick for a compilation adds to the same video
+  - Best of last month fills a video in, its chapters go up with it, and broken ones don't; clips used before are named (6.61.0)
   - a file is only served or deleted by its name in the Compilations folder
 
 Needs the React build (cd web && npm run build) and Playwright; skipped without them.
@@ -318,6 +319,79 @@ with sync_playwright() as pw:
     t("cp-tab-new").click()
     check("and New no longer says it was saved (6.25.0)", until(lambda: t("cp-done").count(), 0) == 0)
     check("and no clip", all(os.path.isfile(f) for f in files))
+
+    # ---- 6.61.0: Best of last month, chapters, and clips used before
+    long = [os.path.join(WORK, f"long{k}.mp4") for k in range(3)]
+    for k, f in enumerate(long):
+        subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"color={COLOURS[k]}:s=640x360:r=30:d=11", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", f], check=True)
+    d = time.localtime()
+    last = time.mktime((d.tm_year, d.tm_mon - 1, 10, 12, 0, 0, 0, 0, -1))
+    db3 = sqlite3.connect(os.path.join(DATA, "ledger.db"), timeout=20)
+    with db3:
+        for k, f in enumerate(long):
+            db3.execute("INSERT INTO streams(stream_id, started_at, first_seen, last_seen) VALUES (?,?,1,1)", (f"m{k}", last + k))
+            db3.execute('INSERT INTO moments(moment_id, stream_id, start, "end", title, quality, first_seen, streamer, decision) VALUES (?,?,0,11,?,?,?,?,?)',
+                        (50 + k, f"m{k}", f"Month {k}", 90 - k, now, "vesper", "kept"))
+            db3.execute('INSERT INTO versions(version_id, moment_id, path, rendered_at, start, "end") VALUES (?,?,?,?,0,11)', (f"m{k}", 50 + k, f, now))
+    db3.close()
+    import thumbnail
+    looked = []
+    thumbnail.find = lambda pr, *a, **k: looked.append(pr["video"]) or {}
+    page.reload()
+    t("cp-last-month").wait_for()
+    until(lambda: t("cp-clip").count() > 0, True)
+    page.get_by_role("button", name="Take all out").click() if order() else None
+    t("cp-last-month").click()
+    page.get_by_text("Pick a streamer first.").wait_for()
+    check("without a streamer it asks for one, and puts you there", page.evaluate("document.activeElement.dataset.testid") == "cp-streamer")
+    t("cp-streamer").select_option("vesper")
+    t("cp-last-month").click()
+    check("Best of last month: that streamer's, best first", until(order, [50, 51, 52]) == [50, 51, 52], order())
+    check("named, horizontal, and nothing made yet", t("cp-name").input_value().startswith("Best of vesper, ")
+          and page.get_by_role("radio", name="Horizontal").get_attribute("aria-checked") == "true" and not compilation._making.locked(), t("cp-name").input_value())
+    before = len(sent)
+    t("cp-make").click()
+    t("cp-done").wait_for(timeout=90000)
+    t("cp-see").click()
+    page.get_by_text("3 chapters, each where its clip starts").wait_for()
+    text = t("ytb-desc").input_value()
+    check("its description ends with a chapter a clip", text.endswith("0:00 Month 0\n0:11 Month 1\n0:22 Month 2"), text)
+    check("its thumbnail is made without asking, once", until(lambda: len(looked), 1) == 1, looked)
+    check("nothing went up by itself", len(sent) == before, sent)
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-chapters.png"))
+    t("ytb-desc").fill(text.replace("0:11", "0:03"))
+    page.get_by_text("The chapters will be left out when you upload").wait_for()
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-chapters-bad.png"))
+    t("ytb-auto").click()
+    until(lambda: any(x[0] == "youtube" for x in sent[before:]), True)
+    up = next((x[3] for x in sent[before:] if x[0] == "youtube"), "none")
+    check("broken ones don't go up, the rest does", "Month" not in up and "0:0" not in up and up.startswith("Best of vesper"), up)
+    big = json.loads(ask("/api/compilation")[1])["made"][0]
+    ask("/api/yt_handoff", {"item": big["upload"]["id"], "auto": True, "title": "x", "description": "Hi\n\n0:00 A\n0:02 B\n0:04 C"})
+    until(lambda: len([x for x in sent[before:] if x[0] == "youtube"]), 2)
+    check("nor when the screen didn't check them", [x[3] for x in sent[before:] if x[0] == "youtube"][-1] == "Hi", sent[before:])
+    t("cp-again").click()
+    check("Change clips says they were in it", until(lambda: "3 of these clips were in Best of vesper" in " ".join(t("cp-again-warn").all_inner_texts()), True))
+    check("and so does each clip in the list", until(lambda: page.locator("[data-testid=cp-clip][data-id='50'] ~ [data-testid=cp-used]").count(), 1) == 1)
+    check("it can still be made", t("cp-make").is_enabled())
+    if os.environ.get("CLIPRADAR_SHOTS"):
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-again.png"))
+        page.set_viewport_size({"width": 390, "height": 800})
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(os.environ["CLIPRADAR_SHOTS"], "cp-again-phone.png"), full_page=True)
+        page.set_viewport_size({"width": 1366, "height": 860})
+    until(lambda: not any(j.get("status") == "running" for j in server.jobs.values()), True)
+    page.goto("about:blank")
+    ask("/api/compilation/delete", {"name": big["name"]})
+    db3 = sqlite3.connect(os.path.join(DATA, "ledger.db"), timeout=20)
+    with db3:
+        db3.execute("DELETE FROM versions WHERE moment_id BETWEEN 50 AND 52")
+    db3.close()
+    page.goto(url + "/next/#compilations")
+    page.get_by_role("button", name="Take all out").or_(t("cp-clip").first).first.wait_for()
 
     # any number of clips: the list scrolls on its own and Make the video stays in reach
     db2 = sqlite3.connect(os.path.join(DATA, "ledger.db"), timeout=20)

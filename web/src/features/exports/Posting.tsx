@@ -296,7 +296,11 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
  *  Radar's own browser window, with Settings › YouTube's choices) or Open YouTube Studio (title and description copied,
  *  the file shown, the upload page opened). `send` asks the server; it returns a job to follow for an upload. Used for a
  *  TikTok clip in Exports (it goes up as a Short) and for each exported segment. */
-export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet, children }: {
+export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet, children, note, prepare }: {
+  /** 6.61.0: something said about the description, under it */
+  note?: (description: string) => ReactNode
+  /** the description as it can go up, asked for right before it does */
+  prepare?: (description: string) => Promise<string>
   /** 6.40.0: its thumbnail, over the buttons */
   children?: ReactNode
   /** Schedule is the panel's main button, so Upload is a plain one (6.23.0) */
@@ -325,11 +329,17 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
     : state.auto === 'ready' ? (state.left || 'The video is in YouTube Studio. Finish it there.')
     : state.auto === 'failed' ? (state.error || "The upload didn't finish.")
     : state.auto === 'working' ? 'Uploading…' : 'YouTube Studio was opened. Upload the video there.'
+  async function ready() {
+    const d = prepare ? await prepare(desc) : desc
+    if (d !== desc && shown.current === id) setDesc(d)
+    return d
+  }
   async function open() {
     setError('')
-    void copy(`${title.trim()}\n\n${desc.trim()}`.trim(), 'Title and description')
     try {
-      const r = await send(false, title.trim(), desc)
+      const d = await ready()
+      void copy(`${title.trim()}\n\n${d.trim()}`.trim(), 'Title and description')
+      const r = await send(false, title.trim(), d)
       toast('YouTube Studio is opening. The title and description are copied and the video is selected in File Explorer.' + (r.thumbnail ? ` Your thumbnail, ${r.thumbnail}, is in the Pictures folder next to your projects.` : ''))
     }
     catch (e) { setError(err(e)) }
@@ -344,7 +354,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
     }
     set('Opening YouTube Studio')
     let job = ''
-    try { job = (await send(true, title.trim(), desc)).job ?? '' } catch (e) { set(undefined); if (shown.current === id) setError(err(e)); return }
+    try { job = (await send(true, title.trim(), await ready())).job ?? '' } catch (e) { set(undefined); if (shown.current === id) setError(err(e)); return }
     if (job) uploadJob['yt:' + id] = job
     let j
     for (let misses = 0; job;) {
@@ -368,8 +378,9 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
       <h3 className="yt-box-h">{label}</h3>
       <label className="fld">Title<input className="input" maxLength={100} value={title} spellCheck onChange={e => setTitle(e.target.value)} data-testid="ytb-title" />
         <SpellHint text={title} onFix={setTitle} /></label>
-      <label className="fld">Description<textarea className="input" rows={3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
+      <label className="fld">Description<textarea className="input" rows={note ? 8 : 3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
         <SpellHint text={desc} onFix={setDesc} /></label>
+      {note?.(desc)}
       {children}
       <div className="row wrap">
         {can && <button className={`btn${quiet ? '' : ' primary'}`} disabled={!!step || saving} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}
