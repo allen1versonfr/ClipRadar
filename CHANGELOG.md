@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.58.0] - 31/12/2026
+
+### Changed
+- **Suggest segments looks again inside very long parts** (issue 348). A stream recorded live has no Twitch category saved, and one where the
+  camera is carried around came out as parts of over 2 hours. A part over an hour with no game played in it is now cut where the place
+  changes.
+- **The same room isn't cut in two** when the camera stays put and nothing new is on screen.
+
 ## [6.57.0] - 30/12/2026
 
 ### Changed

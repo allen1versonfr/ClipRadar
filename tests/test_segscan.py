@@ -31,6 +31,7 @@ import engine  # noqa: E402
 import fake_stream  # noqa: E402
 import segments  # noqa: E402
 import seglearn  # noqa: E402
+import segfind
 import segscan  # noqa: E402
 import vodexport  # noqa: E402
 import whisper  # noqa: E402
@@ -251,6 +252,29 @@ look, at_ = scenes(("game", 40), ("chat", 30), ("game", 40))
 check("... half an hour later it is", segscan.returns(look, at_) == [], segscan.returns(look, at_))
 look, at_ = scenes(("game", 40), ("chat", 5), ("bye", 40), ("wheel", 30))
 check("... and so is something else after the chat", segscan.returns(look, at_) == [] and segscan.returns(look, []) == [], segscan.returns(look, at_))
+
+# 6.58.0 (issue 348): the same room either side; and a second look inside a part over an hour, unless a game's played in it
+look, at_ = scenes(("game", 40), ("game", 40), ("bye", 30))
+check("6.58.0: a cut with the same room either side goes, a real one stays",
+      segscan.returns(look, at_, segscan.SAME_ROOM) == [40 * 60.0] and segscan.returns(look, at_) == [], segscan.returns(look, at_, segscan.SAME_ROOM))
+
+
+def second(cuts, said="so anyway"):
+    t = np.arange(0, 7200, 5.0)
+    heard = [{"start": float(x), "end": float(x) + 1, "word": w} for x, w in zip(t, (said.split() * len(t))[:len(t)])]
+    ev = segfind.Evidence(7200, [], [], [], True, look=None, whole=np.zeros((3600, 24), np.float32))
+    segscan.stretches = lambda *a, **k: [int(s / segscan.STEP) for s in (120, 2400, 5000)]
+    try:
+        return segfind._second_look(ev, cuts, heard, [w["start"] for w in heard], 7200.0)
+    finally:
+        segscan.stretches = real_stretches
+
+
+got = second({})
+check("6.58.0: a 2-hour part is cut where the place changes, not in its first 5 minutes",
+      len(got) == 2 and abs(got[0] - 2400) <= 10 and abs(got[1] - 5000) <= 10, got)
+check("... parts under an hour are left alone", second({3000.0: (1, "screen"), 5000.0: (1, "screen")}) == [])
+check("... and so is one with a game played in it", second({}, "league of legends jungler baron gank mid lane ranked") == [])
 
 shutil.rmtree(work, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
