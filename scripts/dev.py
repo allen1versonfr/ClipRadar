@@ -8,7 +8,8 @@ installer nor the portable version has it.
   python scripts/dev.py bump X.Y.Z              the version, the README badge, the changelog heading and the routes list
   python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules
   python scripts/dev.py ci PR                   wait for a pull request's checks, and show why one failed
-  python scripts/dev.py release PR              merge it and wait until its release has its files. Only once the owner said so
+  python scripts/dev.py release PR              merge it and wait until its release has its files (notes, tests and scripts
+                                                are only merged). Only once the owner said so
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
                                                 it gets S (the server), D (its folder), project(video) and uploads (what was sent)
   python scripts/dev.py export VIDEO [--erase 10-40 ...] [--check-songs]
@@ -222,23 +223,38 @@ def not_ready(pr: dict, got: list, main_busy: bool) -> str:
     return "The release before it is still being built." if main_busy else ""
 
 
+def releases(files: list) -> bool:
+    """Whether a pull request with these files makes a release: it has a version of its own. Raises for one that changes
+    the app without."""
+    if "src/version.py" in files:
+        return True
+    app = [f for f in files if f.startswith(("src/", "web/", "installer/")) or f == "requirements.txt"]
+    if app:
+        raise SystemExit(f"Not merged. It changes the app ({app[0]}) without a new version: python scripts/dev.py bump X.Y.Z")
+    return False
+
+
 def _main_runs() -> list:
     return json.loads(gh("run", "list", "-R", REPO, "--branch", "main", "--event", "push", "--limit", "10", "--json", "databaseId,status,conclusion,headSha"))
 
 
 def release(pr: str) -> int:
-    d = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "number,title,state,isDraft,baseRefName,mergeable,mergeStateStatus,headRefOid"))
+    d = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "number,title,state,isDraft,baseRefName,mergeable,mergeStateStatus,headRefOid,files"))
     no = not_ready(d, checks(pr), any(r["status"] != "completed" for r in _main_runs()))
     if no:
         raise SystemExit(f"Not merged. {no}")
+    makes = releases([f["path"] for f in d["files"]])
     raw = gh("api", f"repos/{REPO}/contents/src/version.py?ref={d['headRefOid']}", "-H", "Accept: application/vnd.github.raw")
     v = re.search(r'VERSION = "([^"]+)"', raw)[1]
-    if gh("release", "view", f"v{v}", "-R", REPO, "--json", "tagName", ok=False):
+    if makes and gh("release", "view", f"v{v}", "-R", REPO, "--json", "tagName", ok=False):
         raise SystemExit(f"Not merged. {v} is released already: this one needs a version of its own.")
     if d["isDraft"]:
         gh("pr", "ready", pr, "-R", REPO)
     gh("pr", "merge", pr, "-R", REPO, "--squash", "--match-head-commit", d["headRefOid"], "--subject", f"{d['title']} (#{d['number']})")
     sha = json.loads(gh("pr", "view", pr, "-R", REPO, "--json", "mergeCommit"))["mergeCommit"]["oid"]
+    if not makes:
+        print(f"Merged as {sha[:7]}. It has no version of its own, so nothing is released.")
+        return 0
     print(f"Merged as {sha[:7]}. Waiting for the release of {v}.", flush=True)
     for _ in range(180):                    # an hour and a half
         time.sleep(30)

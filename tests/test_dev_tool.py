@@ -45,6 +45,14 @@ for what, args in {"no checks yet": (pr, [], False), "one still running": (pr, o
                    "the last release still being built": (pr, ok, True)}.items():
     check(f"not merged: {what}", bool(dev.not_ready(*args)))
 
+check("a version of its own makes a release, notes and scripts don't",
+      dev.releases(["src/version.py", "src/live.py"]) and not dev.releases(["CLAUDE.md", "scripts/dev.py", "tests/test_x.py"]))
+try:
+    dev.releases(["src/live.py"])
+    check("the app changed without a new version: not merged", False)
+except SystemExit:
+    check("the app changed without a new version: not merged", True)
+
 import sqlite3  # noqa: E402
 c = sqlite3.connect(":memory:")
 c.executescript("""CREATE TABLE streams(stream_id, streamer); CREATE TABLE moments(moment_id, decision, feat);
