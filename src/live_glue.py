@@ -57,6 +57,11 @@ def live_list() -> list:
     return [s for s in list(S.live_sessions.values()) if s.status in LIVE_ON]
 
 
+def buffers() -> list:
+    """The folders of recorded pieces in use: streams going on, and ended ones still being cut or saved (6.63.0)."""
+    return [os.path.dirname(s.seg_dir) for s in list(S.live_sessions.values()) if s.status in LIVE_ON or not s._finished]
+
+
 def _same_source(a: str, b: str) -> bool:
     ca, cb = sources.classify(a), sources.classify(b)
     return (ca["platform"], ca["id"] or ca["url"].lower()) == (cb["platform"], cb["id"] or cb["url"].lower())

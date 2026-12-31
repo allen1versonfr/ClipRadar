@@ -5,7 +5,7 @@ import { postedCells } from './postStatus'
 import { SrcStrip } from '../../components/SrcStrip'
 import { PostLinks } from './Views'
 import { WhatHappened } from '../autopilot/WhatHappened'
-import { TikTokPanel, YouTubeBox, YouTubePanel, useCopy } from './Posting'
+import { TikTokPanel, YouTubeBox, YouTubePanel, keepTyped, typedFor, useCopy } from './Posting'
 import { usePoll } from '../../hooks/usePoll'
 import { useNow } from '../../hooks/useNow'
 import { useConfirm } from '../../components/Confirm'
@@ -87,6 +87,7 @@ export function ExportsView() {
       if (!await confirm({ title: `Post ${clips.length} to ${name}?`, ok: 'Post selected',
         body: 'Clip Radar will publish the eligible selected clips one at a time. If Studio needs your help, the batch will stop.' })) return
       setBatchStep('Starting posts…')
+      await keepTyped()
       const { job } = await api(JobStarted, '/api/queue/post-selected', { platform, items: clips.map(q => q.id) })
       let status = await api(Job, `/api/job/${job}`)
       while (status.status === 'running') {
@@ -498,6 +499,7 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
               <AlreadyPosted st={posted} platform="shorts" />
               <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} quiet={quiet}
                           state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
+                          onType={(title, description) => typedFor(q.id, { title, description }, onChanged)}
                           send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
           </>}
       <WhatHappened entries={q.auto_log} />

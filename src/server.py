@@ -1914,7 +1914,7 @@ def run_cleanup(wait: bool = False):
         with queue_lock:
             items = [dict(x) for x in queue]
         open_dirs = {pr["workdir"] for pr in list(projects.values()) if pr.get("workdir")}
-        live_dirs = tuple(os.path.dirname(sess.seg_dir) for sess in live_glue.live_list())
+        live_dirs = tuple(live_glue.buffers())
         cleanup.sweep(locations.project_roots() or [WORKROOT], items, open_dirs, live_dirs, log=_say)
     if wait:
         go()
@@ -2220,7 +2220,7 @@ from listening import (  # noqa: E402,F401
 # live_glue.py: re-exported, so server.<name> still works; code calls live_glue.<name>
 import live_glue  # noqa: E402
 from live_glue import (  # noqa: E402,F401
-    REPLAY_SPEEDS, replay_source, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
+    REPLAY_SPEEDS, replay_source, buffers, live_active, _live_delay, live_gate, live_list, LIVE_ON, live_on_moment, _live_outcome, _live_prio, _session_ended,
     live_view, LIVE_VOD_CHECK, live_vod_setting, on_hotkey, PriorityGate, _same_source,
     _known_title, _titles, sources_view, start_live_session, restore_recordings, keep_place, _newer_edits,
     restore_ended, RESUME, ENDED, HOME_KEEPS, KEEP_ENDED,

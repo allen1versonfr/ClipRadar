@@ -89,6 +89,7 @@ class Sess:
         Sess.n += 1
         self.source, self.body, self.status, self.extra, self.title = src, body, "recording", {}, src
         self.seg_dir = os.path.join(os.environ["CLIPRADAR_WORK"], self.id, "segments")
+        self._finished = False
         self.save_vod, self.prep_songs = bool(body.get("save_vod")), bool(body.get("prep_songs"))
         self.frequency, self.min_quality, self.weights, self.length = "normal", 0, {}, 0.0
         server.live_sessions[self.id] = self
@@ -303,6 +304,19 @@ check("Send a test: told every way that's on, said back", r["tested"] == {"deskt
 check("the screens see the alerts (/api/status)", any(x.get("test") for x in api("/api/status").get("live_alerts", [])))
 r = api("/api/targets/alerts", {"discord": "nope"})
 check("the route refuses a bad webhook with what to do", "error" in r and "Webhooks" in r["error"], r)
+
+# ---- 6.63.0: a targets.json that can't be read for a moment doesn't take the targets with it
+had = [t["id"] for t in targets.load()]
+real_read = targets.persist.read_json
+targets.persist.read_json = lambda p, d=None: d if p.endswith("targets.json") else real_read(p, d)
+targets.set_params({"model": "small"})
+targets.persist.read_json = real_read
+check("a failed read, then a save: every target is still there", had and [t["id"] for t in targets.load()] == had, (had, targets.load()))
+with open(targets._file(), "w") as f:
+    f.write('{"targets": [')                # cut off half-way
+check("a damaged file: the backup is used", [t["id"] for t in targets.load()] == had, targets.load())
+check("the damaged one is set aside, once", len([targets.load() for _ in range(3)]) and
+      sum(".unreadable-" in f for f in os.listdir(os.path.dirname(targets._file()))) in (1, 2), os.listdir(os.path.dirname(targets._file())))
 
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 os._exit(1 if failures else 0)

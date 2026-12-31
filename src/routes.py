@@ -974,7 +974,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(dict(locations.view(), errors=res["errors"]))
 
         if p == "/api/storage/clear_cache":
-            keep = [os.path.dirname(sess.seg_dir) for sess in live_glue.live_list()]
+            keep = live_glue.buffers()
             res = locations.clear_temp(keep=tuple(keep))
             part = locations.stale_partials([locations.path("downloads")] + locations.project_roots())
             freed2, _ = engine._remove(part)
@@ -1470,7 +1470,7 @@ class Handler(BaseHTTPRequestHandler):
                         closed.append(pid)
             with S.queue_lock:
                 ledger.versions_seen(S.queue)       # 6.1.0: finished renders are in the ledger before any leaves
-                S.queue[:] = [it for it in S.queue if not (it["status"] == "done" and not os.path.exists(it.get("path", "")))
+                S.queue[:] = [it for it in S.queue if not (it["status"] == "done" and persist.file_gone(it.get("path", "")))
                             and not (it["status"] == "error" and it["pid"] in closed)]
             S.save_queue_soon()
             res["closed"] = closed
@@ -1656,6 +1656,18 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return self._json(r)
+
+        if p == "/api/post_text":
+            # 6.63.0: what you type for a clip is kept as you type it, so Schedule and Post selected send it too
+            it = _to_post(S, body.get("item"))
+            if not it:
+                return self._err("That clip isn't rendered yet.")
+            if isinstance(body.get("caption"), str):
+                it["post"] = body["caption"].strip()[:2200]
+            if isinstance(body.get("title"), str):
+                it["yt_text"] = {"title": body["title"].strip()[:200], "description": str(body.get("description") or "")[:5000]}
+            posting.save(S, it)
+            return self._json({"ok": True})
 
         if p == "/api/handoff":
             # TikTok Studio: copy the caption (in the window), show the file, open the upload page

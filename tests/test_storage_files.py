@@ -85,6 +85,15 @@ for bad in ("../outside.mp4", outside, "a.srt", "none.mp4", "."):
     check(f"only a listed video can be deleted ({os.path.basename(bad)})", code == 404 and os.path.isfile(outside) and os.path.isfile(srt), code)
 check("nor one of the clips", api("/api/delete", {"what": "clips", "file": "a.mp4"})[0] == 404 and os.path.isfile(a))
 
+# ---- 6.63.0: what's typed for a clip is kept with it, so scheduling and Post selected send it
+server.queue.append({"id": "typed", "pid": "p", "clip_id": 1, "status": "done", "title": "Old", "post": "Old #fyp", "path": outside, "start": 0, "end": 9})
+api("/api/post_text", {"item": "typed", "caption": " New words #fyp "})
+api("/api/post_text", {"item": "typed", "title": "New title", "description": "About it"})
+it = server.queue[-1]
+check("a caption typed in Exports is the clip's caption", it["post"] == "New words #fyp" and it["yt_text"] == {"title": "New title", "description": "About it"}, it)
+check("a clip that's gone is refused", api("/api/post_text", {"item": "none", "caption": "x"})[0] == 400)
+server.queue.pop()
+
 server.projects["p"] = {"video": a, "workdir": os.path.join(WORK, "p"), "clips": [], "title": "a"}
 check("one open here says so", api("/api/storage/files?what=recorded")[1]["files"][0]["open"] in (["Clip Radar"], [])
       and {r["file"]: r["open"] for r in api("/api/storage/files?what=recorded")[1]["files"]}["a.mp4"] == ["Clip Radar"])

@@ -200,6 +200,22 @@ os.makedirs(other)
 open(os.path.join(other, "vod.mp4"), "w").close()
 storage.delete_vods(root)
 check("a folder Clip Radar didn't make (no meta.json) is never touched", os.path.isfile(os.path.join(other, "vod.mp4")))
+# 6.63.0: the review of a recorded stream, or of a video opened from the PC, stays while the video does
+mine = project("mine")
+os.remove(os.path.join(mine, "vod.mp4"))
+video = os.path.join(root, "stream.mp4")
+open(video, "w").close()
+with open(os.path.join(mine, "meta.json"), "w", encoding="utf-8") as fh:
+    json.dump({"local": True, "source": video}, fh)
+storage.delete_vods(root)
+check("Delete VODs: a video kept elsewhere keeps its review, chat and pictures",
+      all(os.path.isfile(os.path.join(mine, f)) for f in ("project.json", "chat.json", "analysis.npz", "thumbs/1.jpg")), os.listdir(mine))
+storage.delete_clips(root)
+check("Delete all clips: its clips go, its review stays", os.path.isfile(os.path.join(mine, "project.json"))
+      and not os.path.exists(os.path.join(mine, "tiktok", "clip_1.mp4")), os.listdir(mine))
+os.remove(video)
+storage.delete_clips(root)
+check("once the video is deleted, the folder goes as before", not os.path.exists(mine))
 shutil.rmtree(root, ignore_errors=True)
 
 # ---------------------------------------------------------------- 6. what Find links in Studio adds (as it is)

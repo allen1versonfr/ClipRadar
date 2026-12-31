@@ -349,19 +349,26 @@ def _newest(p: str) -> float:
     return t
 
 
+UNSAVED = ".unsaved-stream"        # in a folder of recorded pieces whose stream isn't saved as a video yet (live.py)
+
+
 def clear_temp(keep: tuple = (), older_than: float = 0) -> dict:
     """Empty the temporary folder (previews, framing data, finished live buffers). Never touches videos
-    you opened, downloads, projects or clips. keep: folders in use (running live sessions).
+    you opened, downloads, projects or clips. keep: folders in use (running live sessions). The recorded pieces of a
+    stream that isn't saved yet stay too (6.63.0); "kept" is their size, for the ones not in use.
     older_than: only what hasn't changed for this many seconds (automatic cleanup keeps recent caches)."""
     root = path("temp")
-    freed, failed = 0, 0
+    freed, failed, kept = 0, 0, 0
     if not os.path.isdir(root):
-        return {"freed": 0, "failed": 0}
+        return {"freed": 0, "failed": 0, "kept": 0}
     keep_n = {os.path.normcase(os.path.abspath(k)) for k in keep}
     now = time.time()
     for name in os.listdir(root):
         p = os.path.join(root, name)
         if os.path.normcase(os.path.abspath(p)) in keep_n:
+            continue
+        if os.path.exists(os.path.join(p, UNSAVED)):
+            kept += _size(p)
             continue
         try:
             if older_than and now - _newest(p) < older_than:
@@ -377,7 +384,7 @@ def clear_temp(keep: tuple = (), older_than: float = 0) -> dict:
             freed += size
         except OSError:
             failed += 1
-    return {"freed": freed, "failed": failed}
+    return {"freed": freed, "failed": failed, "kept": kept}
 
 
 def stale_partials(roots: list, older_than: float = 24 * 3600) -> list:

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
@@ -14,6 +14,32 @@ export function useCopy() {
   // no clipboard at all (a page not allowed it): the text is shown to copy by hand, and whatever comes next still runs
   return (text: string, what = 'Caption') => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard')))
     .then(() => toast(`${what} copied.`), () => toast(text))
+}
+
+// 6.63.0: what's typed for a clip is kept with it as you type: before, only Upload sent it, so Schedule, Schedule all
+// and Post selected posted the old words
+const typed = new Map<string, Record<string, string>>()
+let typing: ReturnType<typeof setTimeout> | undefined
+let sending: Promise<unknown> = Promise.resolve()
+
+/** Send what's typed and not kept yet. Awaited before anything is scheduled or posted. */
+export function keepTyped(): Promise<unknown> {
+  clearTimeout(typing)
+  sending = sending.catch(() => {}).then(async () => {
+    for (const [item, text] of [...typed]) {
+      try { await api(Ok, '/api/post_text', { item, ...text }) }
+      // a clip that's gone from the list has nothing to keep it with; anything else is said, and tried again
+      catch (e) { if (!(e instanceof ApiError && e.status >= 400 && e.status < 500)) throw e }
+      if (typed.get(item) === text) typed.delete(item)      // not when more was typed meanwhile
+    }
+  })
+  return sending
+}
+export function typedFor(item: string, text: Record<string, string>, then: () => Promise<void> | void) {
+  typed.set(item, { ...typed.get(item), ...text })
+  clearTimeout(typing)
+  // a failure here is tried again with the next letter, and shown when you schedule or post
+  typing = setTimeout(() => { void keepTyped().then(then).catch(() => {}) }, 400)
 }
 
 // uploads running, per clip: the step they're on (kept while you look at another clip)
@@ -56,6 +82,7 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload , qu
     }).catch(() => {})
   }, [])
   const status = handoffStatus(q, step)
+  const write = (text: string) => { setCaption(text); typedFor(q.id, { caption: text }, onChanged) }
 
   async function openStudio() {
     setError('')
@@ -147,8 +174,8 @@ export function TikTokPanel({ q, onChanged, children, uploads, beforeUpload , qu
   const captionBox = (
     <section className="post-panel" aria-label="TikTok caption">
       <label className="fld">Caption for TikTok
-        <textarea className="input" rows={4} maxLength={2200} value={caption} spellCheck onChange={e => setCaption(e.target.value)} data-testid="tt-caption" />
-        <SpellHint text={caption} onFix={setCaption} />
+        <textarea className="input" rows={4} maxLength={2200} value={caption} spellCheck onChange={e => write(e.target.value)} data-testid="tt-caption" />
+        <SpellHint text={caption} onFix={write} />
         <span className="hint tnum">{caption.length} / 2200 · {studio.available
           ? "Upload to TikTok opens TikTok Studio in Clip Radar's own browser window, puts the video in and types this caption."
           : 'Open TikTok Studio copies this caption, selects the video in File Explorer and opens the upload page.'}</span>
@@ -212,6 +239,7 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
   }, [q.id])
   const can = uploads?.youtube ?? true
   const yt = q.yt
+  const write = (t: string, d: string) => { setTitle(t); setDesc(d); typedFor(q.id, { title: t, description: d }, onChanged) }
   const status = step ? '' : !yt ? '' : yt.auto === 'published' ? `Published on YouTube.${tookText(yt.took)}`
     : yt.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : yt.auto === 'ready' ? (yt.left || 'The video is in YouTube Studio. Finish it there.')
@@ -279,13 +307,13 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
   const fields = (
     <section className="post-panel" aria-label="YouTube title and description">
       <label className="fld">Title for YouTube
-        <input className="input" maxLength={100} value={title} spellCheck onChange={e => setTitle(e.target.value)} data-testid="yt-title" />
+        <input className="input" maxLength={100} value={title} spellCheck onChange={e => write(e.target.value, desc)} data-testid="yt-title" />
         <span className="hint tnum">{title.length} / 100</span>
-        <SpellHint text={title} onFix={setTitle} />
+        <SpellHint text={title} onFix={t => write(t, desc)} />
       </label>
       <label className="fld">Description
-        <textarea className="input" rows={4} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="yt-desc" />
-        <SpellHint text={desc} onFix={setDesc} />
+        <textarea className="input" rows={4} maxLength={5000} value={desc} spellCheck onChange={e => write(title, e.target.value)} data-testid="yt-desc" />
+        <SpellHint text={desc} onFix={d => write(title, d)} />
       </label>
     </section>
   )
@@ -296,7 +324,9 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
  *  Radar's own browser window, with Settings › YouTube's choices) or Open YouTube Studio (title and description copied,
  *  the file shown, the upload page opened). `send` asks the server; it returns a job to follow for an upload. Used for a
  *  TikTok clip in Exports (it goes up as a Short) and for each exported segment. */
-export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet, children, note, prepare }: {
+export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet, children, note, prepare, onType }: {
+  /** 6.63.0: the title and description as you type them, for a clip that can be scheduled */
+  onType?: (title: string, description: string) => void
   /** 6.61.0: something said about the description, under it */
   note?: (description: string) => ReactNode
   /** the description as it can go up, asked for right before it does */
@@ -324,6 +354,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
     shown.current = id
     setTitle(title0); setDesc(desc0); setError(''); setStep(ytUploading[id])
   }, [id])
+  const write = (t: string, d: string) => { setTitle(t); setDesc(d); onType?.(t, d) }
   const status = step ? '' : !state ? '' : state.auto === 'published' ? `Published on YouTube.${tookText(state.took)}`
     : state.auto === 'scheduled' ? 'Scheduled in YouTube Studio: YouTube publishes it at its time.'
     : state.auto === 'ready' ? (state.left || 'The video is in YouTube Studio. Finish it there.')
@@ -376,10 +407,10 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
   return (
     <section className="post-panel yt-box" aria-label={label} data-testid="yt-box">
       <h3 className="yt-box-h">{label}</h3>
-      <label className="fld">Title<input className="input" maxLength={100} value={title} spellCheck onChange={e => setTitle(e.target.value)} data-testid="ytb-title" />
-        <SpellHint text={title} onFix={setTitle} /></label>
-      <label className="fld">Description<textarea className="input" rows={note ? 8 : 3} maxLength={5000} value={desc} spellCheck onChange={e => setDesc(e.target.value)} data-testid="ytb-desc" />
-        <SpellHint text={desc} onFix={setDesc} /></label>
+      <label className="fld">Title<input className="input" maxLength={100} value={title} spellCheck onChange={e => write(e.target.value, desc)} data-testid="ytb-title" />
+        <SpellHint text={title} onFix={t => write(t, desc)} /></label>
+      <label className="fld">Description<textarea className="input" rows={note ? 8 : 3} maxLength={5000} value={desc} spellCheck onChange={e => write(title, e.target.value)} data-testid="ytb-desc" />
+        <SpellHint text={desc} onFix={d => write(title, d)} /></label>
       {note?.(desc)}
       {children}
       <div className="row wrap">

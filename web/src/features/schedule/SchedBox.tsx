@@ -8,6 +8,7 @@ import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { MoveDialog } from './MoveDialog'
 import type { PostedState } from '../exports/AlreadyPosted'
+import { keepTyped } from '../exports/Posting'
 import { PENDING, PLAT_NAME, PLAT_SHORT, localOf, timeOf, whenLabel } from './schedule'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -27,6 +28,7 @@ export const AUTOSTART: Ask = {
 
 /** POST /api/schedule/add, asking the one-time questions first when the server says they haven't been answered. */
 export async function addPosts(body: Record<string, unknown>, confirm: (a: Ask) => Promise<boolean>, canAutostart = false): Promise<SchedAdded | null> {
+  await keepTyped()                 // the caption as it's typed now
   try {
     return await api(SchedAdded, '/api/schedule/add', body)
   } catch (e) {

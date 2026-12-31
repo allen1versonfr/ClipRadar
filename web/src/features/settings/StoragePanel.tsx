@@ -102,7 +102,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
   async function clearTemp() {
     try {
       const r = await api(Cleared, '/api/storage/clear_cache', {})
-      toast(`Cleared ${fmtBytes(r.freed)} of temporary files.`)
+      toast(`Cleared ${fmtBytes(r.freed)} of temporary files.${r.kept ? ` ${fmtBytes(r.kept)} of recorded streams that aren't saved as a video yet stayed, in ${r.locations.find(l => l.key === 'temp')?.path ?? 'the temporary files folder'}.` : ''}`)
     } catch (e) {
       toast(errText(e), 'err')
     }

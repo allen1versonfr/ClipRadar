@@ -233,25 +233,25 @@ def _place(p: dict, slot: float, t: float):
 
 
 def move(S, post_id: str, at: float, force: bool = False) -> dict:
-    it, plat, p = find(S, post_id)
-    if not p:
-        raise KeyError("That post isn't scheduled any more.")
-    if p.get("state") in ("checking", "posting", "verifying", "handing"):
-        raise ValueError("It's posting now.")
-    if p.get("state") == "posted":
-        raise ValueError("It's already posted.")
-    if p.get("state") == HANDED:
-        site = "TikTok" if plat == "tiktok" else "YouTube"
-        raise ValueError(f"It's scheduled in {site} Studio: change its time there. Clip Radar can't move it.")
-    t = now()
-    at = float(at)
-    if at < t + schedule.EARLIEST:
-        raise ValueError("Pick a time at least a minute from now.")
-    if not force:
-        bad = schedule.fits(schedule.load(), plat, at, taken(S, plat, but=post_id))
-        if bad:
-            raise ValueError(bad)
     with _lock:
+        it, plat, p = find(S, post_id)
+        if not p:
+            raise KeyError("That post isn't scheduled any more.")
+        if p.get("state") in ("checking", "posting", "verifying", "handing"):
+            raise ValueError("It's posting now.")
+        if p.get("state") == "posted":
+            raise ValueError("It's already posted.")
+        if p.get("state") == HANDED:
+            site = "TikTok" if plat == "tiktok" else "YouTube"
+            raise ValueError(f"It's scheduled in {site} Studio: change its time there. Clip Radar can't move it.")
+        t = now()
+        at = float(at)
+        if at < t + schedule.EARLIEST:
+            raise ValueError("Pick a time at least a minute from now.")
+        if not force:
+            bad = schedule.fits(schedule.load(), plat, at, taken(S, plat, but=post_id))
+            if bad:
+                raise ValueError(bad)
         _place(p, at, t)
         p.pop("moved_from", None)
     _persist(S)
@@ -260,18 +260,18 @@ def move(S, post_id: str, at: float, force: bool = False) -> dict:
 
 
 def remove(S, post_id: str, forget: bool = False) -> dict:
-    it, plat, p = find(S, post_id)
-    if not p:
-        raise KeyError("That post isn't scheduled any more.")
-    if p.get("state") == "handing":
-        raise ValueError(f"It's being handed to {'TikTok' if plat == 'tiktok' else 'YouTube'} now. Let it finish.")
-    if p.get("state") == HANDED and not forget:
-        site = "TikTok" if plat == "tiktok" else "YouTube"
-        raise ValueError(f"It's scheduled in {site} Studio, so {site} will post it whatever Clip Radar does. Delete or change it "
-                         f"there; then Forget it here.")
-    if p.get("state") in ("checking", "posting", "verifying"):
-        raise ValueError("It's posting now. Let it finish, or cancel the upload in Exports.")
     with _lock:
+        it, plat, p = find(S, post_id)
+        if not p:
+            raise KeyError("That post isn't scheduled any more.")
+        if p.get("state") == "handing":
+            raise ValueError(f"It's being handed to {'TikTok' if plat == 'tiktok' else 'YouTube'} now. Let it finish.")
+        if p.get("state") == HANDED and not forget:
+            site = "TikTok" if plat == "tiktok" else "YouTube"
+            raise ValueError(f"It's scheduled in {site} Studio, so {site} will post it whatever Clip Radar does. Delete or change it "
+                             f"there; then Forget it here.")
+        if p.get("state") in ("checking", "posting", "verifying"):
+            raise ValueError("It's posting now. Let it finish, or cancel the upload in Exports.")
         it["sched"].pop(plat, None)
         if not it["sched"]:
             it.pop("sched", None)
@@ -282,18 +282,18 @@ def remove(S, post_id: str, forget: bool = False) -> dict:
 
 def post_now(S, post_id: str) -> dict:
     """Post it now (Post now): no sign-in check first (the upload waits for you to sign in), no gap rule."""
-    it, plat, p = find(S, post_id)
-    if not p:
-        raise KeyError("That post isn't scheduled any more.")
-    if p.get("state") in ("checking", "posting", "verifying"):
-        raise ValueError("It's posting now.")
-    if p.get("state") == "posted":
-        raise ValueError("It's already posted.")
-    if p.get("state") in (HANDED, "handing"):
-        raise ValueError(f"It's scheduled in {'TikTok' if plat == 'tiktok' else 'YouTube'} Studio: post it from there if you want it now.")
-    if not _done(it):
-        raise ValueError("The clip isn't rendered yet.")
-    with _lock:
+    with _lock:           # 6.63.0: looked at inside the lock: two clicks at once both saw it waiting, and it went out twice
+        it, plat, p = find(S, post_id)
+        if not p:
+            raise KeyError("That post isn't scheduled any more.")
+        if p.get("state") in ("checking", "posting", "verifying"):
+            raise ValueError("It's posting now.")
+        if p.get("state") == "posted":
+            raise ValueError("It's already posted.")
+        if p.get("state") in (HANDED, "handing"):
+            raise ValueError(f"It's scheduled in {'TikTok' if plat == 'tiktok' else 'YouTube'} Studio: post it from there if you want it now.")
+        if not _done(it):
+            raise ValueError("The clip isn't rendered yet.")
         p.update(state="scheduled", why="", go=now(), checked=now(), now=True)
         p["seen"] = sorted(set(p.get("seen") or []) | set(_posted_ids(it, plat)))
         _start_post(S, it, plat, p)

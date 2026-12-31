@@ -396,6 +396,38 @@ sys.modules["pystray"] = None
 check("tray: no icon possible, show says so instead of raising", tray.show(lambda: None, lambda: None) is False)
 del sys.modules["pystray"]
 
+# ---- 6.63.0: Post now twice at the same moment uploads once
+reset()
+clock("2026-11-30T12:00")
+S = FakeS()
+two = item(S)
+pid2 = poster.schedule_post(S, two, "tiktok")["id"]
+real_find, both = poster.find, threading.Barrier(2)
+
+
+def slow_find(*a):
+    got = real_find(*a)
+    try:
+        both.wait(0.5)               # both clicks get here before either goes on, unless one has to wait for the other
+    except threading.BrokenBarrierError:
+        pass
+    return got
+
+
+def click():
+    try:
+        poster.post_now(S, pid2)
+    except ValueError:
+        pass
+
+
+poster.find = slow_find
+clicks = [threading.Thread(target=click) for _ in range(2)]
+[c.start() for c in clicks]
+[c.join() for c in clicks]
+poster.find = real_find
+check("Post now twice at once: one upload", len(log["uploads"]) == 1, log["uploads"])
+
 poster.NOW[0] = None
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)

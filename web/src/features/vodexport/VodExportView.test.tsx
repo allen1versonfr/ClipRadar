@@ -286,6 +286,22 @@ describe('Export VOD', () => {
     await waitFor(() => expect(calls.filter(([p]) => p === '/api/vodexport/youtube').at(-1)?.[1]).toMatchObject({ auto: false }))
   })
 
+  it('6.63.0: an upload that may be out already is asked about before it goes up again', async () => {
+    const calls: Array<[string, unknown]> = []
+    const base = server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true }] })
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const r = await base(path, init)
+      return path === '/api/vodexport/youtube' && !String(init?.body).includes('"again":true') ? new Response('{"maybe_out":true}', { status: 200 }) : r
+    }))
+    render(<ConfirmProvider><ToastProvider><VodExportView /></ToastProvider></ConfirmProvider>)
+    fireEvent.click(await screen.findByTestId('vodx-yt-upload'))
+    const yes = await screen.findByTestId('confirm-yes')
+    expect(calls.filter(([p]) => p === '/api/vodexport/youtube')).toHaveLength(1)
+    fireEvent.click(yes)
+    await waitFor(() => expect(sent(calls, '/api/vodexport/youtube')).toBeDefined())
+    await waitFor(() => expect(calls.filter(([p]) => p === '/api/vodexport/youtube').at(-1)?.[1]).toMatchObject({ again: true, auto: true }))
+  })
+
   it('keeps both Studio buttons disabled while an upload request is starting', async () => {
     const calls: Array<[string, unknown]> = []
     const responses = server(calls, { ...VIEW, videos: [{ ...VIDEO, exported: true }] })

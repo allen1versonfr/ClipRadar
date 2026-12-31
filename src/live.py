@@ -52,6 +52,7 @@ import numpy as np
 import engine
 
 import analysis
+import locations
 import missed
 import procjob
 
@@ -290,6 +291,11 @@ class LiveSession:
         # the whole stream as one video when it's over: every piece kept, not just the buffer (_save_vod).
         # state: off | keeping | stopped (disk nearly full: kept up to "upto" seconds) | saving | saved | failed
         self.save_vod = bool(save_vod)
+        # 6.63.0: until it's saved, the pieces are the only copy of the stream: a mark keeps Clear temporary files and the
+        # automatic cleanup off them, after a failed save and a restart too
+        if self.save_vod and self.temp_buffer and ((resume or {}).get("vod") or {}).get("state") != "saved" \
+                and (not resume or os.listdir(self.seg_dir)):
+            open(os.path.join(os.path.dirname(self.seg_dir), locations.UNSAVED), "w").close()
         self.vod = {"state": "keeping" if self.save_vod else "off", "upto": None, "path": "", "title": "",
                     "duration": 0.0, "note": "" if self.save_vod else save_vod_note}
         self._vod_upto: Optional[int] = None   # pieces kept for it once the disk got full (None: all of them)
@@ -382,7 +388,6 @@ class LiveSession:
         if self.prep_songs and self.save_vod and self.events is not None:
             try:
                 import livesongs
-                import locations
                 if livesongs.available():
                     self.songs = livesongs.LiveSongs(lambda: self.segments, locations.temp_dir("songs"), log=self.log)
             except Exception:
@@ -1587,6 +1592,9 @@ class LiveSession:
         shutil.rmtree(self.seg_dir, ignore_errors=True)
         if self.temp_buffer:
             try:
+                mark = os.path.join(os.path.dirname(self.seg_dir), locations.UNSAVED)
+                if os.path.exists(mark):
+                    os.remove(mark)
                 os.rmdir(os.path.dirname(self.seg_dir))
             except OSError:
                 pass
@@ -1611,7 +1619,6 @@ class LiveSession:
     def _vod_root(self) -> str:
         """Where the saved stream goes: Settings › Storage › VODs › Recorded streams (5.33.0: apart from the exports; 5.7.1:
         it was hidden in the Downloads location as a vod.mp4 in a folder of its own)."""
-        import locations
         root = locations.recorded_dir()
         try:
             os.makedirs(root, exist_ok=True)

@@ -95,6 +95,14 @@ def read_json(path: str, default=None):
         return default
 
 
+def file_gone(path: str) -> bool:
+    """Whether a file was deleted: it isn't there, and its drive is. On a drive that isn't plugged in it's only away."""
+    if not path:
+        return True
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    return not os.path.isfile(path) and (not drive or os.path.exists(drive + os.sep))
+
+
 def read_kept(path: str, what: str) -> Optional[dict]:
     """A file saved with write_kept: the file, else its backup (<path>.bak), else None.
 
@@ -243,7 +251,7 @@ def restore_queue(data) -> list:
             continue
         st = it.get("status")
         if st == "done":
-            if not it.get("path") or not os.path.isfile(it["path"]):
+            if file_gone(it.get("path") or ""):          # 6.63.0: on an unplugged drive it stays, for when it's back
                 # 5.11.0: a clip with a post scheduled stays, so its post says the file is gone (Needs you) instead of
                 # vanishing with it
                 sched = it.get("sched") if isinstance(it.get("sched"), dict) else {}

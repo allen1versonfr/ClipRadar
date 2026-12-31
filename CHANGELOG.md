@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.63.0] - 31/12/2026
+
+### Fixed
+- **No second post after an upload is cut off.** When Clip Radar was closed, cancelled or hit an error after it had pressed Post or
+  Publish, it forgot that it had. A scheduled post then went out again. It now says the clip may be out already and doesn't repeat it by
+  itself. Uploading a whole VOD again asks you first.
+- **Post now pressed twice at the same moment** starts one upload, not two.
+- **Captions, titles and descriptions you type in Exports are kept as you type.** Schedule, Schedule all and Post selected used the old
+  words.
+- **Clear temporary files and the automatic cleanup leave the recorded pieces of a stream alone** until the stream is saved as a video,
+  also after a failed save and a restart. Clear temporary files says how much it left and where.
+- **Delete clips and Delete VODs keep your review** of recorded streams and of videos opened from your PC, as long as the video is there.
+- **Finished clips stay in Exports when their drive isn't plugged in** as Clip Radar starts.
+- **Your targets survive a failed read of their file.** They have a backup copy now.
+
 ## [6.62.0] - 31/12/2026
 
 ### Added

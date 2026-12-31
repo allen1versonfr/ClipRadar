@@ -279,8 +279,8 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
     if it.get("result_kind"):
         import thumbnail
         opts["thumbnail"] = thumbnail.for_upload(it.get("path", ""))    # 6.40.0: a segment's or a compilation's own
+    import posting
     try:
-        import posting
         with studio_auto.in_background(bool(cfg.get("background"))):
             r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
                                             posting.kept_step(S, job, it, "yt", {"Setting YouTube's schedule": "schedule box",
@@ -294,6 +294,11 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         raise
     except studio_auto.StudioError as e:
         outcome.log("upload", "failed", site="youtube", step=e.step, **({"scheduled": "yes"} if quiet else {}))
+        if e.step in ("browser", "details") and it["yt"].get("step") == "publish":
+            # 6.63.0: the window was lost once Publish was pressed: it may be out, whatever step the error names
+            posting.stop(it["yt"], e.step, str(e), "YouTube")
+            _save_item(S, it)
+            raise RuntimeError(it["yt"]["error"]) from None
         if quiet:
             it["yt"].update(auto="failed", step=e.step, error=str(e))
             _save_item(S, it)
@@ -308,12 +313,12 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         raise RuntimeError(f"{e} The video is selected in File Explorer, so you can finish in {where}.") from None
     except engine.Cancelled:
         outcome.log("upload", "cancelled", site="youtube")
-        it["yt"].update(auto="failed", step="stopped", error="The upload was stopped before it finished.")
+        posting.stop(it["yt"], "stopped", "The upload was stopped before it finished.", "YouTube")
         _save_item(S, it)
         raise
     except Exception as e:
         outcome.log("upload", "failed", site="youtube", step="error")
-        it["yt"].update(auto="failed", step="browser", error=str(e)[:300] or type(e).__name__)
+        posting.stop(it["yt"], "browser", str(e)[:300] or type(e).__name__, "YouTube")
         _save_item(S, it)
         raise
     outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
