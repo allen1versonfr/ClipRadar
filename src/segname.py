@@ -26,6 +26,8 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from typing import Optional
+
 _WORD = re.compile(r"[^\W\d_][^\W_]*(?:'[^\W\d_]+)?", re.UNICODE)
 
 # Twitch categories that aren't games: what the streamer does in them (anything else is a game)

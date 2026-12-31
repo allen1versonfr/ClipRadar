@@ -122,7 +122,7 @@ describe('Settings', () => {
   it('asks before updating, and does nothing on Cancel', async () => {
     renderSettings()
     const upd = panel('set-updates')
-    expect((await upd.findByTestId('upd-state')).textContent).toBe('Version 4.17.0 is available.')
+    await waitFor(() => expect(upd.getByTestId('upd-state').textContent).toBe('Version 4.17.0 is available.'))
     fireEvent.click(upd.getByRole('button', { name: 'Update now' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Update to Clip Radar 4.17.0?' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
