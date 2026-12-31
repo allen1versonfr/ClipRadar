@@ -3,6 +3,15 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.68.0] - 31/12/2026
+
+### Changed
+- **Clips with captions or a title render faster, with the same picture.** Captions were drawn on each frame after its cropping,
+  blur and colours, one step waiting for the other. Now FFmpeg does both at once. Measured on an RX 7600 XT with a 1080p60 video:
+  a Square blur clip renders at 2.1 times real time instead of 1.5, a Cam + game clip at 2.2 instead of 1.9. With three clips
+  rendering at once the gain is about 13%, and a long export is as before (the graphics card's encoder is its limit). An older
+  FFmpeg that can't do this, or a render that fails this way, draws them the way it was before.
+
 ## [6.67.0] - 31/12/2026
 
 ### Changed

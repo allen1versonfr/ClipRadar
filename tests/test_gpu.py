@@ -169,6 +169,51 @@ if engine.which("ffmpeg"):
     d = {}
     engine.render_clip(SRC, 1.0, 3.0, os.path.join(TMP, "cpu.mp4"), o_cpu, title="", log=lambda m: None, diag=d)
     check("GPU turned off in Settings: nothing on the GPU", "-hwaccel" not in d["cmd"] and d["encoder"] == "libx264")
+
+    # ------------------------------------------------------------ 6.68.0: the captions in a filter graph of their own
+    PNG = os.path.join(TMP, "mark.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=80x40", "-frames:v", "1", PNG], check=True)
+    SAID = [{"start": i * 0.4, "end": i * 0.4 + 0.35, "word": w} for i, w in enumerate("chat went crazy about it".split())]
+    real_split = render_mod.captions_apart
+
+    def captioned(name, chain, layout="square", words=SAID, title="A title", **kw):
+        """(frame hashes with their times, the render's report) of a clip with captions, title and look."""
+        engine._encoder_cache.clear()
+        if chain is not None:
+            engine._encoder_cache["chain"] = chain
+        out, diag = os.path.join(TMP, name), {}
+        engine.render_clip(SRC, 1.0, 3.0, out, engine.RenderOpts(layout=layout, hw_encode=False, speed="fast", look="vivid", **kw),
+                           title=title, words=words, diag=diag)
+        md5 = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-map", "0", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
+        return md5, diag
+
+    graphs = lambda d: d["cmd"].count("-filter_complex")      # noqa: E731
+    check("this FFmpeg's graphs chain, or it's known not to", isinstance(render_mod._graphs_chain(), bool))
+    can = render_mod._graphs_chain()
+    mark = {"kind": "image", "image": PNG, "pos": "tl", "size": 100, "opacity": 70, "margin": 40, "start": 0.0, "end": 0.0}
+    for what, kw in (("square", {}), ("whole frame, smaller, with a picture watermark", {"layout": "full", "scale": 0.5, "wm_marks": [mark]})):
+        one, d1 = captioned("one.mp4", False, **kw)
+        two, d2 = captioned("two.mp4", None, **kw)
+        check(f"captions apart ({what}): the same picture, sound and times as in one graph", one == two and one.count("\n") > 50)
+        check(f"captions apart ({what}): two graphs when FFmpeg can, one when it can't", graphs(d1) == 1 and graphs(d2) == (2 if can else 1),
+              (graphs(d1), graphs(d2), can))
+    _, d = captioned("plain.mp4", True, words=[], title="")
+    check("nothing to draw: one graph", graphs(d) == 1, d["cmd"][:300])
+    try:
+        render_mod.captions_apart = lambda vf, sub: ["[0:v]no_such_filter[v]"]
+        same, d = captioned("again.mp4", True)
+    finally:
+        render_mod.captions_apart = real_split
+    check("two graphs that fail: made again in one, and the attempt says so", same == captioned("one.mp4", False)[0]
+          and graphs(d) == 1 and "drawn in one go" in d["fallback"], d.get("fallback"))
+    real_ff = render_mod.ffmpeg
+    try:
+        render_mod.ffmpeg = lambda: "no-such-ffmpeg"
+        engine._encoder_cache.clear()
+        check("an FFmpeg that can't chain graphs: one graph", render_mod._graphs_chain() is False)
+    finally:
+        render_mod.ffmpeg = real_ff
+        engine._encoder_cache.clear()
 else:
     print("[skip] no FFmpeg: renders not checked")
 

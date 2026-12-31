@@ -81,7 +81,8 @@ MOVED = {
                "read_through", "_crop_failed", "_graph_failed", "LOOKS", "look_filter", "look_values", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
                "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph", "without_voice",
                "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM",
-               "_AMF_SPEED", "_HW_Q", "_QSV_SPEED"],
+               "_AMF_SPEED", "_HW_Q", "_QSV_SPEED",
+               "_graphs_chain", "captions_apart"],      # 6.68.0
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",

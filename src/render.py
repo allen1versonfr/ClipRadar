@@ -1428,6 +1428,26 @@ def _probe_hw(key: str, choices: list):
         return result
 
 
+def _graphs_chain() -> bool:
+    """Whether this FFmpeg can feed one filter graph from another (7.1 and later): tried once, on a few small frames."""
+    with _encoder_probe_lock:
+        if "chain" not in _encoder_cache:
+            try:
+                run([ffmpeg(), "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=black:s=64x64:d=0.2", "-filter_complex", "[0:v]null[mid]",
+                     "-filter_complex", "[mid]null[v]", "-map", "[v]", "-f", "null", "-"], timeout=20)
+                _encoder_cache["chain"] = True
+            except Exception:       # noqa: BLE001  an older FFmpeg: everything in one graph, as before
+                _encoder_cache["chain"] = False
+        return _encoder_cache["chain"]
+
+
+def captions_apart(vf: str, sub: str) -> list:
+    """The filter graph as two, cut just before the captions and title are drawn. FFmpeg runs each graph on a thread of its
+    own, so the next frame is cropped and blurred while the captions go on this one: a third faster, the same picture."""
+    i = vf.find("," + sub) if sub else -1
+    return [vf] if i < 0 else [vf[:i] + "[uncaptioned]", "[uncaptioned]" + vf[i + 1:]]
+
+
 # 6.45.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
 # and High quality made the same file). AMF's -quality and QSV's -preset, by the speed's own name (wide_* too).
 # Balanced keeps what every render had before; AMF has no step above "quality", so High differs by its quality number
@@ -1958,6 +1978,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     tmp_path = os.path.join(work, tmp_name)
 
     responsive_budget = RESPONSIVE_CPU_THREADS[0] if threads is None else 0
+    apart = bool(sub) and _graphs_chain()       # the captions in a graph of their own (captions_apart)
 
     def encode(enc_args: list, hwdec: bool = False):
         budget = 0
@@ -1978,7 +1999,10 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             cmd += ["-t", f"{length:.3f}", "-i", audio_src]
         if fx:
             cmd += ["-i", fx_path]
-        cmd += ["-filter_complex", vf, "-map", "[v]"]
+        # one graph while a game keeps the CPU's threads down (budget): two would use more of them
+        for graph in captions_apart(vf, sub) if apart and not budget else [vf]:
+            cmd += ["-filter_complex", graph]
+        cmd += ["-map", "[v]"]
         if af:
             cmd += ["-map", "[a]", *acodec, "-ar", "48000"]
         elif info["has_audio"]:
@@ -2177,6 +2201,11 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 diag.update(kept)               # the attempt shows the first failure, not the fallback's
                 raise RuntimeError(f"ffmpeg render failed: the layout ({chosen}) couldn't be built, and {used} failed "
                                    f"too.\n{first['reason']}\n\n{used}:\n{_ffmpeg_reason(err)}")
+        if code != 0 and apart:
+            log("The render failed with the captions drawn apart; trying again in one go.")
+            apart = False
+            diag["fallback"] = (diag.get("fallback", "") + "; " if diag.get("fallback") else "") + "captions apart failed, drawn in one go"
+            code, err = encode(enc_args, hwdec)
         # Looked at once per file written: before 4.49 this ran twice on every render (black_start was called
         # before the hwdec test, then again on the same file), 3 FFmpeg launches each time, while the clip waited
         black = code == 0 and black_start(tmp_path, length)
