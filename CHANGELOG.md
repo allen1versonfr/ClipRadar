@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.54.0] - 30/12/2026
+
+### Added
+- **What it missed now counts live recordings.** A day after a Twitch recording ends, Clip Radar looks up which clips viewers
+  made of that broadcast and compares them with the moments it found. It allows for ads and lost connections, and leaves out
+  clips it can't place. The first start does this for recordings from the last 60 days, in the background. These clips never
+  change how a recording's moments are ranked. It needs the broadcast to be saved as a VOD on Twitch.
+
 ## [6.53.0] - 30/12/2026
 
 ### Added

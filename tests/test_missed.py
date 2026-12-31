@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -145,6 +146,78 @@ s = missed.summary()
 check("so is every reason", len(s["missed"]) == 6 and all(m["why"] for m in s["missed"]), s)
 streamers.forget("jason", history=True)
 check("forgetting a streamer's history forgets these too", missed.summary()["clipped"] == 0, missed.summary())
+
+# 6.54.0: a live recording. It joined 40 s into the broadcast, and lost 1,000 s after its second 700
+T0 = float(int(time.time()) - 3 * 86400)
+
+
+def lm(i, at, lost, **kw):
+    return dict({"moment": i, "id": i, "kind": "hype", "at": at, "peak": 30, "start": 10, "end": 40, "abs_start": at - 20, "abs_end": at + 10,
+                 "orig": [10, 40], "title": f"live {i}", "state": "todo", "live": "abc", "foundBy": "6.53.0", "manual": False,
+                 "created": T0 + at + lost + 60, "lat": {"ingest": 10, "detect": 45, "context": 5, "cut": 1}}, **kw)
+
+
+LIVE = [lm(1, 300, 0), lm(2, 700, 0), lm(3, 900, 1000), lm(4, 1500, 1000), lm(5, 3000, 1000), lm(6, 2500, 1000, manual=True, foundBy="")]
+VOD = {"vod": "2900000002", "created": T0 - 40, "format": 2, "clips": [
+    v(320, 345, 900, "before the loss"), v(1930, 1945, 900, "after the loss"), v(2240, 2270, 900, "missed live"),
+    v(1300, 1330, 900, "in the hole"), v(3520, 3545, 900, "you added it"), v(9000, 9030, 900, "after it ended")]}
+got = missed.of_live(LIVE, T0, VOD)
+check("viewers' clips are placed in the recording, also after a lost stretch", [(r[2], r[0], r[5], r[6]) for r in got] == [
+    ("before the loss", 280, 1, 0), ("after the loss", 890, 1, 0), ("missed live", 1200, 0, 0), ("you added it", 2480, 0, 1)], got)
+check("without airing times nothing is placed", missed.of_live([dict(d, lat={}) for d in LIVE], T0, VOD) == [])
+check("a moment you deleted was still suggested", missed.of_live(LIVE, T0, VOD, [{"start": 1190, "end": 1235}])[2][5] == 1)
+
+import twitchclips  # noqa: E402
+asked: list = []
+ANSWER: dict = {"vods": OSError("offline")}
+
+
+def vods_of(login, timeout=8.0):
+    asked.append(login)
+    if isinstance(ANSWER["vods"], Exception):
+        raise ANSWER["vods"]
+    return ANSWER["vods"]
+
+
+twitchclips.vods_of = vods_of
+twitchclips.fetch = lambda vod, *a, **k: asked.append(vod) or VOD
+ledger.ASK_EVERY = 0.01
+lwd = os.path.join(WORK, "live_jason_x")
+os.makedirs(lwd)
+for name, d in (("meta.json", {"live": True, "live_id": "abc", "source": "https://www.twitch.tv/jason", "streamer": "jason", "title": "a live stream",
+                               "started_at": T0}), ("moments.json", {"v": 1, "moments": LIVE})):
+    with open(os.path.join(lwd, name), "w", encoding="utf-8") as f:
+        json.dump(d, f)
+ledger._state["roots"] = [WORK]
+
+
+def look():         # what the ten-minute pass does (a pass someone waits for asks Twitch nothing)
+    ledger.catch_up(wait=True)
+    c = sqlite3.connect(os.path.join(DATA, "ledger.db"))
+    ledger._fill_live_clips(c, None)
+    c.close()
+
+
+look()
+check("Twitch can't be asked: nothing yet", asked == ["jason"] and missed.summary()["clipped"] == 0, asked)
+ANSWER["vods"] = [("2900000002", T0 - 40, 12000.0)]
+look()
+s = missed.summary()
+check("a live recording shows up in What it missed", (s["streams"], s["clipped"], s["found"]) == (1, 4, 2)
+      and {m["title"] for m in s["missed"]} == {"missed live", "you added it"}, s)
+check("nothing was written in the recording's folder", sorted(os.listdir(lwd)) == ["meta.json", "moments.json"])
+n = len(asked)
+look()
+check("each recording is asked about once", len(asked) == n, asked)
+wd = os.path.join(WORK, "twitch_2900000002")
+os.makedirs(wd)
+save("meta.json", {"source": "https://www.twitch.tv/videos/2900000002", "streamer": "jason", "title": "its VOD", "duration": 12000})
+save("project.json", dict(PROJ, source="https://www.twitch.tv/videos/2900000002", clips=[]))
+save("twitch_clips.json", VOD)
+ledger.folder_saved(wd)
+ledger.flush(30)
+s = missed.summary()
+check("its VOD, opened too, isn't counted twice", (s["streams"], s["clipped"]) == (1, 6), s)
 ledger.stop(10)
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")

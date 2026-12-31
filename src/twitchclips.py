@@ -61,6 +61,21 @@ def created_at(vod_id: str, timeout: float = 8.0) -> Optional[float]:
     return created_epoch(v.get("createdAt"))
 
 
+def vods_of(login: str, timeout: float = 8.0) -> list:
+    """6.54.0: a channel's saved broadcasts, newest first: [(vod id, started, seconds)]. Raises when Twitch can't be asked."""
+    d = _gql('query{user(login:%s){videos(first:%d,type:ARCHIVE,sort:TIME){edges{node{id createdAt lengthSeconds}}}}}'
+             % (json.dumps(login), PER_PAGE), timeout)
+    if not isinstance(d.get("data"), dict):
+        raise OSError("Twitch gave no answer")
+    out = []
+    for e in ((d["data"].get("user") or {}).get("videos") or {}).get("edges") or []:
+        n = e.get("node") or {}
+        t = created_epoch(n.get("createdAt"))
+        if t and n.get("id"):
+            out.append((str(n["id"]), t, float(n.get("lengthSeconds") or 0)))
+    return out
+
+
 def _period(created_iso: str, now: Optional[float] = None) -> str:
     """The shortest of Twitch's clip periods that covers a VOD this old."""
     try:

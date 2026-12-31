@@ -10,6 +10,7 @@ so unlike the ranking test, one person clipping twice counts too.)
 
 from __future__ import annotations
 
+import bisect
 import json
 from typing import Optional
 
@@ -18,6 +19,7 @@ PAYOFF_S = 10.0         # the end of the most viewed clip: where the moment itse
 MIN_CLIPS, MIN_VIEWS = 2, 500
 LIST = 30               # how many missed moments the panel lists
 NO_PEAK = 0.5           # a score up to this isn't a moment at all (analysis.moment_scores)
+LOST_S = 10.0           # a recording missing this much more at one moment than at the one before has a hole between them
 # why a moment wasn't suggested (6.53.0). cut: a suggestion is there and leaves its payoff out. edge: in the first or last
 # minute, which an automatic list skips. merged: too close to a suggestion to be a clip of its own. below: it scored,
 # under the list's bar. full: it was over the bar, and others took the places on the list
@@ -92,6 +94,45 @@ def of_project(proj: dict, viewers: dict, duration: Optional[float] = None) -> O
         if i not in taken and not any(_over(f, a, b) for f in found):
             rows.append((a, b, str(d.get("title") or "")[:140], 0, 0, 0, 1))
     return rows
+
+
+def of_live(moments: list, started_at: float, viewers: dict, suggested: Optional[list] = None) -> list:
+    """6.54.0: of_project's rows for a live recording, from the clips viewers made of the broadcast's VOD. Only to see what
+    was missed: nothing here ranks a recording. suggested: more moments Clip Radar found ({start, end} in the recording).
+
+    A recording is shorter than the broadcast: ads are left out, and a lost connection leaves a hole (53 minutes on one
+    stream), so a VOD's time minus the recording's start is wrong after one. Each live moment knows when it aired (created
+    less its latencies), which gives how much was missing by then. A clip between two moments that disagree by more than
+    LOST_S may be in the hole, and one after the last moment may be after the recording ended: both are left out. Measured
+    2026-12-30 by matching sound on 7 streams: within 4.1 s (docs/plans/ledger-full-use.md)."""
+    marks = [(0.0, 0.0)]            # (seconds since started_at when it aired, seconds missing by then)
+    ds, end = [], 0.0
+    for d in moments:
+        try:
+            a, b, at = float(d["abs_start"]), float(d["abs_end"]), float(d["at"])
+            ds.append({"start": a, "end": b, "manual": d.get("manual"), "title": d.get("title")})
+            lat = d["lat"]
+            aired = float(d["created"]) - sum(float(lat[k]) for k in ("ingest", "detect", "context")) - started_at
+        except (KeyError, TypeError, ValueError):
+            continue
+        marks.append((aired, aired - at))
+        end = max(end, aired + b - at)
+    if len(marks) < 2:
+        return []
+    marks.sort()
+    lead = started_at - float(viewers.get("created") or started_at)
+    clips = []
+    for c in viewers.get("clips") or []:
+        t = float(c["end"]) - lead
+        if not 0 < t <= end:
+            continue
+        i = bisect.bisect_right(marks, (t, float("inf")))
+        before, after = marks[i - 1], marks[min(i, len(marks) - 1)]
+        if abs(after[1] - before[1]) > LOST_S:
+            continue
+        lost = min(before, after, key=lambda m: abs(m[0] - t))[1]
+        clips.append(dict(c, start=max(0.0, float(c["start"]) - lead - lost), end=t - lost))
+    return of_project({"clips": ds + list(suggested or [])}, {"clips": clips}) or []
 
 
 def explain(an, proj: dict, viewers: dict) -> list:
