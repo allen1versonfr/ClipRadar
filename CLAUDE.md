@@ -18,7 +18,8 @@
 - **Every session must use `python scripts/dev.py` for the steps below, never by hand** (the owner's rule, 31/12/2026):
   `tree NAME BRANCH` for a new checkout, `test` and `web` for tests, `bump X.Y.Z` for a new version, `check` before every
   push, `ci PR` to wait for checks and read why one failed, `release PR` to merge and release (what may be released is
-  decided as before), `lab SCRIPT` to try a bug on a throwaway app with made-up uploads, `export VIDEO` for one export.
+  decided as before), `lab SCRIPT` to try a bug on a throwaway app with made-up uploads, `export VIDEO` for one export,
+  `ledger` for how far the owner's ledger is.
   When a step does something wrong or is missing, fix or add it in `scripts/dev.py`, with a test, instead of scripting
   around it: a step done by hand for the third time becomes a command. A branch from before it: merge `main` in first.
 - **Running tests on the owner's PC.** `scripts/dev.py test` puts FFmpeg, ffprobe, yt-dlp and TwitchDownloaderCLI from the

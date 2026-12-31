@@ -45,6 +45,19 @@ for what, args in {"no checks yet": (pr, [], False), "one still running": (pr, o
                    "the last release still being built": (pr, ok, True)}.items():
     check(f"not merged: {what}", bool(dev.not_ready(*args)))
 
+import sqlite3  # noqa: E402
+c = sqlite3.connect(":memory:")
+c.executescript("""CREATE TABLE streams(stream_id, streamer); CREATE TABLE moments(moment_id, decision, feat);
+CREATE TABLE moment_links(a, b); CREATE TABLE events(subject, kind);
+CREATE TABLE viewer_moments(stream_id, found, why);
+INSERT INTO streams VALUES ('a', 'Nova'), ('b', 'nova'), ('c', 'kai');
+INSERT INTO moments VALUES (1, 'kept', 'x'), (2, 'kept', ''), (3, 'skipped', 'x'), (4, '', 'x'), (5, 'kept', 'x');
+INSERT INTO moment_links VALUES (1, 5); INSERT INTO events VALUES ('m:1', 'kept'), ('m:5', 'kept');
+INSERT INTO viewer_moments VALUES ('a', 0, 'below'), ('b', 0, 'below'), ('b', 0, 'cut'), ('c', 0, ''), ('c', 1, '');""")
+d = dev.ledger_counts(c)
+check("the ledger's counts: a missed moment without a reason and a keep without details or counted twice don't count towards the plan",
+      d == {"kept": 3, "skipped": 1, "missed": 4, "reasons": 3, "streams": 2, "streamers": 1, "keeps": 1, "why": [("below", 2), ("cut", 1)]}, d)
+
 script = os.path.join(tempfile.mkdtemp(prefix="vc_test_"), "try.py")
 with open(script, "w", encoding="utf-8") as f:
     f.write("import sys, paths, studio_auto, youtube_auto\n"

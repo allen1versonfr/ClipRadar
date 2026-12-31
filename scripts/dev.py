@@ -14,6 +14,8 @@ installer nor the portable version has it.
   python scripts/dev.py export VIDEO [--erase 10-40 ...] [--check-songs]
                                                 Export VOD on one file, without the app. --check-songs sends the erased
                                                 parts' sound to Shazam, as the app does
+  python scripts/dev.py ledger [FILE]           the owner's keeps, skips and missed moments, against what the ledger plan
+                                                (issue 325, steps 4 and 5) waits for. Only reads
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import os
 import re
 import runpy
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -332,6 +335,60 @@ def export(video: str, erase: list, songs: bool) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- the owner's ledger
+
+NEED = {"reasons": 300, "streams": 30, "streamers": 8, "keeps": 1600}        # docs/plans/ledger-full-use.md, steps 4 and 5
+
+
+def ledger_counts(c: sqlite3.Connection) -> dict:
+    one = lambda q: c.execute(q).fetchone()      # noqa: E731
+    kept, skipped = one("SELECT coalesce(sum(decision='kept'), 0), coalesce(sum(decision='skipped'), 0) FROM moments")
+    missed = "FROM viewer_moments v JOIN streams s ON s.stream_id = v.stream_id WHERE v.found = 0"
+    n, streams, streamers = one(f"SELECT count(*), count(DISTINCT v.stream_id), count(DISTINCT lower(s.streamer)) {missed} AND v.why <> ''")
+    return {"kept": kept, "skipped": skipped, "missed": one(f"SELECT count(*) {missed}")[0],
+            "reasons": n, "streams": streams, "streamers": streamers,
+            # as eval_decisions.py takes them: with what was measured of the clip and when, a live clip and its VOD's once
+            "keeps": one("SELECT count(*) FROM moments WHERE decision = 'kept' AND feat <> '' AND moment_id NOT IN "
+                         "(SELECT max(a, b) FROM moment_links) AND 'm:' || moment_id IN "
+                         "(SELECT subject FROM events WHERE kind IN ('kept', 'skipped'))")[0],
+            "why": c.execute(f"SELECT v.why, count(*) {missed} AND v.why <> '' GROUP BY 1 ORDER BY 2 DESC, 1").fetchall()}
+
+
+def ledger(path: str) -> int:
+    path = path or os.path.join(os.environ.get("LOCALAPPDATA") or "", "ClipRadar", "ledger.db")
+    if not os.path.isfile(path):
+        raise SystemExit(f"There's no ledger at {path}.")
+
+    def read(p: str) -> dict:
+        c = sqlite3.connect(Path(p).absolute().as_uri() + "?mode=ro", uri=True, timeout=10)
+        try:
+            return ledger_counts(c)
+        finally:
+            c.close()
+    try:
+        d = read(path)
+    except sqlite3.OperationalError:            # closed without its helper files, which reading only can't make: from a copy
+        with tempfile.TemporaryDirectory(prefix="cr_ledger_") as tmp:
+            for end in ("", "-wal"):
+                if os.path.isfile(path + end):
+                    shutil.copy2(path + end, os.path.join(tmp, "ledger.db" + end))
+            c = sqlite3.connect(os.path.join(tmp, "ledger.db"))
+            try:
+                d = ledger_counts(c)
+            finally:
+                c.close()
+    print(f"Kept {d['kept']:,}, skipped {d['skipped']:,}, missed {d['missed']:,}.")
+
+    def line(label: str, keys: dict) -> None:
+        ready = all(d[k] >= NEED[k] for k in keys)
+        print(f"[{'ready' if ready else 'waits'}] {label}: " + ", ".join(f"{d[k]:,} of {NEED[k]:,} {what}" for k, what in keys.items()))
+    line("step 4, how moments are found", {"reasons": "missed moments with a reason", "streams": "streams", "streamers": "streamers"})
+    line("step 5, learning from keeps and skips", {"keeps": "keeps it can learn from"})
+    if d["why"]:
+        print("Why they were missed: " + ", ".join(f"{w} {n}" for w, n in d["why"]) + " (what each means: WHY in src/missed.py)")
+    return 0
+
+
 def main(argv: list) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
@@ -351,10 +408,11 @@ def main(argv: list) -> int:
     p.add_argument("video")
     p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
     p.add_argument("--check-songs", action="store_true")
+    sub.add_parser("ledger").add_argument("file", nargs="?", default="")
     a = ap.parse_args(argv)
     return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check,
             "ci": lambda: ci(a.pr), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
-            "export": lambda: export(a.video, a.erase, a.check_songs)}[a.cmd]()
+            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file)}[a.cmd]()
 
 
 if __name__ == "__main__":
