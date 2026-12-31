@@ -96,6 +96,13 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
       }
     } catch (e) { toast(err(e), 'err') }
   }
+  /** 6.62.0: every clip out of the video, matching what's picked above or not. Undo puts them back in their order. */
+  function clearAll() {
+    const { moments: had, best = false } = draft
+    setWatching(false)
+    setDraft(() => ({ moments: [], best: false }))
+    toast(`${plural(had.length, 'clip')} taken out.`, '', [{ label: 'Undo', fn: () => setDraft(d => ({ moments: [...new Set([...had, ...d.moments])], best })) }])
+  }
   /** 6.61.0: last month's best 10 of the streamer picked, wide, best first, with a name. Nothing is made or uploaded yet. */
   async function lastMonth() {
     const name = streamer || (d?.streamers.length === 1 ? d.streamers[0]!.name : '')
@@ -150,6 +157,8 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
               <button className="btn" onClick={() => void addBest()} disabled={!d?.total} data-testid="cp-best">Add the best {BEST}</button></Tip>
             <Tip text="Adds every clip that matches what’s picked above, in the order shown.">
               <button className="btn" onClick={() => void addAll()} disabled={allIn || !d?.total} data-testid="cp-all">Select all</button></Tip>
+            <Tip text="Takes every clip out of your video, also ones that don’t match what’s picked above. Its name and settings stay.">
+              <button className="btn" onClick={clearAll} disabled={running || !moments.length} data-testid="cp-none">Unselect all</button></Tip>
             <Tip text={`Starts a horizontal video with the ${BEST} highest scored clips from the picked streamer’s streams last month, best first. Fills in the name, YouTube description and thumbnail for you to check. Nothing uploads until you press Upload.`}>
               <button className="btn" onClick={() => void lastMonth()} disabled={running || !d} data-testid="cp-last-month">Best of last month</button></Tip>
           </div>
@@ -179,7 +188,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
             <Order clips={picked} onMove={place} onOut={toggle} disabled={running} />
             <div className="row wrap">
               <button className="btn sm" onClick={() => setWatching(!watching)} aria-pressed={watching} data-testid="cp-watch">{watching ? 'Stop watching' : 'Watch it through'}</button>
-              <button className="btn sm ghost" onClick={() => { setWatching(false); setDraft(() => ({ moments: [], best: false })) }} disabled={running}>Take all out</button>
+              <button className="btn sm ghost" onClick={clearAll} disabled={running}>Take all out</button>
             </div>
             <div className="cp-set"><span>Order</span><Seg label="Order" value={order} options={ORDERS} onChange={v => setDraft(() => (v === 'picked' ? { order: v, moments: picked.map(c => c.moment_id) } : { order: v }))} /></div>
             <div className="cp-set"><span>Shape</span><Seg label="Shape" value={draft.shape} options={SHAPES} onChange={v => setDraft(() => ({ shape: v }))} />

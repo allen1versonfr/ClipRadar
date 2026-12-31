@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.62.0] - 31/12/2026
+
+### Added
+- **Unselect all on Compilations**, next to Select all. It takes every clip out of your video, and Undo puts them back in the order you
+  had them. Take all out, under the clip list, has Undo now too.
+
 ## [6.61.0] - 31/12/2026
 
 ### Added
