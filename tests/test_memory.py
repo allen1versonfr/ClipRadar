@@ -199,6 +199,9 @@ for k in range(5):
     server.projects[f"p{k}"] = {"chat": store, "workdir": "", "video": ""}
 server.jobs["busy"] = {"id": "busy", "status": "running", "started": now - 99999, "pid": "p4"}
 server.jobs["old"] = {"id": "old", "status": "done", "started": now - 2 * 3600}
+server.jobs["open"] = {"id": "open", "kind": "analyze", "status": "done", "result": {"pid": "p3"}, "started": now - 9 * 3600, "ended": now - 8 * 3600}
+server.jobs["shut"] = dict(server.jobs["open"], id="shut", result={"pid": "gone"})
+server.jobs["old"]["kind"] = "render"
 server.jobs["new"] = {"id": "new", "status": "done", "started": now - 60}
 server.jobs["long"] = {"id": "long", "status": "done", "started": now - 3 * 3600, "ended": now - 60}   # 6.6.6
 server._render_projects.update(r1={"video": "a"}, r2={"video": "b"})
@@ -208,7 +211,8 @@ loaded = {k for k, pr in server.projects.items() if pr["chat"].loaded}
 check("idle projects' chat goes to disk, but not the two used last or one being worked on", loaded == {"p0", "p1", "p4"}, loaded)
 check("a project used a moment ago keeps its chat", (server.projects["p2"]["chat"]._get(), server.trim_memory(now))[0]
       and server.projects["p2"]["chat"].loaded)
-check("finished jobs go an hour after they end, running ones stay", set(server.jobs) == {"busy", "new", "long"}, set(server.jobs))
+check("finished jobs go an hour after they end, running ones stay, and the ones of videos still open (6.64.0: they left Review)",
+      set(server.jobs) == {"busy", "new", "long", "open"}, set(server.jobs))
 check("a project rebuilt only to render a clip goes once nothing queued needs it", set(server._render_projects) == {"r2"},
       set(server._render_projects))
 server.projects.clear()

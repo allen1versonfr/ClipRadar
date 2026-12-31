@@ -159,6 +159,34 @@ def test_failed_join_keeps_the_pieces():
     assert not any(f.startswith("vod") for _r, _d, fs in os.walk(WORK) for f in fs if "saving" in f)
 
 
+def test_stalled_ffmpeg_reconnects():
+    """6.64.0: a stream FFmpeg reads that stops sending: FFmpeg is stopped and the recording goes on to reconnect."""
+    import socket
+    s = session(False)
+    s.STALL = 1
+    with socket.create_server(("127.0.0.1", 0)) as quiet:          # answers, and never sends anything
+        s._run_ffmpeg(f"tcp://127.0.0.1:{quiet.getsockname()[1]}")
+    assert not s.stop_flag.is_set() and s._proc.poll() is not None
+    real = live.subprocess.Popen.poll                  # Windows can take a moment to say a killed program is gone
+    s = session(False)
+    s.STALL = 1
+    late = [3]
+
+    def slow(p):
+        got = real(p)
+        if got is not None and late[0]:
+            late[0] -= 1
+            return None
+        return got
+    live.subprocess.Popen.poll = slow
+    try:
+        with socket.create_server(("127.0.0.1", 0)) as quiet:
+            s._run_ffmpeg(f"tcp://127.0.0.1:{quiet.getsockname()[1]}")
+    finally:
+        live.subprocess.Popen.poll = real
+    assert not s.stop_flag.is_set(), "the recording isn't ended by it"
+
+
 def test_server_checks_for_room_first():
     import server
     import render_queue
@@ -234,7 +262,7 @@ def _glued():
     s.broadcast_id = "1234"
     vid = piece(s)
     server.projects["mom1"] = {"video": vid, "chat": [(1.0, "wow", "a", "")], "title": "m", "workdir": s.dir, "info": {},
-                               "live": s.id, "clips": [{"id": 1, "moment": 1, "state": "todo", "title": "Old"}]}
+                               "live": s.id, "clips": [{"id": 1, "moment": 1, "state": "todo", "title": "Old", "at": 1.0, "abs_start": 0.5, "abs_end": 1.5}]}
     s.moments.append("mom1")
     s._moment_n = 1
     return server, live_glue, s
@@ -265,6 +293,7 @@ def test_crash_keeps_the_clips():
     clip = server.projects["mom1"]["clips"][0]
     assert back.recorded == s.recorded and back._moment_n == 2 and back.moments == ["mom1"]
     assert (clip["state"], clip["title"]) == ("kept", "Mine"), clip
+    assert back.taken == [(0.5, 1.5)] and back.auto_peaks == [1.0], "6.64.0: it isn't clipped a second time"
     # closed again before it reached the stream: still the same broadcast, still there next time
     assert back.broadcast_id == "" and back.recording_of == "1234"
     back.pause_for_restart = True

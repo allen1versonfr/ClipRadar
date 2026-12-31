@@ -135,6 +135,14 @@ def read_kept(path: str, what: str) -> Optional[dict]:
             errorlog.record("data", msg, detail=path)
         except Exception:       # noqa: BLE001  never let logging stop the app from starting
             pass
+        if aside:               # 6.64.0: set aside once, not at every look
+            try:
+                if isinstance(bak, dict):
+                    write_json(path, bak)
+                else:
+                    os.remove(path)
+            except OSError:
+                pass
     return bak if isinstance(bak, dict) else None
 
 
@@ -210,7 +218,7 @@ def project_payload(pr: dict, video_sig: str) -> dict:
 def load_project(path: str, video_sig: str) -> Optional[dict]:
     """The saved review for this VOD, or None. A project saved for a different download of the
     video is set aside as project.old.json rather than applied to the wrong frames."""
-    data = read_json(path)
+    data = read_kept(path, "A video's review")
     if not isinstance(data, dict) or data.get("v") != PROJECT_V or not isinstance(data.get("clips"), list):
         return None
     if data.get("video") != video_sig:

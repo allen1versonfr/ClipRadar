@@ -95,6 +95,10 @@ d0.update(state="kept", title="My title", userTitle=True)
 server.queue.append({"id": "q1", "pid": pid, "clip_id": d0["id"], "status": "done", "workdir": pr["workdir"], "path": "x.mp4"})
 server.save_project(pid)
 
+one, two = {"status": "running"}, {"status": "running"}
+names = [vodexport.output_name(pr, VIDS, one), vodexport.output_name(dict(pr, video="other.mp4"), VIDS, two)]
+check("two exports at once of streams with one title get a name each (6.64.0)", names[0] != names[1], names)
+one["status"] = two["status"] = "done"
 export = os.path.join(VIDS, vodexport.output_name(pr, VIDS))
 shutil.copy2(video, export)
 with open(export, "ab") as f:

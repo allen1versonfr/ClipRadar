@@ -47,6 +47,7 @@ check("off unless turned on, and nothing sent is the defaults", autoexport.clean
 
 # ---- a made-up Export VOD
 class S:
+    SHUTTING_DOWN = [False]
     WORKROOT = os.environ["CLIPRADAR_WORK"]
     projects: dict = {}
     jobs: dict = {}
@@ -288,6 +289,28 @@ e = autoexport.load()[-1]
 check("a saved stream is put on the list with the session's choices and captions model", r[0] == "ran" and len(autoexport.load()) == n + 1
       and e["choices"]["music"] == "mute" and e["language"] == "en" and e["hw_encode"] is False and e["session"] == "lv1", e)
 check("waiting for the songs still being recognised", e["state"] == "waiting" and e["id"] in autoexport._waits)
+autoexport.remove(e["id"])
+
+# 6.64.0: Clip Radar closing in the middle of it: made the next time, not cancelled for good
+answers["scan"] = {"spans": SPANS, "named": 1.0, "everywhere": 1.0}
+real_export = vodexport.start_export
+
+
+def closed(S_, pid, b):
+    j = real_export(S_, pid, b)
+    j["status"] = "cancelled"
+    S.SHUTTING_DOWN[0] = True
+    return j
+
+
+vodexport.start_export = closed
+e = go({"on": True})
+S.SHUTTING_DOWN[0] = False
+check("closed while exporting: it's waiting for the next start", e["state"] == "queued" and (autoexport._next() or {}).get("id") == e["id"], e)
+vodexport.start_export = lambda *a: dict(real_export(*a), status="cancelled")
+e2 = go({"on": True})
+check("cancelled by you: it stays cancelled", e2["state"] == "cancelled", e2)
+vodexport.start_export = real_export
 autoexport.remove(e["id"])
 
 names = [st.name for st in autopilot_steps.STEPS]

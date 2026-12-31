@@ -20,8 +20,9 @@ import paths
 import persist
 
 KIND = "clipradar-settings"
-SETTINGS = ("export.json", "autoexport.json", "cleanup.json", "hashtags.json", "hotkey.json", "safety.json",
+SETTINGS = ("export.json", "cleanup.json", "hashtags.json", "hotkey.json", "safety.json",
             "titles.json", "youtube.json", "studio.json", "update.json", "gpu.json", "targets.json")
+# 6.64.0: not autoexport.json, the list of streams waiting to be exported: restoring settings put an old list over tonight's
 LEARNED = ("learning.json", "seglearn.json", "titlelearn.json", "camlearn.json")
 DROP = {"targets.json": ("alerted",)}          # which streams you were already told about: not a setting
 

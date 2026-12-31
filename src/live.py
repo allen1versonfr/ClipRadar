@@ -377,7 +377,8 @@ class LiveSession:
             try:
                 import audio_events
                 if audio_events.available():
-                    self.events = audio_events.Scanner()
+                    # 6.64.0: from where the recording got to: after a restart its laughter was put at the start of the stream
+                    self.events = audio_events.Scanner(len(self.fine) / analysis.FINE_HZ)
             except Exception:
                 self.events = None
         # Recognise songs while recording (5.8, livesongs.py): only for a stream that's saved whole, and with the
@@ -1154,9 +1155,13 @@ class LiveSession:
             elif time.time() - last_growth > self.STALL:
                 self.log(f"No new video for {int(self.STALL)}s, reconnecting")
                 p.kill()
+                try:
+                    p.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
                 break
             time.sleep(0.5)
-        if p.poll() is None:
+        if p.poll() is None and self.stop_flag.is_set():     # 6.64.0: a killed one that hadn't gone yet stopped the recording for good
             self.stop()
         self._ingest_new(final=True)
         if err_tail and not self.stop_flag.is_set():
