@@ -86,3 +86,21 @@ recording, not used for picking them, has 4 parts and none of them changed, so i
 Tried and left out: a smallest difference in the picture for any cut (it lost real changes on both downloads, whose rooms look alike), and
 the rule on streams with a known category (it lost one change). The signals together, fitted on the other streams, could drop 7 to 9 of the
 30 before losing more than one right cut. Rooms that look alike are not solved.
+
+## Very long parts, and the same room (issue 348, 31/12/2026, for 6.58.0)
+
+The two downloads were run again with their category hidden, the way a live recording of them would be. That cost far more than on the four
+recordings from one desk: 20 of 28 changes found became 11. The stretches on every stream found 18, but lost 2 to 4 right cuts on the desk
+recordings and cut a game into rounds. Looking for them only inside parts over an hour, with no game heard in them, keeps both:
+
+| | Desk recordings (4): found | Too many | of which mistakes | Category hidden (2): found | Too many |
+| --- | --- | --- | --- | --- | --- |
+| 6.56.1 | 21 of 25 | 30 | 16 | 11 of 28 | 2 |
+| 6.57.0 | 21 of 25 | 25 | 11 | 11 of 28 | 2 |
+| 6.58.0 | 21 of 25 | **22** | **8** | **18 of 28** | 4 |
+
+"Mistakes" are the cuts too many that show no real change in pictures taken either side of them, judged by eye. The others are real changes
+that were joined by hand.
+
+Where the second look finds nothing the camera stays put, and a cut with less than 0.3 between its two sides goes. On a fifth recording, not
+used for picking any of this, that removed 2 of its 3 cuts, and the pictures show the same room and activity either side of both.

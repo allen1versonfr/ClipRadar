@@ -388,6 +388,30 @@ def _edge_reason(row: np.ndarray, kind: float, model: Optional[dict]) -> str:
 FLASH_BACK = 60.0         # 5.42.0: a cut found by the picture or a new category moves back this far at most
 
 
+LONG_PART = 3600.0        # 6.58.0: a part longer than this gets a second look (_second_look); 45 to 75 minutes gave the same
+LONG_EDGE = 300.0         # and is cut no nearer than this to its ends
+
+
+def _second_look(ev: "Evidence", cuts: dict, by_start: list, starts: list, duration: float) -> list:
+    """6.58.0 (issue 348): more cuts inside the very long parts of a stream with no category known. Someone carrying the
+    camera around never switches the picture enough for the cuts above: whole evenings came out as parts of 2 hours. Not
+    where the words say a game is played: a map isn't a new activity. Two streams with their category hidden went from 11
+    of 28 changes found to 18, with 2 more cuts too many; four from one desk didn't change."""
+    edges, far, out = [0.0] + sorted(cuts) + [duration], None, []
+    for a, b in zip(edges, edges[1:]):
+        said = by_start[bisect.bisect_left(starts, a):bisect.bisect_left(starts, b)]
+        if b - a < LONG_PART or segname.spoken_game(segname._norm(" ".join(str(w.get("word", "")) for w in said)), (b - a) / 60.0):
+            continue
+        if far is None:
+            far = [k * segscan.STEP for k in segscan.stretches(ev.whole)]
+        for t in far:
+            if a + LONG_EDGE <= t <= b - LONG_EDGE:
+                t = _to_flash(ev, t)
+                near = by_start[bisect.bisect_left(starts, t - SNAP_SCREEN - 30):bisect.bisect_right(starts, t + SNAP_SCREEN + 30)]
+                out.append(snap(t, near, duration, SNAP_SCREEN))
+    return out
+
+
 def _to_flash(ev: "Evidence", t: float) -> float:
     """5.42.0: the moment the picture actually changes, in the minute before t. The switch is surest once the new
     activity has been on for a while, and Twitch's category is changed after the stream has: these parts started 20
@@ -550,7 +574,10 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         stay = set(segscan.worth(ev.whole, list(cuts), {t for t, (pp, why) in cuts.items() if pp > 1.0 or why not in ("screen", "pause")}, half=half))
         cuts = {t: c for t, c in cuts.items() if t in stay}
         if ev.look is None:             # with the category known the stretches are cut better already, and this lost one
-            back = {t for t in segscan.returns(ev.whole, list(cuts)) if cuts[t][0] <= 1.0 and cuts[t][1] != "game"}
+            more = _second_look(ev, cuts, by_start, starts, duration)
+            cuts.update({t: (0.55, "screen") for t in more})
+            # nothing more found: the camera stays put, and a cut with the same room either side isn't one
+            back = {t for t in segscan.returns(ev.whole, list(cuts), 0.0 if more else segscan.SAME_ROOM) if cuts[t][0] <= 1.0 and cuts[t][1] != "game"}
             cuts = {t: c for t, c in cuts.items() if t not in back}
     _join_breaks(cuts, words, duration, ev)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]

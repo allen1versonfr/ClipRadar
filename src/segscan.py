@@ -419,10 +419,14 @@ BACK = 600.0               # seconds since it was last on for a scene to count a
 BACK_ALIKE = 0.15          # and at most this much as unlike it as what's on in between
 
 
-def returns(look: np.ndarray, cuts: list) -> list:
+SAME_ROOM = 0.3            # less unlike than this either side of a cut: the same room (measured 0.1 to 0.3; real changes 0.42 up)
+
+
+def returns(look: np.ndarray, cuts: list, same: float = 0.0) -> list:
     """6.57.0 (issue 348): the cuts (seconds) where the picture only goes back to what was on a few minutes before: a chat
     between two matches, a giveaway's window and back. The way out can be a part of its own, the way back isn't. On four
-    recordings: 5 of 30 cuts too many gone, none of the 21 right ones; 10 to 12 minutes and 0.1 to 0.2 gave the same."""
+    recordings: 5 of 30 cuts too many gone, none of the 21 right ones; 10 to 12 minutes and 0.1 to 0.2 gave the same.
+    same: 6.58.0: cuts with less than this between their two sides go as well (SAME_ROOM)."""
     def mean(a, b):
         i = int(a / STEP)
         return look[i:max(i + 1, int(b / STEP))].mean(0)
@@ -435,7 +439,7 @@ def returns(look: np.ndarray, cuts: list) -> list:
         now, last = mean(t, min(at[i + 1] if i + 1 < len(at) else end, t + BACK)), mean(max(at[i - 1], t - BACK), t)
         # the parts before the last one, while they ended recently enough
         olds = [mean(max(at[j - 1], at[j] - BACK), at[j]) for j in range(i - 1, 0, -1) if t - at[j] <= BACK]
-        if any(unlike(old, now) < BACK_ALIKE * min(unlike(last, now), unlike(last, old)) for old in olds):
+        if unlike(last, now) < same or any(unlike(old, now) < BACK_ALIKE * min(unlike(last, now), unlike(last, old)) for old in olds):
             out.append(at.pop(i))
         else:
             i += 1
