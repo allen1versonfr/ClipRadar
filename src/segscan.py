@@ -379,11 +379,12 @@ def _alikeness(look: np.ndarray, unit: int) -> np.ndarray:
     return total
 
 
-def worth(look: np.ndarray, cuts: list, keep: Optional[set] = None, check=None) -> list:
+def worth(look: np.ndarray, cuts: list, keep: Optional[set] = None, check=None, half: Optional[set] = None) -> list:
     """Which of these cuts (seconds) are worth making for the stream as a whole, the way stretches() pays for its own
     (CUT_COST): each has to leave the stretches either side more like themselves by more than it costs. keep: cuts that
-    stay whatever the picture says. 6.41.0: each cut was only ever judged on the 6 minutes around it, so a 3-hour giveaway
-    going between a wheel, a list and a chat window all along was cut at every one of them, into 33 parts."""
+    stay whatever the picture says. half: cuts something else speaks for as well, at half the price. 6.41.0: each cut was
+    only ever judged on the 6 minutes around it, so a 3-hour giveaway going between a wheel, a list and a chat window all
+    along was cut at every one of them, into 33 parts."""
     check = _check(check)
     unit = max(UNIT, int(np.ceil(len(look) / UNITS)))
     n = len(look) // unit
@@ -396,7 +397,7 @@ def worth(look: np.ndarray, cuts: list, keep: Optional[set] = None, check=None) 
     end = len(look) * STEP
     b_ = [min(n, int(round(t / (unit * STEP)))) for t in at] + [n]
     cost = CUT_COST * UNIT / unit
-    price = [0.0] + [cost * (ENDS_COST if t < ENDS or t > end - ENDS else 1.0) for t in at[1:]]
+    price = [0.0] + [cost * (0.5 if t in (half or ()) else 1.0) * (ENDS_COST if t < ENDS or t > end - ENDS else 1.0) for t in at[1:]]
     best, came = [0.0] + [np.inf] * len(at), [0] * (len(at) + 1)
     first = 0                                   # nothing reaches back over a cut that stays
     for j in range(1, len(b_)):

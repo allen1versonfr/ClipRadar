@@ -65,7 +65,7 @@ FEATS = ("screen", "flash", "topic", "pause", "game", "same")
 PRIOR = {"bias": -4.0, "screen": 4.5, "flash": 0.3, "topic": 3.5, "pause": 4.5, "game": 6.0, "same": -1.0}
 KIND = 2.5                # a change from one of your named kinds of segment to another
 SWITCH_TOP = 99.0          # 5.42.0: a picture switch in the stream's top 1% cuts (Evidence.switches)
-SWITCH_GAP = 180.0        # and at least this far from any other cut (a room walked through isn't a part of its own)
+SWITCH_GAP = 120.0        # and at least this far from any other cut (a room walked through isn't a part of its own; 6.56.1: was 180)
 SWITCH_FLOOR = 0.2        # and only at least this much: a stream that hardly changes isn't cut on its noise
 
 _WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
@@ -545,7 +545,9 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
     if ev.whole is not None:
         # 6.41.0: what the picture alone says has to hold for the whole stream, not only the minutes around it: one long
         # activity that keeps going between a few screens is one part
-        stay = set(segscan.worth(ev.whole, list(cuts), {t for t, (pp, why) in cuts.items() if pp > 1.0 or why != "screen"}))
+        # 6.56.1: a silence too, at half the price: a minute or two without a word while the same thing goes on isn't a new part
+        half = {t for t, (pp, why) in cuts.items() if pp <= 1.0 and why == "pause"}
+        stay = set(segscan.worth(ev.whole, list(cuts), {t for t, (pp, why) in cuts.items() if pp > 1.0 or why not in ("screen", "pause")}, half=half))
         cuts = {t: c for t, c in cuts.items() if t in stay}
     _join_breaks(cuts, words, duration, ev)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]
@@ -579,6 +581,7 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
                     ev: Evidence, limit: float, who: str = "") -> list:
     counts = [Counter() for _ in parts]
     raw: list = [[] for _ in parts]
+    mins: list = [[] for _ in parts]
     talked = [0.0 for _ in parts]
     check = segscan._check(None)
     firsts = [a for a, _ in parts]          # parts are in order and don't overlap: the one a word is in by bisection
@@ -590,6 +593,7 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         if i >= 0 and parts[i][0] <= mid < parts[i][1]:
             counts[i].update(tokens(w.get("word", "")))
             raw[i].append(str(w.get("word", "")))
+            mins[i].append(int(mid // 60))
             talked[i] += max(0.0, float(w["end"]) - float(w["start"]))
     df = Counter()
     for c in counts:
@@ -606,7 +610,7 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         named, kind = "", ""
         # 5.25.0: what the streamer is doing ("Pokimane plays League of Legends", "... talks about ordering lunch")
         auto, kind, about = segname.describe(raw[i], b - a, segname.chapter_at(chapters, a, b), quiet, df, len(parts),
-                                             _STOP, who, moving)
+                                             _STOP, who, moving, mins[i])
         if yours and yours["name"]:
             name, named = yours["name"], "mine"
         else:

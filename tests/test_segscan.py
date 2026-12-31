@@ -231,6 +231,10 @@ check("6.41.0: a 3-hour giveaway between three windows isn't cut at each (33 par
       not [t for t in kept if 80 * 60 < t < 245 * 60] and {20 * 60.0, 80 * 60.0, 260 * 60.0} <= set(kept), [round(t / 60) for t in kept])
 mine_ = 80 * 60.0 + 5 * 360.0
 check("... and a cut that has to stay does", mine_ in segscan.worth(look, changes, {mine_}))
+silent = 50 * 60.0
+half_ = segscan.worth(look, changes + [silent], half={silent})
+check("6.56.1: a silence in the middle of one activity doesn't cut it, even at half the price", half_ == kept, [round(t / 60) for t in half_])
+check("... and one with the picture changing a little does", mine_ in segscan.worth(look, changes, half={mine_}))
 check("two long activities, told apart once each, are never joined", segscan.worth(look[:int(80 * 60 / segscan.STEP)], [1200.0]) == [1200.0])
 check("nothing to weigh: nothing cut", segscan.worth(look, []) == [] and segscan.worth(look[:3], [2.0]) == [2.0])
 

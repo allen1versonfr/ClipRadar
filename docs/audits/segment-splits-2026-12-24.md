@@ -50,3 +50,21 @@ The longest part of the first went from 2:11 hours to 0:49. The 2:04 hours of Fo
 from 3 parts to 1.
 
 A stream recorded live has no category saved, so it's still cut the old way.
+
+### The rest of issue 212
+
+Three more changes, measured on those two streams and four streams recorded live (25 hours, no category saved), against the parts their
+streamer's editor made by hand. What was learned from a stream was left out when it was scored. 53 changes, within 60 s:
+
+| Version | Found | Cuts too many |
+| --- | --- | --- |
+| One category all through known | 40 | 38 |
+| + a silence needs the picture to change a little too | 40 | 34 |
+| + two changes can be 2 minutes apart, not 3 | **41** | **34** |
+
+The hand-made parts favour what was there before: most were made from the suggestions, and joining two of them counts as a cut too many.
+
+Tried and left out: a higher price for every cut (1.5 times: 11 fewer cuts too many, but 8 changes lost), a lower one (2 more found, 6 more too
+many), the topic counting for more (1 more found, 10 more too many), and the camera's stretches on recordings with no category (1 fewer
+found, 6 more too many). Knowing the category while recording was simulated and gained
+nothing (40 found and 34 too many, or 38 and 33 with the stretches it turns on).
