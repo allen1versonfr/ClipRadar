@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the limit to lift, then goes out. `web/src/features/settings/YouTubePanel.test.tsx` (new): the limit and Upload again now.
 - `tests/test_moment_finding.py`: only moments whose pieces are still on disk come back when the lowest score is lowered.
 - `tests/test_diagnostics.py`: the programs in a low memory warning, Clip Radar's own apart, no command lines, at most every 5 minutes.
+- `scripts/dev.py ci` reads a pull request's checks from GitHub's REST API where `gh pr checks` can't run (no GraphQL), instead of
+  saying it has none while they run. `tests/test_dev_tool.py` covers it.
 
 ## [6.65.0] - 31/12/2026
 

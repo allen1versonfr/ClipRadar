@@ -190,8 +190,31 @@ def check() -> int:
 
 # ---------------------------------------------------------------- GitHub
 
+def bucket(run: dict) -> str:
+    """gh pr checks' bucket (pass, fail, pending, skipping, cancel) for a check run as the REST API gives it."""
+    if run.get("status") != "completed":
+        return "pending"
+    return {"success": "pass", "neutral": "pass", "skipped": "skipping", "cancelled": "cancel"}.get(run.get("conclusion"), "fail")
+
+
+def _json(text: str, empty):
+    try:
+        return json.loads(text) if text else empty
+    except ValueError:
+        return empty
+
+
 def checks(pr: str) -> list:
-    return json.loads(gh("pr", "checks", pr, "-R", REPO, "--json", "name,bucket,link", ok=False) or "[]")
+    got = _json(gh("pr", "checks", pr, "-R", REPO, "--json", "name,bucket,link", ok=False), [])
+    if got:
+        return got
+    # 6.66.0: where gh can't use GitHub's GraphQL (a Claude Code session in the cloud), gh pr checks answers nothing,
+    # and ci said "It has no checks" while they ran: the pull request's head commit's check runs, from the REST API
+    sha = (_json(gh("api", f"repos/{REPO}/pulls/{pr}", ok=False), {}).get("head") or {}).get("sha")
+    if not sha:
+        return []
+    runs = _json(gh("api", f"repos/{REPO}/commits/{sha}/check-runs?per_page=100", ok=False), {}).get("check_runs") or []
+    return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
 def ci(pr: str) -> int:
