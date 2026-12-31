@@ -2,20 +2,22 @@
 What a clip's picture shows (6.32.0), for the content check (safety.py): a real gun, smoking or vaping, nudity.
 screen.py reads the words on screen; this looks at the picture itself.
 
-A frame every EVERY seconds of the clip is looked at by two small models, on this PC (nothing is uploaded):
+A frame every EVERY seconds of the clip is looked at, on this PC (nothing is uploaded):
 
-  - SigLIP 2 (Google, Apache 2.0) says which of a list of descriptions a frame is most like. The list has what's looked
-    for ("a person holding a real handgun") and what it's mistaken for ("a video game character holding a gun", "a
-    person holding a microphone"), so a game's guns go to the game's descriptions and aren't flagged. The descriptions
-    are kept as numbers in models/visual_prompts.npz, made by scripts/visual_prompts.py.
-  - Marqo's nudity model (Apache 2.0) is asked only about frames the first one finds close to nudity, and both have to
-    agree: on its own it took one game's characters for nudity.
+  - SigLIP 2 (Google, Apache 2.0) turns a picture into 768 numbers. It's shown the whole frame and three closer squares of
+    it. A small classifier (models/visual_heads.npz, made by scripts/visual_heads.py) says from each one's numbers whether
+    there's a real gun or smoking in it (6.60.0: before, the frame was compared with descriptions, which caught far less).
+  - The descriptions (models/visual_prompts.npz, made by scripts/visual_prompts.py) still say which frames are close to
+    nudity, and which are a game or a drawing.
+  - Nudity needs two more models to agree: Marqo's (Apache 2.0) and Freepik's (MIT), which tells nudity from bare arms and
+    legs. Each is asked only about what the one before it found. Without the last, white clothes in a white room were nudity.
 
 Something is flagged once it's in two frames in a row, so one odd frame isn't. How often it's right and wrong is in
-docs/audits/picture-check-2026-12-24.md. It doesn't look for blood, fights or pills: it found too few of them to be of use,
-or there was nothing sound to test it on. Credits: models/CREDITS-visual.txt.
+docs/audits/picture-check-2026-12-31.md. It misses small things: a gun held across a room, a cigarette far from the camera.
+It doesn't look for blood, fights or pills: fights were tried and calm security-camera videos were taken for them, and
+there was nothing sound to test the others on. Credits: models/CREDITS-visual.txt.
 
-It's off until switched on in Settings › Content check, which downloads the models (118 MB).
+It's off until switched on in Settings › Content check, which downloads the models (209 MB).
 """
 
 from __future__ import annotations
@@ -37,16 +39,18 @@ EVERY = 2.0             # seconds between two frames looked at (as screen.EVERY)
 MOST = 60               # frames of one clip at most (a longer clip is looked at further apart)
 TIMEOUT = 180
 IN_A_ROW = 2            # frames in a row something has to be in
-VERSION = 1             # raise it when the models, descriptions or limits change: clips are looked at again
+VERSION = 2             # raise it when the models, descriptions or limits change: clips are looked at again
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
-SEE, NUDE = 256, 384    # the size of picture each model takes
-CROPS = 3               # squares of a frame the nudity model is shown: left, middle, right (top to bottom when it's tall)
+SEE, NUDE, LEVELS = 256, 384, 448       # the size of picture each model takes
+CROPS = 3               # closer squares of a frame: left, middle, right (top to bottom when it's tall)
 SCALE = 100.0           # how sharply the closest description wins
 
-# kind -> (group of descriptions, the share of the frame's likeness it needs)
-LIMITS = {"gun": ("weapons", 0.3), "smoke": ("smoke", 0.3), "nude": ("nude", 0.3)}
-NUDE_SURE = 0.9         # and how sure the nudity model has to be
+KINDS = ("gun", "smoke", "nude")
+LIMITS = {"gun": 2.0, "smoke": 1.8}     # what the classifier has to give the whole frame or one of its squares
+NUDE_NEAR = 0.3         # nudity: the share of the frame's likeness to its descriptions,
+NUDE_SURE = 0.9         # how sure Marqo's model has to be,
+NUDE_LEVEL = 0.4        # and Freepik's, of its highest level (bare arms and legs are the one below)
 NOT_GAME = 0.3          # a frame this much like a game or a drawing is never nudity
 
 _HF = "https://huggingface.co/"
@@ -61,6 +65,10 @@ MODELS = {
         [_OURS + "visual_nudity.onnx",
          _HF + "KanariKanaru/nsfw-image-detection-384-onnx/resolve/8edc47eedf74b30fd379673bc202fe3b754b1538/model.onnx"],
         "e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2", 22),
+    "visual_levels.onnx": (
+        [_OURS + "visual_levels.onnx",
+         _HF + "sitatech/freepik_nsfw_detector_onnx/resolve/250a86051c7302bc6943ea35b9d778765ca13452/onnx/model_int8.onnx"],
+        "fb601c3c3521b065f694bf46e6effffdf7b35642dd0837b6360e0c282233e410", 91),
 }
 SIZE_MB = sum(m[2] for m in MODELS.values())
 
@@ -70,6 +78,7 @@ LOOKER: Optional[Callable[[list], list]] = None
 _lock = threading.Lock()            # the models: one clip at a time
 _sessions: dict = {}
 _groups: list = [None]
+_heads: list = [None]
 _dl_lock = threading.Lock()
 _dl: dict = {"on": False, "part": 0.0, "error": ""}
 
@@ -88,15 +97,16 @@ def model_path(name: str) -> Optional[Path]:
     return None
 
 
-def _prompts() -> Optional[Path]:
+def _shipped(name: str) -> Optional[Path]:
     for d in (Path(paths.RES_DIR) / "models", Path(__file__).resolve().parent / "models"):
-        if (d / "visual_prompts.npz").is_file():
-            return d / "visual_prompts.npz"
+        if (d / name).is_file():
+            return d / name
     return None
 
 
 def ready() -> bool:
-    return LOOKER is not None or (_prompts() is not None and all(model_path(n) for n in MODELS))
+    return LOOKER is not None or (all(_shipped(n) for n in ("visual_prompts.npz", "visual_heads.npz"))
+                                  and all(model_path(n) for n in MODELS))
 
 
 def _fetch(name: str, progress: Callable[[int], None]) -> None:
@@ -167,7 +177,7 @@ def _session(name: str):
     if s is None:
         import onnxruntime as ort
         so = ort.SessionOptions()
-        so.intra_op_num_threads = min(4, max(1, (os.cpu_count() or 2) - 1))
+        so.intra_op_num_threads = min(2, max(1, (os.cpu_count() or 2) - 1))      # few: it can run beside a game
         so.add_session_config_entry("session.intra_op.allow_spinning", "0")
         s = _sessions[name] = ort.InferenceSession(str(model_path(name)), so, providers=["CPUExecutionProvider"])
     return s
@@ -176,10 +186,18 @@ def _session(name: str):
 def _load_groups() -> tuple:
     """(the descriptions as unit vectors, the group each is in)."""
     if _groups[0] is None:
-        with np.load(_prompts(), allow_pickle=False) as z:
+        with np.load(_shipped("visual_prompts.npz"), allow_pickle=False) as z:
             vecs, groups = z["vectors"].astype(np.float32), z["groups"].astype(str)
         _groups[0] = (vecs / np.linalg.norm(vecs, axis=1, keepdims=True), groups)
     return _groups[0]
+
+
+def _load_heads() -> tuple:
+    """The classifier: (the kinds, a row of weights for each, what's added to each)."""
+    if _heads[0] is None:
+        with np.load(_shipped("visual_heads.npz"), allow_pickle=False) as z:
+            _heads[0] = ([str(k) for k in z["kinds"]], z["weights"], z["bias"])
+    return _heads[0]
 
 
 # ---------------------------------------------------------------- the frames
@@ -225,50 +243,98 @@ def _input(img: np.ndarray) -> np.ndarray:
     return (img.astype(np.float32) / 127.5 - 1.0).transpose(2, 0, 1)[None]
 
 
+def _resized(img: np.ndarray, size: int) -> np.ndarray:
+    from PIL import Image
+    return np.asarray(Image.fromarray(img).resize((size, size), Image.Resampling.BICUBIC))
+
+
 # ---------------------------------------------------------------- looking
 
-def likeness(img: np.ndarray) -> dict:
-    """How much a whole frame is like each group of descriptions; they add up to 1."""
+def _numbers(whole: np.ndarray, squares: list) -> np.ndarray:
+    """SigLIP's numbers for a frame and each of its squares, as unit vectors."""
+    x = np.concatenate([_input(whole)] + [_input(_resized(s, SEE)) for s in squares])
+    v = _session("visual_siglip2.onnx").run(["pooler_output"], {"pixel_values": x})[0]
+    return v / np.maximum(1e-9, np.linalg.norm(v, axis=1, keepdims=True))
+
+
+def likeness(v: np.ndarray) -> dict:
+    """How much a whole frame (its numbers) is like each group of descriptions; they add up to 1."""
     vecs, groups = _load_groups()
-    v = _session("visual_siglip2.onnx").run(["pooler_output"], {"pixel_values": _input(img)})[0][0]
-    x = SCALE * (vecs @ (v / max(1e-9, float(np.linalg.norm(v)))))
+    x = SCALE * (vecs @ v)
     p = np.exp(x - x.max())
     p /= p.sum()
     return {g: float(p[groups == g].sum()) for g in sorted(set(groups))}
 
 
-def nudity(squares: list) -> float:
-    """How sure the nudity model is of the surest of a frame's squares, 0 to 1."""
-    s, best = _session("visual_nudity.onnx"), 0.0
-    for sq in squares:
-        x = s.run(["logits"], {"input": _input(sq)})[0][0]
-        e = np.exp(x - x.max())
-        best = max(best, float(e[0] / e.sum()))
-    return best
+def objects(v: np.ndarray) -> dict:
+    """What the classifier gives each kind, at its best over the frame and its squares."""
+    kinds, weights, bias = _load_heads()
+    return dict(zip(kinds, (v @ weights.T + bias).max(axis=0).tolist()))
 
 
-def judge(like: dict, nude: Callable[[], float]) -> set:
-    """The kinds in a frame. nude: asks the nudity model, only when the frame is close to nudity."""
-    out = {k for k in ("gun", "smoke") if like.get(LIMITS[k][0], 0.0) > LIMITS[k][1]}
-    if like.get("nude", 0.0) > LIMITS["nude"][1] and like.get("game", 0.0) < NOT_GAME and nude() > NUDE_SURE:
-        out.add("nude")
-    return out
+def _softmax(x: np.ndarray) -> np.ndarray:
+    e = np.exp(x - x.max())
+    return e / e.sum()
+
+
+_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)[:, None, None]       # what Freepik's model was trained with
+_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)[:, None, None]
+
+
+def nudity(squares: list) -> bool:
+    """Both nudity models say so: Marqo's of the surest square, then Freepik's of that same one."""
+    s = _session("visual_nudity.onnx")
+    sure = [float(_softmax(s.run(["logits"], {"input": _input(sq)})[0][0])[0]) for sq in squares]
+    best = int(np.argmax(sure))
+    if sure[best] <= NUDE_SURE:
+        return False
+    x = ((_input(_resized(squares[best], LEVELS)) + 1.0) / 2.0 - _MEAN) / _STD
+    levels = _softmax(_session("visual_levels.onnx").run(["logits"], {"pixel_values": x.astype(np.float32)})[0][0])
+    return float(levels[3]) > NUDE_LEVEL                # neutral, low, medium, high
+
+
+def judge(found: dict) -> set:
+    """What the classifier sees in a frame."""
+    return {k for k, limit in LIMITS.items() if found.get(k, -99.0) > limit}
+
+
+def near_nudity(like: dict) -> bool:
+    return like.get("nude", 0.0) > NUDE_NEAR and like.get("game", 0.0) < NOT_GAME
+
+
+def in_pairs(n: int, look: Callable[[int, set], set]) -> list:
+    """What's in each of n frames, for merge(). look(i, kinds) says which of those kinds frame i shows, which is slow.
+    Every other frame is looked at first: something has to be in two in a row (IN_A_ROW), so a frame between only matters
+    for what one beside it shows."""
+    seen = [look(i, set(KINDS)) if i % 2 == 0 else set() for i in range(n)]
+    for i in range(1, n, 2):
+        beside = seen[i - 1].union(*seen[i + 1:i + 2])
+        if beside:
+            seen[i] = look(i, beside)
+    return seen
 
 
 def _look(frames: list, check=None) -> list:
-    out = []
+    def look(i: int, kinds: set) -> set:
+        if check:
+            check()
+        v = _numbers(*frames[i])
+        got = judge(objects(v))
+        if "nude" in kinds and near_nudity(likeness(v[0])) and nudity(frames[i][1]):
+            got.add("nude")
+        return got & kinds
+
     with _lock:
-        for whole, squares in frames:
-            if check:
-                check()
-            out.append(judge(likeness(whole), lambda sq=squares: nudity(sq)))
-    return out
+        try:
+            return in_pairs(len(frames), look)
+        finally:
+            _sessions.clear()       # about 600 MB, and a clip is only looked at once
 
 
 def merge(seen: list, start: float, every: float) -> list:
     """[{kinds} for each frame] -> [{"start", "end", "kind"}] (stream times): a kind in IN_A_ROW frames in a row or more."""
     out = []
-    for kind in LIMITS:
+    for kind in KINDS:
         run = 0
         for i in range(len(seen) + 1):
             if i < len(seen) and kind in seen[i]:

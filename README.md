@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.59.0" src="https://img.shields.io/badge/version-6.59.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.60.0" src="https://img.shields.io/badge/version-6.60.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -156,8 +156,9 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 29 Dec | 6.50 | **Longer vlogs**: up to five hours, better use of timestamps without a replay graph and a second pass for captions without punctuation |
 | 29 Dec | 6.49 | **Vlog scenes**: quiet replay peaks get a pick of their own and automatic cuts follow nearby chapter breaks and pauses |
 | 29 Dec | 6.48 | **Better picks on vlogs**: videos without chat are ranked by what viewers go back to, not mostly by how loud they are |
-| 31 Dec | 6.59 | **Muted swears stay muted**: mutes land on the word, the game keeps playing under them, and shouted swears are caught |
 | 30 Dec | 6.52 | **One stream, one place**: a VOD and its export share their review and stay in Moments overnight, and YouTube uploads that press the right button |
+| 31 Dec | 6.59 | **Muted swears stay muted**: mutes land on the word, the game keeps playing under them, and shouted swears are caught |
+| 31 Dec | 6.60 | **The picture check, rebuilt**: it finds far more real guns and smoking, and stops taking white clothes in a white room for nudity |
 
 ### What's next
 
@@ -284,7 +285,7 @@ src/
   titles.py       auto titles and post captions
   titleemotes.py  7TV emotes in titles: finding them, and their pictures
   sfx.py          sound effects on clips: the sounds, and where one fits
-  visual.py       what a clip's picture shows, for the content check (SigLIP 2, Marqo's nudity model)
+  visual.py       what a clip's picture shows, for the content check (SigLIP 2, Marqo's and Freepik's nudity models)
   speakers.py     who's talking, for a caption colour for each person (CAM++)
   recwatch.py     a warning when a live recording goes wrong
   safety.py       content check (TOS scanner) and censoring

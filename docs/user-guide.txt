@@ -288,9 +288,10 @@ CONTENT CHECK (Settings > Content check)
   remover is installed (Settings > Downloads and tools). Switch that off with
   Keep the game sound under muted words. Export VOD and Segments always go
   fully silent for the word.
-  Look at the picture (off until you turn it on; downloads 118 MB once) also
+  Look at the picture (off until you turn it on; downloads 209 MB once) also
   looks at a frame every 2 seconds for a real gun, smoking or vaping, and
-  nudity. A game's guns aren't flagged. It misses some, so no flag doesn't
+  nudity. A game's guns aren't flagged. It misses small things, like a gun
+  across the room or a cigarette far from the camera, so no flag doesn't
   mean a clip is clear. The check can't recognise music.
 
   Reviewing flags
