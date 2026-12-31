@@ -37,7 +37,7 @@ export function AutoExportForm({ c, onChange, needsVod, name, testid = 'auto-exp
           <label className="chk"><input type="checkbox" checked={c.everywhere} onChange={e => onChange({ everywhere: e.target.checked })} />
             <span>Look for songs everywhere<small>Also listens for songs quiet under talking, a sample every 30 seconds, and finds each recognised song everywhere it plays. What YouTube still catches is mostly these. Adds a few minutes for each hour of stream.</small></span></label>
           <label className="chk"><input type="checkbox" checked={c.claim_check} onChange={e => onChange({ claim_check: e.target.checked })} />
-            <span>Check YouTube won't still hear them<small>After erasing, every song stretch is listened to again the way YouTube would. Anything still recognisable is muted in those seconds.</small></span></label>
+            <span>Check the erased songs with Shazam<small>After erasing, every song stretch is checked again, and seconds where Shazam still knows the song are muted. YouTube has its own check, so it can still catch a song Shazam misses.</small></span></label>
         </>}
         <div className="fld">Flagged words<Seg label={`Flagged words${of}`} value={c.words} options={WORDS} onChange={v => onChange({ words: v as Choices['words'] })} /></div>
         <div className="row wrap"><span className="muted">Size<Help label="Size" text="Original copies the picture as it is, the quickest by far. Any other size makes every frame again, which takes much longer." /></span>

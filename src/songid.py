@@ -71,11 +71,11 @@ def _wav(x: np.ndarray) -> bytes:
     return b.getvalue()
 
 
-_fails = [0, 0]         # Shazam requests that failed outright (no answer at all), and that were answered
+NO_ANSWER: dict = {}    # _ask's answer when Shazam gave none at all: false like None (nothing recognised), told apart with `is`
 
 
 def _ask(sound: np.ndarray) -> Optional[dict]:
-    """One Shazam request: {"title", "artist", "key"} or None."""
+    """One Shazam request: {"title", "artist", "key"}, None for a song it doesn't know, or NO_ANSWER."""
     if sound is None or not getattr(sound, "size", 0) or not float(np.abs(sound).max()) > 1e-6:
         return None            # no sound (a read that failed, silence): nothing to recognise
     from shazamio import Shazam
@@ -96,9 +96,7 @@ def _ask(sound: np.ndarray) -> Optional[dict]:
     try:
         r = asyncio.run(asyncio.wait_for(go(), 30))
     except Exception:           # noqa: BLE001  no network, Shazam down or changed: not recognised
-        _fails[0] += 1
-        return None
-    _fails[1] += 1
+        return NO_ANSWER
     tr = (r or {}).get("track") or {}
     if not tr.get("title"):
         return None
@@ -400,14 +398,17 @@ def scan_everywhere(video: str, duration: float, skip: list, folder: str, progre
     return out
 
 
-# ---------------------------------------------------------------- would YouTube still catch it? (5.7)
+# ---------------------------------------------------------------- is the song still there? (5.7)
 
 def still_heard(get: Callable, stretches: list, check: Callable = _noop, progress: Callable = _noop,
-                separate: bool = True, waiting: Callable = _noop) -> list:
+                separate: bool = True, waiting: Callable = _noop, missed: Optional[list] = None) -> list:
     """The parts of the erased stretches a song is still recognised in: [(start, end, "Artist - Title")].
     get(t, seconds) -> the erased sound from t. Each stretch heard in back-to-back WINDOW-second samples, as it is and,
     when the song eraser model is there, with what's left of the music pulled out from under the talking (YouTube's
-    Content ID hears music under talking better than Shazam does as it is). Shazam not answering counts as not heard.
+    Content ID hears music under talking better than Shazam does as it is).
+
+    6.65.0: a sample Shazam gave no answer for isn't one with no song in it. Those are asked once more after the rest, and
+    the ones still not answered are put in missed: [(start, end)]. Nothing answered at all raises.
 
     5.7.2: the samples as they are go to Shazam AT_ONCE at a time; then the music is pulled out of the ones not
     recognised, and those go too.
@@ -426,19 +427,46 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         progress(1.0)
         return []
     share = 0.35 if separate else 1.0
-    f0, a0 = _fails[0], _fails[1]
+    row, answers = [0], [0]         # requests in a row with no answer, and answers in all
 
-    def deaf():
-        # 5.7.8: Shazam not answering at all (no network, or it changed): each request waited its 30 s for nothing,
-        # hours over a stream's worth of samples. After DEAF requests with no answer and none answered, it stops
-        if _fails[0] - f0 >= DEAF and _fails[1] == a0:
-            raise RuntimeError("Shazam isn't answering")
+    def deaf() -> bool:
+        # 5.7.8: Shazam not answering (no network, or it changed): each request waits its 30 s for nothing, hours over a
+        # stream's worth of samples. After DEAF in a row the rest aren't sent
+        return row[0] >= DEAF
+
+    def send(x):
+        if deaf():
+            return NO_ANSWER
+        got = _ask_gap(x)
+        if got is NO_ANSWER:
+            row[0] += 1
+        else:
+            row[0] = 0
+            answers[0] += 1
+        return got
+
+    def rest():
+        """A pause before the samples not answered are asked again."""
+        until = time.monotonic() + RETRY_WAIT
+        while time.monotonic() < until:
+            check()
+            time.sleep(0.2)
+        row[0] = 0
 
     def ask(w):
-        deaf()
-        return _ask_gap(get(w[0], max(WINDOW, w[1] - w[0])))
-    heard = _each(ask, wins, lambda: (check(), deaf()), lambda k: progress(share * k / len(wins)))
-    found = {w: got for w, got in zip(wins, heard) if got}
+        if deaf():
+            return NO_ANSWER
+        x = get(w[0], max(WINDOW, w[1] - w[0]))
+        return send(x) if x.size else NO_ANSWER         # a read that failed isn't silence
+    heard = dict(zip(wins, _each(ask, wins, check, lambda k: progress(share * k / len(wins)))))
+    again = [w for w in wins if heard[w] is NO_ANSWER]
+    if again:
+        rest()
+        heard.update(zip(again, _each(ask, again, check)))
+    if not answers[0]:
+        raise RuntimeError("Shazam isn't answering")
+    found = {w: got for w, got in heard.items() if got}
+    unsure = {w for w in wins if heard[w] is NO_ANSWER}
     left = [w for w in wins if w not in found]
     if separate and left:
         nxt = {w: v for w, v in zip(wins, wins[1:]) if abs(w[1] - v[0]) < 1e-6}
@@ -447,6 +475,8 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         # beside a sample recognised as it is, too: the song likely goes on there, only quieter
         todo += [v for w in found for v in (prv.get(w), nxt.get(w)) if v and v not in found and v not in todo]
         tried: set = set()
+        retried: set = set()                        # samples whose second go it is
+        later: list = []                            # not answered the first time
         # 5.8.2: the model and Shazam side by side. Each sample goes to Shazam as soon as the model has pulled the music
         # out of it, while the model goes on to the next; before, RUN samples were pulled out, then the model waited
         # for Shazam to answer them all. At most RUN pulled-out samples wait for an answer (two minutes of sound).
@@ -455,7 +485,13 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         asked: list = []                            # [(sample, Shazam's answer to come)], oldest first
 
         def answered(w, g):
-            if g:
+            if g is NO_ANSWER:
+                if w in retried:
+                    unsure.add(w)
+                else:
+                    retried.add(w)
+                    later.append(w)
+            elif g:
                 found[w] = g
                 todo.extend(v for v in (prv.get(w), nxt.get(w))
                             if v and v not in tried and v not in todo and v not in found)
@@ -463,8 +499,11 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
         def bar():
             progress(share + (1 - share) * len(tried) / max(1, len(tried) + len(todo), -(-len(left) // PROBE)))
         try:
-            while todo or asked:
+            while todo or asked or later:
                 check()
+                if not todo and not asked:
+                    rest()
+                    todo, later = later, []
                 # the oldest answers first: all of them when there's nothing left to pull out (an answer can add more),
                 # else only the ones in, or the oldest when RUN are waiting
                 while asked and (not todo or len(asked) >= RUN or asked[0][1].done()):
@@ -481,22 +520,33 @@ def still_heard(get: Callable, stretches: list, check: Callable = _noop, progres
                     continue
                 w = todo.pop(0)
                 tried.add(w)
+                if deaf():                               # no use running the model for it
+                    answered(w, NO_ANSWER)
+                    continue
                 if gamehold.wait(check, waiting):        # 6.18.2: as in identify
                     waiting("")
                 try:
                     y = pull_window(get(w[0], max(WINDOW, w[1] - w[0])))
-                except Exception:       # noqa: BLE001  the model failed: the plain sound was asked
+                except Exception:       # noqa: BLE001  the model failed: only the plain sound was asked
+                    unsure.add(w)
                     continue
-                asked.append((w, pool.submit(_ask_gap, y)))
+                asked.append((w, pool.submit(send, y)))
                 bar()
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
     progress(1.0)
+    if missed is not None:
+        for a, b in sorted(unsure - set(found)):
+            if missed and a - missed[-1][1] < 0.01:
+                missed[-1] = (missed[-1][0], round(b, 2))
+            else:
+                missed.append((round(a, 2), round(b, 2)))
     return [(round(a, 2), round(b, 2), f"{g['artist']} - {g['title']}".strip(" -")) for (a, b), g in sorted(found.items())]
 
 
 RUN = 10                # samples pulled out before they go to Shazam in still_heard (two minutes of sound in memory)
-DEAF = 6                # 5.7.8: Shazam requests with no answer at all, and none answered, before the YouTube check gives up
+DEAF = 6                # 5.7.8: Shazam requests in a row with no answer before still_heard stops sending them
+RETRY_WAIT = 20.0       # 6.65.0: seconds before the ones not answered are asked again
 PROBE = 4               # 5.7.8: one sample in this many has the music pulled out first, and the ones around a hit
 
 

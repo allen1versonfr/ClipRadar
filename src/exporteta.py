@@ -35,11 +35,13 @@ DEFAULTS = {
     "vodknown": 360.0 / 22.0,     # a recognised song taken out with its recording: 6 min of song in 22 s
     "vodcopy": 100.0,             # the picture copied, the sound made again: limited by the drive more than the CPU
     "vodrender": 90.0 / 42.0,     # 1080p60 made at 720p, "balanced", on the processor
-    "vodclaim": 12.0 / 1.4 * 3,   # the YouTube check's Shazam requests: a 12 s sample a request, three at a time
+    "vodclaim": 12.0 / 1.4 * 3,   # the Shazam check's Shazam requests: a 12 s sample a request, three at a time
 }
-# 5.8.2: the YouTube check as a whole (model runs included) is learned under its own key, with or without the model.
+# 5.8.2: the Shazam check as a whole (model runs included) is learned under its own key, with or without the model.
 # The old "vodclaim" speed was the whole check too, timed before 5.7.8 (the model over every sample), and the estimate
 # added the model's time on top of it: 10 h said for a check of under an hour. It's no longer read.
+# 6.65.0: nor is "vodclaim2|model", one speed for the model on the processor and on the graphics card (about 8 times
+# quicker): a check timed on the processor made one on the card say 8 h 43 min. Each has its own now.
 CLAIM_KEY = "vodclaim2"
 GPU_GAIN = 3.0                    # a graphics card encoder, until one has been timed here
 SLOW = 1.7                        # a step this many times slower than planned is said to be going slow
@@ -94,9 +96,10 @@ def rate(kind: str, key: str = "", scale: float = 1.0) -> tuple:
     return DEFAULTS[kind] * scale * (_cores() / BASE_CORES) ** 0.8, False
 
 
-def claim_key(separate: bool) -> str:
-    """The finer kind the YouTube check's speed is kept under: with the model's runs, or Shazam's requests alone."""
-    return "model" if separate else "plain"
+def claim_key(separate: bool, gpu: bool = False) -> str:
+    """The finer kind the Shazam check's speed is kept under: the model on the graphics card, on the processor, or
+    Shazam's requests alone."""
+    return ("gpu" if gpu else "cpu") if separate else "plain"
 
 
 def learn(kind: str, key: str, seconds_done: float, took: float) -> None:
@@ -186,7 +189,7 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
         steps["erase"] = erase_s / r + _load_seconds()
         measured.append(m)
     if claim_s > 0:
-        whole = _speed(f"{CLAIM_KEY}|{claim_key(separate)}")
+        whole = _speed(f"{CLAIM_KEY}|{claim_key(separate, bool(gpu_block))}")
         if whole:                           # this PC's own time for the whole check, the model's runs in it
             t = claim_s / whole
         else:
@@ -242,7 +245,7 @@ def plan(*, length: float, info: dict, copying: bool, size: str, quality: str, e
                        ": it runs on the processor (see Settings › Performance for the graphics card).")
                     + " Recognised songs are much quicker (their recording is taken out).")
     if steps.get("claim", 0) / max(1.0, total) >= MIN_SAY:
-        held.append(f"Checking YouTube won't still hear the songs ({_fmt(steps['claim'])}). It can be turned off under the scan.")
+        held.append(f"Checking the erased songs with Shazam ({_fmt(steps['claim'])}). It can be turned off under the scan.")
     return {"steps": {k: round(v, 1) for k, v in steps.items()}, "seconds": round(total, 1), "together": bool(together),
             "basis": basis, "held": held,
             "inputs": dict(length=length, info=info, copying=copying, size=size, quality=quality, encoder=encoder, out_h=out_h,
@@ -355,7 +358,7 @@ class Tracker:
                 el_k = self.moved.get(k, self.t0[k]) - self.t0[k]          # while it was moving: waiting isn't slowness
                 if el_k > 60 and el_k / self.frac[k] > SLOW * max(30.0, self.plan[k]):
                     self.slow_said.add(k)
-                    what = {"erase": "The song eraser", "known": "Taking the recognised songs out", "claim": "The YouTube check",
+                    what = {"erase": "The song eraser", "known": "Taking the recognised songs out", "claim": "The Shazam check",
                             "picture": "Making the picture"}.get(k, "This export")
                     self.held.append(f"{what} is going slower than this PC usually does: another program may be using the "
                                      "processor, the graphics card or the drive, or the PC may be short of memory.")

@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.65.0] - 31/12/2026
+
+### Fixed
+- **The check of the erased songs no longer says they're gone when Shazam didn't answer.** With no internet, a minute of song or less
+  came back as clear, and so did the rest of a stream when the connection dropped partway. Parts with no answer are now asked again
+  after 20 seconds, and the export lists the ones that still couldn't be checked. With no answers at all it says the check couldn't run.
+- **The check's time estimate fits where the song eraser runs.** One speed was kept for the processor and the graphics card, so a
+  check of about an hour on the card could say almost 9. Each has its own now, and the old one isn't used.
+
+### Changed
+- **Check YouTube won't still hear them is now Check the erased songs with Shazam**, in Export VOD and the automatic export. It asks
+  Shazam, and YouTube has its own check, so YouTube can still catch a song Shazam misses. The export's steps and warnings say so too.
+
+### Tests
+- `tests/test_song_speed.py`: no answer isn't an all-clear, the second try, a connection lost partway, sound that can't be read.
+- `tests/test_export_eta.py`: the processor's and the card's speeds apart, the old mixed one not read.
+- `tests/test_vodexport.py`: parts that couldn't be checked are listed in the export's warning.
+
 ## [6.64.0] - 31/12/2026
 
 ### Fixed

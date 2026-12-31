@@ -202,7 +202,7 @@ USE
     and is saved, it's exported on its own the way Export VOD would, after
     the songs still being recognised are in. Choose what happens to the
     music (Erase songs as Export VOD suggests, Mute all music, or Leave it),
-    Look for songs everywhere, Check YouTube won't still hear them, flagged
+    Look for songs everywhere, Check the erased songs with Shazam, flagged
     words (Don't check, Mute or Bleep: hearing the whole stream takes a
     while), the size and quality, and Then put it in YouTube Studio (filled
     in for you; you still press Publish), and (5.33.0)
@@ -767,6 +767,10 @@ EXPORT VOD (A WHOLE VIDEO)
   talking, music and other sound apart. Without it, Erase song uses the
   older music remover if you have it, which keeps only voices, so a song's
   singing stays.
+  Check the erased songs with Shazam: after erasing, each song stretch is
+  checked again. Seconds where Shazam still knows the song are muted, and the
+  export lists them and any part it couldn't check. YouTube has its own check,
+  so it can still catch a song Shazam misses.
   Flagged words: Check for flagged words listens to the whole video and
   lists what the content check flags, with the words around each. Ticked
   ones are muted or bleeped. Click a time to

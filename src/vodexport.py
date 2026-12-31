@@ -1455,41 +1455,51 @@ def render_range(S, job: dict, pr: dict, o: dict, a: float, b: float, path: str,
                     f"({engine.fmt_ts(total)}) in {engine.fmt_ts(time.time() - t0)}, {got['blocks']} blocks through the model.")
             tr.done("erase")
         if claim and audio_src:
-            # 5.7: would YouTube still catch it? The erased sound heard again, as Content ID would hear it; what's still
-            # recognised is muted in those seconds, and the export says where
+            # 5.7: is the song still there? The erased sound sent to Shazam (YouTube's Content ID can't be asked); what's
+            # still recognised is muted in those seconds, and the export says where
             import songid
             import songref as _sr
-            step("Checking YouTube won't still hear the songs")
+            step("Checking the erased songs with Shazam")
             erased = sorted(([rel(x, y) for x, y in voice] if erased_voice else []) + [rel(x, y) for x, y, _ in known])
             src_ = audio_src
             t_claim, held = time.time(), gamehold.held[0]
-            checking = "Checking YouTube won't still hear the songs"
+            checking = "Checking the erased songs with Shazam"
             # 5.8.4: said when it starts (issue 139: an export on 11/23 logged nothing for its check at all, so whether it
             # ran couldn't be told afterwards)
-            log(f"Checking YouTube won't still hear the songs in {engine.fmt_ts(sum(q - p for p, q in erased))} of erased sound...")
+            log(f"Checking the erased songs with Shazam: {engine.fmt_ts(sum(q - p for p, q in erased))} of erased sound...")
+            unsure: list = []
             try:
                 sep = can_erase() and songerase.available()
+                was = songerase.status().get("where")
                 left = songid.still_heard(lambda t, n: _sr.read(src_, t, n), erased, check, tr.step("claim"), separate=sep,
-                                          waiting=lambda what: step(f"Waiting for {what}" if what else checking))
-                if gamehold.held[0] == held:
-                    exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep), sum(q - p for p, q in erased),
+                                          waiting=lambda what: step(f"Waiting for {what}" if what else checking), missed=unsure)
+                ran = songerase.status().get("where")
+                # not when it waited for a game or for Shazam, or the model moved partway: that isn't its speed
+                if gamehold.held[0] == held and not unsure and (not sep or (ran and was in ("", ran))):
+                    exporteta.learn(exporteta.CLAIM_KEY, exporteta.claim_key(sep, ran == "gpu"), sum(q - p for p, q in erased),
                                     time.time() - t_claim)
             except engine.Cancelled:
                 raise
             except Exception as e:      # noqa: BLE001  5.7.1: the check is a safety net; it failing isn't a failed export
                 left = []
                 log(f"Couldn't check whether the songs are still recognisable ({_reason(e)}).")
-                _warn(job, "The check that YouTube won't still hear the songs couldn't run this time "
+                _warn(job, "The check of the erased songs with Shazam couldn't run this time "
                            f"({_reason(e)}); the songs were erased as usual.")
             else:
-                if not left:
-                    log(f"Checked in {engine.fmt_ts(time.time() - t_claim)}: none of the erased songs is recognisable any more.")
+                if unsure:
+                    parts = ", ".join(f"{engine.fmt_ts(a + p)}-{engine.fmt_ts(a + q)}" for p, q in unsure)
+                    log(f"Couldn't be checked: {parts}.")
+                    _warn(job, f"{len(unsure)} part{'s' if len(unsure) != 1 else ''} of the erased songs couldn't be checked: "
+                               + ", ".join(parts.split(", ")[:5]) + (f" and {len(unsure) - 5} more (all in the log)" if len(unsure) > 5 else "")
+                               + ". The songs were erased there as usual, but may still be recognisable.")
+                if not left and not unsure:
+                    log(f"Checked in {engine.fmt_ts(time.time() - t_claim)}: Shazam doesn't recognise any of the erased songs any more.")
             if left:
                 spans += [(p, q, "mute") for p, q, _ in left]
                 where = ", ".join(f"{engine.fmt_ts(a + p)}" for p, q, _ in left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")
-                log(f"Still recognisable after erasing ({left[0][2]}) at {where}: muted there, {engine.fmt_ts(sum(q - p for p, q, _ in left))} in all.")
-                _warn(job, f"A song was still recognisable after erasing in {len(left)} place{'s' if len(left) != 1 else ''} "
-                           f"({where}): those seconds are muted, so YouTube won't catch them.")
+                log(f"Shazam still recognised a song after erasing ({left[0][2]}) at {where}: muted there, {engine.fmt_ts(sum(q - p for p, q, _ in left))} in all.")
+                _warn(job, f"Shazam still recognised a song after erasing in {len(left)} place{'s' if len(left) != 1 else ''} "
+                           f"({where}): those seconds are muted.")
         tr.done("claim")
         prog = tr.step("picture")
         t_pic = time.time()
