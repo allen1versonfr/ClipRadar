@@ -7,15 +7,21 @@ opening Clip Radar again asks that copy to show its window and exits.
   claim()        take the lock; False when another copy has it
   announce(port) note the running copy's port, for a second launch to find
   wake_other()   ask the running copy to show its window
+  other_stuck()  the running copy never answered, so say so
 """
 import json
 import os
+import time
 import urllib.request
 
 import paths
 
 LOCK_FILE = "instance.lock"
 INFO_FILE = "instance.json"
+ASK_FILE = "instance-ask.lock"
+STUCK = ("Clip Radar is already open, but it isn't responding.\n\n"
+         "In Task Manager, end every ClipRadar.exe, then open Clip Radar again. If one won't end, restart your PC.\n\n"
+         "A recording it was still making stops when you do this.")
 _held: list = []              # the open lock file, kept for as long as this copy runs
 
 
@@ -24,11 +30,14 @@ def _dir() -> str:
 
 
 def claim() -> bool:
-    """Lock the data folder for this copy. The lock goes with the process, so a crash never leaves it stuck."""
-    if _held:
-        return True
+    """Lock the data folder for this copy. The lock goes with the process, so a crash doesn't leave it stuck; a process
+    Windows can't finish ending keeps it (other_stuck)."""
+    return bool(_held) or _lock(LOCK_FILE)
+
+
+def _lock(name: str) -> bool:
     os.makedirs(_dir(), exist_ok=True)
-    f = open(os.path.join(_dir(), LOCK_FILE), "a+b")
+    f = open(os.path.join(_dir(), name), "a+b")
     try:
         if os.name == "nt":
             import msvcrt
@@ -76,3 +85,16 @@ def wake_other(timeout: float = 3.0) -> bool:
             return r.status == 200
     except Exception:
         return False
+
+
+def other_stuck(wait: float = 15.0) -> bool:
+    """6.54.1: True when the running copy still doesn't answer after `wait` seconds (one just starting takes a few), so
+    the user must be told. Only one of several launches says so: the others leave it to the one already asking."""
+    if not _lock(ASK_FILE):
+        return False
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        if wake_other():
+            return False
+        time.sleep(0.5)
+    return True

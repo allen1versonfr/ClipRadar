@@ -218,7 +218,12 @@ function Merged({ p, busy, send }: { p: Page; busy: string; send: Send }) {
 
 function Notes({ p, busy, send }: { p: Page; busy: string; send: Send }) {
   const [f, setF] = useState({ notes: p.notes, collaborators: p.collaborators, others: p.others })
-  useEffect(() => { setF({ notes: p.notes, collaborators: p.collaborators, others: p.others }) }, [p.notes, p.collaborators, p.others])
+  // while drawing, not in an effect: that ran once more just after the form showed and wiped what was typed by then
+  const [was, setWas] = useState(p)
+  if (was.notes !== p.notes || was.collaborators !== p.collaborators || was.others !== p.others) {
+    setWas(p)
+    setF({ notes: p.notes, collaborators: p.collaborators, others: p.others })
+  }
   const dirty = f.notes !== p.notes || f.collaborators !== p.collaborators || f.others !== p.others
   return (
     <form className="panel st-panel" aria-labelledby="st-notes" data-testid="streamer-notes"

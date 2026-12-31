@@ -76,6 +76,21 @@ check("and asks it to show its window", shown == ["/api/window/show"], shown)
 srv.shutdown()
 check("no running copy to reach: False, not an error", not instance.wake_other(timeout=0.5))
 
+# 6.54.1: the copy holding the lock never answers (Windows couldn't finish ending it): one launch says so, not each
+ask = OTHER.replace("instance.claim()", "instance.other_stuck(1.0)")
+ps = [subprocess.Popen([sys.executable, "-c", ask, SRC], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                       env=dict(os.environ)) for _ in range(3)]
+said = [p.stdout.readline().strip() for p in ps]
+for p in ps:
+    p.communicate("\n", timeout=10)
+check("a stuck copy is reported, once for three launches", sorted(said) == ["False", "False", "True"], said)
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+threading.Timer(1.0, lambda: instance.announce(srv.server_address[1])).start()
+check("a copy still starting isn't called stuck", not instance.other_stuck(15))
+srv.shutdown()
+
 instance.release()
 p = other_copy()
 got = p.stdout.readline().strip()

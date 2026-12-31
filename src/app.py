@@ -18,8 +18,9 @@ import webbrowser
 
 # pywebview otherwise selects system DPI when the first window opens. Set the
 # process default before imports can create a hidden window on another thread.
-if sys.platform == "win32" and "--browser" not in sys.argv:
+if sys.platform == "win32":
     import ctypes
+if sys.platform == "win32" and "--browser" not in sys.argv:
     try:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
     except (AttributeError, OSError):
@@ -517,6 +518,9 @@ def main():
         # 5.41.0: already running on this data folder: show that copy, don't start a second one
         shown = instance.wake_other()
         print("Clip Radar is already running" + ("; showed its window." if shown else "."), flush=True)
+        if not shown and sys.platform == "win32" and instance.other_stuck():
+            print("The running copy doesn't answer; said so.", flush=True)
+            ctypes.windll.user32.MessageBoxW(None, instance.STUCK, "Clip Radar", 0x30 | 0x10000)   # warning, in front
         return
     srv, url = server.start()
     instance.announce(int(url.rsplit(":", 1)[1]))
