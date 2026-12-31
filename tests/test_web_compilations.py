@@ -157,6 +157,12 @@ with sync_playwright() as pw:
     t("cp-all").click()
     check("Select all adds the rest, in the order shown", until(order, [4, 2, 1, 3]) == [4, 2, 1, 3], order())
     check("and is off once they're all in", until(t("cp-all").is_disabled, True))
+    # 6.62.0: Unselect all, beside it, and its Undo
+    t("cp-none").click()
+    check("Unselect all takes every clip out", until(order, []) == [], order())
+    check("and is off then", until(t("cp-none").is_disabled, True))
+    t("toast-action").first.click()
+    check("Undo puts them back in the same order", until(order, [4, 2, 1, 3]) == [4, 2, 1, 3], order())
     page.get_by_role("button", name="Take all out").click()
     until(order, [])
     t("cp-streamer").select_option("nova")

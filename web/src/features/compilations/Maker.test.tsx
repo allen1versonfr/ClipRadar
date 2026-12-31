@@ -59,6 +59,24 @@ describe('Select all', () => {
   })
 })
 
+describe('Unselect all (6.62.0)', () => {
+  it('is off with nothing picked', async () => {
+    show(3, [])
+    await button()
+    expect(screen.getByTestId<HTMLButtonElement>('cp-none').disabled).toBe(true)
+  })
+
+  it('takes out every clip, on screen or not, and Undo puts them back in their order before any added since', async () => {
+    const moments = show(5, [4, 99, 2])
+    await button()
+    fireEvent.click(screen.getByTestId('cp-none'))
+    await waitFor(() => expect(moments()).toEqual([]))
+    fireEvent.click(document.querySelector('[data-testid=cp-clip][data-id="1"]')!)
+    fireEvent.click(await screen.findByText('Undo'))
+    await waitFor(() => expect(moments()).toEqual([4, 99, 2, 1]))
+  })
+})
+
 describe('Used before, and in twice (6.61.0)', () => {
   it('says which, and the video can still be made', async () => {
     const moments = show(3, [1, 2, 3])
