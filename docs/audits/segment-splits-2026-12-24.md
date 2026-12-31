@@ -68,3 +68,21 @@ Tried and left out: a higher price for every cut (1.5 times: 11 fewer cuts too m
 many), the topic counting for more (1 more found, 10 more too many), and the camera's stretches on recordings with no category (1 fewer
 found, 6 more too many). Knowing the category while recording was simulated and gained
 nothing (40 found and 34 too many, or 38 and 33 with the stretches it turns on).
+
+## Going back to what was on (issue 348, 30/12/2026, for 6.57.0)
+
+The 30 cuts too many on the four recordings were looked at in pictures. About a third are real changes that were joined by hand (a match
+starting inside a part named for something else), most of the others go back and forth inside one activity, and about 5 are the same room
+with nothing new in it.
+
+| | Recordings: found | Too many | Downloads: found | Too many |
+| --- | --- | --- | --- | --- |
+| 6.56.1 | 21 of 25 | 30 | 20 of 28 | 4 |
+| 6.57.0 | 21 of 25 | **25** | 20 of 28 | 4 |
+
+The limits (10 minutes, 0.15) were picked on these recordings. 10 to 12 minutes and 0.1 to 0.2 gave the same on them. A fifth
+recording, not used for picking them, has 4 parts and none of them changed, so it says nothing either way.
+
+Tried and left out: a smallest difference in the picture for any cut (it lost real changes on both downloads, whose rooms look alike), and
+the rule on streams with a known category (it lost one change). The signals together, fitted on the other streams, could drop 7 to 9 of the
+30 before losing more than one right cut. Rooms that look alike are not solved.

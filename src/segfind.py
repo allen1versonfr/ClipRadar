@@ -549,6 +549,9 @@ def find(words: list, duration: float, desc: Optional[np.ndarray] = None, score:
         half = {t for t, (pp, why) in cuts.items() if pp <= 1.0 and why == "pause"}
         stay = set(segscan.worth(ev.whole, list(cuts), {t for t, (pp, why) in cuts.items() if pp > 1.0 or why not in ("screen", "pause")}, half=half))
         cuts = {t: c for t, c in cuts.items() if t in stay}
+        if ev.look is None:             # with the category known the stretches are cut better already, and this lost one
+            back = {t for t in segscan.returns(ev.whole, list(cuts)) if cuts[t][0] <= 1.0 and cuts[t][1] != "game"}
+            cuts = {t: c for t, c in cuts.items() if t not in back}
     _join_breaks(cuts, words, duration, ev)
     edges = [0.0] + sorted(cuts) + [round(duration, 2)]
     parts = [(a, b) for a, b in zip(edges, edges[1:]) if b - a >= 1.0]
@@ -595,9 +598,10 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
             raw[i].append(str(w.get("word", "")))
             mins[i].append(int(mid // 60))
             talked[i] += max(0.0, float(w["end"]) - float(w["start"]))
-    df = Counter()
+    df, total = Counter(), Counter()
     for c in counts:
         df.update(set(c))
+        total.update(c)
     sc = None if score is None or not len(score) else np.nan_to_num(np.asarray(score, dtype=np.float32))
     base = float(np.median(sc)) if sc is not None else 0.0
     out, abouts = [], []
@@ -610,7 +614,7 @@ def _describe_parts(parts: list, cuts: dict, words: list, duration: float, score
         named, kind = "", ""
         # 5.25.0: what the streamer is doing ("Pokimane plays League of Legends", "... talks about ordering lunch")
         auto, kind, about = segname.describe(raw[i], b - a, segname.chapter_at(chapters, a, b), quiet, df, len(parts),
-                                             _STOP, who, moving, mins[i])
+                                             _STOP, who, moving, mins[i], total)
         if yours and yours["name"]:
             name, named = yours["name"], "mine"
         else:

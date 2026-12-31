@@ -238,6 +238,20 @@ check("... and one with the picture changing a little does", mine_ in segscan.wo
 check("two long activities, told apart once each, are never joined", segscan.worth(look[:int(80 * 60 / segscan.STEP)], [1200.0]) == [1200.0])
 check("nothing to weigh: nothing cut", segscan.worth(look, []) == [] and segscan.worth(look[:3], [2.0]) == [2.0])
 
+# 6.57.0 (issue 348): a match, 5 minutes of chat, the next match: the way back isn't a new part, the way out can be
+def scenes(*plan):
+    x = np.concatenate([np.tile(screen[k], (int(m * 60 / segscan.STEP), 1)) for k, m in plan])
+    return (x + rng.normal(0, 0.4, x.shape)).astype(np.float32), (np.cumsum([m * 60.0 for _, m in plan])[:-1]).tolist()
+
+
+look, at_ = scenes(("game", 40), ("chat", 5), ("game", 40), ("bye", 6))
+got = segscan.returns(look, at_)
+check("6.57.0: going back to what was on 5 minutes ago isn't a new part", got == [45 * 60.0], got)
+look, at_ = scenes(("game", 40), ("chat", 30), ("game", 40))
+check("... half an hour later it is", segscan.returns(look, at_) == [], segscan.returns(look, at_))
+look, at_ = scenes(("game", 40), ("chat", 5), ("bye", 40), ("wheel", 30))
+check("... and so is something else after the chat", segscan.returns(look, at_) == [] and segscan.returns(look, []) == [], segscan.returns(look, at_))
+
 shutil.rmtree(work, ignore_errors=True)
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

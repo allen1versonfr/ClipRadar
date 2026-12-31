@@ -415,6 +415,33 @@ def worth(look: np.ndarray, cuts: list, keep: Optional[set] = None, check=None, 
     return out[::-1]
 
 
+BACK = 600.0               # seconds since it was last on for a scene to count as the same one again (returns)
+BACK_ALIKE = 0.15          # and at most this much as unlike it as what's on in between
+
+
+def returns(look: np.ndarray, cuts: list) -> list:
+    """6.57.0 (issue 348): the cuts (seconds) where the picture only goes back to what was on a few minutes before: a chat
+    between two matches, a giveaway's window and back. The way out can be a part of its own, the way back isn't. On four
+    recordings: 5 of 30 cuts too many gone, none of the 21 right ones; 10 to 12 minutes and 0.1 to 0.2 gave the same."""
+    def mean(a, b):
+        i = int(a / STEP)
+        return look[i:max(i + 1, int(b / STEP))].mean(0)
+
+    def unlike(x, y):
+        return float(((x - y) ** 2).sum())
+    at, end, out, i = [0.0] + sorted(cuts), len(look) * STEP, [], 1
+    while i < len(at):
+        t = at[i]
+        now, last = mean(t, min(at[i + 1] if i + 1 < len(at) else end, t + BACK)), mean(max(at[i - 1], t - BACK), t)
+        # the parts before the last one, while they ended recently enough
+        olds = [mean(max(at[j - 1], at[j] - BACK), at[j]) for j in range(i - 1, 0, -1) if t - at[j] <= BACK]
+        if any(unlike(old, now) < BACK_ALIKE * min(unlike(last, now), unlike(last, old)) for old in olds):
+            out.append(at.pop(i))
+        else:
+            i += 1
+    return out
+
+
 def stretches(look: np.ndarray, check=None) -> list:
     """Where the stream's look changes and stays changed, as frame indexes: the cuts that leave each stretch most like
     itself, with every cut paid for (CUT_COST), found all together rather than one point at a time (kernel change-point
