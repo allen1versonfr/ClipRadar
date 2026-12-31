@@ -631,7 +631,7 @@ def save_queue():
                     raise
                 time.sleep(0.05)
         try:
-            persist.write_json(QUEUE_FILE, data)
+            persist.write_kept(QUEUE_FILE, data)         # 6.63.0: with a backup, for a list that can't be read at the start
         except OSError as e:
             print(f"  Couldn't save the render queue: {e}", flush=True)
 
@@ -2123,7 +2123,7 @@ def start(port: int = PORT):
 
 def load_queue():
     """Bring back Exports and any renders that hadn't finished when Clip Radar last closed."""
-    items = persist.restore_queue(persist.read_json(QUEUE_FILE))
+    items = persist.restore_queue(persist.read_kept(QUEUE_FILE, "Your Exports list"))
     for it in items:
         if it["status"] == "done":
             it["url"] = f"/export/{it['id']}?v={int(time.time() * 1000)}"

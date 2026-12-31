@@ -218,6 +218,16 @@ check("and it saves again", schedule.load()["platforms"]["tiktok"]["times"] == [
 open(path, "w").write("[1, 2, 3]")
 check("a file that isn't the right shape: its backup", schedule.load()["platforms"]["tiktok"]["times"] == ["09:00"])
 
+# ---- 6.63.0: an Exports list that can't be read at the start comes back from its backup, its posts as they were
+server.flush_saves()                 # nothing left waiting to save over the damaged file
+had = [(x["id"], x.get("sched")) for x in server.queue]
+with open(server.QUEUE_FILE, "w", encoding="utf-8") as f:
+    f.write('{"v": 1, "items": [')            # cut off half-way
+server.queue.clear()
+server.load_queue()
+check("a damaged Exports list: every clip and its posts are back", had and [(x["id"], x.get("sched")) for x in server.queue] == had, (had, server.queue))
+check("the damaged one is set aside, not lost", any(f.startswith("queue.json.unreadable-") for f in os.listdir(DATA)), os.listdir(DATA))
+
 poster.NOW[0] = None
 print("PASSED" if not failures else f"FAILED: {failures}")
 sys.exit(1 if failures else 0)

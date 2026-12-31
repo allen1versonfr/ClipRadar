@@ -119,15 +119,11 @@ def _read() -> dict:
     """What's in targets.json. 6.63.0: a failed read counted as no targets, and the next save wrote that over them all:
     it's tried again, then the backup is used (persist.read_kept, which sets an unreadable file aside)."""
     f = _file()
-    for wait in (0.05, 0.15, 0):
-        d = persist.read_json(f)
-        if isinstance(d, dict):
-            if not os.path.exists(f + ".bak"):
-                persist.write_json(f + ".bak", d)
-            return d
-        if not os.path.exists(f):
-            break
-        time.sleep(wait)
+    d = persist.read_json(f)
+    if isinstance(d, dict):
+        if not os.path.exists(f + ".bak"):
+            persist.write_json(f + ".bak", d)
+        return d
     with _lock:                 # only here: a slow check of a YouTube target holds it for seconds
         d = persist.read_kept(f, "Your targets") or {}
         if os.path.exists(f):

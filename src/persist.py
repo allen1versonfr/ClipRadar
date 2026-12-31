@@ -109,9 +109,13 @@ def read_kept(path: str, what: str) -> Optional[dict]:
     6.0.0: performance.json and learning.json used to read an unreadable file as empty, and the next save wrote the
     empty data over it: one bad read lost every view reading. Now a file that exists but can't be read is copied
     aside first (<path>.unreadable-<time>), so whatever is saved next can't erase it, and the backup is used."""
-    d = read_json(path)
-    if isinstance(d, dict):
-        return d
+    for wait in (0.05, 0.15, 0):         # 6.63.0: a virus scanner can hold a file for a moment
+        d = read_json(path)
+        if isinstance(d, dict):
+            return d
+        if not os.path.exists(path):
+            break
+        time.sleep(wait)
     bak = read_json(path + ".bak")
     if os.path.exists(path):
         aside = f"{path}.unreadable-{int(time.time())}"

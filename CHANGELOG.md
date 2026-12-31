@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   also after a failed save and a restart. Clear temporary files says how much it left and where.
 - **Delete clips and Delete VODs keep your review** of recorded streams and of videos opened from your PC, as long as the video is there.
 - **Finished clips stay in Exports when their drive isn't plugged in** as Clip Radar starts.
-- **Your targets survive a failed read of their file.** They have a backup copy now.
+- **Your targets and your Exports list survive a failed read of their file.** Both have a backup copy now.
 
 ## [6.62.0] - 31/12/2026
 
