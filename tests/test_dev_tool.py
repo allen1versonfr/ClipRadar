@@ -1,0 +1,84 @@
+"""
+scripts/dev.py, the commands development repeats: which tests a change needs, the changelog's new heading, what stops a
+release, and that a script tried in the lab gets a throwaway app whose uploads go nowhere.
+
+  python tests/test_dev_tool.py
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+import dev  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"[{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+files = ["tests/test_vodexport.py", "tests/test_web_vodexport.py", "tests/test_live.py"]
+check("tests by a part of their name", dev.pick(files, ["live"], []) == files[2:])
+check("without a name, those of the changed modules", dev.pick(files, [], ["src/vodexport.py", "README.md"]) == files[:2])
+check("nothing changed that has tests: none", dev.pick(files, [], ["README.md"]) == [])
+
+log = "# Changelog\r\n\r\n## [6.1.0] - 01/12/2026\r\n\r\n- a\r\n"
+new = dev.bumped(log, "6.2.0", "02/12/2026")
+check("a version's heading goes above the newest", new.index("## [6.2.0] - 02/12/2026\r\n") < new.index("## [6.1.0]") and new.endswith(log[13:]), new)
+check("and only once", dev.bumped(new, "6.2.0", "03/12/2026") == new)
+check("a log's failures are found", dev.why("fine\n[FAIL] a: 1\nValueError: x\nok") == ["[FAIL] a: 1", "ValueError: x"])
+
+pr = {"state": "OPEN", "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}
+ok = [{"bucket": "pass"}, {"bucket": "skipping"}]
+check("a pull request that's ready is merged", dev.not_ready(pr, ok, False) == "")
+for what, args in {"no checks yet": (pr, [], False), "one still running": (pr, ok + [{"bucket": "pending"}], False),
+                   "one failed": (pr, ok + [{"bucket": "fail"}], False), "a conflict": (dict(pr, mergeable="CONFLICTING"), ok, False),
+                   "merged already": (dict(pr, state="MERGED"), ok, False), "onto another branch": (dict(pr, baseRefName="x"), ok, False),
+                   "the last release still being built": (pr, ok, True)}.items():
+    check(f"not merged: {what}", bool(dev.not_ready(*args)))
+
+check("a version of its own makes a release, notes and scripts don't",
+      dev.releases(["src/version.py", "src/live.py"]) and not dev.releases(["CLAUDE.md", "scripts/dev.py", "tests/test_x.py"]))
+try:
+    dev.releases(["src/live.py"])
+    check("the app changed without a new version: not merged", False)
+except SystemExit:
+    check("the app changed without a new version: not merged", True)
+
+import sqlite3  # noqa: E402
+c = sqlite3.connect(":memory:")
+c.executescript("""CREATE TABLE streams(stream_id, streamer); CREATE TABLE moments(moment_id, decision, feat);
+CREATE TABLE moment_links(a, b); CREATE TABLE events(subject, kind);
+CREATE TABLE viewer_moments(stream_id, found, why);
+INSERT INTO streams VALUES ('a', 'Nova'), ('b', 'nova'), ('c', 'kai');
+INSERT INTO moments VALUES (1, 'kept', 'x'), (2, 'kept', ''), (3, 'skipped', 'x'), (4, '', 'x'), (5, 'kept', 'x');
+INSERT INTO moment_links VALUES (1, 5); INSERT INTO events VALUES ('m:1', 'kept'), ('m:5', 'kept');
+INSERT INTO viewer_moments VALUES ('a', 0, 'below'), ('b', 0, 'below'), ('b', 0, 'cut'), ('c', 0, ''), ('c', 1, '');""")
+d = dev.ledger_counts(c)
+check("the ledger's counts: a missed moment without a reason and a keep without details or counted twice don't count towards the plan",
+      d == {"kept": 3, "skipped": 1, "missed": 4, "reasons": 3, "streams": 2, "streamers": 1, "keeps": 1, "why": [("below", 2), ("cut", 1)]}, d)
+
+script = os.path.join(tempfile.mkdtemp(prefix="vc_test_"), "try.py")
+with open(script, "w", encoding="utf-8") as f:
+    f.write("import sys, paths, studio_auto, youtube_auto\n"
+            "assert str(paths.DATA_DIR).startswith(D) and str(paths.WORKROOT).startswith(D), paths.DATA_DIR\n"
+            "studio_auto.upload('a.mp4', 'one', True, '', print)\n"
+            "youtube_auto.upload_youtube('b.mp4', 'two', '', '', print)\n"
+            "print('SENT', [u['site'] for u in uploads], sys.argv[1:])\n")
+p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "lab", script, "x"], capture_output=True, text=True, encoding="utf-8")
+check("the lab: a throwaway app, and uploads that go nowhere", p.returncode == 0 and "SENT ['tiktok', 'youtube'] ['x']" in p.stdout, p.stdout[-800:] + p.stderr[-800:])
+with open(script, "a", encoding="utf-8") as f:
+    f.write("raise ValueError('broken')\n")
+p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "lab", script], capture_output=True, text=True, encoding="utf-8")
+check("a script that breaks says so", p.returncode == 1 and "ValueError: broken" in p.stderr, p.stderr[-500:])
+
+print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
+sys.exit(1 if failures else 0)
