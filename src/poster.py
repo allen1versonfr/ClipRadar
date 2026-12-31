@@ -636,11 +636,24 @@ def _finish_post(S, it, plat, p, job: dict):
         _needs(S, it, plat, p, f"{err} It may have posted: check your profile before posting it again.")
     elif state.get("step") == "stopped":
         _needs(S, it, plat, p, "The upload was stopped before it finished.")
+    elif state.get("step") == "limit" and plat != "tiktok" and not p.get("now") and _limit_until():
+        # 6.66.0: YouTube's day's limit: tried again once YouTube lifts it, not twice in the next half hour and then left
+        p.update(state="retry", go=max(t + RETRY_AFTER, _limit_until() + 60), step="", job="", last_why=err)
+        _persist(S)
     elif sum(1 for x in p.get("tries", []) if x["what"] == "post" and not x["ok"]) < 2 and not p.get("now"):
         p.update(state="retry", go=t + RETRY_AFTER, step="", job="", last_why=err)
         _persist(S)
     else:
         _needs(S, it, plat, p, err)
+
+
+def _limit_until() -> float:
+    """When YouTube uploads may start again after the day's limit (0: now). youtube_auto is loaded only when asked."""
+    try:
+        import youtube_auto
+        return youtube_auto.limit_until()
+    except Exception:
+        return 0.0
 
 
 def tick(S, t: Optional[float] = None):

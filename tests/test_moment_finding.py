@@ -103,6 +103,33 @@ got = len([f for f in hi_.found if not f["manual"]])
 check("5.45.0: moments passed on for their score are clipped once the lowest score is lowered",
       low_n > 0 and got > had and not hi_.low, (had, low_n, got))
 check("... and the log says so", any("Lowest score now 0" in m and "clipped now" in m for m in hi_.log_lines), hi_.log_lines[-4:])
+# 6.66.0: only those whose recorded pieces are still on disk: the rest were cut from nothing ("Couldn't cut a moment")
+import types  # noqa: E402
+lo_ = lr.replay(loud, chat=chat, step="auto", end=False, min_quality=max(engine.SCORE_STEPS))
+lo_._can_cut = types.MethodType(live.LiveSession._can_cut, lo_)
+pieces = tempfile.mkdtemp(prefix="vc_pieces_")
+lo_.segments = []
+for k in range(0, N, 10):
+    path = os.path.join(pieces, f"seg_{k:05d}.ts")
+    if k >= N - 400:                         # the rolling buffer: only the last few minutes are still there
+        open(path, "wb").close()
+    lo_.segments.append({"path": path, "start": float(k), "dur": 10.0, "name": os.path.basename(path)})
+waiting = sorted(lo_.low)
+recent = [p for p in waiting if p - lo_._history() >= N - 400]
+old_ones = [p for p in waiting if p not in recent]
+before = len(lo_.found)
+lo_.set_min_quality(0)
+check("6.66.0: lowering the lowest score brings back only moments whose video is still recorded",
+      sorted(int(p) for p in lo_._back) == sorted(int(p) for p in recent) and old_ones, (lo_._back, recent, old_ones))
+check("... the others stay passed on, and the log says why",
+      sorted(lo_.low) == old_ones and any("too long ago" in m and "cleared from the buffer" in m for m in lo_.log_lines),
+      (sorted(lo_.low), lo_.log_lines[-2:]))
+lo_._detect(final=False)
+check("... and none of them ends \"Couldn't cut a moment\"", not any("Couldn't cut" in m for m in lo_.log_lines), lo_.log_lines[-6:])
+check("... a piece that's still there counts; one with no file doesn't", lo_._can_cut(N - 100) and not lo_._can_cut(300))
+for g in lo_.segments:                       # saving the whole stream keeps every piece
+    open(g["path"], "ab").close()
+check("... once its pieces are kept, as when the whole stream is saved, an old moment can come back", lo_._can_cut(300))
 check("live: the same moments are found", r_new["recall"] == r_old["recall"] == 1.0
       and r_new["precision"] >= r_old["precision"], (r_old, r_new))
 print(f"  live: cut {r_old['delay_median']} s after the moment before, {r_new['delay_median']} s now (median); "

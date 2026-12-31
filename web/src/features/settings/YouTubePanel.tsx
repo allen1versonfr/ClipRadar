@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { YouTubeSettings } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
+import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 
 const VIS: Array<[string, string]> = [['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']]
@@ -19,6 +20,10 @@ export function YouTubePanel() {
     clearTimeout(timer.current)
     const go = () => api(YouTubeSettings, '/api/youtube', patch).catch(e => toast(e instanceof Error ? e.message : String(e), 'err'))
     if (now) void go(); else timer.current = setTimeout(() => void go(), 500)
+  }
+  // 6.66.0: YouTube's daily limit, remembered for 24 hours, let go of before then
+  function uploadAgain() {
+    api(YouTubeSettings, '/api/youtube', { clear_limit: true }).then(setS).catch(e => toast(e instanceof Error ? e.message : String(e), 'err'))
   }
   return (
     <section className="panel set" aria-labelledby="set-youtube" data-testid="set-youtube">
@@ -46,6 +51,13 @@ export function YouTubePanel() {
           <span><b>Press Post for me</b><span className="hint">{s.publish
             ? 'On: Clip Radar fills everything in with the choices above and presses Publish, so there’s nothing left for you to do. Check the title and description in Exports before you upload.'
             : 'Off: Clip Radar fills everything in with the choices above and stops at the last step; you press Publish in YouTube Studio.'}</span></span></label>
+        {s.limit_until > Date.now() / 1000 && <div className="row wrap" data-testid="set-yt-limit">
+          <span>YouTube said this channel reached its upload limit for today. YouTube uploads wait
+            until {new Date(s.limit_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} tomorrow.</span>
+          <Tip start text="Uploads to YouTube start again now. If YouTube still says the limit is reached, a video put in now can be left as a draft in YouTube Studio.">
+            <button type="button" className="btn sm ghost" data-testid="set-yt-limit-clear"
+              onClick={uploadAgain}>Upload again now</button>
+          </Tip></div>}
       </>}
       <p className="fine">Sign in to YouTube in Clip Radar's browser window the first time; it remembers you. Clip Radar only says a
         clip was published when YouTube shows it.</p>

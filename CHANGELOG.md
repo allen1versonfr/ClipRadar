@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.66.0] - 31/12/2026
+
+### Fixed
+- **YouTube's daily upload limit is remembered for 24 hours.** Only the upload that met it stopped: Upload all pressed again a few
+  minutes later put more videos in, and the ones YouTube wouldn't publish were left as drafts in Studio. Now every YouTube upload
+  waits until YouTube lifts the limit, 24 hours after it said so, and says until when; nothing is put in before. A scheduled post
+  is tried again then, instead of twice in the next half hour and then Needs you. Settings › YouTube says when uploads start
+  again, with Upload again now to go before that.
+- **Lowering the lowest score while a stream records no longer tries to clip moments that are gone.** It brought back moments
+  from hours before, whose video the rolling buffer had already cleared, and each ended "Couldn't cut a moment". Only moments
+  whose video is still recorded come back now, and the log says how many are from too long ago.
+
+### Changed
+- **A low memory warning in the diagnostics names the programs holding the memory**: the five that hold the most, how many of
+  each run, and whether they're Clip Radar's own, its browser window included. Names only. Clip Radar's own process and helpers
+  were about 1 GB while the PC had a few MB left and recordings froze, and the rest couldn't be told apart.
+
+### Tests
+- `tests/test_youtube_limit.py` (new): the limit remembered for 24 hours, a clock that went back, Upload again now, an unreadable
+  file, the limit read from YouTube's dialog, and an upload stopped before anything opens.
+- `tests/test_post_all.py`: a batch started after the limit puts nothing in. `tests/test_poster.py`: a scheduled post waits for
+  the limit to lift, then goes out. `web/src/features/settings/YouTubePanel.test.tsx` (new): the limit and Upload again now.
+- `tests/test_moment_finding.py`: only moments whose pieces are still on disk come back when the lowest score is lowered.
+- `tests/test_diagnostics.py`: the programs in a low memory warning, Clip Radar's own apart, no command lines, at most every 5 minutes.
+
 ## [6.65.0] - 31/12/2026
 
 ### Fixed

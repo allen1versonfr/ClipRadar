@@ -206,6 +206,7 @@ jobs:
           tests/test_streamers.py
           tests/test_streamer_merge.py
           tests/test_youtube_owner.py
+          tests/test_youtube_limit.py
           tests/test_history.py
           tests/test_callbacks.py
           tests/test_missed.py
