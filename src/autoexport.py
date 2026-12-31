@@ -3,7 +3,7 @@ Export when saved (5.18.0): a live stream saved whole is exported on its own as 
 with, the way Export VOD would with the choices made beforehand.
 
   - Chosen on Home › Live stream and on each target (Home › Targets): what to do with the music (erase the songs, mute
-    every music stretch, or leave it), whether to look for songs everywhere, check YouTube won't still hear them,
+    every music stretch, or leave it), whether to look for songs everywhere, check the erased songs with Shazam,
     mute or bleep flagged words, the size and quality, whether to put the export in YouTube Studio after, and (5.33.0)
     whether to suggest segments once it's exported.
   - When the session ends and its stream is saved (live.LiveSession._save_vod), the saved stream waits for the songs

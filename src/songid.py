@@ -398,7 +398,7 @@ def scan_everywhere(video: str, duration: float, skip: list, folder: str, progre
     return out
 
 
-# ---------------------------------------------------------------- would YouTube still catch it? (5.7)
+# ---------------------------------------------------------------- is the song still there? (5.7)
 
 def still_heard(get: Callable, stretches: list, check: Callable = _noop, progress: Callable = _noop,
                 separate: bool = True, waiting: Callable = _noop, missed: Optional[list] = None) -> list:

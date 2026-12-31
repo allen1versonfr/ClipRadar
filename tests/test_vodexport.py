@@ -487,7 +487,7 @@ if shutil.which("ffmpeg"):
         if job["status"] == "done":
             check("the seconds it's still heard in are muted", rms(r["path"], 14) < 0.005, rms(r["path"], 14))
             check("the rest plays", rms(r["path"], 5) > 0.05 and rms(r["path"], 28) > 0.05)
-            check("and the export says where", "still recognisable" in (r.get("warning") or ""), r.get("warning"))
+            check("and the export says where", "Shazam still recognised a song" in (r.get("warning") or ""), r.get("warning"))
         job = wait(vodexport.start_export(server, PID, {"captions": "off", "music": [[10, 20, "voice"]], "claim_check": False}))
         r = job.get("result") or {}
         check("with the check turned off, it isn't", job["status"] == "done" and rms(r["path"], 14) > 0.05, rms(r.get("path", ""), 14) if r else None)
@@ -563,11 +563,11 @@ if shutil.which("ffmpeg"):
         w_ = (job.get("result") or {}).get("warning") or ""
         check("parts that couldn't be checked are listed, not called clear (6.65.0)", job["status"] == "done"
               and "1 part of the erased songs couldn't be checked: 0:12-0:18" in w_
-              and not any("recognisable any more" in ln for ln in job["log"]), (w_, job["log"][-6:]))
+              and not any("Shazam doesn't recognise any" in ln for ln in job["log"]), (w_, job["log"][-6:]))
         songid.still_heard = lambda *a, **k: []
         job = wait(vodexport.start_export(server, PID, {"captions": "off", "music": [[10, 20, "voice"]]}))
         check("the YouTube check says when it starts, and on how much sound",
-              any("Checking YouTube won't still hear the songs in 0:10 of erased sound" in ln for ln in job["log"]), job["log"][-6:])
+              any("Checking the erased songs with Shazam: 0:10 of erased sound" in ln for ln in job["log"]), job["log"][-6:])
         check("and how long it took", any(ln.split("  ", 1)[-1].startswith("Checked in ") for ln in job["log"]), job["log"][-6:])
     finally:
         songid._ask, vodexport._can_recognise, songid.still_heard = real_ask, real_can, real_still

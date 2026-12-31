@@ -154,7 +154,7 @@ describe('Export VOD', () => {
     expect((sent(calls, '/api/vodexport/start')!.music as unknown[])[0]).toEqual([60, 240, 'voice', 'https://youtu.be/right'])
   })
 
-  it('Look for songs everywhere, and the export checks YouTube won\'t still hear them (on unless turned off)', async () => {
+  it('Look for songs everywhere, and the export checks the erased songs with Shazam (on unless turned off)', async () => {
     const calls: Array<[string, unknown]> = []
     vi.stubGlobal('fetch', server(calls, { ...VIEW, videos: [{ ...VIDEO, scan: { ...VIDEO.scan, named: 9, recognise: true } }] }))
     render(<ToastProvider><VodExportView /></ToastProvider>)

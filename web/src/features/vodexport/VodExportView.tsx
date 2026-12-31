@@ -332,7 +332,7 @@ function Editor({ v, view, refresh }: { v: VodExportVideo; view: VodExport; refr
           {v.scan?.recognise && <label className="chk">
             <input type="checkbox" checked={claimCheck} data-testid="vodx-claim"
                    onChange={e => { setClaimCheck(e.target.checked); setPref('vodxClaim', e.target.checked) }} />
-            <span>Check YouTube won't still hear them<small>After erasing, every song stretch is listened to again the way YouTube would. Anything still recognisable is muted in those seconds, and the export says where.</small></span></label>}
+            <span>Check the erased songs with Shazam<small>After erasing, every song stretch is checked again. Seconds where Shazam still knows the song are muted, and the export lists them and any part it couldn't check. YouTube has its own check, so it can still catch a song Shazam misses.</small></span></label>}
           <div className="row wrap">
             <span className="muted small">Set all to</span>
             {ACTIONS.filter(([a]) => a !== 'voice' || canRemove).map(([a, l, hint]) => (
