@@ -284,6 +284,10 @@ CONTENT CHECK (Settings > Content check)
   words (your real name, your town...). Flags show on each clip.
   When something is flagged: just flag it, hide it in captions ("f***"),
   mute it, or bleep it. Choose which kinds get censored in the Censor column.
+  Mute it takes out only the voice, so the game plays on, once the music
+  remover is installed (Settings > Downloads and tools). Switch that off with
+  Keep the game sound under muted words. Export VOD and Segments always go
+  fully silent for the word.
   Look at the picture (off until you turn it on; downloads 118 MB once) also
   looks at a frame every 2 seconds for a real gun, smoking or vaping, and
   nudity. A game's guns aren't flagged. It misses some, so no flag doesn't

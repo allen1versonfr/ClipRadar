@@ -135,7 +135,7 @@ json.dump({"transcription": [{"offsets": {"from": 500 * i, "to": 500 * i + 400},
           open("a.json", "w"))
 ''')
 real_command = whispercpp.command
-whispercpp.command = lambda size, lang: [sys.executable, fake]
+whispercpp.command = lambda size, lang, exact=False: [sys.executable, fake]
 stop = engine._HALLUCINATION
 steps = []
 words = whispercpp.transcribe(AUDIO, "small", "en", print, stop, steps.append)
@@ -145,6 +145,38 @@ check("its progress comes through", steps == [0.5], steps)
 cmd = " ".join(real_command("large-v3", ""))
 check("the command matches engine._transcribe's choices",
       all(x in cmd for x in ("-l auto", "-bs 5", "-mc 0", "-vsd 400", "-vspd 0", "-vp 400", "ggml-large-v3.bin")), cmd)
+check("a title is heard without exact word times (quicker)", "-dtw" not in cmd and " -oj " in cmd, cmd)
+cmd = " ".join(real_command("large-v3-turbo", "en", True))
+check("a caption is heard with them (6.59.0)", all(x in cmd for x in ("-ojf", "-nfa", "-dtw large.v3.turbo", "ggml-large-v3-turbo")), cmd)
+check("each model has its own name for them", "-dtw large.v3 " in " ".join(real_command("large-v3", "", True)) + " "
+      and "-dtw small " in " ".join(real_command("small", "", True)) + " ")
+
+
+def seg(text, frm, to, *toks):
+    return {"text": text, "offsets": {"from": frm, "to": to}, "tokens": [{"text": t, "offsets": {"from": f}, "t_dtw": d} for t, f, d in toks]}
+
+
+# DTW says where each word ends. The last two come after 3 s of silence the speech detector cut: 3000 ms on the segment's
+# own time only, so their DTW times need it put back
+got = whispercpp._words({"transcription": [
+    seg(" what", 100, 300, (" what", 100, 30)), seg(" the", 300, 420, (" the", 300, 45)),
+    seg(" fuck!", 4100, 4700, (" fu", 1100, 130), ("ck", 1300, 160), ("!", 1400, 190)), seg(" bro", 4700, 4900, (" bro", 1700, -1))]}, stop)
+check("a word starts where the one before it ended", [(round(w["start"], 2), round(w["end"], 2)) for w in got[:2]] == [(0.0, 0.3), (0.3, 0.45)], got)
+check("cut silence is put back, a pause isn't part of the word, nor is its punctuation",
+      (round(got[2]["start"], 2), round(got[2]["end"], 2)) == (3.8, 4.6), got)
+check("a word with no exact time keeps its own", (got[3]["start"], got[3]["end"]) == (4.7, 4.9), got)
+hum = np.zeros(16000 * 4, dtype=np.float32)
+hum[16000:19200] = hum[40000:44800] = 0.2 * np.sin(np.arange(4800) * 0.2)[:3200].max()      # sound at 1.0 to 1.2 s and 2.5 to 2.8 s
+said = [{"start": 1.0, "end": 1.2, "word": "you"}, {"start": 1.9, "end": 2.3, "word": "fuck"}, {"start": 3.4, "end": 3.6, "word": "bro"}]
+whispercpp._over_sound(said, hum)
+check("a word timed onto the silence before it lasts through its sound", said[1]["start"] == 1.9 and 2.78 <= said[1]["end"] <= 2.9, said)
+check("the ones timed right stay", said[0]["end"] == 1.2 and said[2] == {"start": 3.4, "end": 3.6, "word": "bro"}, said)
+said = [{"start": 1.9, "end": 2.3, "word": "the"}, {"start": 2.4, "end": 2.8, "word": "fuck"}]
+whispercpp._over_sound(said, hum)
+check("sound that belongs to the next word isn't taken", said[0]["end"] == 2.3, said)
+said = [{"start": 2.5, "end": 2.55, "word": "shit"}, {"start": 3.4, "end": 3.6, "word": "bro"}]
+whispercpp._over_sound(said, hum)
+check("a word given 50 ms lasts through its sound", 2.78 <= said[0]["end"] <= 2.9, said)
 check("no leftovers in the temp folder", not [n for n in os.listdir(tempfile.gettempdir()) if n.startswith("vk_") and n not in VK_BEFORE])
 
 os.environ["FAKE_CLI"] = "crash"

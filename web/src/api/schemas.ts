@@ -800,6 +800,9 @@ export const Safety = z.looseObject({
     /** 5.28.0: what it looks for (hover); taken-down posts that had it, when that made it count a step more serious */
     hint: z.string().default(''), learned: z.number().default(0) })).default([]),
   censor: z.enum(['off', 'mask', 'mute', 'bleep']).catch('off'),
+  /** 6.59.0: Mute takes out only the voice; voice_available: the voice splitter (the music remover) is installed */
+  mute_voice: z.boolean().default(true),
+  voice_available: z.boolean().default(false),
   censor_categories: z.array(z.string()).default([]),
   hold: z.boolean().default(true),
   custom: z.array(z.string()).default([]),

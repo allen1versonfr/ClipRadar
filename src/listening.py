@@ -363,7 +363,8 @@ def _load_transcripts(pr: dict):
         if data.get("video") != _video_sig(pr):
             return
         pr["tx"] = {k: {"words": v["words"], "covered": [tuple(x) for x in v["covered"]],
-                        "rough": [tuple(x) for x in v.get("rough", [])], "light": [tuple(x) for x in v.get("light", [])]}
+                        "rough": [tuple(x) for x in v.get("rough", [])], # 6.59.0: a file from before then has no exact word times from the card: captions hear those again
+                        "light": [tuple(x) for x in v.get("light" if data.get("exact") else "rough", [])]}
                     for k, v in data.get("tx", {}).items()}
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -375,7 +376,7 @@ def _save_transcripts(pr: dict):
     tmp = _tx_file(pr) + ".tmp"
     try:
         with pr["tx_lock"]:
-            data = {"video": _video_sig(pr), "tx": {k: {"words": v["words"], "covered": v["covered"],
+            data = {"video": _video_sig(pr), "exact": True, "tx": {k: {"words": v["words"], "covered": v["covered"],
                                                          "rough": v.get("rough", []), "light": v.get("light", [])}
                                                      for k, v in pr["tx"].items()}}
         with open(tmp, "w", encoding="utf-8") as f:
@@ -394,7 +395,7 @@ def _tx(pr: dict, model: str, lang: str) -> dict:
 
 def _heard(tx: dict, task: str, on_card: bool) -> list:
     """The stretches of tx this task can use. A caption leaves out the rough ones, or, when it's heard on the card itself, only
-    those a title heard with the lighter model (6.19.0)."""
+    those heard for a title or a Deep scan: with the lighter model (6.19.0), or without exact word times (6.59.0)."""
     if task != "captions":
         return tx["covered"]
     return _without(tx["covered"], tx.get("light" if on_card else "rough", []))
@@ -465,7 +466,7 @@ def ensure_words(pr: dict, a: float, b: float, model: str, lang: str, check=lamb
     pick = gpu.choose(task, model, lambda m: print(f"  {m}", flush=True))
     on_card = pick["engine"] == "vulkan"
     rough = on_card or task == "scan"
-    light = on_card and pick.get("card_size", model) != model
+    light = on_card and task != "captions"
     timer = timer or timing.Timer("words")
     heard = "Whisper (card)" if on_card or gpu.whisper_gpu_ok() else "Whisper (CPU)"
     # the lock covers the transcript, not the listening: a title being heard mustn't hold up a render's captions (measured,

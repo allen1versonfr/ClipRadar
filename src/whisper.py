@@ -261,7 +261,7 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     if pick["engine"] == "vulkan":
         try:
             return whispercpp.transcribe(audio, pick.get("card_size") or model_size, language, log, _HALLUCINATION, progress, check,
-                                         who, waiting, still=still)
+                                         who, waiting, still=still, exact=pick.get("task") == "captions")
         except whispercpp.Failed as e:
             log(f"Whisper on the graphics card stopped ({str(e)[:140]}); this one runs on the CPU.")
     with _busy_lock:
@@ -282,7 +282,8 @@ def transcribe(audio, model_size: str, language: str, log: Log, prompt: str = ""
     if (pick.get("task") == "captions" and seconds >= REHEAR_FROM and len(words) / seconds < FEW_WORDS
             and gpu.can_rehear(model_size)):
         try:
-            again = whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting)
+            again = whispercpp.transcribe(audio, model_size, language, log, _HALLUCINATION, progress, check, who, waiting,
+                                           exact=True)
             if len(again) >= len(words) * CARD_GAIN:
                 print(f"  Whisper heard only {len(words)} words in {seconds:.0f} s on the CPU, so these captions use the "
                       f"{len(again)} heard on the graphics card.", flush=True)

@@ -1710,6 +1710,29 @@ def mute_graph(spans: list, length: float, tail: str, ain: str = "0:a:0", cmd_na
     return f"[{ain}]volume=0:enable='{on}',{tail}[a]", ""
 
 
+def without_voice(video: str, start: float, length: float, spans: list, out_path: str, check: Check = _noop,
+                  log: Log = _noop) -> tuple:
+    """6.59.0: the "voice" ones of (start, end, mode) spans: the sound with the voice taken out there and the rest playing
+    on, written to out_path (FLAC). Returns (that file or "", the spans still to mute or bleep). If it can't be made they're
+    muted whole: a flagged word never gets through because of it."""
+    voice = [(a, b) for a, b, m in spans if m == "voice"]
+    if not voice:
+        return "", spans
+    import voicekeep
+    try:
+        # the blend fades over RAMP inside a span: start that much earlier so the word itself is fully out
+        voicekeep.keep_voice(video, [(max(0.0, a - voicekeep.RAMP), b + voicekeep.RAMP) for a, b in voice], out_path,
+                             start=start, length=length, check=check, drop=True)
+        return out_path, [s for s in spans if s[2] != "voice"]
+    except Cancelled:
+        raise
+    except Exception as e:      # noqa: BLE001
+        log(f"Couldn't take out only the voice ({str(e)[:160]}); those words are muted whole.")
+        return "", [(a, b, "mute" if m == "voice" else m) for a, b, m in spans]
+    finally:
+        voicekeep.release()
+
+
 def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o: RenderOpts,
                 title: str = "", log: Log = _noop, progress: Progress = _noop,
                 check: Check = _noop, words: Optional[list] = None,
@@ -1718,7 +1741,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None,
                 wait_gpu: bool = False) -> str:
     """words: transcript (times relative to clip_start) to caption with; transcribed here if None.
-    censor: [(start, end)] spans (relative) to mute ("mute") or bleep ("bleep").
+    censor: [(start, end)] spans (relative) to mute ("mute"), bleep ("bleep") or take only the voice out of ("voice").
     faststart: the index at the front of the file (+faststart), which FFmpeg does by writing the whole file a second time
     once it's made: off for a long export (Export VOD, Segments), where that pass took minutes with the bar at 100%.
     audio_src: a sound file to use instead of the video's own sound, starting where the clip starts
@@ -1807,7 +1830,6 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     # the title's emotes, one picture each time one is written
     em_names = emote_marks(title, emotes)[1] if emotes else []
     # inputs: the video, image watermarks, the title's emotes, then audio_src
-    ain = f"{len(wm_imgs) + len(em_names) + 1}:a:0" if audio_src else "0:a:0"
     measured = loud.result() if loud else None
     diag["loudness"] = "measured" if measured else "one pass"
     af = ""
@@ -1815,8 +1837,12 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     for sp in censor or []:
         a, b = float(sp[0]), float(sp[1])
         m = sp[2] if len(sp) > 2 else censor_mode
-        if m in ("mute", "bleep") and b > a and a < length:
-            spans.append((max(0.0, a), min(length, b), m))
+        if m in ("mute", "bleep", "voice") and b > a and a < length:
+            spans.append((max(0.0, a), min(length, b), "mute" if m == "voice" and audio_src else m))
+    voice_path = os.path.join(work, f"vc_{tag}.voice.flac")
+    if spans and info["has_audio"] and not audio_src:
+        audio_src, spans = without_voice(video, clip_start, length, spans, voice_path, check, warn)
+    ain = f"{len(wm_imgs) + len(em_names) + 1}:a:0" if audio_src else "0:a:0"
     cmd_path = os.path.join(work, f"vc_{tag}.cmd")
     fx_path = os.path.join(work, f"vc_{tag}.fx.wav")
     if spans and info["has_audio"]:
@@ -1917,7 +1943,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         vf = filters(o, fr.get("path") or None)
     except Exception:
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p_ in (ass_path, cmd_path, fx_path):
+        for p_ in (ass_path, cmd_path, fx_path, voice_path):
             try:
                 os.remove(p_)
             except OSError:
@@ -2185,7 +2211,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if slot:
             _hw_slots.release()
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p in (tmp_path, ass_path, cmd_path, fx_path):
+        for p in (tmp_path, ass_path, cmd_path, fx_path, voice_path):
             try:
                 os.remove(p)
             except OSError:

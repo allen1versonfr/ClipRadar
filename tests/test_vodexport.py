@@ -176,6 +176,34 @@ m = voicekeep.blend(1000, 500, [(1200, 1400)], 50)
 check("the voice fades in and out at a stretch's edges", m[0] == 0 and m[225] == 0.5 and m[300] == 1 and m[-1] == 0, (m[225], m[300]))
 check("a block no stretch touches is left alone", voicekeep.blend(0, 500, [(1200, 1400)], 50) is None)
 
+# 6.59.0: a muted word: only the voice goes. "Same" says all of it is voice, "Nothing" none, so what's left is known
+import render  # noqa: E402
+_v = tempfile.mkdtemp(prefix="cr_voice_")
+_src, _out = os.path.join(_v, "a.wav"), os.path.join(_v, "b.flac")
+subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=8", "-ac", "2", _src], check=True)
+
+
+def _sound(p):
+    raw = subprocess.run([engine.ffmpeg(), "-v", "error", "-i", p, "-ac", "1", "-ar", "44100", "-f", "f32le", "-"], capture_output=True).stdout
+    return np.frombuffer(raw, dtype="<f4")
+
+
+_loud = lambda x, a, b: float(np.abs(x[int(a * 44100):int(b * 44100)]).max())      # noqa: E731
+made, left = render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice"), (6.0, 6.2, "bleep")], _out)
+a0, b0 = _sound(_src), _sound(_out)
+check("the voice is out of the whole word, and the bleep is still to do", made == _out and left == [(6.0, 6.2, "bleep")]
+      and _loud(b0, 3.0, 3.5) < 0.05 * _loud(a0, 3.0, 3.5), (left, _loud(b0, 3.0, 3.5)))
+check("the rest of the sound is as it was, in step", len(a0) == len(b0) and float(np.abs(a0 - b0)[:int(2.9 * 44100)].max()) < 1e-3
+      and float(np.abs(a0 - b0)[int(3.6 * 44100):].max()) < 1e-3)
+voicekeep.session_impl[0] = Nothing()
+render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice")], _out)
+check("the game plays on under it", abs(_loud(_sound(_out), 3.0, 3.5) - _loud(a0, 3.0, 3.5)) < 1e-3)
+_keep, voicekeep.keep_voice = voicekeep.keep_voice, lambda *a, **k: 1 / 0
+check("if the splitter fails, the word is muted whole, never let through",
+      render.without_voice(_src, 0.0, 8.0, [(3.0, 3.5, "voice")], _out) == ("", [(3.0, 3.5, "mute")]))
+voicekeep.keep_voice = _keep
+shutil.rmtree(_v, ignore_errors=True)
+
 
 # ---- the song eraser (5.0): a stand-in model that says how much of each moment is music
 class Stems:

@@ -273,7 +273,7 @@ def apply_fix(d: dict, fp: str, kind: str, cfg: dict, has_audio: bool = True) ->
         raise ValueError("That fix doesn't fit this flag.")
     fx = {"id": uuid.uuid4().hex[:8], "fp": fp, "kind": kind, "at": _now(), "flag": describe(f), "prev": {}}
     if kind in ("mute", "bleep"):
-        fx["span"] = [round(d["start"] + f["start"] - 0.05, 3), round(d["start"] + f["end"] + 0.05, 3)]
+        fx["span"] = [round(d["start"] + f["start"] - safety.PAD, 3), round(d["start"] + f["end"] + safety.PAD, 3)]
         fx["words"] = [f.get("first"), f.get("last")]
     elif kind == "cut_end":
         fx["prev"] = {"start": d["start"], "end": d["end"], "userTrim": bool(d.get("userTrim"))}

@@ -85,7 +85,18 @@ w = words("what the fuck man")
 r = safety.scan(w, cfg=CFG)
 nw, spans, mode = safety.censored(w, r, dict(CFG, censor="bleep"))
 check("censor masks the word", [x["word"] for x in nw] == ["what", "the", "f***", "man"], nw)
-check("censor includes a margin around the flagged word", mode == "bleep" and len(spans) == 1 and abs(spans[0][0] - 0.68) < 1e-6 and abs(spans[0][1] - 1.22) < 1e-6, spans)
+check("censor includes a margin around the flagged word", mode == "bleep" and len(spans) == 1 and abs(spans[0][0] - (0.8 - safety.PAD)) < 1e-6
+      and abs(spans[0][1] - (1.1 + safety.PAD)) < 1e-6, spans)
+# 6.59.0: Mute takes out only the voice, where the voice splitter is installed
+import voicekeep  # noqa: E402
+_here = voicekeep.available
+three = [(1, 2, "mute"), (3, 4, "bleep")]
+voicekeep.available = lambda: True
+check("mute is voice only with the splitter; a bleep stays a bleep", safety.voiced(three, CFG) == [(1, 2, "voice"), (3, 4, "bleep")])
+check("switched off: all the sound", safety.voiced(three, dict(CFG, mute_voice=False)) == three)
+voicekeep.available = lambda: False
+check("without the splitter: all the sound", safety.voiced(three, CFG) == three)
+voicekeep.available = _here
 nw, spans, mode = safety.censored(w, r, dict(CFG, censor="mask"))
 check("mask mode only touches text", spans == [] and nw[2]["word"] == "f***")
 nw, spans, mode = safety.censored(w, r, dict(CFG, censor="off"))
@@ -150,6 +161,15 @@ check("an email address is still personal info, whole",
       [(f["cat"], f["text"]) for f in safety.scan([], title="me@gmail.com")["flags"]] == [("personal", "me@gmail.com")])
 r = safety.scan([], screen=[{"start": 5, "end": 9, "text": "my site onlyfans.com/bob"}])
 check("on screen too", [f["cat"] for f in r["flags"]] == ["sexual"], r["flags"])
+
+# 6.59.0: swears that got through in real transcripts
+for t in ("shit!", "fuck!!", 'bitch!"', "big-ass", "piece-of-shit", "fuckass", "fanfuckingtastic", "shittalked", "deadass", "dogshit", "pussies"):
+    check(f"caught: {t}", len(cats(f"oh {t} no")) == 1, safety.scan(words(f"oh {t} no"))["flags"])
+check("an amount of money isn't a street address", cats("sending $10,000 to St. Jude") == [] and cats("$500 to St. Jude") == [], cats("sending $10,000 to St. Jude"))
+check("sh!t still reads as an i", cats("oh sh!t no") == ["profanity"])
+check("shouting a safe phrase keeps it safe", cats("play suicide squad!") == [], cats("play suicide squad!"))
+for t in ("shiitake", "pass", "class", "glass-half-full", "grass", "embarrass", "hoe", "MF DOOM", "knob", "assist!", "night!", "co-op", "cockpit-door"):
+    check(f"left alone: {t}", cats(f"oh {t} no") == [], cats(f"oh {t} no"))
 
 print(f"\n{'FAILED' if fails else 'PASSED'}: {len(fails)} failure(s)")
 sys.exit(1 if fails else 0)
