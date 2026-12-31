@@ -204,6 +204,7 @@ class LiveSession:
     STALL = 45.0
     DUP_GAP = 20.0          # two automatic moments with peaks this close are the same moment
     FORMING_STALE = 120.0   # a moment spotted early this far behind what's read isn't forming any more (5.45.0)
+    TAIL_S = 10.0           # an automatic moment runs this much past its reaction: what people clipped came later than that
     CHAT_QUIET = 120.0      # chat that went silent this long (after being busy) is treated as gone
     DELAY_EVERY = 120       # re-work-out the chat delay every this many recorded seconds
     LAT_STAGES = ("ingest", "detect", "context", "cut", "title", "render", "total")
@@ -1443,6 +1444,9 @@ class LiveSession:
             else:
                 low, high = self.length_range
                 st, en, done = analysis.smart_bounds(an, p, avail=n, min_len=low, max_len=high, final=final)
+                en = max(en, min(en + self.TAIL_S, st + high))      # never past the longest you asked for
+                done = done and (final or en <= n)
+                en = min(en, float(n))
             if not done:
                 continue
             self.pending.remove(p)

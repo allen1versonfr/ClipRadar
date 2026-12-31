@@ -1,10 +1,10 @@
 # Clip Radar measurements
 
-**Updated 2026-12-29 UTC.** This is the running record for Live, recorded broadcasts (VOD), and edited vlogs. Start with what the picker found and how often a suggestion hit. Always name the evidence used for grading.
+**Updated 2026-12-31 UTC.** This is the running record for Live, recorded broadcasts (VOD), and edited vlogs. Start with what the picker found and how often a suggestion hit. Always name the evidence used for grading.
 
 | Mode | Viral coverage | Development benchmark | Pick hit rate | Distinct moments caught |
 | --- | --- | --- | ---: | ---: |
-| Live | Unmeasured | Twitch viewer clips, 19 recorded streams replayed as Live | 61.16% | 22.74% |
+| Live | Unmeasured | Twitch viewer clips, 19 recorded streams replayed as Live, 6.67.0, sound events and emotes on | 56.74% | 49.00% |
 | Automatic VOD | Unmeasured | Same 19 streams, full recording available | 66.14% | 47.40% |
 | Vlogs | Unmeasured | 57 vlogs, 6.50.0 first five Automatic, replay hidden | 41.9% | 30.9% |
 | Vlogs, scene experiment | Unmeasured | Same 57, first five Automatic, replay hidden | 43.7% | 33.8% |
@@ -98,6 +98,27 @@ For the next paired run, freeze the revision and limits before playback, disable
 
 [Pairing plan #330](https://github.com/allen1versonfr/ClipRadar/issues/330) · [Four separate targets #333](https://github.com/allen1versonfr/ClipRadar/issues/333) · [Twitch scoring](../scripts/rankmetrics.py) · [VOD evaluator](../scripts/eval_ranking.py)
 
+### 2026-12-31 · Live with sound events and emotes, and clips that end 10 seconds later
+
+The first run gave Live neither sound events nor channel emotes. This one gives it both, each sound reading only once Live's own scanner would have made it. With both off, the same script gives the first run's Live numbers exactly (222/367, 56/306). Same scoring as above. [Script](../scripts/eval_live.py).
+
+| Set | Mode | Hits / picks | Mean hit rate | Caught / major | Mean coverage | Full payoffs | Clip seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 19 development | Live, 6.66.0 | 358/687 | 53.53% | 83/306 | 31.93% | 31 | 16,516 |
+| | **Live, 6.67.0** | 372/674 | **56.74%** | 133/306 | **49.00%** | 101 | 24,609 |
+| | Control: 6.66.0 starting 10 s sooner | 365/681 | 55.25% | 94/306 | 36.39% | 37 | 23,052 |
+| | Automatic VOD, both versions | 252/375 | 66.14% | 121/306 | 47.40% | | 18,381 |
+| 9 held out | Live, 6.66.0 | 172/306 | 54.89% | 39/150 | 28.74% | 13 | 7,942 |
+| | **Live, 6.67.0** | 179/305 | **57.58%** | 57/150 | **41.33%** | 40 | 11,585 |
+| | Automatic VOD, both versions | 132/190 | 69.55% | 56/150 | 39.96% | | |
+| 4 single-channel | Live, 6.66.0 | 53/235 | 22.68% | 17/42 | 43.44% | 7 | 5,734 |
+| | **Live, 6.67.0** | 57/236 | **24.37%** | 26/42 | **64.69%** | 16 | 8,443 |
+
+- **Why 6.66.0 missed 223 development moments:** clip there without the payoff 116, under the bar 95, too close to another pick 5, no peak 4, only one or two people in chat 2, other 1. Live has no list to fill. 106 of the 116 had a candidate, none of the 95 did.
+- **Change in coverage** (95% range from resampling recordings): +17.1 points (11.3 to 23.0) on development, up on 16 of 19 and down on none; +12.6 (7.8 to 17.3) held out, up on 8 of 9 and down on none. Hit rate held out: +2.7 (-0.4 to 6.4).
+- The bar was set before the change was built, and the held-out set was opened once, with the code frozen. Longer clips overlap more by themselves, which the control is there to show. Live now spends more clip time than Automatic VOD.
+- Viewers' clips of one moment can chain into a long stretch, so some picks counted as cut short may be of an earlier part of it.
+
 ## Vlog replay tests
 
 ### 2026-12-29 · 57 development vlogs
@@ -176,6 +197,7 @@ Each row keeps its original test set and budget. The VOD figures below predate t
 | 2026-12-29 | [6.49.0, same 57](audits/vlog-scenes-2026-12-29.md), Automatic | Hidden hits 167/512, peaks 109/275. Supplied replay raised peaks from 232/275 to 259/275. |
 | 2026-12-29 | [6.50.0, same 57](audits/vlog-fallback-2026-12-29.md), hidden replay | Automatic peaks 109 → 111 of 275, hits 167/512 → 166/481. Five × 30 s hits 108 → 113 of 285, peaks 68 → 71 of 275. |
 | 2026-12-29 | Local scenes, paired Twitch replay and published-clip pilot | Results above. The scene test and pilot are development experiments. The Twitch comparison uses saved proposals before export. |
+| 2026-12-31 | [Live with sound events and emotes, 6.66.0 → 6.67.0](#2026-12-31--live-with-sound-events-and-emotes-and-clips-that-end-10-seconds-later), 19 development streams | Live hits 53.53% → 56.74%, coverage 31.93% → 49.00%. Nine held out: 54.89% → 57.58%, 28.74% → 41.33%. VOD unchanged. |
 
 ### Evidence and future updates
 

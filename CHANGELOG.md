@@ -3,9 +3,18 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [6.67.0] - 31/12/2026
+
+### Changed
+- **Live clips run 10 seconds longer, so the best part is in them.** Live often had a clip of the right moment and ended it
+  before the part people clipped: that was half of what it missed. Clips now go on 10 seconds past where the reaction dies down,
+  never past the longest length you chose. Replayed on 19 streams, Live caught 49% of the moments viewers clipped most, up from
+  32%, and on nine streams kept aside for this 41%, up from 29%. More of its clips match one a viewer made, too. A typical Live
+  clip is 33 seconds instead of 22 and arrives 6 to 7 seconds later. Clips of a set length and clips from a VOD are as before.
 
 ### Development
+- **`scripts/eval_live.py` compares Live with an Automatic VOD list on the same recordings**, both with sound events and channel
+  emotes, and says why Live missed what it missed. The first comparison (`docs/measurements.md`) had both off for Live.
 - **Pull requests that change only notes and the dev tool skip the render tests and the Windows build.** Lint and the unit tests
   still run. Notes are `.md` files at the top, in `docs/` and `anti-slop/`, and `.claude/`; the dev tool is `scripts/dev.py` and
   its test. Anything else (the app, the tests, the installer, the workflows, the other scripts) still gets every check. The same
