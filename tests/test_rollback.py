@@ -156,7 +156,8 @@ check("before the ledger: History doesn't change", "doesn't keep a History" in b
 check("the layout each version writes", (updater.ledger_schema("6.0.0"), updater.ledger_schema("6.1.0"), updater.ledger_schema("6.6.9"),
                                           updater.ledger_schema("6.7.0"), updater.ledger_schema("6.8.5"),
                                           updater.ledger_schema("6.9.0"), updater.ledger_schema("6.10.0"),
-                                          updater.ledger_schema("6.11.0"), updater.ledger_schema("6.14.0")) == (0, 1, 1, 2, 2, 3, 3, 4, 5))
+                                          updater.ledger_schema("6.11.0"), updater.ledger_schema("6.14.0"),
+                                          updater.ledger_schema("6.53.0")) == (0, 1, 1, 2, 2, 3, 3, 4, 5, 6))
 check("the table matches the ledger this copy writes", updater.ledger_schema(version.VERSION) == ledger.SCHEMA)
 lists = HITS["list"]
 updater.versions(**quiet)
@@ -311,6 +312,15 @@ g.close()
 before = hashlib.sha256(guard.read_bytes()).hexdigest()
 ledger._reset_state()
 check("a 6.9 to 6.10 layout app opens a 6.11 ledger read-only, unchanged", ledger._open(str(guard)) is None
+      and ledger._state["mode"] == "readonly" and hashlib.sha256(guard.read_bytes()).hexdigest() == before)
+ledger.SCHEMA = 5           # as 6.14.0 to 6.52.x are, opening a 6.53.0+ ledger (layout 6)
+g = sqlite3.connect(str(guard))
+g.execute("PRAGMA user_version = 6")
+g.commit()
+g.close()
+before = hashlib.sha256(guard.read_bytes()).hexdigest()
+ledger._reset_state()
+check("a 6.14 to 6.52 layout app opens a 6.53 ledger read-only, unchanged", ledger._open(str(guard)) is None
       and ledger._state["mode"] == "readonly" and hashlib.sha256(guard.read_bytes()).hexdigest() == before)
 ledger.SCHEMA = real_schema
 ledger._reset_state()

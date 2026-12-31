@@ -10,12 +10,18 @@ so unlike the ranking test, one person clipping twice counts too.)
 
 from __future__ import annotations
 
+import json
 from typing import Optional
 
 JOIN_S = 20.0           # clips that end this close together are of the same moment (scripts/rankmetrics.py)
 PAYOFF_S = 10.0         # the end of the most viewed clip: where the moment itself is
 MIN_CLIPS, MIN_VIEWS = 2, 500
 LIST = 30               # how many missed moments the panel lists
+NO_PEAK = 0.5           # a score up to this isn't a moment at all (analysis.moment_scores)
+# why a moment wasn't suggested (6.53.0). cut: a suggestion is there and leaves its payoff out. edge: in the first or last
+# minute, which an automatic list skips. merged: too close to a suggestion to be a clip of its own. below: it scored,
+# under the list's bar. full: it was over the bar, and others took the places on the list
+WHY = ("no_peak", "below", "full", "merged", "cut", "edge")
 
 
 def group(clips: list, duration: Optional[float] = None) -> list:
@@ -88,11 +94,59 @@ def of_project(proj: dict, viewers: dict, duration: Optional[float] = None) -> O
     return rows
 
 
-def store(c, sid: str, rows: Optional[list]):
-    """On the ledger's writer: this stream's rows, in place of the ones it had."""
+def explain(an, proj: dict, viewers: dict) -> list:
+    """6.53.0: why each moment of_project calls missed was missed: [{start, end, why, score, signals}]. Worked out while the
+    video's analysis is there and saved in project.json, which the ledger reads. Never stops the project being saved."""
+    try:
+        return _explain(an, proj, viewers)
+    except Exception as e:      # noqa: BLE001
+        print(f"  Couldn't work out why moments were missed: {e}", flush=True)
+        return []
+
+
+def _explain(an, proj: dict, viewers: dict) -> list:
+    import analysis
+    import detect
+    rows = [r for r in of_project(proj, viewers, an.duration) or [] if not r[5]]
+    s = an.score
+    n = 0 if s is None else len(s)
+    if not rows or n < 5:
+        return []
+    det = (proj.get("settings") or {}).get("detect") or detect.settings({})
+    bar = max(analysis.standout_bar(an, det["sensitivity"]), 0.15 * float(s.max()))      # as pick_clips' floor
+    edge = min(60, int(n * 0.03))
+    found = [d for k in ("clips", "gems", "removed") for d in proj.get(k) or [] if not d.get("manual")]
+    out = []
+    for a, b, *_ in rows:
+        i = min(int(a), n - 1)
+        peak = i + int(s[i:max(i + 1, min(n, int(b) + 1))].argmax())
+        score = float(s[peak])
+        if any(_over(d, a, b) for d in found):
+            why = "cut"
+        elif score <= NO_PEAK:
+            why = "no_peak"
+        elif peak < edge or peak > n - 1 - edge:
+            why = "edge"
+        elif score <= bar:
+            why = "below"
+        else:
+            trig = detect.find_trigger(an, peak, detect.preset(det["preset"])["back"])
+            st, en, _ = analysis.smart_bounds(an, peak, None, det["min_len"], det["max_len"], trigger=trig)
+            why = "merged" if any(_over(d, st - 4, en + 4) for d in found) else "full"
+        out.append({"start": a, "end": b, "why": why, "score": round(score, 2), "signals": detect.breakdown(an, peak)})
+    return out
+
+
+def store(c, sid: str, rows: Optional[list], reasons: Optional[list] = None):
+    """On the ledger's writer: this stream's rows, in place of the ones it had. reasons: explain's list."""
+    by = {(d.get("start"), d.get("end")): d for d in reasons or [] if isinstance(d, dict)}
+
+    def why(r: tuple) -> tuple:
+        d = by.get((r[0], r[1])) if not r[5] else None
+        return (str(d.get("why") or ""), d.get("score"), json.dumps(d.get("signals") or {})) if d else ("", None, "{}")
     c.execute("DELETE FROM viewer_moments WHERE stream_id=?", (sid,))
-    c.executemany('INSERT INTO viewer_moments(stream_id, start, "end", title, views, clips, found, added) '
-                  "VALUES (?,?,?,?,?,?,?,?)", [(sid, *r) for r in rows or []])
+    c.executemany('INSERT INTO viewer_moments(stream_id, start, "end", title, views, clips, found, added, '
+                  "why, score, signals) VALUES (?,?,?,?,?,?,?,?,?,?,?)", [(sid, *r, *why(r)) for r in rows or []])
 
 
 def summary(streamer: str = "") -> dict:
@@ -114,12 +168,12 @@ def summary(streamer: str = "") -> dict:
         n = c.execute("SELECT count(DISTINCT CASE WHEN v.clips > 0 THEN v.stream_id END), sum(v.clips > 0), sum(v.clips > 0 AND v.found), "
                       f"sum(v.clips = 0){frm}", args).fetchone()
         out.update(streams=n[0] or 0, clipped=n[1] or 0, found=n[2] or 0, added=n[3] or 0)
-        for a, b, title, views, clips, added, who, src, stitle, when in c.execute(
-                'SELECT v.start, v."end", v.title, v.views, v.clips, v.added, lower(s.streamer), s.source, s.title, '
+        for a, b, title, views, clips, added, why, who, src, stitle, when in c.execute(
+                'SELECT v.start, v."end", v.title, v.views, v.clips, v.added, v.why, lower(s.streamer), s.source, s.title, '
                 f"coalesce(s.started_at, s.first_seen){frm}{' AND' if where else ' WHERE'} v.found = 0 "
                 "ORDER BY v.clips = 0, v.views DESC, v.clips DESC, v.start LIMIT ?", args + [LIST]):
             out["missed"].append({"start": a, "end": b, "title": title, "views": views, "clips": clips, "added": bool(added),
-                                  "streamer": history._shown(who or "", merged), "stream": stitle or "", "when": when,
+                                  "why": why, "streamer": history._shown(who or "", merged), "stream": stitle or "", "when": when,
                                   "link": history.source_link(src or "", a)})
     except Exception:       # noqa: BLE001  a ledger from before 6.15.0, opened read-only
         return {"streams": 0, "clipped": 0, "found": 0, "added": 0, "missed": []}

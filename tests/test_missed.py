@@ -25,6 +25,9 @@ os.environ["CLIPRADAR_WORK"] = WORK
 os.environ["CLIPRADAR_NO_BROWSER"] = "1"
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+import numpy as np  # noqa: E402
+
+import analysis  # noqa: E402
 import ledger  # noqa: E402
 import missed  # noqa: E402
 import streamers  # noqa: E402
@@ -70,6 +73,24 @@ check("nor a video that was already a clip", missed.of_project({"clips": [clip(1
 check("damaged lists don't break it", missed.group([None, {}, {"start": "x", "end": 3}, v(5, 5)]) == []
       and missed.of_project({"clips": [None, {"manual": True}]}, {}) == [])
 
+# 6.53.0: why each one was missed
+curve = np.full(9000, 0.1, dtype=np.float32)
+for at, h in ((120, 9.0), (520, 2.0), (1220, 0.3), (2010, 8.0), (3000, 8.5), (3037, 8.0), (4000, 7.0), (5000, 7.0), (8980, 9.0)):
+    curve[at - 3:at + 4] = h
+AN = analysis.Analysis(9000.0, curve.copy(), curve.copy(), True, True)
+AN.score, AN.parts = curve, {"chat": curve * 0.6, "audio": curve * 0.4}
+REASONS = {"format": 2, "clips": [v(505, 530, 900, "weak"), v(1205, 1230, 900, "nothing"), v(2000, 2040, 900, "payoff left out"),
+                                  v(3034, 3040, 900, "right beside one"), v(3985, 4015, 900, "no place left"), v(8960, 8990, 900, "at the end"), v(105, 130, 900, "found")]}
+RPROJ = {"streamer": "jason", "settings": {"count": 0}, "clips": [clip(1, 100, 135), clip(2, 1990, 2020), clip(3, 2985, 3030)],
+         "gems": [], "removed": []}
+ex = missed.explain(AN, RPROJ, REASONS)
+check("why each was missed", [d["why"] for d in ex] == ["below", "no_peak", "cut", "merged", "full", "edge"], ex)
+check("every reason is one it lists", {d["why"] for d in ex} == set(missed.WHY))
+check("its score and what each signal gave", ex[0]["score"] == 2.0 and ex[0]["signals"].get("chat", 0) > ex[0]["signals"].get("audio", 0) > 0, ex[0])
+check("nothing to explain without an answer key, a set number of clips, or a curve", missed.explain(AN, RPROJ, {}) == []
+      and missed.explain(AN, dict(RPROJ, settings={"count": 5}), REASONS) == []
+      and missed.explain(analysis.Analysis(9000.0, curve, curve, True, True), RPROJ, REASONS) == [])
+
 wd = os.path.join(WORK, "twitch_2900000001")
 os.makedirs(wd)
 
@@ -100,6 +121,12 @@ big = s["missed"][0]
 check("each has its streamer, stream and a link to its second", big["streamer"] == "jason" and big["stream"] == "a stream"
       and "2900000001" in big["link"] and "8m20s" in big["link"], big)
 check("the streamer filter", missed.summary("jason")["clipped"] == 4 and missed.summary("someone")["clipped"] == 0)
+check("one saved before 6.53.0 has no reason", {m["why"] for m in s["missed"]} == {""})
+one(REASONS, dict(RPROJ, missed=json.loads(json.dumps(ex))))
+s = missed.summary()
+check("the reason reaches History", {m["title"]: m["why"] for m in s["missed"]} == {
+    "weak": "below", "nothing": "no_peak", "payoff left out": "cut", "right beside one": "merged", "no place left": "full",
+    "at the end": "edge"}, s["missed"])
 one(dict(VIEWERS, clips=VIEWERS["clips"] + [v(2000, 2030, 700, "new since")]), PROJ)
 s = missed.summary()
 check("a newer list of viewers' clips replaces the old one", s["clipped"] == 5 and len(s["missed"]) == 5, s)
@@ -108,6 +135,14 @@ for f in os.listdir(wd):
 os.rmdir(wd)
 ledger.catch_up(wait=True)
 check("still there once the VOD is deleted", missed.summary()["clipped"] == 5)
+os.makedirs(wd)
+one(REASONS, dict(RPROJ, missed=ex))
+for f in os.listdir(wd):
+    os.remove(os.path.join(wd, f))
+os.rmdir(wd)
+ledger.catch_up(wait=True)
+s = missed.summary()
+check("so is every reason", len(s["missed"]) == 6 and all(m["why"] for m in s["missed"]), s)
 streamers.forget("jason", history=True)
 check("forgetting a streamer's history forgets these too", missed.summary()["clipped"] == 0, missed.summary())
 ledger.stop(10)

@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.53.0] - 30/12/2026
+
+### Added
+- **Why a moment was missed is saved with it.** For each moment viewers clipped, or you added, that Clip Radar hadn't
+  suggested, it now saves its score, what each signal gave it and the reason: nothing stood out there, it scored too low, the
+  list was already full, it was too close to another clip, a suggested clip left its payoff out, or it was in the first or last minute.
+  That stays after the VOD is deleted. Moments saved before this version have no reason.
+
+### Changed
+- History's database has a new layout. If you go back to 6.52.2 or older, History is shown but not added to.
+
 ## [6.52.2] - 30/12/2026
 
 ### Fixed
