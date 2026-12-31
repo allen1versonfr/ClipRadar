@@ -419,6 +419,18 @@ if shutil.which("ffmpeg"):
         import performance
         check("Segment upload records the watch link in Results", any(p.get("url") == "https://www.youtube.com/watch?v=BGQWPY4IigY"
               and p.get("kind") == "segment" for p in performance.results([])["items"]))
+    # 6.64.0: Upload all: one that stopped once Publish was pressed isn't sent again at the end
+    sent = []
+
+    def publishes_then_breaks(path, title, desc, url, step, check_, opts=None):
+        sent.append(path)
+        step("Publishing")
+        raise ConnectionResetError("window closed")
+    with (patch.object(studio_auto, "available", return_value=True), patch.object(youtube_auto, "wait_sent", return_value=True),
+          patch.object(ytclips, "load", return_value=dict(ytclips.DEFAULTS, publish=True)),
+          patch.object(segments, "youtube_states", return_value={}), patch.object(youtube_auto, "upload_youtube", side_effect=publishes_then_breaks)):
+        job = wait(server.jobs[segments.upload_all(server, e["id"], {"items": []})["job"]])
+    check("Upload all doesn't send a segment again after Publish", sent and len(sent) == len(set(sent)), (job.get("error"), sent))
     try:
         segments.to_youtube(server, e["id"], {"file": video})
         check("a file Segments didn't save is refused", False)

@@ -202,12 +202,14 @@ class Scanner:
     """Turns a stream of 32 kHz audio into per-second event probabilities.
     Feed audio in any chunk size; call result(n) for one value per second."""
 
-    def __init__(self):
+    def __init__(self, start: float = 0.0):
+        """start: the second the sound fed to it begins at (a recording that goes on after a restart)."""
         self.buf = np.zeros(0, dtype=np.float32)
-        self.offset = 0                         # absolute sample index of buf[0] (= next chunk start)
+        self.offset = int(start * SR)           # absolute sample index of buf[0] (= next chunk start)
         self.times: list = []                   # centre time (s) of every kept step
         self.vals = {k: [] for k in GROUPS}
         self.first = True
+        self.start = start
 
     def _run(self, starts: list, chunks: list, final_tail: bool = False):
         mels = [logmel(c) for c in chunks]
@@ -265,7 +267,8 @@ class Scanner:
                 idx = np.arange(n)
                 ok = ~np.isnan(a)
                 last = int(idx[ok][-1])
-                a[:last + 1] = np.interp(idx[:last + 1], idx[ok], a[ok])
+                lo = int(idx[ok][0]) if self.start else 0        # nothing was heard before it began
+                a[lo:last + 1] = np.interp(idx[lo:last + 1], idx[ok], a[ok])
             out[k] = np.nan_to_num(a, nan=0.0).astype(np.float32)
         return out
 

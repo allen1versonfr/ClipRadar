@@ -86,7 +86,7 @@ def _history_file() -> str:
 
 def history() -> list:
     import persist
-    d = persist.read_json(_history_file())
+    d = persist.read_kept(_history_file(), "Your past posts")
     return [x for x in (d.get("posted") if isinstance(d, dict) else []) or [] if isinstance(x, dict)]
 
 
@@ -98,7 +98,7 @@ def _remember(it: dict, plat: str, p: dict, url: str = ""):
               "posted_at": p.get("posted_at") or now(), "title": it.get("title", ""), "thumb": it.get("thumb", ""),
               "source_title": it.get("source_title", ""), "url": url})
     try:
-        persist.write_json(_history_file(), {"v": 1, "posted": h[-HISTORY:]})
+        persist.write_kept(_history_file(), {"v": 1, "posted": h[-HISTORY:]})
     except OSError as e:
         print(f"  Couldn't save what was posted: {e}", flush=True)
 

@@ -273,7 +273,7 @@ def run(S, e: dict, stop: threading.Event) -> dict:
                     return _end(S, eid, pr, "copyright_job", st, "Looking for songs everywhere")
                 if st == "error":
                     notes.append("Couldn't look for songs everywhere: only the music the scan heard is dealt with.")
-    if stop.is_set():
+    if stop.is_set() or S.SHUTTING_DOWN[0]:
         return _set(eid, state="queued", step="")
     if c["words"] != "off":
         fl = vodexport.load_flags(pr)
@@ -285,7 +285,7 @@ def run(S, e: dict, stop: threading.Event) -> dict:
                 return _end(S, eid, pr, "vod_words_job", st, "Listening for flagged words")
             if st != "done":
                 notes.append(f"Flagged words weren't checked: {(job or {}).get('error') or 'cancelled'}")
-    if stop.is_set():
+    if stop.is_set() or S.SHUTTING_DOWN[0]:
         return _set(eid, state="queued", step="")
     step("Exporting")
     body = export_body(pr, e)
@@ -338,6 +338,9 @@ def _suggest(S, e: dict, pid: str, stop: threading.Event, notes: list) -> Option
 
 def _end(S, eid: str, pr: dict, key: str, status: str, what: str, notes: Optional[list] = None) -> Optional[dict]:
     job = S.jobs.get(pr.get(key) or "") or {}
+    if S.SHUTTING_DOWN[0] or status == "running":
+        # 6.64.0: Clip Radar closing ended it, not you: it's made the next time (it was cancelled for good)
+        return _set(eid, state="queued", step="")
     if status == "cancelled":
         return _set(eid, state="cancelled", step="", note=f"{what} was cancelled, so it wasn't exported. Export it from Export VOD.")
     why = job.get("error") or "it stopped"
@@ -353,7 +356,7 @@ def _next() -> Optional[dict]:
 
 
 def _loop(S, stop: threading.Event) -> None:
-    while not stop.is_set():
+    while not stop.is_set() and not S.SHUTTING_DOWN[0]:
         e = _next()
         if e is None:
             _wake.wait(30)
@@ -366,6 +369,9 @@ def _loop(S, stop: threading.Event) -> None:
         except Gone:
             pass
         except Exception as x:      # noqa: BLE001  said on the entry; the next one goes on
+            if S.SHUTTING_DOWN[0]:
+                _set(e["id"], state="queued", step="")
+                return
             import errorlog
             errorlog.exc("autoexport")
             _set(e["id"], state="failed", step="", note=f"Couldn't export it: {str(x)[:200]}")

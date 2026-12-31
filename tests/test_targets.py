@@ -305,6 +305,22 @@ check("the screens see the alerts (/api/status)", any(x.get("test") for x in api
 r = api("/api/targets/alerts", {"discord": "nope"})
 check("the route refuses a bad webhook with what to do", "error" in r and "Webhooks" in r["error"], r)
 
+# ---- 6.64.0: a slow answer about a target doesn't hold up the screens
+import threading  # noqa: E402
+import time  # noqa: E402
+asked, answer = threading.Event(), threading.Event()
+targets.add("https://www.youtube.com/@slowone")
+slow = threading.Thread(target=lambda: targets.check(server, force=True, twitch=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("off")),
+                                                    youtube=lambda *a, **k: (asked.set(), answer.wait(10), "")[2]))
+slow.start()
+asked.wait(10)
+t0 = time.time()
+targets.recent_alerts(), targets.view(server), targets.alerts()
+took = time.time() - t0
+answer.set()
+slow.join()
+check("the screens don't wait for YouTube's answer about a target", asked.is_set() and took < 1, took)
+
 # ---- 6.63.0: a targets.json that can't be read for a moment doesn't take the targets with it
 had = [t["id"] for t in targets.load()]
 real_read = targets.persist.read_json

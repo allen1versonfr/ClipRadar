@@ -38,6 +38,8 @@ describe('undo history', () => {
     h = push(h, 'p:1', 'move start', s({ start: 12 }), s({ start: 13 }), 'trim-s', 4000)
     expect(h.undo).toHaveLength(2)
     expect(push(h, 'p:1', 'same', s(), s())).toBe(h)
+    // 6.64.0: No captions and Remove watermark weren't kept, so Ctrl+Z took back the edit before them
+    for (const k of ['noCaptions', 'noWatermark'] as const) expect(push(h, 'p:1', k, s(), s({ [k]: true })).undo).toHaveLength(3)
     expect(push({ undo: h.undo, redo: [h.undo[0]!] }, 'p:2', 'title', s(), s({ title: 'U' })).redo).toEqual([])
   })
 })

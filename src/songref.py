@@ -87,14 +87,19 @@ def fetch(source: str, folder: str, log: Callable = _noop) -> str:
         src = got[0]
     elif not os.path.isfile(source):
         raise RuntimeError("That song file isn't there. Paste a YouTube link, or choose the file again.")
-    p = procjob.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-t", str(REF_MAX), "-i", src, "-vn", "-ac", "2",
-                        "-ar", str(SR), "-c:a", "flac", out], capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", creationflags=engine.CREATE_NO_WINDOW)
-    if src != source:
-        try:
-            os.remove(src)
-        except OSError:
-            pass
+    part = out[:-5] + ".part.flac"       # 6.64.0: cancelled half way, the half there was kept as the whole song
+    try:
+        p = procjob.run([engine.ffmpeg(), "-v", "error", "-y", "-nostdin", "-t", str(REF_MAX), "-i", src, "-vn", "-ac", "2",
+                            "-ar", str(SR), "-c:a", "flac", part], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", creationflags=engine.CREATE_NO_WINDOW)
+        if p.returncode == 0 and os.path.isfile(part):
+            os.replace(part, out)
+    finally:
+        for f in ([src] if src != source else []) + [part]:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
     if p.returncode != 0 or not os.path.isfile(out):
         raise RuntimeError("Couldn't read that song: " + (p.stderr or "").strip()[-200:])
     return out

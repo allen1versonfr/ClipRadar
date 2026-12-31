@@ -223,6 +223,20 @@ else:
         got = songref.fetch(ref_file, cache)
         check("a song file on this PC is read and kept", os.path.isfile(got) and got.startswith(cache))
         check("asked again, the kept copy is used", songref.fetch(ref_file, cache) == got)
+        os.remove(got)
+        real_run = songref.procjob.run
+
+        def cancelled(cmd, **k):
+            open(cmd[-1], "wb").write(b"x" * 5000)          # half a song written, then stopped
+            raise RuntimeError("cancelled")
+        songref.procjob.run = cancelled
+        try:
+            songref.fetch(ref_file, cache)
+        except RuntimeError:
+            pass
+        songref.procjob.run = real_run
+        check("a song cancelled half way isn't kept (6.64.0)", not [f for f in os.listdir(cache) if f.startswith("song_")] and os.path.isfile(ref_file), os.listdir(cache))
+        check("and it's made whole the next time", songref.fetch(ref_file, cache) == got and os.path.getsize(got) > 5000)
         try:
             songref.fetch(os.path.join(tmp, "nope.mp3"), cache)
             check("a missing file says so", False)

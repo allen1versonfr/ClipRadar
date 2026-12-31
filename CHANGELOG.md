@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [6.64.0] - 31/12/2026
+
+### Fixed
+- **A stream that stalls reconnects** when FFmpeg records it. The recording could end there.
+- **Laughter is at the right time after a restart** in the middle of a recording. It was counted from the start of the stream.
+- **A moment clipped just before a restart isn't clipped again** after it.
+- **Closing Clip Radar during an automatic export** no longer cancels it. It's made the next time Clip Radar opens.
+- **Restoring a settings backup leaves the automatic exports that are waiting alone.** It put the list from the backup in their place.
+- **Open videos stay in Review's list.** They left it after about an hour.
+- **Slow answers from YouTube about your targets don't hold up the screens.**
+- **Two exports at once of streams with the same title** get a file name each.
+- **Upload all in Segments doesn't send a segment twice** when the upload breaks off after Publish.
+- **Segments says when a save failed**, and tries again. It stayed on "Saving…".
+- **Undo takes back No captions and Remove watermark.** It took back the edit before them.
+- **A song download you cancel isn't kept half finished.**
+- **Your reviews and the list of past posts have a backup copy** too, for a file that can't be read.
+
 ## [6.63.0] - 31/12/2026
 
 ### Fixed

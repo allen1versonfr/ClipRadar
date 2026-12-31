@@ -119,19 +119,10 @@ def _read() -> dict:
     """What's in targets.json. 6.63.0: a failed read counted as no targets, and the next save wrote that over them all:
     it's tried again, then the backup is used (persist.read_kept, which sets an unreadable file aside)."""
     f = _file()
-    d = persist.read_json(f)
-    if isinstance(d, dict):
-        if not os.path.exists(f + ".bak"):
-            persist.write_json(f + ".bak", d)
-        return d
-    with _lock:                 # only here: a slow check of a YouTube target holds it for seconds
-        d = persist.read_kept(f, "Your targets") or {}
-        if os.path.exists(f):
-            try:
-                persist.write_json(f, d)            # readable again, so it isn't set aside at every look
-            except OSError:
-                pass
-        return d
+    d = persist.read_kept(f, "Your targets") or {}
+    if d and not os.path.exists(f + ".bak"):
+        persist.write_json(f + ".bak", d)
+    return d
 
 
 def load() -> list:
@@ -432,29 +423,35 @@ def check(S, now: Optional[float] = None, twitch: Optional[Callable] = None, you
     """One round: ask whether the targets that are due are live, and start clipping the ones that went live."""
     now = now or time.time()
     ts = [t for t in load() if t["on"]]
+    # 6.64.0: asked without the lock. Three slow answers from YouTube held up every screen for 6 seconds
+    said: dict = {}
+    tw = [t for t in ts if t["platform"] == "twitch"
+          and (force or now - state.get(t["id"], {}).get("checked", 0) >= TWITCH_EVERY - 1)]
+    if tw:
+        try:
+            live = twitch_live([t["channel"] for t in tw], twitch)
+            for t in tw:
+                stream = live.get(t["channel"].lower(), "")
+                said[t["id"]] = dict(live=bool(stream), stream=stream, checked=now, error="")
+        except Exception as e:      # noqa: BLE001  Twitch didn't answer: asked again next round
+            for t in tw:
+                said[t["id"]] = dict(error=f"Couldn't ask Twitch: {str(e)[:120]}", checked=now)
+    for t in ts:
+        if t["platform"] != "youtube" or (not force and now - state.get(t["id"], {}).get("checked", 0) < YOUTUBE_EVERY - 1):
+            continue
+        try:
+            vid = youtube_live(t["channel"], youtube)
+            said[t["id"]] = dict(live=bool(vid), stream=vid, checked=now, error="")
+        except Exception as e:      # noqa: BLE001
+            said[t["id"]] = dict(error=f"Couldn't ask YouTube: {str(e)[:120]}", checked=now)
     with _lock:
-        for t in load():
+        all_ = load()                       # as they are now: one can be removed or turned off while its answer comes
+        ts = [t for t in all_ if t["on"]]
+        for t in all_:
             if not t["on"]:
                 state.setdefault(t["id"], {}).update(live=None, note="Off")
-        tw = [t for t in ts if t["platform"] == "twitch"
-              and (force or now - state.get(t["id"], {}).get("checked", 0) >= TWITCH_EVERY - 1)]
-        if tw:
-            try:
-                live = twitch_live([t["channel"] for t in tw], twitch)
-                for t in tw:
-                    state.setdefault(t["id"], {}).update(live=bool(live.get(t["channel"].lower())),
-                                                         stream=live.get(t["channel"].lower(), ""), checked=now, error="")
-            except Exception as e:      # noqa: BLE001  Twitch didn't answer: asked again next round
-                for t in tw:
-                    state.setdefault(t["id"], {}).update(error=f"Couldn't ask Twitch: {str(e)[:120]}", checked=now)
-        for t in ts:
-            if t["platform"] != "youtube" or (not force and now - state.get(t["id"], {}).get("checked", 0) < YOUTUBE_EVERY - 1):
-                continue
-            try:
-                vid = youtube_live(t["channel"], youtube)
-                state.setdefault(t["id"], {}).update(live=bool(vid), stream=vid, checked=now, error="")
-            except Exception as e:      # noqa: BLE001
-                state.setdefault(t["id"], {}).update(error=f"Couldn't ask YouTube: {str(e)[:120]}", checked=now)
+            elif t["id"] in said:
+                state.setdefault(t["id"], {}).update(said[t["id"]])
         for t in ts:
             _maybe_alert(t, state.setdefault(t["id"], {}))
         for t in ts:
