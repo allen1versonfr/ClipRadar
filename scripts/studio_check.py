@@ -19,7 +19,8 @@ changed its page:
                                                      and time boxes and its button (nothing typed, nothing scheduled)
   python scripts/studio_check.py --site youtube --related https://youtube.com/shorts/ID
                                                      6.69.0: also open that Short's page in Studio (one of your own) and
-                                                     Related video's list on it. Nothing is picked and nothing is saved
+                                                     Related video's list on it, pick another video there, see that
+                                                     Save lights up, and leave without saving
   python scripts/studio_check.py --no-save           just print
   python scripts/studio_check.py --list              5.24.0: instead, read your list of posts as Results' Find links in
                                                      Studio does (nothing is added or changed) and say how many posts it

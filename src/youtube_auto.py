@@ -809,8 +809,9 @@ def _related_after(port: int, url: str, want: dict, step: Callable[[str], None],
 
 
 def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: None) -> tuple:
-    """For scripts/studio_check.py: a Short's page as it is, then with Related video's list open. Picks and saves nothing.
-    Returns (the page's fingerprint, the list's, the names of the elements in both): enough to correct YT_RELATED from."""
+    """For scripts/studio_check.py: a Short's page as it is, then with Related video's list open, then with another video
+    picked, to see Save light up. Save is never pressed: the page is left with its change thrown away. Returns (the page's
+    fingerprint, the list's, the names of the elements in both, whether Save lit up, what happened)."""
     names = ("[...new Set([...document.querySelectorAll('*')].filter(e => e.tagName.includes('-') && e.getClientRects().length)"
              ".map(e => e.tagName.toLowerCase() + (e.id && !/\\d/.test(e.id) ? '#' + e.id : '')))].sort()")
     # every word of the titles in it is blanked ("/" would make the fingerprint take them for a file's path)
@@ -824,9 +825,31 @@ def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: 
             studio_auto._wait(page, YT_RELATED["related_card"], RELATED_WAIT, check)
             second = studio_auto.fingerprint(page, "youtube", private=(said(_RELATED_BOX), said(_RELATED_DIALOG)))
             found = sorted(set(found) | set(page.eval(names, timeout=10) or []))
-        return first, second, found
+        lit, got = _try_pick(page, check) if second else (False, "its list didn't open")
+        return first, second, found, lit, got
     finally:
-        _drop_tab(port, page)
+        try:
+            studio_auto._navigate(page, "about:blank", check, 10)       # answers "Leave site?", which would keep the tab open
+        finally:
+            _drop_tab(port, page)
+
+
+def _try_pick(page: cdp.Page, check: Callable[[], None]) -> tuple:
+    """(whether Save can be pressed once a video other than the one set is picked, what happened). The list is open."""
+    other = page.eval(f"(now => {_RELATED_CARDS}.filter(e => !now || !(e.innerText || '').includes(now))"
+                      ".map(e => (e.outerHTML.match(/\\/vi(?:_\\w+)?\\/([\\w-]{11})\\//) || [])[1]).find(id => id) || '')"
+                      f"({_RELATED_NOW})", timeout=10)
+    _click(page, _RELATED_CLOSE)
+    studio_auto._wait(page, f"!({_RELATED_DIALOG})", 3, check)
+    if not other:
+        return False, "no other video in the list to pick"
+    if page.eval(studio_auto._enabled(YT_RELATED["related_save"]), timeout=10):
+        return False, "Save could be pressed before anything was picked"
+    got = _pick_related(page, {"id": other, "title": ""}, check, RELATED_WAIT)
+    if got != "set":
+        return False, f"a video couldn't be picked ({got})"
+    lit = studio_auto._wait(page, studio_auto._enabled(YT_RELATED["related_save"]), RELATED_WAIT, check)
+    return bool(lit), "Save lit up, and wasn't pressed" if lit else "picked, but Save didn't light up"
 
 
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None], out: dict | None = None) -> dict:

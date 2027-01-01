@@ -3,7 +3,9 @@ Facecams that keep up by themselves (6.16.0): the box follows a camera that's mo
 the preview's answer and in the rendered file; a guest gets a box and a face in a watched video doesn't; corrections hold
 for the video and are learned from; picking who to follow; and nothing found leaves your boxes alone.
 
-  python tests/test_framecams.py        (the rendering part needs FFmpeg)
+  python tests/test_framecams.py
+
+In real files: test_framecams_video.py and test_framecams_render.py.
 """
 
 from __future__ import annotations
@@ -11,10 +13,8 @@ from __future__ import annotations
 import os
 from unittest import mock
 import shutil
-import subprocess
 import sys
 import tempfile
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _s in (sys.stdout, sys.stderr):
@@ -32,12 +32,9 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import numpy as np  # noqa: E402
 
 import camlearn  # noqa: E402
-import engine  # noqa: E402
 import framecams as fc  # noqa: E402
 import framing  # noqa: E402
-import previews  # noqa: E402
 import render  # noqa: E402
-import server as S  # noqa: E402
 
 failures = []
 
@@ -599,145 +596,6 @@ for lay in ("split", "cam", "square_cam"):
     check(f"6.41.0: {lay}: a box that glides is one FFmpeg crop that moves", f_.count("'clip(") == 2 and "crop=384:360:'clip(" in f_, f_[:200])
 check("Whole frame has no boxes to follow", render.build_filter(info, render.RenderOpts(layout="full"), None, two_seg)
       == render.build_filter(info, render.RenderOpts(layout="full")))
-
-# ---------------------------------------------------------------- a real video, looked at and rendered
-if not (shutil.which("ffmpeg") and framing.available()):
-    print("(no FFmpeg here: the rendering part is skipped)")
-else:
-    W, H, RATE, SECS, MOVE = 1280, 720, 15, 24, 11.4
-    img = np.load(os.path.join(HERE, "assets", "face96.npz"))["face"]
-    big = img.repeat(2, axis=0).repeat(2, axis=1)
-    rng = np.random.default_rng(4)
-    game = [rng.integers(30, 220, (H // 40, W // 40, 3), dtype=np.uint8).repeat(40, 0).repeat(40, 1) for _ in range(6)]
-
-    def cam(frame, x, y, w, h, f, tint, t=None):
-        frame[y:y + h, x:x + w] = tint
-        fy, fx = y + (h - f.shape[0]) // 2, x + (w - f.shape[1]) // 2
-        if t is not None:                      # someone in front of a camera, not a photo of them (6.40.3)
-            fx, fy = fx + round(6 * np.sin(1.7 * t)), fy + round(4 * np.sin(1.1 * t))
-        frame[fy:fy + f.shape[0], fx:fx + f.shape[1]] = f
-
-    video = os.path.join(TMP, "stream.mp4")
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(RATE), "-i", "-",
-                          "-f", "lavfi", "-i", "sine=f=300:r=48000", "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-g", str(RATE * 2),
-                          "-pix_fmt", "yuv420p", "-c:a", "aac", video], stdin=subprocess.PIPE)
-    RED, BLUE = (200, 40, 40), (40, 60, 210)
-    for i in range(SECS * RATE):
-        t = i / RATE
-        fr = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1).copy()
-        if t < MOVE:
-            cam(fr, 0, 500, 220, 220, img, RED, t)              # small, bottom left
-        else:
-            cam(fr, 840, 0, 440, 400, big, BLUE, t)             # twice the size, top right
-        p.stdin.write(fr.tobytes())
-    p.stdin.close()
-    p.wait()
-    t0 = time.time()
-    raw = fc.looks(video, 0, SECS, SECS, os.path.join(TMP, "cache"))
-    took = time.time() - t0
-    segs = fc.resolve(raw, 0, SECS)
-    check("both places found, and when it moved (to a tenth of a second)", len(segs) == 2 and abs(segs[1]["t"] - MOVE) < 0.11, segs)
-    print(f"  looked at in {took:.1f} s")
-    t0 = time.time()
-    fc.looks(video, 1.2, SECS - 0.5, SECS, os.path.join(TMP, "cache"))
-    check("a trimmed clip doesn't look again", time.time() - t0 < 0.2, time.time() - t0)
-    late = fc.resolve(fc.looks(video, 10.4, SECS, SECS, os.path.join(TMP, "cache")), 10.4, SECS)
-    check("6.40.3: a camera that moves in a clip's first second is boxed where it was until then", len(late) == 2
-          and late[0]["rects"][0][1] > 0.6 and abs(late[1]["t"] - (MOVE - 10.4)) < 0.11, late)
-    a, b = segs[0]["rects"][0], segs[1]["rects"][0]
-    for k, box_ in ((0, a), (1, b)):
-        f_ = segs[k]["faces"][0]
-        check("6.40.3: someone swaying in their chair isn't taken for the camera's border: the box is as wide on both sides of them "
-              + ("(small)" if not k else "(big)"), box_[0] + box_[2] - f_[0] >= 1.1 * f_[2], (box_, f_))
-    check("the boxes stay inside the camera's border", a[0] + a[2] <= 222 / W and a[1] >= 498 / H and b[0] >= 838 / W and b[1] + b[3] <= 402 / H, (a, b))
-
-    # 6.27.0: a stream that reacts to a video, found by the real face finder in a real file
-    react_mp4 = os.path.join(TMP, "react.mp4")
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "5", "-i", "-",
-                          "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", react_mp4], stdin=subprocess.PIPE)
-    for i in range(40 * 5):
-        fr = np.roll(game[int(i / 10) % 6], (i * 7) % W, axis=1).copy()
-        if i >= 90:
-            fr[:] = (90, 120, 90)
-            fr[:, 200:240] = (40, 60, 40)
-            on = 560 + round(10 * np.sin(i / 4))
-            fr[200:392, on:on + 192] = big[:192, :192]           # the video's own person, twice the size, in the middle
-        cam(fr, 0, 500, 220, 220, img, (200, 40, 40), i / 5)
-        p.stdin.write(fr.tobytes())
-    p.stdin.close()
-    p.wait()
-    seg_ = fc.resolve(fc.looks(react_mp4, 20, 40, 40, os.path.join(TMP, "cache2")), 20, 40)
-    check("in a real file: the streamer's box while they watch a video, not the person in it", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
-          and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][0] + seg_[0]["rects"][0][2] <= 222 / W and seg_[0]["rects"][0][1] >= 498 / H, seg_)
-
-    # 6.40.3: a page of videos with the thumbnails of others down its side, a face on each
-    side_mp4 = os.path.join(TMP, "side.mp4")
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "5", "-i", "-",
-                          "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", side_mp4], stdin=subprocess.PIPE)
-    for i in range(48 * 5):
-        t = i / 5
-        fr = np.full((H, W, 3), 24, np.uint8)
-        fr[40:560, 240:900] = np.roll(game[int(t / 2) % 6], (i * 7) % W, axis=1)[40:560, 240:900]
-        for k in range(4):
-            fr[20 + k * 170:170 + k * 170, 980:1260] = [(70, 90, 40), (90, 60, 120), (40, 100, 140), (130, 90, 50)][k]
-            fr[35 + k * 170:35 + k * 170 + img.shape[0], 1000 + 30 * k:1000 + 30 * k + img.shape[1]] = img if k % 2 else img[:, ::-1]
-        if t < 34:
-            cam(fr, 0, 500, 220, 220, img, (200, 40, 40), t)
-        p.stdin.write(fr.tobytes())
-    p.stdin.close()
-    p.wait()
-    c3 = os.path.join(TMP, "cache3")
-    boxes_ = lambda a, b: fc.resolve(fc.looks(side_mp4, a, b, 48, c3), a, b)  # noqa: E731
-    seg_ = boxes_(6, 30)
-    check("thumbnails beside a video aren't facecams: only the streamer's box", len(seg_) == 1 and len(seg_[0]["rects"]) == 1
-          and seg_[0]["rects"][0][0] < 0.05 and seg_[0]["rects"][0][1] > 0.6, seg_)
-    look = framing.suggest(side_mp4, 48, c3)
-    check("nor does Auto-frame take one for the facecam", look["cam"][0] < 0.05 and all(h["face"][0] < 0.5 for h in look["homes"])
-          and all(f[0] < 0.6 for fs in look["faces"] for f in fs), (look["cam"], [h["face"] for h in look["homes"]]))
-    seg_ = boxes_(40, 47)
-    check("with no camera on screen, a thumbnail isn't boxed instead", all(r_[0] < 0.6 for s_ in seg_ for r_ in s_["rects"]), seg_)
-
-    wdv = os.path.join(TMP, "work", "vid3")
-    os.makedirs(wdv)
-    pr = {"video": video, "info": dict(engine.probe(video)), "workdir": wdv, "streamer": "kai", "title": "t", "source": ""}
-    view = previews.cams_view(pr, 0, SECS, {"layout": "split"})
-    check("the preview gets the export's boxes", view["cams"] == previews._cams_for(pr, 0, SECS, S._ropts({"layout": "split", "cam_track": "auto"}))
-          and [s["t"] for s in view["cams"]] == [s["t"] for s in segs] and "change" in view["reason"], view)
-    check("off: your own boxes, nothing looked for", previews._framing_for(pr, 0, SECS, S._ropts({"layout": "split"})) is None)
-    check("on, in Whole frame: nothing to follow", previews.follows(S._ropts({"layout": "full", "cam_track": "auto", "track": "off"})) == "")
-    got = previews.fix_framing(pr, 0, SECS, {"do": "learn", "t": 5, "box": [0.0, 0.69, 0.17, 0.31]})
-    check("a box drawn with following off teaches too", got["learned"] and camlearn.shape("kai") is not None, got)
-    camlearn.forget("vid3")
-
-    def frame(path, t, w, h):
-        out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", path, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             capture_output=True).stdout
-        return np.frombuffer(out, np.uint8).reshape(h, w, 3)
-
-    def tint(px):
-        """Which camera's background is in the picture: the small one's red, or the big one's blue."""
-        r_, g_, b_ = (px[..., i].astype(int) for i in range(3))
-        red, blue = int(((r_ > 170) & (g_ < 80) & (b_ < 80)).sum()), int(((b_ > 170) & (r_ < 80) & (g_ < 100)).sum())
-        return "red" if red > 20 * blue + 200 else "blue" if blue > 20 * red + 200 else (red, blue)
-
-    start = 3.0
-    clip = previews._framing_for(pr, start, 20.0, S._ropts({"layout": "split", "cam_track": "auto"}))
-    cutat = clip["cams"][1]["t"]
-    for lay, extra in (("split", {}), ("split", {"punch": "strong", "punch_at": [4.0]}), ("cam", {}), ("square_cam", {})):
-        out, diag = os.path.join(TMP, f"{lay}{len(extra)}.mp4"), {}
-        o = render.RenderOpts(layout=lay, cam_track="auto", captions=False, hw_encode=False, speed="fast", **extra)
-        render.render_clip(video, start, 20.0, out, o, framing=clip, diag=diag)
-        inf = engine.probe(out)
-        w, h = inf["width"], inf["height"]
-        top, bottom = (0, h * 0.32) if lay == "split" else (h * 0.23, h * 0.77) if lay == "square_cam" else (0, h)
-        seen = [tint(frame(out, t, w, h)[int(top):int(bottom)]) for t in (0.0, cutat - 0.15, cutat + 0.15, 16.5)]
-        name = lay + (" with punch-in" if extra else "")
-        check(f"{name}: the camera before and after it moves, changing at that moment", seen == ["red", "red", "blue", "blue"], seen)
-        n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", out],
-                           capture_output=True, text=True).stdout.strip().strip(",")
-        check(f"{name}: every frame there, once", abs(int(n) - 17 * RATE) <= 1 and abs(inf["duration"] - 17) < 0.15, (n, inf["duration"]))
-        check(f"{name}: said in the export's details, with no fallback", "following the facecam" in diag["layout_used"]
-              and "failed" not in diag.get("fallback", ""), diag.get("layout_used"))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")

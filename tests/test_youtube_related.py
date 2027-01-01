@@ -7,6 +7,8 @@ upload dialog or on the Short's own page, only ever the very video asked for, an
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -24,6 +26,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+import cdp  # noqa: E402
 import fake_youtube_page  # noqa: E402
 import studio_auto  # noqa: E402
 import studio_check  # noqa: E402
@@ -110,6 +113,20 @@ try:
     check("6.69.0: studio_check --related passes, changes nothing and keeps no titles", code == 0 and srv.videos_[0]["related"] == want["id"]
           and "ytcp-video-pick-dialog" in saved.get("related_elements", []) and "Something" not in json.dumps(saved)
           and "video000001" not in json.dumps(saved), (code, saved.get("related_elements")))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = studio_check.main(["--site", "youtube", "--url", srv.url, "--related", "video000001", "--no-save", "--wait", "20"])
+    left = [t_ for t_ in cdp.targets(studio_auto._state["port"]) if "/edit" in t_.get("url", "")]
+    check("studio_check --related: another video is picked, Save lights up, and the page is left without saving", code == 0
+          and "Save lit up" in buf.getvalue() and srv.videos_[0]["related"] == want["id"] and not left, (buf.getvalue(), srv.videos_, left))
+    srv.shutdown()
+    srv = fake_youtube_page.start(related="nolight", library=first)
+    srv.videos_.append({"related": ""})
+    youtube_auto.EDIT_URL = srv.edit_url
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = studio_check.main(["--site", "youtube", "--url", srv.url, "--related", "video000001", "--no-save", "--wait", "20"])
+    check("... and fails when Save stays dark", code == 1 and "Save didn't light up" in buf.getvalue(), buf.getvalue())
     srv.shutdown()
     srv = fake_youtube_page.start(related="")
     youtube_auto.EDIT_URL = srv.edit_url
