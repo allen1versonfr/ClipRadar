@@ -17,6 +17,9 @@ changed its page:
   python scripts/studio_check.py --file test.mp4 --schedule
                                                      5.13.0: also choose Schedule under When to post and check its date
                                                      and time boxes and its button (nothing typed, nothing scheduled)
+  python scripts/studio_check.py --site youtube --related https://youtube.com/shorts/ID
+                                                     6.69.0: also open that Short's page in Studio (one of your own) and
+                                                     Related video's list on it. Nothing is picked and nothing is saved
   python scripts/studio_check.py --no-save           just print
   python scripts/studio_check.py --list              5.24.0: instead, read your list of posts as Results' Find links in
                                                      Studio does (nothing is added or changed) and say how many posts it
@@ -33,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -57,7 +61,7 @@ def saved_name(site: str, day: str, folder: str) -> str:
 def report(r: dict) -> str:
     lines = [f"{r['site']}: {r['url']}", "signed in" if r["signed_in"] else "NOT signed in: sign in in the window, then run it again"]
     for title, rows in (("upload page", r["results"]), ("with a video in", r["file_results"]),
-                        ("with Schedule chosen", r.get("schedule_results") or [])):
+                        ("with Schedule chosen", r.get("schedule_results") or []), ("a Short's Related video", r.get("related_results") or [])):
         if rows:
             lines.append(f"  {title}:")
             lines += [f"    {'PASS' if ok else 'FAIL'}  {name:<14} {said}" for name, ok, said in rows]
@@ -103,6 +107,7 @@ def main(argv=None) -> int:
     ap.add_argument("--file", default="", help="TikTok only: a short test video to put in (off by default)")
     ap.add_argument("--wait", type=float, default=60, help="seconds to wait for the page (default 60)")
     ap.add_argument("--schedule", action="store_true", help="TikTok, with --file: also check its own schedule boxes")
+    ap.add_argument("--related", default="", metavar="LINK", help="YouTube: also check Related video on this Short of yours")
     ap.add_argument("--save-dir", default=SAVE_DIR)
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--list", action="store_true", help="read the list of your posts (Find links in Studio) instead")
@@ -112,7 +117,14 @@ def main(argv=None) -> int:
         ap.error("--schedule needs --file: TikTok shows its schedule boxes once a video is in")
     if a.file and a.site != "tiktok":
         ap.error("--file is for TikTok only: YouTube makes a draft video as soon as a file goes in")
+    short = re.search(r"(?:^|shorts/|v=|youtu\.be/|/video/)([\w-]{11})(?![\w-])", a.related)
+    if a.related and (a.site != "youtube" or not short):
+        ap.error("--related needs --site youtube and a link to one of your Shorts")
 
+    # the installed app's folder, with the browser window that's signed in: a checkout's own has a new, signed-out one
+    app = os.path.join(os.environ.get("LOCALAPPDATA") or "", "ClipRadar")
+    if "CLIPRADAR_DATA" not in os.environ and os.path.isdir(os.path.join(app, "studio-browser")):
+        os.environ["CLIPRADAR_DATA"] = app
     import studio_auto
     if not studio_auto.available():
         print("Clip Radar's browser window needs Microsoft Edge or Google Chrome.")
@@ -122,7 +134,7 @@ def main(argv=None) -> int:
     url = a.url or URLS[a.site]
     try:
         r = studio_auto.check_page(a.site, url, file=a.file, wait=a.wait, step=lambda s: print(f"  {s}", flush=True),
-                                   schedule=a.schedule)
+                                   schedule=a.schedule, related=short[1] if short else "")
     except studio_auto.StudioError as e:
         print(f"Couldn't check the page ({e.step}): {e}")
         return 2
@@ -131,7 +143,8 @@ def main(argv=None) -> int:
         os.makedirs(a.save_dir, exist_ok=True)
         day = time.strftime("%Y-%m-%d")
         out = {"taken": time.strftime("%Y-%m-%d %H:%M"), "site": a.site, "url": r["url"], "source": a.source or "studio_check",
-               "signed_in": r["signed_in"], "ok": r["ok"], "page": r["page"], "file": r["file"]}
+               "signed_in": r["signed_in"], "ok": r["ok"], "page": r["page"], "file": r["file"],
+               **{k: r[k] for k in ("related", "related_list", "related_elements") if k in r}}
         p = os.path.join(a.save_dir, saved_name(a.site, day, a.save_dir))
         with open(p, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)

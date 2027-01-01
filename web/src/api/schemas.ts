@@ -100,7 +100,8 @@ export const QueueItem = z.looseObject({
   yt_texts: z.looseObject({ title: z.string().default(''), description: z.string().default('') }).nullish(),
   /** sent to YouTube: Open YouTube Studio (url), or Upload to YouTube (auto: working | ready | published | failed) */
   yt: z.looseObject({ at: z.number().default(0), url: z.string().optional(), auto: z.string().optional(), step: z.string().optional(),
-    error: z.string().optional(), left: z.string().optional(), job: z.string().optional(), took: z.number().optional(), thumbnail: z.string().optional() }).nullish(),
+    error: z.string().optional(), left: z.string().optional(), job: z.string().optional(), took: z.number().optional(), thumbnail: z.string().optional(),
+    related_note: z.string().optional() }).nullish(),
   auto_log: z.array(AutoEntry).optional(),
   views: z.array(PostViews).default([]),
   /** 5.11.0: its scheduled posts, by platform (tiktok, shorts): src/poster.py */
@@ -108,6 +109,11 @@ export const QueueItem = z.looseObject({
     state: z.string().default('scheduled'), why: z.string().default('') })).nullish(),
 })
 export type QueueItem = z.infer<typeof QueueItem>
+
+/** 6.69.0: GET /api/related?item= (src/related.py): the long video a Short links to, the match, and all it can be */
+export const RelatedView = z.object({ short: z.boolean(), match: z.string(), related: z.string(),
+  options: z.array(z.object({ id: z.string(), title: z.string(), kind: z.string() })) })
+export type RelatedView = z.infer<typeof RelatedView>
 
 /** 5.11.0, scheduled posting (src/poster.py view, src/schedule.py): one post */
 export const SchedPost = z.looseObject({

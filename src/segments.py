@@ -825,12 +825,15 @@ def _segment_item(S, e: dict, path: str, title: str, description: str) -> dict:
     video links matches the upload by its title and length)."""
     import performance
     pr = (getattr(S, "projects", None) or {}).get(e.get("pid")) or {}
-    length = next((float(f.get("length") or 0) for f in (e.get("last_export") or {}).get("files") or []
-                   if isinstance(f, dict) and f.get("path") and os.path.normcase(os.path.abspath(f["path"]))
-                   == os.path.normcase(path)), 0.0)
+    file = next((f for f in (e.get("last_export") or {}).get("files") or []
+                 if isinstance(f, dict) and f.get("path") and os.path.normcase(os.path.abspath(f["path"]))
+                 == os.path.normcase(path)), {})
+    length = float(file.get("length") or 0)
     it = _yt[path] = performance.external_item(path, "segment", title, length, workdir=str(pr.get("workdir") or ""),
                                                streamer=str(pr.get("streamer") or ""))
     it["yt_text"] = {"title": title[:200], "description": description[:5000]}
+    if file.get("parts"):
+        it["parts"] = file["parts"]         # 6.69.0: which clips are in it (related.py), also once the edit is exported again
     return it
 
 

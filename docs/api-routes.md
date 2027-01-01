@@ -44,6 +44,7 @@
 | GET | `/api/history/callbacks` |
 | GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |
+| GET | `/api/related` |
 | GET | `/api/schedule` |
 | GET | `/api/schedule/best_times` |
 | GET | `/api/queue/summary` |

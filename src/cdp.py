@@ -44,6 +44,14 @@ def new_tab(port: int, url: str = "about:blank") -> dict:
         return json.loads(r.read().decode())
 
 
+def close_tab(port: int, target_id: str) -> None:
+    """Close a tab (/json/close). One that's gone already is fine."""
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{target_id}", timeout=5).close()
+    except OSError:
+        pass
+
+
 def alive(port: int) -> bool:
     try:
         targets(port, timeout=1.0)

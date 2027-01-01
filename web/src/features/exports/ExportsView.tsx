@@ -18,6 +18,7 @@ import { Tip } from '../../components/Tip'
 import { Wall, groupOf, unposted } from './Wall'
 import { SchedBox, addPosts, type Where } from '../schedule/SchedBox'
 import { AlreadyPosted, usePostedBefore } from './AlreadyPosted'
+import { RelatedVideo } from './RelatedVideo'
 import { PLAT_NAME, canSchedule, eligibleForScheduleAll, localOf, pendingPosts, schedCells, schedulable, whenLabel } from '../schedule/schedule'
 import { EmptyState } from '../../components/EmptyState'
 import { fill } from '../../format'
@@ -500,7 +501,10 @@ function Detail({ q, onChanged, onRetry, onRemove, onShow, uploads, sched, onSch
               <YouTubeBox id={q.id} label="YouTube Shorts" title0={q.yt_texts?.title ?? q.title} desc0={q.yt_texts?.description ?? ''} quiet={quiet}
                           state={q.yt} can={uploads?.youtube ?? true} publish={uploads?.publish ?? false} onDone={onChanged}
                           onType={(title, description) => typedFor(q.id, { title, description }, onChanged)}
-                          send={(auto, title, description) => api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })} /></div>
+                          send={async (auto, title, description) => {
+                            await keepTyped()       // a Related video picked just now goes with it
+                            return api(YtHandoff, '/api/yt_handoff', { item: q.id, title, description, auto })
+                          }}><RelatedVideo q={q} onChanged={onChanged} /></YouTubeBox></div>
           </>}
       <WhatHappened entries={q.auto_log} />
     </aside>

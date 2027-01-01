@@ -148,6 +148,9 @@ STUDIO_MOVED = {
                      "YT_THUMB", "THUMB_WAIT", "THUMB_LEFT", "_put_thumbnail",    # 6.39.0: the thumbnail
                      # 6.52.0: the dialog the video is in, its questions, and a thumbnail that has to show
                      "WIZARD", "_IN", "_inner", "_ANYWAY", "_GOT_IT", "_GO_BACK", "_DIALOGS", "_OUT_DIALOGS", "_ASKED", "_SAYS", "_CHECKING", "GOT_IT_AFTER", "CHECKS_AGAIN", "CHECKS_GIVE", "THUMB_SHOW", "_THUMB_BOXES", "_THUMB_SHOWS", "_THUMB_DONE", "_thumbnail",
+                     # 6.69.0: a Short's Related video
+                     "YT_RELATED", "_RELATED_BOX", "_RELATED_DIALOG", "_RELATED_CARDS", "_RELATED_DONE", "_RELATED_CLOSE", "_RELATED_SHOWS", "EDIT_URL", "RELATED_OPEN", "RELATED_SAVE", "RELATED_WAIT",
+                     "_pick_related", "_edit_page", "_drop_tab", "_related_after", "check_related",
                      # 6.66.0: the day's upload limit, remembered for 24 hours
                      "LIMIT_FILE", "LIMIT_SECONDS", "_clock", "_limit_path", "clear_limit", "limit_until", "limit_wait", "note_limit"],
                         # 6.6.5: a tab still sending a video is left alone

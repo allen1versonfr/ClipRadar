@@ -169,6 +169,45 @@ YT_LINK = {
              ".video-url-fadeable a[href*=youtu]')].find(a => a.getClientRects().length)"
              f" || [...{_IN}.querySelectorAll('a'), ...document.querySelectorAll('ytcp-video-share-dialog a, ytcp-uploads-still-processing-dialog a')].find(a => a.getClientRects().length && /youtu\\.be\\/|youtube\\.com\\/(shorts|watch|video)/.test(a.href))"),
 }
+# 6.69.0: a Short's Related video, the long video it links to: in the upload dialog's details when YouTube shows it there, else on
+# the Short's own page (Content › the Short) once it's out. Picked and saved on YouTube's real page on 2026-12-31
+# (scripts/studio_check.py --site youtube --related LINK checks its parts); the field in the upload dialog hasn't been seen yet. Kept apart from YT, as YT_LINK is. By its element, else by the words
+# "Related video" with something to press beside them. No such field is what a channel without advanced features has.
+_RELATED_BOX = (f"(() => {{ const root = {_IN}, seen = {_ANY_SHOWN}, can = 'button, [role=button], ytcp-button, ytcp-dropdown-trigger, ytcp-icon-button'; "
+                "const own = [...root.querySelectorAll('ytcp-shorts-content-links-picker, #linked-video-editor-link, #linked-video')].find(e => seen(e)); "
+                "if (own) return own; const label = [...root.querySelectorAll('*')].find(e => seen(e) && !e.children.length && "
+                "!e.closest('[role=tooltip], [contenteditable]') && /^related video$/i.test((e.textContent || '').trim())); "
+                "for (let p = label, i = 0; p && p !== root && i < 6; p = p.parentElement, i++) "
+                "if (p.matches(can) || [...p.querySelectorAll(can)].some(e => seen(e))) return p; return null })()")
+# the video list it opens: the newest dialog with a search box or videos to be seen in it, never the upload dialog. Not by the
+# dialog itself: closed, YouTube's stays in the page and still counts as shown, with only what's in it hidden
+_RELATED_DIALOG = (f"([...document.querySelectorAll('ytcp-video-pick-dialog, ' + {json.dumps(_DIALOGS)})].reverse().find(d => "
+                   "!d.querySelector('ytcp-uploads-dialog, #title-textarea, #next-button') && "
+                   "[...d.querySelectorAll('input:not([type=file]):not([type=checkbox]):not([type=radio]), ytcp-entity-card')]"
+                   ".some(e => e.getClientRects().length)) || null)")
+_RELATED_CARDS = (f"[...(({_RELATED_DIALOG}) || document.createElement('i')).querySelectorAll('ytcp-entity-card, [role=option], [role=listitem], "
+                  f"[role=row], tp-yt-paper-item, [video-id], [role=button]')].filter({_ANY_SHOWN})")
+YT_RELATED = {
+    "related_field": (f"(b => !b ? null : [...b.querySelectorAll('button, [role=button], ytcp-button, ytcp-dropdown-trigger, ytcp-icon-button')]"
+                      f".find({_ANY_SHOWN}) || b)({_RELATED_BOX})"),
+    "related_dialog": _RELATED_DIALOG,
+    "related_search": (f"(d => !d ? null : [...d.querySelectorAll('input:not([type=file]):not([type=checkbox]):not([type=radio])')]"
+                       f".find(e => e.getClientRects().length) || null)({_RELATED_DIALOG})"),
+    # a video in that list is told by the id in its picture's address, never by its title: another video can have the same one
+    "related_card": f"{_RELATED_CARDS}.find(e => /\\/vi(?:_\\w+)?\\/[\\w-]{{11}}\\//.test(e.outerHTML)) || null",
+    "related_save": ("[...document.querySelectorAll('ytcp-button#save, #save, ytcp-button[aria-label=Save], button[aria-label=Save]')]"
+                     ".find(e => e.getClientRects().length && !e.closest('ytcp-uploads-dialog, [role=dialog]')) || null"),
+}
+_RELATED_DONE = (f"([...(({_RELATED_DIALOG}) || document.createElement('i')).querySelectorAll('button, ytcp-button')].find(e => e.getClientRects().length && "
+                 f"/^(done|save|select|add|apply)$/i.test({_SAYS}(e))) || null)")
+_RELATED_CLOSE = (f"([...(({_RELATED_DIALOG}) || document.createElement('i')).querySelectorAll('button, ytcp-button, ytcp-icon-button')].find(e => "
+                  f"e.getClientRects().length && (/close|cancel/i.test(e.id) || /^(close|cancel)$/i.test({_SAYS}(e)))) || null)")
+# what the field shows, to see that a pick was taken
+_RELATED_SHOWS = f"(b => !b ? '' : [b.innerText, ...[...b.querySelectorAll('img')].map(i => i.src)].join('|'))({_RELATED_BOX})"
+EDIT_URL = "https://studio.youtube.com/video/{id}/edit"
+RELATED_OPEN = 45            # seconds the Short's own page gets to load
+RELATED_SAVE = 20            # seconds that page gets to save it
+RELATED_WAIT = 8             # seconds each of the field, its list and a search in it gets
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 90               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
 NEXT_EVERY = 0.5             # after a Next, how long the visibility step gets to show before Next is pressed again
@@ -675,6 +714,111 @@ def _thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Ca
     return THUMB_LEFT
 
 
+def _pick_related(page: cdp.Page, want: dict, check: Callable[[], None], seconds: float) -> str:
+    """Related video set to want ({"id", "title"}) on the page that's open: "set", "missing" (no such field), "not listed" (the
+    list hasn't that video) or "failed". Its list is always closed again: left open, it would cover Next and Publish."""
+    if not studio_auto._wait(page, studio_auto._shown(YT_RELATED["related_field"]), seconds, check):
+        return "missing"
+    before = page.eval(_RELATED_SHOWS, timeout=10) or ""
+    if want["id"] in before:
+        return "set"
+    if not studio_auto._click_ready(page, _inner(YT_RELATED["related_field"]), check, 4) or \
+            not studio_auto._wait(page, YT_RELATED["related_dialog"], RELATED_WAIT, check):
+        return "failed"
+    has_id = json.dumps(r"(^|[^\w-])" + re.escape(want["id"]) + r"([^\w-]|$)")
+    # the smallest match: a row around several videos has every one of their ids in it
+    card = (f"({_RELATED_CARDS}.filter(e => new RegExp({has_id}).test(e.outerHTML))"
+            ".sort((a, b) => a.outerHTML.length - b.outerHTML.length)[0] || null)")
+    try:
+        found = studio_auto._wait(page, card, 2, check)
+        for words in (want["title"], want["id"]):
+            if found or not words or not page.eval(f"(e => {{ if (!e) return false; e.focus(); e.select(); return true }})({YT_RELATED['related_search']})",
+                                                   timeout=10):
+                break
+            page.call("Input.insertText", text=words)
+            found = studio_auto._wait(page, card, RELATED_WAIT, check)
+        if not found:
+            return "not listed"
+        if not studio_auto._click_ready(page, card, check, 4):
+            return "failed"
+        if not studio_auto._wait(page, f"!({_RELATED_DIALOG})", 2, check):
+            _click(page, _RELATED_DONE)
+        taken = f"(s => s.includes({json.dumps(want['id'])}) || (!!s && s !== {json.dumps(before)}))({_RELATED_SHOWS})"
+        return "set" if studio_auto._wait(page, f"!({_RELATED_DIALOG}) && {taken}", RELATED_WAIT, check) else "failed"
+    finally:
+        if page.eval(f"!!({_RELATED_DIALOG})", timeout=5):
+            _click(page, _RELATED_CLOSE)
+            studio_auto._wait(page, f"!({_RELATED_DIALOG})", 3, lambda: None)
+
+
+def _edit_page(port: int, video_id: str, check: Callable[[], None]) -> cdp.Page:
+    """A tab of its own on a video's page in Studio, loaded: the upload's tab goes on sending its video."""
+    t = cdp.new_tab(port, EDIT_URL.format(id=video_id))
+    page = cdp.Page(t["webSocketDebuggerUrl"], t.get("id", ""))
+    try:
+        page.call("Page.enable")
+        page.call("Page.bringToFront")
+        if not studio_auto._wait(page, f"({studio_auto._shown(TITLE_BOX)}) || ({YT['login']})", RELATED_OPEN, check):
+            raise studio_auto.StudioError("related", "The video's page in YouTube Studio didn't open.")
+        return page
+    except BaseException:
+        _drop_tab(port, page)
+        raise
+
+
+def _drop_tab(port: int, page: cdp.Page) -> None:
+    page.close()
+    cdp.close_tab(port, page.id)
+
+
+def _related_after(port: int, url: str, want: dict, step: Callable[[str], None], check: Callable[[], None]) -> str:
+    """Related video on the Short's own page, once it's out: what _pick_related says, "set" only when the page saved it. The
+    Short is out already, so nothing here is ever an error of the upload."""
+    m = re.search(r"(?:shorts/|v=|youtu\.be/|/video/)([\w-]{11})(?![\w-])", url or "")
+    if not m:
+        return "failed"
+    step("Setting Related video")
+    page, got = None, "failed"
+    try:
+        page = _edit_page(port, m[1], check)
+        got = _pick_related(page, want, check, RELATED_WAIT)
+        if got == "set" and page.eval(studio_auto._enabled(YT_RELATED["related_save"]), timeout=10):
+            saved = _click(page, YT_RELATED["related_save"]) and \
+                studio_auto._wait(page, f"!({studio_auto._enabled(YT_RELATED['related_save'])})", RELATED_SAVE, check)
+            got = "set" if saved else "failed"
+        elif got == "set" and want["id"] not in (page.eval(_RELATED_SHOWS, timeout=10) or ""):
+            got = "failed"                  # picked, and nothing to save it with
+    except Exception:       # noqa: BLE001  also a cancel: the Short is published, and that's what the upload says
+        got = "failed"
+    if got != "set":
+        studio_auto._record_failure("youtube", studio_auto.StudioError("related", f"Related video: {got}"),
+                                    studio_auto.fingerprint(page, "youtube", private=(want["title"],)) if page else None)
+    if page is not None:
+        _drop_tab(port, page)
+    return got
+
+
+def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: None) -> tuple:
+    """For scripts/studio_check.py: a Short's page as it is, then with Related video's list open. Picks and saves nothing.
+    Returns (the page's fingerprint, the list's, the names of the elements in both): enough to correct YT_RELATED from."""
+    names = ("[...new Set([...document.querySelectorAll('*')].filter(e => e.tagName.includes('-') && e.getClientRects().length)"
+             ".map(e => e.tagName.toLowerCase() + (e.id && !/\\d/.test(e.id) ? '#' + e.id : '')))].sort()")
+    # every word of the titles in it is blanked ("/" would make the fingerprint take them for a file's path)
+    said = lambda what: re.sub(r"[/\\]", " ", str(page.eval(f"(({what}) || {{}}).innerText || ''", timeout=10) or ""))      # noqa: E731
+    page = _edit_page(port, video_id, check)
+    try:
+        studio_auto._wait(page, studio_auto._shown(YT_RELATED["related_field"]), RELATED_WAIT, check)
+        first = studio_auto.fingerprint(page, "youtube", private=(said(_RELATED_BOX),))
+        found, second = page.eval(names, timeout=10) or [], None
+        if studio_auto._click_ready(page, _inner(YT_RELATED["related_field"]), check, 2):
+            studio_auto._wait(page, YT_RELATED["related_card"], RELATED_WAIT, check)
+            second = studio_auto.fingerprint(page, "youtube", private=(said(_RELATED_BOX), said(_RELATED_DIALOG)))
+            found = sorted(set(found) | set(page.eval(names, timeout=10) or []))
+        return first, second, found
+    finally:
+        _drop_tab(port, page)
+
+
 def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Callable[[], None], out: dict | None = None) -> dict:
     """5.1, for a clip: the rest of the dialog as Settings › YouTube has it. Who it's for (made for kids or not),
     the tags, then Next to the visibility step, where public, unlisted or private is picked, and Publish pressed
@@ -704,6 +848,13 @@ def _finish(page: cdp.Page, opts: dict, step: Callable[[str], None], check: Call
     if "language" not in out:
         out["language"] = ""
         out["language"] = _set_english(page, step, check)
+    if opts.get("related") and "related" not in out:
+        try:                                    # 6.69.0: no wait: a dialog without the field is the usual one
+            out["related"] = _pick_related(page, opts["related"], check, 0.5)
+        except cdp.CDPError as e:
+            if not str(e).startswith(studio_auto.PAGE_SCRIPT):
+                raise                           # the window's connection: _details goes on in a new one
+            out["related"] = "failed"
     # The optional link can appear during the wizard. Never hold up an upload waiting for it.
     out["url"] = video_link(page, check, seconds=0)
     # 6.52.0: still there after the rest of the details? The box as it was before means YouTube let it go: once more
@@ -931,6 +1082,10 @@ def upload_youtube(path: str, title: str, description: str, url: str, step: Call
                     raise
                 step("Reconnecting to YouTube Studio")
                 page = _again(port, page)
+        if opts and opts.get("related") and rest.get("related") in ("missing", "failed"):
+            out_now = rest.get("published") or rest.get("scheduled")
+            # one left for you to publish isn't a Short with a page yet: its field is yours to set
+            rest["related"] = _related_after(port, rest.get("url", ""), opts["related"], step, check) if out_now else "failed"
         if opts and opts.get("publish") and not rest.get("published") and not rest.get("scheduled"):
             # 6.31.1: left for you though it was to go out: what the page looked like goes into the error log
             studio_auto._record_failure("youtube", studio_auto.StudioError("left", rest.get("left") or "It wasn't published."),
