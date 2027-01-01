@@ -660,6 +660,16 @@ const canUploadAll = (job: SegEdit['export_job'], yt: Segments | undefined) =>
   exportedFiles(job).filter(f => f.path).length > 1 && (yt?.uploads?.youtube ?? true)
 
 type Typed = { title: string; description: string }
+// 6.76.1: what's typed in each exported segment's YouTube box, by file, newest last. Kept on this PC, as the export itself
+// is: it was lost on leaving the screen
+const TYPED_MOST = 100
+const typedTexts = () => getPref<Record<string, Typed>>('segtyped', {})
+function keepText(file: string, t: Typed) {
+  const { [file]: _old, ...rest } = typedTexts()
+  const all = Object.fromEntries([...Object.entries(rest), [file, t] as const].slice(-TYPED_MOST))
+  setPref('segtyped', all)
+  return all
+}
 
 /** 6.75.0: chapters for an exported segment, put at the end of its description with a press, and whether YouTube will show
  *  the ones in it. */
@@ -698,9 +708,9 @@ function SegmentChapters({ edit, file, desc, setDesc, check }: {
 const times = (text: string) => text.match(/^[ \t]*(?:\d{1,2}:)?\d{1,2}:\d\d(?!\d)/gm)?.length ?? 0
 
 /** One exported segment's YouTube box. */
-function SegmentYouTube({ edit, file, yt, refresh, several, making, started, onType }: {
+function SegmentYouTube({ edit, file, yt, refresh, several, making, started, typed, onType }: {
   edit: SegEdit; file: Exported & { path: string }; yt: Segments | undefined; refresh: () => Promise<void>; several: boolean
-  making: Making | undefined; started: unknown; onType: (t: Typed) => void
+  making: Making | undefined; started: unknown; typed: Typed | undefined; onType: (t: Typed) => void
 }) {
   const toast = useToast()
   const check = useCallback((description: string) => api(ChapterCheck, '/api/segments/check_chapters', { id: edit.id, file: file.path, description }), [edit.id, file.path])
@@ -713,7 +723,7 @@ function SegmentYouTube({ edit, file, yt, refresh, several, making, started, onT
   }
   return (
     <YouTubeBox id={file.path} quiet={canUploadAll(edit.export_job, yt)} label={several ? `YouTube: ${file.name}` : 'YouTube'}
-                title0={file.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0="" state={yt?.youtube[file.path]}
+                title0={typed?.title ?? file.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0={typed?.description ?? ''} state={yt?.youtube[file.path]}
                 can={yt?.uploads?.youtube ?? true} publish={yt?.uploads?.publish ?? false} onDone={refresh}
                 onType={(title, description) => onType({ title, description })} prepare={prepare}
                 note={(desc, setDesc) => <SegmentChapters edit={edit.id} file={file.path} desc={desc} setDesc={setDesc} check={check} />}
@@ -727,7 +737,7 @@ function ExportDone({ job, edit, yt, refresh }: {
 }) {
   const toast = useToast()
   const making = useMaking(edit.id)
-  const [typed, setTyped] = useState<Record<string, Typed>>({})
+  const [typed, setTyped] = useState(typedTexts)
   if (!job || job.status === 'running') return null
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="segv-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
@@ -741,7 +751,8 @@ function ExportDone({ job, edit, yt, refresh }: {
         : <>
             <p><b>Saved {files.length} videos</b> · {fmtTime(r.length ?? 0)} in all</p>
             {/* 6.8.0: every exported segment to YouTube, one after another. 6.30.0: first, before the list of files */}
-            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} files={files.flatMap(f => f.path ? [f.path] : [])} typed={typed} />}
+            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} files={files.flatMap(f => f.path ? [f.path] : [])}
+                                                  typed={Object.fromEntries(files.flatMap(f => f.path && typed[f.path] ? [[f.path, typed[f.path]!]] : []))} />}
             <ul className="segv-files">{files.map(f => <li key={f.name}>{f.name} <span className="muted tnum">{fmtTime(f.length)}</span></li>)}</ul>
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
@@ -750,7 +761,7 @@ function ExportDone({ job, edit, yt, refresh }: {
       {/* 5.1.3: each exported segment to YouTube */}
       {files.flatMap(f => f.path ? [{ ...f, path: f.path }] : []).map(f => (
         <SegmentYouTube key={f.path} edit={edit} file={f} yt={yt} refresh={refresh} several={files.length > 1} making={making} started={job.started}
-                        onType={t => setTyped(x => ({ ...x, [f.path]: t }))} />
+                        typed={typed[f.path]} onType={t => setTyped(keepText(f.path, t))} />
       ))}
     </div>
   )

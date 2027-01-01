@@ -159,6 +159,12 @@ try:
           and rows[0]["url"] == f"https://www.youtube.com/shorts/{shorts[0]['id']}"
           and all(r["thumb"].endswith(f"/cover/{r['id']}.jpg") for r in rows), rows[:1])
     check("... complete, back to the oldest", rep.get("complete") is True and abs(rep["oldest"] - shorts[-1]["at"]) < 86400 * 1.5, rep)
+    # 6.76.1: the table still shows the old 30 rows after 50 is picked; if it never redraws in time, that's said
+    real_resized, studio_links._resized = studio_links._resized, lambda *a: None
+    rep = {}
+    rows = studio_links.read_list("youtube", report=rep)
+    studio_links._resized = real_resized
+    check("... a read that went past rows isn't called complete", len(rows) == 75 and rep.get("complete") is False and rep.get("stopped") == "stuck", (len(rows), rep))
     check("... the Shorts read never opens the long-form Videos list", ysrv.lists == [], ysrv.lists)
     ysrv.shutdown()
 

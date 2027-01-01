@@ -162,10 +162,10 @@ SHORTS = """<!doctype html><meta charset=utf-8><title>Channel content - YouTube 
 const ALL = %(all)s;
 let size = 30, page = 0;
 const fmt = t => new Date(t * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
-function show() {        // YouTube redraws the table a moment after a change, as it fetches the page
-  document.getElementById('rows').innerHTML = '';
+function show(after = 250) {        // YouTube redraws the table a moment after a change, as it fetches the page: until then the old rows stay
   setTimeout(() => {
     const rows = document.getElementById('rows');
+    rows.innerHTML = '';
     for (const v of ALL.slice(page * size, (page + 1) * size)) {
       const r = document.createElement('ytcp-video-row');
       r.innerHTML = `<a href="/video/${v.id}/edit"><img src="/cover/${v.id}.jpg" alt="">` +
@@ -178,7 +178,7 @@ function show() {        // YouTube redraws the table a moment after a change, a
     document.querySelector('.page-description').innerText = `${page * size + 1}–${Math.min(ALL.length, (page + 1) * size)} of ${ALL.length}`;
     document.getElementById('navigate-after').setAttribute('aria-disabled', String(last));
     document.getElementById('trigger').innerText = String(size);
-  }, 250);
+  }, after);
 }
 document.getElementById('navigate-after').onclick = e => {
   if (e.currentTarget.getAttribute('aria-disabled') === 'true') return;
@@ -190,7 +190,7 @@ document.getElementById('trigger').onclick = () => {      // the menu opens in a
   for (const n of [10, 30, 50]) {
     const it = document.createElement('tp-yt-paper-item');
     it.setAttribute('role', 'option'); it.innerText = String(n);
-    it.onclick = () => { size = n; page = 0; box.remove(); fetch('/size?n=' + n); show(); };
+    it.onclick = () => { size = n; page = 0; box.remove(); fetch('/size?n=' + n); show(1500); };
     box.append(it);
   }
   document.body.append(box);
