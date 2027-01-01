@@ -3,7 +3,7 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.71.1] - 31/12/2026
+## [6.71.1] - 01/01/2027
 
 ### Changed
 - **Deleting a VOD keeps its chat log.** Delete VODs took the chat with the video, and Twitch deletes a VOD's chat with the VOD, so
@@ -26,6 +26,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Fixed. `check` fails on a commit with a personal email.
 - **Two test runs at once don't clash.** Eight tests talked to a fixed port, which could be another run's app. They now use the port
   their own app got.
+
+## [6.70.0] - 01/01/2027
+
+### Changed
+- **Clips with captions or a title render faster, with the same picture.** Captions were drawn on each frame after its cropping,
+  blur and colours, one step waiting for the other. Now FFmpeg does both at once. Measured on an RX 7600 XT with a 1080p60 video:
+  a Square blur clip renders at 2.1 times real time instead of 1.5, a Cam + game clip at 2.2 instead of 1.9. Several
+  clips rendering at once, or a busy PC, gain less. A long export is as before (the graphics card's encoder is its limit). An
+  older FFmpeg that can't do this, a render that fails this way, and a clip that opens with the payoff draw them the way it was
+  before.
 
 ## [6.69.0] - 31/12/2026
 
