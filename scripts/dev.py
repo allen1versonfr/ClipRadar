@@ -5,11 +5,15 @@ installer nor the portable version has it.
   python scripts/dev.py tree NAME BRANCH        a new checkout beside this one on a new branch of main, ready to test in
   python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time
   python scripts/dev.py web                     type check, unit tests and build of the screens
-  python scripts/dev.py bump X.Y.Z              the version, the README badge, the changelog heading and the routes list
-  python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules
+  python scripts/dev.py bump X.Y.Z [PART ...]   the version, the README badge, the changelog heading and the routes list. PART:
+                                                its parts there, like Changed Fixed (Added for X.Y.0, else Fixed)
+  python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules,
+                                                and a commit with an email that isn't GitHub's noreply one
                                                 (ruff is installed if it's missing, or lint is skipped and says why)
-  python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (9 minutes at most, saying how they stand
-                                                each minute), and show why one failed; exit 2 if they're still running
+  python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (40 minutes at most, saying how they stand
+                                                each minute), and show why one failed as soon as it does; exit 2 if
+                                                they're still running. Run it in the background, or with --wait 9 where a
+                                                command may take 10 minutes
   python scripts/dev.py release PR              merge it and wait until its release has its files (notes, tests and scripts
                                                 are only merged). Only once the owner said so
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
@@ -142,12 +146,17 @@ def _edit(name: str, change) -> None:
         f.write(change(s))
 
 
-def bumped(changelog: str, version: str, day: str) -> str:
-    """The changelog with this version's heading above the newest one, unless it's there."""
+PARTS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security", "Development")      # Keep a Changelog's, and ours
+
+
+def bumped(changelog: str, version: str, day: str, parts: tuple = ()) -> str:
+    """The changelog with this version's heading above the newest one, unless it's there. Without parts: Added for a new
+    minor or major version, Fixed for a patch."""
     if f"## [{version}]" in changelog:
         return changelog
     nl = "\r\n" if "\r\n" in changelog else "\n"
-    return re.sub(r"(?m)^## \[\d", lambda m: f"## [{version}] - {day}{nl}{nl}### Fixed{nl}- {nl}{nl}{m[0]}", changelog, count=1)
+    body = "".join(f"### {p}{nl}- {nl}{nl}" for p in parts or (("Added",) if version.endswith(".0") else ("Fixed",)))
+    return re.sub(r"(?m)^## \[\d", lambda m: f"## [{version}] - {day}{nl}{nl}{body}{m[0]}", changelog, count=1)
 
 
 def version() -> str:
@@ -155,13 +164,15 @@ def version() -> str:
         return re.search(r'VERSION = "([^"]+)"', f.read())[1]
 
 
-def bump(new: str) -> int:
+def bump(new: str, parts: tuple = ()) -> int:
     if not re.fullmatch(r"\d+\.\d+\.\d+", new):
         raise SystemExit("A version is three numbers, like 6.66.0.")
+    if set(parts) - set(PARTS):
+        raise SystemExit(f"The changelog's parts are {', '.join(PARTS)}.")
     old = version()
     _edit("src/version.py", lambda s: s.replace(f'"{old}"', f'"{new}"'))
     _edit("README.md", lambda s: s.replace(f"badge/version-{old}-", f"badge/version-{new}-").replace(f'alt="Version {old}"', f'alt="Version {new}"'))
-    _edit("CHANGELOG.md", lambda s: bumped(s, new, datetime.date.today().strftime("%d/%m/%Y")))
+    _edit("CHANGELOG.md", lambda s: bumped(s, new, datetime.date.today().strftime("%d/%m/%Y"), parts))
     routes()
     print(f"{old} -> {new}. Fill in its part of CHANGELOG.md.")
     return 0
@@ -173,8 +184,17 @@ def routes() -> None:
     _edit("docs/api-routes.md", lambda s: text.replace("\n", "\r\n") if "\r\n" in s else text)
 
 
+def personal(commits: str) -> list:
+    """The commits (git log's "%h %ae %ce", one a line) whose author's or committer's email isn't a noreply one."""
+    ok = re.compile(r"(.+@users\.noreply\.github\.com|noreply@(github|anthropic)\.com)", re.I)
+    return [c.split()[0] for c in commits.splitlines() if not all(ok.fullmatch(e) for e in c.split()[1:])]
+
+
 def check() -> int:
     v, bad = version(), []
+    for c in personal(out("git", "log", "origin/main..HEAD", "--format=%h %ae %ce")):
+        bad.append(f"commit {c} has a personal email: git config user.email to your ...@users.noreply.github.com one, then "
+                   "git rebase origin/main --exec \"git commit --amend --no-edit --reset-author\"")
     for name, want in (("README.md", f"badge/version-{v}-"), ("CHANGELOG.md", f"## [{v}]")):
         with open(os.path.join(ROOT, name), encoding="utf-8") as f:
             if want not in f.read():
@@ -265,7 +285,7 @@ def checks(pr: str) -> list:
     return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
-CI_WAIT = 9          # minutes ci waits at most: under the 10 a Claude Code session gives one command
+CI_WAIT = 40         # minutes ci waits at most: the checks take about 24
 CI_EVERY = 30        # seconds between looks
 
 
@@ -279,10 +299,11 @@ def progress(got: list, minutes: float) -> str:
 
 def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -> int:
     """Waits for a pull request's checks, saying how they stand each minute, and shows why one failed. 6.66.0: it stops
-    after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit."""
+    after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit.
+    One that failed is said at once, without waiting for the others."""
     t0, said = clock(), -1.0
     got, none = checks(pr), 0
-    while any(c["bucket"] == "pending" for c in got) or (not got and none < 10):      # just pushed: they take a moment to show
+    while (any(c["bucket"] == "pending" for c in got) and not any(c["bucket"] == "fail" for c in got)) or (not got and none < 10):      # just pushed: they take a moment to show
         minutes = (clock() - t0) / 60
         if minutes >= wait:
             print(f"Still waiting after {wait:g} min: {progress(got, minutes)}. Run it again: python scripts/dev.py ci {pr}", flush=True)
@@ -563,7 +584,9 @@ def main(argv: list) -> int:
     p.add_argument("branch")
     sub.add_parser("test").add_argument("names", nargs="*")
     sub.add_parser("web")
-    sub.add_parser("bump").add_argument("version")
+    p = sub.add_parser("bump")
+    p.add_argument("version")
+    p.add_argument("parts", nargs="*", type=str.capitalize, metavar="PART", help=", ".join(PARTS))
     sub.add_parser("check")
     sub.add_parser("app-change", help="for build.yml: true if the changed files (one a line, on stdin) need the full build")
     p = sub.add_parser("ci")
@@ -579,7 +602,7 @@ def main(argv: list) -> int:
     p.add_argument("--check-songs", action="store_true")
     sub.add_parser("ledger").add_argument("file", nargs="?", default="")
     a = ap.parse_args(argv)
-    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
+    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version, tuple(a.parts)), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
             "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file)}[a.cmd]()
 

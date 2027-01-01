@@ -690,8 +690,8 @@ import server  # noqa: E402
 import render_queue  # noqa: E402
 
 fresh()
-PORT = 7993
-srv, _ = server.start(PORT)
+srv, _ = server.start(7993)
+PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
 
 def post_api(path, obj):

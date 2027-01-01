@@ -31,6 +31,23 @@ describe('content check flags (5.37.0)', () => {
   })
 })
 
+describe('one state at a time', () => {
+  const edited = (o: object) => Clip.parse({ id: 1, pid: 'p', start: 10, end: 30, listened: true, check: { excluded: false, fixes: [], stale: true }, ...o })
+
+  it('a clip edited before its check is only Not checked', () => {
+    show(edited({}))
+    expect(screen.getByTestId('cc-status').textContent).toBe('Not checked')
+    expect(screen.queryByText('The clip changed since it was checked.')).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^Check/ })).toHaveLength(1)
+  })
+
+  it('a clip edited after its check still says so', () => {
+    show(edited({ safety: { level: 'none', flags: [], open: 0, status: 'clean' } }))
+    expect(screen.getByTestId('cc-status').textContent).toBe('Nothing flagged · changed since')
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+  })
+})
+
 describe('Mute all and Bleep all (5.42.0)', () => {
   const spoken = (fp: string, start: number) => ({ fp, source: 'speech', cat: 'profanity', label: 'Swearing', text: 's***',
     severity: 1, status: 'open', fixes: ['mute', 'bleep', 'cut_end'], start })

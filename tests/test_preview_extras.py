@@ -112,8 +112,8 @@ for i in range(server.PREVIEW_CACHE_MAX + 20):
 check("the cache stays bounded", len(server._preview_cache) <= server.PREVIEW_CACHE_MAX, len(server._preview_cache))
 
 # ---------------------------------------------------------------- over HTTP
-PORT = 7993
-srv, url = server.start(PORT)
+srv, url = server.start(7993)
+PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
 
 def post(obj):

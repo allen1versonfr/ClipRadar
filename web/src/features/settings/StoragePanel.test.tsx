@@ -134,7 +134,7 @@ describe('Storage', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Delete VODs' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Delete VODs' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 3 downloaded streams?' })
-    expect(dialog.textContent).toContain('Frees 12.0 GB. Rendered clips are kept')
+    expect(dialog.textContent).toContain('Frees 12.0 GB. Rendered clips and chat logs are kept')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete VODs' }))
     await waitFor(() => expect(posted('/api/delete')).toEqual([{ what: 'vods' }]))
     expect(await screen.findByText('Deleted 3 streams and freed 12.0 GB.')).toBeTruthy()

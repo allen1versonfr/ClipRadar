@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 # the sections moved out of engine.py so far: module -> the names it took
 MOVED = {
     "storage": ["VIDEO_EXT", "_keep_history", "_folder_files", "delete_folder", "folder_use", "_with_video", "folder_videos", "video_in", "delete_video", "cover_file", "hide_recent", "storage_summary", "delete_vods", "delete_clips", "recent_projects", "_project_dirs", "_vod_files",
-                "_has_vod", "_clip_files", "_size", "_dir_size", "_remove", "_local_video", "_prune"],
+                "_has_vod", "_has_chat", "_clip_files", "_size", "_dir_size", "_remove", "_local_video", "_prune"],
     "acquire": ["Source", "started_at", "local_workdir", "_meta", "acquire", "LOW_HEIGHT", "low_quality", "_video_format",
                 "_write_info", "_sound_part", "_size_of", "_Soon", "_check_download_space", "probe_url",
                 "_youtube_chat", "_download_video", "_Stepper", "_finish_download", "_ytdlp_cli", "FRAGMENTS",
@@ -50,7 +50,8 @@ MOVED = {
                 "_clean_ytdlp_error", "_download_chat", "_with_info", "_early_sound", "_hand_over",
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times",
                 # 6.45.0
-                "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_update_ytdlp", "tdl_video_cmd", "_REFUSED", "tdl_heights"],
+                "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_update_ytdlp", "tdl_video_cmd", "_REFUSED", "tdl_heights",
+                "tdl_listing", "tdl_quality", "_wrong_way_up"],
     "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",

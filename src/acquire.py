@@ -16,6 +16,7 @@ since this module holds its own reference to it.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -36,7 +37,7 @@ if "engine" not in sys.modules:
     del sys.modules[__name__]
     import engine  # noqa: E402,F401
 from engine import (  # noqa: E402  engine imports this module after these are defined
-    CREATE_NO_WINDOW, Cancelled, Check, Log, Progress, VIDEO_EXTS, _noop, _save_meta, _slug, _video_in, ffmpeg, ffprobe, fmt_ts, project_video, run, which,
+    CREATE_NO_WINDOW, Cancelled, Check, Log, Progress, VIDEO_EXTS, _noop, _save_meta, _slug, _video_in, ffmpeg, ffprobe, fmt_ts, probe, project_video, run, which,
 )
 
 
@@ -543,17 +544,67 @@ def _update_ytdlp(log: Log, step: Log) -> bool:
     return False
 
 
-def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, max_height: int) -> list:
+def tdl_video_cmd(tdl: str, vod_id: str, part: str, cache: str, quality: str) -> list:
     """TwitchDownloaderCLI's VOD download (6.45.0). --collision Overwrite: a file left in the way made it ask
     "overwrite?" and, with nobody to answer, quit. --temp-path: its pieces went to Windows' temp folder on C:,
     which Clip Radar's space check never looked at (a 30 GB VOD filled C: with the projects on D:). -q: it took the
-    best quality whatever Download quality said (a name it doesn't have still gets the best, as before). Sign-in stays with
+    best quality whatever Download quality said (a name it doesn't have still gets the best; '' asks for it). Sign-in stays with
     yt-dlp. TwitchDownloader's OAuth argument exposes the credential in the process list."""
     cmd = [tdl, "videodownload", "--id", vod_id, "-o", part, "-t", str(FRAGMENTS), "--collision", "Overwrite",
            "--temp-path", cache]
-    if max_height > 0:
-        cmd += ["-q", f"{max_height}p"]
+    if quality:
+        cmd += ["-q", quality]
     return cmd
+
+
+def tdl_listing(tdl: str, vod_id: str) -> str:
+    """The VOD's versions as TwitchDownloader lists them (an M3U8 playlist), or '' when it can't."""
+    try:
+        p = procjob.run([tdl, "info", "--id", vod_id, "-f", "M3U8", "--banner", "false"], capture_output=True, text=True,
+                        timeout=60, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
+    except Exception:
+        return ""
+    return p.stdout or "" if p.returncode == 0 else ""
+
+
+def tdl_quality(listing: str, max_height: int) -> str:
+    """The version to ask TwitchDownloader for, as "1920x1080p60", chosen as _video_format does. Asked only for "1080p" it
+    took 30 fps over 60, the best there was when the VOD has no 1080p, and (before its 1.56.6) the vertical picture of a
+    Twitch Dual Format stream, whose width tells it apart. The vertical one is only for a stream with nothing else.
+    Without a listing: the height alone, '' for the best."""
+    found, lines = [], listing.splitlines()
+    # 2K and 4K that Twitch holds back from a viewer who isn't signed in: TwitchDownloader can often get them anyway
+    held = re.search(r'unavailable-media"[^\n]*?VALUE="([^"]+)"', listing)
+    try:
+        lines += [f"#EXT-X-STREAM-INF:CODECS={m['CODECS']},RESOLUTION={m['RESOLUTION']},FRAME-RATE={m['FRAME-RATE']}"
+                  for m in json.loads(base64.b64decode(held[1]))] if held else []
+    except (ValueError, KeyError, TypeError):
+        pass
+    for line in lines:
+        size = re.search(r"RESOLUTION=(\d+)x(\d+)", line) if line.startswith("#EXT-X-STREAM-INF:") else None
+        if size:
+            fps = re.search(r"FRAME-RATE=(\d+(?:\.\d+)?)", line)
+            found.append((int(size[1]), int(size[2]), round(float(fps[1])) if fps else 0, "avc1" in line))
+    found = [f for f in found if f[0] >= f[1]] or found
+    if max_height > 0:
+        found = [f for f in found if min(f[:2]) <= max_height] or found
+        found = [f for f in found if f[3]] or found
+    if not found:
+        return f"{max_height}p" if max_height > 0 else ""
+    w, h, fps, _avc = max(found, key=lambda f: (f[0] * f[1], f[2]))
+    return f"{w}x{h}p{fps or ''}"
+
+
+def _wrong_way_up(path: str, quality: str) -> bool:
+    """Whether a horizontal version was asked for and a vertical picture came. False when FFprobe can't tell."""
+    asked = re.match(r"(\d+)x(\d+)p", quality)
+    if not asked or int(asked[1]) < int(asked[2]):
+        return False
+    try:
+        got = probe(path)
+    except Exception:
+        return False
+    return got["height"] > got["width"]
 
 
 _REFUSED = re.compile(r"\b403\b|forbidden", re.I)
@@ -654,8 +705,10 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
         # file only becomes vod.mp4 once TwitchDownloader says it's done.
         # 6.46.0: Best, 1440p or 2160p refused (403) is tried once more at 1080p. Twitch can refuse a VOD's 2K and 4K
         # versions to a viewer who isn't signed in (2 of 3 VODs in a test), while 1080p and below download
-        heights = tdl_heights(max_height)
-        for n_try, height in enumerate(heights):
+        listing = tdl_listing(tdl, vod_id)
+        check()
+        qualities = list(dict.fromkeys(tdl_quality(listing, h) for h in tdl_heights(max_height)))
+        for n_try, quality in enumerate(qualities):
             part = os.path.join(dl, TDL_PART)
             cache = os.path.join(dl, TDL_CACHE)
             try:
@@ -663,7 +716,7 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             except OSError:
                 pass
             shutil.rmtree(cache, ignore_errors=True)       # pieces of a download stopped part way
-            cmd = tdl_video_cmd(tdl, vod_id, part, cache, height)
+            cmd = tdl_video_cmd(tdl, vod_id, part, cache, quality)
             if which("ffmpeg"):
                 cmd += ["--ffmpeg-path", ffmpeg()]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -685,6 +738,9 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                 shutil.rmtree(cache, ignore_errors=True)
             if p.returncode != 0:
                 check()                            # 5.24.0: ended by Cancel, not a download to try another way
+            vertical = p.returncode == 0 and os.path.isfile(part) and _wrong_way_up(part, quality)
+            if vertical:
+                os.remove(part)
             if p.returncode == 0 and os.path.isfile(part) and os.path.getsize(part) > 1024:
                 os.replace(part, os.path.join(dl, "vod.mp4"))
             video = _video_in(dl)
@@ -693,10 +749,10 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
                 _save_meta(workdir, title=title)
                 progress(1.0)
                 return video, title
-            if n_try + 1 < len(heights) and refused:
-                log(f"Twitch refused {'the best quality' if not height else f'{height}p'} (it can hold 2K and 4K back "
-                    "from a viewer who isn't signed in). Trying 1080p.")
-                step("Twitch refused that quality; trying 1080p")
+            if n_try + 1 < len(qualities) and refused:
+                log(f"Twitch refused {quality or 'the best quality'} (it can hold 2K and 4K back "
+                    f"from a viewer who isn't signed in). Trying {qualities[n_try + 1]}.")
+                step(f"Twitch refused that quality; trying {qualities[n_try + 1]}")
                 continue
             break
         # Never forward raw tool output: it can contain signed URLs or credentials.
@@ -705,6 +761,8 @@ def _download_video(url: str, vod_id: Optional[str], workdir: str, max_height: i
             said = f"stopped after {DOWNLOAD_STALL_S // 60} minutes with nothing written"
         elif refused:
             said = "403 Forbidden"
+        elif vertical:
+            said = "sent the vertical version of the stream instead of the horizontal one"
         elif p.returncode == 0:
             said = "no complete video"
         err = (err or "") + "\nTwitchDownloader: " + said

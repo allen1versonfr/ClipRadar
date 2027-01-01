@@ -1276,7 +1276,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                   {callbackOf(c) && <span className="muted" data-testid="rv-callback">Callback: “{callbackOf(c)!.phrase}”, also said {callbackOf(c)!.moments[0]?.when ? `on ${dayOf(callbackOf(c)!.moments[0]!.when!)}` : 'on an earlier stream'}
                     {callbackOf(c)!.moments[0]?.link && <> · <a href={callbackOf(c)!.moments[0]!.link} target="_blank" rel="noreferrer">Watch that moment</a></>}
                     <Help label="Callback" text={CALLBACK_TIP} /></span>}
-                  {st && st !== 'clean' && st !== 'off' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
+                  {/* unchecked is said in the Clip tab's box, which knows whether it's being checked now */}
+                  {st && st !== 'clean' && st !== 'off' && st !== 'unchecked' && <span className={st === 'needs_review' || st === 'excluded' ? 'warn-tx' : 'muted'}>{CHECK_LABEL[st]}</span>}
                 </div>
               <label className="chk rv-dual" title="Keep makes two edits of the moment: this one for TikTok, and a 16:9 one for YouTube">
                     <input type="checkbox" checked={ytToo} onChange={e => { setYtToo(e.target.checked); setPref('ytToo', e.target.checked) }} data-testid="rv-yt-too" />
@@ -1340,6 +1341,24 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
               <div className="rv-details" data-testid="rv-details" hidden={tab !== 'clip'}>
+                {/* first in the tab: below the title and the caption it was off the bottom of a small window */}
+                <div className="rv-vol-row">
+                <label className="fld" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Clip volume
+                      <select className="input" value={c.gain} disabled={kept} data-testid="rv-gain"
+                              onChange={e => update(keyOf(c), y => ({ ...y, gain: Number(e.target.value) }))}>
+                        {([[-9, 'Much quieter'], [-6, 'Quieter'], [-3, 'A bit quieter'], [0, 'As is'], [3, 'A bit louder'], [6, 'Louder']] as const)
+                          .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                {!yt && (eo.aspect ?? '9:16') === '9:16' &&
+                  <span className="row"><label className="fld inline">
+                    <input type="checkbox" role="switch" checked={!!c.payoff} disabled={kept} data-testid="rv-payoff"
+                           onChange={e => update(keyOf(c), y => ({ ...y, payoff: e.target.checked }))} />Open with the payoff
+                  </label><Help label="Open with the payoff" text={PAYOFF_TIP} /></span>}
+                </div>
+                {opens && <small className="muted" role="status" data-testid="rv-payoff-said">{opens.teaser
+                    ? `Opens with ${fmtA(opens.teaser.a)} to ${fmtA(opens.teaser.b)}.${opens.teaser.end < c.end - 0.05 ? ` Ends ${(c.end - opens.teaser.end).toFixed(1)} s sooner to fit.` : ''}`
+                    : `Plays from its start. ${opens.why}`}</small>}
                 <ContentCheck clip={c} safety={safety} flaggedTab={filter === 'flagged'} proposal={proposal}
                               onAct={(a, args) => void checkAct(c, a, args)} onPropose={(fp, k) => void propose(c, fp, k)}
                               onPreview={() => tryFix(c)} onCancel={() => { stopTrying(); setProposal(null) }}
@@ -1390,23 +1409,6 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                             onChange={e => edit(c, 'post caption change', { userPost: true, postText: e.target.value }, 'post')} />
                 </label>}
                 <SpellHint text={yt ? c.postText : postFor(c, hashtagsOn)} disabled={kept} onFix={t => edit(c, 'spelling fix', { userPost: true, postText: t })} />
-                <div className="rv-vol-row">
-                <label className="fld" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Clip volume
-                      <select className="input" value={c.gain} disabled={kept} data-testid="rv-gain"
-                              onChange={e => update(keyOf(c), y => ({ ...y, gain: Number(e.target.value) }))}>
-                        {([[-9, 'Much quieter'], [-6, 'Quieter'], [-3, 'A bit quieter'], [0, 'As is'], [3, 'A bit louder'], [6, 'Louder']] as const)
-                          .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    </label>
-                {!yt && (eo.aspect ?? '9:16') === '9:16' &&
-                  <span className="row"><label className="fld inline">
-                    <input type="checkbox" role="switch" checked={!!c.payoff} disabled={kept} data-testid="rv-payoff"
-                           onChange={e => update(keyOf(c), y => ({ ...y, payoff: e.target.checked }))} />Open with the payoff
-                  </label><Help label="Open with the payoff" text={PAYOFF_TIP} /></span>}
-                </div>
-                {opens && <small className="muted" role="status" data-testid="rv-payoff-said">{opens.teaser
-                    ? `Opens with ${fmtA(opens.teaser.a)} to ${fmtA(opens.teaser.b)}.${opens.teaser.end < c.end - 0.05 ? ` Ends ${(c.end - opens.teaser.end).toFixed(1)} s sooner to fit.` : ''}`
-                    : `Plays from its start. ${opens.why}`}</small>}
                 <div className="row wrap">
                   <label className="fld inline" title="Add hashtags to post captions (all clips)">
                     <input type="checkbox" checked={hashtagsOn} data-testid="rv-tags-on" onChange={async e => {

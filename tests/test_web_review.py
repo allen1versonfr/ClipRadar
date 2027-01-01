@@ -320,6 +320,12 @@ with sync_playwright() as pw:
         }""")
         check(f"{w}x{h}: a big video with Skip and Keep beside it, nothing cut off", m["high"] >= tall and m["apart"] and m["over"] <= 0
               and (w <= 1000 or m["scrolls"] <= 0), m)
+        if w > 1000:
+            box = page.evaluate("""() => { const r = s => document.querySelector(s).getBoundingClientRect(), side = r('[data-testid=rv-insp]')
+              return ['rv-gain', 'rv-payoff'].map(t => r(`[data-testid=${t}]`)).map(b => b.top >= side.top && b.bottom <= side.bottom && b.height > 0) }""")
+            check(f"{w}x{h}: Clip volume and Open with the payoff show without scrolling", box == [True, True], box)
+            said = page.get_by_test_id("rv-insp").inner_text()
+            check(f"{w}x{h}: the content check has one state", not ("Not checked" in said and "Checking" in said), said[:300])
     page.set_viewport_size({"width": 1100, "height": 700})
     page.get_by_test_id("rv-clips").click()
     check("a small window: Clips slides the clip list out", page.get_by_test_id("rv-row").first.is_visible())

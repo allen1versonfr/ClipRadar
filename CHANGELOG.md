@@ -3,6 +3,30 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.71.1] - 31/12/2026
+
+### Changed
+- **Deleting a VOD keeps its chat log.** Delete VODs took the chat with the video, and Twitch deletes a VOD's chat with the VOD, so
+  it often couldn't be downloaded again. The video, its analysis and its thumbnails still go. A VOD with no clips keeps a small
+  folder for its chat and your review, and opening its link again uses them.
+- **Clip volume and Open with the payoff are at the top of Moments › Clip.** They were below the title and the post caption, off
+  the bottom of a smaller window.
+
+### Fixed
+- **The Content check box says one thing at a time.** A clip you edited before it was ever checked said both that it hadn't been
+  checked and that it had changed since its check, with a button for each. "Not checked" no longer shows above it while it's checking.
+- **The backup Twitch download gets the right picture.** When yt-dlp can't download a VOD, TwitchDownloader is tried. It was only
+  told a height, like 1080p, so it could take 30 frames a second over 60, the best quality when the VOD doesn't have that height,
+  or, in an older TwitchDownloader, the vertical picture of a Dual Format stream. Clip Radar now reads the VOD's list of versions
+  first and asks for the exact one. A vertical picture that comes anyway is refused.
+
+### Development
+- **`scripts/dev.py`:** `ci` waits up to 40 minutes (it was 9, and the checks take about 24) and says a check failed as soon as it
+  does. `bump` takes the changelog's parts (`bump 6.72.0 Changed Fixed`) and writes Added for a new minor version instead of always
+  Fixed. `check` fails on a commit with a personal email.
+- **Two test runs at once don't clash.** Eight tests talked to a fixed port, which could be another run's app. They now use the port
+  their own app got.
+
 ## [6.69.0] - 31/12/2026
 
 ### Added

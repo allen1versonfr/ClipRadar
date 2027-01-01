@@ -62,8 +62,8 @@ check("the picture is the best clip's", server.home_cover(clips) == "t_2.jpg", s
 check("no clips, no picture named", server.home_cover([]) == "")
 
 # ---------------------------------------------------------------- the list and the picture route
-PORT = 7993
-srv, url = server.start(PORT)
+srv, url = server.start(7993)
+PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
 
 def get(path):

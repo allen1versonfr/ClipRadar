@@ -697,8 +697,8 @@ check("a step that failed doesn't", autoexport._you_cancelled(server, "error", t
 
 # ---------------------------------------------------------------- 12. /api/cancel answers with the job, at once
 
-PORT = 7993
-srv, url = server.start(PORT)
+srv, url = server.start(7993)
+PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
 
 def post(path, obj):
