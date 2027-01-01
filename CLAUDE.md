@@ -19,7 +19,7 @@
   `tree NAME BRANCH` for a new checkout, `test` and `web` for tests (with `--low` while the owner is live), `bump X.Y.Z` for a new
   version, `renumber` when another branch took it, `check` before every
   push, `pr TITLE --body FILE` to commit with the private GitHub email, push and open the pull request, `ci PR` to wait for
-  checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before),
+  checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before; `--rides` merges an app change with no version of its own, to go out with the next release),
   `lab SCRIPT` to try a bug on a throwaway app with made-up uploads, `export VIDEO` for one export, `bench BEFORE AFTER SCRIPT`
   for how fast two versions are, `facecams BEFORE` for the facecam boxes on real clips before a change to them is released,
   `ledger` for how far the owner's ledger is, `timings` for how long a round of checks takes now, `clean` to list finished checkouts and branches (`clean --yes` removes them, only when the

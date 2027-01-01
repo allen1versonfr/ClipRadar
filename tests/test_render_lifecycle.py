@@ -394,6 +394,18 @@ check("stalling again: it stops after two tries", q and q["status"] == "error" a
 render.render_clip = real_rc
 
 # 6. cancelling a render stops FFmpeg and leaves nothing behind
+renders: list = []                  # 6.73.2: every FFmpeg that makes a clip, to see none is started after the cancel
+_real_popen = render.subprocess.Popen
+
+
+class _Seen(_real_popen):
+    def __init__(self, cmd, *a, **k):
+        if "-progress" in cmd:
+            renders.append(list(cmd))
+        super().__init__(cmd, *a, **k)
+
+
+render.subprocess.Popen = _Seen
 it = item("cancel", 0.0, 38.0, export=dict(exports.settings(exports.load()), speed="high"))
 end = time.time() + 60
 while time.time() < end:
@@ -410,6 +422,9 @@ while ffmpeg_children() and time.time() < end:
     time.sleep(0.1)
 check("cancelled: gone from the queue", q is None, q)
 check("its FFmpeg stopped", had_ffmpeg and not ffmpeg_children(), (had_ffmpeg, ffmpeg_children()))
+render.subprocess.Popen = _real_popen
+check("and it wasn't started again to make the clip another way (6.73.2: it was, when its captions were drawn apart)",
+      len(renders) == 1, [" ".join(c)[-160:] for c in renders])
 folder = it.get("folder") or ""
 check("and no partial file left", folder and not [f for f in os.listdir(folder) if f.startswith("vc_") or f == it.get("name")],
       folder and os.listdir(folder))

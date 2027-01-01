@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
+  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
+  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
+  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
+- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
+- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
+
 ### Development
 Nothing in the app changes: the checks on every pull request get faster, with every check still there.
 
