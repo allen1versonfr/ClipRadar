@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS streams(id INTEGER PRIMARY KEY AUTOINCREMENT, stream_
   heard REAL NOT NULL DEFAULT 0, said INTEGER, chat INTEGER, said_sig TEXT NOT NULL DEFAULT '', chat_sig TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS parts(part INTEGER PRIMARY KEY AUTOINCREMENT, n INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS info(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
-CREATE VIRTUAL TABLE IF NOT EXISTS lines USING fts5(text, t UNINDEXED, tokenize="unicode61 remove_diacritics 2");
+CREATE VIRTUAL TABLE IF NOT EXISTS lines USING fts5(text, t UNINDEXED, part, tokenize="unicode61 remove_diacritics 2");
 """
 FACTS = ("folders", "streamer", "title", "source", "started", "length")
 
@@ -224,8 +224,8 @@ def _put_part(c: sqlite3.Connection, lines: list, pace: float, between) -> int:
         t = time.monotonic()
         some = lines[i:i + BATCH]
         with _tx(c):
-            c.executemany("INSERT INTO lines(rowid, text, t) VALUES (?,?,?)",
-                          [((part << 24) + i + k, x.replace(ON, "").replace(OFF, ""), at) for k, (x, at) in enumerate(some, 1)])
+            c.executemany("INSERT INTO lines(rowid, text, t, part) VALUES (?,?,?,?)",
+                          [((part << 24) + i + k, x.replace(ON, "").replace(OFF, ""), at, f"p{part}") for k, (x, at) in enumerate(some, 1)])
             c.execute("UPDATE parts SET n=? WHERE part=?", (i + len(some), part))
         _rest(time.monotonic() - t, pace)
     return part
@@ -436,7 +436,8 @@ def _hits(c, m: str, part, where: str, source: str, limit: int, after: int = 0) 
     import history
     if part is None:
         return [], None
-    rows = c.execute(_HITS, (m, max(part << 24, after), (part + 1) << 24, limit + 1)).fetchall()
+    # the part is a word too: by rowid alone, FTS5 looks for a phrase past the part's end, through every line after it
+    rows = c.execute(_HITS, (f"text : ({m}) AND part : p{part}", max(part << 24, after), (part + 1) << 24, limit + 1)).fetchall()
     # the words found are every second piece of text
     return ([{"id": r, "t": t, "where": where, "text": re.split(f"[{ON}{OFF}]", text), "link": history.source_link(source, t)}
              for r, t, text in rows[:limit]], rows[limit - 1][0] if len(rows) > limit else None)
