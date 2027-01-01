@@ -390,6 +390,48 @@ g_, found_ = page([(dark, 20, [(sway(0.15, 0.48), (0.045, 0.09))])], back=0)
 g_[:, 100:134, :] = 8                             # the page above it is nearly as dark as the room
 got_ = fc._panel(g_, (0.15, 0.48, 0.045, 0.09), list(range(16)))
 check("a dark room on a dark page: the whole webcam", got_ and np.allclose(got_, dark, atol=0.006), got_)
+# 6.73.2: a watched stream's webcam, and a webcam with nobody in it.
+watched = [0.027, 0.206, 0.242, 0.494]
+me_, them = (far, 150, [(sway(0.85, 0.1), (0.031, 0.06))]), (watched, 180, [(sway(0.154, 0.363), (0.045, 0.1))])
+
+
+def watching(often):
+    """The streamer's webcam all clip, the watched stream's in the first `often` looks, as in clip and video."""
+    g, found = page([me_, them])
+    g[often:, 99:237, 17:155] = 30
+    return boxes(g, [fs if i < often else fs[:1] for i, fs in enumerate(found)])
+
+
+got_ = watching(9)
+check("the webcam of a stream being watched gets no box, the streamer's own does", near(got_, [far]), got_[0])
+placed = [0.0, 0.206, 0.215, 0.494]
+got_ = boxes(*page([me_, (placed, 180, [(sway(0.127, 0.363), (0.045, 0.1))])]))
+check("a guest's webcam against the picture's edge keeps its box", near(got_, [far, placed]), got_[0])
+
+
+def nobody(moves=True, scene=True, until=16):
+    """A scene that changes each look, with an empty webcam bottom right in the first `until` looks."""
+    r_ = np.random.default_rng(8)
+    g = np.stack([np.roll(r_.integers(10, 60, (SH_ // 40, SW_ // 40), np.uint8).repeat(40, 0).repeat(40, 1), 9 * i, axis=1) for i in range(16)])
+    for i in range(until):
+        if scene:
+            g[i, 343:, 456:] = 150
+            y = 380 + (5 * i if moves else 0)
+            g[i, y:y + 20, 500:600] = 200
+    return g
+
+
+alone = [456 / SW_, 343 / SH_, 1.0, 1.0]
+none_ = [[] for _ in range(16)]
+got_ = boxes(nobody(), none_)
+check("a webcam with nobody in it is boxed whole", near(got_, [alone]), got_[0])
+got_ = boxes(nobody(until=9), none_)
+check("also when it's there for part of the clip", near(got_[:9], [alone]), got_)
+behind = [[(0.66, 0.6, 0.84, 0.87, 0.9)] if not i else [] for i in range(16)]
+got_ = boxes(nobody(), behind)
+check("and when a face behind it reaches into it", near(got_, [alone]), got_[0])
+check("a picture in the corner isn't a webcam", not any(boxes(nobody(moves=False), none_)))
+check("nor is a scene with nothing in the corner", not any(boxes(nobody(scene=False), none_)))
 # A stream that switches between a full-screen camera and a webcam in the corner (6.51.1).
 rng2 = np.random.default_rng(5)
 part, seen_ = [], []
