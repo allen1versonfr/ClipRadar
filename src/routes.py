@@ -37,6 +37,7 @@ import discordhook
 import engine
 import analysis
 import related
+import related_old
 import render
 import whisper
 import exports
@@ -506,6 +507,9 @@ class Handler(BaseHTTPRequestHandler):
             # 6.69.0: the long video a Short links to on YouTube, and what else it can be (related.view)
             it = _to_post(S, (q.get("item") or [""])[0])
             return self._json(related.view(it)) if it else self._err("That clip isn't in Exports any more.", 404)
+        if p == "/api/related/old":
+            # 6.71.0: your Shorts that are up already, the long video each would link to, and how the run stands. Opens nothing
+            return self._json(dict(related_old.plan(), job=related_old.status()))
         if p == "/api/schedule":
             # 5.11.0: the Schedule screen (poster.view): every post, the free times, what needs you
             try:
@@ -1291,6 +1295,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
         if p == "/api/performance/check":
             return self._json({"queued": performance.check_now(str(body.get("key") or ""))})
+        if p == "/api/related/old":
+            # 6.71.0: set Related video on the Shorts you picked ({"picks": {Short: long video}}), or {"stop": true}
+            if body.get("stop") is True:
+                related_old.stop()
+                return self._json({"ok": True})
+            try:
+                return self._json({"ok": True, "already": not related_old.start(body.get("picks"))})
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/performance/studio":
             # 5.16.0: Results › Find links in TikTok Studio / Find Shorts links in YouTube Studio, in the background
             import studio_links

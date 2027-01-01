@@ -3,6 +3,14 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.71.0] - 31/12/2026
+
+### Fixed
+- **Related video finds more long videos.** A clip made during a live stream is found in the video saved from that stream, also when
+  the VOD's scan didn't find the same moment. A segment uploaded before 6.69.0 is matched by the stretch Segments learned under its
+  name. A full VOD whose project folder is gone is known by its file's name. A video whose length shows it was linked to the wrong
+  upload is no longer offered.
+
 ## [6.69.0] - 31/12/2026
 
 ### Added

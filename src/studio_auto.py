@@ -1394,7 +1394,7 @@ from youtube_auto import (  # noqa: E402,F401
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
     YT_THUMB, THUMB_WAIT, THUMB_LEFT, _put_thumbnail,
     WIZARD, _IN, _inner, _ANYWAY, _GOT_IT, _GO_BACK, _DIALOGS, _OUT_DIALOGS, _ASKED, _SAYS, _CHECKING, GOT_IT_AFTER, CHECKS_AGAIN, CHECKS_GIVE, THUMB_SHOW, _THUMB_BOXES, _THUMB_SHOWS, _THUMB_DONE, _thumbnail,
-    YT_RELATED, _RELATED_BOX, _RELATED_DIALOG, _RELATED_CARDS, _RELATED_DONE, _RELATED_CLOSE, _RELATED_SHOWS, EDIT_URL, RELATED_OPEN, RELATED_SAVE, RELATED_WAIT, _pick_related, _edit_page, _drop_tab,
+    YT_RELATED, _RELATED_BOX, _RELATED_DIALOG, _RELATED_CARDS, _RELATED_DONE, _RELATED_CLOSE, _RELATED_SHOWS, _RELATED_HAS, EDIT_URL, HAS_WAIT, RELATED_OPEN, RELATED_SAVE, RELATED_WAIT, _pick_related, _edit_page, _drop_tab,
     _related_after, check_related,
     LIMIT_FILE, LIMIT_SECONDS, _clock, _limit_path, clear_limit, limit_until, limit_wait, note_limit,
 )

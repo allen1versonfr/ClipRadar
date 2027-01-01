@@ -14,10 +14,14 @@ read in YouTube Studio, or whose page said it's the channel such an upload is on
 
 from __future__ import annotations
 
+import datetime
 import os
+import re
 import sqlite3
 
+import livemoments
 import performance
+import persist
 import samestream
 
 STUDIO = ("youtube_dialog", "studio", "studio_list")      # links read in your own YouTube Studio
@@ -46,6 +50,10 @@ def _uploaded() -> list:
             continue
         if (item.get("yt") or {}).get("auto") in NOT_OUT and not post.get("snaps"):
             continue
+        # two uploads can have been given one video's link: it isn't the one whose file is far longer or shorter
+        length, there = float(item.get("end") or 0), float(post.get("duration") or 0)
+        if length and there and min(length, there) < 0.8 * max(length, there):
+            continue
         out.append((float(post.get("posted_at") or 0), post["video_id"], item))
     return [(vid, item) for _at, vid, item in sorted(out, key=lambda x: -x[0])]
 
@@ -58,16 +66,20 @@ def options() -> list:
     return [{"id": vid, "title": _title(item), "kind": item.get("result_kind") or ""} for vid, item in _uploaded()]
 
 
-def _spots(it: dict) -> tuple:
+def _spots(it: dict, lives: dict) -> tuple:
     """(the clip's moment ids, [(project folder, start, end)]): where it is in its own video, and in the others of the same
-    stream the ledger linked its moment to (clipped live, then found in the VOD, at another time)."""
+    stream the ledger linked its moment to (clipped live, then found in the VOD, at another time). One clipped live has its
+    times in its moment's own short video, so where it was in the stream comes from the ledger."""
     import ledger
     mids, spots = [], [(it.get("workdir") or "", float(it.get("start") or 0), float(it.get("end") or 0))]
+    live = samestream.norm(spots[0][0]) in lives
+    if live:
+        spots[0] = (spots[0][0], 0.0, 0.0)
     c = ledger._read_conn()
     if c is not None:
         try:
-            mids = ledger._moments_of(c, str(it.get("learn_key") or ""), str(it.get("id") or ""))
-            for m in mids[1:]:
+            mids = ledger._moments_of(c, str(it.get("learn_key") or ""), str(it.get("id") or ""), it.get("moment_id"))
+            for m in mids if live else mids[1:]:
                 r = c.execute('SELECT s.workdir, m.start, m."end" FROM moments m JOIN streams s ON s.stream_id = m.stream_id '
                               "WHERE m.moment_id=?", (m,)).fetchone()
                 if r and r[0] and r[1] is not None and r[2] is not None:
@@ -85,8 +97,23 @@ def _parts(item: dict) -> list:
         return item["parts"]
     import segments
     key = samestream.norm(item.get("path") or "")
-    return next((f.get("parts") or [] for e in segments._load() for f in (e.get("last_export") or {}).get("files") or []
-                 if isinstance(f, dict) and samestream.norm(str(f.get("path") or "")) == key), [])
+    parts = next((f.get("parts") or [] for e in segments._load() for f in (e.get("last_export") or {}).get("files") or []
+                  if isinstance(f, dict) and samestream.norm(str(f.get("path") or "")) == key), [])
+    return parts or _learned(item)
+
+
+def _learned(item: dict) -> list:
+    """Once its edit is gone too: the stretch Segments learned under its name in that video, if it's as long as the file."""
+    import seglearn
+    stem = re.sub(r" \(\d+\)$", "", os.path.splitext(os.path.basename(item.get("path") or ""))[0])
+    names = {samestream.alnum(n) for n in (str(item.get("title") or ""), stem)} - {""}
+    wd = samestream.norm(item.get("workdir") or "")
+    for r in seglearn._load()["records"].values():
+        if wd and samestream.norm(str(r.get("workdir") or "")) == wd:
+            for s in r.get("segments") or []:
+                if samestream.alnum(str(s.get("name") or "")) in names and abs(s["end"] - s["start"] - float(item.get("end") or 0)) <= 3:
+                    return [[s["start"], s["end"]]]
+    return []
 
 
 def _moments(item: dict) -> list:
@@ -99,17 +126,51 @@ def _moments(item: dict) -> list:
     return (compilation._notes().get(name, {}).get("moments") or []) if path and compilation._post_id(path) == item.get("id") else []
 
 
-def match(it: dict) -> str:
-    """The id of the video this clip is from, "" when none is up."""
+def _named(item: dict, workdirs: list) -> bool:
+    """An Export VOD whose project folder is gone is still told by its file's name: Clip Radar names a recorded stream after
+    its streamer and the minute it began, and the live session keeps both."""
+    if item.get("workdir"):
+        return False
+    name = samestream.alnum(os.path.basename(item.get("path") or ""))
+    for wd in workdirs:
+        m = persist.read_json(os.path.join(wd, "meta.json"), {}) or {}
+        who = samestream.alnum(str(m.get("streamer") or ""))
+        if m.get("live") and m.get("started_at") and who:
+            t = datetime.datetime.fromtimestamp(float(m["started_at"]))
+            if name.startswith(f"{who}stream{t:%m%d%Y}{t.hour % 12 or 12}{t:%M%p}".lower()):
+                return True
+    return False
+
+
+def context() -> tuple:
+    """What a match is looked for in, read once for many clips: (your uploads, {project folder: its stream's}, {a live
+    session's folder: (its saved stream's, the pieces missing from that)})."""
     import locations
-    up = _uploaded()
-    if not up or not is_short(it):
-        return ""
-    mids, spots = _spots(it)
     metas = samestream.folders(locations.project_roots())
     root = {samestream.norm(wd): samestream.norm(o) for wd, o in samestream.origins(metas).items()}
-    stream = lambda wd: root.get(samestream.norm(wd), samestream.norm(wd))          # noqa: E731
-    spots = [(stream(wd), a, b) for wd, a, b in spots]
+    lives = {samestream.norm(str(m["live_dir"])): (root[samestream.norm(wd)], m.get("vod_gaps") or [])
+             for wd, m in metas.items() if m.get("live_dir")}
+    return _uploaded(), root, lives
+
+
+def match(it: dict) -> str:
+    """The id of the video this clip is from, "" when none is up."""
+    return find(it, context()) if is_short(it) else ""
+
+
+def find(it: dict, ctx: tuple) -> str:
+    up, root, lives = ctx
+    if not up:
+        return ""
+    mids, where = _spots(it, lives)
+
+    def stream(wd: str) -> str:
+        wd = samestream.norm(wd)
+        return lives[wd][0] if wd in lives else root.get(wd, wd)
+
+    def at(wd: str, t: float) -> float:
+        return livemoments._shift(t, lives.get(samestream.norm(wd), ("", []))[1])
+    spots = [(stream(wd), at(wd, a), at(wd, b)) for wd, a, b in where]
     best, found = 0.0, ""
     for vid, item in up:
         if item.get("result_kind") == "segment" and item.get("workdir"):
@@ -125,8 +186,8 @@ def match(it: dict) -> str:
         if item.get("result_kind") == "compilation" and set(mids) & set(_moments(item)):
             return vid
     streams = {s[0] for s in spots}
-    return next((vid for vid, item in up if item.get("result_kind") == "vod" and item.get("workdir")
-                 and stream(item["workdir"]) in streams), "")
+    return next((vid for vid, item in up if item.get("result_kind") == "vod"
+                 and (stream(item["workdir"]) in streams if item.get("workdir") else _named(item, [w[0] for w in where]))), "")
 
 
 def chosen(it: dict) -> dict | None:
