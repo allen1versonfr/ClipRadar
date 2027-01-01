@@ -17,15 +17,34 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v6
+    - id: py
+      uses: actions/setup-python@v6
       with:
         python-version: "3.12"
-        cache: pip
-        cache-dependency-path: requirements.txt
+
+    # 1/1/2027: the installed packages themselves are kept between runs, not only the downloads: installing them took about
+    # 1.5 minutes in every job, with the DirectML swap below. They're installed again when requirements.txt, this file or
+    # Python changes, and once a week, so new releases of the unpinned ones (pip, pywebview, pyinstaller, playwright)
+    # still come in. Saved right after installing, before any job changes them (the build uninstalls PyAV). pip's own
+    # download cache is gone: restoring it took about 15 s in every job, for a download that now happens once a week.
+    - id: week
+      shell: pwsh
+      run: |
+        $d = Get-Date
+        "week=$([Globalization.ISOWeek]::GetYear($d))-$([Globalization.ISOWeek]::GetWeekOfYear($d))" >> $env:GITHUB_OUTPUT
+
+    - id: pkgs
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.pythonLocation }}\Lib\site-packages
+          ${{ env.pythonLocation }}\Scripts
+        key: pkgs-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.txt', '.github/actions/setup/action.yml') }}-${{ steps.week.outputs.week }}
 
     # tzdata: the IANA time zones for the scheduled-posting tests' daylight-saving checks (zoneinfo on Windows has none
     # without it). The app itself uses the PC's own zone and never imports it, so it isn't bundled.
     - name: Install packages
+      if: steps.pkgs.outputs.cache-hit != 'true'
       shell: pwsh
       run: python -m pip install -U pip && python -m pip install -r requirements.txt pywebview pyinstaller playwright tzdata
 
@@ -33,10 +52,26 @@ runs:
     # (NVIDIA, AMD, Intel) and on the CPU exactly as the plain build does, so it takes its place (faster-whisper pulls in
     # the plain one; both can't be installed together).
     - name: ONNX Runtime with DirectML
+      if: steps.pkgs.outputs.cache-hit != 'true'
       shell: pwsh
       run: |
         python -m pip uninstall -y onnxruntime
         python -m pip install "onnxruntime-directml>=1.20"
+
+    - name: Save the packages for the next jobs
+      if: steps.pkgs.outputs.cache-hit != 'true'
+      continue-on-error: true            # another job saving the same ones at the same moment
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.pythonLocation }}\Lib\site-packages
+          ${{ env.pythonLocation }}\Scripts
+        key: ${{ steps.pkgs.outputs.cache-primary-key }}
+
+    # checked on every run, restored packages too
+    - name: ONNX Runtime has DirectML
+      shell: pwsh
+      run: |
         $p = python -c "import onnxruntime as o; print(','.join(o.get_available_providers()))"
         Write-Host "ONNX Runtime providers: $p"
         if ($p -notmatch "DmlExecutionProvider") { Write-Host "::error title=onnxruntime::the DirectML build isn't installed ($p)"; exit 1 }

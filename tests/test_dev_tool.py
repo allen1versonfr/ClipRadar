@@ -256,17 +256,37 @@ try:
     post = next(a for a in asked if "POST" in a)
     check("pr: opened as a draft onto main, with its description", got[1] == 0 and "https://x/pull/1" in got[0] and "draft=true" in post
           and "base=main" in post and "head=feat/x" in post and f"body=@{body}" in post, post)
-    opened.append({"html_url": "https://x/pull/1"})
+    opened.append({"html_url": "https://x/pull/1", "number": 1})
     asked.clear()
+    real_checks, dev.checks = dev.checks, lambda pr: []          # its checks: none yet
     put(work, "web/a.ts", "3")
     got = said_by(lambda: dev.open_pr("More"))
     check("pr: an open one gets the commit, not a second pull request", "Pushed to https://x/pull/1" in got[0]
           and not any("POST" in a for a in asked) and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More", got)
+    # 1/1/2027: check runs first, and a push doesn't start over checks still running with none failed
+    put(work, "web/a.ts", "3b")
+    got = said_by(lambda: dev.open_pr("Checked", precheck=lambda: 1))
+    check("pr: check failing stops it, nothing committed or pushed", "check found" in got[1] and "--no-check" in got[1]
+          and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More" and git("status", "--porcelain", cwd=work), got)
+    ran = []
+    dev.checks = lambda pr: ran.append(pr) or [{"name": "build", "bucket": "pending", "link": ""},
+                                                                         {"name": "checks", "bucket": "pass", "link": ""}]
+    got = said_by(lambda: dev.open_pr("Mid-round", precheck=lambda: 0))
+    check("pr: not pushed while its checks run and none has failed", "still running (1 of 2 done)" in got[1] and "--restart" in got[1]
+          and ran == ["1"] and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More", got)
+    got = said_by(lambda: dev.open_pr("Mid-round", restart=True, precheck=lambda: 0))
+    check("pr: --restart pushes anyway, after check passed", "Pushed to" in got[0]
+          and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "Mid-round", got)
+    dev.checks = lambda pr: [{"name": "build", "bucket": "pending", "link": ""}, {"name": "checks", "bucket": "fail", "link": ""}]
+    check("busy: once one has failed, a push costs nothing", dev.busy("1") == "")
+    dev.checks = lambda pr: [{"name": "build", "bucket": "pass", "link": ""}]
+    check("busy: nor once they've all finished", dev.busy("1") == "")
+    dev.checks = real_checks
     put(work, "web/a.ts", "4")
     git("commit", "-q", "-a", "-m", "by hand", cwd=work)
     got = said_by(lambda: dev.open_pr("T"))
     check("pr: a commit made by hand with a personal email isn't pushed", "personal email" in got[1]
-          and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More", got)
+          and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "Mid-round", got)
 
     # clean: one checkout for each reason to stay, and finished ones
     git("worktree", "remove", "--force", work, cwd=home)
@@ -394,6 +414,14 @@ try:
         steps.clear()
         check("release: a failed check stops it", "haven't all passed" in str(said_by(lambda: dev.release("6"))[1]) and not steps)
         dev.ci = lambda pr: 0
+        steps.clear()
+        looks, naps = [[{"status": "in_progress"}], [{"status": "in_progress"}], [{"status": "completed"}]], []
+        dev._main_runs = lambda: looks.pop(0) if len(looks) > 1 else looks[0]
+        got = said_by(lambda: dev.release("6", sleep=naps.append))
+        check("release: waits for the release before it to be built, then merges", got[1] == "MERGED" and naps == [30, 30]
+              and "Waiting for the release before it" in got[0] and steps == ["try", "merge"], (got, naps, steps))
+        dev._main_runs = list
+        steps.clear()
 
         def moved(*a):
             put(home, "other.txt", "new on main")
@@ -590,6 +618,30 @@ check("estimate: how the guesses did at each check, on the owner's posts", p.ret
 p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "estimate", perf + ".none"], capture_output=True,
                    text=True, encoding="utf-8")
 check("estimate: no file, says so", p.returncode != 0 and "no performance.json" in (p.stdout + p.stderr), p.stderr[-300:])
+
+
+# 1/1/2027: timings reads the newest passing runs and says how long a round, each job and the slowest steps take
+def times_gh(*a, ok=True):
+    path = a[1]
+    if "/workflows/build.yml/runs?" in path:
+        return json.dumps({"workflow_runs": [{"id": 1, "run_attempt": 1, "run_started_at": "2027-01-01T00:00:00Z"},
+                                             {"id": 2, "run_attempt": 2, "run_started_at": "2027-01-01T01:00:00Z"}]})
+    h = 0 if "/runs/1/" in path else 1
+    step = lambda n, m: {"name": n, "conclusion": "success", "started_at": f"2027-01-01T0{h}:00:00Z", "completed_at": f"2027-01-01T0{h}:{m:02d}:00Z"}
+    return json.dumps({"jobs": [
+        {"name": "gate", "conclusion": "success", "started_at": f"2027-01-01T0{h}:00:00Z", "completed_at": f"2027-01-01T0{h}:00:30Z", "steps": []},
+        {"name": "e2e", "conclusion": "success", "started_at": f"2027-01-01T0{h}:00:00Z", "completed_at": f"2027-01-01T0{h}:{16 + h * 2}:00Z",
+         "steps": [step("End-to-end test", 12 + h * 2)]},
+        {"name": "checks", "conclusion": "success", "started_at": f"2027-01-01T0{h}:00:00Z", "completed_at": f"2027-01-01T0{h}:10:00Z",
+         "steps": [step("Unit tests", 9)]}]})
+
+
+real_gh, dev.gh = dev.gh, times_gh
+got = said_by(lambda: dev.timings(7))
+dev.gh = real_gh
+check("timings: the round, the longest job first, and the slowest steps", got[1] == 0 and "A round of checks: 17.0 min" in got[0]
+      and got[0].index("17.0  e2e") < got[0].index("10.0  checks") and "13.0  e2e: End-to-end test" in got[0], got)
+
 
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

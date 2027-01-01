@@ -34,7 +34,11 @@ installer nor the portable version has it.
   python scripts/dev.py pr TITLE [--body FILE]  commit every change, always with the owner's private GitHub email, push the
                                                 branch and open a draft pull request (--body: its description). With one open
                                                 already it gets the commit. git add new files first. --trailer LINE ends the
-                                                commit message with it (Co-Authored-By: ...)
+                                                commit message with it (Co-Authored-By: ...). Runs check first (--no-check
+                                                skips it), and won't push while that pull request's checks run with none
+                                                failed, which would start them over (--restart pushes anyway)
+  python scripts/dev.py timings [--days N]      how long a round of checks takes now (default: the last 7 days of passing pull
+                                                request runs): the round, each job and the slowest steps. Only reads
   python scripts/dev.py clean [--yes]           list the finished checkouts and branches, and why the others stay. --yes removes
                                                 them: merged, nothing in them that isn't on GitHub, and not used for a day
   python scripts/dev.py bench [--pairs N] BEFORE AFTER SCRIPT [ARG ...]
@@ -582,7 +586,7 @@ def checks(pr: str) -> list:
     return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
-CI_WAIT = 40         # minutes ci waits at most: the checks take about 24
+CI_WAIT = 40         # minutes ci waits at most: the checks took about 24, about 17 since 1/1/2027
 CI_EVERY = 30        # seconds between looks
 
 
@@ -638,6 +642,43 @@ def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -
         log = gh("api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job}/logs", ok=False)
         print(f"\n{c['name']}: {c['link']} (times are UTC)\n" + "\n".join("    " + ln for ln in failed_lines(log)))
     return 0 if got and not bad else 1
+
+
+def _minutes(a: str, b: str) -> float:
+    t = [datetime.datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (a, b)]
+    return (t[1] - t[0]).total_seconds() / 60
+
+
+def timings(days: int = 7, most: int = 30) -> int:
+    """1/1/2027: how long a round of checks takes now, from the newest passing pull request runs: the round, each job and
+    the slowest steps, as medians in minutes. The longest job is what every pull request waits on. Only reads."""
+    since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    runs = _json(gh("api", f"repos/{REPO}/actions/workflows/build.yml/runs?event=pull_request&status=success&per_page=100"
+                           f"&created=>={since}", ok=False), {}).get("workflow_runs") or []
+    rounds, jobs, steps = [], {}, {}
+    for r in runs[:most]:
+        got = _json(gh("api", f"repos/{REPO}/actions/runs/{r['id']}/attempts/{r.get('run_attempt', 1)}/jobs?per_page=100", ok=False),
+                    {}).get("jobs") or []
+        done = [j for j in got if j.get("conclusion") == "success" and j.get("started_at") and j.get("completed_at")]
+        if not done or all(j["name"] == "gate" for j in done):
+            continue
+        rounds.append(_minutes(r["run_started_at"], max(j["completed_at"] for j in done)))
+        for j in done:
+            jobs.setdefault(j["name"], []).append(_minutes(j["started_at"], j["completed_at"]))
+            for st in j.get("steps") or []:
+                if st.get("conclusion") == "success" and st.get("started_at") and st.get("completed_at"):
+                    steps.setdefault(f"{j['name']}: {st['name']}", []).append(_minutes(st["started_at"], st["completed_at"]))
+    if not rounds:
+        print(f"No passing pull request runs in the last {days} days.")
+        return 1
+    med = statistics.median
+    print(f"A round of checks: {med(rounds):.1f} min (median of the newest {len(rounds)} passing pull request runs, {days} days)")
+    for name, v in sorted(jobs.items(), key=lambda kv: -med(kv[1])):
+        print(f"  {med(v):5.1f}  {name}")
+    print("Slowest steps:")
+    for name, v in sorted(steps.items(), key=lambda kv: -med(kv[1]))[:8]:
+        print(f"  {med(v):5.1f}  {name}")
+    return 0
 
 
 def not_ready(pr: dict, got: list, main_busy: bool) -> str:
@@ -768,7 +809,10 @@ def newest_main() -> str:
     return out("git", "rev-parse", "origin/main")
 
 
-def release(pr: str) -> int:
+MAIN_WAIT = 30          # minutes release waits for the release before it to be built (about 8) before it gives up
+
+
+def release(pr: str, sleep=time.sleep) -> int:
     def view() -> tuple:
         """(it, whether it makes a release, its version, main's commit); stops when it can't be released whatever its checks say"""
         d, newest = pr_view(pr), newest_main()
@@ -781,6 +825,14 @@ def release(pr: str) -> int:
     view()
     if ci(pr):
         raise SystemExit("Not merged. Its checks haven't all passed.")
+    # 1/1/2027: the release before this one still being built (about 8 minutes) is waited for, instead of stopping and
+    # leaving the session to run release again
+    for n in range(MAIN_WAIT * 2):
+        if not any(r["status"] != "completed" for r in _main_runs()):
+            break
+        if not n:
+            print("Waiting for the release before it to finish building.", flush=True)
+        sleep(30)
     d, makes, v, newest = view()
     no = not_ready(d, checks(pr), any(r["status"] != "completed" for r in _main_runs()))
     if no:
@@ -831,7 +883,23 @@ def commit(title: str, trailers: tuple = ()) -> None:
         raise SystemExit(f"Not committed: {(p.stderr or p.stdout).strip()[-600:]}")
 
 
-def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
+def busy(pr: str) -> str:
+    """Why pushing to this pull request now would waste a round of checks, or ''. 1/1/2027: a push cancels the checks still
+    running and starts them all over; one pull request in four was pushed to again mid-round, 11 minutes in on average,
+    before any check had failed. After a failure, or once they've all finished, a push costs nothing."""
+    got = checks(pr)
+    left = [c for c in got if c["bucket"] == "pending"]
+    if not left or any(c["bucket"] == "fail" for c in got):
+        return ""
+    return (f"Nothing pushed. #{pr}'s checks are still running ({len(got) - len(left)} of {len(got)} done) and none has failed: "
+            f"a push now cancels them and starts every one again. Wait for them (python scripts/dev.py ci {pr}), or push anyway "
+            "with --restart.")
+
+
+def open_pr(title: str, body: str = "", trailers: tuple = (), restart: bool = False, precheck=None) -> int:
+    """Commits, pushes and opens a draft pull request (or pushes to the open one). 1/1/2027: precheck (check, from the
+    command line) runs first, so what CI's quick checks would fail on (versions, the test list, lint) is found before
+    a round of checks starts, not 24 minutes into it."""
     def git(*a: str, ok: bool = True) -> str:
         return out("git", *a, cwd=ROOT, ok=ok)
     branch = git("branch", "--show-current")
@@ -852,6 +920,10 @@ def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
     if bad:
         raise SystemExit(f"Nothing done. These commits have a personal email: {', '.join(bad)}. Give them the private one:\n"
                          f'git -c user.name={OWNER} -c user.email={EMAIL} rebase origin/main --exec "git commit --amend --no-edit --reset-author"')
+    if there and not restart and (why_not := busy(str(there[0].get("number") or there[0]["html_url"].rsplit("/", 1)[-1]))):
+        raise SystemExit(why_not)
+    if precheck and precheck():
+        raise SystemExit("Nothing pushed: check found what's above, which CI would fail on too. Fix it, or push anyway with --no-check.")
     if git("status", "--porcelain"):
         commit(title, trailers)
         print(git("show", "--stat", "--format=%h %s", "HEAD"))
@@ -1226,6 +1298,8 @@ def main(argv: list) -> int:
     p.add_argument("pr")
     p.add_argument("--wait", type=float, default=CI_WAIT, help=f"minutes to wait at most (default {CI_WAIT})")
     sub.add_parser("release").add_argument("pr")
+    p = sub.add_parser("timings")
+    p.add_argument("--days", type=int, default=7)
     p = sub.add_parser("lab", parents=[low])
     p.add_argument("script")
     p.add_argument("args", nargs=argparse.REMAINDER)
@@ -1239,6 +1313,8 @@ def main(argv: list) -> int:
     p.add_argument("title")
     p.add_argument("--body", default="", metavar="FILE")
     p.add_argument("--trailer", action="append", default=[], metavar="LINE")
+    p.add_argument("--no-check", action="store_true", help="push without running check first")
+    p.add_argument("--restart", action="store_true", help="push even though its checks are still running, starting them over")
     sub.add_parser("clean").add_argument("--yes", action="store_true")
     p = sub.add_parser("bench")
     p.add_argument("--pairs", type=int, default=5)
@@ -1266,11 +1342,11 @@ def main(argv: list) -> int:
             return run()
     return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names, a.exact, a.low), "web": web,
             "bump": lambda: bump(a.version, tuple(a.parts)), "renumber": lambda: renumber(a.version), "check": check,
-            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr),
+            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "timings": lambda: timings(a.days),
             "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),
             "export": lambda: heavy("export", lambda: export(a.video, a.erase, a.check_songs)), "ledger": lambda: ledger(a.file),
             "estimate": lambda: estimate(a.file),
-            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes),
+            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer), a.restart, None if a.no_check else check), "clean": lambda: clean(a.yes),
             "bench": lambda: bench(a.before, a.after, a.script, a.args, a.pairs),
             "facecams": lambda: facecams(a.before, a.after, a.folder, a.streams, a.per)}[a.cmd]()
 

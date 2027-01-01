@@ -22,7 +22,7 @@
   checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before),
   `lab SCRIPT` to try a bug on a throwaway app with made-up uploads, `export VIDEO` for one export, `bench BEFORE AFTER SCRIPT`
   for how fast two versions are, `facecams BEFORE` for the facecam boxes on real clips before a change to them is released,
-  `ledger` for how far the owner's ledger is, `clean` to list finished checkouts and branches (`clean --yes` removes them, only when the
+  `ledger` for how far the owner's ledger is, `timings` for how long a round of checks takes now, `clean` to list finished checkouts and branches (`clean --yes` removes them, only when the
   owner asks).
   When a step does something wrong or is missing, fix or add it in `scripts/dev.py`, with a test, instead of scripting
   around it: a step done by hand for the third time becomes a command. A branch from before it: merge `main` in first.
