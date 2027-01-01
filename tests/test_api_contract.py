@@ -48,8 +48,8 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-PORT = 7991
-srv, url = server.start(PORT)
+srv, url = server.start(7991)
+PORT = srv.server_address[1]      # the one it got: another run may have 7991
 
 
 def req(method, path, body=None, headers=None, host=f"127.0.0.1:{PORT}"):

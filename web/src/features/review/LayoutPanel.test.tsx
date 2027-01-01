@@ -124,7 +124,7 @@ describe('Layout › Facecam › Follow by itself (6.16.0)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Follow by itself' }))
     expect(last.cam_track).toBe('auto')
   })
-  it('6.70.2: Fixed starts from the boxes found, or your own when there are none', () => {
+  it('6.71.1: Fixed starts from the boxes found, or your own when there are none', () => {
     const v = render(<ToastProvider><Auto cams={found()} onFix={vi.fn()} /></ToastProvider>)
     fireEvent.click(screen.getByRole('radio', { name: 'Fixed' }))
     expect([last.cam_track, last.cam, last.cams]).toEqual(['off', [0, 0.7, 0.2, 0.3], [[0.7, 0, 0.3, 0.3]]])

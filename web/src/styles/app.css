@@ -1542,6 +1542,12 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
 .rs-studio .row { gap: 8px; flex-wrap: wrap; align-items: center; }
 .rs-studio .st { font-size: 12px; color: var(--tx1); }
 .rs-studio .st.err { color: var(--danger); }
+.rs-old > .btn { align-self: flex-start; }
+.rs-old-list { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.rs-old-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--bg3); }
+.rs-old-list a { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.rs-old-list .pick { display: flex; flex: 1 1 260px; min-width: 0; flex-direction: column; gap: 2px; }
+.rs-old-list select { width: 100%; }
 .rs-early { color: var(--tx2); font-size: 11px; }
 /* 6.12.0: What's working and When your posts did best (learning-from-views.md §4.1). The certainty is a word, never
    colour alone; a clear pattern is drawn a step brighter than an early sign. */

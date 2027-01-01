@@ -33,6 +33,13 @@ check("nothing changed that has tests: none", dev.pick(files, [], ["README.md"])
 log = "# Changelog\r\n\r\n## [6.1.0] - 01/12/2026\r\n\r\n- a\r\n"
 new = dev.bumped(log, "6.2.0", "02/12/2026")
 check("a version's heading goes above the newest", new.index("## [6.2.0] - 02/12/2026\r\n") < new.index("## [6.1.0]") and new.endswith(log[13:]), new)
+check("its part: Fixed for a patch, Added for a new minor version, or those asked for",
+      "### Added\r\n- " in new and "### Fixed" not in new and "### Fixed" in dev.bumped(log, "6.1.1", "d")
+      and dev.bumped(log, "6.2.0", "d", ("Changed", "Fixed")).count("\r\n### ") == 2, new)
+check("check: a commit with a personal email, as author or committer, is caught; GitHub's own aren't",
+      dev.personal("a1 1+me@users.noreply.github.com noreply@github.com\nb2 me@example.com noreply@github.com\n"
+                   "c3 1+me@users.noreply.github.com me@example.com\nd4 x@users.noreply.github.com.example.com noreply@github.com")
+      == ["b2", "c3", "d4"])
 check("and only once", dev.bumped(new, "6.2.0", "03/12/2026") == new)
 check("a log's failures are found", dev.why("fine\n[FAIL] a: 1\nValueError: x\nok") == ["[FAIL] a: 1", "ValueError: x"])
 
@@ -103,7 +110,18 @@ said = buf.getvalue().splitlines()
 check("ci: stops after its time with exit 2, saying what's still running and how to go on",
       code == 2 and "Still waiting after 3 min" in said[-1] and "build" in said[-1] and "dev.py ci 7" in said[-1], said)
 check("ci: says how they stand about once a minute", 3 <= len(said) - 1 <= 4 and said[0].startswith("1 of 2 checks done"), said)
-check("ci: the most it waits is under a cloud session's 10 minute command limit", dev.CI_WAIT < 10)
+check("ci: waits longer than the checks take unless told", dev.CI_WAIT >= 30)
+slept = []
+dev.checks = lambda pr: [{"name": "build", "bucket": "pending", "link": ""}, {"name": "lint", "bucket": "fail", "link": "https://x/job/3"}]
+dev.gh = lambda *a, ok=True: "2026-01-01T00:00:00Z AssertionError: y\n"
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf):
+        code = dev.ci("7", sleep=slept.append)
+finally:
+    dev.checks, dev.gh = real_checks, real_gh
+check("ci: a failed check is said at once, with why, while others still run", code == 1 and not slept
+      and "AssertionError: y" in buf.getvalue() and "[pending] build" in buf.getvalue(), buf.getvalue())
 
 # 6.66.0: which changes skip the render tests and the Windows build (build.yml's gate)
 check("app-change: notes and the dev tool alone skip the full build",
@@ -145,6 +163,158 @@ INSERT INTO viewer_moments VALUES ('a', 0, 'below'), ('b', 0, 'below'), ('b', 0,
 d = dev.ledger_counts(c)
 check("the ledger's counts: a missed moment without a reason and a keep without details or counted twice don't count towards the plan",
       d == {"kept": 3, "skipped": 1, "missed": 4, "reasons": 3, "streams": 2, "streamers": 1, "keeps": 1, "why": [("below", 2), ("cut", 1)]}, d)
+
+# pr and clean, on a made-up repository whose git is set to a personal email, like the owner's PC
+import json  # noqa: E402
+import shutil  # noqa: E402
+import time  # noqa: E402
+box = os.path.realpath(tempfile.mkdtemp(prefix="vc_git_"))
+conf = os.path.join(box, "gitconfig")
+with open(conf, "w", encoding="utf-8") as f:
+    f.write("[user]\n\tname = Real Name\n\temail = me@example.com\n[init]\n\tdefaultBranch = main\n")
+os.environ.update(GIT_CONFIG_GLOBAL=conf, GIT_CONFIG_NOSYSTEM="1")
+
+
+def git(*a, cwd):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def put(folder, name, text):
+    os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def said_by(run):
+    """(what it printed, its exit code or why it stopped)"""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        try:
+            code = run()
+        except SystemExit as e:
+            code = str(e)
+    return buf.getvalue(), code
+
+
+hub, home = os.path.join(box, "hub.git"), os.path.join(box, "home")
+git("init", "-q", "--bare", hub, cwd=box)
+git("clone", "-q", hub, home, cwd=box)
+put(home, ".gitignore", "__pycache__/\nprojects/\nweb/node_modules/\n")
+put(home, "web/a.ts", "1")
+git("add", ".", cwd=home)
+git("commit", "-q", "-m", "start", cwd=home)
+git("push", "-q", "origin", "main", cwd=home)
+work = os.path.join(box, "work")
+git("worktree", "add", "-q", "--no-track", "-b", "feat/x", work, "origin/main", cwd=home)
+put(box, "body.md", "What it does")
+body = os.path.join(box, "body.md")
+asked, opened = [], []
+
+
+def pr_gh(*a, ok=True):
+    asked.append(a)
+    return json.dumps({"html_url": "https://x/pull/1"}) if "POST" in a else json.dumps(opened)
+
+
+real_root = dev.ROOT
+dev.gh, dev.ROOT = pr_gh, home
+try:
+    check("pr: not from main", "branch of its own" in said_by(lambda: dev.open_pr("T", body))[1])
+    dev.ROOT = work
+    check("pr: nothing changed, nothing opened", "nothing to open" in said_by(lambda: dev.open_pr("T", body))[1])
+    put(work, "web/a.ts", "2")
+    put(work, "notes.txt", "private")
+    check("pr: a new file that isn't added stops it", "notes.txt" in said_by(lambda: dev.open_pr("T", body))[1])
+    os.remove(os.path.join(work, "notes.txt"))
+    check("pr: a new one needs a description", "--body" in said_by(lambda: dev.open_pr("T"))[1])
+    check("pr: and none of those committed or pushed", git("rev-parse", "HEAD", cwd=work) == git("rev-parse", "main", cwd=home)
+          and not git("ls-remote", "--heads", "origin", "feat/x", cwd=work) and not any("POST" in a for a in asked))
+    os.environ.update(GIT_AUTHOR_EMAIL="env@example.com", GIT_COMMITTER_EMAIL="env@example.com")
+    got = said_by(lambda: dev.open_pr("Title", body, ("Co-Authored-By: A <a@example.com>",)))
+    del os.environ["GIT_AUTHOR_EMAIL"], os.environ["GIT_COMMITTER_EMAIL"]
+    made = git("log", "-1", "--format=%an|%ae|%cn|%ce|%s|%(trailers:only,unfold)", "origin/feat/x", cwd=work).strip()
+    check("pr: the commit has the private email and name, whatever git is set to",
+          made == f"{dev.OWNER}|{dev.EMAIL}|{dev.OWNER}|{dev.EMAIL}|Title|Co-Authored-By: A <a@example.com>", made)
+    post = next(a for a in asked if "POST" in a)
+    check("pr: opened as a draft onto main, with its description", got[1] == 0 and "https://x/pull/1" in got[0] and "draft=true" in post
+          and "base=main" in post and "head=feat/x" in post and f"body=@{body}" in post, post)
+    opened.append({"html_url": "https://x/pull/1"})
+    asked.clear()
+    put(work, "web/a.ts", "3")
+    got = said_by(lambda: dev.open_pr("More"))
+    check("pr: an open one gets the commit, not a second pull request", "Pushed to https://x/pull/1" in got[0]
+          and not any("POST" in a for a in asked) and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More", got)
+    put(work, "web/a.ts", "4")
+    git("commit", "-q", "-a", "-m", "by hand", cwd=work)
+    got = said_by(lambda: dev.open_pr("T"))
+    check("pr: a commit made by hand with a personal email isn't pushed", "personal email" in got[1]
+          and git("log", "-1", "--format=%s", "origin/feat/x", cwd=work) == "More", got)
+
+    # clean: one checkout for each reason to stay, and finished ones
+    git("worktree", "remove", "--force", work, cwd=home)
+    heads = []
+
+    def copy(name, merged=True, commit=True):
+        path = os.path.normpath(os.path.join(box, name))
+        git("worktree", "add", "-q", "--no-track", "-b", "b/" + os.path.basename(name), path, "origin/main", cwd=home)
+        if commit:
+            put(path, "web/a.ts", name)
+            git("commit", "-q", "-a", "-m", name, cwd=path)
+        if merged:
+            heads.append(git("rev-parse", "HEAD", cwd=path))
+        return path
+    finished, linked = copy("finished"), copy("linked")
+    put(finished, "web/__pycache__/a.pyc", "x")
+    shared = os.path.join(home, "web", "node_modules")
+    put(shared, "pkg/index.js", "shared")
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(linked, "web", "node_modules"), shared], capture_output=True, check=True)
+    started = copy("started", merged=False, commit=False)
+    open_ = copy("open", merged=False)
+    after, edited, extra, results, locked = (copy(n) for n in ("after", "edited", "extra", "results", "locked"))
+    git("commit", "-q", "--allow-empty", "-m", "after the merge", cwd=after)
+    put(edited, "web/a.ts", "not committed")
+    put(extra, "new.txt", "not added")
+    put(results, "projects/clip.mp4", "ignored, and only here")
+    git("worktree", "lock", locked, cwd=home)
+    app = copy("home/.claude/worktrees/app")
+    dev.ROOT = here = copy("here")
+    dev.gh = lambda *a, ok=True: "\n".join(heads)
+    everything = [finished, linked, started, open_, after, edited, extra, results, locked, app, here]
+    got = said_by(lambda: dev.clean(True))
+    check("clean: what was used today stays, even with --yes", got[1] == 0 and "0 removed" in got[0]
+          and all(map(os.path.isdir, everything)), got)
+    real_used, dev.last_used = dev.last_used, lambda path, claude="": time.time() - 48 * 3600
+    got = said_by(lambda: dev.clean(False))
+    listed = [os.path.normpath(ln.split("] ", 1)[1]) for ln in got[0].splitlines() if ln.startswith("[finished]")]
+    check("clean: lists the finished ones only", listed == [finished, linked], got[0])
+    check("clean: says which files keep one", all(x in got[0] for x in ("only there: web/a.ts\n", "only there: new.txt\n", "only there: projects/\n")), got[0])
+    check("clean: and removes nothing without --yes", all(map(os.path.isdir, everything)) and "clean --yes" in got[0])
+    if os.name == "nt":
+        busy = subprocess.Popen([sys.executable, "-c", "input()"], cwd=finished, stdin=subprocess.PIPE)
+        time.sleep(1)
+        got = said_by(lambda: dev.clean(True))
+        busy.communicate(b"\n")
+        check("clean: one a program runs in stays whole", got[1] == 1 and "a program is using it" in got[0]
+              and os.path.isfile(os.path.join(finished, "web", "a.ts")) and not os.path.isdir(linked), got)
+    got = said_by(lambda: dev.clean(True))
+    check("clean --yes: the finished ones are gone, every other one is whole", got[1] == 0
+          and [p for p in everything if not os.path.isdir(p)] == [finished, linked], got)
+    check("clean: the main checkout and the packages it shares are untouched",
+          os.path.isfile(os.path.join(shared, "pkg", "index.js")) and os.path.isfile(os.path.join(home, "web", "a.ts")))
+    check("clean: their branches stay", "b/finished" in git("branch", "--format=%(refname:short)", cwd=home).split())
+    dev.last_used = real_used
+    talks = os.path.join(box, "talks")
+    for d, _dirs, names in os.walk(open_):
+        for p in [d, *(os.path.join(d, n) for n in names)]:
+            os.utime(p, (1, 1))
+    os.utime(git("rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD", cwd=open_), (1, 1))
+    check("clean: when nothing in it changed lately", dev.last_used(open_, talks) == 1, dev.last_used(open_, talks))
+    put(talks, "".join(c if c.isascii() and c.isalnum() else "-" for c in open_) + "/s.jsonl", "{}")
+    check("clean: a Claude Code session talking there counts as use", time.time() - dev.last_used(open_, talks) < 600)
+finally:
+    dev.gh, dev.ROOT = real_gh, real_root
+    shutil.rmtree(box, ignore_errors=True)
 
 script = os.path.join(tempfile.mkdtemp(prefix="vc_test_"), "try.py")
 with open(script, "w", encoding="utf-8") as f:

@@ -343,7 +343,7 @@ check("a photo on a page is a picture", fc._picture(g_, [2.0 * i for i in range(
 breathing = g_.copy()
 breathing[::2, 340:352, 40:100] = 120
 check("someone sitting very still in their webcam isn't", not fc._picture(breathing, [2.0 * i for i in range(16)], still_))
-# 6.70.2: what the webcam finder got wrong on real clips, one of each.
+# 6.71.1: what the webcam finder got wrong on real clips, one of each.
 def page(cams, n=16, back=30):
     """A still page with webcams on it, and the faces found: cams are (box, room's shade, [(face centre per look, face size)])."""
     r_ = np.random.default_rng(21)

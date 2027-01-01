@@ -3,7 +3,7 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.70.2] - 31/12/2026
+## [6.71.1] - 31/12/2026
 
 ### Fixed
 - **The facecam box is right on more of the hard clips.** On the same 50 real clips with a webcam, 48 now get a box on every webcam in
@@ -19,6 +19,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Known
 - **Two of the 50 clips are still wrong:** a webcam with nobody in it isn't found, and when the streamer watches someone else's stream,
   that person's webcam can get a box too. Drag the box, or remove the extra one.
+
+## [6.71.0] - 01/01/2027
+
+### Added
+- **Related video on the Shorts you've already uploaded.** Results › Related video on older Shorts lists them with the long video each
+  one is from. Change any of them or pick None, then set them all with one button. Clip Radar sets them in its own YouTube Studio
+  window, one at a time with a pause between them. A Short that has a Related video keeps it. It waits while a live stream is
+  recorded, lets uploads go first, and stops if three Shorts in a row fail. Started again, it goes on with the rest.
+
+### Changed
+- **Deleting a VOD keeps its chat log.** Delete VODs took the chat with the video, and Twitch deletes a VOD's chat with the VOD, so
+  it often couldn't be downloaded again. The video, its analysis and its thumbnails still go. A VOD with no clips keeps a small
+  folder for its chat and your review, and opening its link again uses them.
+- **Clip volume and Open with the payoff are at the top of Moments › Clip.** They were below the title and the post caption, off
+  the bottom of a smaller window.
+
+### Fixed
+- **Related video finds more long videos.** A clip made during a live stream is found in the video saved from that stream, also when
+  the VOD's scan didn't find the same moment. A segment uploaded before 6.69.0 is matched by the stretch Segments learned under its
+  name. A full VOD whose project folder is gone is known by its file's name. A video whose length shows it was linked to the wrong
+  upload is no longer offered.
+- **Two uploads no longer get the same YouTube link in Results.** When YouTube's window still showed the video before, its link was
+  kept for the next upload too. Results now asks for that upload's own link.
+- **The Content check box says one thing at a time.** A clip you edited before it was ever checked said both that it hadn't been
+  checked and that it had changed since its check, with a button for each. "Not checked" no longer shows above it while it's checking.
+- **The backup Twitch download gets the right picture.** When yt-dlp can't download a VOD, TwitchDownloader is tried. It was only
+  told a height, like 1080p, so it could take 30 frames a second over 60, the best quality when the VOD doesn't have that height,
+  or, in an older TwitchDownloader, the vertical picture of a Dual Format stream. Clip Radar now reads the VOD's list of versions
+  first and asks for the exact one. A vertical picture that comes anyway is refused.
+- **A stream isn't deleted before its horizontal backups are made.** If the list of waiting backups was looked at just as it was
+  being saved, Windows refused, and it looked as if none were waiting. It's now read after the save.
+
+### Development
+- **`scripts/dev.py`:** `ci` waits up to 40 minutes (it was 9, and the checks take about 24) and says a check failed as soon as it
+  does. `bump` takes the changelog's parts (`bump 6.72.0 Changed Fixed`) and writes Added for a new minor version instead of always
+  Fixed. `check` fails on a commit with a personal email.
+- **Two test runs at once don't clash.** Eight tests talked to a fixed port, which could be another run's app. They now use the port
+  their own app got.
 
 ## [6.70.1] - 01/01/2027
 

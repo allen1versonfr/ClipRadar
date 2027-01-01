@@ -5,11 +5,15 @@ installer nor the portable version has it.
   python scripts/dev.py tree NAME BRANCH        a new checkout beside this one on a new branch of main, ready to test in
   python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time
   python scripts/dev.py web                     type check, unit tests and build of the screens
-  python scripts/dev.py bump X.Y.Z              the version, the README badge, the changelog heading and the routes list
-  python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules
+  python scripts/dev.py bump X.Y.Z [PART ...]   the version, the README badge, the changelog heading and the routes list. PART:
+                                                its parts there, like Changed Fixed (Added for X.Y.0, else Fixed)
+  python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules,
+                                                and a commit with an email that isn't GitHub's noreply one
                                                 (ruff is installed if it's missing, or lint is skipped and says why)
-  python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (9 minutes at most, saying how they stand
-                                                each minute), and show why one failed; exit 2 if they're still running
+  python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (40 minutes at most, saying how they stand
+                                                each minute), and show why one failed as soon as it does; exit 2 if
+                                                they're still running. Run it in the background, or with --wait 9 where a
+                                                command may take 10 minutes
   python scripts/dev.py release PR              merge it and wait until its release has its files (notes, tests and scripts
                                                 are only merged). Only once the owner said so
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
@@ -19,6 +23,12 @@ installer nor the portable version has it.
                                                 parts' sound to Shazam, as the app does
   python scripts/dev.py ledger [FILE]           the owner's keeps, skips and missed moments, against what the ledger plan
                                                 (issue 325, steps 4 and 5) waits for. Only reads
+  python scripts/dev.py pr TITLE [--body FILE]  commit every change, always with the owner's private GitHub email, push the
+                                                branch and open a draft pull request (--body: its description). With one open
+                                                already it gets the commit. git add new files first. --trailer LINE ends the
+                                                commit message with it (Co-Authored-By: ...)
+  python scripts/dev.py clean [--yes]           list the finished checkouts, and why the others stay. --yes removes them: merged,
+                                                nothing in them that isn't on GitHub, and not used for a day
 """
 
 from __future__ import annotations
@@ -142,12 +152,17 @@ def _edit(name: str, change) -> None:
         f.write(change(s))
 
 
-def bumped(changelog: str, version: str, day: str) -> str:
-    """The changelog with this version's heading above the newest one, unless it's there."""
+PARTS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security", "Development")      # Keep a Changelog's, and ours
+
+
+def bumped(changelog: str, version: str, day: str, parts: tuple = ()) -> str:
+    """The changelog with this version's heading above the newest one, unless it's there. Without parts: Added for a new
+    minor or major version, Fixed for a patch."""
     if f"## [{version}]" in changelog:
         return changelog
     nl = "\r\n" if "\r\n" in changelog else "\n"
-    return re.sub(r"(?m)^## \[\d", lambda m: f"## [{version}] - {day}{nl}{nl}### Fixed{nl}- {nl}{nl}{m[0]}", changelog, count=1)
+    body = "".join(f"### {p}{nl}- {nl}{nl}" for p in parts or (("Added",) if version.endswith(".0") else ("Fixed",)))
+    return re.sub(r"(?m)^## \[\d", lambda m: f"## [{version}] - {day}{nl}{nl}{body}{m[0]}", changelog, count=1)
 
 
 def version() -> str:
@@ -155,13 +170,15 @@ def version() -> str:
         return re.search(r'VERSION = "([^"]+)"', f.read())[1]
 
 
-def bump(new: str) -> int:
+def bump(new: str, parts: tuple = ()) -> int:
     if not re.fullmatch(r"\d+\.\d+\.\d+", new):
         raise SystemExit("A version is three numbers, like 6.66.0.")
+    if set(parts) - set(PARTS):
+        raise SystemExit(f"The changelog's parts are {', '.join(PARTS)}.")
     old = version()
     _edit("src/version.py", lambda s: s.replace(f'"{old}"', f'"{new}"'))
     _edit("README.md", lambda s: s.replace(f"badge/version-{old}-", f"badge/version-{new}-").replace(f'alt="Version {old}"', f'alt="Version {new}"'))
-    _edit("CHANGELOG.md", lambda s: bumped(s, new, datetime.date.today().strftime("%d/%m/%Y")))
+    _edit("CHANGELOG.md", lambda s: bumped(s, new, datetime.date.today().strftime("%d/%m/%Y"), parts))
     routes()
     print(f"{old} -> {new}. Fill in its part of CHANGELOG.md.")
     return 0
@@ -173,8 +190,17 @@ def routes() -> None:
     _edit("docs/api-routes.md", lambda s: text.replace("\n", "\r\n") if "\r\n" in s else text)
 
 
+def personal(commits: str) -> list:
+    """The commits (git log's "%h %ae %ce", one a line) whose author's or committer's email isn't a noreply one."""
+    ok = re.compile(r"(.+@users\.noreply\.github\.com|noreply@(github|anthropic)\.com)", re.I)
+    return [c.split()[0] for c in commits.splitlines() if not all(ok.fullmatch(e) for e in c.split()[1:])]
+
+
 def check() -> int:
     v, bad = version(), []
+    for c in personal(out("git", "log", "origin/main..HEAD", "--format=%h %ae %ce")):
+        bad.append(f"commit {c} has a personal email: git config user.email to your ...@users.noreply.github.com one, then "
+                   "git rebase origin/main --exec \"git commit --amend --no-edit --reset-author\"")
     for name, want in (("README.md", f"badge/version-{v}-"), ("CHANGELOG.md", f"## [{v}]")):
         with open(os.path.join(ROOT, name), encoding="utf-8") as f:
             if want not in f.read():
@@ -265,7 +291,7 @@ def checks(pr: str) -> list:
     return [{"name": r.get("name", ""), "bucket": bucket(r), "link": r.get("html_url") or ""} for r in runs]
 
 
-CI_WAIT = 9          # minutes ci waits at most: under the 10 a Claude Code session gives one command
+CI_WAIT = 40         # minutes ci waits at most: the checks take about 24
 CI_EVERY = 30        # seconds between looks
 
 
@@ -279,10 +305,11 @@ def progress(got: list, minutes: float) -> str:
 
 def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -> int:
     """Waits for a pull request's checks, saying how they stand each minute, and shows why one failed. 6.66.0: it stops
-    after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit."""
+    after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit.
+    One that failed is said at once, without waiting for the others."""
     t0, said = clock(), -1.0
     got, none = checks(pr), 0
-    while any(c["bucket"] == "pending" for c in got) or (not got and none < 10):      # just pushed: they take a moment to show
+    while (any(c["bucket"] == "pending" for c in got) and not any(c["bucket"] == "fail" for c in got)) or (not got and none < 10):      # just pushed: they take a moment to show
         minutes = (clock() - t0) / 60
         if minutes >= wait:
             print(f"Still waiting after {wait:g} min: {progress(got, minutes)}. Run it again: python scripts/dev.py ci {pr}", flush=True)
@@ -424,6 +451,136 @@ def release(pr: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- a pull request, and the checkouts left behind
+
+OWNER = REPO.split("/")[0]
+EMAIL = f"187792572+{OWNER}@users.noreply.github.com"       # GitHub's private one: this PC's git is set to a personal one
+
+
+def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
+    def git(*a: str, ok: bool = True) -> str:
+        return out("git", *a, cwd=ROOT, ok=ok)
+    branch = git("branch", "--show-current")
+    if branch in ("", "main"):
+        raise SystemExit("Not on a branch of its own: python scripts/dev.py tree NAME BRANCH")
+    new = git("ls-files", "-o", "--exclude-standard")
+    if new:
+        raise SystemExit(f"Nothing done. git add these new files, or delete them:\n{new}")
+    if body and not os.path.isfile(body):
+        raise SystemExit(f"Nothing done. There's no {body}")
+    there = json.loads(gh("api", f"repos/{REPO}/pulls?state=open&head={OWNER}:{branch}") or "[]")
+    if not there and not body:
+        raise SystemExit("Nothing done. A new pull request needs --body FILE, its description.")
+    git("fetch", "-q", "origin")
+    ok = ("noreply@github.com", "noreply@anthropic.com")
+    bad = [c.split()[0] for c in git("log", "origin/main..HEAD", "--format=%h %ae %ce").splitlines()
+           if not all(e in ok or e.endswith("@users.noreply.github.com") for e in c.split()[1:])]
+    if bad:
+        raise SystemExit(f"Nothing done. These commits have a personal email: {', '.join(bad)}. Give them the private one:\n"
+                         f'git -c user.name={OWNER} -c user.email={EMAIL} rebase origin/main --exec "git commit --amend --no-edit --reset-author"')
+    if git("status", "--porcelain"):
+        who = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", OWNER), ("EMAIL", EMAIL))}
+        p = subprocess.run(["git", "commit", "-q", "-a", "-m", title, *(x for t in trailers for x in ("--trailer", t))], cwd=ROOT,
+                           env=dict(os.environ, **who), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if p.returncode:
+            raise SystemExit(f"Not committed: {(p.stderr or p.stdout).strip()[-600:]}")
+        print(git("show", "--stat", "--format=%h %s", "HEAD"))
+    elif not git("log", "origin/main..HEAD", "--format=%h"):
+        raise SystemExit("There's nothing to open a pull request with.")
+    git("push", "-q", "-u", "origin", "HEAD")
+    if there:
+        print(f"Pushed to {there[0]['html_url']}")
+        return 0
+    made = json.loads(gh("api", "-X", "POST", f"repos/{REPO}/pulls", "-f", f"title={title}", "-f", f"head={branch}", "-f", "base=main",
+                         "-F", "draft=true", "-F", f"body=@{os.path.abspath(body)}"))
+    print(made["html_url"])
+    return 0
+
+
+QUIET_H = 24            # hours nothing in a checkout has changed for before clean takes it
+# ignored files that are made again; any other (a project, results, a log) keeps its checkout
+MADE_AGAIN = re.compile(r"(.*/)?(__pycache__|\.ruff_cache)/|src/web/|web/(node_modules|dist)/?|.*\.tsbuildinfo|src/models/[^/]+\.onnx")
+
+
+def worktrees(porcelain: str) -> list:
+    """git worktree list --porcelain as [{'worktree', 'HEAD', 'branch', 'locked', ...}]; the main checkout is the first."""
+    return [dict((ln.split(" ", 1) + [""])[:2] for ln in part.splitlines()) for part in porcelain.strip().split("\n\n") if part]
+
+
+def last_used(path: str, claude: str = "") -> float:
+    """When something in this checkout, git's notes on it or a Claude Code session started in it last changed."""
+    log = out("git", "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD", cwd=path)
+    talks = os.path.join(claude or os.path.expanduser("~/.claude/projects"), re.sub(r"[^A-Za-z0-9]", "-", os.path.normpath(path)))
+    seen = [log, *glob.glob(os.path.join(glob.escape(talks), "*.jsonl"))]
+    for d, dirs, names in os.walk(path):
+        dirs[:] = [x for x in dirs if x not in ("node_modules", ".git")]
+        seen += [d, *(os.path.join(d, n) for n in names)]
+    return max((os.lstat(f).st_mtime for f in seen if os.path.lexists(f)), default=time.time())
+
+
+def stays(t: dict, main: str, merged: set, now: float, claude: str = "") -> str:
+    """Why clean leaves this checkout alone; '' when it's finished."""
+    path = t["worktree"]
+
+    def git(*a: str) -> str:
+        return out("git", "--no-optional-locks", *a, cwd=path)
+    if os.path.realpath(path) in (os.path.realpath(main), os.path.realpath(ROOT)):
+        return "the main checkout, or this one"
+    if "locked" in t:
+        return "locked"
+    if os.path.realpath(path).startswith(os.path.join(os.path.realpath(main), ".claude") + os.sep):
+        return "the Claude app's own, which it cleans up itself"
+    if not os.path.isdir(path):
+        return "its folder is gone already: git worktree prune"
+    # main squash-merges, so a finished branch is the head of a merged pull request; one that's in main has only been started
+    if t["HEAD"] not in merged:
+        return "its last commit isn't the one a pull request was merged with"
+    left = git("-c", "core.quotePath=false", "status", "--porcelain", "--ignored").splitlines()
+    left = [ln.split(None, 1) for ln in left]           # [how it differs, which file or folder]
+    work = [f.strip('"') for how, f in left if how != "!!" or not MADE_AGAIN.fullmatch(f.strip('"'))]
+    if work:
+        return f"files that are only there: {', '.join(work[:3])}" + (f" and {len(work) - 3} more" if len(work) > 3 else "")
+    hours = (now - last_used(path, claude)) / 3600
+    return f"used {max(hours, 0):.0f} h ago" if hours < QUIET_H else ""
+
+
+def remove(path: str, main: str) -> str:
+    """Removes a finished checkout, its branch stays. Why it couldn't, or ''."""
+    aside = path + ".removing"
+    try:                                    # Windows refuses while a program has a file or its folder open in there
+        os.rename(path, aside)
+        os.rename(aside, path)
+    except OSError as e:
+        return f"a program is using it ({e.strerror})"
+    mods = os.path.join(path, "web", "node_modules")
+    if os.path.isjunction(mods):            # tree's link to the main checkout's packages: only the link goes
+        os.rmdir(mods)
+    p = subprocess.run(["git", "worktree", "remove", path], cwd=main, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.stderr.strip()[-300:] if p.returncode else ""
+
+
+def clean(yes: bool) -> int:
+    trees = worktrees(out("git", "worktree", "list", "--porcelain", cwd=ROOT))
+    main, now = trees[0]["worktree"], time.time()
+    merged = set(gh("api", "--paginate", f"repos/{REPO}/pulls?state=closed&base=main&per_page=100",
+                    "--jq", ".[] | select(.merged_at) | .head.sha").split())
+    done = failed = 0
+    for t in trees[1:]:
+        path = t["worktree"]
+        try:
+            no = stays(t, main, merged, now)
+        except (SystemExit, OSError) as e:
+            no = f"couldn't be looked at: {e}"
+        if no:
+            print(f"[stays] {path}: {no}")
+            continue
+        no = remove(path, main) if yes else ""
+        print(f"[FAILED] {path}: {no}" if no else f"[{'removed' if yes else 'finished'}] {path}", flush=True)
+        done, failed = done + (not no), failed + bool(no)
+    print(f"{done} {'removed' if yes else 'finished'}." + ("" if yes or not done else " Remove them: python scripts/dev.py clean --yes"))
+    return 1 if failed else 0
+
+
 # ---------------------------------------------------------------- one piece of the app, without the app
 
 def _app(folder: str) -> dict:
@@ -563,7 +720,9 @@ def main(argv: list) -> int:
     p.add_argument("branch")
     sub.add_parser("test").add_argument("names", nargs="*")
     sub.add_parser("web")
-    sub.add_parser("bump").add_argument("version")
+    p = sub.add_parser("bump")
+    p.add_argument("version")
+    p.add_argument("parts", nargs="*", type=str.capitalize, metavar="PART", help=", ".join(PARTS))
     sub.add_parser("check")
     sub.add_parser("app-change", help="for build.yml: true if the changed files (one a line, on stdin) need the full build")
     p = sub.add_parser("ci")
@@ -578,10 +737,16 @@ def main(argv: list) -> int:
     p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
     p.add_argument("--check-songs", action="store_true")
     sub.add_parser("ledger").add_argument("file", nargs="?", default="")
+    p = sub.add_parser("pr")
+    p.add_argument("title")
+    p.add_argument("--body", default="", metavar="FILE")
+    p.add_argument("--trailer", action="append", default=[], metavar="LINE")
+    sub.add_parser("clean").add_argument("--yes", action="store_true")
     a = ap.parse_args(argv)
-    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
+    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version, tuple(a.parts)), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
-            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file)}[a.cmd]()
+            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file),
+            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes)}[a.cmd]()
 
 
 if __name__ == "__main__":

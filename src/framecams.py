@@ -162,7 +162,7 @@ def _shift(p: dict) -> float:
 
 def _crowd(gray: np.ndarray, p: dict, places: list) -> bool:
     """One of a row of profile pictures: it hardly moves, and another face beside it in the same border is frozen. Someone
-    sitting still has only themselves moving as little as that (6.70.2)."""
+    sitting still has only themselves moving as little as that (6.71.1)."""
     if len(p["at"]) < 5 or _shift(p) >= 2 * PINNED:
         return False
     panel = _panel(gray, p["face"], p["at"])
@@ -442,7 +442,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 p["own"] = False
                 p["room_shot"] = True
         if any(p["panel"] and p["own"] for p in out):
-            # beside a measured webcam, a face with no border of its own that never shifts is a profile picture (6.70.2)
+            # beside a measured webcam, a face with no border of its own that never shifts is a profile picture (6.71.1)
             out = [p for p in out if p["panel"] or len(p["at"]) < 5 or "scores" not in p or _shift(p) >= PINNED]
         sizes = [p["edges"] for p in out if p.get("panel")] + ([cam] if cam else [])
         for p in out:
@@ -528,7 +528,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
             if out[main].get("panel") and not p.get("panel") and _in(p["face"], out[main]["edges"]):
                 continue                     # someone else in the same webcam, which is boxed whole already
             if (k != main and len(p["at"]) >= GUEST_LOOKS and long >= GUEST_S and p["cover"] >= 0.6 and p["steady"]
-                    # the other half of a call counts however far back they sit, and if it's the stream's only call (6.70.2)
+                    # the other half of a call counts however far back they sit, and if it's the stream's only call (6.71.1)
                     and ((p.get("tile") and out[main].get("tile"))
                          or ((p["hits"] >= 2 or (gray is not None and _call(p, out[main]))) and p["face"][2] >= 0.45 * out[main]["face"][2]))
                     and (gray is None or _guest(p, out[main]))):
@@ -550,7 +550,7 @@ def _join(places: list) -> list:
             sides = [(a, b) for a, b in zip(p["edges"] or [None] * 4, q["edges"] or [None] * 4)]
             both = [abs(a - b) <= 0.012 for a, b in sides if a is not None and b is not None]
             if p.get("panel") and q.get("panel") and all(both):
-                return True                  # one webcam, whoever's in it and wherever in the room (6.70.2)
+                return True                  # one webcam, whoever's in it and wherever in the room (6.71.1)
             if q.get("panel") and _in(p["face"], q["edges"]) and not set(p["at"]) & set(q["at"]):
                 return same_place(p["face"], q["face"]) and (not p.get("panel") or all(both))
             return (len(both) >= 2 and all(both) and p["own"] and q["own"] and same_place(p["face"], q["face"])
@@ -703,7 +703,7 @@ def _visible_panel(gray: np.ndarray, edges: list) -> np.ndarray:
 
 
 def _tiles(gray: np.ndarray) -> list:
-    """The cameras of a video call: pictures of one size side by side on a plain background, [[x1, y1, x2, y2]] (6.70.2)."""
+    """The cameras of a video call: pictures of one size side by side on a plain background, [[x1, y1, x2, y2]] (6.71.1)."""
     m = np.median(gray[::max(1, len(gray) // 9)], axis=0).astype(np.uint8)
     plain = np.abs(m.astype(np.int16) - int(np.bincount(m.ravel()).argmax())) <= 4
 
@@ -822,7 +822,7 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
             bottom = int(start + sc.argmax() + 1)
             if bottom <= top or not 0.5 < x / (bottom - top) < 2.0:
                 continue
-            # A dark room on a dark page: a faint top will do where the side stops dead at it and at the bottom (6.70.2).
+            # A dark room on a dark page: a faint top will do where the side stops dead at it and at the bottom (6.71.1).
             if faint and max(c[max(0, top - 26):top - 2].mean(), c[bottom + 2:bottom + 26].mean()) > 0.15 * c[top:bottom].mean():
                 continue
             weight = quality(c, top, bottom) + sc.max()

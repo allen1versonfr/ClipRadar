@@ -52,7 +52,8 @@ def _file() -> str:
 
 
 def _read() -> dict:
-    d = persist.read_json(_file())
+    with _lock:             # read while it's being saved, Windows refuses it, and that looked like nothing waiting
+        d = persist.read_json(_file())
     d = d if isinstance(d, dict) else {}
     made, want_ = d.get("made"), d.get("want")
     return {"made": {k: v for k, v in made.items() if isinstance(v, dict) and v.get("name")} if isinstance(made, dict) else {},

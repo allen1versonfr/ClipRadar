@@ -31,6 +31,7 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     related   6.69.0, where a Short's Related video is: "" (nowhere: no advanced features), "dialog" (the upload dialog's
               details), "edit" (only on the Short's own page, /video/<id>/edit: srv.edit_url), "words" (as "edit", found by its
               words alone), "nosave" (that page's Save does nothing), "deaf" (picking a video does nothing)
+    had       the long video a Short's own page shows as set already, by its id; "?": the field says nothing
     library   [(id, title)]: the channel's videos in its list; what was set is "related" in videos_, by its id
 
 Its elements have the names YouTube's real page had on 2026-12-31 (scripts/studio_check.py --related); "dialog" is a guess.
@@ -59,8 +60,10 @@ const videos = [];
 // a Short's Related video: a field that opens a list of the channel's videos, with a search in it
 function relatedField(picked) {
   const f = document.createElement(O.related === 'words' ? 'div' : 'ytcp-shorts-content-links-picker');
-  f.innerHTML = '<div><span>Related video</span></div><div class=now></div>'
-    + (O.related === 'words' ? '<button class=open>Edit</button>' : '<ytcp-text-dropdown-trigger id=linked-video-editor-link class=open role=button>Select</ytcp-text-dropdown-trigger>');
+  f.innerHTML = '<div><span>Related video</span></div><div class=now>None</div>'
+    + (O.related === 'words' ? '<button class=open>Edit</button>' : '<ytcp-text-dropdown-trigger id=linked-video-editor-link class=open role=button aria-label=Select style="display:inline-block;width:60px;height:20px"></ytcp-text-dropdown-trigger>');
+  // as the real page: "None" first, then the title of the video that's set
+  if (O.had) setTimeout(() => { f.querySelector('.now').innerText = O.had === '?' ? '' : O.library.find(v => v[0] === O.had)[1]; }, 800);
   f.querySelector('.open').onclick = () => setTimeout(() => {
     const p = document.createElement('ytcp-video-pick-dialog');
     // closed, YouTube's leaves everything in the page with only the inner box hidden (seen 2026-12-31)
@@ -289,11 +292,11 @@ class _H(BaseHTTPRequestHandler):
 
 
 def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True,
-          checks=False, deaf_publish: int = 0, thumb=True, next: str = "", related: str = "", library=()):
+          checks=False, deaf_publish: int = 0, thumb=True, next: str = "", related: str = "", library=(), had: str = ""):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create,
-                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb, "next": next, "related": related, "library": list(library)}
+                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb, "next": next, "related": related, "library": list(library), "had": had}
     srv.gotit = srv.edits = 0
     srv.lock, srv.videos_, srv.open, srv.loads, srv.tabs = threading.Lock(), [], set(), 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
