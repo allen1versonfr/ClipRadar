@@ -671,6 +671,8 @@ YOUTUBE (5.1)
   and text.
   Every TikTok clip in Exports also has a YouTube Shorts box with the same
   two buttons, and in Segments each exported video has its own YouTube box.
+  6.75.0: Add chapters there puts chapters at the end of the description, from
+  the moments and activity changes in that segment. You can change them first.
   Settings > YouTube: who can see it, made for kids, the title and
   description templates ({title}, {caption}, {streamer}, {source},
   {hashtags}), tags and Press Post for me.

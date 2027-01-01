@@ -5,26 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.75.1] - 01/01/2027
-
-### Fixed
-- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
-  48, and 61 more clips, are as they were.
-  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
-    room where nothing moves still isn't: it looks the same as a picture on the page.
-  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
-    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
-  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
-    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
-- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
-  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
-  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
-  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
-- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
-- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
-
 ### Development
-- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
+Nothing in the app changes: the checks on every pull request get faster, with every check still there.
+
 - **A round of checks is shorter.** The end-to-end test has a job of its own (it was 13 of the build job's 24 minutes, with the
   installer and install tests waiting behind it), and the media and upload tests run in two halves each. The render jobs no longer
   each run the screens' Vitest tests; one does. The installed Python packages are kept between runs (installed again when
@@ -40,7 +23,48 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   committed is in the way.
 - **`scripts/dev.py clean` finds more that's finished:** song files left by checks no longer keep a checkout, nor does being at
   an earlier commit of a merged pull request. Without `--yes` it also lists the branches of the checkouts that would go.
+- **`scripts/dev.py release` tests the merge more fairly.** It builds the screens before tests that open them in a browser, and a
+  test that fails for a tool the PC doesn't have (FFmpeg, yt-dlp, ...) is skipped and named, instead of stopping the merge.
+- The YouTube speed test allows a little more time: the owner's PC was right at its limit.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
+
+## [6.75.1] - 01/01/2027
+
+### Fixed
+- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
+  48, and 61 more clips, are as they were.
+  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
+    room where nothing moves still isn't: it looks the same as a picture on the page.
+  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
+    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
+  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
+    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
+
+### Development
+- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
+
+## [6.75.0] - 01/01/2027
+
+### Added
+- **Add chapters for exported segments.** In Segments, each exported video's YouTube box has Add chapters: it puts them at
+  the end of the description, where you can change them before uploading.
+  - **Where they come from:** the moments you kept, then where the activity or game changes, then the best moments found.
+    At most 12, a minute or more apart, timed without the stretches you cut out. Moments you skipped aren't used.
+  - **YouTube's rules are checked** (the first at 0:00, at least three, each 10 seconds or longer). When a segment can't meet
+    them, no chapters are added and the box says which rule. If you change them into something YouTube wouldn't take, the
+    box says so as you type, and they're left out when it goes up.
+
+### Changed
+- **Upload all to YouTube sends what's in each segment's box**, its title and description. It used to send the file's name
+  and no description, whatever you had typed.
+
+### Fixed
+- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
+  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
+  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
+  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
+- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
+- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
 
 ## [6.73.1] - 01/01/2027
 

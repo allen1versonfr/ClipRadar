@@ -51,6 +51,50 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
+# ---- 6.75.0: chapters for an exported segment
+import ytclips as _yc  # noqa: E402
+
+
+def _clip(t, title, state="todo", score=1.0):
+    return {"start": t, "peak": t + 5, "end": t + 20, "title": title, "state": state, "score": score}
+
+
+def _chap(clips, seg, parts=None, **meta):
+    wd = tempfile.mkdtemp(prefix="vc_test_")
+    found = meta.pop("found", [])
+    engine._save_meta(wd, **meta)
+    return segments.chapters({"workdir": wd, "clips": clips, "duration": 4000, "vod_found": {"parts": found}}, seg, parts)
+
+
+_sg = {"name": "Late game 12/14/25", "start": 1000, "end": 2000, "cuts": [[1100, 1300]]}
+_r = _chap([_clip(1050, "Before :KEKW: <it>"), _clip(1150, "Cut out", "kept"), _clip(1400, "Kept one", "kept"), _clip(1430, "Too close", score=9),
+            _clip(1600, "Turned down", "skipped"), _clip(1700, "Found"), _clip(2100, "After it")], _sg)
+check("chapters: times in the segment with its cut taken out, emotes left out, skipped and cut moments too",
+      _r == {"text": "0:00 Late game\n0:50 Before it\n3:20 Kept one\n8:20 Found", "why": ""}, _r)
+_r = _chap([_clip(1400, "A"), _clip(1600, "B")], _sg, [[1395, 1700]])
+check("the stretches the file was made from are what counts, and one in the first 10 seconds opens it at 0:00",
+      _r["text"] == "" and "at least 3 chapters, and this segment gives 2" in _r["why"], _r)
+_r = _chap([_clip(i * 70, f"M{i}", "kept" if i == 29 else "todo", i) for i in range(1, 30)], {"name": "x", "start": 0, "end": 2200})
+_rows = [x.split(" ", 1) for x in _r["text"].split("\n")]
+check("12 at most, the kept one in though others fill them, opening with Stream starts at the stream's start",
+      len(_rows) == 12 and _rows[0] == ["0:00", "Stream starts"] and _rows[-1][1] == "M29", _r)
+check("YouTube takes them as they are", _yc.check_chapters(_r["text"], 2200)["count"] == 12)
+_at = [sum(int(x) * 60 ** k for k, x in enumerate(reversed(t.split(":")))) for t, _ in _rows]
+check("a minute or more apart", all(b - a >= 60 for a, b in zip(_at, _at[1:])), _at)
+_games = [{"start": 0, "game": "Just Chatting"}, {"start": 1200, "game": "Rust"}, {"start": 1700, "game": "Just Chatting"},
+          {"start": 1730, "game": "Rust"}, {"start": 1800, "game": "Fortnite"}]
+_r = _chap([], _sg, games=_games)
+check("game changes: one in a cut is where the cut was, one under a minute is passed over",
+      _r["text"] == "0:00 Late game\n1:40 Plays Rust\n10:00 Plays Fortnite", _r)
+_r = _chap([], {"name": "x", "start": 100, "end": 1000}, found=[
+    {"start": 0, "end": 400, "kind": "talk", "name": "Ann talks about lunch"}, {"start": 400, "end": 700, "kind": "react", "name": "Ann reacts to a video"},
+    {"start": 700, "end": 1000, "kind": "game", "name": "Ann plays Minecraft"}])
+check("and activity changes from Suggest segments", _r["text"] == "0:00 x\n5:00 Reacts to a video\n10:00 Plays Minecraft", _r)
+_wd = tempfile.mkdtemp(prefix="vc_test_")
+with open(os.path.join(_wd, "project.json"), "w", encoding="utf-8") as f:
+    json.dump({"clips": [_clip(100, "Saved", "kept")], "gems": []}, f)
+check("a video opened only for its edit: its saved moments", [c["title"] for c in segments._stream_clips({"workdir": _wd, "clips": [], "light": True})] == ["Saved"])
+
 # ---- what a segment keeps
 s = {"start": 0.0, "end": 60.0, "cuts": [[40, 50], [10, 20]]}
 check("cuts are left out, in order", segments.kept(s) == [(0.0, 10.0), (20.0, 40.0), (50.0, 60.0)], segments.kept(s))
@@ -408,6 +452,11 @@ if shutil.which("ffmpeg"):
           ("url", ytclips.UPLOAD_URL) in studio.opened and ("reveal", early) in studio.opened, studio.opened)
     check("with the title and description given, made a title YouTube takes", r["title"] == "Early bit" and r["description"] == "From the stream", r)
     check("and the screen shows it was sent", segments.view(server)["youtube"].get(os.path.abspath(early), {}).get("url") == ytclips.UPLOAD_URL)
+    r = segments.to_youtube(server, e["id"], {"file": early, "description": "Hi\n\n0:00 A\n0:01 B\n0:02 C"})
+    check("6.75.0: chapters YouTube wouldn't take don't go up, what you wrote does", r["description"] == "Hi", r)
+    check("and the box is told why", "10 seconds" in segments.check_description(e["id"], early, "0:00 A\n0:01 B\n0:02 C")["why"])
+    r = segments.file_chapters(server, e["id"], segments._find(e["id"])["last_export"]["files"][0]["path"])
+    check("Add chapters on a file seconds long says what's wrong", r["text"] == "" and "at least 3 chapters" in r["why"], r)
     from unittest.mock import patch
     import studio_auto
     import youtube_auto
