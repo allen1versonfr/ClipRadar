@@ -264,7 +264,7 @@ export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, f
   // Follow by itself: the boxes found at the frame shown; the drawn ones when there are none (or it's Fixed)
   const shownAt = Math.round(frameAt * 10) / 10, auto = followsCams(opts)
   const seg = auto && onFix ? camsAt(cams?.segs ?? near, shownAt) : null
-  const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.69.1)
+  const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.70.1)
   const [draft, setDraft] = useState<number[] | null>(null)          // a found box being dragged
   const rects = seg ? boxesAt(seg, shownAt) : looking ? (draft ? [draft] : []) : camRects(opts)
   // which facecam the box you drag is for (Cam 1 is `cam`, the others are `cams`)
@@ -274,7 +274,7 @@ export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, f
   const patched = (change: (s: CamSeg) => CamSeg) => (segs: CamSeg[]) => segs.map(s => (s === seg ? change(s) : s))
   const setCam = (box: number[], save = true) => seg || looking ? setDraft(box) : ci === 0 ? set({ cam: box }, save)
     : set({ cams: rects.slice(1).map((r, i) => (i === ci - 1 ? box : r)) }, save)
-  // A box drawn while the clip is looked at is your correction of what's found, once it is (6.69.1).
+  // A box drawn while the clip is looked at is your correction of what's found, once it is (6.70.1).
   const early = useRef<{ clip: string; box: number[] } | null>(null)
   useEffect(() => {
     const e = early.current

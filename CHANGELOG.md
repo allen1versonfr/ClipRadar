@@ -3,7 +3,7 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.69.1] - 31/12/2026
+## [6.70.1] - 01/01/2027
 
 ### Fixed
 - **Pick a layout with a facecam and the box is on the facecam, by itself.** With Follow by itself on, Cam + game, Cam only and
@@ -29,6 +29,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Development
 - The facecam tests now run on a setup that has been used: an old drawn box, shapes learned on other videos, and a layout without a
   facecam before one with it. 6.67.0 fails 15 of these checks.
+
+## [6.70.0] - 01/01/2027
+
+### Changed
+- **Clips with captions or a title render faster, with the same picture.** Captions were drawn on each frame after its cropping,
+  blur and colours, one step waiting for the other. Now FFmpeg does both at once. Measured on an RX 7600 XT with a 1080p60 video:
+  a Square blur clip renders at 2.1 times real time instead of 1.5, a Cam + game clip at 2.2 instead of 1.9. Several
+  clips rendering at once, or a busy PC, gain less. A long export is as before (the graphics card's encoder is its limit). An
+  older FFmpeg that can't do this, a render that fails this way, and a clip that opens with the payoff draw them the way it was
+  before.
 
 ## [6.69.0] - 31/12/2026
 

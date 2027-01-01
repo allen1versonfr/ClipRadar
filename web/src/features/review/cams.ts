@@ -76,7 +76,7 @@ const keyFor = (c: Clip, o: RenderOpts, ver: number) => JSON.stringify([c.pid, c
   ...(followsCams(o) ? [layoutOf(o), o.aspect, o.cam_height] : ['face']), ver])
 
 /** The boxes over the clip on screen. loading: being looked for; ver goes up with each correction. The clip after it is
- *  looked at too once this one is done, so its boxes are there when you get to it. early (6.69.1): the Layout tab is open
+ *  looked at too once this one is done, so its boxes are there when you get to it. early (6.70.1): the Layout tab is open
  *  on a layout without a facecam, so the boxes are looked for now and are there when one with a facecam is picked. */
 export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOpts, onError: (m: string) => void, early = false) {
   const [found, setFound] = useState<Record<string, { key: string; cams: Cams | null }>>({})
@@ -142,7 +142,7 @@ export function useCams(c: Clip | undefined, next: Clip | undefined, o: RenderOp
     ? nearbyCams(Object.entries(found).filter(([k, f]) => k.startsWith(`${c.pid}|`) && f.cams).map(([, f]) => f.cams!.segs), c.start) : null),
   [c?.pid, c?.start, !!have, found, followsCams(o)])
   const cams = wants ? have?.cams ?? null : null, loading = !!key && !done
-  /** nothing to show yet: the drawn box may be from another video, so it isn't shown as this clip's (6.69.1) */
+  /** nothing to show yet: the drawn box may be from another video, so it isn't shown as this clip's (6.70.1) */
   const looking = followsCams(o) && loading && !cams && !near
   return { cams, near, loading, looking, ver, fix }
 }

@@ -307,7 +307,7 @@ busy_ = rng_.integers(0, 255, (SH_, SW_), np.uint8)
 again = np.stack([np.roll(busy_, 9 * (i // 4), axis=1) for i in range(16)])
 spot = {"at": list(range(16)), "face": (0.5, 0.5, 0.1, 0.15), "all": [(0.5, 0.5, 0.1, 0.15)] * 16}
 check("a moving person seen in repeated keyframes isn't a picture", not fc._picture(again, list(range(16)), spot))
-# 6.69.1: webcams in each corner, small, usual and large, over a game: the whole webcam and no more.
+# 6.70.1: webcams in each corner, small, usual and large, over a game: the whole webcam and no more.
 def inset(box, people=True, door=None, n=10):
     """Looks at a game with a webcam at box [x1, y1, x2, y2]; door: a line down the room, this far across it."""
     r_ = np.random.default_rng(12)
@@ -372,7 +372,7 @@ check("the picker and export receive the whole webcam even in a narrow cell",
 crop_ = [round(mid_[0] - mid_[2], 4), round(mid_[1] - mid_[3], 4), round(2 * mid_[2], 4), round(2 * mid_[3], 4)]
 check("a correction made on this video still wins inside a detected webcam",
       fc.resolve(panel_raw, 0, 16, {"boxes": [{"face": list(mid_), "box": crop_}], "added": []})[0]["rects"] == [crop_])
-# 6.69.1: what you drew on other videos used to cut the webcam, as soon as anything had been learned
+# 6.70.1: what you drew on other videos used to cut the webcam, as soon as anything had been learned
 for who_ in ("one", "two", "three"):
     camlearn.learn_box(who_, f"other {who_}", A, [0.0, 0.7, 0.16, 0.25])
 check("the whole webcam, whatever boxes drawn on other videos taught", camlearn.shape("somebody new") is not None

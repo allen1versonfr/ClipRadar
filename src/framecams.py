@@ -12,7 +12,7 @@ face is in that place at other times in the video too (framing.suggest's look ac
 watched aren't given a box. Two people in one camera share a box. Where a box goes, first that applies:
 your correction on this video, the whole webcam when its border was measured, how you've cut boxes for this streamer before
 (camlearn.py), else head and shoulders; both held inside the camera's own edges. The box drawn in Layout isn't one of them: it's
-one setting for every video, so it landed on other streamers' games (6.69.1). Someone who walks about in front of
+one setting for every video, so it landed on other streamers' games (6.70.1). Someone who walks about in front of
 a camera that fills the picture, or a camera that slides over it, is followed: their box glides after them (glide).
 
 Nothing found: the boxes in Layout, as before. Only keyframes are read, so it costs a second or two per clip, once.
@@ -57,7 +57,7 @@ THERE = 0.8                  # this much of a camera's room is as it was: the ca
 MOST_HOMES = 4
 STILL = 7.0                  # a face that changes less than this between looks is a picture of one (is_still)
 TINY = 0.016                 # 6.41.0: a face narrower than this share of the picture is an avatar in a list of people, not a facecam
-ALIVE = 0.004                # 6.69.1: between looks, this share of a webcam changes at least (0.8% measured; a photo or a thumbnail: 0.01%)
+ALIVE = 0.004                # 6.70.1: between looks, this share of a webcam changes at least (0.8% measured; a photo or a thumbnail: 0.01%)
 TAKES_OVER = 1.8             # ... and one this many times the facecam's, while the facecam is gone, is them on a bigger camera
 STRAYS = (0.1, 0.5)          # ... and someone this many faces from where their box has them is followed there: less in a tight box
 WHOLE_W, WHOLE_H = 0.7, 0.8  # a box past both of these is the whole picture, not a camera in it
@@ -164,7 +164,7 @@ def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
         return False
     panel = _panel(gray, face, at) if isinstance(gray, np.ndarray) else None
     if panel:
-        # its border is known: whether anything in it moves says more than a small face does, for someone sitting still (6.69.1)
+        # its border is known: whether anything in it moves says more than a small face does, for someone sitting still (6.70.1)
         x1, y1, x2, y2 = [round(e * n) for e, n in zip(panel, (SW, SH, SW, SH))]
         inside = gray[at, y1 + 4:y2 - 4, x1 + 4:x2 - 4].astype(np.int16)
         return float(np.percentile((np.abs(np.diff(inside, axis=0)) > 15).mean(axis=(1, 2)), 25)) < ALIVE
@@ -327,7 +327,7 @@ def _home_room(h: dict) -> tuple:
 
 def _widest(panel: list, others: list) -> list:
     """A webcam has one size: of measurements that differ only at the left or the right, the widest. A door or a curtain in
-    the room can pass for its side in some looks (6.69.1). Not its top or bottom: a line past those is a page's toolbar."""
+    the room can pass for its side in some looks (6.70.1). Not its top or bottom: a line past those is a page's toolbar."""
     for e in others:
         apart = [i for i in range(4) if abs(e[i] - panel[i]) > 0.012]
         if apart in ([0], [2]) and (e[apart[0]] < panel[apart[0]]) == (apart[0] == 0):
@@ -740,7 +740,7 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
                 # A fainter one, beside a thin strip of the page (a scroll bar), has to be as clear in every look and stop where the webcam does.
                 if faint and (each[0] < 0.8 * part[k] or not past.size or past.mean() > 0.2 * part[k]):
                     continue
-                # The webcam's far edge runs on past this line to the picture's edge: a door or a mirror in the room (6.69.1).
+                # The webcam's far edge runs on past this line to the picture's edge: a door or a mirror in the room (6.70.1).
                 far = np.minimum(np.abs(np.diff(m[:, max(0, stop - 3):stop + 3, :].astype(np.int16), axis=1)), 36).mean(axis=0)
                 if k >= 6 and far[:, :k].mean(axis=1).max() >= max(9, 0.6 * far[:, k + 2:k + 2 + hi].mean(axis=1).max()):
                     continue
@@ -1267,7 +1267,7 @@ def resolve(raw: dict, start: float, end: float, fixed: Optional[dict] = None, s
             got.append(("fixed", auto_box(face, cut, c.get("edges")) if cut else box, mine))
             continue
         if c.get("panel"):
-            # measured on all sides: what you've drawn on other videos only guesses at it (6.69.1)
+            # measured on all sides: what you've drawn on other videos only guesses at it (6.70.1)
             got.append(("auto", panel_box(c["edges"]), None))
             continue
         if c.get("room_shot") and not shape:
