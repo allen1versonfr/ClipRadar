@@ -978,7 +978,7 @@ def _chunks(words: list, o: "RenderOpts", clip_len: float) -> list:
         else:
             brk = bool(cur) and (w["start"] - prev["end"] > 0.6 or prev["word"][-1:] in ".?!"
                                  or (o.speakers and (w.get("sp") or 0) != (prev.get("sp") or 0)))   # someone else talks
-        if brk:
+        if brk or (prev and prev.get("opens") != w.get("opens")):       # payoff.spread: the opening is its own captions
             runs.append(cur)
             cur = []
         cur.append(w)
@@ -1753,13 +1753,31 @@ def without_voice(video: str, start: float, length: float, spans: list, out_path
         voicekeep.release()
 
 
+def _payoff_graph(rate: float, size: tuple, t: tuple, k: int, ain: str, tin: str) -> str:
+    """The clip's stretch t (seconds into it) from input k, that stretch run backwards in payoff.REWIND seconds, then the clip
+    (input 0), joined as [srcv] and [srca] for the layout and the sound to work on. ain, tin: the clip's sound and the
+    stretch's ("" without sound). The rewind keeps only the frames it shows, so little of a 4K source is held in memory."""
+    import payoff
+    long, back = t[1] - t[0], payoff.REWIND
+    scale = f"scale={size[0]}:{size[1]}"
+    vf = (f"[{k}:v]{scale},split=2[pv0][pv1];[pv1]fps={rate * back / long:.4f},settb=AVTB,reverse,setpts=N/{rate}/TB[pv2];"
+          f"[0:v]{scale}[pv3];")
+    if not ain:
+        return vf + "[pv0][pv2][pv3]concat=n=3:v=1:a=0[srcv];"
+    form = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+    return (f"{vf}[{tin}]aresample=48000:async=1:first_pts=0,{form},apad,atrim=0:{long:.3f},asplit=2[pa0][pa1];"
+            f"[pa0]afade=t=out:st={long - 0.02:.3f}:d=0.02[pa2];"
+            f"[pa1]areverse,asetrate={int(48000 * long / back)},aresample=48000,volume=0.35,{form},apad,atrim=0:{back}[pa3];"
+            f"[{ain}]aresample=48000,{form}[pa4];[pv0][pa2][pv2][pa3][pv3][pa4]concat=n=3:v=1:a=1[srcv][srca];")
+
+
 def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o: RenderOpts,
                 title: str = "", log: Log = _noop, progress: Progress = _noop,
                 check: Check = _noop, words: Optional[list] = None,
                 censor: Optional[list] = None, censor_mode: str = "off", framing: Optional[dict] = None,
                 warn: Log = _noop, diag: Optional[dict] = None, audio_src: str = "", faststart: bool = True,
                 picture_only: bool = False, frames: int = 0, threads: Optional[list] = None, emotes: Optional[dict] = None,
-                wait_gpu: bool = False) -> str:
+                wait_gpu: bool = False, opens: Optional[tuple] = None) -> str:
     """words: transcript (times relative to clip_start) to caption with; transcribed here if None.
     censor: [(start, end)] spans (relative) to mute ("mute"), bleep ("bleep") or take only the voice out of ("voice").
     faststart: the index at the front of the file (+faststart), which FFmpeg does by writing the whole file a second time
@@ -1773,7 +1791,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     picture_only: no sound in the file (5.7.3: Export VOD makes the picture while the songs are erased, and puts the
     sound on after). frames: exactly that many frames (a piece of a picture made in pieces side by side, so the pieces
     add up to the whole to the frame). threads: FFmpeg's -threads instead of Settings › Performance's (an export uses
-    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.45.0: the pieces)."""
+    every core, []). wait_gpu: wait for the GPU when it's busy instead of making it on the CPU (6.45.0: the pieces).
+    opens: (from, to) in seconds into the clip: shown first, then a rewind, then the clip (payoff.py). Every other time given
+    here stays relative to the clip itself."""
     diag = diag if diag is not None else {}
     info = probe(video)
     if picture_only:
@@ -1863,6 +1883,27 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     if spans and info["has_audio"] and not audio_src:
         audio_src, spans = without_voice(video, clip_start, length, spans, voice_path, check, warn)
     ain = f"{len(wm_imgs) + len(em_names) + 1}:a:0" if audio_src else "0:a:0"
+    # Open with the payoff: from here on, times and length are the finished clip's
+    clip_len, opening, sfx_at, main_in = length, "", o.sfx_at, ain
+    if opens:
+        import framecams
+        import framing as framing_
+        import payoff
+        long = opens[1] - opens[0]
+        by = long + payoff.REWIND
+        words = payoff.spread(words, opens)
+        spans = [(x["start"], x["end"], x["m"]) for x in payoff.spread([{"start": a, "end": b, "m": m} for a, b, m in spans], opens)]
+        if any(a < long for a, _b, _m in spans):
+            spans.append((long, by, "mute"))           # a muted word isn't heard backwards either
+        sfx_at = [dict(c, t=c["t"] + by) for c in o.sfx_at]
+        o = replace(o, punch_at=[p + by for p in o.punch_at or []])
+        if fr.get("path"):
+            fr = dict(fr, path=framing_.shift(fr["path"], opens[0], long)
+                      + [(t + by, x) for t, x in framing_.shift(fr["path"], 0.0, clip_len)])
+        if fr.get("cams"):
+            fr = dict(fr, cams=framecams.shift(fr["cams"], opens[0], long) + framecams.shift(fr["cams"], -by, length + by))
+        length += by
+        ain = "srca"
     cmd_path = os.path.join(work, f"vc_{tag}.cmd")
     fx_path = os.path.join(work, f"vc_{tag}.fx.wav")
     if spans and info["has_audio"]:
@@ -1872,9 +1913,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 f.write(commands)
         af = ";" + graph
     fx = 0
-    if o.sfx_at and not picture_only:
+    if sfx_at and not picture_only:
         try:
-            fx = sfx.track(o.sfx_at, length, fx_path)
+            fx = sfx.track(sfx_at, length, fx_path)
         except Exception as e:      # noqa: BLE001  a sound that can't be read never costs you the clip
             log(f"Sound effects skipped: {str(e)[:160]}")
             warn("Made without its sound effects: they couldn't be read.")
@@ -1889,6 +1930,12 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                   "[am_][fx_]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89:level=false,aresample=48000[a]")
         else:
             af = f";{put}[a]"
+    if opens:
+        if info["has_audio"] and not af:
+            af = f";[{ain}]{audio_filter(o, measured)}[a]"
+        k = len(wm_imgs) + len(em_names) + 1 + bool(audio_src) + bool(fx)
+        opening = _payoff_graph(output_fps(info, o), (int(info["width"]), int(info["height"])), opens, k,
+                                main_in if info["has_audio"] else "", f"{k + 1 if audio_src else k}:a:0")
 
     def filters(lo: RenderOpts, path: Optional[list], cams: bool = True) -> str:
         """The whole filter_complex for layout lo (captions, censoring, watermark, export size)."""
@@ -1957,7 +2004,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if (fw, fh) != out_size(o):
             i = vf.rfind("[v]")
             vf = vf[:i] + f",scale={fw}:{fh}:flags=lanczos[v]" + vf[i + 3:]
-        return vf
+        return opening + vf.replace("[0:v]", "[srcv]", 1) if opens else vf
 
     try:
         vf = filters(o, fr.get("path") or None)
@@ -1978,7 +2025,9 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     tmp_path = os.path.join(work, tmp_name)
 
     responsive_budget = RESPONSIVE_CPU_THREADS[0] if threads is None else 0
-    apart = bool(sub) and _graphs_chain()       # the captions in a graph of their own (captions_apart)
+    # the captions in a graph of their own (captions_apart). Not when it opens with the payoff: its joined picture and sound
+    # cross from one graph to the other, and the clip came out different
+    apart = bool(sub) and not opens and _graphs_chain()
 
     def encode(enc_args: list, hwdec: bool = False):
         budget = 0
@@ -1990,15 +2039,20 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         output_threads = ["-threads", str(budget)] if budget else (RENDER_THREADS if threads is None else threads)
         decode = HW_DECODE if hwdec else (["-threads", str(budget)] if budget else [])
         cmd = [ffmpeg(), "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", "-nostats", *filter_threads,
-               *decode, "-ss", f"{clip_start:.3f}", "-t", f"{length:.3f}", "-i", video]
+               *decode, "-ss", f"{clip_start:.3f}", "-t", f"{clip_len:.3f}", "-i", video]
         for m in wm_imgs:
             cmd += ["-i", m["image"]]
         for n in em_names:
             cmd += ["-i", emotes[n][0]]
         if audio_src:
-            cmd += ["-t", f"{length:.3f}", "-i", audio_src]
+            cmd += ["-t", f"{clip_len:.3f}", "-i", audio_src]
         if fx:
             cmd += ["-i", fx_path]
+        if opens:
+            part = ["-t", f"{opens[1] - opens[0]:.3f}", "-i"]
+            cmd += [*decode, "-ss", f"{clip_start + opens[0]:.3f}", *part, video]
+            if audio_src:
+                cmd += ["-ss", f"{opens[0]:.3f}", *part, audio_src]
         # one graph while a game keeps the CPU's threads down (budget): two would use more of them
         for graph in captions_apart(vf, sub) if apart and not budget else [vf]:
             cmd += ["-filter_complex", graph]

@@ -3,14 +3,27 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.68.0] - 31/12/2026
+## [6.70.0] - 01/01/2027
 
 ### Changed
 - **Clips with captions or a title render faster, with the same picture.** Captions were drawn on each frame after its cropping,
   blur and colours, one step waiting for the other. Now FFmpeg does both at once. Measured on an RX 7600 XT with a 1080p60 video:
   a Square blur clip renders at 2.1 times real time instead of 1.5, a Cam + game clip at 2.2 instead of 1.9. Several
   clips rendering at once, or a busy PC, gain less. A long export is as before (the graphics card's encoder is its limit). An
-  older FFmpeg that can't do this, or a render that fails this way, draws them the way it was before.
+  older FFmpeg that can't do this, a render that fails this way, and a clip that opens with the payoff draw them the way it was
+  before.
+
+## [6.68.0] - 31/12/2026
+
+### Added
+- **Open with the payoff**, a switch beside Clip volume in Moments › Clip, off by default. The clip starts with 1.5 to 2.5 seconds
+  of its reaction, rewinds for a third of a second, then plays from its start. The opening ends on the reaction and never in the
+  middle of a word, and it has the clip's captions, mutes and framing. If that makes the clip longer than your longest clip, its
+  end is cut to fit, never the payoff. The preview plays it that way too (without the rewind) and says which seconds it opens
+  with, or why it can't: the payoff is already in the first seconds, say. Each clip has its own switch, kept with it like its
+  volume. Only vertical TikTok and Shorts clips: 16:9 YouTube videos and backups are as before.
+- **What's working compares clips that opened with the payoff with those that didn't.** Each post keeps which it was, starting
+  with clips made in this version, and nothing is said until there are enough of both, as with everything else there.
 
 ## [6.67.0] - 31/12/2026
 

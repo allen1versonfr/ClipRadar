@@ -170,20 +170,20 @@ if engine.which("ffmpeg"):
     engine.render_clip(SRC, 1.0, 3.0, os.path.join(TMP, "cpu.mp4"), o_cpu, title="", log=lambda m: None, diag=d)
     check("GPU turned off in Settings: nothing on the GPU", "-hwaccel" not in d["cmd"] and d["encoder"] == "libx264")
 
-    # ------------------------------------------------------------ 6.68.0: the captions in a filter graph of their own
+    # ------------------------------------------------------------ 6.70.0: the captions in a filter graph of their own
     PNG = os.path.join(TMP, "mark.png")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=80x40", "-frames:v", "1", PNG], check=True)
     SAID = [{"start": i * 0.4, "end": i * 0.4 + 0.35, "word": w} for i, w in enumerate("chat went crazy about it".split())]
     real_split = render_mod.captions_apart
 
-    def captioned(name, chain, layout="square", words=SAID, title="A title", **kw):
+    def captioned(name, chain, layout="square", words=SAID, title="A title", opens=None, **kw):
         """(frame hashes with their times, the render's report) of a clip with captions, title and look."""
         engine._encoder_cache.clear()
         if chain is not None:
             engine._encoder_cache["chain"] = chain
         out, diag = os.path.join(TMP, name), {}
         engine.render_clip(SRC, 1.0, 3.0, out, engine.RenderOpts(layout=layout, hw_encode=False, speed="fast", look="vivid", **kw),
-                           title=title, words=words, diag=diag)
+                           title=title, words=words, diag=diag, opens=opens)
         md5 = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-map", "0", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
         return md5, diag
 
@@ -191,11 +191,12 @@ if engine.which("ffmpeg"):
     check("this FFmpeg's graphs chain, or it's known not to", isinstance(render_mod._graphs_chain(), bool))
     can = render_mod._graphs_chain()
     mark = {"kind": "image", "image": PNG, "pos": "tl", "size": 100, "opacity": 70, "margin": 40, "start": 0.0, "end": 0.0}
-    for what, kw in (("square", {}), ("whole frame, smaller, with a picture watermark", {"layout": "full", "scale": 0.5, "wm_marks": [mark]})):
+    for what, kw in (("square", {}), ("whole frame, smaller, with a picture watermark", {"layout": "full", "scale": 0.5, "wm_marks": [mark]}),
+                     ("opening with the payoff", {"opens": (0.5, 1.6)})):
         one, d1 = captioned("one.mp4", False, **kw)
         two, d2 = captioned("two.mp4", None, **kw)
         check(f"captions apart ({what}): the same picture, sound and times as in one graph", one == two and one.count("\n") > 50)
-        check(f"captions apart ({what}): two graphs when FFmpeg can, one when it can't", graphs(d1) == 1 and graphs(d2) == (2 if can else 1),
+        check(f"captions apart ({what}): two graphs when FFmpeg can (never with an opening), else one", graphs(d1) == 1 and graphs(d2) == (2 if can and not kw.get("opens") else 1),
               (graphs(d1), graphs(d2), can))
     _, d = captioned("plain.mp4", True, words=[], title="")
     check("nothing to draw: one graph", graphs(d) == 1, d["cmd"][:300])

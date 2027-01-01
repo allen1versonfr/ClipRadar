@@ -54,6 +54,7 @@ import posting
 import poster
 import schedule
 import paths
+import payoff
 import missed
 import persist
 import safety
@@ -2163,7 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
             studio.reveal(sfx.readme())
             return self._json({"ok": True, "folder": sfx.folder()})
 
-        if p in ("/api/sfx/plan", "/api/speakers", "/api/speakers/main"):
+        if p in ("/api/sfx/plan", "/api/speakers", "/api/speakers/main", "/api/payoff"):
             # 6.28.0: one clip's sounds (previews.sounds_of), and who talks when in it (previews.who_talks)
             pid = str(body.get("pid"))
             pr = S.projects.get(pid)
@@ -2180,6 +2181,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("Bad clip.")
             if not (math.isfinite(a) and math.isfinite(b)) or not a < b <= a + 3600:
                 return self._err("Bad clip.")
+            if p == "/api/payoff":
+                # Moments › Open with the payoff: what this clip would open with, and where it then ends
+                mx = exports.PRESETS[exports.settings(exports.load())["preset"]].get("max_len")
+                t, why = payoff.for_clip(pr, S._find_clip(pr, body.get("id")) or {}, a, b, mx)
+                return self._json({"teaser": t, "why": why})
             if p == "/api/sfx/plan":
                 return self._json({"cues": previews.sounds_of(pr, body.get("id"), a, b, str(body.get("amount") or "normal"))})
             return self._json(previews.who_talks(pid, pr, body.get("id"), a, b))

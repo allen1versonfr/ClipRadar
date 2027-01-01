@@ -206,6 +206,7 @@
 | POST | `/api/sfx/plan` |
 | POST | `/api/speakers` |
 | POST | `/api/speakers/main` |
+| POST | `/api/payoff` |
 | POST | `/api/export` |
 | POST | `/api/streamer` |
 | POST | `/api/clip_state` |

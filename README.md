@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.68.0" src="https://img.shields.io/badge/version-6.68.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.70.0" src="https://img.shields.io/badge/version-6.70.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -160,6 +160,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 31 Dec | 6.59 | **Muted swears stay muted**: mutes land on the word, the game keeps playing under them, and shouted swears are caught |
 | 31 Dec | 6.60 | **The picture check, rebuilt**: it finds far more real guns and smoking, and stops taking white clothes in a white room for nudity |
 | 31 Dec | 6.67 | **Live clips keep the payoff**: they run 10 seconds longer, and Live catches half of the moments viewers clipped most, up from a third |
+| 31 Dec | 6.68 | **Open with the payoff**: a TikTok or Short can start on its best two seconds, rewind, then play from the start. It's off until you turn it on |
 
 ### What's next
 

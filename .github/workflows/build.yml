@@ -319,6 +319,7 @@ jobs:
           python tests/test_timing.py
           python tests/test_layout_geometry.py
           python tests/test_punch.py
+          python tests/test_payoff.py     # Open with the payoff: the teaser, the rewind and the clip (needs FFmpeg)
           python tests/test_look.py            # 6.17.0: Layout > Look, and Save picture
           python tests/test_precut.py
           python tests/test_youtube_speed.py

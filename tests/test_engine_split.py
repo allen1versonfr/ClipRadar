@@ -79,10 +79,10 @@ MOVED = {
                "hw_failed", "hw_worked", "_rate_args", "video_encoder", "_probe_hw", "_with_rate", "write_srt",
                "DARK_LUMA", "SEEN_LUMA", "SEEN_SHARE", "BLUR_SHARP", "picture_check", "audio_peak",
                "read_through", "_crop_failed", "_graph_failed", "LOOKS", "look_filter", "look_values", "LAYOUT_NAMES", "_first_reason", "_frame_luma",
-               "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph", "without_voice",
+               "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph", "without_voice", "_payoff_graph",
                "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM",
                "_AMF_SPEED", "_HW_Q", "_QSV_SPEED",
-               "_graphs_chain", "captions_apart"],      # 6.68.0
+               "_graphs_chain", "captions_apart"],      # 6.70.0
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",
@@ -103,7 +103,7 @@ SERVER_MOVED = {
                      "_render_project", "_render_projects_lock", "queue_busy", "_file_name", "MB_PER_SECOND",
                      "_check_space", "_check_output", "BrokenOutput", "_prehear", "_HearClock", "HEAR_STILL", "HOLDER_STILL", "_prehear_wake",
                      "_prehear_started", "_needs_captions", "_prehear_one", "_prehear_loop", "start_prehear",
-                     "_wait_prehear", "_render_inputs", "FIX_NEAR", "_validate_render", "_render_item", "TEST_HOOKS",
+                     "_wait_prehear", "_render_inputs", "FIX_NEAR", "_open_with_payoff", "_validate_render", "_render_item", "TEST_HOOKS",
                      "_UNMEASURED", "_check_sound", "_picture_soon", "_check_picture", "RETRYABLE", "RAM_SHORT",
                      "_CARD_WORDS", "classify_render_error", "friendly_render_error", "redact", "set_stage",
                      "HISTORY_KEEP", "_attempt_start", "_attempt_end", "_after_render", "MAX_WORKERS",
