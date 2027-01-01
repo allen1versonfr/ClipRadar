@@ -31,6 +31,10 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   of tests, as last timed: one such run at a time goes beside it, unless it's a bench, whose times that would change.
 - **`scripts/dev.py clean` compares files too:** a branch whose commit was amended after its pull request was pushed is finished
   when its files are exactly those of a merged one.
+- **`scripts/dev.py release` takes turns.** Once a pull request's checks passed it has its turn until it's merged and its release
+  is out; another session's release waits, so main no longer moves while one is being tested.
+- **`scripts/dev.py facecams` has a score.** 50 real clips with their webcams checked by hand are kept in a folder of their own:
+  it says how many each version has right, which are wrong, and fails when one got worse.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
 ## [6.76.0] - 01/01/2027
