@@ -124,6 +124,17 @@ describe('Layout › Facecam › Follow by itself (6.16.0)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Follow by itself' }))
     expect(last.cam_track).toBe('auto')
   })
+  it('6.72.1: Fixed starts from the boxes found, or your own when there are none', () => {
+    const v = render(<ToastProvider><Auto cams={found()} onFix={vi.fn()} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('radio', { name: 'Fixed' }))
+    expect([last.cam_track, last.cam, last.cams]).toEqual(['off', [0, 0.7, 0.2, 0.3], [[0.7, 0, 0.3, 0.3]]])
+    expect(screen.getAllByTestId('rv-cambox')).toHaveLength(2)
+    v.unmount()
+    const cam = [0, 0.5, 0.3, 0.5]
+    render(<ToastProvider><Auto cams={found({ segs: [] })} onFix={vi.fn()} start={{ cam }} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('radio', { name: 'Fixed' }))
+    expect(last.cam).toEqual(cam)
+  })
   it('Follow face: click who to follow from the moment shown', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ faces: [[0.2, 0.4, 0.1, 0.2], [0.8, 0.4, 0.1, 0.2]] }), { headers: { 'Content-Type': 'application/json' } })))
     const fix = vi.fn()

@@ -1,7 +1,7 @@
 """
 Facecams that follow by themselves (6.16.0), in a real browser on a made-up stream whose camera moves and gets bigger and
 is joined by a guest: the preview changes with it, a box dragged in Layout › Facecam is kept, used by the export and
-learned from, Back to automatic undoes it, Fixed uses your own box, and Follow face lets you click who to follow.
+learned from, Back to automatic undoes it, Fixed keeps the boxes found, and Follow face lets you click who to follow.
 
 Needs FFmpeg, the React build (cd web && npm run build) and Playwright; skipped without them.
 
@@ -233,11 +233,13 @@ with sync_playwright() as pw:
     reset.click()
     wait_until(lambda: len(boxes()) == 2 and not reset.is_visible())
 
-    # Fixed: exactly the box you drew
-    drawn = json.loads(page.evaluate("localStorage.getItem('vc_opts')") or "{}").get("cam") or [0, 0, 0.25, 0.25]      # (Auto-frame's, on opening)
-    own = lambda b: all(abs(p - 100 * q) < 0.1 for p, q in zip(b, drawn))  # noqa: E731
+    # Fixed: the boxes on screen stay, and are yours from then on (6.72.1)
+    found = boxes()
+    kept = lambda: [b for b in (lambda o: [o.get("cam"), *(o.get("cams") or [])])(json.loads(page.evaluate("localStorage.getItem('vc_opts')") or "{}")) if b]  # noqa: E731
+    same = lambda a, b: len(a) == len(b) and all(abs(p - q) < 0.1 for x, y in zip(a, b) for p, q in zip(x, y))  # noqa: E731
     page.get_by_role("radio", name="Fixed").click()
-    check("Fixed: your own box, in every clip", wait_until(lambda: len(boxes()) == 1 and own(boxes()[0])), boxes())
+    check("Fixed: starts from the boxes found", wait_until(lambda: same(boxes(), found) and same([[100 * v for v in b] for b in kept()], found)),
+          (found, boxes(), kept()))
     page.get_by_role("radio", name="Follow by itself").click()
     check("and back", wait_until(lambda: len(boxes()) == 2), boxes())
 

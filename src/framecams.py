@@ -38,7 +38,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 14
+VERSION = 15
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -57,6 +57,7 @@ THERE = 0.8                  # this much of a camera's room is as it was: the ca
 MOST_HOMES = 4
 STILL = 7.0                  # a face that changes less than this between looks is a picture of one (is_still)
 TINY = 0.016                 # 6.41.0: a face narrower than this share of the picture is an avatar in a list of people, not a facecam
+PINNED = 0.035               # a face that shifts less than this share of its size is a picture (measured: 0.03 at most; people 0.05 or more)
 ALIVE = 0.004                # 6.70.1: between looks, this share of a webcam changes at least (0.8% measured; a photo or a thumbnail: 0.01%)
 TAKES_OVER = 1.8             # ... and one this many times the facecam's, while the facecam is gone, is them on a bigger camera
 STRAYS = (0.1, 0.5)          # ... and someone this many faces from where their box has them is followed there: less in a tight box
@@ -152,6 +153,20 @@ def is_still(a: np.ndarray, b: np.ndarray, face) -> Optional[bool]:
         return None
     d = p - q
     return float(np.percentile(np.abs(d - np.median(d)), 90)) < STILL
+
+
+def _shift(p: dict) -> float:
+    """How much a face moves about, as a share of its size."""
+    return float((np.std(np.asarray(p["all"])[:, :2], axis=0) / np.asarray(p["face"][2:])).max())
+
+
+def _crowd(gray: np.ndarray, p: dict, places: list) -> bool:
+    """One of a row of profile pictures: it hardly moves, and another face beside it in the same border is frozen. Someone
+    sitting still has only themselves moving as little as that (6.72.1)."""
+    if len(p["at"]) < 5 or _shift(p) >= 2 * PINNED:
+        return False
+    panel = _panel(gray, p["face"], p["at"])
+    return bool(panel) and any(q is not p and len(q["at"]) >= 5 and _in(q["face"], panel) and _shift(q) < PINNED for q in places)
 
 
 def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
@@ -350,7 +365,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
     known = [h for h in known or [] if h["face"][2] >= TINY]
     if gray is not None:
         # 6.40.3: a thumbnail beside a video never moves; nor is a camera known from the rest of the video one of these
-        pictures = [p for p in places if _picture(gray, ts, p)]
+        pictures = [p for p in places if _picture(gray, ts, p) or _crowd(gray, p, places)]
         places = _split([p for p in places if not any(p is q for q in pictures)], gray)
         known = [h for h in known if not any(_alike(h["face"], q["face"]) for q in pictures)]
         rooms = [(h, _same_room(_around(gray, h["face"]), *_home_room(h)) >= THERE) for h in known]
@@ -393,11 +408,13 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 at = np.flatnonzero(here).tolist()
                 out.append({"at": at, "all": [tuple(h["face"])] * len(at), "face": tuple(h["face"]), "span": (at[0], at[-1]),
                             "cover": 1.0, "hits": h["seen"], "steady": True, "here": here.copy()})
+        tiles = _tiles(gray)
         for p in out:
             home = home_of(p)
             shown = gray[np.flatnonzero(p["here"])[:24]]
             # what this clip shows, then what the rest of the video showed, and only then a line that may be a shelf
-            panel = _panel(gray, p["face"], p["at"])
+            p["tile"] = next((t for t in tiles if _in(p["face"], t)), None)
+            panel = p["tile"] or _panel(gray, p["face"], p["at"])
             p["panel"] = bool(panel)
             if panel:
                 p["edges"] = panel
@@ -413,7 +430,8 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                         p["resize"] = (changed[0], changed[-1], other)
             else:
                 p["edges"] = _fill(_edges(shown, p["face"], lines=False), home, gray[p["at"]], p["face"]) or _edges(shown, p["face"])
-            p["own"] = _own(p["edges"], p["face"])
+            # its border is measured and stays: theirs, however far back they sit
+            p["own"] = _own(p["edges"], p["face"]) or bool(panel and visible.mean() >= 0.95)
             # In a room shot, a shelf can look like a border. Leave space
             # to follow someone standing up past a partial border.
             edges = p["edges"]
@@ -423,6 +441,9 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 p["edges"] = [0.0, 0.0, 1.0, 1.0]
                 p["own"] = False
                 p["room_shot"] = True
+        if any(p["panel"] and p["own"] for p in out):
+            # beside a measured webcam, a face with no border of its own that never shifts is a profile picture (6.72.1)
+            out = [p for p in out if p["panel"] or len(p["at"]) < 5 or "scores" not in p or _shift(p) >= PINNED]
         sizes = [p["edges"] for p in out if p.get("panel")] + ([cam] if cam else [])
         for p in out:
             if p.get("panel"):
@@ -454,7 +475,7 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
         out = _join(out)
         for p in out:
             home = home_of(p)
-            there = home["there"] if home else 0.8 * p["hits"] / max(1, len(across))
+            there = max(home["there"] if home else 0.0, 0.8 * min(1.0, p["hits"] / max(1, len(across))) if p.get("panel") or not home else 0.0)
             p["presence"] = there
             p["weight"] = _worth(p["face"], there, p["own"]) * p["cover"] * min(1.0, float(p["here"].sum()) / 4)
         # A full-screen conversation has no persistent inset. A passing
@@ -504,8 +525,12 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
         for k in sorted(act, key=lambda k: -out[k]["weight"]):
             p = out[k]
             long = ts[p["span"][1]] - ts[p["span"][0]]
+            if out[main].get("panel") and not p.get("panel") and _in(p["face"], out[main]["edges"]):
+                continue                     # someone else in the same webcam, which is boxed whole already
             if (k != main and len(p["at"]) >= GUEST_LOOKS and long >= GUEST_S and p["cover"] >= 0.6 and p["steady"]
-                    and (p["hits"] >= 2 or (gray is not None and _call(p, out[main]))) and p["face"][2] >= 0.45 * out[main]["face"][2]
+                    # the other half of a call counts however far back they sit, and if it's the stream's only call (6.72.1)
+                    and ((p.get("tile") and out[main].get("tile"))
+                         or ((p["hits"] >= 2 or (gray is not None and _call(p, out[main]))) and p["face"][2] >= 0.45 * out[main]["face"][2]))
                     and (gray is None or _guest(p, out[main]))):
                 keep.append(k)
         on.append(sorted(keep[:MAX_CAMS]))
@@ -524,6 +549,8 @@ def _join(places: list) -> list:
         def same(q) -> bool:
             sides = [(a, b) for a, b in zip(p["edges"] or [None] * 4, q["edges"] or [None] * 4)]
             both = [abs(a - b) <= 0.012 for a, b in sides if a is not None and b is not None]
+            if p.get("panel") and q.get("panel") and all(both):
+                return True                  # one webcam, whoever's in it and wherever in the room (6.72.1)
             if q.get("panel") and _in(p["face"], q["edges"]) and not set(p["at"]) & set(q["at"]):
                 return same_place(p["face"], q["face"]) and (not p.get("panel") or all(both))
             return (len(both) >= 2 and all(both) and p["own"] and q["own"] and same_place(p["face"], q["face"])
@@ -532,12 +559,13 @@ def _join(places: list) -> list:
         if twin is None:
             out.append(p)
             continue
-        rows = sorted(zip(twin["at"] + p["at"], twin["all"] + p["all"]))
+        was = twin["face"]
+        rows = sorted((dict(zip(p["at"], p["all"])) | dict(zip(twin["at"], twin["all"]))).items())
         twin["at"], twin["all"] = [i for i, _ in rows], [f for _, f in rows]
         twin["face"] = tuple(float(v) for v in np.median(np.array(twin["all"]), axis=0))
         twin["here"] = twin["here"] | p["here"]
         twin["span"] = (twin["at"][0], twin["at"][-1])
-        twin["hits"] = max(twin["hits"], p["hits"])
+        twin["hits"] = twin["hits"] + p["hits"] if not same_place(p["face"], was) else max(twin["hits"], p["hits"])
         twin["cover"] = max(twin["cover"], p["cover"], float(twin["here"][twin["span"][0]:twin["span"][1] + 1].mean()))
         twin["steady"] = twin["steady"] and p["steady"]
     return out
@@ -562,7 +590,7 @@ def _inset(p: dict) -> bool:
 def _guest(p: dict, main: dict) -> bool:
     """Someone beside the streamer is a guest: in the same camera, or in one of their own where cameras go. Someone in the
     middle of the picture, or much bigger, is in the video they're watching (6.27.0)."""
-    if main["own"] and _in(p["face"], main["edges"]):
+    if (main["own"] and _in(p["face"], main["edges"])) or (main.get("tile") and p.get("tile")):
         return True
     if not _call(p, main) and len(p["at"]) < len(main["at"]) / 2 and p["hits"] < main["hits"]:
         return False
@@ -674,6 +702,23 @@ def _visible_panel(gray: np.ndarray, edges: list) -> np.ndarray:
     )
 
 
+def _tiles(gray: np.ndarray) -> list:
+    """The cameras of a video call: pictures of one size side by side on a plain background, [[x1, y1, x2, y2]] (6.72.1)."""
+    m = np.median(gray[::max(1, len(gray) // 9)], axis=0).astype(np.uint8)
+    plain = np.abs(m.astype(np.int16) - int(np.bincount(m.ravel()).argmax())) <= 4
+
+    def runs(on: np.ndarray, least: float) -> list:
+        cut = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(np.int8), [0]])))
+        return [(int(a), int(b)) for a, b in zip(cut[::2], cut[1::2]) if b - a >= least * len(on)]
+    for top, bottom in runs(plain.mean(axis=1) < 0.25, 0.2):
+        across = runs(plain[top:bottom].mean(axis=0) < 0.95, 0.15)
+        wide = [b - a for a, b in across]
+        if (2 <= len(across) <= MAX_CAMS and max(wide) < 1.06 * min(wide) and bottom - top < 0.8 * SH
+                and 1.2 < (wide[0] / SW) / ((bottom - top) / SH) * 16 / 9 < 2.0):
+            return [[a / SW, top / SH, b / SW, bottom / SH] for a, b in across]
+    return []
+
+
 def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
     """Verify two perpendicular seams around an inset on already decoded
     samples. A shelf runs through the room, an inset ends at its other seam."""
@@ -765,8 +810,9 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
             lo = int(max(0, cy - 0.24) * SH)
             v = np.abs(np.diff(frames[:, lo:lim, :x].astype(np.int16), axis=1))
             sc = np.minimum(v, 36).mean(axis=(0, 2))
-            if not sc.size or sc.max() <= 15:
+            if not sc.size or sc.max() < 9:
                 continue
+            faint = sc.max() <= 15
             top = int(lo + sc.argmax() + 1)
             start = int((cy + h * 0.55) * SH)
             v = np.diff(frames[:, start : start + 120, :x].astype(np.int16), axis=1)
@@ -775,6 +821,9 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
                 continue
             bottom = int(start + sc.argmax() + 1)
             if bottom <= top or not 0.5 < x / (bottom - top) < 2.0:
+                continue
+            # A dark room on a dark page: a faint top will do where the side stops dead at it and at the bottom (6.72.1).
+            if faint and max(c[max(0, top - 26):top - 2].mean(), c[bottom + 2:bottom + 26].mean()) > 0.15 * c[top:bottom].mean():
                 continue
             weight = quality(c, top, bottom) + sc.max()
             if weight > score:

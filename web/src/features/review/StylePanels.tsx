@@ -241,7 +241,7 @@ export function camsNote(cams: Cams | null, busy: boolean): string {
 const CAM_TRACK: Array<[string, string, string]> = [
   ['auto', 'Follow by itself', "Finds the camera in each clip and keeps the box on it when it's moved, made bigger, or someone joins, and on a person who walks about. "
     + 'Fix a box by dragging: Clip Radar remembers how you cut it for this streamer. Where no face is found, the box you drew is used.'],
-  ['off', 'Fixed', 'The box stays exactly where you draw it, in every clip.']]
+  ['off', 'Fixed', 'The box stays exactly where it is, in every clip. It starts from the one found in this clip, and you can draw your own.']]
 
 export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, near = null, camsBusy = false, onFix }: {
   opts: RenderOpts; set: SetOpts; pid: string; clip?: string; frameAt: number; frameUrl?: string | undefined
@@ -370,7 +370,11 @@ export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, f
       )}
       {(lay === 'split' || lay === 'cam' || lay === 'square_cam') && (
         <div className="fld">Facecam
-          {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => { setDraft(null); set({ cam_track: v }) }} />}
+          {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => {
+            setDraft(null)
+            // Fixed keeps the boxes on screen, not one drawn on another video (6.72.1)
+            set({ cam_track: v, ...(v === 'off' && seg && rects.length ? { cam: rects[0]!, cams: rects.slice(1), layout_auto: false } : {}) })
+          }} />}
           <div ref={picker} className="rv-picker" data-testid="rv-picker"
                onPointerDown={e => { if (!image) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
                onPointerMove={e => {
