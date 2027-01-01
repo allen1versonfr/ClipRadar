@@ -462,14 +462,18 @@ finally:
 # TwitchDownloader: its output only becomes vod.mp4 when it says it's done
 TDL = r"""
 import json, os, sys, time
-out = sys.argv[sys.argv.index("-o") + 1]
+out = sys.argv[sys.argv.index("-o") + 1] if "-o" in sys.argv else ""
 mode = os.environ["TDL_MODE"]
-open(out + ".args", "w").write(json.dumps(sys.argv[1:]))
-open(out + ".tries", "a").write(json.dumps(sys.argv[1:]) + "\n")
+if out:
+    open(out + ".args", "w").write(json.dumps(sys.argv[1:]))
+    open(out + ".tries", "a").write(json.dumps(sys.argv[1:]) + "\n")
 overwrite = "--collision" in sys.argv and sys.argv[sys.argv.index("--collision") + 1] == "Overwrite"
 if os.path.exists(out) and not overwrite:
     print("The file already exists. Overwrite? [Y] Yes / [N] No / [E] Exit: ", flush=True)
     sys.exit(1)            # TwitchDownloader's Prompt, with nothing to read on stdin
+if sys.argv[1] == "info":
+    print(os.environ.get("TDL_LIST", ""))
+    sys.exit(0 if os.environ.get("TDL_LIST") else 1)
 if sys.argv[1] == "chatdownload":
     open(out, "w").write(json.dumps({"comments": [{"content_offset_seconds": 1.0, "message": {"body": "W"}, "commenter": {"name": "a"}}]}))
     sys.exit(0)
@@ -559,6 +563,46 @@ try:
     check("which qualities are tried", acquire.tdl_heights(720) == [720] and acquire.tdl_heights(1080) == [1080]
           and acquire.tdl_heights(2160) == [2160, 1080] and acquire.tdl_heights(0) == [0, 1080])
 
+    # the exact version is asked for, from TwitchDownloader's own list (as 1.56.7 writes it, without a comma after the rate)
+    def listed(*rows):
+        return "\n".join(f'#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="{c},mp4a.40.2",RESOLUTION={s},FRAME-RATE={f}STABLE-VARIANT-ID="x"\nhttps://x/{s}'
+                         for s, f, c in rows) + '\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="mp4a.40.2",STABLE-VARIANT-ID="audio_only"\n'
+    wide = [("1920x1080", "58.644", "avc1.64"), ("1280x720", "60.000", "avc1.4D"), ("1280x720", "30.000", "avc1.4D"), ("852x480", "30.001", "avc1.4D")]
+    tall = [("1080x1920", "60.000", "avc1.64"), ("720x1280", "60.000", "avc1.4D"), ("406x720", "60.000", "avc1.4D")]
+    both, pick = listed(*tall, *wide), acquire.tdl_quality
+    check("Dual Format: the horizontal version, whatever the quality asked for",
+          [pick(both, h) for h in (0, 2160, 1080, 720, 480)] == ["1920x1080p59", "1920x1080p59", "1920x1080p59", "1280x720p60", "852x480p30"],
+          [pick(both, h) for h in (0, 2160, 1080, 720, 480)])
+    check("no version of that height: the next one down, not the best", pick(listed(("1600x900", "60", "avc1"), wide[3]), 720) == "852x480p30")
+    check("a stream that's only vertical still downloads", pick(listed(*tall), 1080) == "1080x1920p60")
+    hevc = listed(("2560x1440", "60", "hvc1"), wide[0])
+    check("H.264 first, unless Best is asked for", (pick(hevc, 1440), pick(hevc, 0)) == ("1920x1080p59", "2560x1440p60"))
+    import base64  # noqa: E402
+    hidden = base64.b64encode(json.dumps([{"CODECS": "avc1.64,mp4a.40.2", "RESOLUTION": "2560x1440", "FRAME-RATE": 60.0}]).encode()).decode()
+    held = f'#EXT-X-SESSION-DATA:DATA-ID="com.amazon.ivs.unavailable-media",VALUE="{hidden}"\n' + listed(*wide)
+    check("2K held back from the signed out is still tried, and 1080p after it",
+          [pick(held, h) for h in acquire.tdl_heights(0)] == ["2560x1440p60", "1920x1080p59"] and pick(held, 1080) == "1920x1080p59"
+          and pick(held.replace(hidden, "!"), 0) == "1920x1080p59")
+    check("no list: the height alone, as before", (pick("", 1080), pick("", 0)) == ("1080p", ""))
+    os.environ["TDL_MODE"], os.environ["TDL_LIST"] = "ok", both
+    real_probe = acquire.probe
+    try:
+        for size, good in (((1920, 1080), True), ((1080, 1920), False)):
+            acquire.probe = lambda _p, s=size: {"width": s[0], "height": s[1]}
+            wd = tempfile.mkdtemp(prefix="vc_tdl_dual_")
+            try:
+                res = engine._download_video("https://www.twitch.tv/videos/1", "1", wd, 1080, "", logs.append, lambda f: None,
+                                             steps.append, lambda: None)
+            except RuntimeError as e:
+                res = str(e)
+            args = json.load(open(os.path.join(wd, engine.TDL_PART + ".args")))
+            check(f"the backup download asks for that version, and {'keeps it' if good else 'refuses a vertical picture'}",
+                  args[args.index("-q") + 1] == "1920x1080p59" and (isinstance(res, tuple) if good
+                                                                   else "vertical" in res and engine._video_in(wd) is None), (args, res))
+    finally:
+        acquire.probe = real_probe
+        os.environ.pop("TDL_LIST")
+
     # The fallback must not look up a token or forward private diagnostics.
     from unittest import mock as _mock  # noqa: E402
     import twitchauth  # noqa: E402
@@ -592,8 +636,8 @@ try:
     check("full drive: not tried with TwitchDownloader", acquire._DISK_FULL.search("ERROR: [Errno 28] No space left on device")
           and acquire._DISK_FULL.search("There is not enough space on the disk") and not acquire._DISK_FULL.search("HTTP Error 403"))
     check("TwitchDownloader: signed out at all qualities, Best asks for no quality",
-          "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", 0)
-          and all("--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", q) for q in (0, 720, 1080, 2160)))
+          "-q" not in acquire.tdl_video_cmd("t", "1", "o", "c", "")
+          and all("--oauth" not in acquire.tdl_video_cmd("t", "1", "o", "c", q) for q in ("", "720p", "1920x1080p60")))
 finally:
     builtins.__import__ = real_import
     engine.which = acquire.which = real_which

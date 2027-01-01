@@ -128,7 +128,7 @@ export function StoragePanel({ refreshStatus }: { refreshStatus: () => Promise<v
             + (what === 'recorded' ? 'Clips made from them and their Segments exports are kept.' : 'The streams they were made from are kept, and you can export them again.') + open })
       : what === 'vods'
       ? await confirm({ title: `Delete ${plural(u.vods.count, 'downloaded stream')}?`, ok: 'Delete VODs', danger: true,
-          body: `Frees ${fmtBytes(u.vods.bytes)}. Rendered clips are kept, and so are any videos of your own that you opened with Browse. You can download a VOD again from its link.` })
+          body: `Frees ${fmtBytes(u.vods.bytes)}. Rendered clips and chat logs are kept, and so are any videos of your own that you opened with Browse. You can download a VOD again from its link.` })
       : await confirm({ title: u.clips.count === 1 ? 'Delete your clip?' : `Delete all ${u.clips.count} clips?`, ok: 'Delete clips', danger: true,
           body: `Frees ${fmtBytes(u.clips.bytes)}. Every rendered clip in ${u.workroot} is deleted. This can't be undone. Downloaded VODs and horizontal backups are kept.` })
     if (!ok) return

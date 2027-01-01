@@ -131,6 +131,7 @@ with sync_playwright() as pw:
                                  "stage": "done", "progress": 1.0, "step": "Done", "error": "", "path": clip,
                                  "name": os.path.basename(clip), "folder": tmp, "created": time.time() + i, "opts": {}})
     srv, url = server.start(PORT)
+    PORT = srv.server_address[1]      # the one it got: another run may have 7989
     studio_auto.save_settings(press_post=False)
     page = browser.new_page(viewport={"width": 1366, "height": 900})
     errors = []

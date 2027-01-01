@@ -43,7 +43,8 @@ export const PLATFORM_TIP = "What TikTok's Community Guidelines and YouTube's ad
 export const flagsOf = (c: Clip) => (c.safety?.flags ?? []) as unknown as Flag[]
 export const fixesOf = (c: Clip) => ((c.check?.fixes ?? []) as Fix[])
 export const logOf = (c: Clip) => (((c.check as { log?: LogLine[] } | undefined)?.log) ?? [])
-export const isStale = (c: Clip) => !!(c.check as { stale?: boolean } | undefined)?.stale
+/** Edited since its check. Never for a clip with no check to be out of date: that one is only Not checked. */
+export const isStale = (c: Clip) => !!c.safety && !!(c.check as { stale?: boolean } | undefined)?.stale
 
 export const isFlagged = (c: Clip) => !!(c.check?.excluded || fixesOf(c).length || flagsOf(c).length)
 const ORDER: Partial<Record<CheckStatus, number>> = { needs_review: 0, excluded: 1, reviewed: 2, corrected: 3, dismissed: 4 }

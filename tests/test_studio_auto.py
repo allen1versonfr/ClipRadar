@@ -147,7 +147,7 @@ try:
 
     t = threading.Thread(target=run)
     t.start()
-    end = time.time() + 30
+    end = time.time() + limit(30)       # the browser's first start alone took over 30 s in CI (01/01/2027)
     while time.time() < end and not any("Sign in" in s for s in steps):
         time.sleep(0.2)
     check("it asks you to sign in, in its window, the first time", any("Sign in" in s for s in steps), steps)

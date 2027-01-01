@@ -185,11 +185,19 @@ def project(name: str) -> str:
 a = project("a")
 res = storage.delete_vods(root)
 left = sorted(os.path.relpath(os.path.join(r, f), a).replace("\\", "/") for r, _d, fs in os.walk(a) for f in fs)
-check("Delete VODs: removes the video, chat.json, analysis.npz and thumbnails", res["deleted"] == 1
-      and left == ["meta.json", "project.json", "tiktok/clip_1.mp4", "tiktok/clip_1.srt"], (res, left))
+check("Delete VODs: removes the video, analysis.npz and thumbnails, and keeps the chat log", res["deleted"] == 1
+      and left == ["chat.json", "meta.json", "project.json", "tiktok/clip_1.mp4", "tiktok/clip_1.srt"], (res, left))
 res = storage.delete_clips(root)
-check("Delete all clips with no VOD left: the clips go, then the whole folder, project.json with it",
-      res["deleted"] == 1 and not os.path.exists(a), (res, os.path.exists(a)))
+check("Delete all clips with no VOD left: the clips go, the folder stays for its chat log",
+      res["deleted"] == 1 and sorted(os.listdir(a)) == ["chat.json", "meta.json", "project.json"], (res, os.listdir(a)))
+for name, chat in (("no-clips", "chat.json"), ("screen-chat", "screenchat.json"), ("no-chat", "")):
+    p = project(name)
+    for f in ("tiktok/clip_1.mp4", "tiktok/clip_1.srt"):
+        os.remove(os.path.join(p, f))
+    os.rename(os.path.join(p, "chat.json"), os.path.join(p, chat)) if chat else os.remove(os.path.join(p, "chat.json"))
+    storage.delete_vods(root)
+    check(f"Delete VODs on a VOD without clips ({name}): its folder goes only when it has no chat log",
+          os.path.isfile(os.path.join(p, chat)) if chat else not os.path.exists(p), name)
 b = project("b")
 res = storage.delete_clips(root)
 left = sorted(os.listdir(b))
@@ -215,7 +223,10 @@ check("Delete all clips: its clips go, its review stays", os.path.isfile(os.path
       and not os.path.exists(os.path.join(mine, "tiktok", "clip_1.mp4")), os.listdir(mine))
 os.remove(video)
 storage.delete_clips(root)
-check("once the video is deleted, the folder goes as before", not os.path.exists(mine))
+check("once the video is deleted, the folder stays only for its chat log", os.path.isfile(os.path.join(mine, "chat.json")))
+os.remove(os.path.join(mine, "chat.json"))
+storage.delete_clips(root)
+check("... and goes without one", not os.path.exists(mine))
 shutil.rmtree(root, ignore_errors=True)
 
 # ---------------------------------------------------------------- 6. what Find links in Studio adds (as it is)

@@ -33,6 +33,13 @@ check("nothing changed that has tests: none", dev.pick(files, [], ["README.md"])
 log = "# Changelog\r\n\r\n## [6.1.0] - 01/12/2026\r\n\r\n- a\r\n"
 new = dev.bumped(log, "6.2.0", "02/12/2026")
 check("a version's heading goes above the newest", new.index("## [6.2.0] - 02/12/2026\r\n") < new.index("## [6.1.0]") and new.endswith(log[13:]), new)
+check("its part: Fixed for a patch, Added for a new minor version, or those asked for",
+      "### Added\r\n- " in new and "### Fixed" not in new and "### Fixed" in dev.bumped(log, "6.1.1", "d")
+      and dev.bumped(log, "6.2.0", "d", ("Changed", "Fixed")).count("\r\n### ") == 2, new)
+check("check: a commit with a personal email, as author or committer, is caught; GitHub's own aren't",
+      dev.personal("a1 1+me@users.noreply.github.com noreply@github.com\nb2 me@example.com noreply@github.com\n"
+                   "c3 1+me@users.noreply.github.com me@example.com\nd4 x@users.noreply.github.com.example.com noreply@github.com")
+      == ["b2", "c3", "d4"])
 check("and only once", dev.bumped(new, "6.2.0", "03/12/2026") == new)
 check("a log's failures are found", dev.why("fine\n[FAIL] a: 1\nValueError: x\nok") == ["[FAIL] a: 1", "ValueError: x"])
 
@@ -103,7 +110,18 @@ said = buf.getvalue().splitlines()
 check("ci: stops after its time with exit 2, saying what's still running and how to go on",
       code == 2 and "Still waiting after 3 min" in said[-1] and "build" in said[-1] and "dev.py ci 7" in said[-1], said)
 check("ci: says how they stand about once a minute", 3 <= len(said) - 1 <= 4 and said[0].startswith("1 of 2 checks done"), said)
-check("ci: the most it waits is under a cloud session's 10 minute command limit", dev.CI_WAIT < 10)
+check("ci: waits longer than the checks take unless told", dev.CI_WAIT >= 30)
+slept = []
+dev.checks = lambda pr: [{"name": "build", "bucket": "pending", "link": ""}, {"name": "lint", "bucket": "fail", "link": "https://x/job/3"}]
+dev.gh = lambda *a, ok=True: "2026-01-01T00:00:00Z AssertionError: y\n"
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf):
+        code = dev.ci("7", sleep=slept.append)
+finally:
+    dev.checks, dev.gh = real_checks, real_gh
+check("ci: a failed check is said at once, with why, while others still run", code == 1 and not slept
+      and "AssertionError: y" in buf.getvalue() and "[pending] build" in buf.getvalue(), buf.getvalue())
 
 # 6.66.0: which changes skip the render tests and the Windows build (build.yml's gate)
 check("app-change: notes and the dev tool alone skip the full build",

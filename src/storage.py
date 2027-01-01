@@ -135,10 +135,16 @@ def _local_video(pdir: str) -> bool:
     return isinstance(m, dict) and bool(m.get("local")) and not persist.file_gone(str(m.get("source") or ""))
 
 
+def _has_chat(pdir: str) -> bool:
+    """Whether the folder has the stream's chat: its replay, or what was read off the picture. Twitch deletes a VOD's chat
+    with the VOD, so it can't always be downloaded again."""
+    return any(os.path.isfile(os.path.join(pdir, n)) for n in ("chat.json", "screenchat.json"))
+
+
 def _prune(pdir: str):
-    """Remove a project folder once it holds neither a VOD nor any clips. 6.63.0: never the review of a video that's
-    still on the PC: Delete clips and Delete VODs took it with them."""
-    if not _has_vod(pdir) and not _clip_files(pdir) and not _local_video(pdir):
+    """Remove a project folder once it holds neither a VOD nor any clips nor a chat log. 6.63.0: never the review of a
+    video that's still on the PC: Delete clips and Delete VODs took it with them."""
+    if not _has_vod(pdir) and not _clip_files(pdir) and not _has_chat(pdir) and not _local_video(pdir):
         shutil.rmtree(pdir, ignore_errors=True)
     else:
         import locations
@@ -158,7 +164,7 @@ def _keep_history(pdir: str):
 
 
 def delete_vods(workroot: str) -> dict:
-    """Delete downloaded VODs (+ their chat and thumbnails). Rendered clips are kept."""
+    """Delete downloaded VODs (+ their analysis and thumbnails). Rendered clips and chat logs are kept."""
     files, count = [], 0
     for pdir in _project_dirs(workroot):
         _keep_history(pdir)
@@ -167,9 +173,8 @@ def delete_vods(workroot: str) -> dict:
         files += v
         if _local_video(pdir):
             continue
-        for name in ("chat.json", "analysis.npz"):
-            if os.path.isfile(os.path.join(pdir, name)):
-                files.append(os.path.join(pdir, name))
+        if os.path.isfile(os.path.join(pdir, "analysis.npz")):
+            files.append(os.path.join(pdir, "analysis.npz"))
         tdir = os.path.join(pdir, "thumbs")
         if os.path.isdir(tdir):
             files += [os.path.join(tdir, f) for f in os.listdir(tdir)]
