@@ -3,6 +3,23 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.70.2] - 31/12/2026
+
+### Fixed
+- **The facecam box is right on more of the hard clips.** On the same 50 real clips with a webcam, 48 now get a box on every webcam in
+  the clip, up from 42, and no clip got worse. What was behind it:
+  - Profile pictures in a row (an audience, a member list) aren't taken for webcams.
+  - A second webcam is found when the person in it sits far back or moves about in it.
+  - Someone who moves across the room keeps one box, not two on top of each other.
+  - A call with people side by side gets a box on each whole picture.
+  - A dark room on a dark page is boxed along the webcam's real edges.
+- **Fixed starts from the boxes on screen.** Switching the facecam box from Follow by itself to Fixed brought back the last box you
+  drew, from any video. It now keeps the ones found in this clip; your own is used when nothing was found.
+
+### Known
+- **Two of the 50 clips are still wrong:** a webcam with nobody in it isn't found, and when the streamer watches someone else's stream,
+  that person's webcam can get a box too. Drag the box, or remove the extra one.
+
 ## [6.70.1] - 01/01/2027
 
 ### Fixed

@@ -343,6 +343,56 @@ check("a photo on a page is a picture", fc._picture(g_, [2.0 * i for i in range(
 breathing = g_.copy()
 breathing[::2, 340:352, 40:100] = 120
 check("someone sitting very still in their webcam isn't", not fc._picture(breathing, [2.0 * i for i in range(16)], still_))
+# 6.70.2: what the webcam finder got wrong on real clips, one of each.
+def page(cams, n=16, back=30):
+    """A still page with webcams on it, and the faces found: cams are (box, room's shade, [(face centre per look, face size)])."""
+    r_ = np.random.default_rng(21)
+    g = np.full((n, SH_, SW_), back, np.uint8)
+    found = [[] for _ in range(n)]
+    for box, shade, people_ in cams:
+        x1, y1, x2, y2 = [round(e * n_) for e, n_ in zip(box, (SW_, SH_, SW_, SH_))]
+        g[:, y1:y2, x1:x2] = shade
+        for centres, (w, h) in people_:
+            who = r_.integers(60, 130, (round(h * SH_), round(w * SW_)), np.uint8)
+            for i, (cx, cy) in enumerate(centres):
+                a, b = round((cy - h / 2) * SH_), round((cx - w / 2) * SW_)
+                g[i, a:a + who.shape[0], b:b + who.shape[1]] = who
+                found[i].append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, 0.99))
+    return g, found
+
+
+def boxes(g, found, often=True):
+    wide = [[fc._c(f) for f in fs] if often else [] for fs in found]
+    places, on = fc.cameras([2.0 * i for i in range(len(g))], found, wide, g, [], None)
+    return [sorted(places[c]["edges"] for c in cams) for cams in on]
+
+
+def near(got, true):
+    return all(len(b) == len(true) and None not in sum(b, []) and np.allclose(b, sorted(true), atol=0.008) for b in got)
+
+
+def sway(cx, cy, by=0.008):
+    return [(cx + by * (i % 3 - 1), cy) for i in range(16)]
+
+
+far = [0.706, 0.0, 1.0, 0.292]
+row = [(sway(0.06, 0.9, 0.0015), (0.03, 0.06)), (sway(0.14, 0.9, 0), (0.03, 0.06)), (sway(0.22, 0.9, 0), (0.03, 0.06))]
+got_ = boxes(*page([(far, 150, [(sway(0.85, 0.1), (0.024, 0.048))]), ([0.0, 0.7, 0.284, 1.0], 120, row)]))
+check("a row of profile pictures isn't a webcam, the one across the page is", near(got_, [far]), got_[0])
+main_, guest_ = [0.0, 0.73, 0.284, 1.0], [0.706, 0.229, 1.0, 0.521]
+got_ = boxes(*page([(main_, 150, [(sway(0.09, 0.9), (0.034, 0.08))]), (guest_, 180, [(sway(0.855, 0.385)[:9] + sway(0.875, 0.45)[9:], (0.022, 0.046))])]))
+check("a second webcam is found with the person far back in it", near(got_, [main_, guest_]), got_[0])
+walks = [(0.78 + 0.004 * (i % 3), 0.1) if i < 8 else (0.87 + 0.004 * (i % 3), 0.13) for i in range(16)]
+got_ = boxes(*page([(far, 150, [(walks, (0.034, 0.07))])]))
+check("someone who crosses the room keeps one box on the same webcam", near(got_, [far]), got_)
+halves = [[0.0, 0.25, 0.497, 0.747], [0.503, 0.25, 1.0, 0.747]]
+got_ = boxes(*page([(halves[0], 120, [(sway(0.23, 0.5), (0.075, 0.136))]), (halves[1], 160, [(sway(0.766, 0.53), (0.035, 0.062))])], back=0), often=False)
+check("a video call's two halves are both boxed whole, in the stream's only call", near(got_, halves), got_[0])
+dark = [0.0, 0.28, 0.336, 0.646]
+g_, found_ = page([(dark, 20, [(sway(0.15, 0.48), (0.045, 0.09))])], back=0)
+g_[:, 100:134, :] = 8                             # the page above it is nearly as dark as the room
+got_ = fc._panel(g_, (0.15, 0.48, 0.045, 0.09), list(range(16)))
+check("a dark room on a dark page: the whole webcam", got_ and np.allclose(got_, dark, atol=0.006), got_)
 # A stream that switches between a full-screen camera and a webcam in the corner (6.51.1).
 rng2 = np.random.default_rng(5)
 part, seen_ = [], []
