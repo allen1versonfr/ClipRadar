@@ -27,6 +27,10 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   test that fails for a tool the PC doesn't have (FFmpeg, yt-dlp, ...) is skipped and named, instead of stopping the merge.
 - The YouTube speed test no longer has a time limit, which a busy PC could miss: it checks that the comments and the sound are
   fetched while the video downloads.
+- **Short test runs go ahead.** `scripts/dev.py test` no longer waits for another session's long work when it has under two minutes
+  of tests, as last timed: one such run at a time goes beside it, unless it's a bench, whose times that would change.
+- **`scripts/dev.py clean` compares files too:** a branch whose commit was amended after its pull request was pushed is finished
+  when its files are exactly those of a merged one.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
 ## [6.75.0] - 01/01/2027
