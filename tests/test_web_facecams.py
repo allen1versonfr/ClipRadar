@@ -291,6 +291,50 @@ with sync_playwright() as pw:
               b.offsetLeft >= -1 && b.offsetTop >= -1 && b.offsetLeft + b.offsetWidth <= p.clientWidth + 1 && b.offsetTop + b.offsetHeight <= p.clientHeight + 1)
         }"""))
     cdp.send("Emulation.clearDeviceMetricsOverride")
+
+    # 6.70.1: as it is for someone who uses the app: a box drawn on another video is still in the settings, other videos have
+    # taught shapes, and the layout is one without a facecam. Picking one with a facecam shows the webcam, whole, and the
+    # old box never, not even while the clip is looked at.
+    stale = [0.4, 0.3, 0.2, 0.3]
+    for n_ in range(3):
+        camlearn.learn_box(f"someone{n_}", f"other{n_}", [0.5, 0.45, 0.06, 0.12], [0.44, 0.33, 0.12, 0.2])
+    webcam = [0, 500 / H * 100, 220 / W * 100, 220 / H * 100]              # the red one, at 16 s
+    LOG = """() => { window.seen = []; const look = () => { const b = [...document.querySelectorAll('[data-testid=rv-cambox]')]
+      .map(b => [b.style.left, b.style.top, b.style.width, b.style.height].map(parseFloat)); const s = JSON.stringify(b)
+      if (b.length && window.seen.at(-1) !== s) window.seen.push(s); requestAnimationFrame(look) }; look() }"""
+    near_ = lambda b, want, tol=2.5: all(abs(p - q) < tol for p, q in zip(b, want))  # noqa: E731
+    for slow in (False, True):
+        for name in ("Cam + game", "Cam only", "Square blur cam only"):
+            p2 = browser.new_context(viewport={"width": 1366, "height": 900}).new_page()
+            p2.on("pageerror", lambda e: errors.append(str(e)))
+            p2.add_init_script("if (!localStorage.getItem('vc_opts')) localStorage.setItem('vc_opts', '"
+                               + json.dumps({"captions": False, "layout": "square", "layout_auto": False, "cam_track": "auto", "cam": stale}) + "')")
+            held, hold = [], [True]
+            if slow:                      # the look isn't done yet when the layout is picked
+                p2.route("**/api/framing/cams", lambda r: held.append(r) if hold[0] else r.continue_())
+            p2.goto(url + f"/next/#review/{pid}")
+            p2.wait_for_selector("[data-testid=rv-row]", timeout=15000)
+            p2.locator("[data-testid=rv-row]").nth([r["id"] for r in rows].index(next(c for c in pr["clips"] if c["start"] == 12.0)["id"])).click()
+            p2.wait_for_function("(() => { const v = document.querySelector('[data-testid=rv-video]'); return v && v.readyState >= 2 })()", timeout=60000)
+            p2.evaluate("() => { const v = document.querySelector('[data-testid=rv-video]'); v.pause(); v.currentTime = 16 }")
+            p2.get_by_role("tab", name="Layout", exact=True).click()
+            p2.wait_for_timeout(1500)
+            p2.evaluate(LOG)
+            p2.get_by_role("radio", name=name, exact=True).click()
+            got = lambda: [json.loads(s) for s in p2.evaluate("window.seen")]  # noqa: E731
+            if slow:
+                p2.wait_for_timeout(600)
+                check(f"{name}: while the clip is looked at there's no box, rather than one from another video", got() == [], got())
+                check(f"{name}: and it says it's looking", "Finding the facecam" in p2.get_by_test_id("rv-cams-note").inner_text())
+                hold[0] = False
+                for r in held:
+                    r.continue_()
+            p2.wait_for_function("window.seen.length > 0 && !document.querySelector('[data-testid=rv-cams-note]').innerText.includes('Finding')", timeout=40000)
+            p2.wait_for_timeout(300)
+            check(f"{name}{' (a slow look)' if slow else ''}: the box is on the webcam, by itself", len(got()[-1]) == 1 and near_(got()[-1][0], webcam), got())
+            check(f"{name}{' (a slow look)' if slow else ''}: and was never anywhere else", all(near_(b, webcam) for s in got() for b in s), got())
+            check(f"{name}{' (a slow look)' if slow else ''}: so is the preview", RED in p2.evaluate(COUNT.replace("Math.round(c.height * .32)", "c.height")))
+            p2.context.close()
     check("no errors in the page", not errors, errors[:4])
     browser.close()
 

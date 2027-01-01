@@ -10,8 +10,9 @@ change with it, at that moment, instead of being drawn again for every clip.
 A camera is a face that stays in one place for a while. Someone besides the main person counts as a camera only when a
 face is in that place at other times in the video too (framing.suggest's look across it), so people in a video being
 watched aren't given a box. Two people in one camera share a box. Where a box goes, first that applies:
-your correction on this video, the box you drew in Layout when the camera is in it, how you've cut boxes for this streamer
-before (camlearn.py), else head and shoulders; both held inside the camera's own edges. Someone who walks about in front of
+your correction on this video, the whole webcam when its border was measured, how you've cut boxes for this streamer before
+(camlearn.py), else head and shoulders; both held inside the camera's own edges. The box drawn in Layout isn't one of them: it's
+one setting for every video, so it landed on other streamers' games (6.70.1). Someone who walks about in front of
 a camera that fills the picture, or a camera that slides over it, is followed: their box glides after them (glide).
 
 Nothing found: the boxes in Layout, as before. Only keyframes are read, so it costs a second or two per clip, once.
@@ -37,7 +38,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 13
+VERSION = 14
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -56,6 +57,7 @@ THERE = 0.8                  # this much of a camera's room is as it was: the ca
 MOST_HOMES = 4
 STILL = 7.0                  # a face that changes less than this between looks is a picture of one (is_still)
 TINY = 0.016                 # 6.41.0: a face narrower than this share of the picture is an avatar in a list of people, not a facecam
+ALIVE = 0.004                # 6.70.1: between looks, this share of a webcam changes at least (0.8% measured; a photo or a thumbnail: 0.01%)
 TAKES_OVER = 1.8             # ... and one this many times the facecam's, while the facecam is gone, is them on a bigger camera
 STRAYS = (0.1, 0.5)          # ... and someone this many faces from where their box has them is followed there: less in a tight box
 WHOLE_W, WHOLE_H = 0.7, 0.8  # a box past both of these is the whole picture, not a camera in it
@@ -160,6 +162,12 @@ def _picture(gray: Sequence[np.ndarray], ts: list, p: dict) -> bool:
     at = [at[k] for k in fresh]
     if len(at) < 2 or len(gray) != len(ts) or ts[at[-1]] - ts[at[0]] < 1.5:
         return False
+    panel = _panel(gray, face, at) if isinstance(gray, np.ndarray) else None
+    if panel:
+        # its border is known: whether anything in it moves says more than a small face does, for someone sitting still (6.70.1)
+        x1, y1, x2, y2 = [round(e * n) for e, n in zip(panel, (SW, SH, SW, SH))]
+        inside = gray[at, y1 + 4:y2 - 4, x1 + 4:x2 - 4].astype(np.int16)
+        return float(np.percentile((np.abs(np.diff(inside, axis=0)) > 15).mean(axis=(1, 2)), 25)) < ALIVE
     # Compare neighbouring looks as well. A thumbnail grid can replace every card
     # before the next long comparison. Reuse the small patches for both tests.
     patches = [_inner(gray[i], face) for i in at]
@@ -317,11 +325,23 @@ def _home_room(h: dict) -> tuple:
     return (np.array(h["room"], np.float32).reshape(CELLS, CELLS), np.array(h["still"], bool).reshape(CELLS, CELLS))
 
 
-def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = None, known: Optional[list] = None) -> tuple:
+def _widest(panel: list, others: list) -> list:
+    """A webcam has one size: of measurements that differ only at the left or the right, the widest. A door or a curtain in
+    the room can pass for its side in some looks (6.70.1). Not its top or bottom: a line past those is a page's toolbar."""
+    for e in others:
+        apart = [i for i in range(4) if abs(e[i] - panel[i]) > 0.012]
+        if apart in ([0], [2]) and (e[apart[0]] < panel[apart[0]]) == (apart[0] == 0):
+            panel = list(e)
+    return panel
+
+
+def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = None, known: Optional[list] = None,
+            cam: Optional[list] = None) -> tuple:
     """(places that are cameras, the look-by-look list of which are on). across: faces seen here and there in the
     whole video, [[(cx, cy, w, h)...] per look]. gray: the looks themselves, and known: the video's cameras (homes); with
     them a camera is known by its room too, so one that's moved and put back is followed there and back, one whose
-    streamer looks away is still found, and a face in a video being watched isn't taken for it (6.27.0)."""
+    streamer looks away is still found, and a face in a video being watched isn't taken for it (6.27.0). cam: the webcam's
+    edges in the whole video (framing.suggest)."""
     n = len(ts)
     if not n:
         return [], []
@@ -403,6 +423,10 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
                 p["edges"] = [0.0, 0.0, 1.0, 1.0]
                 p["own"] = False
                 p["room_shot"] = True
+        sizes = [p["edges"] for p in out if p.get("panel")] + ([cam] if cam else [])
+        for p in out:
+            if p.get("panel"):
+                p["edges"] = _widest(p["edges"], sizes)
         # A brief face in a browser or a game portrait isn't a reason to
         # carry a box through the entire clip. Keep short clips, established
         # cameras, and newly moved webcams with their own visible borders.
@@ -716,6 +740,10 @@ def _panel(gray: np.ndarray, face: tuple, at: list) -> Optional[list]:
                 # A fainter one, beside a thin strip of the page (a scroll bar), has to be as clear in every look and stop where the webcam does.
                 if faint and (each[0] < 0.8 * part[k] or not past.size or past.mean() > 0.2 * part[k]):
                     continue
+                # The webcam's far edge runs on past this line to the picture's edge: a door or a mirror in the room (6.70.1).
+                far = np.minimum(np.abs(np.diff(m[:, max(0, stop - 3):stop + 3, :].astype(np.int16), axis=1)), 36).mean(axis=0)
+                if k >= 6 and far[:, :k].mean(axis=1).max() >= max(9, 0.6 * far[:, k + 2:k + 2 + hi].mean(axis=1).max()):
+                    continue
                 strength = np.minimum(delta[:, :, k], 48).mean(axis=0)
                 ends = min(strength[:stop // 3].mean(), strength[-stop // 3:].mean())
                 if ends > 8 and (k < 0.08 * m.shape[2] or strength[:stop // 2].mean() > 13):
@@ -886,15 +914,15 @@ def _change_time(video: str, a: float, b: float, faces: list) -> float:
 
 
 def _across(video: str, duration: float, cache_dir: str) -> tuple:
-    """(the faces here and there in the whole video, its cameras, the boxes Auto-frame drew for it)."""
+    """(the faces here and there in the whole video, its cameras, the edges of its facecam)."""
     try:
         r = framing.suggest(video, duration, cache_dir=cache_dir)
-        return ([[tuple(f) for f in fs] for fs in r.get("faces") or []], r.get("homes") or [],
-                [b for b in (r.get("cam"), *(r.get("was") or [])) if b])
+        c = r.get("cam")
+        return [[tuple(f) for f in fs] for fs in r.get("faces") or []], r.get("homes") or [], c and [c[0], c[1], c[0] + c[2], c[1] + c[3]]
     except engine.Cancelled:
         raise
     except Exception:
-        return [], [], []
+        return [], [], None
 
 
 def looks(video: str, start: float, end: float, duration: float, cache_dir: str = "") -> dict:
@@ -931,11 +959,11 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
         dets += [people(fs) for fs in framing.detect_fine(f, framing.KEEP_SCORE)]
         gray.append(f[..., 1])                  # green is close enough to brightness for finding a border
         procjob.current_check()()
-    across, known, auto = _across(video, duration, cache_dir)
+    across, known, whole_cam = _across(video, duration, cache_dir)
     if not gray or not (any(dets) or known):
         return {"v": VERSION, "cams": [], "segs": []}
     g = np.concatenate(gray)
-    places, on = cameras(ts, dets, across, g, known)
+    places, on = cameras(ts, dets, across, g, known, whole_cam)
     for k, place in enumerate(places.copy()):
         if place.get("resize"):
             first, last, edges = place["resize"]
@@ -966,7 +994,7 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
     cams = [{"face": [round(v, 4) for v in places[c]["face"]], "edges": places[c]["edges"] or [None] * 4,
              "panel": places[c].get("panel", False), "room_shot": places[c].get("room_shot", False),
              "track": [] if places[c].get("panel") else _track(ts, places[c])} for c in used]
-    return {"v": VERSION, "auto": auto, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
+    return {"v": VERSION, "cams": cams, "segs": [[t, [used.index(c) for c in on_]] for t, on_, _ in out]}
 
 
 def _track(ts: list, p: dict) -> list:
@@ -1214,34 +1242,20 @@ def trim(box: list, face, want: float) -> list:
     return [round(v, 4) for v in (x, min(max(face[1] - n * oy, y), y + h - n), w, n)]
 
 
-def _drawn(face, boxes: list) -> Optional[list]:
-    """The box you drew that this camera is in, sized for it."""
-    for b in boxes:
-        if whole(b):
-            continue                         # an older Auto-frame's whole-screen box, not a camera
-        s = camlearn.shape_of(face, b)
-        if s and 1.2 <= s["kw"] <= 7 and 0.15 <= s["ox"] <= 0.85:
-            return b
-    return None
-
-
 def _overlap(a: list, b: list) -> float:
     w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
     h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
     return max(0.0, w) * max(0.0, h) / max(1e-9, min(a[2] * a[3], b[2] * b[3]))
 
 
-def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, fixed: Optional[dict] = None,
-            streamer: str = "", want=None) -> list:
+def resolve(raw: dict, start: float, end: float, fixed: Optional[dict] = None, streamer: str = "", want=None) -> list:
     """The boxes through a clip: [{"t": seconds into it, "rects", "faces", "src"}], [] when there's nothing to go on.
     A stretch where a box glides also has "moves": for each box, [[seconds into the clip, x, y]] of its left top corner (glide).
-    src says where each box came from: "auto", "learned", "yours" (drawn in Layout), "fixed", or "added:<i>".
+    src says where each box came from: "auto", "learned", "fixed", or "added:<i>".
     want: number of facecams -> the shape each is shown in (width / height, in shares of the picture): a found box is
     made wider or taller towards it as far as its camera goes, so less of the head is cut off."""
     fixed = fixed or {"boxes": [], "added": []}
     shape = camlearn.shape(streamer)
-    # a box Auto-frame put in Layout for the whole video isn't one you drew: this clip's own look is closer (6.27.0)
-    drawn = [b for b in drawn or [] if not any(max(abs(float(p) - float(q)) for p, q in zip(a, b)) < 0.002 for a in raw.get("auto") or [])]
     got: list = []
     for c in raw.get("cams") or []:
         face = c["face"]
@@ -1252,27 +1266,24 @@ def resolve(raw: dict, start: float, end: float, drawn: Optional[list] = None, f
                 cut = camlearn.shape_of(mine["face"], box)              # the camera's another size now: cut the same way
             got.append(("fixed", auto_box(face, cut, c.get("edges")) if cut else box, mine))
             continue
-        d = _drawn(face, drawn or [])
-        if d is not None:
-            got.append(("yours", [round(float(v), 4) for v in d], None))
-        else:
-            if c.get("panel") and not shape:
-                got.append(("auto", panel_box(c["edges"]), None))
-                continue
-            if c.get("room_shot") and not shape:
-                # Allow for a return from outside the frame between samples.
-                # The first face we see may already be sitting down.
-                room = {"kw": 7.5, "kh": 3.6, "ox": 0.5, "oy": 0.55}
-                got.append(("auto", auto_box(face, room, c["edges"]), None))
-                continue
-            crop_face = face
-            if (not shape and len(raw["cams"]) > 1 and face[2] < 0.04 and _corner(face) < 0.7
-                    and not any(e is not None for e in c.get("edges") or [])):
-                # A distant group in an open shot needs context. Give the
-                # crop more room without moving the tracked face itself.
-                crop_face = [*face[:2], max(0.07, face[2]), max(0.15, face[3])]
-            got.append(("learned" if shape else "auto", auto_box(crop_face, shape, c.get("edges")), None))
-    skip = [src not in ("fixed", "yours") and camlearn.skipped(streamer, c["face"]) for c, (src, *_) in zip(raw.get("cams") or [], got)]
+        if c.get("panel"):
+            # measured on all sides: what you've drawn on other videos only guesses at it (6.70.1)
+            got.append(("auto", panel_box(c["edges"]), None))
+            continue
+        if c.get("room_shot") and not shape:
+            # Allow for a return from outside the frame between samples.
+            # The first face we see may already be sitting down.
+            room = {"kw": 7.5, "kh": 3.6, "ox": 0.5, "oy": 0.55}
+            got.append(("auto", auto_box(face, room, c["edges"]), None))
+            continue
+        crop_face = face
+        if (not shape and len(raw["cams"]) > 1 and face[2] < 0.04 and _corner(face) < 0.7
+                and not any(e is not None for e in c.get("edges") or [])):
+            # A distant group in an open shot needs context. Give the
+            # crop more room without moving the tracked face itself.
+            crop_face = [*face[:2], max(0.07, face[2]), max(0.15, face[3])]
+        got.append(("learned" if shape else "auto", auto_box(crop_face, shape, c.get("edges")), None))
+    skip = [src != "fixed" and camlearn.skipped(streamer, c["face"]) for c, (src, *_) in zip(raw.get("cams") or [], got)]
     segs = [(float(t), on) for t, on in raw.get("segs") or []] or [(start, [])]
     out: list = []
     for k, (t, on) in enumerate(segs):
