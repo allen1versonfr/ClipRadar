@@ -128,6 +128,9 @@ else:
 # the stand-in, never a real yt-dlp (CI has one in tools/, which is looked in before PATH)
 _which = engine.which
 engine.which = acquire.which = lambda name: fake_exe if name == "yt-dlp" else _which(name)   # engine's helper, and acquire's reference
+# a format without the < > ^ that cmd.exe would take for redirection or escapes when it runs the stand-in's .bat on Windows
+# (the real yt-dlp.exe isn't a .bat); the stand-in doesn't read it, and test_download.py checks the real ones
+acquire._video_format = lambda _h: "bv*+ba/b"
 # a lookup is a few seconds on YouTube, comments ten or more, the video most of the time, its sound a tenth
 TIMES = dict(LOOKUP_S=0.8, COMMENTS_S=1.5, VIDEO_S=2.5, AUDIO_S=0.8, SOUND_S=0.6)
 os.environ.update(FAKE_INFO=os.path.join(tmp, "info.json"), FAKE_MP4=src_mp4, FAKE_M4A=src_m4a,
@@ -140,8 +143,6 @@ def open_video(name):
     root = tempfile.mkdtemp(prefix="vc_ytw_")
     logs = []
     t0 = time.monotonic()
-    # max_height 0 (Best available): its format, bv*+ba/b, has none of the < > ^ that cmd.exe would take for
-    # redirection or escapes when it runs the stand-in's .bat on Windows (the real yt-dlp.exe isn't a .bat)
     s = engine.acquire("https://www.youtube.com/watch?v=abcdefghijk", root, max_height=0, log=logs.append,
                        early_sound=True, events=False)
     took = time.monotonic() - t0

@@ -167,6 +167,18 @@ try:
     check("the app changed without a new version: not merged", False)
 except SystemExit:
     check("the app changed without a new version: not merged", True)
+# 1/1/2027: release --rides, two fixes sent out as one release
+check("--rides: an app change without a version is merged, and makes no release of its own",
+      dev.releases(["src/render.py", "tests/test_gpu.py"], rides=True) is False)
+try:
+    dev.releases(["src/version.py", "src/render.py"], rides=True)
+    check("--rides with a version of its own: not merged", False)
+except SystemExit as e:
+    check("--rides with a version of its own: not merged", "leave out --rides" in str(e), str(e))
+LOG = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n- a fix\n\n### Development\n- a tool\n\n## [6.73.0] - 01/01/2027\n\n### Added\n- x\n"
+check("[Unreleased]'s app notes are found, not its Development ones", dev.unreleased_app(LOG) == ["Fixed"], dev.unreleased_app(LOG))
+check("... none when it has only Development, or no [Unreleased]",
+      dev.unreleased_app(LOG.replace("### Fixed\n- a fix\n\n", "")) == [] and dev.unreleased_app("## [6.73.0]\n### Fixed\n- y\n") == [])
 
 import sqlite3  # noqa: E402
 c = sqlite3.connect(":memory:")

@@ -5,9 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Development
-Nothing in the app changes: the checks on every pull request get faster, with every check still there.
+## [6.73.2] - 01/01/2027
 
+### Fixed
+- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
+  48, and 61 more clips, are as they were.
+  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
+    room where nothing moves still isn't: it looks the same as a picture on the page.
+  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
+    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
+  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
+    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
+- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
+  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
+  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
+  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
+- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
+- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
+
+### Development
+- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
 - **A round of checks is shorter.** The end-to-end test has a job of its own (it was 13 of the build job's 24 minutes, with the
   installer and install tests waiting behind it), and the media and upload tests run in two halves each. The render jobs no longer
   each run the screens' Vitest tests; one does. The installed Python packages are kept between runs (installed again when
@@ -20,20 +37,15 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
 - **`scripts/dev.py release` waits for the release before it** to be built, instead of stopping.
 - **`scripts/dev.py timings`** says how long a round of checks takes now: the round, each job and the slowest steps.
 
-## [6.73.2] - 01/01/2027
+## [6.73.1] - 01/01/2027
 
 ### Fixed
-- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
-  48, and 61 more clips, are as they were.
-  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
-    room where nothing moves still isn't: it looks the same as a picture on the page.
-  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
-    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
-  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
-    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
-
-### Development
-- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
+- **VOD downloads and live recordings never take a stream's vertical version when there's a horizontal one.** A Twitch
+  Dual Format stream is sent both ways, and at Best available or 2160p the 1080 × 1920 picture could be taken over the
+  1920 × 1080 one. The horizontal versions are now looked at first, at every quality, as the backup download does since
+  6.71.0. A stream that's only vertical still downloads and records.
+- **A 1080p version is no longer skipped because of its format.** H.264 goes first, so a stream whose 1080p only comes in
+  HEVC was taken at 720p. Now H.264 goes first only when it has 1080p too.
 
 ## [6.73.0] - 01/01/2027
 

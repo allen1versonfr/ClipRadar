@@ -51,7 +51,7 @@ MOVED = {
                 "_sidecar_chat", "load_chat", "_chat_games", "game_at", "_yt_chat", "_yt_emoji", "chat_times",
                 # 6.45.0
                 "RETRY_SLEEP", "TDL_CACHE", "TWITCH_PIECE_S", "_DISK_FULL", "_OUTDATED", "_SKIPPED", "_tree_size", "_update_ytdlp", "tdl_video_cmd", "_REFUSED", "tdl_heights",
-                "tdl_listing", "tdl_quality", "_wrong_way_up"],
+                "tdl_listing", "tdl_quality", "_wrong_way_up", "wide_first"],
     "whisper": ["LOW_FIRST", "_wanted", "_caption_waiting", "_whisper_lock", "_whisper_used", "_whisper_busy", "_busy_lock", "WHISPER_IDLE", "WHISPER_KEEP",
                 "whisper_cpu_threads", "release_whisper", "_release_timer", "_release_later",
                 "whisper_available", "_load_whisper", "CARD_REST", "_card_rest", "_CARD_ERROR",
@@ -83,7 +83,7 @@ MOVED = {
                "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph", "without_voice", "_payoff_graph",
                "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM",
                "_AMF_SPEED", "_HW_Q", "_QSV_SPEED",
-               "_graphs_chain", "captions_apart", "text_layers"],      # 6.70.0
+               "_graphs_chain", "captions_apart", "text_layers", "sound_apart"],      # 6.70.0, 6.73.2
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",

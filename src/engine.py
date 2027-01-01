@@ -322,7 +322,7 @@ from acquire import (  # noqa: E402,F401
     _ytdlp_module,
     # 6.45.0
     RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _update_ytdlp, tdl_video_cmd,
-    _REFUSED, tdl_heights, tdl_listing, tdl_quality, _wrong_way_up,
+    _REFUSED, tdl_heights, tdl_listing, tdl_quality, _wrong_way_up, wide_first,
 )
 
 
@@ -367,7 +367,7 @@ from render import (  # noqa: E402,F401
     punch_filter, PUNCH_GAP, PUNCH_MAX, PUNCH_ZOOM, _rate_args, read_through, render_clip, RENDER_PRIORITY, ENDING_MAX, STALL_MAX,
     RENDER_THREADS, RESPONSIVE_CPU_THREADS, RenderOpts, SEEN_LUMA, SEEN_SHARE, SHAPES, _shifted, SPANS_INLINE, SPEEDS, _start_lumas,
     text_width, title_border, TITLE_DEFAULT_Y, wrapped_lines, TITLE_GROW, TITLE_LEAST, TITLE_LINES, TITLE_STYLES, TITLE_TOP, title_top, TITLE_YELLOW,
-    video_encoder, watermark_anchor, watermark_window, _with_rate, _wm_alpha, _graphs_chain, captions_apart, text_layers, WM_POSITIONS, write_srt,
+    video_encoder, watermark_anchor, watermark_window, _with_rate, _wm_alpha, _graphs_chain, captions_apart, text_layers, sound_apart, WM_POSITIONS, write_srt,
     _AMF_SPEED, _HW_Q, _QSV_SPEED,
     W, H, PUNCH_IN, PUNCH_HOLD, PUNCH_OUT, WM_TOP, WM_BOTTOM,
     LOUD_KEYS, _LOUD_JSON, _Loudness, _pre_filters, _target, loudnorm, measure_loudness, parse_loudness,
