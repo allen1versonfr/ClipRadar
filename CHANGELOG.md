@@ -37,6 +37,14 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   it says how many each version has right, which are wrong, and fails when one got worse.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
+## [6.77.0] - 01/01/2027
+
+### Added
+- **A reminder for compilations you make every week or month.** In Compilations, next to its name, pick how often and the day. When
+  it's due, the bar at the bottom says so on every screen, and Compilations opens with the clips since your last one picked
+  already, except any that are in a compilation. A video you had started is left alone, with a button to add them. Making one, or Not this
+  time, clears it until the next. Clip Radar has to be open to remind you; a day you missed is still due when you open it.
+
 ## [6.76.1] - 01/01/2027
 
 ### Fixed

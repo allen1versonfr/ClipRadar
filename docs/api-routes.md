@@ -120,6 +120,7 @@
 | POST | `/api/history/question/remove` |
 | POST | `/api/compilation/plan` |
 | POST | `/api/compilation/chapters` |
+| POST | `/api/compilation/reminder` |
 | POST | `/api/compilation/delete` |
 | POST | `/api/compilation` |
 | POST | `/api/performance/forget` |

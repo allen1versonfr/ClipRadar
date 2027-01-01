@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.76.1" src="https://img.shields.io/badge/version-6.76.1-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.77.0" src="https://img.shields.io/badge/version-6.77.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -78,7 +78,7 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **Updates itself.** When a new release is posted on GitHub, Clip Radar offers it in the app. One click downloads it, installs it and reopens the app.
 - **A week of posts.** Set your posting times once, and Clip Radar posts your clips to TikTok and YouTube Shorts at those times. Schedule shows the week, and you drag a clip to move it.
 - **See what worked.** Results shows your views on TikTok and YouTube, your posts from best to worst, and what your best ones have in common.
-- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there, with YouTube chapters. **Best of last month** fills one in for you, and you're told when a clip was used before.
+- **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there, with YouTube chapters. Make one every week or month, and a reminder says when it’s due, its clips picked already. **Best of last month** fills one in for you, and you're told when a clip was used before.
 - **A memory.** History keeps every moment Clip Radar found, searchable by what was said. **Whole streams** searches everything said on your saved streams and their chat, plays it, and makes clips or a compilation from what you pick.
 - **A page for each streamer.** Streamers shows their streams, clips, notes and best times.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.

@@ -7,6 +7,7 @@ import { useLoad } from '../history/useLoad'
 import { useDraft } from './draft'
 import { Made } from './Made'
 import { Maker } from './Maker'
+import { Due, RemindMe } from './Reminder'
 
 type Tab = 'new' | 'made'
 const TABS: Tab[] = ['new', 'made']
@@ -49,7 +50,9 @@ export function CompilationsView() {
             className={tab === t ? 'on' : ''} onClick={() => setTab(t)} data-testid={`cp-tab-${t}`}>
             {t === 'new' ? 'New' : <>Made{list.length > 0 && <span className="t2 tnum"> {list.length}</span>}</>}</button>)}
         </div>
+        {s.data && <RemindMe r={s.data.reminder} onChanged={reload} />}
       </header>
+      {!!s.data?.reminder.due && !running && <Due r={s.data.reminder} draft={draft} setDraft={setDraft} onPick={() => { setMade(''); setTab('new') }} onChanged={reload} />}
       {s.state === 'error' && <p className="banner err" role="alert">{s.error} <button className="btn sm" onClick={reload}>Try again</button></p>}
       <div id="cp-panel" role="tabpanel" aria-labelledby={`cp-tab-${tab}`} className="cp-panel">
         {tab === 'new'
