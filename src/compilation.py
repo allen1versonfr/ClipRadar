@@ -311,6 +311,75 @@ def _note(name: str, what: dict | None):
         persist.write_json(_notes_file(), d)
 
 
+# ---------------------------------------------------------------- the reminder (6.77.0)
+
+EVERY = ("week", "month")
+
+
+def _reminder_file() -> str:
+    return os.path.join(str(paths.DATA_DIR), "compilation_reminder.json")
+
+
+def _kept_reminder(**change) -> dict:
+    """{"every": "week", "month" or "" for never, "day": 0 (Monday) to 6, or 1 to 28 with 0 for the month's last day, "set": when it was
+    picked, "last": when the newest compilation was started, "skipped": Not this time}, with change saved in it."""
+    with _notes_lock:
+        d = persist.read_json(_reminder_file())
+        d = {"every": "", "day": 0, "set": 0, "last": 0, "skipped": 0, **(d if isinstance(d, dict) else {})}
+        if change:
+            d.update(change)
+            persist.write_json(_reminder_file(), d)
+    return d
+
+
+def _dates(every: str, day: int, now: float) -> tuple:
+    """The newest of the reminder's days that has begun, and the one after it: midnights by this PC's clock."""
+    t = time.localtime(now)
+    at = lambda y, m, d: time.mktime((y, m, d, 0, 0, 0, 0, 0, -1))      # noqa: E731  a day or month past the end rolls over
+    if every == "week":
+        d = t.tm_mday - (t.tm_wday - day) % 7
+        return at(t.tm_year, t.tm_mon, d), at(t.tm_year, t.tm_mon, d + 7)
+    of = lambda m: at(t.tm_year, m, day) if day else at(t.tm_year, m + 1, 0)      # noqa: E731
+    return (of(t.tm_mon), of(t.tm_mon + 1)) if of(t.tm_mon) <= now else (of(t.tm_mon - 1), of(t.tm_mon))
+
+
+def due(now: float | None = None) -> str:
+    """"week" or "month" while that compilation is due, for the bar at the bottom: from its day until one is made or it's skipped."""
+    d = _kept_reminder()
+    if d["every"] not in EVERY:
+        return ""
+    return d["every"] if _dates(d["every"], d["day"], now or time.time())[0] > max(d["set"], d["last"], d["skipped"]) else ""
+
+
+def reminder(now: float | None = None) -> dict:
+    """{"every", "day", "next": its next day, "due": the day it became due or 0, "last", "moments": while it's due, the clips
+    rendered since the last compilation (or in the last week or month, before there is one) that aren't in one yet}."""
+    now = now or time.time()
+    d = _kept_reminder()
+    out = {"every": d["every"], "day": d["day"], "last": d["last"], "next": 0, "due": 0, "moments": []}
+    if d["every"] not in EVERY:
+        return out
+    began, out["next"] = _dates(d["every"], d["day"], now)
+    if due(now):
+        since = d["last"] or began - (7 if d["every"] == "week" else 31) * 86400
+        out.update(due=began, moments=[x["moment_id"] for x in clips(limit=0)["clips"] if x["when"] > since and not x["used"]])
+    return out
+
+
+def set_reminder(body: dict, now: float | None = None) -> dict:
+    """POST /api/compilation/reminder: {"every", "day"}, or {"skip": true} for Not this time."""
+    now = now or time.time()
+    if body.get("skip") is True:
+        _kept_reminder(skipped=now)
+        return reminder(now)
+    every, day = body.get("every"), body.get("day")
+    if every not in ("", *EVERY) or type(day) is not int or not 0 <= day <= (6 if every == "week" else 28):
+        raise ValueError("Pick every week or every month, and a day.")
+    last = _kept_reminder()["last"] or max((x["at"] for x in made()), default=0)
+    _kept_reminder(every=every, day=day, set=now, last=last)
+    return reminder(now)
+
+
 def made_path(name: str) -> str:
     """The file of a compilation by its name, "" when there's none: only what's in the folder itself."""
     if not name or name != os.path.basename(name) or "\\" in name or not name.lower().endswith(".mp4"):
@@ -505,7 +574,7 @@ def state(S) -> dict:
             m["upload"] = _upload(S, m, who, kept)
         except OSError:                 # deleted just now
             pass
-    return {"made": all_, "job": _job[0] if j and j["status"] == "running" else ""}
+    return {"made": all_, "job": _job[0] if j and j["status"] == "running" else "", "reminder": reminder()}
 
 
 def _shape(infos: list) -> str:
@@ -722,10 +791,16 @@ def start(S, body: dict) -> dict:
         raise ValueError("A compilation is being made already. Wait for it to finish.")
 
     def go():
+        began = time.time()                 # a clip rendered while this one is made is new for the next
         try:
             _sweep()
-            return make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job),
-                        censor, model, lang, body.get("best") is True)
+            r = make(ids, name, order, shape, S.job_progress(job, 0, 1), S.job_check(job), S.job_step(job), S.job_logger(job),
+                     censor, model, lang, body.get("best") is True)
+            try:
+                _kept_reminder(last=began)
+            except OSError:
+                pass                        # the video is made: at worst the reminder stays up
+            return r
         finally:
             _making.release()
     try:

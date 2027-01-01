@@ -27,6 +27,7 @@ export function StatusBar({ status, error, queue }: { status: Status | undefined
   // 5.11.0: scheduled posting
   if (status?.posting) tasks.push({ text: `Posting to ${status.posting.platform === 'tiktok' ? 'TikTok' : 'YouTube Shorts'}: ${status.posting.title || 'a clip'}`, href: '#schedule' })
   if (status?.needs_you) tasks.push({ text: `${plural(status.needs_you, 'post')} ${status.needs_you === 1 ? 'needs' : 'need'} you`, href: '#schedule', err: true })
+  if (status?.compilation_due) tasks.push({ text: `Your ${status.compilation_due}ly compilation is due`, href: '#compilations' })
   if (!tasks.length && status?.next_post != null) {
     tasks.push({ text: `Next post ${new Date(status.next_post * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, href: '#schedule' })
   }

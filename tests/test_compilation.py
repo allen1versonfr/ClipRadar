@@ -8,6 +8,7 @@
   - Delete waits for a file that's let go shortly after (6.44.2); one that stays open is refused and kept
   - its chapters start where the clips do in the finished file, and are left out when YouTube wouldn't take them (6.61.0)
   - a clip in it twice, or in an earlier compilation, is said and still goes in; Best of last month (6.61.0)
+  - the reminder (6.77.0): weekly or monthly, due from its day until one is made or it's skipped
   - cancelled, or broken: nothing half-made is left; a name already there isn't overwritten
 
   python tests/test_compilation.py
@@ -182,6 +183,35 @@ def chapters_and_again(red, green, blue):
     check("in February, January", compilation.last_month("zed", at(2027, 2, 28))["moments"] == [7100])
     check("a month with none says so", "No clips of zed" in refused(lambda: compilation.last_month("zed", at(2026, 6, 1))))
     check("no streamer is refused", refused(lambda: compilation.last_month("")))
+
+    # 6.77.0: the reminder
+    day = lambda *d: time.mktime((*d, 0, 0, 0, 0, 0, -1))      # noqa: E731
+    dates = lambda every, n, *d: compilation._dates(every, n, at(*d))      # noqa: E731
+    check("weekly: today counts, and across a new year", dates("week", 4, 2027, 1, 1) == (day(2027, 1, 1), day(2027, 1, 8))
+          and dates("week", 3, 2027, 1, 1) == (day(2026, 12, 31), day(2027, 1, 7)), dates("week", 3, 2027, 1, 1))
+    check("monthly, before and after its day", dates("month", 15, 2027, 1, 10) == (day(2026, 12, 15), day(2027, 1, 15))
+          and dates("month", 15, 2026, 12, 20) == (day(2026, 12, 15), day(2027, 1, 15)), dates("month", 15, 2027, 1, 10))
+    check("the last day of a month, however long it is", dates("month", 0, 2027, 2, 28) == (day(2027, 2, 28), day(2027, 3, 31))
+          and dates("month", 0, 2027, 3, 1) == (day(2027, 2, 28), day(2027, 3, 31)), dates("month", 0, 2027, 3, 1))
+    c = sqlite3.connect(db)
+    with c:
+        c.execute("UPDATE versions SET rendered_at=? WHERE moment_id=7100", (at(2027, 1, 2),))
+    c.close()
+    compilation._kept_reminder(last=at(2027, 1, 1))
+    got = compilation.set_reminder({"every": "month", "day": 5}, at(2027, 1, 5))
+    check("picked on its own day, it starts with the next one", got["due"] == 0 and got["next"] == day(2027, 2, 5) and compilation.due(at(2027, 2, 4)) == "", got)
+    got = compilation.reminder(at(2027, 2, 6))
+    check("due from its day, with the clips since the last one", compilation.due(at(2027, 2, 6)) == "month" and got["due"] == day(2027, 2, 5)
+          and got["moments"] == [7100], got)
+    compilation.set_reminder({"skip": True}, at(2027, 2, 6))
+    check("Not this time: quiet until the next one", compilation.due(at(2027, 3, 4)) == "" and compilation.due(at(2027, 3, 5)) == "month")
+    compilation._kept_reminder(last=at(2027, 3, 6))
+    check("one made: quiet until the next one", compilation.due(at(2027, 4, 4)) == "" and compilation.due(at(2027, 4, 5)) == "month")
+    check("no clip that's in a compilation already", 6002 not in compilation.reminder(at(2027, 4, 5))["moments"] and compilation.reminder(at(2027, 4, 5))["moments"] == [])
+    for bad in ({"every": "day", "day": 1}, {"every": "week", "day": 7}, {"every": "month", "day": 29}, {"every": "month"}, {"every": "week", "day": True}):
+        check(f"{bad} is refused", refused(lambda bad=bad: compilation.set_reminder(bad)))
+    compilation.set_reminder({"every": "", "day": 0})
+    check("Never: never due", compilation.due(at(2030, 1, 1)) == "" and compilation.reminder(at(2030, 1, 1))["moments"] == [])
 
 
 def main():

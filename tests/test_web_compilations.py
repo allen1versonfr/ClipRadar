@@ -419,6 +419,16 @@ with sync_playwright() as pw:
     check("its last one can still be moved", until(lambda: order()[-1] != 349 or order()[-2] == 349, True))
     page.get_by_role("button", name="Take all out").click()
 
+    # 6.77.0: the reminder, left due for the sizes below
+    t("cp-every").select_option("month")
+    t("cp-day").select_option("0")
+    check("the reminder says when the next one is", until(lambda: t("cp-next").is_visible(), True) and compilation.reminder()["every"] == "month")
+    compilation._kept_reminder(set=1, last=now - 100 * 86400)
+    page.reload()
+    picked = len(compilation.reminder()["moments"])
+    check("due: the clips since the last one are picked already", until(lambda: t("cp-item").count(), picked) == picked > 0, (t("cp-item").count(), picked))
+    check("the bar at the bottom says so", until(lambda: page.get_by_role("link", name="Your monthly compilation is due").count(), 1) == 1)
+
     for w, h in ((1920, 1009), (1100, 700), (650, 700), (390, 800)):
         page.set_viewport_size({"width": w, "height": h})
         for tab in ("new", "made"):

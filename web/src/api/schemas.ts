@@ -259,6 +259,8 @@ export const Status = z.looseObject({
   needs_you: z.number().default(0),
   next_post: z.number().nullish(),
   posting: z.looseObject({ platform: z.string(), title: z.string().default('') }).nullish(),
+  /** 6.77.0: which compilation is due, by the reminder in Compilations */
+  compilation_due: z.enum(['', 'week', 'month']).catch('').default(''),
 })
 export type Status = z.infer<typeof Status>
 
@@ -1515,7 +1517,12 @@ export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number
   /** 6.37.0: what the upload buttons work on, as an Exports clip */
   upload: QueueItem.optional() })
 export type MadeCompilation = z.infer<typeof MadeCompilation>
+/** 6.77.0: the reminder (compilation.reminder). day: 0 (Monday) to 6, or 1 to 28 with 0 for the month's last day; moments: the clips for the one that's due */
+export const Reminder = z.looseObject({ every: z.enum(['', 'week', 'month']).catch(''), day: z.number(), next: z.number(), due: z.number(), last: z.number(),
+  moments: z.array(z.number()) })
+export type Reminder = z.infer<typeof Reminder>
 export const Compilations = z.looseObject({ made: z.array(MadeCompilation).default([]), job: z.string().default(''),
+  reminder: Reminder.default({ every: '', day: 0, next: 0, due: 0, last: 0, moments: [] }),
   uploads: Queue.shape.uploads })
 export type Compilations = z.infer<typeof Compilations>
 

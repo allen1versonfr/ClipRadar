@@ -369,6 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                 "running": S.busy(),
                 # 5.11.0: scheduled posting, for the rail's badge and the status bar
                 "needs_you": poster.needs_count(S), "next_post": poster.next_post(S),
+                "compilation_due": compilation.due(),          # 6.77.0: the reminder in Compilations
                 "posting": next(({"platform": pl, "title": it_.get("title", "")} for it_, pl, pp in poster.posts(S)
                                  if pp.get("state") == "posting"), None),
                 "live": (live_glue.live_active().id if live_glue.live_active() else ""),
@@ -1279,6 +1280,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/compilation/chapters":
             # 6.61.0: the description as it's typed, its chapters checked against YouTube's rules
             return self._json(compilation.check_description(str(body.get("name") or ""), str(body.get("description") or "")[:5000]))
+        if p == "/api/compilation/reminder":
+            try:
+                return self._json(compilation.set_reminder(body))
+            except ValueError as e:
+                return self._err(str(e))
         if p == "/api/compilation/delete":
             try:
                 compilation.delete(str(body.get("name") or ""), S)
