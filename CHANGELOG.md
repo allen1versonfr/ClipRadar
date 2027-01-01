@@ -3,6 +3,15 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.72.0] - 01/01/2027
+
+### Changed
+- **Clips with both captions and a title render faster again, with the same picture.** 6.70.0 drew the captions beside the
+  cropping, blur and colours; now the title is drawn beside the captions too, instead of right after them. Measured on an
+  RX 7600 XT with a 1080p60 video while two streams were being recorded: a Square blur clip renders at 2.2 times real time
+  instead of 1.9 (the middle of ten pairs). Clips without captions or without a title, and clips that open with the payoff,
+  are as before. A render that fails this way is made again the way it was before.
+
 ## [6.70.1] - 01/01/2027
 
 ### Fixed
