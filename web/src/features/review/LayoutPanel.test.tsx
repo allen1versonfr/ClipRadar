@@ -92,6 +92,24 @@ describe('Layout › Facecam › Follow by itself (6.16.0)', () => {
     expect(screen.queryAllByTestId('rv-cambox')).toHaveLength(0)        // 6.67.1: not the box from another video
     expect(screen.queryByTestId('rv-add-cam')).toBeNull()
   })
+  it('6.68.1: a box drawn while it is still looking is kept, and is the correction of what is found', () => {
+    const fix = vi.fn(), at = (cams: Cams | null, busy: boolean) => <ToastProvider><Auto cams={cams} busy={busy} onFix={fix} /></ToastProvider>
+    const v = render(at(null, true))
+    dragBox(60, 0, 100, 40)
+    expect(screen.getAllByTestId('rv-cambox')).toHaveLength(1)
+    expect(fix).not.toHaveBeenCalled()
+    v.rerender(at(found(), false))
+    expect(fix.mock.calls).toEqual([[{ do: 'move', face: [0.85, 0.15, 0.05, 0.1], box: [0.6, 0, 0.4, 0.4] }, expect.any(Function)]])
+    expect(fix.mock.calls[0]![1](found().segs)[0].rects).toHaveLength(2)
+    v.unmount()
+    fix.mockClear()
+    const w = render(at(null, true))                                 // nothing found: it's the box that's used
+    dragBox(0, 0, 40, 40)
+    w.rerender(at(found({ segs: [], reason: 'No face found' }), false))
+    expect(fix).not.toHaveBeenCalled()
+    expect(last.cam).toEqual([0, 0, 0.4, 0.4])
+    expect(screen.getAllByTestId('rv-cambox')).toHaveLength(1)
+  })
   it('nothing found, or Fixed: your own box, as before, and it teaches', () => {
     const fix = vi.fn()
     const v = render(<ToastProvider><Auto cams={found({ segs: [], reason: 'No face found' })} onFix={fix} /></ToastProvider>)

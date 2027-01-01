@@ -54,7 +54,7 @@ export const mostCams = (segs: CamSeg[] | null | undefined) => Math.max(0, ...(s
 /** The settings with these boxes in place of the drawn ones. */
 export const withCams = (o: RenderOpts, rects: number[][]): RenderOpts => (rects.length ? { ...o, cam: rects[0]!, cams: rects.slice(1) } : o)
 
-const holds = (box: number[], f: number[] | null | undefined) =>
+export const holds = (box: number[], f: number[] | null | undefined) =>
   !!f && f[0]! >= box[0]! && f[0]! <= box[0]! + box[2]! && f[1]! >= box[1]! && f[1]! <= box[1]! + box[3]!
 /** The correction that a box dragged in the picker is: of a box you added, or of the camera it's around. Around another of
  *  the cameras found, it's that one's (6.41.0: it was kept for the one selected, and then put on it in every clip). */

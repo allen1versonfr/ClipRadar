@@ -1317,7 +1317,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     onTry={key => { hushSounds(); void playSound(key, (player.current?.userMuted() ? 0.6 : player.current?.level() ?? 1) * Number(eo.sfx_volume ?? 100) / 100) }}
                     onSeek={t => { const vid = getVideo(); if (vid) { vid.currentTime = clamp(t, c.start, c.end - 0.05); void vid.play().catch(() => {}) } }}
                     onFolder={() => { api(Ok, '/api/sfx/folder', {}).then(() => toast('Put your sounds in the folder that opened, then come back here.')).catch(e => toast(err(e), 'err')) }} />}
-              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameUrl={layoutFrame?.url ?? ''} frameAt={layoutFrame?.at ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
+              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} clip={keyOf(c)} thumb={c.thumb} frameUrl={layoutFrame?.url ?? ''} frameAt={layoutFrame?.at ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
                                                 cams={camBox.cams} near={camBox.near} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}

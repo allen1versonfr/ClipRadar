@@ -6,7 +6,7 @@ import { Help, Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { RENDER_DEFAULTS, type RenderOpts } from '../../prefs'
 import { FONTS, fontCss } from '../watermark/geometry'
-import { boxesAt, type Cams, camsAt, type Fix, followsCams, moveFix, removeFix } from './cams'
+import { boxesAt, type Cams, camsAt, type Fix, followsCams, holds, moveFix, removeFix } from './cams'
 import { camRects, layoutOf, MAX_CAMS, MAX_TEXT_SIZE } from './draw'
 import { LOOKS } from './look'
 import { LookPicker } from './LookPicker'
@@ -243,8 +243,8 @@ const CAM_TRACK: Array<[string, string, string]> = [
     + 'Fix a box by dragging: Clip Radar remembers how you cut it for this streamer. Where no face is found, the box you drew is used.'],
   ['off', 'Fixed', 'The box stays exactly where you draw it, in every clip.']]
 
-export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, near = null, camsBusy = false, onFix }: {
-  opts: RenderOpts; set: SetOpts; pid: string; frameAt: number; frameUrl?: string | undefined
+export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, near = null, camsBusy = false, onFix }: {
+  opts: RenderOpts; set: SetOpts; pid: string; clip?: string; frameAt: number; frameUrl?: string | undefined
   /** a picture of the clip, for the Look choices */
   thumb?: string; framePresets: Preset[]; trackNote: string
   onSavePresets: (list: Preset[]) => Promise<void>
@@ -266,14 +266,25 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
   const seg = auto && onFix ? camsAt(cams?.segs ?? near, shownAt) : null
   const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.67.1)
   const [draft, setDraft] = useState<number[] | null>(null)          // a found box being dragged
-  const rects = seg ? boxesAt(seg, shownAt) : looking ? [] : camRects(opts)
+  const rects = seg ? boxesAt(seg, shownAt) : looking ? (draft ? [draft] : []) : camRects(opts)
   // which facecam the box you drag is for (Cam 1 is `cam`, the others are `cams`)
   const [camAt, setCamAt] = useState(0)
-  const ci = Math.min(camAt, rects.length - 1), cam = draft ?? rects[ci]!
+  const ci = Math.max(0, Math.min(camAt, rects.length - 1)), cam = draft ?? rects[ci] ?? camRects(opts)[0]!
   /** The boxes with this stretch of the clip changed, shown until the clip has been worked out again. */
   const patched = (change: (s: CamSeg) => CamSeg) => (segs: CamSeg[]) => segs.map(s => (s === seg ? change(s) : s))
-  const setCam = (box: number[], save = true) => seg ? setDraft(box) : ci === 0 ? set({ cam: box }, save)
+  const setCam = (box: number[], save = true) => seg || looking ? setDraft(box) : ci === 0 ? set({ cam: box }, save)
     : set({ cams: rects.slice(1).map((r, i) => (i === ci - 1 ? box : r)) }, save)
+  // A box drawn while the clip is looked at is your correction of what's found, once it is (6.68.1).
+  const early = useRef<{ clip: string; box: number[] } | null>(null)
+  useEffect(() => {
+    const e = early.current
+    if (!e || (looking && e.clip === clip)) return
+    early.current = null
+    setDraft(null)
+    if (!seg || e.clip !== clip) return
+    const i = Math.max(0, seg.faces.findIndex(f => holds(e.box, f))), f = moveFix(seg, i, e.box)
+    if (f) onFix!(f, patched(s => ({ ...s, rects: s.rects.map((r, j) => (j === i ? e.box : r)), moves: s.moves?.map((m, j) => (j === i ? [] : m)) })))
+  }, [looking, clip])
   function addCam() {
     // a new box in a corner the others don't use, to drag onto the next camera
     const spots = [[0.75, 0, 0.25, 0.25], [0, 0.75, 0.25, 0.25], [0.75, 0.75, 0.25, 0.25], [0, 0, 0.25, 0.25]]
@@ -361,7 +372,7 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
         <div className="fld">Facecam
           {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => { setDraft(null); set({ cam_track: v }) }} />}
           <div ref={picker} className="rv-picker" data-testid="rv-picker"
-               onPointerDown={e => { if (!image || looking) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
+               onPointerDown={e => { if (!image) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
                onPointerMove={e => {
                  const d = drag.current
                  if (!d) return
@@ -371,12 +382,16 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
                onPointerUp={() => {
                  const d = drag.current
                  drag.current = undefined
-                 if (!d || looking) return
+                 if (!d) return
                  const small = cam[2]! < 0.03 || cam[3]! < 0.03
                  if (seg) {
                    const f = !small && draft ? moveFix(seg, ci, draft) : null
                    if (f) onFix!(f, patched(s => ({ ...s, rects: s.rects.map((r, i) => (i === ci ? draft! : r)), moves: s.moves?.map((m, i) => (i === ci ? [] : m)) })))
                    setDraft(null)
+                 } else if (looking) {
+                   early.current = small ? null : { clip, box: cam }
+                   if (small) setDraft(null)
+                   else set({ cam, layout_auto: false })          // and used if nothing's found
                  } else if (small) setCam(d.prev)
                  else {
                    set({ layout_auto: false })          // you drew the camera box: kept for the next video too
