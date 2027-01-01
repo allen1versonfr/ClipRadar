@@ -17,6 +17,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   name. A full VOD whose project folder is gone is known by its file's name. A video whose length shows it was linked to the wrong
   upload is no longer offered.
 
+## [6.70.1] - 01/01/2027
+
+### Fixed
+- **Pick a layout with a facecam and the box is on the facecam, by itself.** With Follow by itself on, Cam + game, Cam only and
+  Square blur cam only first showed the last box you drew, from any video, and often kept it. On 50 real clips with a webcam, 43
+  now get a box on exactly the webcam (every webcam in the clip, and nothing else), up from 2. Why it kept coming back: earlier
+  fixes were measured on a clean setup, and these only go wrong once the app has been used for a while:
+  - A box drawn on one video is a setting for all of them, and it beat what was found in the clip. It's now used only when nothing
+    is found, or with Fixed.
+  - Boxes you corrected on other videos changed the size of the box even when the webcam's own border had been measured, and cut
+    the webcam. A measured border now wins; a correction on the same video still wins over that.
+  - Every moment of a live stream got the first moment's answer about where the facecam is. Each has its own now.
+- **No box from another video while the clip is looked at.** The Layout tab and the preview wait for the facecam, and say so. The
+  look starts when you open the Layout tab, before you pick a layout, so the box is often there right away. A box you draw in the
+  meantime is kept, and corrects what's found.
+- **A door or a mirror behind the streamer isn't taken for the webcam's edge**, and someone sitting very still isn't
+  taken for a photo.
+
+### Known
+- **Seven of the 50 clips are still wrong:** the camera inside a stream being watched instead of the streamer's own (2), a call with
+  two people side by side, a dark room, a webcam bottom right that isn't found, a guest boxed without the streamer, and extra boxes
+  on avatars. Drag the box there to fix it.
+
+### Development
+- The facecam tests now run on a setup that has been used: an old drawn box, shapes learned on other videos, and a layout without a
+  facecam before one with it. 6.67.0 fails 15 of these checks.
+
 ## [6.70.0] - 01/01/2027
 
 ### Changed
