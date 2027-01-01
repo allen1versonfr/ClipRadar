@@ -598,6 +598,28 @@ with open(script, "a", encoding="utf-8") as f:
 p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "lab", script], capture_output=True, text=True, encoding="utf-8")
 check("a script that breaks says so", p.returncode == 1 and "ValueError: broken" in p.stderr, p.stderr[-500:])
 
+# estimate (6.73.0): the views estimate on a performance.json, read only
+perf = os.path.join(tempfile.mkdtemp(prefix="vc_perf_"), "performance.json")
+t0 = 1_780_000_000
+fake = {}
+for i in range(60):
+    v1 = 100 + (i * 37) % 400
+    fake[f"tiktok:{i}"] = {"platform": "tiktok", "account": "tiktok:me", "posted_at": t0 + i * 14400, "state": "done",
+                           "snaps": [{"m": "1h", "age_h": 1.1, "t": t0 + i * 14400 + 3960, "views": v1},
+                                     {"m": "1d", "age_h": 25, "t": t0 + i * 14400 + 90000, "views": v1 * 4},
+                                     {"m": "7d", "age_h": 169, "t": t0 + i * 14400 + 608400, "views": v1 * (6 + i % 5)}]}
+with open(perf, "w", encoding="utf-8") as f:
+    json.dump({"posts": fake}, f)
+before = os.path.getmtime(perf)
+p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "estimate", perf], capture_output=True, text=True,
+                   encoding="utf-8")
+check("estimate: how the guesses did at each check, on the owner's posts", p.returncode == 0 and "60 Shorts with a 7-day reading" in p.stdout
+      and "at 1 hour" in p.stdout and "landed in the range" in p.stdout and os.path.getmtime(perf) == before, p.stdout + p.stderr[-800:])
+p = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "dev.py"), "estimate", perf + ".none"], capture_output=True,
+                   text=True, encoding="utf-8")
+check("estimate: no file, says so", p.returncode != 0 and "no performance.json" in (p.stdout + p.stderr), p.stderr[-300:])
+
+
 # 1/1/2027: timings reads the newest passing runs and says how long a round, each job and the slowest steps take
 def times_gh(*a, ok=True):
     path = a[1]
