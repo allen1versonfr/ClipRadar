@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PerfNeeded, PerfPost, PerfResults } from '../../api/schemas'
-import { SPANS, against, beforeLine, bestFirst, groupViews, inSpan, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLabelAt, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
+import { PerfNeeded, PerfPost, PerfResults, type PerfEstimate } from '../../api/schemas'
+import { estimateLines, headingFor, range, scoreLine, SPANS, against, beforeLine, bestFirst, groupViews, inSpan, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, postsPerDay, groupPosts, niceMax, pausedLine, searchNote, spanBefore, summary, usualFor, usualLabelAt, usualLine, usualRange, VIEW_SPANS, viewTotals, whyNeeded } from './results'
 
 const post = (o: Record<string, unknown>) => PerfPost.parse({ key: 'tiktok:1', platform: 'tiktok', ...o })
 const need = (o: Record<string, unknown>) => PerfNeeded.parse({ item: 'q', platform: 'tiktok', ...o })
@@ -205,4 +205,35 @@ describe("the usual's label on a post's chart (6.44.1)", () => {
     expect(usualLabelAt(at([42, 40, 38, 37]), 45)).toEqual({ x: 38, y: 57 }))
   it('stays inside the drawing for a post with no readings', () =>
     expect(usualLabelAt([], 105)).toEqual({ x: 38, y: 101 }))
+})
+
+describe('the views estimate (6.73.0)', () => {
+  const est = (o: Partial<PerfEstimate> = {}): PerfEstimate =>
+    ({ at: '6h', hours: 6, low: 9100, mid: 12000, high: 18400, n: 240, early: false, steps: [], final: null, landed: null, ...o })
+  const p = (o: Record<string, unknown> = {}) => post({ estimate: est(), state: 'collecting', ...o })
+  it('writes a range the way counts are written', () => {
+    expect(range({ low: 9100, high: 18400 })).toBe('9.1k to 18.4k')
+    expect(range({ low: 900, high: 900 })).toBe('900')
+  })
+  it('puts a quiet line under a post still in its first week, and none once the week is done or it is gone', () => {
+    expect(headingFor(p())).toBe('heading for 9.1k to 18.4k')
+    expect(headingFor(p({ estimate: est({ final: 14000 }) }))).toBe('')
+    expect(headingFor(p({ state: 'gone' }))).toBe('')
+    expect(headingFor(p({ estimate: null }))).toBe('')
+  })
+  it('says the range, the likely number, and when it narrows next', () => {
+    const l = estimateLines(est())
+    expect(l.head).toBe('9.1k to 18.4k at 7 days')
+    expect(l.body).toBe('Most likely about 12k. Guessed at 6 hours; the range narrows at 12 hours.')
+    expect(estimateLines(est({ at: '1d' })).body).toContain('where it stops changing')
+    expect(estimateLines(est({ early: true, n: 22 })).body).toContain("An early guess: it's from 22 posts")
+  })
+  it('once the week is done, says what it got and whether it landed', () => {
+    expect(estimateLines(est({ at: '1d', final: 14000, landed: true })))
+      .toEqual({ head: 'Guessed 9.1k to 18.4k at 1 day', body: 'It got 14k at 7 days. It landed in the range.' })
+    expect(estimateLines(est({ final: 30000, landed: false })).body).toContain('ended above the range')
+  })
+  it("says how its last guesses did", () =>
+    expect(scoreLine({ platform: 'tiktok', at: '6h', words: '6 hours', guesses: 30, landed: 24, off: 0.224, n: 240 }))
+      .toBe('At 6 hours, 24 of its last 30 guesses landed in the range; the middle one was usually 22% off.'))
 })

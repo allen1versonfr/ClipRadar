@@ -2123,6 +2123,8 @@ def start(port: int = PORT):
         ledger.start()          # 6.1.0: the ledger's writer; the first import runs in the background, below normal
         import streamers
         streamers.link_soon(delay=45.0)        # 6.13.0: YouTube channels of streamers it knows, once start-up has settled
+        import viewsestimate
+        viewsestimate.warm_soon(delay=60.0)    # 6.73.0: the views estimate's fits, so Results has them when opened
     return srv, f"http://127.0.0.1:{port}"
 
 
