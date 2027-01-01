@@ -185,7 +185,8 @@ serial = TIMES["LOOKUP_S"] * 3 + TIMES["VIDEO_S"] + TIMES["AUDIO_S"] + TIMES["CO
 alongside = TIMES["LOOKUP_S"] + TIMES["VIDEO_S"]
 print(f"  opened in {took:.1f} s (one after the other: about {serial:.1f} s; the link check and the video alone: "
       f"{alongside:.1f} s)", flush=True)
-check("it takes about as long as the link check and the video, not everything added up", took < alongside + 2.5,
+# starting the stand-ins takes 2.4 to 2.9 s on the owner's PC; the limit stays under the sum of the waits alone
+check("it takes about as long as the link check and the video, not everything added up", took < alongside + 3.3,
       round(took, 2))
 
 # the video's download got to the sound first: it's left alone, and nothing breaks

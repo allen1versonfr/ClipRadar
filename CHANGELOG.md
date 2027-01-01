@@ -31,6 +31,9 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   committed is in the way.
 - **`scripts/dev.py clean` finds more that's finished:** song files left by checks no longer keep a checkout, nor does being at
   an earlier commit of a merged pull request. Without `--yes` it also lists the branches of the checkouts that would go.
+- **`scripts/dev.py release` tests the merge more fairly.** It builds the screens before tests that open them in a browser, and a
+  test that fails for a tool the PC doesn't have (FFmpeg, yt-dlp, ...) is skipped and named, instead of stopping the merge.
+- The YouTube speed test allows a little more time: the owner's PC was right at its limit.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
 ## [6.73.1] - 01/01/2027

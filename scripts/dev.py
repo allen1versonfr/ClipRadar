@@ -6,7 +6,9 @@ installer nor the portable version has it.
   python scripts/dev.py update                  brings the main checkout up to GitHub's main. Changes nothing when it's on another
                                                 branch, has commits of its own, or a file in the way that isn't committed
   python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time, the
-                                                slowest first. --exact: only the file with exactly that name
+                                                slowest first. --exact: only the file with exactly that name.
+                                                --skip-missing (what release uses): one that fails and names a tool this
+                                                PC doesn't have (FFmpeg, yt-dlp, ...) is said to be skipped, not failed
   python scripts/dev.py web                     type check, unit tests and build of the screens: all three, also when one fails
   python scripts/dev.py bump X.Y.Z [PART ...]   the version, the README badge, the changelog heading and the routes list. PART:
                                                 its parts there, like Changed Fixed (Added for X.Y.0, else Fixed). Warns when
@@ -240,7 +242,15 @@ def slowest_first(files: list, took: dict) -> list:
     return sorted(files, key=lambda f: -took.get(os.path.basename(f), 1e9))
 
 
-def test(names: list, exact: bool = False, low: bool = False) -> int:
+TOOLS = ("ffmpeg", "ffprobe", "yt-dlp", "TwitchDownloaderCLI")
+
+
+def lacking(source: str, path: str) -> list:
+    """The tools a test file names that aren't on this PATH."""
+    return [t for t in TOOLS if t.lower() in source.lower() and not shutil.which(t, path=path)]
+
+
+def test(names: list, exact: bool = False, low: bool = False, skip_missing: bool = False) -> int:
     if exact and not names:
         raise SystemExit("--exact needs a name.")
     files = pick(sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py"))), names, [] if names else changed_files(), exact)
@@ -255,17 +265,18 @@ def test(names: list, exact: bool = False, low: bool = False) -> int:
         took = {}
     quick = sum(took.get(os.path.basename(f), QUICK) for f in files) < QUICK
     with contextlib.nullcontext() if quick else alone(f"{len(files)} test files"):
-        bad = _test(slowest_first(files, took), took, low)
+        bad, skipped = _test(slowest_first(files, took), took, low, skip_missing)
     with contextlib.suppress(OSError):          # another session saving at the same moment: its times are as good
         with open(f"{times}.{os.getpid()}", "w", encoding="utf-8") as fh:
             json.dump(took, fh, indent=1, sort_keys=True)
         os.replace(fh.name, times)
-    print(f"{len(files) - bad} of {len(files)} passed.")
+    print(f"{len(files) - bad - len(skipped)} of {len(files)} passed."
+          + (f" SKIPPED, not tested here: {', '.join(skipped)}." if skipped else ""))
     return 1 if bad else 0
 
 
-def _test(files: list, took: dict, low: bool) -> int:
-    """Runs them and puts how long each took in took. How many failed."""
+def _test(files: list, took: dict, low: bool, skip_missing: bool = False) -> tuple:
+    """Runs them and puts how long each took in took. (How many failed, the names of those skipped for a missing tool)."""
     env, logs, most = test_env(), tempfile.mkdtemp(prefix="cr_tests_"), 45 if low else 15
 
     def one(f: str) -> tuple:
@@ -276,10 +287,16 @@ def _test(files: list, took: dict, low: bool) -> int:
             except subprocess.TimeoutExpired:
                 code = f"stopped after {most} minutes"
         return f, code, time.monotonic() - t0, log
-    bad = 0
+    bad, skipped = 0, []
     with concurrent.futures.ThreadPoolExecutor(1 if low else 3) as ex:
         for done in concurrent.futures.as_completed([ex.submit(one, f) for f in files]):
             f, code, secs, log = done.result()
+            # after it ran: one that only names a tool, or has a stand-in for it, passes without it
+            need = lacking(Path(f).read_text(encoding="utf-8"), env["PATH"]) if code and skip_missing else []
+            if need:
+                skipped.append(os.path.basename(f))
+                print(f"[skipped] {os.path.basename(f)}: it fails here, without {' and '.join(need)}. All of it: {log}", flush=True)
+                continue
             print(f"[{'ok' if code == 0 else 'FAILED'}] {os.path.basename(f)} ({secs:.0f} s)", flush=True)
             if code == 0:
                 took[os.path.basename(f)] = round(secs, 1)
@@ -287,7 +304,7 @@ def _test(files: list, took: dict, low: bool) -> int:
                 bad += 1
                 with open(log, encoding="utf-8", errors="replace") as fh:
                     print("\n".join("    " + ln for ln in why(fh.read())) + f"\n    exit {code}, all of it: {log}", flush=True)
-    return bad
+    return bad, skipped
 
 
 def web() -> int:
@@ -810,6 +827,16 @@ def too_low(v: str, now: str) -> str:
     return f"It's {v} and main is {'already' if v == now else 'further, at'} {now}: python scripts/dev.py renumber, in its checkout."
 
 
+def build_screens(path: str) -> None:
+    """The screens of a checkout that has none yet, for its browser tests."""
+    print("Building the screens, which its browser tests open.", flush=True)
+    link_packages(path)
+    with alone("the screens' build"):
+        p = subprocess.run("npm run build", cwd=os.path.join(path, "web"), shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode:
+        raise SystemExit(f"Not merged. With the newest main in it, the screens don't build:\n{(p.stdout + p.stderr)[-4000:]}")
+
+
 def try_merge(pr: str, head: str, newest: str) -> None:
     """Tests head merged into the newest main, in a checkout of its own. Not when main is in it already: its checks ran on that."""
     out("git", "fetch", "-q", "origin", f"pull/{pr}/head")
@@ -830,7 +857,9 @@ def try_merge(pr: str, head: str, newest: str) -> None:
         if any(f.startswith("web/") for f in changed):
             link_packages(path)
             todo.append(["web"])
-        todo += [["test", "--exact", *tests]] if tests else []
+        elif any("playwright" in Path(path, "tests", t).read_text(encoding="utf-8") for t in tests):
+            build_screens(path)         # web builds them too, when it runs
+        todo += [["test", "--exact", "--skip-missing", *tests]] if tests else []
         for cmd in todo:
             if subprocess.run([sys.executable, os.path.join(path, "scripts", "dev.py"), *cmd], cwd=path).returncode:
                 raise SystemExit(f"Not merged. With the newest main in it, {cmd[0]} fails: merge main into its branch and fix it there.")
@@ -1340,6 +1369,7 @@ def main(argv: list) -> int:
     p = sub.add_parser("test", parents=[low])
     p.add_argument("names", nargs="*")
     p.add_argument("--exact", action="store_true")
+    p.add_argument("--skip-missing", action="store_true")
     sub.add_parser("web", parents=[low])
     p = sub.add_parser("bump")
     p.add_argument("version")
@@ -1395,7 +1425,7 @@ def main(argv: list) -> int:
     def heavy(what: str, run) -> int:
         with alone(what):
             return run()
-    return {"tree": lambda: tree(a.name, a.branch), "update": update, "test": lambda: test(a.names, a.exact, a.low), "web": web,
+    return {"tree": lambda: tree(a.name, a.branch), "update": update, "test": lambda: test(a.names, a.exact, a.low, a.skip_missing), "web": web,
             "bump": lambda: bump(a.version, tuple(a.parts)), "renumber": lambda: renumber(a.version), "check": check,
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr, rides=a.rides), "timings": lambda: timings(a.days),
             "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),
