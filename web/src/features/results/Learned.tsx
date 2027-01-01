@@ -8,7 +8,7 @@ import { SHORTS } from './results'
 // wording rules; this file only lays them out.
 
 export const WORKING_TIP = 'Clip Radar compares your posts that did better than your usual with those that didn\'t: what '
-  + 'the moment had, the kind of title, the length, the streamer, the game and the edit settings. Only differences that hold '
+  + 'the moment had, the kind of title, the length, whether it opened with the payoff, the streamer, the game and the edit settings. Only differences that hold '
   + 'up across enough posts are shown. A clear pattern has at least 15 posts on each side and a difference chance would make '
   + 'less than 1 time in 20, counting every comparison tried; an early sign is weaker and could still go away. It can\'t '
   + 'tell why a post did well, so read these as hints.'

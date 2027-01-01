@@ -30,7 +30,7 @@ MIN_LEFT = 5.0     # seconds: a moment cut short by the end of the saved stream,
 # moment's own video (sounds, words, content fixes) is moved in to_vod
 CARRY = ("state", "title", "titles", "description", "hashtags", "emoji", "post", "postText", "reason", "quality",
          "vibe", "manual", "userTrim", "userTitle", "userPost", "title_a", "title_b", "title_b_named", "gain",
-         "noCaptions", "noWatermark", "score", "feat", "parts", "kind", "skipWhy", "foundBy", "auto_title", "title_src")
+         "noCaptions", "noWatermark", "payoff", "score", "feat", "parts", "kind", "skipWhy", "foundBy", "auto_title", "title_src")
 
 
 def save(live_dir: str, clips: list):
