@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../../api/client'
-import { CancelAnswer, JobStarted, Ok, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
+import { CancelAnswer, ChapterCheck, JobStarted, Ok, SegChapters, SegCleared, SegSaved, Segments, type SegEdit, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { ContextMenu, type MenuAt } from '../../components/ContextMenu'
 import { useConfirm } from '../../components/Confirm'
@@ -10,7 +10,7 @@ import { usePoll } from '../../hooks/usePoll'
 import { plural } from '../../format'
 import { getPref, renderOpts, setPref } from '../../prefs'
 import { fmtTime } from '../exports/renderStatus'
-import { YouTubeBox } from '../exports/Posting'
+import { ChapterNote, YouTubeBox } from '../exports/Posting'
 import { autoThumbnail, FileThumbnail } from '../thumbnail/ThumbnailPanel'
 import { Help, Tip } from '../../components/Tip'
 import { DEFAULTS, ExportEstimate, JobBar, QUALITY, SIZES, type Choices } from '../vodexport/VodExportView'
@@ -487,7 +487,7 @@ function Editor({ edit, refresh, yt }: { edit: SegEdit; refresh: () => Promise<v
                   : `Export one video · ${fmtTime(total)}${segs.some(s => s.on) ? ` · ${plural(list.length, 'part')}` : ''}`}</button>}
         </footer>
         {!exporting && edit.exists && !dirty && total >= 1 && <ExportEstimate path="/api/segments/estimate" body={exportBody()} />}
-        <ExportDone job={edit.export_job} edit={edit} yt={yt} refresh={refresh} />
+        <ExportDone key={`${edit.id} ${edit.export_job?.started}`} job={edit.export_job} edit={edit} yt={yt} refresh={refresh} />
       </section>
       </div>
     </div>
@@ -575,7 +575,7 @@ const UPLOAD_WORD: Record<SegEdit['upload_all'][number]['state'], string> = {
 
 /** 6.8.0: Upload all to YouTube: each exported segment of the edit, in order, all on one YouTube Studio page (6.31.0), and
  *  where each one is. A failed one doesn't stop the rest; one already in YouTube Studio is skipped. */
-function UploadAll({ edit, refresh, files }: { edit: SegEdit; refresh: () => Promise<void>; files: string[] }) {
+function UploadAll({ edit, refresh, files, typed }: { edit: SegEdit; refresh: () => Promise<void>; files: string[]; typed: Record<string, Typed> }) {
   const making = useMaking(edit.id)
   const toast = useToast()
   const [starting, setStarting] = useState(false)
@@ -584,7 +584,7 @@ function UploadAll({ edit, refresh, files }: { edit: SegEdit; refresh: () => Pro
   async function go() {
     if (running) return
     setStarting(true)
-    try { await api(JobStarted, '/api/segments/youtube_all', { id: edit.id }); await refresh() }
+    try { await api(JobStarted, '/api/segments/youtube_all', { id: edit.id, items: Object.entries(typed).map(([file, t]) => ({ file, ...t })) }); await refresh() }
     catch (e) { toast(err(e), 'err') }
     finally { setStarting(false) }
   }
@@ -592,7 +592,7 @@ function UploadAll({ edit, refresh, files }: { edit: SegEdit; refresh: () => Pro
   return (
     <div className="segv-upall" data-testid="segv-upload-all">
       <div className="row wrap">
-        <Tip start text="Uploads every exported segment of this edit to YouTube, one after another on one page, in Clip Radar's own browser window with the choices in Settings › YouTube, and publishes each one while Press Post for me is on. Each goes up with its file's name as its title (change one in its own box below and upload it there instead). A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
+        <Tip start text="Uploads every exported segment of this edit to YouTube, one after another on one page, in Clip Radar's own browser window with the choices in Settings › YouTube, and publishes each one while Press Post for me is on. Each goes up with the title and description in its own box below. A segment already in YouTube Studio is skipped. If one fails, the rest still go up.">
           <button className="btn primary segv-upall-go" disabled={running || !!making} onClick={() => void go()} data-testid="segv-upload-all-go">
             {running ? 'Uploading all…' : 'Upload all to YouTube'}</button>
         </Tip>
@@ -659,11 +659,75 @@ function exportedFiles(job: SegEdit['export_job']): Exported[] {
 const canUploadAll = (job: SegEdit['export_job'], yt: Segments | undefined) =>
   exportedFiles(job).filter(f => f.path).length > 1 && (yt?.uploads?.youtube ?? true)
 
+type Typed = { title: string; description: string }
+
+/** 6.75.0: chapters for an exported segment, put at the end of its description with a press, and whether YouTube will show
+ *  the ones in it. */
+function SegmentChapters({ edit, file, desc, setDesc, check }: {
+  edit: string; file: string; desc: string; setDesc: (d: string) => void; check: (description: string) => Promise<ChapterCheck>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [why, setWhy] = useState('')
+  const has = times(desc) > 1
+  const latest = useRef({ desc, setDesc })          // opening the video can take a moment: what you type meanwhile stays
+  useEffect(() => { latest.current = { desc, setDesc } })
+  async function add() {
+    setBusy(true); setWhy('')
+    try {
+      const r = await api(SegChapters, '/api/segments/chapters', { id: edit, file })
+      const now = latest.current, whole = `${now.desc.trimEnd()}${now.desc.trim() ? '\n\n' : ''}${r.text}`
+      if (!r.text) setWhy(`No chapters. ${r.why}`)
+      else if (whole.length > 5000) setWhy('The chapters don’t fit: YouTube takes 5,000 characters in a description.')
+      else now.setDesc(whole)
+    } catch (e) { setWhy(err(e)) }
+    finally { setBusy(false) }
+  }
+  return (
+    <>
+      <div className="row wrap">
+        <Tip start text="Puts chapters at the end of the description, for YouTube to show on the video's timeline: the moments you kept, where the activity or game changes, then the best moments found. At most 12, a minute or more apart, timed without the stretches you cut out. You can change them in the description before uploading.">
+          <button className="btn sm" disabled={busy || has} onClick={() => void add()} data-testid="segv-chapters">{has ? 'Chapters added' : busy ? 'Adding…' : 'Add chapters'}</button>
+        </Tip>
+      </div>
+      {why && !has && <p className="hint" role="status" data-testid="segv-chapters-why">{why}</p>}
+      {times(desc) > 0 && <ChapterNote text={desc} check={check} where="its moment or activity starts" />}
+    </>
+  )
+}
+/** How many lines of a description start with a time, as chapters do (ytclips._CHAPTER). */
+const times = (text: string) => text.match(/^[ \t]*(?:\d{1,2}:)?\d{1,2}:\d\d(?!\d)/gm)?.length ?? 0
+
+/** One exported segment's YouTube box. */
+function SegmentYouTube({ edit, file, yt, refresh, several, making, started, onType }: {
+  edit: SegEdit; file: Exported & { path: string }; yt: Segments | undefined; refresh: () => Promise<void>; several: boolean
+  making: Making | undefined; started: unknown; onType: (t: Typed) => void
+}) {
+  const toast = useToast()
+  const check = useCallback((description: string) => api(ChapterCheck, '/api/segments/check_chapters', { id: edit.id, file: file.path, description }), [edit.id, file.path])
+  /** Chapters YouTube wouldn't take don't go up, or into what's copied. */
+  async function prepare(description: string) {
+    if (!times(description)) return description
+    const r = await check(description)
+    if (r.why) toast(`The chapters were left out. ${r.why}`)
+    return r.description
+  }
+  return (
+    <YouTubeBox id={file.path} quiet={canUploadAll(edit.export_job, yt)} label={several ? `YouTube: ${file.name}` : 'YouTube'}
+                title0={file.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0="" state={yt?.youtube[file.path]}
+                can={yt?.uploads?.youtube ?? true} publish={yt?.uploads?.publish ?? false} onDone={refresh}
+                onType={(title, description) => onType({ title, description })} prepare={prepare}
+                note={(desc, setDesc) => <SegmentChapters edit={edit.id} file={file.path} desc={desc} setDesc={setDesc} check={check} />}
+                send={(auto, title, description) => api(YtHandoff, '/api/segments/youtube', { id: edit.id, file: file.path, title, description, auto })}>
+      <FileThumbnail of={{ file: file.path }} again={`${making?.done} ${started}`} /></YouTubeBox>
+  )
+}
+
 function ExportDone({ job, edit, yt, refresh }: {
   job: SegEdit['export_job']; edit: SegEdit; yt: Segments | undefined; refresh: () => Promise<void>
 }) {
   const toast = useToast()
   const making = useMaking(edit.id)
+  const [typed, setTyped] = useState<Record<string, Typed>>({})
   if (!job || job.status === 'running') return null
   if (job.status === 'error') return <p className="banner err" role="alert" data-testid="segv-error">Export failed: {job.error}</p>
   if (job.status === 'cancelled') return <p className="muted">Export cancelled.</p>
@@ -677,19 +741,16 @@ function ExportDone({ job, edit, yt, refresh }: {
         : <>
             <p><b>Saved {files.length} videos</b> · {fmtTime(r.length ?? 0)} in all</p>
             {/* 6.8.0: every exported segment to YouTube, one after another. 6.30.0: first, before the list of files */}
-            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} files={files.flatMap(f => f.path ? [f.path] : [])} />}
+            {canUploadAll(job, yt) && <UploadAll edit={edit} refresh={refresh} files={files.flatMap(f => f.path ? [f.path] : [])} typed={typed} />}
             <ul className="segv-files">{files.map(f => <li key={f.name}>{f.name} <span className="muted tnum">{fmtTime(f.length)}</span></li>)}</ul>
           </>}
       {r.took != null && <p className="hint">Made from {plural(r.parts ?? 0, 'part')} in {fmtTime(r.took)}.</p>}
       {job.warning && <p className="hint">{job.warning}</p>}
       <button className="btn" onClick={() => void api(Ok, '/api/open_folder', { folder: r.folder ?? 'segments', name: files.length === 1 ? files[0]!.name : '' }).catch(e => toast(err(e), 'err'))}>Show in folder</button>
       {/* 5.1.3: each exported segment to YouTube */}
-      {files.filter(f => f.path).map(f => (
-        <YouTubeBox key={f.path} id={f.path!} quiet={canUploadAll(job, yt)} label={files.length > 1 ? `YouTube: ${f.name}` : 'YouTube'}
-                    title0={f.name.replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '')} desc0="" state={yt?.youtube[f.path!]}
-                    can={yt?.uploads?.youtube ?? true} publish={yt?.uploads?.publish ?? false} onDone={refresh}
-                    send={(auto, title, description) => api(YtHandoff, '/api/segments/youtube', { id: edit.id, file: f.path, title, description, auto })}>
-          <FileThumbnail of={{ file: f.path! }} again={`${making?.done} ${job.started}`} /></YouTubeBox>
+      {files.flatMap(f => f.path ? [{ ...f, path: f.path }] : []).map(f => (
+        <SegmentYouTube key={f.path} edit={edit} file={f} yt={yt} refresh={refresh} several={files.length > 1} making={making} started={job.started}
+                        onType={t => setTyped(x => ({ ...x, [f.path]: t }))} />
       ))}
     </div>
   )

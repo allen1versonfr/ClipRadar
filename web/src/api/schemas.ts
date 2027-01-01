@@ -1489,6 +1489,8 @@ export const LastMonth = z.looseObject({ month: z.string(), name: z.string(), mo
 /** POST /api/compilation/chapters (ytclips.check_chapters): the description without chapters YouTube wouldn't take, and why */
 export const ChapterCheck = z.looseObject({ description: z.string(), count: z.number(), why: z.string() })
 export type ChapterCheck = z.infer<typeof ChapterCheck>
+/** POST /api/segments/chapters: chapters for an exported segment, or why there are none */
+export const SegChapters = z.looseObject({ text: z.string(), why: z.string() })
 /** GET /api/compilation (compilation.state): the ones made, and the job making one now */
 export const MadeCompilation = z.looseObject({ name: z.string(), bytes: z.number().default(0), at: z.number().default(0), duration: z.number().default(0),
   shape: z.string().default(''), clips: z.number().default(0), moments: z.array(z.number()).default([]),

@@ -5,14 +5,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Fixed
-- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
-  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
-  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
-  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
-- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
-- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
-
 ### Development
 Nothing in the app changes: the checks on every pull request get faster, with every check still there.
 
@@ -35,6 +27,29 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   test that fails for a tool the PC doesn't have (FFmpeg, yt-dlp, ...) is skipped and named, instead of stopping the merge.
 - The YouTube speed test allows a little more time: the owner's PC was right at its limit.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
+
+## [6.75.0] - 01/01/2027
+
+### Added
+- **Add chapters for exported segments.** In Segments, each exported video's YouTube box has Add chapters: it puts them at
+  the end of the description, where you can change them before uploading.
+  - **Where they come from:** the moments you kept, then where the activity or game changes, then the best moments found.
+    At most 12, a minute or more apart, timed without the stretches you cut out. Moments you skipped aren't used.
+  - **YouTube's rules are checked** (the first at 0:00, at least three, each 10 seconds or longer). When a segment can't meet
+    them, no chapters are added and the box says which rule. If you change them into something YouTube wouldn't take, the
+    box says so as you type, and they're left out when it goes up.
+
+### Changed
+- **Upload all to YouTube sends what's in each segment's box**, its title and description. It used to send the file's name
+  and no description, whatever you had typed.
+
+### Fixed
+- **A clip with captions and sound effects no longer sometimes waits 45 seconds before it's made.** Since 6.70.0 the
+  captions are drawn on a thread of their own, and with a sound effect mixed in FFmpeg could wait there for good: after
+  45 seconds the clip was made again in one go, so it came out right, only late. The sound now goes in a part of its
+  own. On the test machines this happened in about half the renders of a 15 fps clip; after the change, none in 52.
+- **Cancelling a clip with captions no longer starts FFmpeg a second time** to make it another way before it stops.
+- When drawing the captions apart does fail, the log and the clip's details say FFmpeg's reason.
 
 ## [6.73.1] - 01/01/2027
 
