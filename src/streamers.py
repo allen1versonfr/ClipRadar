@@ -846,7 +846,7 @@ def forget(name: str, history: bool = False) -> dict:
     out = ledger.write(go)
     if history:
         import streamsearch
-        streamsearch.sweep()            # 6.74.0: what was said on their streams, and their chat
+        streamsearch.sweep()            # 6.76.0: what was said on their streams, and their chat
     try:
         import outcome
         outcome.log("streamers", "forgot", history=bool(history), moments=out["moments"], posts=out["posts"])

@@ -1,5 +1,5 @@
 """
-Search what was said, and the chat, of every saved stream (6.74.0), not only the moments that were found.
+Search what was said, and the chat, of every saved stream (6.76.0), not only the moments that were found.
 
   search.db, beside ledger.db: one row per line said and per chat message, in SQLite's FTS5. It only holds what the
   project folders already have (transcripts.json, youtube.json, chat.json, chat.session.json), so it has no backups: a

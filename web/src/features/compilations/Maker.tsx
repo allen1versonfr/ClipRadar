@@ -69,7 +69,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   const rendering = moments.length ? plan.data?.rendering_ids ?? [] : []
   const gone = moments.length ? (plan.data?.missing_ids ?? []).filter(id => !rendering.includes(id)) : []
   const waiting = rendering.length, again = plan.reload
-  useEffect(() => {                       // 6.74.0: clips from a stream search join as their renders finish
+  useEffect(() => {                       // 6.76.0: clips from a stream search join as their renders finish
     if (!waiting) return
     const t = setInterval(again, 5000)
     return () => clearInterval(t)

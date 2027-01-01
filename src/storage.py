@@ -157,7 +157,7 @@ def _prune(pdir: str):
 
 
 def _unsearch():
-    """6.74.0: a project that was removed leaves the stream search."""
+    """6.76.0: a project that was removed leaves the stream search."""
     import streamsearch
     streamsearch.sweep()
 

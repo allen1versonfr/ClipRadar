@@ -58,7 +58,7 @@ function useKeptJob(key: string, onDone: (j: Job, what: string) => unknown) {
   return { kept, job, keep }
 }
 
-/** 6.74.0: the words said and the chat of every saved stream, not only the moments found in it. */
+/** 6.76.0: the words said and the chat of every saved stream, not only the moments found in it. */
 export function StreamSearch({ f, set, facets }: { f: HistoryFilters; set: (p: Partial<HistoryFilters>) => void; facets: HistoryFacets }) {
   const toast = useToast()
   const q = f.q.trim()

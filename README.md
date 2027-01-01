@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.74.0" src="https://img.shields.io/badge/version-6.74.0-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.76.0" src="https://img.shields.io/badge/version-6.76.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -93,7 +93,7 @@ Forget on a streamer's page deletes them. It's built from the files Clip Radar a
 when Delete VODs or Delete all clips removes a video's folder. Nothing in it leaves your PC. Uninstalling asks whether to
 keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same without it.
 
-Since 6.74.0 there's also `search.db` beside it: the words and chat of your saved streams, for History › Whole streams, without
+Since 6.76.0 there's also `search.db` beside it: the words and chat of your saved streams, for History › Whole streams, without
 the names of who wrote in chat. It's made from the files in your project folders, so it needs no backup: delete it and it's made
 again. A stream leaves it when its project folder is deleted, or when you Forget its streamer with their history.
 

@@ -107,7 +107,7 @@ describe('Best of last month (6.61.0)', () => {
   })
 })
 
-describe('Clips still rendering (6.74.0)', () => {
+describe('Clips still rendering (6.76.0)', () => {
   it('said as that, not as gone, also before any clip was ever rendered', async () => {
     show(0, [1, 2], { missing_ids: [1, 2], rendering_ids: [1] })
     expect((await screen.findByTestId('cp-rendering')).textContent).toMatch(/^1 clip still rendering\. It joins/)

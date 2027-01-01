@@ -1662,7 +1662,7 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
    Filters sit above in one wrapping band; the family opens under its row. A phone stacks the number under the title. */
 .hs-head .hs-search { flex: 1 1 280px; max-width: 520px; }
 .hs-status { margin: 8px 16px 0; }
-/* 6.74.0: Whole streams. Each stream is a heading over its lines; the line that matched is what's read, its time beside it */
+/* 6.76.0: Whole streams. Each stream is a heading over its lines; the line that matched is what's read, its time beside it */
 .ss-stream { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ss-stream h2 { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
 .ss-lines { list-style: none; margin: 0; padding: 0; width: 100%; }

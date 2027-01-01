@@ -326,7 +326,7 @@ def start_deep_scan(pid: str, model: str, lang: str):
         if heard >= 300 and spent > 0:
             _remember(model, heard / spent, where)
         _save_transcripts(pr)
-        streamsearch.wake()             # 6.74.0: what it heard can be searched
+        streamsearch.wake()             # 6.76.0: what it heard can be searched
         lost = sum(y - x for x, y in bad)
         if dur and lost >= TOO_MUCH_BAD * dur:
             # not "done, no gems": say the sound couldn't be read, so Retry means something

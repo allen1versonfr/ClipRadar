@@ -1,5 +1,5 @@
 """
-6.74.0: what a result of the whole-stream search can do, through the app's own routes, on a made-up video.
+6.76.0: what a result of the whole-stream search can do, through the app's own routes, on a made-up video.
 
   - /api/search and its next lines; the stream's video plays from any second (a range), and only an indexed stream's
   - a clip at a line: the closed stream is opened first, the clip covers that second, is in the ledger, and asking again

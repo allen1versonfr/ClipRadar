@@ -1,5 +1,5 @@
 """
-6.74.0: the search of whole streams (src/streamsearch.py), on made-up project folders.
+6.76.0: the search of whole streams (src/streamsearch.py), on made-up project folders.
 
   - filled from transcripts, YouTube's captions, chat.json and chat.session.json; who wrote a message is never kept, nor
     who they wrote to, nor a sub notice's text

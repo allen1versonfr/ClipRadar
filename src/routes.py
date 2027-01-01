@@ -499,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._err(str(e))
         if p == "/api/search":
-            # 6.74.0: History › Whole streams: the words and chat of every saved stream (streamsearch.py)
+            # 6.76.0: History › Whole streams: the words and chat of every saved stream (streamsearch.py)
             one = lambda k: (q.get(k) or [""])[0]       # noqa: E731
             where = one("where") if one("where") in ("said", "chat") else "both"
             try:
@@ -1858,7 +1858,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
 
         if p == "/api/search/clips":
-            # 6.74.0: a clip at each line picked in History › Whole streams
+            # 6.76.0: a clip at each line picked in History › Whole streams
             try:
                 items = streamsearch.clean_items(body.get("items"))
             except ValueError as e:

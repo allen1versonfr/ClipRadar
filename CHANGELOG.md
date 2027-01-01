@@ -25,7 +25,7 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   an earlier commit of a merged pull request. Without `--yes` it also lists the branches of the checkouts that would go.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
-## [6.74.0] - 01/01/2027
+## [6.76.0] - 01/01/2027
 
 ### Added
 - **Search whole streams.** History has a new tab, Whole streams, that searches everything said on your saved streams and their

@@ -542,7 +542,7 @@ describe('History: running jokes and compilations (6.15.0)', () => {
   })
 })
 
-describe('History: Whole streams (6.74.0)', () => {
+describe('History: Whole streams (6.76.0)', () => {
   it('a tab of its own, in reach of the arrow keys, that searches what’s in the box', async () => {
     const calls = serve(p => (p.startsWith('/api/search/status') ? { body: { streams: 2 } } : p.startsWith('/api/search') ? { body: { streams: [] } } : undefined))
     show()

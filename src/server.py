@@ -2151,7 +2151,7 @@ def start(port: int = PORT):
         _keeper.start()
         ledger.start()          # 6.1.0: the ledger's writer; the first import runs in the background, below normal
         import streamsearch
-        streamsearch.start()    # 6.74.0: the words and chat of saved streams, filled by a process of its own
+        streamsearch.start()    # 6.76.0: the words and chat of saved streams, filled by a process of its own
         import streamers
         streamers.link_soon(delay=45.0)        # 6.13.0: YouTube channels of streamers it knows, once start-up has settled
         import viewsestimate

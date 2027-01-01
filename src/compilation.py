@@ -186,7 +186,7 @@ def plan(ids, order: str = "oldest", shape: str = "") -> dict:
 
 
 def rendering(ids: list, queue: list) -> list:
-    """6.74.0: which of these moments have no render yet because theirs is waiting or being made."""
+    """6.76.0: which of these moments have no render yet because theirs is waiting or being made."""
     keys = {it.get("learn_key") for it in list(queue) if it["status"] in ("queued", "rendering")} - {None}
     c = history._conn() if ids and keys else None
     if c is None:
