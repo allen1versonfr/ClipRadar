@@ -577,6 +577,8 @@ try:
     check("a stream that's only vertical still downloads", pick(listed(*tall), 1080) == "1080x1920p60")
     hevc = listed(("2560x1440", "60", "hvc1"), wide[0])
     check("H.264 first, unless Best is asked for", (pick(hevc, 1440), pick(hevc, 0)) == ("1920x1080p59", "2560x1440p60"))
+    check("a 1080p that's only HEVC isn't skipped for 720p in H.264",
+          pick(listed(("1920x1080", "60", "hvc1"), wide[1]), 1080) == "1920x1080p60")
     import base64  # noqa: E402
     hidden = base64.b64encode(json.dumps([{"CODECS": "avc1.64,mp4a.40.2", "RESOLUTION": "2560x1440", "FRAME-RATE": 60.0}]).encode()).decode()
     held = f'#EXT-X-SESSION-DATA:DATA-ID="com.amazon.ivs.unavailable-media",VALUE="{hidden}"\n' + listed(*wide)
@@ -792,6 +794,11 @@ for where, choice in (("VOD", engine._video_format), ("Twitch live", lambda q: l
     check(f"{where}, a stream that's only vertical still works", chosen(choice(0), TALL) == "1080x1920" and bool(chosen(choice(480), TALL)))
     check(f"{where}: horizontal even when only the vertical version is H.264",
           chosen(choice(1080), [("608x1080", 60, "avc1.64"), ("1920x1080", 60, "hvc1.1")]) == "1920x1080")
+    mixed = [("1080x1920", 60, "avc1.64"), ("1920x1080", 60, "hvc1.1"), ("1280x720", 60, "avc1.4D")]
+    check(f"{where}: a horizontal 1080p that's only HEVC isn't skipped for a smaller H.264 one",
+          [chosen(choice(q), mixed) for q in HEIGHTS[:5]] == ["1920x1080"] * 4 + ["1280x720"], [chosen(choice(q), mixed) for q in HEIGHTS[:5]])
+    both_codecs = [("1920x1080", 60, "avc1.64"), ("2560x1440", 60, "hvc1.1")]
+    check(f"{where}: H.264 at 1080p still goes before 1440p in HEVC", chosen(choice(1440), both_codecs) == "1920x1080")
 variants = live.parse_playlist("#EXTM3U\n" + "".join(f"#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION={r[0]}\nhttps://x/{r[0]}\n" for r in TALL + WIDE),
                                "https://x/")["variants"]
 got = [live.pick_variant(variants, q or 100_000).rsplit("/", 1)[-1] for q in HEIGHTS]

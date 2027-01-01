@@ -197,6 +197,13 @@ def pick_variant(variants: list, max_height: int) -> str:
     return best["uri"]
 
 
+def _hd_first(h: int, only: str = "") -> str:
+    """The start of a live format choice up to h: 1080p or more in H.264, else in HEVC, before a smaller H.264 version.
+    Not AV1, which the recording's MPEG-TS pieces can't hold."""
+    hd = f"best{{w}}[height>=1080][height<={h}]{only}"
+    return f"{hd}[vcodec^=avc1]/{hd}[vcodec!^=av01]/" if h >= 1080 else ""
+
+
 class LiveSession:
     # how many clips: (score a moment needs, seconds between automatic moments)
     FREQUENCY = {"fewer": (4.0, 120.0), "normal": (3.0, 45.0), "more": (2.4, 20.0), "lots": (1.9, 0.0)}
@@ -626,7 +633,8 @@ class LiveSession:
             info = {"live_status": "is_live", "url": test, "title": "Test livestream", "uploader": "testchannel"}
         else:
             h = self.max_height                     # H.264 first: the preview plays it everywhere (4.18.1)
-            fmt = engine.wide_first(f"best{{w}}[height<={h}][vcodec^=avc1][protocol^=m3u8]/best{{w}}[height<={h}][protocol^=m3u8]/"
+            fmt = engine.wide_first(f"{_hd_first(h, '[protocol^=m3u8]')}"
+                                    f"best{{w}}[height<={h}][vcodec^=avc1][protocol^=m3u8]/best{{w}}[height<={h}][protocol^=m3u8]/"
                                     f"best{{w}}[height<={h}][vcodec^=avc1]/best{{w}}[height<={h}]/best{{w}}")
             exe = engine.which("yt-dlp")
             info, err = None, ""
@@ -701,7 +709,7 @@ class LiveSession:
         # H.264 first: Twitch's enhanced broadcasts also offer HEVC and AV1, which the app window can't
         # always play in the preview (renders are fine either way)
         h = self.max_height
-        fmt = engine.wide_first(f"best{{w}}[height<={h}][vcodec^=avc1]/best{{w}}[height<={h}]/best{{w}}")
+        fmt = engine.wide_first(f"{_hd_first(h)}best{{w}}[height<={h}][vcodec^=avc1]/best{{w}}[height<={h}]/best{{w}}")
         exe = engine.which("yt-dlp")
         err = ""
         with twitchauth.cookie_file() as cookie:

@@ -27,6 +27,8 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   Dual Format stream is sent both ways, and at Best available or 2160p the 1080 × 1920 picture could be taken over the
   1920 × 1080 one. The horizontal versions are now looked at first, at every quality, as the backup download does since
   6.71.0. A stream that's only vertical still downloads and records.
+- **A 1080p version is no longer skipped because of its format.** H.264 goes first, so a stream whose 1080p only comes in
+  HEVC was taken at 720p. Now H.264 goes first only when it has 1080p too.
 
 ## [6.73.0] - 01/01/2027
 

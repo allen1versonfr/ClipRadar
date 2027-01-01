@@ -338,10 +338,13 @@ def low_quality(meta: Optional[dict], max_height: int, platform: str) -> str:
 
 def _video_format(max_height: int) -> str:
     """yt-dlp's format choice: H.264 up to max_height (every browser and FFmpeg build plays it), else the best.
+    A 1080p that only comes in another codec goes before a smaller H.264 one.
     max_height 0 (Download quality › Best available): the best there is, whatever its size or codec."""
     if max_height <= 0:
         return wide_first("bv*{w}+ba/b{w}")
-    return wide_first(f"bv*{{w}}[height<={max_height}][vcodec^=avc1]+ba/"
+    hd = (f"bv*{{w}}[height>=1080][height<={max_height}][vcodec^=avc1]+ba/b{{w}}[height>=1080][height<={max_height}][vcodec^=avc1]/"
+          f"bv*{{w}}[height>=1080][height<={max_height}]+ba/b{{w}}[height>=1080][height<={max_height}]/") if max_height >= 1080 else ""
+    return wide_first(f"{hd}bv*{{w}}[height<={max_height}][vcodec^=avc1]+ba/"
                       f"b{{w}}[height<={max_height}][vcodec^=avc1]/"
                       f"bv*{{w}}[height<={max_height}]+ba/b{{w}}[height<={max_height}]/bv*{{w}}+ba/b{{w}}")
 
@@ -594,7 +597,9 @@ def tdl_quality(listing: str, max_height: int) -> str:
     found = [f for f in found if f[0] >= f[1]] or found
     if max_height > 0:
         found = [f for f in found if min(f[:2]) <= max_height] or found
-        found = [f for f in found if f[3]] or found
+        h264 = [f for f in found if f[3]]
+        if h264 and max(min(f[:2]) for f in h264) >= min(1080, max(min(f[:2]) for f in found)):
+            found = h264                       # not when it would skip a 1080p that only comes in another codec
     if not found:
         return f"{max_height}p" if max_height > 0 else ""
     w, h, fps, _avc = max(found, key=lambda f: (f[0] * f[1], f[2]))
