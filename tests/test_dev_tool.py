@@ -354,7 +354,11 @@ try:
     started = copy("started", merged=False, commit=False)
     open_ = copy("open", merged=False)
     after, edited, extra, results, locked = (copy(n) for n in ("after", "edited", "extra", "results", "locked"))
-    git("commit", "-q", "--allow-empty", "-m", "after the merge", cwd=after)
+    put(after, "web/b.ts", "after the merge")
+    git("add", ".", cwd=after)
+    git("commit", "-q", "-m", "after the merge", cwd=after)
+    amended = copy("amended")           # merged, then its commit was written again with the same files
+    git("commit", "-q", "--amend", "-m", "the same, said better", cwd=amended)
     put(edited, "web/a.ts", "not committed")
     put(extra, "new.txt", "not added")
     put(results, "projects/clip.mp4", "ignored, and only here")
@@ -362,16 +366,16 @@ try:
     app = copy("home/.claude/worktrees/app")
     dev.ROOT = here = copy("here")
     dev.gh = lambda *a, ok=True: "\n".join(heads)
-    everything = [finished, linked, earlier, chat, started, open_, after, edited, extra, results, locked, app, here]
+    everything = [finished, linked, earlier, amended, chat, started, open_, after, edited, extra, results, locked, app, here]
     got = said_by(lambda: dev.clean(True))
     check("clean: what was used today stays, even with --yes", got[1] == 0 and "1 removed" in got[0] and "branch b/old" in got[0]
           and all(map(os.path.isdir, everything)), got)
     real_used, dev.last_used = dev.last_used, lambda path, claude="": time.time() - 48 * 3600
     got = said_by(lambda: dev.clean(False))
     listed = [os.path.normpath(ln.split("] ", 1)[1]) for ln in got[0].splitlines() if ln.startswith("[finished]") and "] branch " not in ln]
-    check("clean: lists the finished ones only", listed == [earlier, finished, linked], got[0])
-    check("clean: and the branches that go with them, which --yes removes too", "6 finished." in got[0]
-          and all(f"[finished] branch b/{n} " in got[0] for n in ("finished", "linked", "earlier")), got[0])
+    check("clean: lists the finished ones only", listed == [amended, earlier, finished, linked], got[0])
+    check("clean: and the branches that go with them, which --yes removes too", "8 finished." in got[0]
+          and all(f"[finished] branch b/{n} " in got[0] for n in ("finished", "linked", "earlier", "amended")), got[0])
     check("clean: says which files keep one", all(x in got[0] for x in ("only there: web/a.ts\n", "only there: new.txt\n", "only there: projects/\n",
                                                                        "only there: src/temp/chat/saved.json\n")), got[0])
     check("clean: and removes nothing without --yes", all(map(os.path.isdir, everything)) and "clean --yes" in got[0])
@@ -384,12 +388,12 @@ try:
               and os.path.isfile(os.path.join(finished, "web", "a.ts")) and not os.path.isdir(linked), got)
     got = said_by(lambda: dev.clean(True))
     check("clean --yes: the finished ones are gone, every other one is whole", got[1] == 0
-          and [p for p in everything if not os.path.isdir(p)] == [finished, linked, earlier], got)
+          and [p for p in everything if not os.path.isdir(p)] == [finished, linked, earlier, amended], got)
     check("clean: the main checkout and the packages it shares are untouched",
           os.path.isfile(os.path.join(shared, "pkg", "index.js")) and os.path.isfile(os.path.join(home, "web", "a.ts")))
     left = git("branch", "--format=%(refname:short)", cwd=home).split()
     check("clean: their branches are gone too, and one merged long ago without a checkout; every other branch stays",
-          not {"b/finished", "b/linked", "b/earlier", "b/old"} & set(left) and {"main", "b/started", "b/open", "b/after", "b/edited", "b/extra", "b/results", "b/locked"} <= set(left), left)
+          not {"b/finished", "b/linked", "b/earlier", "b/amended", "b/old"} & set(left) and {"main", "b/started", "b/open", "b/after", "b/edited", "b/extra", "b/results", "b/locked"} <= set(left), left)
     dev.last_used = real_used
 
     # bump's warning, renumber and release, where two branches took 6.2.0 and the other one was merged first
@@ -589,6 +593,25 @@ try:
     other.stdout.readline()
     other.kill()
     other.wait()
+    # a short run goes beside heavy work, one at a time, but not beside a bench
+    def hold(text):
+        p = subprocess.Popen([sys.executable, "-c", HOLD.replace("dev.alone('bench x')", text)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        p.stdout.readline()
+        return p
+
+    def waits(letting_go, short=True):
+        """How often it had to wait; letting_go ends the session it waits for."""
+        n = []
+        with contextlib.redirect_stdout(io.StringIO()), dev.alone("mine", lambda s: n.append(s) or letting_go.communicate("\n"), short=short):
+            pass
+        return len(n)
+    bench = hold("dev.alone('bench x')")
+    check("a short run waits for a bench", waits(bench) == 1)
+    long = hold("dev.alone('40 test files')")
+    check("a short run goes beside other heavy work", waits(long) == 0)
+    first = hold("dev.alone('1 test files', short=True)")
+    check("and a second short one waits for the first", waits(first) == 1)
+    check("a long one still waits", waits(long, short=False) == 1)
     with dev.alone("after a crash", lambda s: naps.append("waited") or time.sleep(0.2)):
         check("a session that was stopped doesn't keep it", naps.count("waited") < 25)
 finally:

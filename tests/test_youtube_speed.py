@@ -70,6 +70,12 @@ a = sys.argv[1:]
 E = os.environ
 # a file for each entry: yt-dlps starting together append at once, and on Windows one can write over the other
 log = lambda *x: open(f'{E["FAKE_LOG"]}.{os.getpid()}.{time.perf_counter_ns()}', "w").write(json.dumps([time.monotonic(), *x]))
+began = lambda what: any(f'"{what}"' in open(f).read() for f in glob.glob(glob.escape(E["FAKE_LOG"]) + ".*"))
+def wait_for(there):                                      # only waited out when it never comes
+    end = time.monotonic() + float(E["MEET_S"])
+    while not there() and time.monotonic() < end:
+        time.sleep(0.05)
+    return there()
 loaded = "--load-info-json" in a
 if not loaded:
     time.sleep(float(E["LOOKUP_S"]))                      # YouTube looked up: page, player, formats
@@ -89,6 +95,8 @@ if "sound.%(ext)s" in out:                                # the sound on its own
     log("sound", loaded)
     dst = out.replace("%(ext)s", "m4a")
     open(dst + ".part", "wb").close()
+    if E["FIRST"] == "video":                             # the video's download gets to the sound first
+        wait_for(lambda: began("sound part fetched"))
     time.sleep(float(E["SOUND_S"]))
     shutil.copyfile(E["FAKE_M4A"], dst + ".part")
     os.replace(dst + ".part", dst)
@@ -100,19 +108,15 @@ for k in range(1, 11):
     open(vpart + ".part", "ab").write(b"x" * 1000)
     time.sleep(float(E["VIDEO_S"]) / 10)
 apart = os.path.join(folder, "vod.f140.m4a")
-if E.get("MEET_S"):                                       # the video isn't done before the others are under way
-    beside = lambda: os.path.isfile(apart) and any('"comments"' in open(f).read() for f in glob.glob(glob.escape(E["FAKE_LOG"]) + ".*"))
-    end = time.monotonic() + float(E["MEET_S"])
-    while not beside() and time.monotonic() < end:
-        time.sleep(0.05)
-    log("video done", beside())
+if E["FIRST"] == "sound":                                       # the video isn't done before the others are under way
+    log("video done", wait_for(lambda: os.path.isfile(apart) and began("comments")))
 os.replace(vpart + ".part", vpart)
 if os.path.isfile(apart):
     print(f"[download] {apart} has already been downloaded", flush=True)
     log("sound part reused")
 else:
-    log("sound part fetched")
     open(apart + ".part", "wb").close()
+    log("sound part fetched")
     for k in range(1, 6):
         print(f"VCPROG {k * 20} 100 None None None 1000000 1", flush=True)
         time.sleep(float(E["AUDIO_S"]) / 5)
@@ -158,9 +162,8 @@ def open_video(name):
     return s, sound, took, calls, logs
 
 
-os.environ["MEET_S"] = "60"           # only waited out when something isn't beside the video
+os.environ.update(MEET_S="60", FIRST="sound")
 s, sound, took, calls, logs = open_video("first")
-del os.environ["MEET_S"]
 what = [c[1] for c in calls]
 check("the video downloaded", s.video.endswith("vod.mp4") and os.path.getsize(s.video) > 1000, s.video)
 check("YouTube was looked up for the link check and the comments only",
@@ -195,7 +198,7 @@ print(f"  opened in {took:.1f} s (one after the other: about {serial:.1f} s; the
       f"{alongside:.1f} s)", flush=True)
 
 # the video's download got to the sound first: it's left alone, and nothing breaks
-os.environ.update(VIDEO_S="0.2", SOUND_S="2.0")
+os.environ.update(VIDEO_S="0.2", SOUND_S="2.0", FIRST="video")
 s2, sound2, _took2, calls2, _l2 = open_video("second")
 what2 = [c[1] for c in calls2]
 check("the video's download got to the sound first: it fetched its own", "sound part fetched" in what2, what2)
