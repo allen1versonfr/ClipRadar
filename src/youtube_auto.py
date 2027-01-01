@@ -811,7 +811,8 @@ def _related_after(port: int, url: str, want: dict, step: Callable[[str], None],
 def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: None) -> tuple:
     """For scripts/studio_check.py: a Short's page as it is, then with Related video's list open, then with another video
     picked, to see Save light up. Save is never pressed: the page is left with its change thrown away. Returns (the page's
-    fingerprint, the list's, the names of the elements in both, whether Save lit up, what happened)."""
+    fingerprint, the list's, the names of the elements in both, whether Save lit up, what happened, the video set now as the
+    app reads it, "" for none)."""
     names = ("[...new Set([...document.querySelectorAll('*')].filter(e => e.tagName.includes('-') && e.getClientRects().length)"
              ".map(e => e.tagName.toLowerCase() + (e.id && !/\\d/.test(e.id) ? '#' + e.id : '')))].sort()")
     # every word of the titles in it is blanked ("/" would make the fingerprint take them for a file's path)
@@ -819,6 +820,7 @@ def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: 
     page = _edit_page(port, video_id, check)
     try:
         studio_auto._wait(page, studio_auto._shown(YT_RELATED["related_field"]), RELATED_WAIT, check)
+        now = page.eval(_RELATED_NOW, timeout=10) if studio_auto._wait(page, _RELATED_HAS, HAS_WAIT, check) else ""
         first = studio_auto.fingerprint(page, "youtube", private=(said(_RELATED_BOX),))
         found, second = page.eval(names, timeout=10) or [], None
         if studio_auto._click_ready(page, _inner(YT_RELATED["related_field"]), check, 2):
@@ -826,7 +828,7 @@ def check_related(port: int, video_id: str, check: Callable[[], None] = lambda: 
             second = studio_auto.fingerprint(page, "youtube", private=(said(_RELATED_BOX), said(_RELATED_DIALOG)))
             found = sorted(set(found) | set(page.eval(names, timeout=10) or []))
         lit, got = _try_pick(page, check) if second else (False, "its list didn't open")
-        return first, second, found, lit, got
+        return first, second, found, lit, got, str(now or "")
     finally:
         try:
             studio_auto._navigate(page, "about:blank", check, 10)       # answers "Leave site?", which would keep the tab open

@@ -25,7 +25,12 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   an earlier commit of a merged pull request. Without `--yes` it also lists the branches of the checkouts that would go.
 - **`scripts/dev.py release` tests the merge more fairly.** It builds the screens before tests that open them in a browser, and a
   test that fails for a tool the PC doesn't have (FFmpeg, yt-dlp, ...) is skipped and named, instead of stopping the merge.
-- The YouTube speed test allows a little more time: the owner's PC was right at its limit.
+- The YouTube speed test no longer has a time limit, which a busy PC could miss: it checks that the comments and the sound are
+  fetched while the video downloads.
+- **Short test runs go ahead.** `scripts/dev.py test` no longer waits for another session's long work when it has under two minutes
+  of tests, as last timed: one such run at a time goes beside it, unless it's a bench, whose times that would change.
+- **`scripts/dev.py clean` compares files too:** a branch whose commit was amended after its pull request was pushed is finished
+  when its files are exactly those of a merged one.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
 ## [6.76.0] - 01/01/2027
@@ -46,6 +51,21 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
 ### Changed
 - Compilations says which clips are still rendering, and they join the video when they're done. It used to say their file
   wasn't on this PC any more.
+
+## [6.75.1] - 01/01/2027
+
+### Fixed
+- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
+  48, and 61 more clips, are as they were.
+  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
+    room where nothing moves still isn't: it looks the same as a picture on the page.
+  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
+    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
+  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
+    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
+
+### Development
+- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
 
 ## [6.75.0] - 01/01/2027
 

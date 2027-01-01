@@ -38,7 +38,7 @@ import keyframes
 import persist
 import procjob
 
-VERSION = 15
+VERSION = 16
 MAX_CAMS = 4
 MAX_SEGS = 8
 LEAD = 5.0                  # 6.40.3: at least this much before a clip is looked at too, so where its camera starts is known
@@ -495,6 +495,10 @@ def cameras(ts: list, dets: list, across: list, gray: Optional[np.ndarray] = Non
             for p in out:
                 if not p.get("panel"):
                     p["weight"] *= len(p["at"]) / n
+    if gray is not None:
+        out = [p for p in out if not any(_played(p, q) for q in out)]
+        if not any(p.get("panel") for p in out):
+            out += _empty(gray, dets, max([p["weight"] for p in out], default=0.1))
     on: list = []
     best = max(out, key=lambda p: p["weight"], default=None)
     top = best["weight"] if best else 0.0
@@ -609,6 +613,52 @@ def _guest(p: dict, main: dict) -> bool:
     if main.get("presence", 0) >= 0.55 and p.get("presence", 0) < 0.35 * main["presence"] and not _call(p, main):
         return False
     return _call(p, main) or _corner(p["face"]) >= (0.6 if p["own"] else 0.9)
+
+
+def _played(p: dict, main: dict) -> bool:
+    """A webcam in a stream or a video being watched: a webcam on the stream itself is put against the picture's edge, this one is
+    away from all four, and it's there less than the one that isn't (6.75.1)."""
+    def gap(q: dict) -> float:
+        return min(q["edges"][0], q["edges"][1], 1 - q["edges"][2], 1 - q["edges"][3])
+    return bool(p is not main and p.get("panel") and main.get("panel") and not p.get("tile") and gap(p) > 0.015 >= gap(main)
+                and p["presence"] < 0.75 * main["presence"] and not _call(p, main))
+
+
+def _empty(gray: np.ndarray, dets: list, weight: float) -> list:
+    """A webcam in a corner with nobody in it, as a place like cameras' (none or one): without a face to go by, its two inner sides
+    have to be one line each, all along and no further than the corner they meet in, and its picture has to move (6.75.1)."""
+    n = len(gray)
+    if n < 4 or gray.shape[1:] != (SH, SW):
+        return []
+    for cx, cy in ((x, y) for x in (0.14, 0.86) for y in (0.14, 0.86)):
+        for at in (range(n), range(n // 2), range(n // 2, n)):          # the scene may change halfway
+            edges = _panel(gray, (cx, cy, 0.05, 0.09), list(at))
+            # a face that sticks out of it is in the scene behind
+            if not edges or any(edges[0] - 0.01 <= max(f[0], 0) and edges[1] - 0.01 <= max(f[1], 0) and min(f[2], 1) <= edges[2] + 0.01
+                                and min(f[3], 1) <= edges[3] + 0.01 for fs in dets for f in fs):
+                continue
+            x1, y1, x2, y2 = [round(e * k) for e, k in zip(edges, (SW, SH, SW, SH))]
+            x, y = x1 if cx > 0.5 else x2, y1 if cy > 0.5 else y2
+            if not (3 <= x <= SW - 3 and 3 <= y <= SH - 3):
+                continue
+            col = np.abs(np.diff(gray[:, :, x - 3:x + 3].astype(np.int16), axis=2)).max(axis=2) > 8
+            row = np.abs(np.diff(gray[:, y - 3:y + 3].astype(np.int16), axis=1)).max(axis=1) > 8
+            sides = np.minimum(col[:, y1 + 8:y2 - 8].mean(axis=1), row[:, x1 + 8:x2 - 8].mean(axis=1))
+            here = sides >= 0.7
+            if here.sum() < max(4, n / 4) or np.median(sides[here]) < 0.85:
+                continue
+            past = (col[:, max(0, y - 60):y - 6] if cy > 0.5 else col[:, y + 6:y + 60],
+                    row[:, max(0, x - 60):x - 6] if cx > 0.5 else row[:, x + 6:x + 60])
+            inside = gray[here, y1 + 4:y2 - 4, x1 + 4:x2 - 4].astype(np.int16)
+            # shortcut: an empty room where nothing moves looks like a picture on the page, so it isn't found
+            if (max(np.median(v[here].mean(axis=1)) for v in past) > 0.35
+                    or np.percentile((np.abs(np.diff(inside, axis=0)) > 15).mean(axis=(1, 2)), 25) < ALIVE):
+                continue
+            looks_ = np.flatnonzero(here).tolist()
+            face = ((edges[0] + edges[2]) / 2, (edges[1] + edges[3]) / 2, (edges[2] - edges[0]) / 5, (edges[3] - edges[1]) / 3)
+            return [{"at": looks_, "all": [face] * len(looks_), "face": face, "span": (looks_[0], looks_[-1]), "cover": 1.0, "hits": 0,
+                     "steady": True, "here": here, "panel": True, "own": True, "edges": edges, "presence": len(looks_) / n, "weight": weight}]
+    return []
 
 
 def _in(face, edges: list) -> bool:
@@ -1009,7 +1059,7 @@ def _looks(video: str, a: float, b: float, duration: float, cache_dir: str) -> d
         gray.append(f[..., 1])                  # green is close enough to brightness for finding a border
         procjob.current_check()()
     across, known, whole_cam = _across(video, duration, cache_dir)
-    if not gray or not (any(dets) or known):
+    if not gray:
         return {"v": VERSION, "cams": [], "segs": []}
     g = np.concatenate(gray)
     places, on = cameras(ts, dets, across, g, known, whole_cam)

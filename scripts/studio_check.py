@@ -66,6 +66,8 @@ def report(r: dict) -> str:
         if rows:
             lines.append(f"  {title}:")
             lines += [f"    {'PASS' if ok else 'FAIL'}  {name:<14} {said}" for name, ok, said in rows]
+    if "related_now" in r:
+        lines.append(f"  Related video set now: {r['related_now'] or 'none'} (not saved in the file)")
     lines.append("PASS" if r["ok"] else "FAIL")
     return "\n".join(lines)
 

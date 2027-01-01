@@ -58,6 +58,7 @@ installer nor the portable version has it.
 test, web, check, lab, export and facecams take --low (before the other words of lab): one test at a time, a third of the
 processor and only what nothing else wants. For when the owner is live.
 Heavy work (test, web, lab, export, bench, facecams, and what release runs) goes one at a time on this PC: a second session waits.
+Only a short test run (under two minutes of tests, as last timed) goes ahead, one at a time too, unless a bench is measuring.
 """
 
 from __future__ import annotations
@@ -138,17 +139,23 @@ def _grab(f) -> bool:
 
 
 @contextlib.contextmanager
-def alone(what: str, sleep=time.sleep):
-    """Heavy work, one at a time on this PC: waits for the session that has it, saying who every minute."""
+def alone(what: str, sleep=time.sleep, short: bool = False):
+    """Heavy work, one at a time on this PC: waits for the session that has it, saying who every minute. short: goes
+    beside it, one short one at a time, unless that's a bench, whose times it would change."""
     if os.environ.get(HELD):
         yield
         return
     note, waited = shared("clipradar-heavy.txt"), 0
-    with open(shared("clipradar-heavy.lock"), "ab") as f:
+    with open(shared("clipradar-heavy.lock"), "ab") as f, open(shared("clipradar-short.lock"), "ab") as g:
         while not _grab(f):
+            who = ""
+            with contextlib.suppress(OSError), open(note, encoding="utf-8") as n:
+                who = n.read()
+            if short and who and not who.startswith("bench") and _grab(g):
+                note = shared("clipradar-short.txt")
+                break
             if waited % 60 == 0:
-                with contextlib.suppress(OSError), open(note, encoding="utf-8") as n:
-                    print(f"Waiting for {n.read()}", flush=True)
+                print(f"Waiting for {who}", flush=True)
             sleep(2)
             waited += 2
         with open(note, "w", encoding="utf-8") as n:
@@ -250,6 +257,9 @@ def lacking(source: str, path: str) -> list:
     return [t for t in TOOLS if t.lower() in source.lower() and not shutil.which(t, path=path)]
 
 
+SHORT = 120              # and these go beside another session's heavy work, one at a time
+
+
 def test(names: list, exact: bool = False, low: bool = False, skip_missing: bool = False) -> int:
     if exact and not names:
         raise SystemExit("--exact needs a name.")
@@ -264,7 +274,9 @@ def test(names: list, exact: bool = False, low: bool = False, skip_missing: bool
     except (OSError, ValueError):
         took = {}
     quick = sum(took.get(os.path.basename(f), QUICK) for f in files) < QUICK
-    with contextlib.nullcontext() if quick else alone(f"{len(files)} test files"):
+    secs = [took.get(os.path.basename(f)) for f in files]
+    short = None not in secs and sum(secs) < SHORT      # one never timed here could take long
+    with contextlib.nullcontext() if quick else alone(f"{len(files)} test files", short=short):
         bad, skipped = _test(slowest_first(files, took), took, low, skip_missing)
     with contextlib.suppress(OSError):          # another session saving at the same moment: its times are as good
         with open(f"{times}.{os.getpid()}", "w", encoding="utf-8") as fh:
@@ -1041,7 +1053,7 @@ def stays(t: dict, main: str, merged: set, now: float, claude: str = "") -> str:
         return "its folder is gone already: git worktree prune"
     # main squash-merges, so a finished branch is a commit of a merged pull request; one that's in main has only been started
     if t["HEAD"] not in merged:
-        return "its last commit isn't in a merged pull request"
+        return "neither its last commit nor its files are in a merged pull request"
     left = git("-c", "core.quotePath=false", "status", "--porcelain", "--ignored").splitlines()
     left = [ln.split(None, 1) for ln in left]           # [how it differs, which file or folder]
     if ["!!", "src/temp/"] in left:         # git names only the folder; song files in it are made again, chat isn't
@@ -1084,12 +1096,15 @@ def remove(path: str, main: str) -> str:
 
 def with_older(heads: set) -> set:
     """Merged pull requests' last commits, and the earlier ones in them that this repository has: a checkout can be left at
-    one when the rest was pushed from elsewhere. Not main's own, which every pull request has too."""
-    p = subprocess.run(["git", "rev-list", "--ignore-missing", "--stdin"], input="\n".join([*heads, "^origin/main"]) + "\n", cwd=ROOT,
+    one when the rest was pushed from elsewhere. Not main's own, which every pull request has too. And the branches whose
+    files are exactly those of one of them: the commit was amended or rebased after."""
+    p = subprocess.run(["git", "rev-list", "--ignore-missing", "--stdin", "--no-commit-header", "--format=%H %T"], input="\n".join([*heads, "^origin/main"]) + "\n", cwd=ROOT,
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode:
         raise SystemExit(f"git rev-list failed: {p.stderr.strip()[-600:]}")
-    return heads | set(p.stdout.split())
+    trees = dict(ln.split() for ln in p.stdout.splitlines())
+    own = [ln.split() for ln in out("git", "for-each-ref", "--no-merged=origin/main", "--format=%(objectname) %(tree)", "refs/heads", cwd=ROOT).splitlines()]
+    return heads | set(trees) | {sha for sha, files in own if files in trees.values()}
 
 
 def clean(yes: bool) -> int:
