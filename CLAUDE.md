@@ -16,7 +16,7 @@
   opening it, then fix CI failures, conflicts and review comments as they come in. If the app refuses, say so once and
   carry on; the owner turns it on from the pull request's row.
 - **Every session must use `python scripts/dev.py` for the steps below, never by hand** (the owner's rule, 31/12/2026):
-  `tree NAME BRANCH` for a new checkout, `test` and `web` for tests (with `--low` while the owner is live), `bump X.Y.Z` for a new
+  `tree NAME BRANCH` for a new checkout, `update` to bring the main checkout up to date, `test` and `web` for tests (with `--low` while the owner is live), `bump X.Y.Z` for a new
   version, `renumber` when another branch took it, `check` before every
   push, `pr TITLE --body FILE` to commit with the private GitHub email, push and open the pull request, `ci PR` to wait for
   checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before; `--rides` merges an app change with no version of its own, to go out with the next release),

@@ -3,6 +3,8 @@ What working on Clip Radar repeats, one command each. For development only: noth
 installer nor the portable version has it.
 
   python scripts/dev.py tree NAME BRANCH        a new checkout beside this one on a new branch of main, ready to test in
+  python scripts/dev.py update                  brings the main checkout up to GitHub's main. Changes nothing when it's on another
+                                                branch, has commits of its own, or a file in the way that isn't committed
   python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time, the
                                                 slowest first. --exact: only the file with exactly that name
   python scripts/dev.py web                     type check, unit tests and build of the screens: all three, also when one fails
@@ -110,7 +112,7 @@ def shared(name: str) -> str:
 def behind() -> str:
     """A warning when the main checkout is behind GitHub's main, as last fetched; '' when it isn't."""
     n = out("git", "rev-list", "--count", "HEAD..origin/main", cwd=main_checkout(), ok=False)
-    return f"[behind] the main checkout ({main_checkout()}) lacks {n} commits of origin/main. Read and branch from origin/main." if n not in ("", "0") else ""
+    return f"[behind] the main checkout ({main_checkout()}) lacks {n} commits of origin/main. Update it: python scripts/dev.py update" if n not in ("", "0") else ""
 
 
 # ---------------------------------------------------------------- sharing the PC
@@ -193,6 +195,20 @@ def tree(name: str, branch: str) -> int:
     if link:
         print(f'Remove web\\node_modules with: cmd /c rmdir "{link}" before deleting the folder.')
     print(path)
+    return 0
+
+
+def update() -> int:
+    """Fast-forwards the main checkout. Git refuses, changing nothing, when that would write over a file that isn't committed."""
+    main = main_checkout()
+    on = out("git", "branch", "--show-current", cwd=main)
+    if on != "main":
+        raise SystemExit(f"Nothing changed. {main} is on {on or 'no branch'}, not main.")
+    out("git", "fetch", "-q", "origin", "main", cwd=main)
+    n = out("git", "rev-list", "--count", "HEAD..origin/main", cwd=main)
+    # an ignored file in the way would be written over without the second option
+    out("git", "merge", "--ff-only", "--no-overwrite-ignore", "-q", "origin/main", cwd=main)
+    print(f"{main}: {n + ' new commits, now at' if n != '0' else 'already at'} {out('git', 'log', '-1', '--format=%h %s', cwd=main)}")
     return 0
 
 
@@ -960,7 +976,8 @@ def open_pr(title: str, body: str = "", trailers: tuple = (), restart: bool = Fa
 
 QUIET_H = 24            # hours nothing in a checkout has changed for before clean takes it
 # ignored files that are made again; any other (a project, results, a log) keeps its checkout
-MADE_AGAIN = re.compile(r"(.*/)?(__pycache__|\.ruff_cache)/|src/web/|web/(node_modules|dist)/?|.*\.tsbuildinfo|src/models/[^/]+\.onnx")
+MADE_AGAIN = re.compile(r"(.*/)?(__pycache__|\.ruff_cache)/|src/web/|web/(node_modules|dist)/?|.*\.tsbuildinfo|src/models/[^/]+\.onnx"
+                        r"|src/temp/songs/song_\w+\.flac")
 
 
 def worktrees(porcelain: str) -> list:
@@ -993,11 +1010,14 @@ def stays(t: dict, main: str, merged: set, now: float, claude: str = "") -> str:
         return "the Claude app's own, which it cleans up itself"
     if not os.path.isdir(path):
         return "its folder is gone already: git worktree prune"
-    # main squash-merges, so a finished branch is the head of a merged pull request; one that's in main has only been started
+    # main squash-merges, so a finished branch is a commit of a merged pull request; one that's in main has only been started
     if t["HEAD"] not in merged:
-        return "its last commit isn't the one a pull request was merged with"
+        return "its last commit isn't in a merged pull request"
     left = git("-c", "core.quotePath=false", "status", "--porcelain", "--ignored").splitlines()
     left = [ln.split(None, 1) for ln in left]           # [how it differs, which file or folder]
+    if ["!!", "src/temp/"] in left:         # git names only the folder; song files in it are made again, chat isn't
+        left.remove(["!!", "src/temp/"])
+        left += [["!!", f.relative_to(path).as_posix()] for f in sorted(Path(path, "src", "temp").rglob("*")) if not f.is_dir()]
     work = [f.strip('"') for how, f in left if how != "!!" or not MADE_AGAIN.fullmatch(f.strip('"'))]
     if work:
         return f"files that are only there: {', '.join(work[:3])}" + (f" and {len(work) - 3} more" if len(work) > 3 else "")
@@ -1033,12 +1053,23 @@ def remove(path: str, main: str) -> str:
     return p.stderr.strip()[-300:] if p.returncode else ""
 
 
+def with_older(heads: set) -> set:
+    """Merged pull requests' last commits, and the earlier ones in them that this repository has: a checkout can be left at
+    one when the rest was pushed from elsewhere. Not main's own, which every pull request has too."""
+    p = subprocess.run(["git", "rev-list", "--ignore-missing", "--stdin"], input="\n".join([*heads, "^origin/main"]) + "\n", cwd=ROOT,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode:
+        raise SystemExit(f"git rev-list failed: {p.stderr.strip()[-600:]}")
+    return heads | set(p.stdout.split())
+
+
 def clean(yes: bool) -> int:
     trees = worktrees(out("git", "worktree", "list", "--porcelain", cwd=ROOT))
     main, now = trees[0]["worktree"], time.time()
-    merged = set(gh("api", "--paginate", f"repos/{REPO}/pulls?state=closed&base=main&per_page=100",
-                    "--jq", ".[] | select(.merged_at) | .head.sha").split())
+    merged = with_older(set(gh("api", "--paginate", f"repos/{REPO}/pulls?state=closed&base=main&per_page=100",
+                               "--jq", ".[] | select(.merged_at) | .head.sha").split()))
     done = failed = 0
+    freed = set()           # the branches of the checkouts that go
     for t in trees[1:]:
         path = t["worktree"]
         try:
@@ -1051,8 +1082,10 @@ def clean(yes: bool) -> int:
         no = remove(path, main) if yes else ""
         print(f"[FAILED] {path}: {no}" if no else f"[{'removed' if yes else 'finished'}] {path}", flush=True)
         done, failed = done + (not no), failed + bool(no)
-    # then the branches: merged at exactly this commit, and in no checkout (any more). GitHub keeps the merged pull request
-    used = {t.get("branch") for t in worktrees(out("git", "worktree", "list", "--porcelain", cwd=ROOT))}
+        if not no:
+            freed.add(t.get("branch"))
+    # then the branches: at a merged pull request's commit, and in no checkout (any more). GitHub keeps the merged pull request
+    used = {t.get("branch") for t in trees} - freed
     for row in out("git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", cwd=ROOT).splitlines():
         sha, ref = row.split(" ", 1)
         if sha in merged and ref not in used and ref != "refs/heads/main":
@@ -1303,6 +1336,7 @@ def main(argv: list) -> int:
     p.add_argument("branch")
     low = argparse.ArgumentParser(add_help=False)
     low.add_argument("--low", action="store_true", help="light on the PC, for when the owner is live")
+    sub.add_parser("update")
     p = sub.add_parser("test", parents=[low])
     p.add_argument("names", nargs="*")
     p.add_argument("--exact", action="store_true")
@@ -1353,7 +1387,7 @@ def main(argv: list) -> int:
     if a.cmd == "app-change":           # in build.yml, where there's nothing but this file
         print("true" if app_change(sys.stdin.read().splitlines()) else "false")
         return 0
-    if late := behind():
+    if a.cmd != "update" and (late := behind()):
         print(late, file=sys.stderr, flush=True)
     if getattr(a, "low", False):
         go_low()
@@ -1361,7 +1395,7 @@ def main(argv: list) -> int:
     def heavy(what: str, run) -> int:
         with alone(what):
             return run()
-    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names, a.exact, a.low), "web": web,
+    return {"tree": lambda: tree(a.name, a.branch), "update": update, "test": lambda: test(a.names, a.exact, a.low), "web": web,
             "bump": lambda: bump(a.version, tuple(a.parts)), "renumber": lambda: renumber(a.version), "check": check,
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr, rides=a.rides), "timings": lambda: timings(a.days),
             "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),

@@ -1,5 +1,5 @@
 {
- "taken": "2027-01-01 11:20",
+ "taken": "2027-01-01 11:09",
  "site": "youtube",
  "url": "https://www.youtube.com/upload",
  "source": "studio_check",
@@ -159,7 +159,7 @@
    }
   ],
   "site": "youtube",
-  "version": "6.73.0"
+  "version": "6.72.2"
  },
  "file": null,
  "related": {
@@ -324,7 +324,7 @@
    }
   ],
   "site": "youtube",
-  "version": "6.73.0"
+  "version": "6.72.2"
  },
  "related_list": {
   "path": "/…/…/edit",
@@ -510,7 +510,7 @@
    }
   ],
   "site": "youtube",
-  "version": "6.73.0"
+  "version": "6.72.2"
  },
  "related_elements": [
   "button-view-model",
@@ -525,6 +525,7 @@
   "tp-yt-paper-icon-item",
   "tp-yt-paper-icon-item#send-feedback-item",
   "tp-yt-paper-icon-item#settings-item",
+  "tp-yt-paper-progress",
   "tp-yt-paper-progress#sliderBar",
   "tp-yt-paper-radio-button",
   "tp-yt-paper-radio-group",
