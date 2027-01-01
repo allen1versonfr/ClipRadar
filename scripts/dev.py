@@ -19,6 +19,12 @@ installer nor the portable version has it.
                                                 parts' sound to Shazam, as the app does
   python scripts/dev.py ledger [FILE]           the owner's keeps, skips and missed moments, against what the ledger plan
                                                 (issue 325, steps 4 and 5) waits for. Only reads
+  python scripts/dev.py pr TITLE [--body FILE]  commit every change, always with the owner's private GitHub email, push the
+                                                branch and open a draft pull request (--body: its description). With one open
+                                                already it gets the commit. git add new files first. --trailer LINE ends the
+                                                commit message with it (Co-Authored-By: ...)
+  python scripts/dev.py clean [--yes]           list the finished checkouts, and why the others stay. --yes removes them: merged,
+                                                nothing in them that isn't on GitHub, and not used for a day
 """
 
 from __future__ import annotations
@@ -424,6 +430,136 @@ def release(pr: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- a pull request, and the checkouts left behind
+
+OWNER = REPO.split("/")[0]
+EMAIL = f"187792572+{OWNER}@users.noreply.github.com"       # GitHub's private one: this PC's git is set to a personal one
+
+
+def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
+    def git(*a: str, ok: bool = True) -> str:
+        return out("git", *a, cwd=ROOT, ok=ok)
+    branch = git("branch", "--show-current")
+    if branch in ("", "main"):
+        raise SystemExit("Not on a branch of its own: python scripts/dev.py tree NAME BRANCH")
+    new = git("ls-files", "-o", "--exclude-standard")
+    if new:
+        raise SystemExit(f"Nothing done. git add these new files, or delete them:\n{new}")
+    if body and not os.path.isfile(body):
+        raise SystemExit(f"Nothing done. There's no {body}")
+    there = json.loads(gh("api", f"repos/{REPO}/pulls?state=open&head={OWNER}:{branch}") or "[]")
+    if not there and not body:
+        raise SystemExit("Nothing done. A new pull request needs --body FILE, its description.")
+    git("fetch", "-q", "origin")
+    ok = ("noreply@github.com", "noreply@anthropic.com")
+    bad = [c.split()[0] for c in git("log", "origin/main..HEAD", "--format=%h %ae %ce").splitlines()
+           if not all(e in ok or e.endswith("@users.noreply.github.com") for e in c.split()[1:])]
+    if bad:
+        raise SystemExit(f"Nothing done. These commits have a personal email: {', '.join(bad)}. Give them the private one:\n"
+                         f'git -c user.name={OWNER} -c user.email={EMAIL} rebase origin/main --exec "git commit --amend --no-edit --reset-author"')
+    if git("status", "--porcelain"):
+        who = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", OWNER), ("EMAIL", EMAIL))}
+        p = subprocess.run(["git", "commit", "-q", "-a", "-m", title, *(x for t in trailers for x in ("--trailer", t))], cwd=ROOT,
+                           env=dict(os.environ, **who), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if p.returncode:
+            raise SystemExit(f"Not committed: {(p.stderr or p.stdout).strip()[-600:]}")
+        print(git("show", "--stat", "--format=%h %s", "HEAD"))
+    elif not git("log", "origin/main..HEAD", "--format=%h"):
+        raise SystemExit("There's nothing to open a pull request with.")
+    git("push", "-q", "-u", "origin", "HEAD")
+    if there:
+        print(f"Pushed to {there[0]['html_url']}")
+        return 0
+    made = json.loads(gh("api", "-X", "POST", f"repos/{REPO}/pulls", "-f", f"title={title}", "-f", f"head={branch}", "-f", "base=main",
+                         "-F", "draft=true", "-F", f"body=@{os.path.abspath(body)}"))
+    print(made["html_url"])
+    return 0
+
+
+QUIET_H = 24            # hours nothing in a checkout has changed for before clean takes it
+# ignored files that are made again; any other (a project, results, a log) keeps its checkout
+MADE_AGAIN = re.compile(r"(.*/)?(__pycache__|\.ruff_cache)/|src/web/|web/(node_modules|dist)/?|.*\.tsbuildinfo|src/models/[^/]+\.onnx")
+
+
+def worktrees(porcelain: str) -> list:
+    """git worktree list --porcelain as [{'worktree', 'HEAD', 'branch', 'locked', ...}]; the main checkout is the first."""
+    return [dict((ln.split(" ", 1) + [""])[:2] for ln in part.splitlines()) for part in porcelain.strip().split("\n\n") if part]
+
+
+def last_used(path: str, claude: str = "") -> float:
+    """When something in this checkout, git's notes on it or a Claude Code session started in it last changed."""
+    log = out("git", "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD", cwd=path)
+    talks = os.path.join(claude or os.path.expanduser("~/.claude/projects"), re.sub(r"[^A-Za-z0-9]", "-", os.path.normpath(path)))
+    seen = [log, *glob.glob(os.path.join(glob.escape(talks), "*.jsonl"))]
+    for d, dirs, names in os.walk(path):
+        dirs[:] = [x for x in dirs if x not in ("node_modules", ".git")]
+        seen += [d, *(os.path.join(d, n) for n in names)]
+    return max((os.lstat(f).st_mtime for f in seen if os.path.lexists(f)), default=time.time())
+
+
+def stays(t: dict, main: str, merged: set, now: float, claude: str = "") -> str:
+    """Why clean leaves this checkout alone; '' when it's finished."""
+    path = t["worktree"]
+
+    def git(*a: str) -> str:
+        return out("git", "--no-optional-locks", *a, cwd=path)
+    if os.path.realpath(path) in (os.path.realpath(main), os.path.realpath(ROOT)):
+        return "the main checkout, or this one"
+    if "locked" in t:
+        return "locked"
+    if os.path.realpath(path).startswith(os.path.join(os.path.realpath(main), ".claude") + os.sep):
+        return "the Claude app's own, which it cleans up itself"
+    if not os.path.isdir(path):
+        return "its folder is gone already: git worktree prune"
+    # main squash-merges, so a finished branch is the head of a merged pull request; one that's in main has only been started
+    if t["HEAD"] not in merged:
+        return "its last commit isn't the one a pull request was merged with"
+    left = git("-c", "core.quotePath=false", "status", "--porcelain", "--ignored").splitlines()
+    left = [ln.split(None, 1) for ln in left]           # [how it differs, which file or folder]
+    work = [f.strip('"') for how, f in left if how != "!!" or not MADE_AGAIN.fullmatch(f.strip('"'))]
+    if work:
+        return f"files that are only there: {', '.join(work[:3])}" + (f" and {len(work) - 3} more" if len(work) > 3 else "")
+    hours = (now - last_used(path, claude)) / 3600
+    return f"used {max(hours, 0):.0f} h ago" if hours < QUIET_H else ""
+
+
+def remove(path: str, main: str) -> str:
+    """Removes a finished checkout, its branch stays. Why it couldn't, or ''."""
+    aside = path + ".removing"
+    try:                                    # Windows refuses while a program has a file or its folder open in there
+        os.rename(path, aside)
+        os.rename(aside, path)
+    except OSError as e:
+        return f"a program is using it ({e.strerror})"
+    mods = os.path.join(path, "web", "node_modules")
+    if os.path.isjunction(mods):            # tree's link to the main checkout's packages: only the link goes
+        os.rmdir(mods)
+    p = subprocess.run(["git", "worktree", "remove", path], cwd=main, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.stderr.strip()[-300:] if p.returncode else ""
+
+
+def clean(yes: bool) -> int:
+    trees = worktrees(out("git", "worktree", "list", "--porcelain", cwd=ROOT))
+    main, now = trees[0]["worktree"], time.time()
+    merged = set(gh("api", "--paginate", f"repos/{REPO}/pulls?state=closed&base=main&per_page=100",
+                    "--jq", ".[] | select(.merged_at) | .head.sha").split())
+    done = failed = 0
+    for t in trees[1:]:
+        path = t["worktree"]
+        try:
+            no = stays(t, main, merged, now)
+        except (SystemExit, OSError) as e:
+            no = f"couldn't be looked at: {e}"
+        if no:
+            print(f"[stays] {path}: {no}")
+            continue
+        no = remove(path, main) if yes else ""
+        print(f"[FAILED] {path}: {no}" if no else f"[{'removed' if yes else 'finished'}] {path}", flush=True)
+        done, failed = done + (not no), failed + bool(no)
+    print(f"{done} {'removed' if yes else 'finished'}." + ("" if yes or not done else " Remove them: python scripts/dev.py clean --yes"))
+    return 1 if failed else 0
+
+
 # ---------------------------------------------------------------- one piece of the app, without the app
 
 def _app(folder: str) -> dict:
@@ -578,10 +714,16 @@ def main(argv: list) -> int:
     p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
     p.add_argument("--check-songs", action="store_true")
     sub.add_parser("ledger").add_argument("file", nargs="?", default="")
+    p = sub.add_parser("pr")
+    p.add_argument("title")
+    p.add_argument("--body", default="", metavar="FILE")
+    p.add_argument("--trailer", action="append", default=[], metavar="LINE")
+    sub.add_parser("clean").add_argument("--yes", action="store_true")
     a = ap.parse_args(argv)
     return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
-            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file)}[a.cmd]()
+            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file),
+            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes)}[a.cmd]()
 
 
 if __name__ == "__main__":
