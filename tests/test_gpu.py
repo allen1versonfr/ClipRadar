@@ -201,6 +201,32 @@ if engine.which("ffmpeg"):
         most = 1 if kw.get("opens") else 2 if "title" in kw or "words" in kw else 3     # 6.72.0: the title in one of its own
         check(f"captions apart ({what}): {most} graph(s) when FFmpeg can, else one", graphs(d1) == 1 and graphs(d2) == (most if can else 1),
               (graphs(d1), graphs(d2), can))
+    # 6.73.2: with sound effects mixed in, FFmpeg sometimes waited for good at the end of the last picture graph when the
+    # sound was in it too: 45 seconds, then made again in one go (about half the renders of a 15 fps clip, test_web_sounds)
+    fx = {"sfx": "manual", "sfx_at": [{"t": 0.5, "s": "airhorn"}]}
+    one, d1 = captioned("one.mp4", False, **fx)
+    two, d2 = captioned("two.mp4", None, **fx)
+    check("captions apart, with a sound effect: the same picture, sound and times as in one graph", one == two and one.count("\n") > 50)
+    check("... the sound in a graph of its own", graphs(d2) == (4 if can else 1) and "amix" in d2["cmd"].split("-filter_complex")[-1]
+          and "amix" not in "".join(d2["cmd"].split("-filter_complex")[1:-1]), d2["cmd"][-900:])
+    SLOW = os.path.join(TMP, "slow.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x505050:s=640x360:r=15:d=12", "-f", "lavfi", "-i",
+                    "sine=f=200:d=12:r=48000", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", SLOW], check=True)
+    said = [{"start": 0.3 + i * 0.35, "end": 0.6 + i * 0.35, "word": w} for i, w in enumerate(("so I went over there and then I saw it " * 3).split())]
+    was_end, was_stall = render_mod.ENDING_MAX, render_mod.STALL_MAX
+    render_mod.ENDING_MAX = render_mod.STALL_MAX = 15
+    fell = []
+    try:
+        for n in range(6):
+            engine._encoder_cache.clear()
+            d = {}
+            engine.render_clip(SLOW, 1.0, 11.0, os.path.join(TMP, f"fx{n}.mp4"), engine.RenderOpts(layout="full", hw_encode=False, speed="fast", **fx),
+                               title="Two people", words=said, diag=d)
+            fell.append(d.get("fallback", ""))
+    finally:
+        render_mod.ENDING_MAX, render_mod.STALL_MAX = was_end, was_stall
+    check("a 15 fps clip with captions, a title and a sound effect, 6 times: made apart every time, never waited for",
+          not any(fell), fell)
     check("the text's own files are cleared away", not [f for f in os.listdir(TMP) if f.endswith(".ass")], os.listdir(TMP))
     _, d = captioned("plain.mp4", True, words=[], title="")
     check("nothing to draw: one graph", graphs(d) == 1, d["cmd"][:300])
