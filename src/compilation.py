@@ -420,6 +420,7 @@ def post_item(S, iid: str) -> dict | None:
                                            sig=f"|{int(os.path.getmtime(p))}")
             it.setdefault("post", new["post"])
             it["platform"] = new["platform"]
+            it["moments"] = m["moments"]        # 6.69.0: which clips are in it (related.py), also once it's deleted
             return it
     return None
 

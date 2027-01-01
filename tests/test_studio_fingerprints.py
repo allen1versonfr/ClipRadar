@@ -66,6 +66,9 @@ for site in ("tiktok", "youtube"):
                   "yet. Save a new one with scripts/studio_check.py --site youtube")
     for part, ok, said in studio_auto.check_fingerprint(saved.get("page"), site, "page"):
         check(f"{name}: upload page: {part}", ok, said)
+    for stage in ("related", "related_list"):           # 6.69.0: a Short's Related video, when it was taken with --related
+        for part, ok, said in studio_auto.check_fingerprint(saved[stage], site, stage) if stage in saved else []:
+            check(f"{name}: {stage}: {part}", ok, said)
     if saved.get("file"):
         for part, ok, said in studio_auto.check_fingerprint(saved["file"], site, "file"):
             check(f"{name}: with a video in: {part}", ok, said)
