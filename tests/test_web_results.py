@@ -95,9 +95,13 @@ try:
             print("SKIPPED: no Chromium-based browser (set CLIPRADAR_BROWSER)")
             sys.exit(0)
         page = browser.new_page(viewport={"width": 1366, "height": 860})
+        lost = []       # a stylesheet that failed to load once showed up on CI as a wrong layout, far below
+        page.on("requestfailed", lambda r: lost.append((r.url, r.failure)) if "/assets/" in r.url else None)
+        page.on("response", lambda r: lost.append((r.url, r.status)) if "/assets/" in r.url and r.status >= 400 else None)
         page.goto(url + "/next/#home")
         rail = page.get_by_test_id("nav-results")
         rail.wait_for()
+        check("the page's script and stylesheet loaded", not lost and page.evaluate("document.styleSheets.length") > 0, lost)
         names = page.eval_on_selector_all("nav.rail a", "as => as.map(a => a.querySelector('span').textContent)")
         check("Results is in the rail, after Exports and Schedule", names[:5] == ["Home", "Moments", "Exports", "Schedule", "Results"], names)
         page.wait_for_function("document.querySelector('[data-testid=nav-results] .badge')?.textContent === '1'", timeout=15000)
