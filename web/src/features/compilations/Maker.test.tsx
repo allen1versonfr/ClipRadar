@@ -11,16 +11,16 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const clip = (id: number) => ({ moment_id: id, title: `Clip ${id}`, streamer: 'nova', score: 80, when: 1_796_000_000, length: 20 })
 
 /** A fake server with `n` clips that match, given out `limit` at a time like the real one. */
-function show(n: number, start: number[]) {
+function show(n: number, start: number[], plan?: { missing_ids: number[]; rendering_ids: number[] }) {
   const all = Array.from({ length: n }, (_, i) => clip(i + 1))
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const limit = Number(new URL(path, 'http://x').searchParams.get('limit'))
     if (path.startsWith('/api/compilation/last_month')) return new Response(JSON.stringify({ month: '2026-11', name: 'Best of nova, November 2026', moments: [2, 1] }))
     const ids = init?.body ? (JSON.parse(String(init.body)) as { moments: number[] }).moments : []
     const body = path.startsWith('/api/compilation/plan')
-      ? { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20, used: id === 2 ? ['Old one'] : [] })), missing: [], missing_ids: [],
+      ? plan ? { clips: [], ...plan } : { clips: ids.map(id => ({ moment_id: id, title: `Clip ${id}`, length: 20, used: id === 2 ? ['Old one'] : [] })), missing: [], missing_ids: [],
         twice: ids.includes(1) && ids.includes(3) ? [{ moment_id: 3, title: 'Clip 3', with: 'Clip 1' }] : [] }
-      : { clips: limit ? all.slice(0, limit) : all, total: n, streamers: [{ name: 'nova', clips: n }], any: true, ledger: 'ok' }
+      : { clips: limit ? all.slice(0, limit) : all, total: n, streamers: [{ name: 'nova', clips: n }], any: n > 0, ledger: 'ok' }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
   let now: number[] = start
@@ -104,6 +104,15 @@ describe('Best of last month (6.61.0)', () => {
     expect((await screen.findByTestId<HTMLInputElement>('cp-name')).value).toBe('Best of nova, November 2026')
     expect(screen.getByRole('radio', { name: 'Horizontal' }).getAttribute('aria-checked')).toBe('true')
     expect(vi.mocked(fetch).mock.calls.filter(c => c[0] === '/api/compilation' || String(c[0]).includes('handoff'))).toHaveLength(0)
+  })
+})
+
+describe('Clips still rendering (6.76.0)', () => {
+  it('said as that, not as gone, also before any clip was ever rendered', async () => {
+    show(0, [1, 2], { missing_ids: [1, 2], rendering_ids: [1] })
+    expect((await screen.findByTestId('cp-rendering')).textContent).toMatch(/^1 clip still rendering\. It joins/)
+    expect(screen.getByText(/1 clip left out: the file isn’t on this PC any more/)).toBeTruthy()
+    expect(screen.queryByText('No clips to join yet')).toBeNull()
   })
 })
 

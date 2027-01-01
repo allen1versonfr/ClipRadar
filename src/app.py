@@ -28,6 +28,10 @@ if sys.platform == "win32" and "--browser" not in sys.argv:
 
 import paths  # noqa: E402
 
+if "--index-streams" in sys.argv:       # 6.76.0: fills the stream search, beside the running app: before the log and the app are opened
+    import streamsearch
+    os._exit(streamsearch.fill_process((sys.argv[sys.argv.index("--index-streams") + 1:] + [""])[0]))
+
 paths.ensure_dirs()
 _fixed_paths = paths.fix_moved_paths()        # upgraded from VodClipper: saved paths follow the moved folders
 paths.register_folders()

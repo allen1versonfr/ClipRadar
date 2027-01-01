@@ -301,7 +301,7 @@ def _save_meta(workdir: str, **kv):
 # storage: what's on disk, and cleaning it up: storage.py (re-exported here, so engine.<name> still works)
 # --------------------------------------------------------------------------
 from storage import (  # noqa: E402,F401
-    _clip_files, _dir_size, _has_chat, _has_vod, _local_video, _project_dirs, _prune, _remove, _size, _vod_files,
+    _clip_files, _dir_size, _has_chat, _has_vod, _local_video, _project_dirs, _prune, _remove, _unsearch, _size, _vod_files,
     delete_clips, delete_vods, recent_projects, storage_summary, VIDEO_EXT, _folder_files, delete_folder, folder_use,
     _with_video, folder_videos, video_in, delete_video,
     cover_file, hide_recent, _keep_history,

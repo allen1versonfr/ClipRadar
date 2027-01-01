@@ -185,6 +185,19 @@ def plan(ids, order: str = "oldest", shape: str = "") -> dict:
             "missing_ids": [r[0] for r in got if r[0] not in files]}
 
 
+def rendering(ids: list, queue: list) -> list:
+    """6.76.0: which of these moments have no render yet because theirs is waiting or being made."""
+    keys = {it.get("learn_key") for it in list(queue) if it["status"] in ("queued", "rendering")} - {None}
+    c = history._conn() if ids and keys else None
+    if c is None:
+        return []
+    try:
+        got = c.execute(f"SELECT moment_id, alias FROM moment_aliases WHERE moment_id IN ({','.join('?' * len(ids))})", ids).fetchall()
+    finally:
+        c.close()
+    return sorted({m for m, a in got if a[2:] in keys and a.startswith("k:")})
+
+
 def pick_shape(ids, order: str = "oldest") -> str:
     """Auto (6.38.0): horizontal when most of the clips can be shown as they were streamed, "" (the shape most have) if not."""
     hows = [x["how"] for x in plan(ids, order, "horizontal")["clips"]]

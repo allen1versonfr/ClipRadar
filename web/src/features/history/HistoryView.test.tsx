@@ -309,7 +309,7 @@ describe('History: saved questions', () => {
 })
 
 describe('History: keyboard', () => {
-  it('the tabs: arrow keys move between Moments and To confirm, with only the selected one in the Tab order', async () => {
+  it('the tabs: arrow keys move between them, with only the selected one in the Tab order', async () => {
     serve()
     show()
     await screen.findAllByTestId('history-row')
@@ -319,12 +319,12 @@ describe('History: keyboard', () => {
     expect(confirm.tabIndex).toBe(-1)
     expect(confirm.textContent).toBe('To confirm 2')
     moments.focus()
-    fireEvent.keyDown(moments, { key: 'ArrowRight' })
+    fireEvent.keyDown(moments, { key: 'ArrowLeft' })          // round to the last one
     expect(confirm.getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(confirm)
     expect(confirm.tabIndex).toBe(0)
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(confirm.id)
-    fireEvent.keyDown(confirm, { key: 'ArrowLeft' })
+    fireEvent.keyDown(confirm, { key: 'ArrowRight' })
     expect(document.activeElement).toBe(moments)
     expect(moments.getAttribute('aria-selected')).toBe('true')
   })
@@ -539,5 +539,21 @@ describe('History: running jokes and compilations (6.15.0)', () => {
     expect(screen.getByTestId('history-picking').textContent).toContain('2 clips in your compilation')
     expect(JSON.parse(localStorage.getItem('vc_compilationDraft')!).moments).toEqual([2, 1])
     expect(screen.getByTestId('history-to-compilations').getAttribute('href')).toBe('#compilations')
+  })
+})
+
+describe('History: Whole streams (6.76.0)', () => {
+  it('a tab of its own, in reach of the arrow keys, that searches what’s in the box', async () => {
+    const calls = serve(p => (p.startsWith('/api/search/status') ? { body: { streams: 2 } } : p.startsWith('/api/search') ? { body: { streams: [] } } : undefined))
+    show()
+    fireEvent.keyDown(await screen.findByTestId('history-tab-moments'), { key: 'ArrowRight' })
+    expect(screen.getByTestId('history-tab-streams').getAttribute('aria-selected')).toBe('true')
+    fireEvent.change(screen.getByTestId('history-search'), { target: { value: 'roof' } })
+    await waitFor(() => expect(calls.some(c => c[0].startsWith('/api/search?q=roof'))).toBe(true))
+    fireEvent.keyDown(screen.getByTestId('history-tab-streams'), { key: 'ArrowRight' })
+    expect(screen.getByTestId('history-tab-confirm').getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(screen.getByTestId('history-tab-confirm'), { key: 'ArrowLeft' })
+    fireEvent.keyDown(screen.getByTestId('history-tab-streams'), { key: 'ArrowLeft' })
+    expect(screen.getByTestId('history-tab-moments').getAttribute('aria-selected')).toBe('true')
   })
 })

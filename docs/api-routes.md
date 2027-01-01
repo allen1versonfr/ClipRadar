@@ -43,6 +43,9 @@
 | GET | `/api/history/missed` |
 | GET | `/api/history/callbacks` |
 | GET | `/api/history/posted-in` |
+| GET | `/api/search` |
+| GET | `/api/search/status` |
+| GET | `/api/search/video/{id}` |
 | GET | `/api/posted-before` |
 | GET | `/api/related` |
 | GET | `/api/related/old` |
@@ -158,6 +161,8 @@
 | POST | `/api/cancel` |
 | POST | `/api/repick` |
 | POST | `/api/add_clip` |
+| POST | `/api/search/clips` |
+| POST | `/api/search/hear` |
 | POST | `/api/check` |
 | POST | `/api/clip_remove` |
 | POST | `/api/clip_restore` |

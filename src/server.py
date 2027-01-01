@@ -1154,6 +1154,35 @@ def _number(pr: dict, clips: list, kind: str = "hype", taken: Optional[set] = No
         taken.add(c.id)
 
 
+def add_clip(pid: str, t: float, length: float = 0) -> dict:
+    """A clip around second t, as long as asked or (0) ending where the moment does (Moments' timeline, History's search)."""
+    pr = projects[pid]
+    an = pr.get("analysis")
+    if an is None:
+        raise RuntimeError("This video has no saved moment analysis. Open the recording with Find clips first.")
+    if length > 0:
+        length = min(length, an.duration)
+        start = max(0.0, min(t - length * 0.5, an.duration - length))
+        end = min(an.duration, start + length)
+    else:
+        bounds = pr.get("detect") or detect.settings({})
+        start, end, _ = analysis.smart_bounds(an, t, min_len=bounds["min_len"], max_len=bounds["max_len"])
+    sc = an.score[int(min(max(t, 0), len(an.score) - 1))]
+    clip = analysis.Clip(0, round(start, 2), round(end, 2), t, round(float(sc), 2), "Added by you",
+                       analysis.clip_features(an, start, end, t, pr["chat"], engine.chat_times(pr["chat"]),
+                                            pr["chat_delay"]))
+    _number(pr, [clip], "hype", {c["id"] for c in pr["clips"] + pr.get("gems", [])})
+    d = clip_dicts(pid, [clip])[0]
+    d["manual"] = True
+    d["kind"] = "hype"
+    d["parts"] = detect.breakdown(an, t)
+    pr["clips"].append(d)
+    regrade(pr)
+    learning.record_added(pr.get("streamer", ""))
+    save_project_soon(pid)
+    return d
+
+
 def _project_sig(pr: dict) -> str:
     """Which video a saved review belongs to: its size, so downloading the same VOD again still matches."""
     try:
@@ -2121,6 +2150,8 @@ def start(port: int = PORT):
         poster.start(sys.modules[__name__])    # scheduled posting (5.11.0): missed posts first, then the worker
         _keeper.start()
         ledger.start()          # 6.1.0: the ledger's writer; the first import runs in the background, below normal
+        import streamsearch
+        streamsearch.start()    # 6.76.0: the words and chat of saved streams, filled by a process of its own
         import streamers
         streamers.link_soon(delay=45.0)        # 6.13.0: YouTube channels of streamers it knows, once start-up has settled
         import viewsestimate

@@ -44,15 +44,15 @@ const VIEWS = [
 const GROUP_STARTS = new Set<string>(['schedule', 'compilations'])
 type ViewId = (typeof VIEWS)[number]['id']
 
-/** #review/<project id> is Review on that video, #review/live/<session id> on a live session */
-function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean } {
+/** #review/<project id> is Review on that video (/<clip> opens it on that clip), #review/live/<session id> on a live session */
+function routeFromHash(): { view: ViewId; pid: string | undefined; live: boolean; clip: number | undefined } {
   const parts = location.hash.replace(/^#\/?/, '').split('/')
   const live = parts[1] === 'live', pid = live ? parts[2] : parts[1]
   const id = parts[0] === 'moments' ? 'review' : parts[0]          // #moments is the same screen
   // #results/<post key>: a post's key is platform:id (tiktok:7714…)
   const ok = id === 'results' ? /^[\w:.-]+$/ : id === 'streamers' ? /^[\w.-]+$/ : /^\w+$/   // #schedule/<post id> is p_ and hex: \w
   const p = pid && id === 'streamers' ? safeDecode(pid) : pid                          // #streamers/<name>
-  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: p && ok.test(p) ? p : undefined, live }
+  return { view: VIEWS.find(v => v.id === id)?.id ?? 'home', pid: p && ok.test(p) ? p : undefined, live, clip: id === 'review' && !live && /^\d+$/.test(parts[2] ?? '') ? Number(parts[2]) : undefined }
 }
 
 function safeDecode(s: string): string {
@@ -79,12 +79,12 @@ export function App() {
   const confirm = useConfirm()
   const [stopped, setStopped] = useState(false)
   // the video last open in Moments, kept for next time (5.0.2): the server opens it again where you left off
-  const [lastReview, setLastReview] = useState<{ pid: string; live: boolean } | undefined>(() => {
+  const [lastReview, setLastReview] = useState<{ pid: string; live: boolean; clip?: number | undefined } | undefined>(() => {
     const r = getPref<{ pid: string; live: boolean } | null>('lastReview', null)
     return r && !r.live ? r : undefined
   })
   useEffect(() => {
-    if (route.view === 'review' && route.pid) { setLastReview({ pid: route.pid, live: route.live }); setPref('lastReview', { pid: route.pid, live: route.live }) }
+    if (route.view === 'review' && route.pid) { setLastReview({ pid: route.pid, live: route.live, clip: route.clip }); setPref('lastReview', { pid: route.pid, live: route.live }) }
     setPref('lastHash', location.hash)
   }, [route])
   const busy = useRef(false)
@@ -130,8 +130,8 @@ export function App() {
   const current = VIEWS.find(v => v.id === view) ?? VIEWS[0]
   // the video open in Review stays open (hidden) while you're on another screen: where you were, the tab,
   // the filter and undo come back with it, and Review in the menu goes back to it
-  const reviewing = view === 'review' && route.pid ? { pid: route.pid, live: route.live } : lastReview
-  const reviewHref = lastReview ? `#review/${lastReview.live ? 'live/' : ''}${lastReview.pid}` : '#review'
+  const reviewing = view === 'review' && route.pid ? { pid: route.pid, live: route.live, clip: route.clip } : lastReview
+  const reviewHref = lastReview ? `#review/${lastReview.live ? 'live/' : ''}${lastReview.pid}${lastReview.clip === undefined ? '' : `/${lastReview.clip}`}` : '#review'
   if (stopped) return <div className="stopped" role="status">Clip Radar has stopped. You can close this window.</div>
   const rendering = queue.data?.active ?? 0, held = queue.data?.held ?? 0
   const linksNeeded = queue.data?.links_needed ?? 0
@@ -173,7 +173,7 @@ export function App() {
         </Suspense>
         {reviewing && (
           <div className="keep-alive" hidden={current.id !== 'review'}>
-            <ReviewView pid={reviewing.pid} live={reviewing.live} active={current.id === 'review'} whisper={status.data?.whisper !== false} />
+            <ReviewView pid={reviewing.pid} live={reviewing.live} clip={reviewing.clip} active={current.id === 'review'} whisper={status.data?.whisper !== false} />
           </div>
         )}
       </main>

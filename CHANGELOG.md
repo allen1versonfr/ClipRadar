@@ -33,6 +33,25 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   when its files are exactly those of a merged one.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
+## [6.76.0] - 01/01/2027
+
+### Added
+- **Search whole streams.** History has a new tab, Whole streams, that searches everything said on your saved streams and their
+  chat, not only the moments Clip Radar found.
+  - Put a phrase in "quotes" to find those words in a row. Search what was said, chat, or both, and narrow it by streamer and dates.
+  - Each result shows its stream, its time and the line with the words marked. Click it to play from 5 seconds before.
+  - **Make a clip here** makes the clip and opens it in Moments. Tick several lines and **Make a compilation** makes them all,
+    renders them in your current style and adds them to your compilation. One the content check flags waits in Moments instead.
+  - A stream that was only partly heard says how much was, and **Hear the rest** listens to the rest in the background.
+  - It's filled in the background from what Clip Radar already has, by a process of its own at the lowest priority, so it stays
+    out of a recording's way, and it waits while you play a game. Who wrote a chat message is never kept in it.
+  - A stream leaves the search with its project folder, or when you Forget its streamer with their history.
+  - Streams Clip Radar recorded live are found by what was said only: their chat isn't saved yet.
+
+### Changed
+- Compilations says which clips are still rendering, and they join the video when they're done. It used to say their file
+  wasn't on this PC any more.
+
 ## [6.75.1] - 01/01/2027
 
 ### Fixed

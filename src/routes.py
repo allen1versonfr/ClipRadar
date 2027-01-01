@@ -52,6 +52,7 @@ import performance
 import locations
 import storage
 import streamers
+import streamsearch
 import posting
 import poster
 import schedule
@@ -497,6 +498,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(history.posted_in(pr) if pr is not None else {})
             except ValueError as e:
                 return self._err(str(e))
+        if p == "/api/search":
+            # 6.76.0: History › Whole streams: the words and chat of every saved stream (streamsearch.py)
+            one = lambda k: (q.get(k) or [""])[0]       # noqa: E731
+            where = one("where") if one("where") in ("said", "chat") else "both"
+            try:
+                if one("stream"):
+                    return self._json(streamsearch.safe(streamsearch.more_lines, one("q"), int(one("stream")), where, int(one("after") or 0)))
+                return self._json(streamsearch.safe(streamsearch.search, one("q"), one("streamer"), one("since"), one("until"), where, one("cursor")))
+            except ValueError:
+                return self._err("Search again.")
+            except RuntimeError as e:
+                return self._err(str(e), 503)
+        if p == "/api/search/status":
+            return self._json(streamsearch.status())
+        m = re.fullmatch(r"/api/search/video/(\w+)", p)
+        if m:
+            return self._send_file(streamsearch.video_path(int(m.group(1))) if m.group(1).isdigit() else "")
         if p == "/api/posted-before":
             # 6.7.2: an Exports clip's moment already posted, on the account it would go to or elsewhere (ledger.posted_before)
             try:
@@ -1256,6 +1274,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"clips": [{k: x[k] for k in ("moment_id", "title", "length", "how", "used")} for x in r["clips"]],
                                "twice": r["twice"],
                                "missing": r["missing"], "missing_ids": r["missing_ids"], "shape": shape,
+                               "rendering_ids": compilation.rendering(r["missing_ids"], S.queue),
                                "censor": compilation.censor_default()})
         if p == "/api/compilation/chapters":
             # 6.61.0: the description as it's typed, its chapters checked against YouTube's rules
@@ -1833,33 +1852,30 @@ class Handler(BaseHTTPRequestHandler):
             pid = body.get("pid")
             if pid not in S.projects:
                 return self._err("This session expired. Press Find clips again.", 404)
-            pr = S.projects[pid]
-            an = pr.get("analysis")
-            if an is None:
-                return self._err("This video has no saved moment analysis. Open the recording with Find clips first.")
-            t = float(body["t"])
-            length = float(body.get("length", 0) or 0)
-            if length > 0:
-                length = min(length, an.duration)
-                start = max(0.0, min(t - length * 0.5, an.duration - length))
-                end = min(an.duration, start + length)
-            else:
-                bounds = pr.get("detect") or detect.settings({})
-                start, end, _ = analysis.smart_bounds(an, t, min_len=bounds["min_len"], max_len=bounds["max_len"])
-            sc = an.score[int(min(max(t, 0), len(an.score) - 1))]
-            clip = analysis.Clip(0, round(start, 2), round(end, 2), t, round(float(sc), 2), "Added by you",
-                               analysis.clip_features(an, start, end, t, pr["chat"], engine.chat_times(pr["chat"]),
-                                                    pr["chat_delay"]))
-            S._number(pr, [clip], "hype", {c["id"] for c in pr["clips"] + pr.get("gems", [])})
-            d = S.clip_dicts(pid, [clip])[0]
-            d["manual"] = True
-            d["kind"] = "hype"
-            d["parts"] = detect.breakdown(an, t)
-            pr["clips"].append(d)
-            S.regrade(pr)
-            learning.record_added(pr.get("streamer", ""))
-            S.save_project_soon(pid)
-            return self._json(d)
+            try:
+                return self._json(S.add_clip(pid, float(body["t"]), float(body.get("length", 0) or 0)))
+            except RuntimeError as e:
+                return self._err(str(e))
+
+        if p == "/api/search/clips":
+            # 6.76.0: a clip at each line picked in History › Whole streams
+            try:
+                items = streamsearch.clean_items(body.get("items"))
+            except ValueError as e:
+                return self._err(str(e))
+            job = S.new_job("searchclips")
+            S.run_job(job, lambda: streamsearch.make_clips(S, job, items, body.get("hear") is True, str(body.get("model") or "small"),
+                                                           str(body.get("language") or "")))
+            return self._json({"job": job["id"]})
+
+        if p == "/api/search/hear":
+            try:
+                n = int(body.get("stream"))
+            except (TypeError, ValueError):
+                return self._err("Search again.")
+            job = S.new_job("searchhear")
+            S.run_job(job, lambda: streamsearch.hear_rest(S, job, n, str(body.get("language") or "")))
+            return self._json({"job": job["id"]})
 
         if p == "/api/check":
             # Content Check review actions on one clip, or a few at once (leave, dismiss, exclude)

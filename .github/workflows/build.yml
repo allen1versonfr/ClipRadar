@@ -254,6 +254,7 @@ jobs:
           tests/test_youtube_owner.py
           tests/test_youtube_limit.py
           tests/test_history.py
+          tests/test_streamsearch.py
           tests/test_callbacks.py
           tests/test_missed.py
           tests/test_views_learn.py
@@ -352,6 +353,7 @@ jobs:
               tests/test_export_alerts.py
               tests/test_backup.py
               tests/test_storage_files.py
+              tests/test_streamsearch_clips.py
               tests/test_same_stream.py
               tests/test_live_moments.py
               tests/test_live_songs.py

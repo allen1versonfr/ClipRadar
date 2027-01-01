@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.75.1" src="https://img.shields.io/badge/version-6.75.1-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.76.0" src="https://img.shields.io/badge/version-6.76.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -79,7 +79,8 @@ Clip Radar watches a Twitch stream the way your chat does. It finds the moments 
 - **A week of posts.** Set your posting times once, and Clip Radar posts your clips to TikTok and YouTube Shorts at those times. Schedule shows the week, and you drag a clip to move it.
 - **See what worked.** Results shows your views on TikTok and YouTube, your posts from best to worst, and what your best ones have in common.
 - **Compilations.** Pick clips, put them in order, watch them through, and join them into one video, vertical or horizontal. Each clip's wide copy is kept for the horizontal ones. Upload them to TikTok or YouTube from there, with YouTube chapters. **Best of last month** fills one in for you, and you're told when a clip was used before.
-- **A memory.** History keeps every moment Clip Radar found, searchable by what was said, and Streamers has a page for each streamer.
+- **A memory.** History keeps every moment Clip Radar found, searchable by what was said. **Whole streams** searches everything said on your saved streams and their chat, plays it, and makes clips or a compilation from what you pick.
+- **A page for each streamer.** Streamers shows their streams, clips, notes and best times.
 - **Tidy on disk.** Delete VODs and Delete all clips buttons are built in, and a real uninstaller is included.
 
 ## What Clip Radar keeps
@@ -91,6 +92,10 @@ their status, notes and log. Those exist only there, so a backup of your data fo
 Forget on a streamer's page deletes them. It's built from the files Clip Radar already writes, so it stays
 when Delete VODs or Delete all clips removes a video's folder. Nothing in it leaves your PC. Uninstalling asks whether to
 keep it. Set `CLIPRADAR_LEDGER=0` to turn it off; everything else works the same without it.
+
+Since 6.76.0 there's also `search.db` beside it: the words and chat of your saved streams, for History › Whole streams, without
+the names of who wrote in chat. It's made from the files in your project folders, so it needs no backup: delete it and it's made
+again. A stream leaves it when its project folder is deleted, or when you Forget its streamer with their history.
 
 ## Screenshots
 
@@ -162,6 +167,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 31 Dec | 6.67 | **Live clips keep the payoff**: they run 10 seconds longer, and Live catches half of the moments viewers clipped most, up from a third |
 | 31 Dec | 6.68 | **Open with the payoff**: a TikTok or Short can start on its best two seconds, rewind, then play from the start. It's off until you turn it on |
 | 1 Jan 2027 | 6.73 | **Where a post's views are heading**: from its first hour, Results guesses its views at 7 days as a range that narrows at 3, 6 and 12 hours and 1 day, learns from every post that reaches a week, and says how good its last 30 guesses were |
+| 1 Jan 2027 | 6.76 | **Search whole streams**: everything said on your saved streams and their chat, played from the line, and made into clips or a compilation |
 
 ### What's next
 
@@ -306,6 +312,7 @@ src/
   poster.py       scheduled posting's worker: posts each clip at its time
   performance.py  Results: how posted clips do on TikTok and YouTube
   history.py      History: every moment, its versions and its posts
+  streamsearch.py History › Whole streams: everything said and the chat of saved streams, and clips made from it
   streamers.py    Streamers: a page for each streamer
   hotkey.py       Ctrl+Alt+C clip hotkey on Windows
   updater.py      in-app updates from GitHub releases

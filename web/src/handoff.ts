@@ -4,5 +4,6 @@ export function go(url: string): void {
   location.assign(url)
 }
 
-export const reviewUrl = (pid: string) => `#review/${encodeURIComponent(pid)}`
+/** clip: the one to open on (6.76.0), else the first to review. */
+export const reviewUrl = (pid: string, clip?: number) => `#review/${encodeURIComponent(pid)}${clip === undefined ? '' : `/${clip}`}`
 export const liveUrl = (id: string) => `#review/live/${encodeURIComponent(id)}`
