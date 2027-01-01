@@ -19,9 +19,9 @@
   `tree NAME BRANCH` for a new checkout, `update` to bring the main checkout up to date, `test` and `web` for tests (with `--low` while the owner is live), `bump X.Y.Z` for a new
   version, `renumber` when another branch took it, `check` before every
   push, `pr TITLE --body FILE` to commit with the private GitHub email, push and open the pull request, `ci PR` to wait for
-  checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before; `--rides` merges an app change with no version of its own, to go out with the next release),
+  checks and read why one failed, `release PR` to wait for them, merge and release (what may be released is decided as before; `--rides` merges an app change with no version of its own, to go out with the next release; releases take turns, so merge only with it),
   `lab SCRIPT` to try a bug on a throwaway app with made-up uploads, `export VIDEO` for one export, `bench BEFORE AFTER SCRIPT`
-  for how fast two versions are, `facecams BEFORE` for the facecam boxes on real clips before a change to them is released,
+  for how fast two versions are, `facecams BEFORE` for the facecam boxes on real clips before a change to them is released (it also scores the 50 hand-checked ones in `D:\clipradar-facecams`: never delete those),
   `ledger` for how far the owner's ledger is, `timings` for how long a round of checks takes now, `clean` to list finished checkouts and branches (`clean --yes` removes them, only when the
   owner asks).
   When a step does something wrong or is missing, fix or add it in `scripts/dev.py`, with a test, instead of scripting

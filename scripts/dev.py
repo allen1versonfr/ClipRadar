@@ -25,6 +25,8 @@ installer nor the portable version has it.
   python scripts/dev.py release PR              wait for its checks, test it merged with the newest main, merge it and wait until
                                                 its release has its files (notes, tests and scripts are only merged). Stops if
                                                 main moved meanwhile or has its version or a newer one. Only once the owner said so.
+                                                One at a time on this PC: once its checks passed it has its turn until it's out,
+                                                and another session's release waits before it tests or merges anything
                                                 --rides: an app change without a version of its own is merged, and goes out with
                                                 the next release (its notes under [Unreleased], which check has that version take)
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
@@ -54,6 +56,8 @@ installer nor the portable version has it.
                                                 touching sys.path; a global called seconds in it is taken instead of its time
   python scripts/dev.py facecams BEFORE [AFTER] the facecam boxes of two versions (AFTER: this checkout) on real clips, which are only
                                                 read, and a picture of every clip whose box changed. --streams N --per N
+                                                Then the same on the hand-checked clips (D:\\clipradar-facecams), with how many each
+                                                version has right; exit 1 if one got worse. --streams 0: only those
 
 test, web, check, lab, export and facecams take --low (before the other words of lab): one test at a time, a third of the
 processor and only what nothing else wants. For when the owner is live.
@@ -138,6 +142,32 @@ def _grab(f) -> bool:
         return False
 
 
+def _who(note: str) -> str:
+    with contextlib.suppress(OSError), open(note, encoding="utf-8") as n:
+        return n.read()
+    return ""
+
+
+def _sign(note: str, what: str) -> None:
+    with open(note, "w", encoding="utf-8") as n:
+        n.write(f"{what} in {os.path.basename(ROOT)}, since {time.strftime('%H:%M')} (process {os.getpid()})")
+
+
+@contextlib.contextmanager
+def turn(what: str, sleep=time.sleep):
+    """One release at a time on this PC, so main doesn't move while one is tested. Apart from alone's lock, which the
+    tests inside it still wait for."""
+    note, waited = shared("clipradar-release.txt"), 0
+    with open(shared("clipradar-release.lock"), "ab") as f:
+        while not _grab(f):
+            if waited % 60 == 0:
+                print(f"Waiting for its turn, after {_who(note)}", flush=True)
+            sleep(2)
+            waited += 2
+        _sign(note, what)
+        yield
+
+
 @contextlib.contextmanager
 def alone(what: str, sleep=time.sleep, short: bool = False):
     """Heavy work, one at a time on this PC: waits for the session that has it, saying who every minute. short: goes
@@ -148,9 +178,7 @@ def alone(what: str, sleep=time.sleep, short: bool = False):
     note, waited = shared("clipradar-heavy.txt"), 0
     with open(shared("clipradar-heavy.lock"), "ab") as f, open(shared("clipradar-short.lock"), "ab") as g:
         while not _grab(f):
-            who = ""
-            with contextlib.suppress(OSError), open(note, encoding="utf-8") as n:
-                who = n.read()
+            who = _who(note)
             if short and who and not who.startswith("bench") and _grab(g):
                 note = shared("clipradar-short.txt")
                 break
@@ -158,8 +186,7 @@ def alone(what: str, sleep=time.sleep, short: bool = False):
                 print(f"Waiting for {who}", flush=True)
             sleep(2)
             waited += 2
-        with open(note, "w", encoding="utf-8") as n:
-            n.write(f"{what} in {os.path.basename(ROOT)}, since {time.strftime('%H:%M')} (process {os.getpid()})")
+        _sign(note, what)
         os.environ[HELD] = "1"
         try:
             yield
@@ -900,6 +927,12 @@ def release(pr: str, sleep=time.sleep, rides: bool = False) -> int:
     view()
     if ci(pr):
         raise SystemExit("Not merged. Its checks haven't all passed.")
+    with turn(f"release {pr}", sleep):          # until it's out: the next one would wait for its build anyway
+        return _release(pr, view, sleep, rides)
+
+
+def _release(pr: str, view, sleep, rides: bool) -> int:
+    """release, once the checks passed and it's its turn."""
     # 1/1/2027: the release before this one still being built (about 8 minutes) is waited for, instead of stopping and
     # leaving the session to run release again
     for n in range(MAIN_WAIT * 2):
@@ -1291,7 +1324,15 @@ def bench(before: str, after: str, script: str, args: list, pairs: int = 5) -> i
 def facecams(before: str, after: str, folder: str, streams: int, per: int) -> int:
     import facecam_check
     with version_folder(before) as a, version_folder(after) as b, alone("facecams"):
-        return facecam_check.compare(a, b, folder, streams, per, test_env())
+        bad = 0
+        if streams:
+            bad = facecam_check.compare(a, b, facecam_check.newest(folder, streams, per), facecam_check.learned_here(), test_env())
+        rows = facecam_check.checked()
+        if not rows:
+            print(f"[NOT SCORED] the hand-checked clips aren't there: {facecam_check.CHECKED}")
+            return 1
+        print("The hand-checked clips:", flush=True)
+        return facecam_check.compare(a, b, rows, os.path.join(facecam_check.CHECKED, "camlearn.json"), test_env()) or bad
 
 
 # ---------------------------------------------------------------- the owner's ledger
@@ -1426,7 +1467,7 @@ def main(argv: list) -> int:
     p.add_argument("before")
     p.add_argument("after", nargs="?", default=ROOT)
     p.add_argument("--folder", default=r"D:\clipsnvods")
-    p.add_argument("--streams", type=int, default=10, help="how many of the newest streams (default 10)")
+    p.add_argument("--streams", type=int, default=10, help="how many of the newest streams (default 10; 0: only the hand-checked clips)")
     p.add_argument("--per", type=int, default=2, help="clips of each (default 2)")
     a = ap.parse_args(argv)
     if a.cmd == "app-change":           # in build.yml, where there's nothing but this file

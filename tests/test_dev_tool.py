@@ -478,6 +478,25 @@ try:
             git("add", "other.txt", cwd=home)
             git("commit", "-q", "-m", "someone else's", cwd=home)
             git("push", "-q", "origin", "main", cwd=home)
+        # another session's release has its turn: this one tests and merges nothing until that one is done
+        other = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {os.path.dirname(dev.__file__)!r}); import dev\n"
+                                  f"dev.main_checkout = lambda: {dev.main_checkout()!r}\n"
+                                  "with dev.turn('release 5'):\n    print('has it', flush=True); input()\n"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        other.stdout.readline()
+        before_it = []
+
+        def until(s):
+            before_it.append(list(steps))
+            if len(before_it) == 2:
+                other.communicate("\n")
+        got = said_by(lambda: dev.release("6", sleep=until))
+        check("release: waits for the session whose turn it is, says which, then tests and merges", before_it == [[], []] and steps == ["try", "merge"]
+              and "after release 5" in got[0] and got[1] == "MERGED", (before_it, steps, got))
+        steps.clear()
+        got = said_by(lambda: dev.release("6", sleep=lambda s: (_ for _ in ()).throw(AssertionError("waited"))))
+        check("release: one that stopped doesn't keep its turn", got[1] == "MERGED", got)
+        steps.clear()
         dev.try_merge = moved
         got = said_by(lambda: dev.release("6"))
         check("release: main moved while it was tested: not merged", "main moved" in str(got[1]) and not steps, got)
@@ -693,6 +712,13 @@ put(box, "live_ana_1/moments/moment_0001.mp4", "being written")
 got = fcheck.clips(box, 5, 9, time.time())
 check("facecams: the clips that are there, not one still being written", sorted((c["who"], c["start"]) for c in got)
       == [("ana", 0.0), ("ana", 2.0), ("ana", 3.0), ("bo", 0.0), ("bo", 1.0), ("bo", 2.0), ("bo", 3.0)] and len(fcheck.clips(box, 1, 2, time.time())) == 2, got)
+check("facecams: no hand-checked clips where there's no folder of them", fcheck.checked(box) == [])
+put(box, "clips.json", json.dumps([{"video": "a.mp4", "start": 5, "end": 15, "who": "ana", "stream": "s", "right": [[0.0, 0.7, 0.2, 0.3]]}]))
+one = fcheck.checked(box)[0]
+check("facecams: a hand-checked clip is right with a box on each webcam and no other, at its middle",
+      one["video"] == os.path.join(box, "a.mp4") and fcheck.right(dict(one, segs=still)) and not fcheck.right(dict(one, segs=later[1:]))
+      and not fcheck.right(dict(one, segs=[{"t": 0.0, "rects": [[0.0, 0.7, 0.2, 0.3], [0.5, 0.0, 0.2, 0.3]]}])) and not fcheck.right(dict(one, segs=[]))
+      and not fcheck.right(one) and fcheck.right(dict(one, segs=[{"t": 0.0, "rects": [[0.0, 0.7, 0.2, 0.29]]}])))
 shutil.rmtree(box, ignore_errors=True)
 
 script = os.path.join(tempfile.mkdtemp(prefix="vc_test_"), "try.py")

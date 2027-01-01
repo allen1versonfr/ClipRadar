@@ -7,6 +7,13 @@ the version before on the left in red, the one after on the right in green. Star
 The clips folder is only read: what the app remembers of a video goes to a temporary folder, and so do the pictures. Like
 the owner's app, and unlike a clean setup, it has the box shapes learned on other videos (camlearn.json, a copy). Boxes
 corrected by hand aren't used: they'd hide what the version finds.
+
+The hand-checked clips are scored too: 50 real clips, each with the webcams that are really there. They have a folder of
+their own, which neither the app nor dev.py clean touches, since they can't be made again: copies of the clips,
+clips.json ([{"video": file name, "start", "end", "who", "stream", "right": [[x, y, w, h]]}], the boxes at the clip's
+middle as shares of the picture) and the box shapes learned when they were checked (camlearn.json), so a score never changes
+because the app learned something. To add a clip, copy it there and add its row. Not in the repository: they're other
+people's streams, and 2 GB.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ import tempfile
 import time
 
 MOVED = 0.005            # a side that's off by more than this share of the picture (10 pixels of 1920) is another box
+CHECKED = r"D:\clipradar-facecams"
 FRESH = 600              # seconds: a clip written since may still be being made
 
 
@@ -47,6 +55,37 @@ def clips(folder: str, streams: int, per: int, now: float) -> list:
         if len(got) == streams:
             break
     return [c for some in got for c in some]
+
+
+def newest(folder: str, streams: int, per: int) -> list:
+    rows = clips(folder, streams, per, time.time())
+    if not rows:
+        raise SystemExit(f"No clips in {folder}.")
+    return rows
+
+
+def learned_here() -> str:
+    return os.path.join(os.environ.get("LOCALAPPDATA") or "", "ClipRadar", "camlearn.json")
+
+
+def checked(folder: str = CHECKED) -> list:
+    """The hand-checked clips, like clips, with "right": their webcams. [] when the folder isn't on this PC."""
+    try:
+        with open(os.path.join(folder, "clips.json"), encoding="utf-8") as f:
+            return [dict(c, video=os.path.join(folder, c["video"])) for c in json.load(f)]
+    except FileNotFoundError:
+        return []
+
+
+def right(c: dict) -> bool:
+    """Whether the boxes found at the clip's middle are its webcams: one on each, and no other."""
+    def same(a: list, b: list) -> bool:             # 90% of the two together is in both
+        w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+        h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+        both = max(w, 0) * max(h, 0)
+        return both >= 0.9 * (a[2] * a[3] + b[2] * b[3] - both)
+    got = boxes_at(c.get("segs") or [], (c["end"] - c["start"]) / 2)
+    return len(got) == len(c["right"]) and all(any(same(r, g) for g in got) for r in c["right"])
 
 
 def find(src: str, todo: str, to: str) -> None:
@@ -108,10 +147,7 @@ def picture(c: dict, t: float, a: list, b: list, to: str) -> bool:
     return p.returncode == 0 and os.path.isfile(to)
 
 
-def compare(before: str, after: str, folder: str, streams: int, per: int, env: dict) -> int:
-    rows = clips(folder, streams, per, time.time())
-    if not rows:
-        raise SystemExit(f"No clips in {folder}.")
+def compare(before: str, after: str, rows: list, learned: str, env: dict) -> int:
     os.environ["PATH"] = env["PATH"]                    # its FFmpeg, for the pictures
     made = tempfile.mkdtemp(prefix="cr_facecams_")
     got = []
@@ -119,19 +155,21 @@ def compare(before: str, after: str, folder: str, streams: int, per: int, env: d
         todo = os.path.join(tmp, "clips.json")
         with open(todo, "w", encoding="utf-8") as f:
             json.dump(rows, f)
-        learned = os.path.join(os.environ.get("LOCALAPPDATA") or "", "ClipRadar", "camlearn.json")
-        for name, path in (("before", before), ("after", after)):
-            data, to, t0 = os.path.join(tmp, name, "data"), os.path.join(tmp, name + ".json"), time.monotonic()
+        t0, jobs = time.monotonic(), []
+        for name, path in (("before", before), ("after", after)):           # both at once: about half the time
+            data, to = os.path.join(tmp, name, "data"), os.path.join(tmp, name + ".json")
             os.makedirs(data)
             if os.path.isfile(learned):
                 shutil.copy2(learned, data)
-            p = subprocess.run([sys.executable, os.path.abspath(__file__), os.path.join(path, "src"), todo, to],
-                               env=dict(env, CLIPRADAR_DATA=data, CLIPRADAR_WORK=os.path.join(tmp, name, "work"), PYTHONUTF8="1"))
-            if p.returncode:
+            jobs.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), os.path.join(path, "src"), todo, to],
+                                         env=dict(env, CLIPRADAR_DATA=data, CLIPRADAR_WORK=os.path.join(tmp, name, "work"), PYTHONUTF8="1")))
+        codes = [p.wait() for p in jobs]
+        for name, path, code in zip(("before", "after"), (before, after), codes):
+            if code:
                 raise SystemExit(f"The boxes of the version {name} ({path}) couldn't be found.")
-            with open(to, encoding="utf-8") as f:
+            with open(os.path.join(tmp, name + ".json"), encoding="utf-8") as f:
                 got.append(json.load(f))
-            print(f"{name}: {len(rows)} clips in {time.monotonic() - t0:.0f} s", flush=True)
+        print(f"{len(rows)} clips with both versions in {time.monotonic() - t0:.0f} s", flush=True)
     other = errors = failed = 0
     for a, b in zip(*got):
         label = f"{a['who']} {os.path.basename(a['video'])[:-4]} ({a['stream']})"
@@ -149,7 +187,15 @@ def compare(before: str, after: str, folder: str, streams: int, per: int, env: d
             print(f"[changed] {label}, {len(when)} s of it: {to if drawn else 'NO PICTURE, FFmpeg failed'}")
     print(f"{other} of {len(rows)} clips have another box" + (f", {errors} couldn't be compared" if errors else "") + "."
           + (f" Before is red, after is green: {made}" if other else ""))
-    return 1 if errors or failed else 0
+    worse = 0
+    if "right" in rows[0]:
+        for name, done in zip(("before", "after"), got):
+            wrong = [os.path.basename(c["video"])[:-4] for c in done if not right(c)]
+            print(f"{name}: {len(done) - len(wrong)} of {len(done)} right" + (f". Wrong: {', '.join(wrong)}" if wrong else ""))
+        worse = sum(right(a) and not right(b) for a, b in zip(*got))
+        if worse:
+            print(f"[WORSE] {worse} that the version before had right")
+    return 1 if errors or failed or worse else 0
 
 
 if __name__ == "__main__":
