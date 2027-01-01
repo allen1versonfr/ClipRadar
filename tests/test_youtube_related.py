@@ -95,7 +95,7 @@ try:
     check("6.69.0: one left for you to publish: Related video is left too, and said so", not r.get("published") and r.get("related") == "failed" and srv.edits == 1, r)
 
     # 6.71.0: a Short that's up already: what's set there stays
-    for had, got_ in (("otherAAAAAA", "had"), (want["id"], "had"), ("", "set")):
+    for had, got_ in (("otherAAAAAA", "had"), (want["id"], "had"), ("?", "failed"), ("", "set")):
         srv.shutdown()
         srv = fake_youtube_page.start(related="edit", library=first, had=had)
         srv.videos_.append({"related": had})

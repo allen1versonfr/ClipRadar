@@ -204,12 +204,13 @@ _RELATED_CLOSE = (f"([...(({_RELATED_DIALOG}) || document.createElement('i')).qu
                   f"e.getClientRects().length && (/close|cancel/i.test(e.id) || /^(close|cancel)$/i.test({_SAYS}(e)))) || null)")
 # what the field shows, to see that a pick was taken
 _RELATED_SHOWS = f"(b => !b ? '' : [b.innerText, ...[...b.querySelectorAll('img')].map(i => i.src)].join('|'))({_RELATED_BOX})"
-# ... and whether a video is set there already: its picture is shown, with its id in the address
-_RELATED_HAS = r"(b => !!b && /\/vi(?:_\w+)?\/[\w-]{11}\//.test(b.innerHTML))" + f"({_RELATED_BOX})"
+# ... and the video set there now, as the real page said it on 2026-12-31: its title, or "None" (no picture, and no id)
+_RELATED_NOW = rf"(b => !b ? '' : (b.innerText || '').trim().replace(/^related video\s*/i, '').trim())({_RELATED_BOX})"
+_RELATED_HAS = f"(t => !!t && !/^none$/i.test(t))({_RELATED_NOW})"
 EDIT_URL = "https://studio.youtube.com/video/{id}/edit"
 RELATED_OPEN = 45            # seconds the Short's own page gets to load
 RELATED_SAVE = 20            # seconds that page gets to save it
-HAS_WAIT = 3                 # seconds the picture of a video that's set already gets to show
+HAS_WAIT = 3                 # seconds a video that's set already gets to show, before "None" is believed
 RELATED_WAIT = 8             # seconds each of the field, its list and a search in it gets
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 90               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
@@ -723,8 +724,11 @@ def _pick_related(page: cdp.Page, want: dict, check: Callable[[], None], seconds
     keep (6.71.0): a video that's there already stays: "had"."""
     if not studio_auto._wait(page, studio_auto._shown(YT_RELATED["related_field"]), seconds, check):
         return "missing"
-    if keep and studio_auto._wait(page, _RELATED_HAS, HAS_WAIT, check):
-        return "had"
+    if keep:
+        if studio_auto._wait(page, _RELATED_HAS, HAS_WAIT, check):
+            return "had"
+        if not page.eval(_RELATED_NOW, timeout=10):
+            return "failed"         # it doesn't say: left alone
     before = page.eval(_RELATED_SHOWS, timeout=10) or ""
     if want["id"] in before:
         return "set"
