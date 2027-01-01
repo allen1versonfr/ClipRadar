@@ -316,6 +316,12 @@ def track(it: dict, platform: str, url: str = "", how: str = "", posted_at: Opti
         return ""
     try:
         p = parse_url(url) if url else None
+        if p and how == "youtube_dialog":
+            # 6.71.0: every upload is a new video, so a link another upload has was read from that one's window
+            with _lock:
+                other = (_load()["posts"].get(key_of(p["platform"], p.get("id") or "")) or {}).get("item")
+            if other and other != it.get("id"):
+                p = None
         if not p or p["platform"] != platform or not p.get("id"):
             with _lock:
                 cur = (it.get("posts") or {}).get(platform) or {}

@@ -23,12 +23,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the VOD's scan didn't find the same moment. A segment uploaded before 6.69.0 is matched by the stretch Segments learned under its
   name. A full VOD whose project folder is gone is known by its file's name. A video whose length shows it was linked to the wrong
   upload is no longer offered.
+- **Two uploads no longer get the same YouTube link in Results.** When YouTube's window still showed the video before, its link was
+  kept for the next upload too. Results now asks for that upload's own link.
 - **The Content check box says one thing at a time.** A clip you edited before it was ever checked said both that it hadn't been
   checked and that it had changed since its check, with a button for each. "Not checked" no longer shows above it while it's checking.
 - **The backup Twitch download gets the right picture.** When yt-dlp can't download a VOD, TwitchDownloader is tried. It was only
   told a height, like 1080p, so it could take 30 frames a second over 60, the best quality when the VOD doesn't have that height,
   or, in an older TwitchDownloader, the vertical picture of a Dual Format stream. Clip Radar now reads the VOD's list of versions
   first and asks for the exact one. A vertical picture that comes anyway is refused.
+- **A stream isn't deleted before its horizontal backups are made.** If the list of waiting backups was looked at just as it was
+  being saved, Windows refused, and it looked as if none were waiting. It's now read after the save.
 
 ### Development
 - **`scripts/dev.py`:** `ci` waits up to 40 minutes (it was 9, and the checks take about 24) and says a check failed as soon as it
