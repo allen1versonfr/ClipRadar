@@ -3,7 +3,13 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.71.1] - 01/01/2027
+## [6.71.0] - 01/01/2027
+
+### Added
+- **Related video on the Shorts you've already uploaded.** Results › Related video on older Shorts lists them with the long video each
+  one is from. Change any of them or pick None, then set them all with one button. Clip Radar sets them in its own YouTube Studio
+  window, one at a time with a pause between them. A Short that has a Related video keeps it. It waits while a live stream is
+  recorded, lets uploads go first, and stops if three Shorts in a row fail. Started again, it goes on with the rest.
 
 ### Changed
 - **Deleting a VOD keeps its chat log.** Delete VODs took the chat with the video, and Twitch deletes a VOD's chat with the VOD, so
@@ -13,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the bottom of a smaller window.
 
 ### Fixed
+- **Related video finds more long videos.** A clip made during a live stream is found in the video saved from that stream, also when
+  the VOD's scan didn't find the same moment. A segment uploaded before 6.69.0 is matched by the stretch Segments learned under its
+  name. A full VOD whose project folder is gone is known by its file's name. A video whose length shows it was linked to the wrong
+  upload is no longer offered.
 - **The Content check box says one thing at a time.** A clip you edited before it was ever checked said both that it hadn't been
   checked and that it had changed since its check, with a button for each. "Not checked" no longer shows above it while it's checking.
 - **The backup Twitch download gets the right picture.** When yt-dlp can't download a VOD, TwitchDownloader is tried. It was only

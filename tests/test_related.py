@@ -8,6 +8,7 @@ has no such field.
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import sys
@@ -33,6 +34,7 @@ import performance  # noqa: E402
 import poster  # noqa: E402
 import related  # noqa: E402
 import schedule  # noqa: E402
+import seglearn  # noqa: E402
 import segments  # noqa: E402
 import youtube_auto  # noqa: E402
 import ytclips  # noqa: E402
@@ -113,7 +115,40 @@ check("one that only touches its end isn't either", related.match(clip(1490)) ==
 links.update(moments=[8, 80], spots=[(80, (vod, 3500.0, 3530.0))])
 live = os.path.join(WORK, "live_1")
 check("clipped live: found by the same moment in the VOD, at its time there", related.match(clip(20, wd=live)) == "segmentDDDD", related.match(clip(20, wd=live)))
+# 6.71.0: no such link between the two: the saved stream names the live session it's from
+saved = folder("333", live_dir=live, vod_gaps=[[100, 50]])
+upload("segmentLLLL", "segment", saved, parts=[[0, 200]])
+upload("segmentMMMM", "segment", saved, parts=[[400, 500]])
+links.update(moments=[90], spots=[(90, (live, 460.0, 490.0))])
+check("clipped live: in the stream saved from that session, at the ledger's time less the missing piece",
+      related.match(clip(20, wd=live)) == "segmentMMMM", related.match(clip(20, wd=live)))
+links.update(spots=[(90, (live, 300.0, 330.0))])
+check("... never by the time in its own short video", related.match(clip(20, wd=live)) == "", related.match(clip(20, wd=live)))
 links.update(moments=[8], spots=[])
+
+# the export's folder is gone: told by the minute in its file's name
+began = datetime.datetime(2026, 12, 14, 21, 7, 40)
+gone = folder("live_2", live=True, streamer="Some_One", started_at=began.timestamp())
+named = performance.external_item(os.path.join(WORK, "some_one stream 12∕14∕2026 907 PM (full VOD).mp4"), "vod", "That night", 600)
+named["yt"] = {"auto": "published"}
+performance.track(named, "youtube", "https://youtu.be/namedNNNNNN"[:28], "youtube_dialog", at[0])
+links.update(moments=[], spots=[])
+check("a full VOD whose folder is gone: by its streamer and the minute it began", related.match(clip(wd=gone)) == "namedNNNNNN", related.match(clip(wd=gone)))
+check("... and no other stream's clip", related.match(clip(wd=folder("live_3", live=True, streamer="Some_One", started_at=began.timestamp() + 60))) == "")
+links.update(moments=[8], spots=[])
+
+# its edit is gone: the stretch Segments learned under that name, if it's as long as the file
+kept = seglearn._load
+seglearn._load = lambda: {"records": {"a": {"workdir": other, "segments": [{"start": 8000, "end": 8600, "name": "title  learnedOOOO"}]},
+                                      "b": {"workdir": export, "segments": [{"start": 8000, "end": 8601, "name": "Title learnedOOOO"}, {"start": 9000, "end": 9100, "name": "Title learnedPPPP"}]}}}
+upload("learnedOOOO", "segment", export)
+upload("learnedPPPP", "segment", export)
+check("a segment whose edit is gone: where it was learned to be", related.match(clip(8100)) == "learnedOOOO", related.match(clip(8100)))
+check("... not one of another length", related.match(clip(9010)) == "compilBBBBB", related.match(clip(9010)))
+seglearn._load = kept
+twice = upload("learnedPPPP", "segment", vod, parts=[[9500, 9900]])
+performance._load()["posts"]["youtube:learnedPPPP"]["duration"] = 100.0
+check("an upload that was given another video's link, by its length: not offered", "learnedPPPP" not in {o["id"] for o in related.options()})
 
 # a segment uploaded before its stretches were kept: from its edit's last export
 old = upload("segmentFFFF", "segment", vod)

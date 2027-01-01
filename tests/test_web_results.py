@@ -149,6 +149,7 @@ try:
                 [...document.querySelectorAll('.rs-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length] }""")
             check(f"nothing sticks out at {w} wide", over == [0, 0], over)
         page.set_viewport_size({"width": 1366, "height": 860})
+        page.wait_for_timeout(150)      # as above: measured at once, it was still the phone layout (CI, 01/01/2027)
         first_box = page.locator(".rs-row").last.bounding_box()
         page.locator(".rs-row").last.click()
         panel_box = page.get_by_test_id("results-detail").bounding_box()
