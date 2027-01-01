@@ -203,7 +203,7 @@ check("posted on another platform since: a note, so it isn't held", po["state"] 
 waiting = item("waiting", "vod|100")
 pw = poster.schedule_post(server, waiting, "tiktok", at=T[0] + 3 * 3600, force=True)
 sv = next(x for x in poster.view(server)["posts"] if x["id"] == pw["id"])
-check("the Schedule screen shows a waiting post's warning", sv["already"]["warn"] == "Posted on this account on 3 Dec, 41k views"
+check("the Schedule screen shows a waiting post's warning", sv["already"]["warn"] == f"Posted on this account on {ledger.day_text(DEC3, time.time())}, 41k views"
       and sv["already"]["note"], sv.get("already"))
 
 # ---- the Exports item check
