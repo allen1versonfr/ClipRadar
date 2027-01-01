@@ -446,7 +446,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
 
   // Layout › Facecam › Follow by itself: the boxes over this clip, and your corrections (also who Follow face follows)
   const upNext = c && !yt ? nextTodo(clips, c) : undefined
-  const camBox = useCams(c, upNext && upNext !== base ? upNext : undefined, eo, m => toast(m, 'err'))
+  const camBox = useCams(c, upNext && upNext !== base ? upNext : undefined, eo, m => toast(m, 'err'), tab === 'layout')
   // Freeze the decoded frame on entry, then only on pause or a completed seek.
   // Never seek the player or show the previous clip's frame during navigation.
   const [layoutSnapshot, setSnapshot] = useState<{ key: string; at: number; url: string } | null>(null)
@@ -1177,7 +1177,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
               <div className="rv-stagecol">
               <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={opens?.teaser?.end ?? c.end} dock={dock} opens={opens?.teaser ?? null}>
                 <Room thumb={c.thumb} />
-                <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
+                <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={camBox.looking ? { ...eo, layout: 'full', track: 'off' } : eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
                          track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : camBox.near} guides={guides}
                          extras={wantsExtras(eo) ? latest(extras, v => xkOf(c, v)) : null}
                          onOpts={(patch, persist) => setEo(patch, persist)}
@@ -1336,8 +1336,8 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                     onTry={key => { hushSounds(); void playSound(key, (player.current?.userMuted() ? 0.6 : player.current?.level() ?? 1) * Number(eo.sfx_volume ?? 100) / 100) }}
                     onSeek={t => { const vid = getVideo(); if (vid) { vid.currentTime = clamp(t, c.start, c.end - 0.05); void vid.play().catch(() => {}) } }}
                     onFolder={() => { api(Ok, '/api/sfx/folder', {}).then(() => toast('Put your sounds in the folder that opened, then come back here.')).catch(e => toast(err(e), 'err')) }} />}
-              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} thumb={c.thumb} frameUrl={layoutFrame?.url ?? ''} frameAt={layoutFrame?.at ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
-                                                cams={camBox.cams} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
+              {tab === 'layout' && <LayoutPanel opts={eo} set={setEo} pid={c.pid} clip={keyOf(c)} thumb={c.thumb} frameUrl={layoutFrame?.url ?? ''} frameAt={layoutFrame?.at ?? c.start + (c.end - c.start) * 0.6} wideOnly={yt}
+                                                cams={camBox.cams} near={camBox.near} camsBusy={camBox.loading} onFix={(f, show) => void camBox.fix(f, show)}
                                                 framePresets={exp.data?.prefs.frame_presets ?? []} trackNote={trackNote(tracks[tkOf(c)])}
                                                 onSavePresets={async l => { await savePresets('frame_presets')(l).catch(e => toast(err(e), 'err')); await exp.refresh() }} />}
               <div className="rv-details" data-testid="rv-details" hidden={tab !== 'clip'}>

@@ -884,7 +884,8 @@ def suggest(video: str, duration: float, cache_dir: str = "") -> dict:
     """What layout fits this video: a facecam in a corner (Cam + game), a person filling the frame
     (follow the face), or neither (whole frame). Cached next to the video. Opening a video starts this in the
     background (warm), so pressing Auto-frame usually finds it done; one look per video at a time."""
-    cpath = os.path.join(cache_dir, "framing.json") if cache_dir else ""
+    # a file for each video: a live stream's moments share a folder, and all got the first one's answer (6.70.1)
+    cpath = os.path.join(cache_dir, f"framing_{os.path.splitext(os.path.basename(video))[0]}.json") if cache_dir else ""
     with _lock:
         lk = _suggest_locks.setdefault(cpath or video, threading.Lock())
     with lk:
@@ -892,15 +893,12 @@ def suggest(video: str, duration: float, cache_dir: str = "") -> dict:
 
 
 def _suggest(video: str, duration: float, cpath: str) -> dict:
-    was: list = []
     if cpath and os.path.isfile(cpath):
         try:
             with open(cpath, encoding="utf-8") as f:
                 d = json.load(f)
             if d.get("v") == LOOK_V:
                 return d
-            # the box an older version drew: still not one of yours (framecams.resolve)
-            was = [b for b in (d.get("cam"), *(d.get("was") or [])) if isinstance(b, list) and len(b) == 4][:4]
         except (OSError, ValueError, AttributeError):
             pass
     if not available():
@@ -939,7 +937,7 @@ def _suggest(video: str, duration: float, cpath: str) -> dict:
                "reason": "No face on screen: showing the middle of the frame"}
     if some:
         res["cam_some"] = some["cam"]                        # for Cam + game when you pick it: the video is mostly without it
-    res["homes"], res["was"] = homes, was                    # 6.27.0: its cameras, and their rooms
+    res["homes"] = homes                                     # 6.27.0: its cameras, and their rooms
     res["faces_seen"] = round(seen, 2)
     # 6.16.0: where faces were, look by look (centre and size): a guest's camera is told from a face in a video by it
     res["faces"] = [[[round((f[0] + f[2]) / 2, 3), round((f[1] + f[3]) / 2, 3), round(f[2] - f[0], 3), round(f[3] - f[1], 3)]
