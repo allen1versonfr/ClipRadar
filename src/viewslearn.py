@@ -178,6 +178,8 @@ def _read(posts: dict) -> list:
         who, game, feat, quality = moments.get(mid, ("", "", "", None))
         k = ledger.streamer_key(who or pstreamer or clip.get("streamer") or "")
         opts, vlen = versions.get(vid, ({}, None)) if vid else ({}, None)
+        if clip.get("payoff"):
+            vlen = None             # the version is the cut alone: the post also has what it opened with
         length = vlen if vlen is not None else plen if isinstance(plen, (int, float)) else clip.get("length")
         score = clip.get("score") if isinstance(clip.get("score"), (int, float)) else quality
         y, w = label(pct[pid])
@@ -187,7 +189,7 @@ def _read(posts: dict) -> list:
                     "f": _feat(_json(feat) if feat else clip.get("feat")),
                     "streamer": merged.get(k, k), "labels": sorted(labels.get(mid, [])), "game": game,
                     "opts": opts, "length": float(length) if isinstance(length, (int, float)) else None,
-                    "title_from": str(clip.get("title_from") or ""),
+                    "title_from": str(clip.get("title_from") or ""), "payoff": clip.get("payoff"),
                     "score": float(score) if isinstance(score, (int, float)) else None})
     out.sort(key=lambda s: (s["t"], s["k"]))
     return out
@@ -336,6 +338,7 @@ def _splits(ss: list) -> list:
     for tf, words in TITLE_WORDS.items():
         add("title", f"title:{tf}", [s for s in with_title if s["title_from"] == tf],
             [s for s in with_title if s["title_from"] != tf], words=words, key=tf)
+    add("payoff", "payoff", [s for s in ss if s.get("payoff") is True], [s for s in ss if s.get("payoff") is False])
     graded = [s for s in ss if s["score"] is not None]
     add("grade", "grade:80", [s for s in graded if s["score"] >= 80], [s for s in graded if s["score"] < 80])
     named = [s for s in ss if s["streamer"]]
@@ -388,6 +391,8 @@ def _sentence(sp: dict, better: bool, account_names: dict) -> str:
         return f"Clips {sp['words']} {did} than {sp['other']}."
     if k == "title":
         return f"Titles from {sp['words']} {did} than other titles."
+    if k == "payoff":
+        return f"Clips that opened with the payoff {did} than clips that played from their start."
     if k == "grade":
         return f"Clips Clip Radar graded 80 or more {did} than lower-graded ones."
     if k == "streamer":

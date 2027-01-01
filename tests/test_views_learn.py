@@ -389,6 +389,18 @@ def t_insights():
           V.holm([0.01, 0.04, 0.03]) == [0.03, 0.06, 0.06], V.holm([0.01, 0.04, 0.03]))
     t = V.test_splits([{"name": "z", "a": [70.0 + 2 * i for i in range(10)], "b": [10.0 + 2 * i for i in range(10)]}])
     check("10 posts a side: at most an early sign, never clear", t and t[0]["sure"] == "early", t)
+    # Open with the payoff: counted from what each post says of itself, under the same bars
+    def opened(s, rng):
+        return (70 if s["payoff"] else 25) + rng.random() * 30
+    with_samples(relabel(make(60, 21), opened, lambda i, s: s.update(payoff=i % 3 == 0, streamer="")))
+    got = [i for i in V.insights(days=0)["items"] if i["kind"] == "payoff"]
+    check("opened with the payoff: said once there are enough each way", len(got) == 1 and got[0]["sure"] == "clear"
+          and got[0]["text"] == "Clips that opened with the payoff did better than clips that played from their start.", got)
+    with_samples(relabel(make(60, 21), opened, lambda i, s: s.update(payoff=i < 7, streamer="")))
+    check("... and nothing with 7 of them", not [i for i in V.insights(days=0)["items"] if i["kind"] == "payoff"])
+    with_samples(relabel(make(60, 21), lambda s, r: 90 if s["payoff"] else 10,
+                         lambda i, s: s.update(payoff=True if i % 2 else None, streamer="")))
+    check("... posts that don't say aren't counted as either", not [i for i in V.insights(days=0)["items"] if i["kind"] == "payoff"])
     # mostly: 70% of the better group one streamer's
     def mostly(s, rng):
         return 80 + rng.random() * 20 if s["streamer"] == "jason" and s["f"]["laugh"] > 2.0 else rng.random() * 60

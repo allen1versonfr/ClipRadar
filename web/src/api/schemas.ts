@@ -976,6 +976,8 @@ export const Clip = z.looseObject({
   yt: YtEdit.optional().catch(undefined),
   /** Moments › No captions / No watermark (5.6): this clip without them */
   noCaptions: z.boolean().optional(), noWatermark: z.boolean().optional(),
+  /** Moments › Open with the payoff: a second or two of its reaction first. Off unless you turned it on */
+  payoff: z.boolean().optional(),
   /** 6.28.0: the sounds you placed or changed on it; none: the ones Clip Radar finds */
   sfx: z.array(Cue).nullish().catch(undefined),
 })
@@ -1081,6 +1083,10 @@ export const PreviewExtras = z.looseObject({
   punch: z.string().default('off'), punch_at: z.array(z.number()).default([]),
   face_y: z.number().nullish(), face_h: z.number().nullish(), followed: z.boolean().default(false),
 })
+
+/** Moments › Open with the payoff (/api/payoff, payoff.py): what the clip opens with and where it then ends, or why it can't. */
+export const Payoff = z.looseObject({ teaser: z.object({ a: z.number(), b: z.number(), end: z.number() }).nullable(), why: z.string().default('') })
+export type Payoff = z.infer<typeof Payoff>
 
 /** Layout › Facecam › Follow by itself (6.16.0, /api/framing/cams): the boxes from each second they change at, whose
  *  face each is around, and where it came from (auto, learned, yours, fixed, added:<n>). */

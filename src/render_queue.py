@@ -59,6 +59,7 @@ import locations
 import widebackup
 
 import autopilot  # noqa: E402
+import payoff  # noqa: E402
 import server as S  # noqa: E402  shared state and helpers, read as S.<name> at call time
 import previews  # noqa: E402
 import listening  # noqa: E402
@@ -85,7 +86,7 @@ def queue_summary() -> dict:
 
 def queue_public(it: dict) -> dict:
     d = {k: v for k, v in it.items() if k not in ("opts", "cancel", "path", "words", "sig", "_diag", "feat", "learn_key")}
-    d["duration"] = round(it["end"] - it["start"], 2)
+    d["duration"] = round(payoff.length(it), 2)
     if it.get("status") == "done":
         import ytclips
         # the title and description it goes to YouTube with (5.1; every clip since 5.1.3: a TikTok clip goes up as a Short)
@@ -195,6 +196,15 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     # the YouTube edit is made with the YouTube export settings (1920 x 1080), whatever Settings › Export format says
     ex = exports.settings(dict(prefs, preset="youtube", custom={}) if platform == "youtube" else prefs)
     it["platform"] = "youtube" if platform == "youtube" else "tiktok"
+    if it["platform"] == "tiktok" and it["opts"].get("aspect", "9:16") == "9:16":
+        # Moments › Open with the payoff: vertical clips only. Found now, from the words Moments' preview used, or once the
+        # clip has been heard (_open_with_payoff)
+        it["payoff"] = bool(d) and c.get("payoff") is True
+        if it["payoff"]:
+            it["payoff_find"] = [payoff.second(pr, d, start_, end_),
+                                 payoff.most(pr, d, start_, end_, exports.PRESETS[ex["preset"]].get("max_len"))]
+            if d.get("listened"):
+                _open_with_payoff(it, d.get("words") or [])
     if platform == "youtube" and isinstance(yt_text, dict):
         # what you wrote for YouTube in Moments: used as Exports' own YouTube text (ytclips.texts)
         t = {k: str(yt_text[k])[:5000 if k == "description" else 100] for k in ("title", "description") if isinstance(yt_text.get(k), str)}
@@ -217,7 +227,7 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     it["export"] = ex
     it["name_fields"] = exports.fields_for(dict(d or {}, title=it["title"]), dict(pr, streamer_display=S._streamer_name(pr)),
                                            ex["preset"], number=it["clip_id"])
-    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it.get("title_art") or it["title"], it["opts"], ex, it.get("sfx")], sort_keys=True,
+    it["sig"] = json.dumps([pid, it["clip_id"], round(start_, 2), round(end_, 2), it.get("title_art") or it["title"], it["opts"], ex, it.get("sfx"), it.get("payoff")], sort_keys=True,
                            default=str)
     mx = exports.PRESETS[ex["preset"]].get("max_len")
     if mx and end_ - start_ > mx:
@@ -235,6 +245,16 @@ def queue_add(pid: str, c: dict, opts: dict, sound: bool = False, platform: str 
     if sound:
         play_sound("queued", it)
     return it
+
+
+def _open_with_payoff(it: dict, words: list):
+    """Moments › Open with the payoff: what this clip opens with ("teaser"), and where it then ends. The item's own end stays:
+    its 16:9 backup (widebackup.py) is the whole clip."""
+    at, longest = it.pop("payoff_find")
+    t, why = payoff.plan(it["start"], it["end"], at, words, longest)
+    it["teaser"] = t
+    if not t:
+        it["warning"] = f"Made without opening with the payoff. {why}"
 
 
 _render_projects: dict = {}
@@ -683,7 +703,7 @@ def _render_item(it: dict):
     outdir = locations.clips_dir(pr["workdir"])          # Settings › Storage › Rendered clips
     _validate_render(it, pr, outdir)
     name = _file_name(it, outdir)
-    length = it["end"] - it["start"]
+    length = payoff.length(it)
     _check_space(outdir, length)
     enc = render.video_encoder(ro)[0]
     skey = exports.speed_key(enc, ex)
@@ -728,17 +748,29 @@ def _render_item(it: dict):
     set_stage(it, "preparing", "Getting captions ready")
     timer.mark("captions and content check")
     words, title, post, spans, mode = _render_inputs(it, pr, ro, check, timer)
+    if "payoff_find" in it:                  # kept before it had been heard: its words are known now
+        try:
+            _open_with_payoff(it, listening.ensure_words(pr, it["start"], it["end"], ro.whisper_model, ro.language, check,
+                                                         include_overlap=True) if pr["info"].get("has_audio") else [])
+        except engine.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001  it could start in the middle of a word: made without it
+            it.pop("payoff_find", None)
+            it["teaser"], it["warning"] = None, f"Made without opening with the payoff: its words couldn't be heard ({str(e)[:100]})."
+        length = payoff.length(it)
+    opens = it.get("teaser")
+    end = opens["end"] if opens else it["end"]
     if ro.sfx != "off":                      # Moments › Sounds: placed on it, or found (when it was kept, or now)
         placed = it.get("sfx")
         if placed is None and ro.sfx == "auto":
             placed = previews.sounds_of(pr, it.get("clip_id"), it["start"], it["end"], ro.sfx_amount,
                                          [dict(w, start=w["start"] + it["start"], end=w["end"] + it["start"]) for w in words or []])
-        ro.sfx_at = previews.sound_cues(ro, placed, it["start"], it["end"])
+        ro.sfx_at = previews.sound_cues(ro, placed, it["start"], end)
     srt_words = list(words or []) if ro.captions else []
     if subs == "srt":
         words = []                                  # subtitles as a file only, not burned in
     path = os.path.join(outdir, name)
-    expect = min(it["end"], pr["info"]["duration"] or it["end"]) - max(0.0, it["start"])
+    expect = min(end, pr["info"]["duration"] or end) - max(0.0, it["start"]) + payoff.lead(opens)
     picture = _picture_soon(it, pr)
     emotes = titleemotes.pictures(title, *titleemotes.of_project(pr)) if ":" in title and not it.get("no_title") else None
     for attempt in (1, 2):
@@ -747,10 +779,11 @@ def _render_item(it: dict):
         it["progress"] = 0.0
         t_start = time.time()
         enc_t0[0] = None
-        render.render_clip(pr["video"], it["start"], it["end"], path, ro, title="" if it.get("no_title") else title,
+        render.render_clip(pr["video"], it["start"], end, path, ro, title="" if it.get("no_title") else title,
                            progress=prog, check=check, words=words, censor=spans, censor_mode=mode,
                            log=lambda m: print("  " + m, flush=True), framing=fr,
-                           warn=lambda m: it.__setitem__("warning", m), diag=diag, emotes=emotes)
+                           warn=lambda m: it.__setitem__("warning", m), diag=diag, emotes=emotes,
+                           opens=(opens["a"] - it["start"], opens["b"] - it["start"]) if opens else None)
         took = time.time() - (enc_t0[0] or t_start)
         if took > 0.5:
             exports.record_speed(skey, length / took)
@@ -773,6 +806,8 @@ def _render_item(it: dict):
     _screen_done(it)
     if subs in ("burn_srt", "srt") and srt_words:
         try:
+            if opens:
+                srt_words = payoff.spread(srt_words, (opens["a"] - it["start"], opens["b"] - it["start"]))
             render.write_srt(srt_words, ro, os.path.splitext(path)[0] + ".srt", length)
             it["srt"] = True
         except OSError:
@@ -1108,7 +1143,7 @@ def queue_eta() -> Optional[float]:
             if not sp:
                 unknown = True
             else:
-                total += (x["end"] - x["start"]) / sp + 3
+                total += payoff.length(x) / sp + 3
     if not items:
         return 0.0
     return None if unknown and total == 0 else round(total / max(1, min(MAX_WORKERS[0], len(items))), 1)

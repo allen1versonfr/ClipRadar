@@ -43,6 +43,7 @@ from typing import Callable, Optional
 import ledger
 import outcome
 import paths
+import payoff
 import performance_days
 import persist
 import takedowns
@@ -212,7 +213,9 @@ def clip_info(it: dict) -> dict:
     return {"kind": str(it.get("result_kind") or ""), "streamer": str(it.get("streamer") or ""), "source": str(it.get("source_title") or ""),
             "key": str(it.get("learn_key") or ""), "title": str(it.get("title") or ""),
             "title_from": str(it.get("title_from") or ""),
-            "length": round(float(it.get("end", 0)) - float(it.get("start", 0)), 2),
+            "length": round(payoff.length(it), 2),
+            # Moments › Open with the payoff: whether it did (viewslearn compares the two); not said for other videos
+            **({"payoff": bool(it.get("teaser"))} if "payoff" in it else {}),
             "score": it.get("score"), "feat": dict(it.get("feat") or {}), "thumb": str(it.get("thumb") or ""),
             # 5.28.0: what it said, its caption and the content check's flags, so a post that's taken down can be
             # learned from (takedowns.py) after the clip leaves Exports
@@ -1621,7 +1624,7 @@ def needed(items: list) -> list:
             if platform in PLATFORMS and ln.get("state") == "needed":
                 out.append({"item": it.get("id", ""), "platform": platform, "title": str(it.get("title") or ""),
                             "streamer": str(it.get("streamer") or ""), "thumb": str(it.get("thumb") or ""),
-                            "length": round(float(it.get("end", 0)) - float(it.get("start", 0)), 2),
+                            "length": round(payoff.length(it), 2),
                             "at": ln.get("at"), "why": _why(ln), "tries": int(ln.get("finds") or 0),
                             "searched": ln.get("searched"), "candidates": list(ln.get("candidates") or [])})
     out.sort(key=lambda x: -(x["at"] or 0))
@@ -2273,7 +2276,7 @@ def candidates(it: dict, platform: str, entries: list, linked: set) -> list:
     at = float(ln.get("at") or 0)
     # 5.29.1: handed to Studio again later (opened once, posted days after): from the first time to the last
     last = max(at, _handed(it, platform))
-    length = float(it.get("end", 0)) - float(it.get("start", 0))
+    length = payoff.length(it)
     ours = _our_text(it, platform)
     title = str(it.get("title") or "")
     out = []
