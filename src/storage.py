@@ -156,6 +156,12 @@ def _prune(pdir: str):
                     pass
 
 
+def _unsearch():
+    """6.74.0: a project that was removed leaves the stream search."""
+    import streamsearch
+    streamsearch.sweep()
+
+
 def _keep_history(pdir: str):
     """6.1.0 (audit item 5): the ledger reads a folder before anything in it is deleted, so its review outlives it. It
     waits for the ledger at most a little while; a ledger that's off or broken doesn't stop the delete."""
@@ -185,6 +191,7 @@ def delete_vods(workroot: str) -> dict:
             if os.path.isdir(d) and not os.listdir(d):
                 os.rmdir(d)
         _prune(pdir)
+    _unsearch()
     return {"deleted": count, "freed": freed, "failed": failed}
 
 
@@ -270,6 +277,7 @@ def delete_clips(workroot: str) -> dict:
     freed, failed = _remove(files)
     for pdir in _project_dirs(workroot):
         _prune(pdir)
+    _unsearch()
     return {"deleted": count, "freed": freed, "failed": failed}
 
 

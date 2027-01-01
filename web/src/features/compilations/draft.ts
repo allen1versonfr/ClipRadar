@@ -16,6 +16,12 @@ export function useDraft(): [Draft, (patch: (d: Draft) => Partial<Draft>) => voi
   return [d, change]
 }
 
+/** Adds clips from a screen that's about to close: saved at once, as a state change there may never run. */
+export function addToDraft(ids: number[]): void {
+  const d = { ...EMPTY, ...getPref<Partial<Draft>>(KEY, {}) }
+  setPref(KEY, { ...d, moments: [...new Set([...d.moments, ...ids])] })
+}
+
 /** `list` with the item at `from` put where `to` is. */
 export function moved<T>(list: T[], from: number, to: number): T[] {
   const out = [...list]

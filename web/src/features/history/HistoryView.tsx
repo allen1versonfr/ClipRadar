@@ -3,22 +3,25 @@ import { api } from '../../api/client'
 import { HistoryFacets, HistoryPage, HistoryQuestions, type HistoryFilters, type HistoryLabel, type HistoryQuestion, type HistoryRow } from '../../api/schemas'
 import { EmptyState } from '../../components/EmptyState'
 import { Seg } from '../../components/Seg'
-import { Help, Tip } from '../../components/Tip'
+import { Tip } from '../../components/Tip'
 import { useToast } from '../../components/Toasts'
 import { getPref, setPref } from '../../prefs'
 import { Analytics, AnalyticsHelp } from './Analytics'
 import { EMPTY, SORTS, STAGES, coverageLine, isEmpty, queryString, sameFilters, withFilters } from './history'
 import { useDraft } from '../compilations/draft'
 import { MomentRow } from './MomentRow'
+import { Pick } from './Pick'
 import { Missed } from './Missed'
 import { RunningJokes } from './RunningJokes'
+import { StreamSearch } from './StreamSearch'
 import { ToConfirm } from './ToConfirm'
 import { useLoad } from './useLoad'
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PAGE = 100
 const loadFacets = () => api(HistoryFacets, '/api/history/facets')
-type Tab = 'moments' | 'confirm'
+type Tab = 'moments' | 'streams' | 'confirm'
+const TABS: Tab[] = ['moments', 'streams', 'confirm']
 
 /** 6.11.0 (Phase 5): History. Every moment Clip Radar has found, searchable and filtered, each with its family
  *  (versions and posts), its best number and a link to the source at that second; saved questions; how they did;
@@ -27,7 +30,7 @@ export function HistoryView() {
   const facets = useLoad(loadFacets, 'facets')
   const [f, setF] = useState<HistoryFilters>(() => ({ ...EMPTY, ...getPref<Partial<HistoryFilters>>('historyFilters', {}) }))
   const [typed, setTyped] = useState(f.q)
-  const [tab, setTab] = useState<Tab>('moments')
+  const [tab, setTab] = useState<Tab>(() => getPref<Tab>('historyTab', 'moments') === 'streams' ? 'streams' : 'moments')
   const [showAnalytics, setShowAnalytics] = useState(() => getPref<boolean>('historyAnalytics', false))
 
   // the search box asks once typing pauses, not on every key
@@ -45,6 +48,7 @@ export function HistoryView() {
     const t = setInterval(reloadFacets, 4000)
     return () => clearInterval(t)
   }, [busy, reloadFacets])
+  const open = (t: Tab) => { setTab(t); setPref('historyTab', t) }
   const set = (patch: Partial<HistoryFilters>) => setF(x => ({ ...x, ...patch }))
 
   const fd = facets.data
@@ -54,7 +58,8 @@ export function HistoryView() {
     <header className="view-head hs-head">
       <h1 id="hs-title">History</h1>
       {!off && <input className="input hs-search" type="search" value={typed} onChange={e => setTyped(e.target.value)}
-             placeholder="Search what was said, titles, streamers, games" aria-label="Search your moments" spellCheck={false}
+             placeholder={tab === 'streams' ? 'A word, or "a phrase in quotes"' : 'Search what was said, titles, streamers, games'}
+             aria-label={tab === 'streams' ? 'Search everything said and written in chat' : 'Search your moments'} spellCheck={false}
              data-testid="history-search" />}
     </header>
   )
@@ -81,17 +86,20 @@ export function HistoryView() {
       {fd.status && <p className="hint hs-status" role="status" data-testid="history-status">{fd.status}</p>}
       <div className="seg hs-tabs" role="tablist" aria-label="History" onKeyDown={e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-        const next: Tab = tab === 'moments' ? 'confirm' : 'moments'
-        setTab(next)
+        const next = TABS[(TABS.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!
+        open(next)
         document.getElementById(`hs-tab-${next}`)?.focus()
       }}>
         <button role="tab" id="hs-tab-moments" aria-selected={tab === 'moments'} tabIndex={tab === 'moments' ? 0 : -1} aria-controls="hs-panel" className={tab === 'moments' ? 'on' : ''}
-                onClick={() => setTab('moments')} data-testid="history-tab-moments">Moments <span className="t2 tnum">{fd.moments.toLocaleString()}</span></button>
+                onClick={() => open('moments')} data-testid="history-tab-moments">Moments <span className="t2 tnum">{fd.moments.toLocaleString()}</span></button>
+        <Tip text="Everything said on your saved streams, and their chat, not only the moments Clip Radar found.">
+          <button role="tab" id="hs-tab-streams" aria-selected={tab === 'streams'} tabIndex={tab === 'streams' ? 0 : -1} aria-controls="hs-panel" className={tab === 'streams' ? 'on' : ''}
+                  onClick={() => open('streams')} data-testid="history-tab-streams">Whole streams</button></Tip>
         <button role="tab" id="hs-tab-confirm" aria-selected={tab === 'confirm'} tabIndex={tab === 'confirm' ? 0 : -1} aria-controls="hs-panel" className={tab === 'confirm' ? 'on' : ''}
-                onClick={() => setTab('confirm')} data-testid="history-tab-confirm">To confirm {toConfirm > 0 && <span className="t2 tnum">{toConfirm.toLocaleString()}</span>}</button>
+                onClick={() => open('confirm')} data-testid="history-tab-confirm">To confirm {toConfirm > 0 && <span className="t2 tnum">{toConfirm.toLocaleString()}</span>}</button>
       </div>
-      <div id="hs-panel" role="tabpanel" aria-labelledby={tab === 'moments' ? 'hs-tab-moments' : 'hs-tab-confirm'} className="hs-body">
-        {tab === 'confirm'
+      <div id="hs-panel" role="tabpanel" aria-labelledby={`hs-tab-${tab}`} className="hs-body">
+        {tab === 'streams' ? <StreamSearch f={f} set={set} facets={fd} /> : tab === 'confirm'
           ? <>{coverageLine(fd.coverage) && <p className="t2 hs-cover" data-testid="history-coverage">{coverageLine(fd.coverage)}</p>}
               <ToConfirm onChanged={facets.reload} /></>
           : <Moments f={f} count={fd.moments} set={set} setF={next => { setF(next); setTyped(next.q) }} facets={fd} reloadFacets={facets.reload}
@@ -213,21 +221,6 @@ function Moments({ f, count, set, setF, facets, reloadFacets, showAnalytics, set
         </div>
       )}
     </>
-  )
-}
-
-function Pick({ label, value, onChange, options, testId, help }: {
-  label: string; value: string; onChange: (v: string) => void; options: Array<[string, string]>; testId: string; help?: string
-}) {
-  return (
-    <label className="hs-pick">
-      <span className="th-help">{label}{help && <Help label={label} text={help} />}</span>
-      <select className="input" value={value} onChange={e => onChange(e.target.value)} data-testid={testId}>
-        <option value="">Any</option>
-        {value && !options.some(([v]) => v === value) && <option value={value}>{value}</option>}
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
   )
 }
 

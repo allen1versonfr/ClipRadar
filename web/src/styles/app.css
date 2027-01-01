@@ -1662,6 +1662,21 @@ video:focus, video:focus-within { outline: 2px solid var(--accent); outline-offs
    Filters sit above in one wrapping band; the family opens under its row. A phone stacks the number under the title. */
 .hs-head .hs-search { flex: 1 1 280px; max-width: 520px; }
 .hs-status { margin: 8px 16px 0; }
+/* 6.74.0: Whole streams. Each stream is a heading over its lines; the line that matched is what's read, its time beside it */
+.ss-stream { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ss-stream h2 { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.ss-lines { list-style: none; margin: 0; padding: 0; width: 100%; }
+.ss-line { display: grid; grid-template-columns: auto 60px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 5px 8px; border-radius: 4px; }
+.ss-line.on, .ss-line:hover { background: var(--bg2); }
+.ss-line .hs-open, .ss-text { line-height: 1.45; overflow-wrap: anywhere; }
+.ss-line .hs-open:hover { text-decoration: underline; }
+.ss-line mark { background: none; color: var(--tx0); font-weight: 700; text-decoration: underline; text-decoration-color: var(--warn); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.ss-player { grid-column: 1 / -1; margin: 4px 0 8px; }
+video.ss-player { width: 100%; max-width: 720px; aspect-ratio: 16 / 9; background: #000; border-radius: var(--r); }
+/* at the bottom: picking a line must not move the lines under the pointer */
+.ss-bar { position: sticky; bottom: 8px; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+@media (max-width: 520px) { .hs-pick:has(.seg) { flex-basis: 100%; } .ss-line { grid-template-columns: auto 52px minmax(0, 1fr); } .ss-line > .btn { grid-column: 3; justify-self: start; } }
+@media (pointer: coarse) { .ss-line input { width: 24px; height: 24px; } .ss-line > .btn { min-height: 44px; } }
 .hs-tabs { margin: 12px 16px 0; }
 .hs-body { padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .hs-questions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

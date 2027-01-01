@@ -66,7 +66,19 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   const plan = useLoad(() => api(CompilationPlan, '/api/compilation/plan', { moments, order, shape: draft.shape }), `${moments.join()}|${order}|${draft.shape}`, moments.length > 0)
   // what the server said, less what was taken out since it was asked
   const picked = moments.length ? (plan.data?.clips ?? []).filter(c => moments.includes(c.moment_id)) : []
-  const gone = moments.length ? plan.data?.missing_ids ?? [] : []
+  const rendering = moments.length ? plan.data?.rendering_ids ?? [] : []
+  const gone = moments.length ? (plan.data?.missing_ids ?? []).filter(id => !rendering.includes(id)) : []
+  const waiting = rendering.length, again = plan.reload
+  useEffect(() => {                       // 6.74.0: clips from a stream search join as their renders finish
+    if (!waiting) return
+    const t = setInterval(again, 5000)
+    return () => clearInterval(t)
+  }, [waiting, again])
+  const reloadClips = clips.reload, before = useRef(waiting)
+  useEffect(() => {                       // one finished: it's on the wall too
+    if (waiting < before.current) reloadClips()
+    before.current = waiting
+  }, [waiting, reloadClips])
   const how = (k: string) => picked.filter(c => c.how === k).length
   const shape = draft.shape || (plan.data?.shape ?? ''), censor = draft.censor || (plan.data?.censor ?? 'mute')
   const total = picked.reduce((a, c) => a + c.length, 0)
@@ -123,7 +135,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
   }
 
   const d = clips.data
-  if (d && !d.any) {
+  if (d && !d.any && !waiting && !(moments.length && plan.state === 'loading')) {
     return d.ledger === 'off' || d.ledger === 'broken'
       ? <EmptyState title="Clip Radar's history is off" testId="cp-off">Compilations are made from the clips Clip Radar remembers making. Its history is switched off or couldn't be opened, so it doesn't know which those are.</EmptyState>
       : <EmptyState title="No clips to join yet" testId="cp-empty" action={{ href: '#review', label: 'Go to Moments' }}>
@@ -164,7 +176,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
           </div>
           {clips.state === 'error' && <p className="banner err" role="alert">{clips.error} <button className="btn sm" onClick={clips.reload}>Try again</button></p>}
           {!d && clips.state === 'loading' && <p className="muted" role="status">Loading…</p>}
-          {d && !d.total && <p className="muted" role="status" data-testid="cp-nomatch">No clip matches. Clear the search, or pick another streamer, time or score.</p>}
+          {d && !d.total && <p className="muted" role="status" data-testid="cp-nomatch">{d.any ? 'No clip matches. Clear the search, or pick another streamer, time or score.' : 'Your clips show up here as they finish rendering.'}</p>}
           {!!d?.clips.length && <ul className="cp-wall" aria-label="Your clips" aria-busy={clips.state === 'loading'}>
             {d.clips.map(c => <Card key={c.moment_id} c={c} n={picked.findIndex(p => p.moment_id === c.moment_id) + 1} on={moments.includes(c.moment_id)} onToggle={() => toggle(c.moment_id)} />)}
           </ul>}
@@ -181,6 +193,7 @@ export function Maker({ draft, setDraft, job, running, onStarted, made, onSeeMad
           {watching && picked.length > 0 && <Through clips={picked} shape={shape} onClose={() => setWatching(false)} />}
           {!moments.length && <p className="cp-none">Click clips to add them. They play in the order you add them, and you can move them after.</p>}
           {plan.state === 'error' && moments.length > 0 && <p className="err-tx" role="alert">{plan.error}</p>}
+          {waiting > 0 && <p className="cp-gone" role="status" data-testid="cp-rendering">{plural(waiting, 'clip')} still rendering. {waiting === 1 ? 'It joins' : 'They join'} the video here when done; made now, it goes without {waiting === 1 ? 'it' : 'them'}.</p>}
           {gone.length > 0 && <p className="cp-gone">{plural(gone.length, 'clip')} left out: the file isn’t on this PC any more.
             <button className="btn sm" onClick={() => setDraft(x => ({ moments: x.moments.filter(id => !gone.includes(id)) }))}>Take {gone.length === 1 ? 'it' : 'them'} out</button></p>}
           <Again clips={picked} twice={(plan.data?.twice ?? []).filter(t => moments.includes(t.moment_id))} onOut={toggle} />

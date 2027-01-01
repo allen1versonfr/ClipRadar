@@ -1464,6 +1464,20 @@ export const MissedMoments = z.looseObject({ streams: z.number().default(0), cli
     added: z.boolean().default(false), streamer: z.string().default(''), stream: z.string().default(''), when: z.number().nullish(),
     why: z.string().default(''), link: z.string().default('') })).default([]) })
 export type MissedMoments = z.infer<typeof MissedMoments>
+/** 6.74.0: GET /api/search (streamsearch.py). A line's text: the words found are every second piece. */
+export const SearchLine = z.looseObject({ id: z.number(), t: z.number(), where: z.enum(['said', 'chat']), text: z.array(z.string()), link: z.string().default('') })
+export type SearchLine = z.infer<typeof SearchLine>
+export const SearchStream = z.looseObject({ id: z.number(), streamer: z.string().default(''), title: z.string().default(''), started: z.number().default(0),
+  length: z.number().default(0), heard: z.number().default(0), video: z.boolean().default(false), lines: z.array(SearchLine),
+  /** the row to go on after, for what was said and for chat */
+  more: z.record(z.string(), z.number().nullable()).default({}) })
+export type SearchStream = z.infer<typeof SearchStream>
+export const SearchPage = z.looseObject({ streams: z.array(SearchStream).default([]), cursor: z.string().default(''), back_to: z.number().nullish() })
+export type SearchPage = z.infer<typeof SearchPage>
+export const SearchLines = z.looseObject({ lines: z.array(SearchLine).default([]), more: z.number().nullish().transform(v => v ?? null) })
+/** GET /api/search/status. rate: seconds of stream heard in a second on this PC */
+export const SearchStatus = z.looseObject({ state: z.enum(['filling', 'ready']).catch('ready'), done: z.number().default(0), total: z.number().default(0),
+  streams: z.number().default(0), partly: z.number().default(0), rate: z.number().default(0) })
 /** POST /api/compilation/plan (compilation.plan) */
 export const CompilationPlan = z.looseObject({
   clips: z.array(z.looseObject({ moment_id: z.number(), title: z.string().default(''), length: z.number().default(0),
@@ -1474,6 +1488,8 @@ export const CompilationPlan = z.looseObject({
   /** 6.61.0: clips that are in more than once, each with the title of the earlier one */
   twice: z.array(z.looseObject({ moment_id: z.number(), title: z.string(), with: z.string() })).default([]),
   missing: z.array(z.string()).default([]), missing_ids: z.array(z.number()).default([]),
+  /** 6.74.0: the missing ones whose render is waiting or being made */
+  rendering_ids: z.array(z.number()).default([]),
   /** 6.38.0: the shape Auto picks ("" when it's the shape most clips have), and the censoring used when none is picked */
   shape: z.string().default(''), censor: z.enum(['mute', 'bleep', 'off']).catch('mute').default('mute') })
 export type CompilationPlan = z.infer<typeof CompilationPlan>

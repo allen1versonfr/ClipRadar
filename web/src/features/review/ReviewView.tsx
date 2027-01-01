@@ -75,8 +75,8 @@ const POSTED_BEFORE_TIP = 'Clip Radar found this moment among your posts: a post
 const CALLBACK_TIP = 'This streamer said the same unusual phrase on an earlier stream, and no other streamer you clip says it, so it may be '
   + 'a running joke. It could make a part 2. Clip Radar only knows what was said in moments it has the words of, so it can miss some.'
 
-export function ReviewView({ pid, live = false, active = true, whisper = true }: { pid: string | undefined; live?: boolean; active?: boolean; whisper?: boolean }) {
-  return pid ? <Workspace key={`${live}:${pid}`} pid={pid} live={live} active={active} whisper={whisper} /> : <Picker />
+export function ReviewView({ pid, live = false, clip, active = true, whisper = true }: { pid: string | undefined; live?: boolean; clip?: number | undefined; active?: boolean; whisper?: boolean }) {
+  return pid ? <Workspace key={`${live}:${pid}:${clip ?? ''}`} pid={pid} live={live} clip={clip} active={active} whisper={whisper} /> : <Picker />
 }
 
 /** A clip with content flags to look at: red when one of them is serious, yellow otherwise. */
@@ -130,7 +130,7 @@ function Picker() {
 }
 
 /** `active` is false while another screen is shown: the workspace stays as you left it, without its keys or sound. */
-function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: boolean; active: boolean; whisper: boolean }) {
+function Workspace({ pid, clip, live: isLive, active, whisper }: { pid: string; clip: number | undefined; live: boolean; active: boolean; whisper: boolean }) {
   const [live, setLive] = useState<LiveView>()
   // a live moment's times are in its own file: where each starts in the stream, kept from when it arrived
   const offs = useRef(new Map<string, number>())
@@ -342,7 +342,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
       if (p.restored && p.settings) {                // opened before: the sliders go back to where you left them for this VOD
         setPref('count2', String(p.settings.count || 0)); setPref('length2', String(p.settings.length || 0)); setPref('cw', p.settings.chat_weight)
       }
-      const first = cs.find(c => c.state === 'todo' && !isGem(c))
+      const first = cs.find(c => c.id === clip) ?? cs.find(c => c.state === 'todo' && !isGem(c))
       setCur(first && keyOf(first))
       if (p.restored) toast(`Picked up where you left off: ${plural(p.review.kept, 'clip')} kept, ${p.review.skipped} skipped, ${p.review.todo} to review.`)
       else if (p.pick_note) toast(p.pick_note)
@@ -368,7 +368,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     }) }
     load(0)
     return () => { gone = true; clearTimeout(timer) }
-  }, [pid, isLive, toast, setOpts])
+  }, [pid, isLive, clip, toast, setOpts])
 
   const deepRunning = deep?.state === 'running'
   useEffect(() => {                                  // titles, captions, checks and quiet gems arrive in the background
