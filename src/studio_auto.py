@@ -1322,10 +1322,11 @@ def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Call
             step("Leaving the video behind (the upload page again)")
             _navigate(page, url, check)
         if related and out["signed_in"]:
-            step("Opening the Short's page and Related video's list (nothing is picked or saved)")
-            out["related"], out["related_list"], out["related_elements"] = youtube_auto.check_related(port, related, check)
+            step("Opening the Short's page and picking a Related video (Save isn't pressed)")
+            out["related"], out["related_list"], out["related_elements"], lit, said = youtube_auto.check_related(port, related, check)
             out["related_results"] = (check_fingerprint(out["related"], site, "related")
-                                      + check_fingerprint(out["related_list"], site, "related_list"))
+                                      + check_fingerprint(out["related_list"], site, "related_list")
+                                      + [("related_pick", lit, said)])
         out["ok"] = out["signed_in"] and all(ok for _, ok, _ in out["results"] + out["file_results"] + out["schedule_results"]
                                              + out.get("related_results", []))
         return out
@@ -1394,7 +1395,7 @@ from youtube_auto import (  # noqa: E402,F401
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
     YT_THUMB, THUMB_WAIT, THUMB_LEFT, _put_thumbnail,
     WIZARD, _IN, _inner, _ANYWAY, _GOT_IT, _GO_BACK, _DIALOGS, _OUT_DIALOGS, _ASKED, _SAYS, _CHECKING, GOT_IT_AFTER, CHECKS_AGAIN, CHECKS_GIVE, THUMB_SHOW, _THUMB_BOXES, _THUMB_SHOWS, _THUMB_DONE, _thumbnail,
-    YT_RELATED, _RELATED_BOX, _RELATED_DIALOG, _RELATED_CARDS, _RELATED_DONE, _RELATED_CLOSE, _RELATED_SHOWS, _RELATED_HAS, _RELATED_NOW, EDIT_URL, HAS_WAIT, RELATED_OPEN, RELATED_SAVE, RELATED_WAIT, _pick_related, _edit_page, _drop_tab,
+    YT_RELATED, _RELATED_BOX, _RELATED_DIALOG, _RELATED_CARDS, _RELATED_DONE, _RELATED_CLOSE, _RELATED_SHOWS, _RELATED_HAS, _RELATED_NOW, EDIT_URL, HAS_WAIT, RELATED_OPEN, RELATED_SAVE, RELATED_WAIT, _pick_related, _try_pick, _edit_page, _drop_tab,
     _related_after, check_related,
     LIMIT_FILE, LIMIT_SECONDS, _clock, _limit_path, clear_limit, limit_until, limit_wait, note_limit,
 )

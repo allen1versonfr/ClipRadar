@@ -27,6 +27,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   The 1-hour check now counts until 3 hours (it was 6): a post first read later than that is read as its 3-hour check.
   On TikTok that's up to three more page reads a post, inside the same 30 an hour.
 
+## [6.72.2] - 01/01/2027
+
+### Development
+Nothing in the app changes: this is about how it's made and checked.
+
+- **Two branches with the same version are caught and put right.** `scripts/dev.py bump` warns when main, an open pull request or
+  another checkout has the version. `renumber` merges main, keeps both changelog parts and changes the version on every line the
+  branch wrote, code comments too.
+- **`release` waits for the checks itself**, tests the pull request merged with the newest main, and stops when main moved meanwhile or
+  already has that version or a newer one.
+- **One heavy job at a time.** Tests, renders and timings wait for the session that's busy and say which. `bench` times a script with
+  two versions in alternating pairs and gives the median and range. `--low` keeps work light while a stream is recorded.
+- **`test` runs the slowest files first** and has `--exact`. The facecam test is split in three, so its parts run side by side.
+- **`ci` shows the failed test's own lines, with their times. `web` builds the screens also when a unit test fails**, and says when
+  they're old.
+- **`clean` also removes merged branches**, and every command says when the main checkout is behind GitHub.
+- **`facecams` compares the boxes of two versions on real clips**, with a picture of every clip whose box changed.
+- **`scripts/studio_check.py --site youtube --related LINK`** now picks another video and checks that Save lights up, then leaves
+  without saving.
+
 ## [6.72.1] - 31/12/2026
 
 ### Fixed

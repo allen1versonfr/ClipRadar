@@ -228,12 +228,13 @@ dialog();
 EDIT = PAGE.split("<body>")[0] + r"""<body><h1>Video details</h1><div id=title-textarea><div id=textbox contenteditable=true>A Short</div></div>
 <ytcp-button id=save role=button disabled><button disabled>Save</button></ytcp-button><div id=side></div>
 <script>const id = location.pathname.split('/')[2], save = document.getElementById('save');
-let now = '';
+let now = '', changed = false;
 const can = on => { for (const e of [save, save.querySelector('button')]) e.toggleAttribute('disabled', !on); };
 """ + "const O = %(opts)s;\nfunction relatedField" + PAGE.split("function relatedField")[1].split("function monitor")[0] + r"""
-if (O.related && O.related !== 'dialog') setTimeout(() => document.getElementById('side').append(relatedField(v => { now = v; can(true); })), 300);
+if (O.related && O.related !== 'dialog') setTimeout(() => document.getElementById('side').append(relatedField(v => { now = v; if (O.related !== 'nolight') { can(true); changed = true; } })), 300);
+addEventListener('beforeunload', e => { if (changed) { e.preventDefault(); e.returnValue = 'x'; } });
 save.querySelector('button').onclick = async () => { if (O.related === 'nosave') return;
-  await fetch('/related', {method: 'POST', body: JSON.stringify({id, related: now})}); can(false); };
+  await fetch('/related', {method: 'POST', body: JSON.stringify({id, related: now})}); can(false); changed = false; };
 </script>"""
 
 
@@ -269,7 +270,7 @@ class _H(BaseHTTPRequestHandler):
             elif self.path == "/close":
                 s.open.discard(d["page"])
                 for v in s.videos_:
-                    if v["page"] == d["page"] and not v["sent"]:
+                    if v.get("page") == d["page"] and not v["sent"]:
                         v["state"] = "cancelled"
             elif self.path == "/file":
                 if s.opts["limit"] and len(s.videos_) >= s.opts["limit"]:

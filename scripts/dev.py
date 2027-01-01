@@ -3,19 +3,24 @@ What working on Clip Radar repeats, one command each. For development only: noth
 installer nor the portable version has it.
 
   python scripts/dev.py tree NAME BRANCH        a new checkout beside this one on a new branch of main, ready to test in
-  python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time
-  python scripts/dev.py web                     type check, unit tests and build of the screens
+  python scripts/dev.py test [NAME ...]         test files whose name has NAME in it, or those for what changed; 3 at a time, the
+                                                slowest first. --exact: only the file with exactly that name
+  python scripts/dev.py web                     type check, unit tests and build of the screens: all three, also when one fails
   python scripts/dev.py bump X.Y.Z [PART ...]   the version, the README badge, the changelog heading and the routes list. PART:
-                                                its parts there, like Changed Fixed (Added for X.Y.0, else Fixed)
+                                                its parts there, like Changed Fixed (Added for X.Y.0, else Fixed). Warns when
+                                                main, an open pull request or another checkout has that version
+  python scripts/dev.py renumber [X.Y.Z]        after a clash: merges main, keeps both changelog parts and gives this branch
+                                                X.Y.Z (the next free one) everywhere it wrote its old version, comments too
   python scripts/dev.py check                   what a pull request forgets most: versions, lint, routes, split modules,
                                                 and a commit with an email that isn't GitHub's noreply one
                                                 (ruff is installed if it's missing, or lint is skipped and says why)
   python scripts/dev.py ci PR [--wait MIN]      wait for a pull request's checks (40 minutes at most, saying how they stand
-                                                each minute), and show why one failed as soon as it does; exit 2 if
+                                                each minute), and show the failed test's lines as soon as it does; exit 2 if
                                                 they're still running. Run it in the background, or with --wait 9 where a
                                                 command may take 10 minutes
-  python scripts/dev.py release PR              merge it and wait until its release has its files (notes, tests and scripts
-                                                are only merged). Only once the owner said so
+  python scripts/dev.py release PR              wait for its checks, test it merged with the newest main, merge it and wait until
+                                                its release has its files (notes, tests and scripts are only merged). Stops if
+                                                main moved meanwhile or has its version or a newer one. Only once the owner said so
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
                                                 it gets S (the server), D (its folder), project(video) and uploads (what was sent)
   python scripts/dev.py export VIDEO [--erase 10-40 ...] [--check-songs]
@@ -30,14 +35,26 @@ installer nor the portable version has it.
                                                 branch and open a draft pull request (--body: its description). With one open
                                                 already it gets the commit. git add new files first. --trailer LINE ends the
                                                 commit message with it (Co-Authored-By: ...)
-  python scripts/dev.py clean [--yes]           list the finished checkouts, and why the others stay. --yes removes them: merged,
-                                                nothing in them that isn't on GitHub, and not used for a day
+  python scripts/dev.py clean [--yes]           list the finished checkouts and branches, and why the others stay. --yes removes
+                                                them: merged, nothing in them that isn't on GitHub, and not used for a day
+  python scripts/dev.py bench [--pairs N] BEFORE AFTER SCRIPT [ARG ...]
+                                                how long SCRIPT takes with each version of src, in alternating pairs, so a
+                                                recording running meanwhile slows both alike: the median and range. A version is
+                                                a folder or a branch, tag or commit. SCRIPT imports the app's modules without
+                                                touching sys.path; a global called seconds in it is taken instead of its time
+  python scripts/dev.py facecams BEFORE [AFTER] the facecam boxes of two versions (AFTER: this checkout) on real clips, which are only
+                                                read, and a picture of every clip whose box changed. --streams N --per N
+
+test, web, check, lab, export and facecams take --low (before the other words of lab): one test at a time, a third of the
+processor and only what nothing else wants. For when the owner is live.
+Heavy work (test, web, lab, export, bench, facecams, and what release runs) goes one at a time on this PC: a second session waits.
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import contextlib
 import datetime
 import glob
 import json
@@ -46,6 +63,7 @@ import re
 import runpy
 import shutil
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -57,8 +75,8 @@ REPO = "allen1versonfr/ClipRadar"
 WHY = re.compile(r"\[FAIL|FAILED|Traceback|^\w*(Error|Exception)\b|##\[error\]|Fatal Python|✗|AssertionError")
 
 
-def out(*cmd: str, cwd: str = ROOT, ok: bool = True) -> str:
-    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+def out(*cmd: str, cwd: str = "", ok: bool = True) -> str:
+    p = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if ok and p.returncode:
         raise SystemExit(f"{' '.join(cmd[:4])} failed: {(p.stderr or p.stdout).strip()[-600:]}")
     return p.stdout.strip()
@@ -78,23 +96,106 @@ def test_env() -> dict:
     return dict(os.environ, PYTHONUTF8="1", PATH=os.path.join(main_checkout(), "tools") + os.pathsep + os.environ["PATH"])
 
 
+def shared(name: str) -> str:
+    """A file every checkout of this repository sees."""
+    return os.path.join(main_checkout(), ".git", name)
+
+
+def behind() -> str:
+    """A warning when the main checkout is behind GitHub's main, as last fetched; '' when it isn't."""
+    n = out("git", "rev-list", "--count", "HEAD..origin/main", cwd=main_checkout(), ok=False)
+    return f"[behind] the main checkout ({main_checkout()}) lacks {n} commits of origin/main. Read and branch from origin/main." if n not in ("", "0") else ""
+
+
+# ---------------------------------------------------------------- sharing the PC
+
+HELD = "CLIPRADAR_DEV_LOCK"         # set for what a command that has the lock starts, so a dev.py in there doesn't wait for itself
+
+
+def _grab(f) -> bool:
+    """Locks the open file for this process, unless another has it. Windows and Linux let go when the process ends."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def alone(what: str, sleep=time.sleep):
+    """Heavy work, one at a time on this PC: waits for the session that has it, saying who every minute."""
+    if os.environ.get(HELD):
+        yield
+        return
+    note, waited = shared("clipradar-heavy.txt"), 0
+    with open(shared("clipradar-heavy.lock"), "ab") as f:
+        while not _grab(f):
+            if waited % 60 == 0:
+                with contextlib.suppress(OSError), open(note, encoding="utf-8") as n:
+                    print(f"Waiting for {n.read()}", flush=True)
+            sleep(2)
+            waited += 2
+        with open(note, "w", encoding="utf-8") as n:
+            n.write(f"{what} in {os.path.basename(ROOT)}, since {time.strftime('%H:%M')} (process {os.getpid()})")
+        os.environ[HELD] = "1"
+        try:
+            yield
+        finally:
+            del os.environ[HELD]
+
+
+def go_low() -> None:
+    """This process, and all it starts, only gets what nothing else wants, on a third of the processor."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+        me, cores = k.GetCurrentProcess(), os.cpu_count() or 1
+        some = max(1, cores // 3)
+        if not k.SetPriorityClass(me, 0x40) or not k.SetProcessAffinityMask(me, ((1 << some) - 1) << (cores - some)):      # IDLE_PRIORITY_CLASS
+            raise SystemExit(f"Nothing done. Windows didn't allow low load (error {ctypes.get_last_error()}).")
+    else:
+        os.nice(19)
+    os.environ.setdefault("CLIPRADAR_TIME_SLACK", "3")      # as in CI: timed tests get longer
+
+
 # ---------------------------------------------------------------- code
+
+def link_packages(path: str) -> str:
+    """The main checkout's web packages in this one, as a link; where it is, or ''."""
+    mods, link = (os.path.normpath(os.path.join(d, "web", "node_modules")) for d in (main_checkout(), path))
+    if os.name != "nt" or not os.path.isdir(mods):
+        return ""
+    out("cmd", "/c", "mklink", "/J", link, mods)
+    return link
+
 
 def tree(name: str, branch: str) -> int:
     path = os.path.normpath(os.path.join(os.path.dirname(main_checkout()), name))
     out("git", "fetch", "-q", "origin")
     out("git", "worktree", "add", "--no-track", "-b", branch, path, "origin/main")
-    mods = os.path.join(main_checkout(), "web", "node_modules")
-    if os.name == "nt" and os.path.isdir(mods):
-        out("cmd", "/c", "mklink", "/J", os.path.normpath(os.path.join(path, "web", "node_modules")), os.path.normpath(mods))
-        print(f'Remove web\\node_modules with: cmd /c rmdir "{os.path.normpath(os.path.join(path, "web", "node_modules"))}" before deleting the folder.')
+    link = link_packages(path)
+    if link:
+        print(f'Remove web\\node_modules with: cmd /c rmdir "{link}" before deleting the folder.')
     print(path)
     return 0
 
 
-def pick(files: list, names: list, changed: list) -> list:
-    """The test files whose name has one of the names in it; without names, the changed ones and the changed modules' own."""
+def pick(files: list, names: list, changed: list, exact: bool = False) -> list:
+    """The test files whose name has one of the names in it (exact: is one); without names, the changed ones and the
+    changed modules' own."""
     want = [n.removesuffix(".py") for n in names]
+    if exact:
+        return [f for f in files if os.path.basename(f)[:-3].removeprefix("test_") in [w.removeprefix("test_") for w in want]]
     if not names:
         want = [os.path.basename(c)[:-3] for c in changed if re.fullmatch(r"(src|tests|scripts)/\w+\.py", c)]
     return [f for f in files if any(w in os.path.basename(f) for w in want)]
@@ -109,41 +210,80 @@ def why(text: str, most: int = 12) -> list:
     return [ln.strip()[:300] for ln in text.splitlines() if WHY.search(ln.strip())][:most]
 
 
-def test(names: list) -> int:
-    files = pick(sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py"))), names, [] if names else changed_files())
+QUICK = 20               # seconds of tests, as last timed, that needn't wait for another session's heavy work
+
+
+def slowest_first(files: list, took: dict) -> list:
+    """The ones never timed first, then the slowest: a slow one started last is waited for alone."""
+    return sorted(files, key=lambda f: -took.get(os.path.basename(f), 1e9))
+
+
+def test(names: list, exact: bool = False, low: bool = False) -> int:
+    if exact and not names:
+        raise SystemExit("--exact needs a name.")
+    files = pick(sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py"))), names, [] if names else changed_files(), exact)
     if not files:
         print("No test file matches.")
         return 1
-    env, logs = test_env(), tempfile.mkdtemp(prefix="cr_tests_")
+    times = shared("clipradar-test-times.json")
+    try:
+        with open(times, encoding="utf-8") as fh:
+            took = json.load(fh)
+    except (OSError, ValueError):
+        took = {}
+    quick = sum(took.get(os.path.basename(f), QUICK) for f in files) < QUICK
+    with contextlib.nullcontext() if quick else alone(f"{len(files)} test files"):
+        bad = _test(slowest_first(files, took), took, low)
+    with contextlib.suppress(OSError):          # another session saving at the same moment: its times are as good
+        with open(f"{times}.{os.getpid()}", "w", encoding="utf-8") as fh:
+            json.dump(took, fh, indent=1, sort_keys=True)
+        os.replace(fh.name, times)
+    print(f"{len(files) - bad} of {len(files)} passed.")
+    return 1 if bad else 0
+
+
+def _test(files: list, took: dict, low: bool) -> int:
+    """Runs them and puts how long each took in took. How many failed."""
+    env, logs, most = test_env(), tempfile.mkdtemp(prefix="cr_tests_"), 45 if low else 15
 
     def one(f: str) -> tuple:
         log, t0 = os.path.join(logs, os.path.basename(f) + ".txt"), time.monotonic()
         with open(log, "w", encoding="utf-8") as fh:
             try:
-                code = subprocess.run([sys.executable, f], cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT, timeout=900).returncode
+                code = subprocess.run([sys.executable, f], cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT, timeout=most * 60).returncode
             except subprocess.TimeoutExpired:
-                code = "stopped after 15 minutes"
+                code = f"stopped after {most} minutes"
         return f, code, time.monotonic() - t0, log
     bad = 0
-    with concurrent.futures.ThreadPoolExecutor(3) as ex:
-        for f, code, took, log in ex.map(one, files):
-            print(f"[{'ok' if code == 0 else 'FAILED'}] {os.path.basename(f)} ({took:.0f} s)", flush=True)
-            if code != 0:
+    with concurrent.futures.ThreadPoolExecutor(1 if low else 3) as ex:
+        for done in concurrent.futures.as_completed([ex.submit(one, f) for f in files]):
+            f, code, secs, log = done.result()
+            print(f"[{'ok' if code == 0 else 'FAILED'}] {os.path.basename(f)} ({secs:.0f} s)", flush=True)
+            if code == 0:
+                took[os.path.basename(f)] = round(secs, 1)
+            else:
                 bad += 1
                 with open(log, encoding="utf-8", errors="replace") as fh:
                     print("\n".join("    " + ln for ln in why(fh.read())) + f"\n    exit {code}, all of it: {log}", flush=True)
-    print(f"{len(files) - bad} of {len(files)} passed.")
-    return 1 if bad else 0
+    return bad
 
 
 def web() -> int:
-    for cmd in ("npx tsc -b --noEmit", "npx vitest run", "npm run build"):
-        p = subprocess.run(cmd, cwd=os.path.join(ROOT, "web"), shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        print(f"[{'FAILED' if p.returncode else 'ok'}] {cmd}", flush=True)
-        if p.returncode:
-            print((p.stdout + p.stderr)[-4000:])
-            return 1
-    return 0
+    bad = []
+    with alone("the screens' checks"):
+        for cmd in ("npx tsc -b --noEmit", "npx vitest run", "npm run build"):
+            p = subprocess.run(cmd, cwd=os.path.join(ROOT, "web"), shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            print(f"[{'FAILED' if p.returncode else 'ok'}] {cmd}", flush=True)
+            if p.returncode:
+                bad.append(cmd)
+                print((p.stdout + p.stderr)[-4000:], flush=True)
+    if "npm run build" in bad:
+        page = os.path.join(ROOT, "src", "web", "index.html")
+        print("[OLD SCREENS] The build failed, so src/web " + (f"is still the one from {time.strftime('%d/%m %H:%M', time.localtime(os.path.getmtime(page)))}."
+              if os.path.isfile(page) else "has no screens.") + " What a browser test or the app shows isn't this code.")
+    elif bad:
+        print("The screens were built all the same: src/web is this code.")
+    return 1 if bad else 0
 
 
 # ---------------------------------------------------------------- a version
@@ -173,11 +313,61 @@ def version() -> str:
         return re.search(r'VERSION = "([^"]+)"', f.read())[1]
 
 
+def key(v: str) -> tuple:
+    return tuple(int(n) for n in v.split("."))
+
+
+def _version_in(text: str) -> str:
+    m = re.search(r'VERSION = "([^"]+)"', text)
+    return m[1] if m else ""
+
+
+def main_version() -> str:
+    return _version_in(out("git", "show", "origin/main:src/version.py"))
+
+
+def version_at(sha: str) -> str:
+    """The version of a commit on GitHub."""
+    return _version_in(gh("api", f"repos/{REPO}/contents/src/version.py?ref={sha}", "-H", "Accept: application/vnd.github.raw", ok=False))
+
+
+def versions_taken() -> dict:
+    """{version: who has it}: the open pull requests, then the other checkouts here, whose branches may not be pushed yet."""
+    mine, got = out("git", "branch", "--show-current"), {}
+    for t in worktrees(out("git", "worktree", "list", "--porcelain")):
+        with contextlib.suppress(OSError):
+            if os.path.realpath(t["worktree"]) != os.path.realpath(ROOT):
+                with open(os.path.join(t["worktree"], "src", "version.py"), encoding="utf-8") as f:
+                    got[_version_in(f.read())] = f"the checkout {t['worktree']}"
+    try:
+        prs = _json(gh("api", f"repos/{REPO}/pulls?state=open&per_page=100"), [])
+    except (SystemExit, OSError) as e:
+        print(f"[not checked] versions of open pull requests: {str(e)[:200]}")
+        prs = []
+    for p in prs:
+        if p["head"]["ref"] != mine:
+            got[version_at(p["head"]["sha"])] = f"pull request {p['html_url']} ({p['title']})"
+    return got
+
+
+def next_free(now: str, like: str, taken: dict) -> str:
+    """The first version after main's (now) that nobody has: a new minor one when like is one (X.Y.0), else a patch."""
+    a, b, c = key(now)
+    while True:
+        b, c = (b + 1, 0) if like.endswith(".0") else (b, c + 1)
+        if f"{a}.{b}.{c}" not in taken:
+            return f"{a}.{b}.{c}"
+
+
 def bump(new: str, parts: tuple = ()) -> int:
     if not re.fullmatch(r"\d+\.\d+\.\d+", new):
         raise SystemExit("A version is three numbers, like 6.66.0.")
     if set(parts) - set(PARTS):
         raise SystemExit(f"The changelog's parts are {', '.join(PARTS)}.")
+    out("git", "fetch", "-q", "origin", ok=False)
+    now, taken = main_version(), versions_taken()
+    if key(new) <= key(now) or new in taken:
+        print(f"[WARNING] {new} is taken: {f'main is at {now}' if key(new) <= key(now) else taken[new]}. Free: {next_free(now, new, taken)}", flush=True)
     old = version()
     _edit("src/version.py", lambda s: s.replace(f'"{old}"', f'"{new}"'))
     _edit("README.md", lambda s: s.replace(f"badge/version-{old}-", f"badge/version-{new}-").replace(f'alt="Version {old}"', f'alt="Version {new}"'))
@@ -185,6 +375,104 @@ def bump(new: str, parts: tuple = ()) -> int:
     routes()
     print(f"{old} -> {new}. Fill in its part of CHANGELOG.md.")
     return 0
+
+
+def _added(base: str) -> dict:
+    """{file: the numbers of the lines this branch added or changed since base}."""
+    got: dict = {}
+    for ln in out("git", "-c", "core.quotePath=false", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", base, "HEAD").splitlines():
+        if ln.startswith("+++ "):
+            name = ln[6:].rstrip("\t") if ln.startswith("+++ b/") else ""
+        elif m := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", ln):
+            if name and os.path.basename(name) != "package-lock.json":
+                got.setdefault(name, set()).update(range(int(m[1]), int(m[1]) + int(m[2] or 1)))
+    return got
+
+
+def _split_part(changelog: str, v: str) -> tuple:
+    """(the changelog without v's part, v's part)"""
+    m = re.search(rf"(?ms)^## \[{re.escape(v)}\].*?(?=^## \[|\Z)", changelog)
+    return (changelog[:m.start()] + changelog[m.end():], m[0]) if m else (changelog, "")
+
+
+CLASH = re.compile(r"(?ms)^<<<<<<< [^\n]*\n(.*?)^=======\r?\n(.*?)^>>>>>>> [^\n]*\n")
+
+
+def renumber(new: str = "") -> int:
+    """After another branch took this one's version: see the top."""
+    def git(*a: str, ok: bool = True) -> str:
+        return out("git", *a, cwd=ROOT, ok=ok)
+    if new and not re.fullmatch(r"\d+\.\d+\.\d+", new):
+        raise SystemExit("A version is three numbers, like 6.66.0.")
+    if git("branch", "--show-current") in ("", "main"):
+        raise SystemExit("Nothing done. Not on a branch of its own.")
+    if git("status", "--porcelain"):
+        raise SystemExit("Nothing done. Commit first: some files aren't.")
+    git("fetch", "-q", "origin")
+    old, now, base = version(), main_version(), git("merge-base", "HEAD", "origin/main")
+    if old == _version_in(git("show", f"{base}:src/version.py")):
+        raise SystemExit("Nothing done. This branch has no version of its own yet: python scripts/dev.py bump X.Y.Z")
+    taken = versions_taken()
+    new = new or next_free(now, old, taken)
+    if key(new) <= key(now) or new in taken:
+        raise SystemExit(f"Nothing done. {new} is taken: {taken.get(new) or f'main is at {now}'}. Free: {next_free(now, new, taken)}")
+
+    # only on the lines this branch wrote: on main's, the old number is the other branch's
+    was = re.compile(rb"(?<![\d.])" + re.escape(old).encode() + rb"(?!\d|\.\d)")
+    for name, rows in _added(base).items():
+        path = os.path.join(ROOT, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                lines = f.read().split(b"\n")
+            got = [was.sub(new.encode(), ln) if i in rows else ln for i, ln in enumerate(lines, 1)]
+            if got != lines:
+                with open(path, "wb") as f:
+                    f.write(b"\n".join(got))
+                print(f"{name}: {sum(x != y for x, y in zip(got, lines))} lines")
+    commit(f"Renumber {old} to {new}")
+
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8", newline="") as f:
+        rest, part = _split_part(f.read(), new)
+    p = subprocess.run(["git", "-c", "merge.conflictStyle=merge", "merge", "--no-commit", "--no-ff", "origin/main"], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=as_owner())
+    clash = set(git("diff", "--name-only", "--diff-filter=U").splitlines())
+    if p.returncode and not clash:
+        raise SystemExit(f"Renumbered, but main didn't merge: {(p.stderr or p.stdout).strip()[-600:]}")
+
+    # the changelog: main's, with what this branch changed in older parts, and this branch's own part on top
+    with tempfile.TemporaryDirectory(prefix="cr_renumber_") as tmp:
+        names = []
+        for n, text in (("ours", rest), ("base", _raw(f"{base}:CHANGELOG.md")), ("main", _raw("origin/main:CHANGELOG.md"))):
+            names.append(os.path.join(tmp, n))
+            with open(names[-1], "w", encoding="utf-8", newline="") as f:
+                f.write(text if "\r\n" in rest else text.replace("\r\n", "\n"))
+        m = subprocess.run(["git", "merge-file", "-p", *names], cwd=ROOT, capture_output=True)
+    if part and m.returncode == 0:
+        text = m.stdout.decode("utf-8")
+        _edit("CHANGELOG.md", lambda _: re.sub(r"(?m)^## \[\d", lambda h: part + h[0], text, count=1))
+        git("add", "CHANGELOG.md")
+        clash.discard("CHANGELOG.md")
+    for name in ("src/version.py", "README.md"):        # a clash that's only about the number
+        if name in clash:
+            _edit(name, lambda s: CLASH.sub(lambda c: c[1] if c[1] == c[2].replace(now, new) else c[0], s))
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                if "<<<<<<< " not in f.read():
+                    git("add", name)
+                    clash.discard(name)
+    if clash - {"docs/api-routes.md"}:
+        print(f"{old} -> {new}, and main is being merged. Left for you: {', '.join(sorted(clash))}.\nThen: git add them, python scripts/dev.py bump {new} "
+              "(the routes list), git commit --no-edit -a")
+        return 1
+    routes()
+    git("add", "docs/api-routes.md")
+    commit(f"Merge main into {git('branch', '--show-current')}")
+    print(f"{old} -> {new}, with main merged. Both changelog parts are there. Next: python scripts/dev.py check")
+    return 0
+
+
+def _raw(what: str) -> str:
+    """A file as git has it, with its own line ends."""
+    return subprocess.run(["git", "show", what], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
 
 
 def routes() -> None:
@@ -255,7 +543,7 @@ def run_lint(run=subprocess.run) -> tuple:
 # 6.66.0: a pull request (or a merge) that changes only these runs the quick checks (lint and unit tests) and skips the
 # render tests and the Windows build. Anything else, the app, the tests, the installer, the workflows, the scripts the
 # build or a test uses, still gets all of it.
-DEV_ONLY = (r"[^/]*\.md", r"docs/.*\.md", r"docs/images/.*", r"anti-slop/.*", r"\.claude/.*", r"scripts/dev\.py",
+DEV_ONLY = (r"[^/]*\.md", r"docs/.*\.md", r"docs/images/.*", r"anti-slop/.*", r"\.claude/.*", r"scripts/(dev|facecam_check)\.py",
             r"tests/test_dev_tool\.py")
 
 
@@ -306,6 +594,26 @@ def progress(got: list, minutes: float) -> str:
             if got else f"No checks yet after {minutes:.0f} min")
 
 
+def failed_lines(log: str, most: int = 40) -> list:
+    """What a failed job's log says of the test that failed, each line with its time: the last lines of each file that
+    failed twice (scripts/ci_tests.py), without its passes; in a job without those, the failures and what led to the end."""
+    rows = []                                                       # (time, line)
+    for ln in re.sub(r"\x1b\[[0-9;]*m", "", log).splitlines():
+        m = re.match(r"\ufeff?\S+T(\d\d:\d\d:\d\d)\S*Z ?(.*)", ln)
+        rows.append((m[1], m[2]) if m else ("", ln))
+    said = [(t, ln) for t, ln in rows if ln.strip() and not ln.startswith(("[ok]", "##[endgroup]"))]
+    show = []
+    for f in [m[1] for _, ln in rows if (m := re.match(r"\[FAILED twice\] (\S+)", ln))]:
+        starts = [i for i, (_, ln) in enumerate(said) if ln in (f"##[group]{f}", f"##[group]{f} (again)")]
+        if starts:
+            end = next(i for i, (_, ln) in enumerate(said) if ln.startswith(f"[FAILED twice] {f}"))
+            show += [said[starts[-1]], *said[starts[-1] + 1:end + 1][-most:]]
+    if not show:
+        stop = next((i for i, (_, ln) in enumerate(said) if ln.startswith("##[error]")), len(said) - 1)
+        show = [r for i, r in enumerate(said[:stop + 1]) if i > stop - 15 or WHY.search(r[1].strip())][-most:]
+    return [f"{t} {ln.strip()[:300]}".strip() for t, ln in show]
+
+
 def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -> int:
     """Waits for a pull request's checks, saying how they stand each minute, and shows why one failed. 6.66.0: it stops
     after wait minutes (--wait) with exit code 2 and how they stand, instead of being killed by a command time limit.
@@ -328,8 +636,7 @@ def ci(pr: str, wait: float = CI_WAIT, sleep=time.sleep, clock=time.monotonic) -
     for c in bad:
         job = c["link"].rsplit("/job/", 1)[-1]
         log = gh("api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job}/logs", ok=False)
-        log = re.sub(r"(?m)^\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", log))
-        print(f"\n{c['name']}: {c['link']}\n" + "\n".join("    " + ln for ln in why(log, 25)))
+        print(f"\n{c['name']}: {c['link']} (times are UTC)\n" + "\n".join("    " + ln for ln in failed_lines(log)))
     return 0 if got and not bad else 1
 
 
@@ -421,17 +728,69 @@ def merge(d: dict) -> str:
     return r["sha"]
 
 
+def too_low(v: str, now: str) -> str:
+    """Why a pull request with version v can't be released onto main at version now, or ''."""
+    if key(v) > key(now):
+        return ""
+    return f"It's {v} and main is {'already' if v == now else 'further, at'} {now}: python scripts/dev.py renumber, in its checkout."
+
+
+def try_merge(pr: str, head: str, newest: str) -> None:
+    """Tests head merged into the newest main, in a checkout of its own. Not when main is in it already: its checks ran on that."""
+    out("git", "fetch", "-q", "origin", f"pull/{pr}/head")
+    base = out("git", "merge-base", newest, head)
+    if base == newest:
+        print("It has the newest main in it, so its checks were on exactly this.", flush=True)
+        return
+    print(f"Testing it merged with the newest main ({newest[:7]}).", flush=True)
+    path = tempfile.mkdtemp(prefix="cr_merge_")
+    out("git", "worktree", "add", "--detach", path, newest)
+    try:
+        p = subprocess.run(["git", "merge", "--no-edit", head], cwd=path, env=as_owner(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if p.returncode:
+            raise SystemExit(f"Not merged. It doesn't merge with the newest main: {(p.stdout or p.stderr).strip()[-600:]}")
+        changed = [f for to in (newest, head) for f in out("git", "diff", "--name-only", base, to).splitlines()]
+        tests = [os.path.basename(f) for f in pick(sorted(glob.glob(os.path.join(path, "tests", "test_*.py"))), [], changed)]
+        todo = [["check"]]
+        if any(f.startswith("web/") for f in changed):
+            link_packages(path)
+            todo.append(["web"])
+        todo += [["test", "--exact", *tests]] if tests else []
+        for cmd in todo:
+            if subprocess.run([sys.executable, os.path.join(path, "scripts", "dev.py"), *cmd], cwd=path).returncode:
+                raise SystemExit(f"Not merged. With the newest main in it, {cmd[0]} fails: merge main into its branch and fix it there.")
+    finally:
+        drop(path)
+
+
+def newest_main() -> str:
+    out("git", "fetch", "-q", "origin")
+    return out("git", "rev-parse", "origin/main")
+
+
 def release(pr: str) -> int:
-    d = pr_view(pr)
+    def view() -> tuple:
+        """(it, whether it makes a release, its version, main's commit); stops when it can't be released whatever its checks say"""
+        d, newest = pr_view(pr), newest_main()
+        if d["state"] != "OPEN" or d["baseRefName"] != "main":
+            raise SystemExit(f"Not merged. {not_ready(d, [], False)}")
+        makes, v = releases([f["path"] for f in d["files"]]), version_at(d["headRefOid"])
+        if makes and (not v or too_low(v, main_version())):
+            raise SystemExit(f"Not merged. {too_low(v, main_version()) if v else 'Its version could not be read.'}")
+        return d, makes, v, newest
+    view()
+    if ci(pr):
+        raise SystemExit("Not merged. Its checks haven't all passed.")
+    d, makes, v, newest = view()
     no = not_ready(d, checks(pr), any(r["status"] != "completed" for r in _main_runs()))
     if no:
         raise SystemExit(f"Not merged. {no}")
-    makes = releases([f["path"] for f in d["files"]])
-    raw = gh("api", f"repos/{REPO}/contents/src/version.py?ref={d['headRefOid']}", "-H", "Accept: application/vnd.github.raw")
-    v = re.search(r'VERSION = "([^"]+)"', raw)[1]
     if makes and release_view(f"v{v}"):
         raise SystemExit(f"Not merged. {v} is released already: this one needs a version of its own.")
-    sha = merge(d)
+    try_merge(pr, d["headRefOid"], newest)
+    if newest_main() != newest:
+        raise SystemExit(f"Not merged. main moved while this was tested. Run it again: python scripts/dev.py release {pr}")
+    sha = merge(d)                  # only the commit that was checked: GitHub refuses it if the branch got another one
     if not makes:
         print(f"Merged as {sha[:7]}. It has no version of its own, so nothing is released.")
         return 0
@@ -460,6 +819,18 @@ OWNER = REPO.split("/")[0]
 EMAIL = f"187792572+{OWNER}@users.noreply.github.com"       # GitHub's private one: this PC's git is set to a personal one
 
 
+def as_owner() -> dict:
+    """The environment that makes git commit with the private email, whatever it's set to."""
+    return dict(os.environ, **{f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", OWNER), ("EMAIL", EMAIL))})
+
+
+def commit(title: str, trailers: tuple = ()) -> None:
+    p = subprocess.run(["git", "commit", "-q", "-a", "-m", title, *(x for t in trailers for x in ("--trailer", t))], cwd=ROOT,
+                       env=as_owner(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode:
+        raise SystemExit(f"Not committed: {(p.stderr or p.stdout).strip()[-600:]}")
+
+
 def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
     def git(*a: str, ok: bool = True) -> str:
         return out("git", *a, cwd=ROOT, ok=ok)
@@ -482,11 +853,7 @@ def open_pr(title: str, body: str = "", trailers: tuple = ()) -> int:
         raise SystemExit(f"Nothing done. These commits have a personal email: {', '.join(bad)}. Give them the private one:\n"
                          f'git -c user.name={OWNER} -c user.email={EMAIL} rebase origin/main --exec "git commit --amend --no-edit --reset-author"')
     if git("status", "--porcelain"):
-        who = {f"GIT_{w}_{k}": v for w in ("AUTHOR", "COMMITTER") for k, v in (("NAME", OWNER), ("EMAIL", EMAIL))}
-        p = subprocess.run(["git", "commit", "-q", "-a", "-m", title, *(x for t in trailers for x in ("--trailer", t))], cwd=ROOT,
-                           env=dict(os.environ, **who), capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if p.returncode:
-            raise SystemExit(f"Not committed: {(p.stderr or p.stdout).strip()[-600:]}")
+        commit(title, trailers)
         print(git("show", "--stat", "--format=%h %s", "HEAD"))
     elif not git("log", "origin/main..HEAD", "--format=%h"):
         raise SystemExit("There's nothing to open a pull request with.")
@@ -547,17 +914,30 @@ def stays(t: dict, main: str, merged: set, now: float, claude: str = "") -> str:
     return f"used {max(hours, 0):.0f} h ago" if hours < QUIET_H else ""
 
 
+def unlink_packages(path: str) -> None:
+    """tree's link to the main checkout's packages: only the link goes, before anything deletes the folder through it."""
+    mods = os.path.join(path, "web", "node_modules")
+    if os.path.isjunction(mods):
+        os.rmdir(mods)
+
+
+def drop(path: str) -> None:
+    """Removes a checkout this tool made for itself."""
+    unlink_packages(path)
+    p = subprocess.run(["git", "worktree", "remove", "--force", path], cwd=main_checkout(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode:
+        print(f"Left behind: {path} ({p.stderr.strip()[-200:]})")
+
+
 def remove(path: str, main: str) -> str:
-    """Removes a finished checkout, its branch stays. Why it couldn't, or ''."""
+    """Removes a finished checkout. Why it couldn't, or ''."""
     aside = path + ".removing"
     try:                                    # Windows refuses while a program has a file or its folder open in there
         os.rename(path, aside)
         os.rename(aside, path)
     except OSError as e:
         return f"a program is using it ({e.strerror})"
-    mods = os.path.join(path, "web", "node_modules")
-    if os.path.isjunction(mods):            # tree's link to the main checkout's packages: only the link goes
-        os.rmdir(mods)
+    unlink_packages(path)
     p = subprocess.run(["git", "worktree", "remove", path], cwd=main, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return p.stderr.strip()[-300:] if p.returncode else ""
 
@@ -580,6 +960,16 @@ def clean(yes: bool) -> int:
         no = remove(path, main) if yes else ""
         print(f"[FAILED] {path}: {no}" if no else f"[{'removed' if yes else 'finished'}] {path}", flush=True)
         done, failed = done + (not no), failed + bool(no)
+    # then the branches: merged at exactly this commit, and in no checkout (any more). GitHub keeps the merged pull request
+    used = {t.get("branch") for t in worktrees(out("git", "worktree", "list", "--porcelain", cwd=ROOT))}
+    for row in out("git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", cwd=ROOT).splitlines():
+        sha, ref = row.split(" ", 1)
+        if sha in merged and ref not in used and ref != "refs/heads/main":
+            name = ref.removeprefix("refs/heads/")
+            if yes:
+                out("git", "branch", "-D", name, cwd=main)
+            print(f"[{'removed' if yes else 'finished'}] branch {name} (was {sha[:7]})")
+            done += 1
     print(f"{done} {'removed' if yes else 'finished'}." + ("" if yes or not done else " Remove them: python scripts/dev.py clean --yes"))
     return 1 if failed else 0
 
@@ -659,6 +1049,81 @@ def export(video: str, erase: list, songs: bool) -> int:
     r = vodexport.run_export(S, job, pid, vodexport.options_for(S.projects[pid], {"music": spans, "claim_check": songs}))
     print(json.dumps({k: r[k] for k in ("path", "took", "copied", "voice_music", "muted_music", "warning")}, indent=2, ensure_ascii=False))
     return 0
+
+
+# ---------------------------------------------------------------- two versions side by side
+
+@contextlib.contextmanager
+def version_folder(what: str):
+    """A version's checkout: a folder as it is, or a branch, tag or commit in a checkout that's removed again."""
+    if os.path.isdir(what):
+        yield os.path.abspath(what)
+        return
+    path = tempfile.mkdtemp(prefix="cr_version_")
+    out("git", "worktree", "add", "--detach", path, what)
+    try:
+        yield path
+    finally:
+        drop(path)
+
+
+# runs the script with one version's modules and writes its seconds. Stops when modules of another version came in
+TIMED = """
+import json, os, runpy, sys, time
+src, to, sys.argv = sys.argv[1], sys.argv[2], sys.argv[3:]
+sys.path.insert(0, src)
+t = time.perf_counter()
+g = runpy.run_path(sys.argv[0], run_name="__main__")
+t = time.perf_counter() - t
+mods = {os.path.normcase(os.path.dirname(os.path.realpath(f))) for m in list(sys.modules.values()) if (f := getattr(m, "__file__", None))}
+other = [d for d in mods if os.path.basename(d) == "src" and d != os.path.normcase(os.path.realpath(src))]
+if other:
+    sys.exit(f"It used another version's modules: {other[0]}. Leave sys.path to bench.")
+with open(to, "w") as f:
+    json.dump(float(g.get("seconds", t)), f)
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
+def spread(secs: list) -> str:
+    return f"{statistics.median(secs):.2f} s (from {min(secs):.2f} to {max(secs):.2f})"
+
+
+def bench(before: str, after: str, script: str, args: list, pairs: int = 5) -> int:
+    if not os.path.isfile(script):
+        raise SystemExit(f"There's no {script}.")
+    if pairs < 3:
+        raise SystemExit("Fewer than 3 pairs say nothing about the spread.")
+    with version_folder(before) as a, version_folder(after) as b, tempfile.TemporaryDirectory(prefix="cr_bench_") as tmp, alone(f"bench {os.path.basename(script)}"):
+        def run(path: str) -> float:
+            to, where = os.path.join(tmp, "seconds"), tempfile.mkdtemp(dir=tmp)
+            env = dict(test_env(), CLIPRADAR_DATA=os.path.join(where, "data"), CLIPRADAR_WORK=os.path.join(where, "work"), CLIPRADAR_NO_BROWSER="1")
+            for d in ("CLIPRADAR_DATA", "CLIPRADAR_WORK"):
+                os.makedirs(env[d])
+            p = subprocess.run([sys.executable, "-c", TIMED, os.path.join(path, "src"), to, os.path.abspath(script), *args], env=env,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if p.returncode:
+                raise SystemExit(f"{script} failed in {path}: {(p.stderr or p.stdout).strip()[-1000:]}")
+            with open(to, encoding="utf-8") as f:
+                return json.load(f)
+        run(a), run(b)                          # not counted: the first reads everything from the disk
+        got: dict = {a: [], b: []}
+        for i in range(pairs):
+            for path in (a, b) if i % 2 == 0 else (b, a):
+                got[path].append(run(path))
+            print(f"pair {i + 1} of {pairs}: before {got[a][-1]:.2f} s, after {got[b][-1]:.2f} s", flush=True)
+    change = [y / x - 1 for x, y in zip(got[a], got[b])]
+    print(f"before ({before}): {spread(got[a])}\nafter ({after}): {spread(got[b])}\n"
+          f"in each pair, after takes {statistics.median(change):+.1%} (from {min(change):+.1%} to {max(change):+.1%})"
+          + ("" if max(change) < 0 or min(change) > 0 else ": the pairs don't agree, so this isn't a difference yet"))
+    return 0
+
+
+def facecams(before: str, after: str, folder: str, streams: int, per: int) -> int:
+    import facecam_check
+    with version_folder(before) as a, version_folder(after) as b, alone("facecams"):
+        return facecam_check.compare(a, b, folder, streams, per, test_env())
 
 
 # ---------------------------------------------------------------- the owner's ledger
@@ -745,21 +1210,26 @@ def main(argv: list) -> int:
     p = sub.add_parser("tree")
     p.add_argument("name")
     p.add_argument("branch")
-    sub.add_parser("test").add_argument("names", nargs="*")
-    sub.add_parser("web")
+    low = argparse.ArgumentParser(add_help=False)
+    low.add_argument("--low", action="store_true", help="light on the PC, for when the owner is live")
+    p = sub.add_parser("test", parents=[low])
+    p.add_argument("names", nargs="*")
+    p.add_argument("--exact", action="store_true")
+    sub.add_parser("web", parents=[low])
     p = sub.add_parser("bump")
     p.add_argument("version")
     p.add_argument("parts", nargs="*", type=str.capitalize, metavar="PART", help=", ".join(PARTS))
-    sub.add_parser("check")
+    sub.add_parser("renumber").add_argument("version", nargs="?", default="")
+    sub.add_parser("check", parents=[low])
     sub.add_parser("app-change", help="for build.yml: true if the changed files (one a line, on stdin) need the full build")
     p = sub.add_parser("ci")
     p.add_argument("pr")
     p.add_argument("--wait", type=float, default=CI_WAIT, help=f"minutes to wait at most (default {CI_WAIT})")
     sub.add_parser("release").add_argument("pr")
-    p = sub.add_parser("lab")
+    p = sub.add_parser("lab", parents=[low])
     p.add_argument("script")
     p.add_argument("args", nargs=argparse.REMAINDER)
-    p = sub.add_parser("export")
+    p = sub.add_parser("export", parents=[low])
     p.add_argument("video")
     p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
     p.add_argument("--check-songs", action="store_true")
@@ -770,11 +1240,39 @@ def main(argv: list) -> int:
     p.add_argument("--body", default="", metavar="FILE")
     p.add_argument("--trailer", action="append", default=[], metavar="LINE")
     sub.add_parser("clean").add_argument("--yes", action="store_true")
+    p = sub.add_parser("bench")
+    p.add_argument("--pairs", type=int, default=5)
+    p.add_argument("before")
+    p.add_argument("after")
+    p.add_argument("script")
+    p.add_argument("args", nargs=argparse.REMAINDER)
+    p = sub.add_parser("facecams", parents=[low])
+    p.add_argument("before")
+    p.add_argument("after", nargs="?", default=ROOT)
+    p.add_argument("--folder", default=r"D:\clipsnvods")
+    p.add_argument("--streams", type=int, default=10, help="how many of the newest streams (default 10)")
+    p.add_argument("--per", type=int, default=2, help="clips of each (default 2)")
     a = ap.parse_args(argv)
-    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names), "web": web, "bump": lambda: bump(a.version, tuple(a.parts)), "check": check, "app-change": lambda: print("true" if app_change(sys.stdin.read().splitlines()) else "false") or 0,
-            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "lab": lambda: lab(a.script, a.args),
-            "export": lambda: export(a.video, a.erase, a.check_songs), "ledger": lambda: ledger(a.file), "estimate": lambda: estimate(a.file),
-            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes)}[a.cmd]()
+    if a.cmd == "app-change":           # in build.yml, where there's nothing but this file
+        print("true" if app_change(sys.stdin.read().splitlines()) else "false")
+        return 0
+    if late := behind():
+        print(late, file=sys.stderr, flush=True)
+    if getattr(a, "low", False):
+        go_low()
+
+    def heavy(what: str, run) -> int:
+        with alone(what):
+            return run()
+    return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names, a.exact, a.low), "web": web,
+            "bump": lambda: bump(a.version, tuple(a.parts)), "renumber": lambda: renumber(a.version), "check": check,
+            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr),
+            "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),
+            "export": lambda: heavy("export", lambda: export(a.video, a.erase, a.check_songs)), "ledger": lambda: ledger(a.file),
+            "estimate": lambda: estimate(a.file),
+            "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes),
+            "bench": lambda: bench(a.before, a.after, a.script, a.args, a.pairs),
+            "facecams": lambda: facecams(a.before, a.after, a.folder, a.streams, a.per)}[a.cmd]()
 
 
 if __name__ == "__main__":

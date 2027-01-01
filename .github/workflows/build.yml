@@ -332,7 +332,8 @@ jobs:
           python tests/test_compilation.py      # 6.15.0: clips joined into one video (needs FFmpeg)
           python tests/test_wide_backup.py      # 6.35.0: horizontal backups, and compilations that use them (needs FFmpeg)
           python tests/test_finished_vod.py    # 6.13.0: a finished export takes its recording's place (needs FFmpeg)
-          python tests/test_framecams.py       # 6.16.0: facecam boxes that follow the camera, rendered (needs FFmpeg)
+          python tests/test_framecams_video.py   # 6.16.0: facecam boxes found in real files (needs FFmpeg)
+          python tests/test_framecams_render.py  # ... and in the rendered clip (needs FFmpeg)
           python tests/test_titleemotes.py     # 6.26.0: 7TV emotes in titles, placed and rendered (needs FFmpeg)
           python tests/test_clip_sounds.py     # 6.28.0: sound effects on clips, found, placed and rendered (needs FFmpeg)
           python tests/test_speakers.py        # 6.28.0: a caption colour for each person
