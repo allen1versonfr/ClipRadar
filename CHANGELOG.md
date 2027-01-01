@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [6.73.2] - 01/01/2027
+## [6.75.1] - 01/01/2027
 
 ### Fixed
 - **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other

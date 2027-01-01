@@ -390,7 +390,7 @@ g_, found_ = page([(dark, 20, [(sway(0.15, 0.48), (0.045, 0.09))])], back=0)
 g_[:, 100:134, :] = 8                             # the page above it is nearly as dark as the room
 got_ = fc._panel(g_, (0.15, 0.48, 0.045, 0.09), list(range(16)))
 check("a dark room on a dark page: the whole webcam", got_ and np.allclose(got_, dark, atol=0.006), got_)
-# 6.73.2: a watched stream's webcam, and a webcam with nobody in it.
+# 6.75.1: a watched stream's webcam, and a webcam with nobody in it.
 watched = [0.027, 0.206, 0.242, 0.494]
 me_, them = (far, 150, [(sway(0.85, 0.1), (0.031, 0.06))]), (watched, 180, [(sway(0.154, 0.363), (0.045, 0.1))])
 

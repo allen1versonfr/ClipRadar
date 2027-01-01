@@ -617,7 +617,7 @@ def _guest(p: dict, main: dict) -> bool:
 
 def _played(p: dict, main: dict) -> bool:
     """A webcam in a stream or a video being watched: a webcam on the stream itself is put against the picture's edge, this one is
-    away from all four, and it's there less than the one that isn't (6.73.2)."""
+    away from all four, and it's there less than the one that isn't (6.75.1)."""
     def gap(q: dict) -> float:
         return min(q["edges"][0], q["edges"][1], 1 - q["edges"][2], 1 - q["edges"][3])
     return bool(p is not main and p.get("panel") and main.get("panel") and not p.get("tile") and gap(p) > 0.015 >= gap(main)
@@ -626,7 +626,7 @@ def _played(p: dict, main: dict) -> bool:
 
 def _empty(gray: np.ndarray, dets: list, weight: float) -> list:
     """A webcam in a corner with nobody in it, as a place like cameras' (none or one): without a face to go by, its two inner sides
-    have to be one line each, all along and no further than the corner they meet in, and its picture has to move (6.73.2)."""
+    have to be one line each, all along and no further than the corner they meet in, and its picture has to move (6.75.1)."""
     n = len(gray)
     if n < 4 or gray.shape[1:] != (SH, SW):
         return []
