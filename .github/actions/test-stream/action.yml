@@ -1,0 +1,29 @@
+name: Make a test stream
+description: A 60 s video with spoken words at 30 s, in RUNNER_TEMP (test.mp4, and speech.wav when Windows can speak), for the self-test and the end-to-end test (1/1/2027). Needs tools/ffmpeg.exe.
+
+runs:
+  using: composite
+  steps:
+    - name: Make a test stream (video + spoken words)
+      shell: pwsh
+      run: |
+        $t = $env:RUNNER_TEMP
+        try {
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.Rate = -1
+          $s.SetOutputToWaveFile("$t\speech.wav")
+          $s.Speak("No way, he just did that. Chat, clip it right now. That was absolutely insane.")
+          $s.Dispose()
+        } catch { Write-Host "::warning title=speech::Speech synthesis unavailable: $_" }
+        if (Test-Path "$t\speech.wav") { Write-Host "::notice title=speech::$((Get-Item "$t\speech.wav").Length) bytes of test speech" }
+        $ff = "tools\ffmpeg.exe"
+        if (Test-Path "$t\speech.wav") {
+          & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=60" -f lavfi -i "anoisesrc=color=pink:amplitude=0.01:duration=60" -i "$t\speech.wav" `
+            -filter_complex "[2:a]adelay=30000|30000,volume=3[s];[1:a][s]amix=inputs=2:normalize=0[a]" `
+            -map 0:v -map "[a]" -t 60 -c:v libx264 -preset ultrafast -c:a aac "$t\test.mp4"
+        } else {
+          & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=60" -f lavfi -i "sine=frequency=300:duration=60" `
+            -t 60 -c:v libx264 -preset ultrafast -c:a aac "$t\test.mp4"
+        }
+        Get-Item "$t\test.mp4" | Format-List Name, Length

@@ -3,6 +3,23 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Development
+Nothing in the app changes: the checks on every pull request get faster, with every check still there.
+
+- **A round of checks is shorter.** The end-to-end test has a job of its own (it was 13 of the build job's 24 minutes, with the
+  installer and install tests waiting behind it), and the media and upload tests run in two halves each. The render jobs no longer
+  each run the screens' Vitest tests; one does. The installed Python packages are kept between runs (installed again when
+  `requirements.txt` or the setup changes, and weekly), instead of being installed in every job.
+- **A flaky test file no longer costs a whole round.** Every render, app and upload part runs its files through
+  `scripts/ci_tests.py`, as the unit tests do: a file that fails is run once more, only a second failure fails the part, and a
+  re-run that passed is named in a warning. Every file runs, so one round shows all that fail.
+- **`scripts/dev.py pr` runs `check` first** (`--no-check` skips it), and won't push to a pull request whose checks are still
+  running with none failed, which would cancel them and start every one again (`--restart` pushes anyway).
+- **`scripts/dev.py release` waits for the release before it** to be built, instead of stopping.
+- **`scripts/dev.py timings`** says how long a round of checks takes now: the round, each job and the slowest steps.
+
 ## [6.72.2] - 01/01/2027
 
 ### Development

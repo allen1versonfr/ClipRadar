@@ -5,12 +5,14 @@ name: Build and test
 # build publishes one: tag vX.Y.Z, the installer, the portable zip, and that
 # version's notes from CHANGELOG.md. Pushing a vX.Y.Z tag does the same.
 #
-# Three jobs run side by side (one job doing everything in turn took 36 minutes): quick checks, the
-# render and UI tests, and the app build with its end-to-end and install tests. The release job waits
-# for all three. A merge to main whose code a pull request already tested in full (the same files and
-# a passing run) only builds and publishes: running every test again on identical code took another
-# 36 minutes before each release. A pull request or merge that changes only notes and the dev tool (scripts/dev.py,
-# DEV_ONLY there) runs the quick checks alone: lint and the unit tests, no render tests and no Windows build.
+# The jobs run side by side (one job doing everything in turn took 36 minutes): quick checks, the render, app and
+# upload tests in five parts, the end-to-end test, and the app build with its install and update tests. The release
+# job waits for all of them. 1/1/2027: a round took 24 minutes, the build job's end-to-end test and the two largest
+# test parts setting the pace; with the end-to-end test in a job of its own and those parts halved, the e2e job is
+# the longest. A merge to main whose code a pull request already tested in full (the same files and a passing run)
+# only builds and publishes: running every test again on identical code took another 36 minutes before each release.
+# A pull request or merge that changes only notes and the dev tool (scripts/dev.py, DEV_ONLY there) runs the quick
+# checks alone: lint and the unit tests, no render tests and no Windows build.
 on:
   workflow_dispatch:
   pull_request:
@@ -267,8 +269,21 @@ jobs:
 
   # Split in parts that run side by side: in one job these took about 26 minutes (5.29.1), and the longest job is
   # what every pull request and release waits on. Since 6.31.1 the uploads are a part of their own: "app" had grown to
-  # 24 minutes, half of it theirs. Each part sets itself up the same way and runs its own share of the same suites;
-  # nothing is left out. When one part grows past the build job, split it again.
+  # 24 minutes, half of it theirs. 1/1/2027: media and uploads had grown to 20 minutes each, so each is in two halves,
+  # split by how long their files took (balance them again with the times ci_tests.py prints). Each part sets itself up
+  # the same way and runs its own share of the same suites; nothing is left out. When one part grows past the e2e
+  # job, split it again.
+  #
+  # 1/1/2027: every part runs its files through scripts/ci_tests.py, as the unit tests do: a file that fails is run once
+  # more by itself and only a second failure fails the part, named in a warning when the re-run passed. One flaky
+  # browser test used to cost a whole new round of checks. And every file runs, even after one has failed twice, so
+  # one round shows all that fail.
+  #
+  # media: every layout and export format against portrait, odd-size, silent, variable-frame-rate, rotated, HEVC and
+  # VP9 sources, and the render lifecycle, with the FFmpeg the app ships. app: the UI smoke test (it talks to the page
+  # only through data-testid attributes and window.ClipRadarTest, docs/react-migration.md), the screens in a real
+  # browser, and live recording. uploads: Clip Radar's own browser window on stand-ins for TikTok Studio and YouTube
+  # Studio, and scheduled posts.
   render:
     needs: gate
     if: needs.gate.outputs.tested != 'true' && needs.gate.outputs.app != 'false'
@@ -276,123 +291,105 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [media, app, uploads]
+        include:
+          - part: media-1
+            tests: >-
+              tests/test_media_matrix.py
+              tests/test_render_lifecycle.py
+              tests/test_songref.py
+              tests/test_song_speed.py
+              tests/test_export_eta.py
+              tests/test_black_cover.py
+              tests/test_timing.py
+              tests/test_layout_geometry.py
+          - part: media-2
+            tests: >-
+              tests/test_gpu.py
+              tests/test_gpu_choice.py
+              tests/test_punch.py
+              tests/test_payoff.py
+              tests/test_look.py
+              tests/test_precut.py
+              tests/test_youtube_speed.py
+              tests/test_child_cleanup.py
+              tests/test_filelocks.py
+              tests/test_rankmetrics.py
+              tests/test_session.py
+              tests/test_obs_import.py
+              tests/test_compilation.py
+              tests/test_wide_backup.py
+              tests/test_finished_vod.py
+              tests/test_framecams_video.py
+              tests/test_framecams_render.py
+              tests/test_titleemotes.py
+              tests/test_clip_sounds.py
+              tests/test_speakers.py
+              tests/test_text_size.py
+              tests/test_recwatch.py
+              tests/test_screenchat.py
+              tests/test_quality.py
+          - part: app
+            tests: >-
+              tests/test_ui.py
+              tests/test_web_exports.py
+              tests/test_web_results.py
+              tests/test_web_home.py
+              tests/test_web_settings.py
+              tests/test_web_review.py
+              tests/test_web_facecams.py
+              tests/test_web_sounds.py
+              tests/test_web_vodexport.py
+              tests/test_thumbnail.py
+              tests/test_thumbnail_files.py
+              tests/test_web_live_moments.py
+              tests/test_web_a11y.py
+              tests/test_web_compilations.py
+              tests/test_preview_fallback.py
+              tests/test_live_switch.py
+              tests/test_live_vod.py
+              tests/test_live_replay.py
+              tests/test_export_alerts.py
+              tests/test_backup.py
+              tests/test_storage_files.py
+              tests/test_same_stream.py
+              tests/test_live_moments.py
+              tests/test_live_songs.py
+              tests/test_segments.py
+              tests/test_segscan.py
+              tests/test_youtube_clips.py
+          - part: uploads-1
+            tests: >-
+              tests/test_studio_list.py
+              tests/test_post_all.py
+              tests/test_studio_handoff.py
+              tests/test_web_schedule.py
+              tests/test_native_schedule.py
+          - part: uploads-2
+            tests: >-
+              tests/test_studio_auto.py
+              tests/test_studio_check.py
+              tests/test_youtube_auto.py
+              tests/test_related.py
+              tests/test_related_old.py
+              tests/test_youtube_dialog.py
+              tests/test_youtube_related.py
     name: render (${{ matrix.part }})
     env:
       CLIPRADAR_TIME_SLACK: "3"      # as in checks: room for a slow runner in timed tests (tests/ci_slack.py)
     steps:
       - uses: actions/checkout@v5
 
+      # the React UI's own tests (Vitest, about 40 s) run in one part, not in all five: every part builds the same UI
       - id: setup
         uses: ./.github/actions/setup
         with:
-          web-tests: "true"
+          web-tests: ${{ matrix.part == 'app' }}
 
-      # The UI smoke test, with the app's FFmpeg on PATH: without it the test only checks that each
-      # screen lays out, and skips the journey (open a video, keep the top 3, render, skip by score).
-      # It talks to the page only through data-testid attributes and window.ClipRadarTest
-      # (docs/react-migration.md).
-      - name: UI smoke test
-        if: steps.setup.outputs.web == 'True' && matrix.part == 'app'
+      - name: Tests with the bundled FFmpeg
         shell: pwsh
         run: |
           $env:PATH = "$PWD\tools;$env:PATH"
-          python tests/test_ui.py
-
-      # Real-media render checks with the FFmpeg the app ships, not whatever the runner has: every layout
-      # and export format against portrait, odd-size, silent, variable-frame-rate, rotated, HEVC and VP9
-      # sources, and the render lifecycle (stages, attempts, retry, cancel, broken output).
-      - name: Render tests with the bundled FFmpeg
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
-          $env:PATH = "$PWD\tools;$env:PATH"
-          if ("${{ matrix.part }}" -ne "media") { exit 0 }      # the other parts: the next steps
-          python tests/test_media_matrix.py
-          python tests/test_render_lifecycle.py
-          python tests/test_songref.py
-          python tests/test_song_speed.py
-          python tests/test_export_eta.py
-          python tests/test_black_cover.py
-          python tests/test_gpu.py
-          python tests/test_gpu_choice.py
-          python tests/test_timing.py
-          python tests/test_layout_geometry.py
-          python tests/test_punch.py
-          python tests/test_payoff.py     # Open with the payoff: the teaser, the rewind and the clip (needs FFmpeg)
-          python tests/test_look.py            # 6.17.0: Layout > Look, and Save picture
-          python tests/test_precut.py
-          python tests/test_youtube_speed.py
-          python tests/test_child_cleanup.py
-          python tests/test_filelocks.py
-          python tests/test_rankmetrics.py
-          python tests/test_session.py         # opens videos again where you left off (needs FFmpeg)
-          python tests/test_obs_import.py
-          python tests/test_compilation.py      # 6.15.0: clips joined into one video (needs FFmpeg)
-          python tests/test_wide_backup.py      # 6.35.0: horizontal backups, and compilations that use them (needs FFmpeg)
-          python tests/test_finished_vod.py    # 6.13.0: a finished export takes its recording's place (needs FFmpeg)
-          python tests/test_framecams_video.py   # 6.16.0: facecam boxes found in real files (needs FFmpeg)
-          python tests/test_framecams_render.py  # ... and in the rendered clip (needs FFmpeg)
-          python tests/test_titleemotes.py     # 6.26.0: 7TV emotes in titles, placed and rendered (needs FFmpeg)
-          python tests/test_clip_sounds.py     # 6.28.0: sound effects on clips, found, placed and rendered (needs FFmpeg)
-          python tests/test_speakers.py        # 6.28.0: a caption colour for each person
-          python tests/test_text_size.py       # 6.28.0: the preview's text is the export's size
-          python tests/test_recwatch.py        # 6.28.0: a warning when a live recording goes wrong
-          python tests/test_screenchat.py      # 6.16.0: the chat in the picture, read from a file (needs FFmpeg)
-          python tests/test_quality.py
-
-      - name: App and live tests with the bundled FFmpeg
-        if: matrix.part == 'app'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
-          $env:PATH = "$PWD\tools;$env:PATH"
-          python tests/test_web_exports.py
-          python tests/test_web_results.py
-          python tests/test_web_home.py
-          python tests/test_web_settings.py
-          python tests/test_web_review.py
-          python tests/test_web_facecams.py    # 6.16.0: facecams that follow by themselves, and fixing them
-          python tests/test_web_sounds.py      # 6.28.0: Sounds, and a caption colour for each person
-          python tests/test_web_vodexport.py
-          python tests/test_thumbnail.py        # 6.39.0: thumbnails for an exported VOD
-          python tests/test_thumbnail_files.py  # 6.40.0: and for segments and compilations
-          python tests/test_web_live_moments.py
-          python tests/test_web_a11y.py
-          python tests/test_web_compilations.py   # 6.24.0: pick, order, make, watch and delete compilations
-          python tests/test_preview_fallback.py
-          python tests/test_live_switch.py
-          python tests/test_live_vod.py        # joins the recorded pieces with FFmpeg
-          python tests/test_live_replay.py     # 5.46.0: a saved video read as if live, faster
-          python tests/test_export_alerts.py   # 5.46.0: a notification when an export ends
-          python tests/test_backup.py          # 5.46.0: settings backup and restore
-          python tests/test_storage_files.py  # 6.56.0: one video deleted at a time, and an export made again replaces the last (needs FFmpeg)
-          python tests/test_same_stream.py     # 6.52.0: a stream and its export are one, and still there in the morning (needs FFmpeg)
-          python tests/test_live_moments.py    # a saved stream opens with its live moments (needs FFmpeg)
-          python tests/test_live_songs.py      # the music heard while recording is kept (needs FFmpeg)
-          python tests/test_segments.py        # renders and joins an edit's segments with FFmpeg
-          python tests/test_segscan.py         # Find segments on made-up streams rendered with FFmpeg, and learning names
-          python tests/test_youtube_clips.py   # a moment kept for TikTok and YouTube: both edits rendered (needs FFmpeg)
-
-      # Clip Radar's own browser window on stand-ins for TikTok Studio and YouTube Studio, and scheduled posts
-      - name: Upload tests with the bundled FFmpeg
-        if: matrix.part == 'uploads'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true      # stop at the first suite that fails
-          $env:PATH = "$PWD\tools;$env:PATH"
-          python tests/test_studio_auto.py
-          python tests/test_studio_check.py
-          python tests/test_studio_list.py
-          python tests/test_youtube_auto.py
-          python tests/test_related.py          # 6.69.0: the long video a Short links to
-          python tests/test_related_old.py      # 6.71.0: ... and the Shorts that are up already
-          python tests/test_youtube_dialog.py
-          python tests/test_youtube_related.py  # 6.69.0: a Short's Related video, on the stand-in
-          python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
-          python tests/test_studio_handoff.py
-          python tests/test_web_schedule.py
-          python tests/test_native_schedule.py
+          python scripts/ci_tests.py ${{ matrix.tests }}
 
   build:
     needs: gate
@@ -409,25 +406,7 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # PyAV is left out: faster-whisper only uses it to read audio files, and Clip Radar always hands
-      # Whisper samples decoded by the bundled FFmpeg. src/stubs/av stands in for it (saves a second
-      # 64 MB+ copy of FFmpeg). hf_xet is an optional download accelerator; downloads work without it.
-      - name: Build exe
-        shell: pwsh
-        run: |
-          python -m pip uninstall -y av hf_xet
-          $env:PYTHONPATH = "src/stubs"
-          $web = @()
-          if (Test-Path src/web/index.html) { $web = @("--add-data", "src/web;web") }
-          python -m PyInstaller --noconfirm --clean --log-level WARN --onedir --windowed `
-            --name ClipRadar --icon src/ui/icon.ico --add-data "src/ui;ui" --add-data "src/models;models" @web `
-            --paths src --paths src/stubs --exclude-module hf_xet `
-            --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime `
-            --collect-all webview --collect-submodules yt_dlp --collect-data certifi --collect-submodules pystray `
-            --hidden-import av --hidden-import routes --hidden-import clr --hidden-import tkinter --hidden-import tkinter.filedialog `
-            src/app.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path dist/ClipRadar/_internal/av.libs) { Write-Host "::error title=PyAV::the real PyAV got bundled"; exit 1 }
+      - uses: ./.github/actions/build-exe
 
       # 6.0.0, check B: the SQLite inside the packaged app can search text (FTS5), which the ledger needs. Runs on every
       # build, release builds included (the self-test below is skipped for a merge a pull request already tested)
@@ -533,28 +512,7 @@ jobs:
 
       - name: Make a test stream (video + spoken words)
         if: env.TESTED != 'true'
-        shell: pwsh
-        run: |
-          $t = $env:RUNNER_TEMP
-          try {
-            Add-Type -AssemblyName System.Speech
-            $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
-            $s.Rate = -1
-            $s.SetOutputToWaveFile("$t\speech.wav")
-            $s.Speak("No way, he just did that. Chat, clip it right now. That was absolutely insane.")
-            $s.Dispose()
-          } catch { Write-Host "::warning title=speech::Speech synthesis unavailable: $_" }
-          if (Test-Path "$t\speech.wav") { Write-Host "::notice title=speech::$((Get-Item "$t\speech.wav").Length) bytes of test speech" }
-          $ff = "tools\ffmpeg.exe"
-          if (Test-Path "$t\speech.wav") {
-            & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=60" -f lavfi -i "anoisesrc=color=pink:amplitude=0.01:duration=60" -i "$t\speech.wav" `
-              -filter_complex "[2:a]adelay=30000|30000,volume=3[s];[1:a][s]amix=inputs=2:normalize=0[a]" `
-              -map 0:v -map "[a]" -t 60 -c:v libx264 -preset ultrafast -c:a aac "$t\test.mp4"
-          } else {
-            & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=60" -f lavfi -i "sine=frequency=300:duration=60" `
-              -t 60 -c:v libx264 -preset ultrafast -c:a aac "$t\test.mp4"
-          }
-          Get-Item "$t\test.mp4" | Format-List Name, Length
+        uses: ./.github/actions/test-stream
 
       - name: Self-test inside the exe
         if: env.TESTED != 'true'
@@ -616,30 +574,6 @@ jobs:
           }
           $t = ($times | Sort-Object)[1]; $m = ($mems | Sort-Object)[1]
           Write-Host "::notice title=startup::app server answered after $t ms (median of 3: $($times -join ', ')); $m MB in memory once idle"
-
-      - name: End-to-end test (VOD, live clipping, rendering, TikTok Studio handoff)
-        if: env.TESTED != 'true'
-        shell: pwsh
-        run: |
-          python tests/e2e.py --app "dist/ClipRadar/ClipRadar.exe" --ffmpeg tools/ffmpeg.exe --out "$env:RUNNER_TEMP\e2e.json" --model tiny --speech "$env:RUNNER_TEMP\speech.wav"
-          $code = $LASTEXITCODE
-          if (-not (Test-Path "$env:RUNNER_TEMP\e2e.json")) { Write-Host "::error title=e2e::no report"; exit 1 }
-          $r = Get-Content "$env:RUNNER_TEMP\e2e.json" -Raw | ConvertFrom-Json
-          $passed = @($r.checks | Where-Object { $_.ok })
-          Write-Host "::notice title=E2E passed ($($passed.Count) of $($r.checks.Count))::$(($passed | ForEach-Object { $_.name }) -join ', ')"
-          foreach ($c in $r.checks) {
-            $d = ($c.detail -replace "`r?`n", " | ")
-            if (-not $c.ok) { Write-Host "::error title=FAIL $($c.name)::$d" }
-            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
-          }
-          if ($code -ne 0 -and $r.diag) {
-            foreach ($p in $r.diag.PSObject.Properties) {
-              $txt = (@($p.Value) -join " || ") -replace "`r?`n", " || "
-              if ($txt.Length -gt 3500) { $txt = $txt.Substring($txt.Length - 3500) }
-              Write-Host "::warning title=diag: $($p.Name)::$txt"
-            }
-          }
-          exit $code
 
       - name: Build installer (Inno Setup)
         shell: pwsh
@@ -942,14 +876,59 @@ jobs:
             dist/ClipRadar
             dist/ClipRadar-Setup.exe
 
+  # 1/1/2027: the end-to-end test in a job of its own. It was 13 of the build job's 24 minutes, and the installer and the
+  # install and update tests (about 7 more) waited behind it. Both jobs freeze the same commit the same way
+  # (.github/actions/build-exe); this copy isn't signed, which changes nothing the test looks at, and the build job
+  # still runs the self-test, the smoke test and the install tests on the signed exe it packages.
+  e2e:
+    needs: gate
+    if: needs.gate.outputs.tested != 'true' && needs.gate.outputs.app != 'false'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      - uses: ./.github/actions/build-exe
+
+      - name: Add tools
+        shell: pwsh
+        run: Copy-Item tools dist/ClipRadar/tools -Recurse -Force
+
+      - uses: ./.github/actions/test-stream
+
+      - name: End-to-end test (VOD, live clipping, rendering, TikTok Studio handoff)
+        shell: pwsh
+        run: |
+          python tests/e2e.py --app "dist/ClipRadar/ClipRadar.exe" --ffmpeg tools/ffmpeg.exe --out "$env:RUNNER_TEMP\e2e.json" --model tiny --speech "$env:RUNNER_TEMP\speech.wav"
+          $code = $LASTEXITCODE
+          if (-not (Test-Path "$env:RUNNER_TEMP\e2e.json")) { Write-Host "::error title=e2e::no report"; exit 1 }
+          $r = Get-Content "$env:RUNNER_TEMP\e2e.json" -Raw | ConvertFrom-Json
+          $passed = @($r.checks | Where-Object { $_.ok })
+          Write-Host "::notice title=E2E passed ($($passed.Count) of $($r.checks.Count))::$(($passed | ForEach-Object { $_.name }) -join ', ')"
+          foreach ($c in $r.checks) {
+            $d = ($c.detail -replace "`r?`n", " | ")
+            if (-not $c.ok) { Write-Host "::error title=FAIL $($c.name)::$d" }
+            elseif ($c.name -match "moment|titles|Studio|hashtags|encrypted|ad break|deep scan|ranks first|chat cleaning|learn") { Write-Host "::notice title=$($c.name)::$d" }
+          }
+          if ($code -ne 0 -and $r.diag) {
+            foreach ($p in $r.diag.PSObject.Properties) {
+              $txt = (@($p.Value) -join " || ") -replace "`r?`n", " || "
+              if ($txt.Length -gt 3500) { $txt = $txt.Substring($txt.Length - 3500) }
+              Write-Host "::warning title=diag: $($p.Name)::$txt"
+            }
+          }
+          exit $code
+
   release:
     # after the app is built and every test job passed (or was skipped because the pull request ran it)
-    needs: [gate, checks, render, build]
+    needs: [gate, checks, render, build, e2e]
     if: >-
       !cancelled() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
       && needs.build.result == 'success'
       && (needs.checks.result == 'success' || (needs.checks.result == 'skipped' && needs.gate.outputs.tested == 'true'))
       && (needs.render.result == 'success' || (needs.render.result == 'skipped' && needs.gate.outputs.tested == 'true'))
+      && (needs.e2e.result == 'success' || (needs.e2e.result == 'skipped' && needs.gate.outputs.tested == 'true'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5

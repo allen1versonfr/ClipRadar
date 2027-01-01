@@ -5,6 +5,8 @@ CI that doesn't fail on flukes (6.12.2):
   - a file that fails twice fails the job, and the files after it still run
   - tests/ci_slack.py: time limits as written without CLIPRADAR_TIME_SLACK (the owner's PC), × it in CI, never tighter
   - the checks job runs its unit tests through the runner, and the test jobs set the slack
+  - 1/1/2027: every render, app and upload part runs its files through the runner too, the end-to-end test has a job of
+    its own that the release waits for, and the installed packages are cached without weakening any check
 
   python tests/test_ci_reruns.py
 """
@@ -103,6 +105,41 @@ check("... this test among them", "tests/test_ci_reruns.py" in unit)
 check("the checks and render jobs give timing limits CI's room", checks.count('CLIPRADAR_TIME_SLACK: "3"') == 1
       and wf[wf.index("\n  render:"):wf.index("\n  build:")].count('CLIPRADAR_TIME_SLACK: "3"') == 1)
 check("the build and release jobs don't", 'CLIPRADAR_TIME_SLACK' not in wf[wf.index("\n  build:"):])
+
+# 7. 1/1/2027: the render parts go through the runner, nothing is left out, and the end-to-end test is a job of its own
+import yaml  # noqa: E402
+
+jobs = yaml.safe_load(wf)["jobs"]
+render = jobs["render"]
+parts = render["strategy"]["matrix"]["include"]
+runs = [s["run"] for s in render["steps"] if "run" in s]
+check("each render part runs its files with scripts/ci_tests.py", len(runs) == 1 and "python scripts/ci_tests.py ${{ matrix.tests }}" in runs[0], runs)
+check("... and no render step runs a test file outside it", not any(re.search(r"^\s*python tests/", r, re.M) for r in runs), runs)
+named = [t for p in parts for t in p["tests"].split()]
+check("every part names only test files that exist", all(os.path.isfile(os.path.join(ROOT, t)) for t in named),
+      [t for t in named if not os.path.isfile(os.path.join(ROOT, t))])
+check("no test file is in two parts", len(named) == len(set(named)), sorted({t for t in named if named.count(t) > 1}))
+check("the media and upload tests are split in halves, the UI smoke test is in app",
+      {p["part"] for p in parts} == {"media-1", "media-2", "app", "uploads-1", "uploads-2"}
+      and "tests/test_ui.py" in next(p for p in parts if p["part"] == "app")["tests"].split())
+check("Vitest runs in one part only", render["steps"][1].get("with", {}).get("web-tests") == "${{ matrix.part == 'app' }}", render["steps"][1])
+e2e = jobs.get("e2e", {})
+e2e_runs = "\n".join(s.get("run", "") for s in e2e.get("steps", []))
+check("the end-to-end test has a job of its own, skipped like the render tests", "python tests/e2e.py" in e2e_runs
+      and e2e.get("if") == render["if"], e2e.get("if"))
+check("... built the same way as the packaged app", {"uses": "./.github/actions/build-exe"} in e2e.get("steps", [])
+      and {"uses": "./.github/actions/build-exe"} in jobs["build"]["steps"])
+check("... and no longer in the build job", "tests/e2e.py" not in "\n".join(s.get("run", "") for s in jobs["build"]["steps"]))
+rel = jobs["release"]
+check("the release waits for the end-to-end test, and needs it passed unless the pull request tested it",
+      "e2e" in rel["needs"] and "needs.e2e.result == 'success' || (needs.e2e.result == 'skipped' && needs.gate.outputs.tested == 'true')" in rel["if"])
+setup = yaml.safe_load(open(os.path.join(ROOT, ".github", "actions", "setup", "action.yml"), encoding="utf-8"))["runs"]["steps"]
+names = [s.get("name") or s.get("id") or s.get("uses") for s in setup]
+dml = next(s for s in setup if s.get("name") == "ONNX Runtime has DirectML")
+check("restored packages are still checked for DirectML", "if" not in dml and "DmlExecutionProvider" in dml["run"], dml)
+save = next(s for s in setup if str(s.get("uses", "")).startswith("actions/cache/save"))
+check("the packages are saved right after they're installed, before a job changes them",
+      names.index("Save the packages for the next jobs") == names.index("ONNX Runtime with DirectML") + 1 and save.get("if"), names)
 
 print("PASSED" if not failures else "FAILED: " + ", ".join(failures))
 sys.exit(1 if failures else 0)
