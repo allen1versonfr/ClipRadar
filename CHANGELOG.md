@@ -3,6 +3,20 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.69.0] - 31/12/2026
+
+### Added
+- **A Short links to your long video of the same stream.** Exports › YouTube Shorts has Related video, filled in with the uploaded
+  segment the clip is in, else a compilation it's in, else the stream's full VOD. Pick another of your long videos, or None. A
+  scheduled post keeps what was shown when you scheduled it. Clip Radar sets it in YouTube Studio's upload dialog when the field
+  is there, else on the Short's own page once it's out. Only videos known to be on your own channel are offered, and Clip Radar
+  picks the video by its id, never by its title alone. If YouTube Studio doesn't have the field (it needs advanced features),
+  Exports says so once and the Short goes up without it.
+
+### Development
+- **`scripts/studio_check.py --site youtube --related LINK`** also checks Related video on one of your Shorts, without picking or
+  saving anything. Run from a checkout, it now uses the installed app's browser window; it opened a new one that wasn't signed in.
+
 ## [6.68.0] - 31/12/2026
 
 ### Added

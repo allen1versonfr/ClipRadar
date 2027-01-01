@@ -38,6 +38,7 @@ import time
 import uuid
 from typing import Optional
 
+import related
 import schedule
 
 PENDING = ("scheduled", "checking", "posting", "retry", "verifying", "handing")
@@ -190,6 +191,11 @@ def schedule_post(S, it: dict, platform: str, at: Optional[float] = None, by: st
     why = can_schedule(it, platform)
     if why:
         raise ValueError(why)
+    if platform == "shorts":
+        try:
+            related.keep(it)                    # 6.69.0: it goes out with the Related video shown now
+        except Exception:       # noqa: BLE001  never a reason not to schedule: it's looked for again when it's posted
+            pass
     rules = schedule.load()
     t = now()
     with _lock:

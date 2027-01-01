@@ -36,6 +36,7 @@ import detect
 import discordhook
 import engine
 import analysis
+import related
 import render
 import whisper
 import exports
@@ -501,6 +502,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(poster.posted_view(S, (q.get("item") or [""])[0]))
             except KeyError as e:
                 return self._err(str(e.args[0] if e.args else e), 404)
+        if p == "/api/related":
+            # 6.69.0: the long video a Short links to on YouTube, and what else it can be (related.view)
+            it = _to_post(S, (q.get("item") or [""])[0])
+            return self._json(related.view(it)) if it else self._err("That clip isn't in Exports any more.", 404)
         if p == "/api/schedule":
             # 5.11.0: the Schedule screen (poster.view): every post, the free times, what needs you
             try:
@@ -1672,6 +1677,11 @@ class Handler(BaseHTTPRequestHandler):
                 it["post"] = body["caption"].strip()[:2200]
             if isinstance(body.get("title"), str):
                 it["yt_text"] = {"title": body["title"].strip()[:200], "description": str(body.get("description") or "")[:5000]}
+            if isinstance(body.get("related"), str):
+                try:
+                    related.pick(it, body["related"])
+                except ValueError as e:
+                    return self._err(str(e))
             posting.save(S, it)
             return self._json({"ok": True})
 
