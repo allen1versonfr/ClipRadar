@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [6.71.0] - 31/12/2026
 
+### Added
+- **Related video on the Shorts you've already uploaded.** Results › Related video on older Shorts lists them with the long video each
+  one is from. Change any of them or pick None, then set them all with one button. Clip Radar sets them in its own YouTube Studio
+  window, one at a time with a pause between them. A Short that has a Related video keeps it. It waits while a live stream is
+  recorded, lets uploads go first, and stops if three Shorts in a row fail. Started again, it goes on with the rest.
+
 ### Fixed
 - **Related video finds more long videos.** A clip made during a live stream is found in the video saved from that stream, also when
   the VOD's scan didn't find the same moment. A segment uploaded before 6.69.0 is matched by the stretch Segments learned under its

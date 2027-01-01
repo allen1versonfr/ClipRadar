@@ -10,6 +10,7 @@ import { getPref, setPref } from '../../prefs'
 import { fmtCount } from '../exports/postViews'
 import { openUrl } from '../settings/openUrl'
 import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from './Charts'
+import { OldShorts } from './OldShorts'
 import { StudioReportImport } from './StudioReportImport'
 import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
 import { bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, usualLabelAt, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
@@ -221,6 +222,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
             <StudioFind r={r} onFind={(p, videos) => void findInStudio(p, videos)} />
             <StudioReportImport accounts={r.accounts} onImported={reportImported} />
           </section>
+          <OldShorts />
           <div className="rs-span" data-testid="results-span">
             <span className="th-help">Your usual from<Help label="Your usual from" text="Which of your posts count as your usual: only the recent ones, or all of them. Your usual is shown as a range: where the middle half of those posts landed at 7 days old (a quarter did better, a quarter worse). Each post's Better than N% is against your posts in the same stretch of time before it went up. It doesn't change as time passes, but it does change when you pick another range here, since that changes which posts it's compared with." /></span>
             <Seg label="Your usual from" value={span} options={SPANS} onChange={v => { setSpan(v); setPref('resultsSpan', v) }} />
