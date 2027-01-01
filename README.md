@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.72.2" src="https://img.shields.io/badge/version-6.72.2-2fe36f?style=flat-square"></a>
+  <a href="https://github.com/allen1versonfr/ClipRadar/releases/latest"><img alt="Version 6.73.0" src="https://img.shields.io/badge/version-6.73.0-2fe36f?style=flat-square"></a>
   <a href="https://github.com/allen1versonfr/ClipRadar/actions/workflows/build.yml"><img alt="Build and test" src="https://img.shields.io/github/actions/workflow/status/allen1versonfr/ClipRadar/build.yml?branch=main&style=flat-square&label=build"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f2329?style=flat-square">
   <img alt="Built with Python" src="https://img.shields.io/badge/python-3.12-1f2329?style=flat-square">
@@ -161,6 +161,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 31 Dec | 6.60 | **The picture check, rebuilt**: it finds far more real guns and smoking, and stops taking white clothes in a white room for nudity |
 | 31 Dec | 6.67 | **Live clips keep the payoff**: they run 10 seconds longer, and Live catches half of the moments viewers clipped most, up from a third |
 | 31 Dec | 6.68 | **Open with the payoff**: a TikTok or Short can start on its best two seconds, rewind, then play from the start. It's off until you turn it on |
+| 1 Jan 2027 | 6.73 | **Where a post's views are heading**: from its first hour, Results guesses its views at 7 days as a range that narrows at 3, 6 and 12 hours and 1 day, learns from every post that reaches a week, and says how good its last 30 guesses were |
 
 ### What's next
 

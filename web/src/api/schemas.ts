@@ -50,7 +50,7 @@ export const PostViews = z.looseObject({
   views: z.number().nullish(),
   likes: z.number().nullish(),
   comments: z.number().nullish(),
-  /** the newest reading's milestone (1h, 1d, 3d, 7d) and how many hours after posting it was taken */
+  /** the newest reading's milestone (1h, 3h, 6h, 12h, 1d, 3d, 7d) and how many hours after posting it was taken */
   milestone: z.string().default(''),
   age_h: z.number().nullish(),
   checked: z.number().nullish(),
@@ -620,6 +620,22 @@ export const PerfSnap = z.looseObject({
   comments: z.number().nullish(), t: z.number().nullish(),
 })
 export type PerfSnap = z.infer<typeof PerfSnap>
+/** 6.73.0: what a post is heading for at 7 days (viewsestimate.py): its range at the newest check, narrowing to 1 day */
+export const PerfEstimate = z.looseObject({
+  at: z.string().default(''), hours: z.number().default(0), low: z.number(), mid: z.number(), high: z.number(),
+  /** posts the guess is from; early: fewer than 50 */
+  n: z.number().default(0), early: z.boolean().default(false),
+  steps: z.array(z.looseObject({ at: z.string(), low: z.number(), mid: z.number(), high: z.number() })).default([]),
+  /** once the week is done: its 7-day views, and whether they landed in the range it would have given at the time */
+  final: z.number().nullish(), landed: z.boolean().nullish(),
+})
+export type PerfEstimate = z.infer<typeof PerfEstimate>
+/** 6.73.0: how the last 30 guesses at a check did (viewsestimate.accuracy) */
+export const PerfEstimateScore = z.looseObject({
+  platform: z.string().default(''), at: z.string().default(''), words: z.string().default(''),
+  guesses: z.number().default(0), landed: z.number().default(0), off: z.number().default(0), n: z.number().default(0),
+})
+export type PerfEstimateScore = z.infer<typeof PerfEstimateScore>
 export const PerfPost = z.looseObject({
   key: z.string(), platform: z.enum(['tiktok', 'youtube']), url: z.string().default(''), state: z.string().default(''),
   how: z.string().default(''), account: z.string().default(''), account_name: z.string().default(''), kind: z.string().default(''),
@@ -644,6 +660,7 @@ export const PerfPost = z.looseObject({
   /** 6.8.0: the newest total TikTok Studio's Content report gave for it (never a milestone reading) */
   report: z.looseObject({ day: z.string(), views: z.number().nullish(), likes: z.number().nullish(),
     comments: z.number().nullish(), shares: z.number().nullish() }).nullish(),
+  estimate: PerfEstimate.nullish(),
 })
 export type PerfPost = z.infer<typeof PerfPost>
 export const PerfCandidate = z.looseObject({
@@ -756,6 +773,8 @@ export const PerfResults = Performance.extend({
   insights: Insights.nullish(),
   /** 6.12.0: per platform shown */
   best_times: z.record(z.string(), BestTimes).default({}),
+  /** 6.73.0: how good the views estimate's guesses have been, per platform and check */
+  estimates: z.array(PerfEstimateScore).default([]),
 })
 export type PerfResults = z.infer<typeof PerfResults>
 export const PerfChecked = z.looseObject({ queued: z.number().default(0) })

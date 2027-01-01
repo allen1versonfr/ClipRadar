@@ -280,6 +280,27 @@ describe('Results (5.10.0)', () => {
     expect(localStorage.getItem('vc_resultsSpan')).toBe('"7"')
   })
 
+  it('6.73.0: a post in its first week says where its views are heading, the guess at each check, and how good guesses have been', async () => {
+    const young = { key: 'tiktok:3', platform: 'tiktok', title: 'Fresh one', streamer: 'nova_plays', state: 'collecting', views: 4200,
+      milestone: '6h', age_h: 6.2, posted_at: 1790100000, account: 'tiktok:A',
+      snaps: [{ m: '1h', age_h: 1.1, views: 900 }, { m: '3h', age_h: 3.2, views: 2600 }, { m: '6h', age_h: 6.2, views: 4200 }],
+      estimate: { at: '6h', hours: 6, low: 9100, mid: 12000, high: 18400, n: 240, early: false, final: null, landed: null,
+        steps: [{ at: '1h', low: 4000, mid: 11000, high: 40000 }, { at: '3h', low: 7000, mid: 12000, high: 26000 },
+          { at: '6h', low: 9100, mid: 12000, high: 18400 }] } }
+    const estimates = [{ platform: 'tiktok', at: '6h', words: '6 hours', guesses: 30, landed: 24, off: 0.22, n: 240 }]
+    vi.stubGlobal('fetch', server([], { ...base, items: [young, ...posts], estimates }))
+    show('tiktok:3')
+    const box = await screen.findByTestId('results-estimate')
+    expect(within(box).getByText('9.1k to 18.4k at 7 days')).toBeTruthy()
+    expect(within(box).getByText('Most likely about 12k. Guessed at 6 hours; the range narrows at 12 hours.')).toBeTruthy()
+    expect(within(box).getByRole('list', { name: 'The guess at each check' }).textContent).toBe('1h4k to 40k3h7k to 26k6h9.1k to 18.4k')
+    expect(within(box).getByTestId('results-estimate-score').textContent).toContain('24 of its last 30 guesses landed')
+    const row = screen.getAllByTestId('results-row').find(r => r.dataset.key === 'tiktok:3')!
+    expect(within(row).getByTestId('results-heading').textContent).toBe('heading for 9.1k to 18.4k')
+    expect(within(screen.getByTestId('results-numbers')).getByText('6 hours')).toBeTruthy()      // its 3 and 6 hour readings
+    expect(within(screen.getByTestId('results-numbers')).queryByText('12 hours')).toBeNull()      // not read yet: no row
+  })
+
   it('opens the post a link points at (#results/<key>), and remembers the one you pick', async () => {
     vi.stubGlobal('fetch', server([]))
     show('youtube:2')

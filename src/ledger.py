@@ -1387,7 +1387,7 @@ def _post_origin(how: str) -> str:
 
 
 LONG_FORM = ("vod", "segment", "compilation")       # Export VOD, Segments (6.4.0) and Compilations (6.37.0) uploads: posts, never moments
-MILESTONES = ("1h", "1d", "3d", "7d")
+MILESTONES = ("1h", "3h", "6h", "12h", "1d", "3d", "7d")     # 6.73.0: 3, 6 and 12 hours
 REPORT = "report:"                   # 6.8.0: a Content report's total, "report:<export day>" (reading kind report_total)
 
 

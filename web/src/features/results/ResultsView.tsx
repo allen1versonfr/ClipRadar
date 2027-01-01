@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
-import { Ok, PerfChecked, PerfResults, Performance, type PerfNeeded, type PerfPost, type StudioFigures } from '../../api/schemas'
+import { Ok, PerfChecked, PerfResults, Performance, type PerfEstimateScore, type PerfNeeded, type PerfPost, type StudioFigures } from '../../api/schemas'
 import { Seg } from '../../components/Seg'
 import { Help, Tip } from '../../components/Tip'
 import { useConfirm } from '../../components/Confirm'
@@ -13,7 +13,7 @@ import { BuildUp, DailyActivity, ViewsByDay, ViewsByPeriod, WhatWorked } from '.
 import { OldShorts } from './OldShorts'
 import { StudioReportImport } from './StudioReportImport'
 import { BestTimesPanel, WhatsWorking, rankingTile, rankingTip } from './Learned'
-import { bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, usualLabelAt, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
+import { estimateLines, headingFor, range, READINGS, scoreLine, bestFirst, beforeLine, groupViews, inSpan, isVideo, MILESTONES, SHORTS, SITE, SPANS, TAKEDOWN_WHY, against, takedownLine, atWords, bandWord, basis, chartLabel, dayLabel, dayOf, daysLine, etaText, groupPosts, niceMax, usualLabelAt, pausedLine, postedAt, postsPerDay, searchNote, shortDay, spanBefore, spanWords, studioResult, tooShort, summary, usualFor, usualLine, usualRange, videosResult, viewTotals, VIEW_SPANS, whyExtra, whyNeeded, type PostGroup } from './results'
 import { fill } from '../../format'
 
 type UsualRow = PerfResults['usual'][number]
@@ -263,6 +263,7 @@ export function ResultsView({ select }: { select?: string | undefined }) {
                           finding={!!r.studio[need.platform]?.running} />
           : post
             ? <PostDetail p={post} usual={usualFor(r, post.platform, post.account, isVideo(post))} span={r.span} others={shownGroup?.posts ?? [post]} onPick={pick}
+                          scores={r.estimates}
                           onChanged={async k => { await poll.refresh(); if (k) pick(k) }}
                           onStop={() => void act('/api/performance/stop', { key: post.key }, 'Stopped tracking that post.')} />
             : null}
@@ -484,7 +485,7 @@ function NotEnough({ r }: { r: PerfResults }) {
       <p className="muted">At {min}, Clip Radar starts saying what's working and when your posts did best, and ranking can
         start using views if you turn that on in Settings › Views. How much it uses them grows until {r.progress.full} posts. {etaText(r)}</p>
       <p className="rs-box">Until then: views are collected for every post Clip Radar knows the link to. Each is checked after about
-        1 hour, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
+        1, 3, 6 and 12 hours, 1 day, 3 days and 7 days, while Clip Radar is open. Missed checks are caught up when you open it.</p>
       <p className="rs-box">You don't have to wait a week to see something: once 3 posts have been checked at the same milestone (1 hour, 1 day, or 3 days), each newer
         post is compared with them at that point. Those reads are marked <b>early</b>: they're rougher, and change when the week
         is done. Find links in Studio adds your older posts, which count right away.</p>
@@ -515,7 +516,8 @@ function PostRow({ g, span, place, share, day, selected, onSelect, ticked, onTic
           {g.posts.map(x => (
             <div key={x.platform} className="rs-pv" data-testid="results-views" data-platform={x.platform}>
               {two && <span className={`plat ${x.platform}`}>{SITE[x.platform]}</span>}
-              <span><b>{x.views != null ? fmtCount(x.views) : 'No data'}</b><div className="t2">{basis(x)}</div></span>
+              <span><b>{x.views != null ? fmtCount(x.views) : 'No data'}</b><div className="t2">{basis(x)}</div>
+                {headingFor(x) && <div className="t2 rs-heading" data-testid="results-heading">{headingFor(x)}</div>}</span>
             </div>
           ))}
         </div>
@@ -573,7 +575,7 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
       <table className="table compact static rs-numbers" data-testid="results-numbers">
         <thead><tr><th>After</th><th className="r">Views</th><th className="r">Likes</th><th className="r">Comments</th></tr></thead>
         <tbody>
-          {MILESTONES.map(([m, w]) => {
+          {READINGS.filter(([m]) => MILESTONES.some(([k]) => k === m) || p.snaps.some(x => x.m === m)).map(([m, w]) => {
             const s = p.snaps.find(x => x.m === m)
             return (
               <tr key={m}><td>{w}</td>
@@ -592,8 +594,31 @@ export function PostChart({ p, usual, band }: { p: PerfPost; usual: number | nul
   )
 }
 
-function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
+/** 6.73.0: where a post's views are heading at 7 days: the range at its newest check, the guess at each check before
+ *  it (so the range can be seen narrowing), and how good the guesses at this check have been lately. */
+function Estimate({ p, score }: { p: PerfPost; score: PerfEstimateScore | undefined }) {
+  const e = p.estimate!
+  const { head, body } = estimateLines(e)
+  const steps = e.final == null && e.steps.length > 1 ? e.steps : []
+  return (
+    <section className="rs-est" aria-labelledby={`est-${p.key}`} data-testid="results-estimate">
+      <h2 id={`est-${p.key}`}>{e.final != null ? 'What it guessed' : "Where it's heading"}
+        <Help label="How the estimate works" text={"Clip Radar looks at how much your earlier posts grew from the same point to 7 days, and what set the bigger growers apart (likes, comments and shares so far). Recent posts count more, so it keeps up when things change. The range is where most of its own recent guesses landed: it narrows at 3, 6 and 12 hours and 1 day, then stops changing. A clip can still take off days later, which nothing in its first day shows."} /></h2>
+      <p className="rs-est-range tnum">{head}</p>
+      <p className="fine">{body}</p>
+      {steps.length > 0 && (
+        <ol className="rs-est-steps tnum" aria-label="The guess at each check">
+          {steps.map(s => <li key={s.at} className={s.at === e.at ? 'now' : ''}><span>{s.at}</span>{range(s)}</li>)}
+        </ol>
+      )}
+      {score && <p className="fine" data-testid="results-estimate-score">{scoreLine(score)}</p>}
+    </section>
+  )
+}
+
+function PostDetail({ p, usual, span, others, onPick, onChanged, onStop, scores = [] }: {
   p: PerfPost; usual: UsualRow | undefined; span: number; others: PerfPost[]; onPick: (key: string) => void
+  scores?: PerfEstimateScore[]
   onChanged: (key?: string) => Promise<void>; onStop: () => void
 }) {
   const toast = useToast()
@@ -641,6 +666,7 @@ function PostDetail({ p, usual, span, others, onPick, onChanged, onStop }: {
             now{p.views != null ? ` (${fmtCount(p.views)})` : ''}, and counts toward your usual.</p>
         : <><h2>Views in its first week</h2>
           <PostChart p={p} usual={usual?.views} band={usual} /></>}
+      {p.estimate && <Estimate p={p} score={scores.find(s => s.platform === p.platform && s.at === p.estimate!.at)} />}
       {p.report && <ReportLine r={p.report} />}
       {a.pct != null && <p className="fine">{bandWord(a.pct).word}: better than {a.pct}% of the {isVideo(p) ? 'YouTube videos' : SHORTS[p.platform]} {spanBefore(span)}, at {p.early ? `${atWords(p.early)}: an early read that changes once the week is done` : '7 days'}. Counts are
         {` ${SITE[p.platform]}'s`} public ones, rounded the way {SITE[p.platform]} shows them.</p>}

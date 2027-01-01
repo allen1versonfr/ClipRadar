@@ -3,6 +3,30 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [6.73.0] - 01/01/2027
+
+### Added
+- **Where a post's views are heading.** From its first hour, Results shows each post's likely views at 7 days as a range,
+  under its views ("heading for 9.1k to 18k") and in the post's panel with the most likely number. The range narrows at
+  3, 6 and 12 hours and at 1 day, then stops changing; the panel shows the guess at each check, so it can be seen
+  narrowing, and once the week is done, what the post got and whether it landed in the range.
+  - **How it guesses:** from how much your earlier posts on the same account grew from the same point to 7 days, and
+    what set the bigger growers apart (likes, comments and shares so far, and how late the check was).
+  - **It learns by itself:** every post that reaches 7 days is worked in, and recent posts count more, so it follows
+    when your posts start doing better or worse. The range is where most of its own recent guesses landed, so it widens
+    after misses and narrows when it's been right.
+  - **It says how good it is:** "At 6 hours, 24 of its last 30 guesses landed in the range; the middle one was usually
+    22% off." Those are the guesses it would have made at the time, from only the posts whose week was done by then.
+  - It needs 15 posts with a week of views on the platform to guess at all, and calls the guess early under 50. Older
+    posts found in Studio, VOD, Segments and Compilations uploads, and posts taken down aren't guessed or learned from.
+  - Worked out in the background when the numbers change (under a second for 3,000 posts), never while you wait.
+- **`scripts/dev.py estimate [FILE]`:** how the estimate's guesses would have done on a performance.json, read only.
+
+### Changed
+- **Posts are also checked at 3, 6 and 12 hours** (1 hour, 1 day, 3 days and 7 days as before), for the estimate.
+  The 1-hour check now counts until 3 hours (it was 6): a post first read later than that is read as its 3-hour check.
+  On TikTok that's up to three more page reads a post, inside the same 30 an hour.
+
 ## [6.72.2] - 01/01/2027
 
 ### Development

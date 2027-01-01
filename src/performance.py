@@ -11,8 +11,8 @@ and its public view, like and comment counts a few times in its first week.
   forget(account) / stop(key)     forget an account (or everything), stop checking one post
 
 Readings come from yt-dlp (the standalone yt-dlp.exe first: it has what TikTok's pages need), reading public pages
-only: never signed in, no cookies. Each post is read after about 1 hour, 1 day, 3 days and 7 days, only while Clip
-Radar runs; missed readings are caught up at start, within each one's window (MILESTONES). At most one request at a
+only: never signed in, no cookies. Each post is read after about 1, 3, 6 and 12 hours (3, 6 and 12 since 6.73.0),
+1 day, 3 days and 7 days, only while Clip Radar runs; missed readings are caught up at start, within each one's window (MILESTONES). At most one request at a
 time per site, at least GAP seconds apart and PER_HOUR an hour (TikTok half that); a site that refuses waits a while,
 and one that keeps refusing is left alone for 2 h, then 6 h, then a day.
 
@@ -47,13 +47,16 @@ import payoff
 import performance_days
 import persist
 import takedowns
+import viewsestimate
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 PLATFORMS = ("tiktok", "youtube")
 SITE_NAME = {"tiktok": "TikTok", "youtube": "YouTube"}
 # (name, hours after posting it's taken, hours after posting it still counts): a reading outside every window is
 # not taken, and a milestone whose window passed while Clip Radar was closed is "missed", never faked
-MILESTONES = (("1h", 1, 6), ("1d", 24, 36), ("3d", 72, 108), ("7d", 168, 240))
+# 6.73.0: 3, 6 and 12 hours added for the views estimate (viewsestimate.py), so the 1-hour window ends at 3 h
+MILESTONES = (("1h", 1, 3), ("3h", 3, 6), ("6h", 6, 12), ("12h", 12, 24), ("1d", 24, 36), ("3d", 72, 108),
+              ("7d", 168, 240))
 LIFE = "life"                 # 5.16.0: the one reading of an older post found in Studio (its views by then)
 OLD_AFTER = 240 * 3600        # a post found in Studio this long after it went up is past every window: read once
 GAP = 20.0                    # seconds between two requests to one site, at least
@@ -76,7 +79,7 @@ PUBLIC_WAIT = 7 * 86400       # a YouTube upload left private or unlisted: looke
 BATCH = 3                     # TikTok: this many of one account's posts due at once are read from its profile in one go
 PROFILE_MOST = 60             # ... from its newest this many (5.39.0: 15 left out a day's posts when you post a lot)
 TIMEOUT = 60
-MAX_SNAPS = 8
+MAX_SNAPS = 11               # 6.73.0: seven milestones, a current total and report totals
 FIND_EVERY = 10 * 60          # a look for missing links gets a turn at least this often, even with readings due
 ALL_MOST = 3000               # 5.20.0: older posts are read from the whole profile / channel list, this many at most
 ALL_TIMEOUT = 300             # ... which takes longer than one post
@@ -1537,7 +1540,8 @@ def signals(feat: dict) -> list:
     return [label for k, at_least, label in SIGNALS if float((feat or {}).get(k) or 0) >= at_least]
 
 
-def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Optional[dict] = None) -> dict:
+def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Optional[dict] = None,
+                  fits: Optional[dict] = None) -> dict:
     clip = p.get("clip") or {}
     acct = d["accounts"].get(p.get("account") or "") or {}
     return dict(_post_view(k, p, now), platform=p["platform"], account=p.get("account", ""),
@@ -1547,7 +1551,9 @@ def _results_post(k: str, p: dict, pct: dict, d: dict, now: float, early: Option
                 thumb=clip.get("thumb", ""), pct=pct.get(k), v7=v7(p), signals=signals(clip.get("feat") or {}),
                 snaps=[{x: s.get(x) for x in ("m", "age_h", "views", "likes", "comments", "t")} for s in p.get("snaps", [])],
                 kind=clip.get("kind", ""), item=p.get("item", ""), early=(early or {}).get(k, ""), old=bool(p.get("old")),
-                report=_latest_report(p))
+                report=_latest_report(p),
+                # 6.73.0: what it's heading for at 7 days, narrowing from 1 hour to 1 day (viewsestimate.py)
+                estimate=viewsestimate.estimate(p, k, fits) if fits else None)
 
 
 def _latest_report(p: dict) -> Optional[dict]:
@@ -1834,6 +1840,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
     with _lock:
         d = _load()
         pct, usual, early, few = scored(d, span, now)
+        fits = viewsestimate.groups()
         reports = {k: (site, totals) for k, totals in d["studio_reports"].items()
                    if (not account or account == k)
                    and (site := (d["accounts"].get(k) or {}).get("platform")) in PLATFORMS
@@ -1849,7 +1856,7 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
                 daily_posts.append(p)
             if days and now - float(p.get("posted_at") or now) > days * 86400:
                 continue
-            posts.append(dict(_results_post(k, p, pct, d, now, early), few=k in few))
+            posts.append(dict(_results_post(k, p, pct, d, now, early, fits), few=k in few))
         posts.sort(key=lambda x: -(x.get("posted_at") or 0))
         prog = dict(progress(d, now), old_waiting=waiting_old(d))
         names = {k: a.get("name", k) for k, a in d["accounts"].items()}
@@ -1873,7 +1880,8 @@ def results(items: list, account: str = "", platform: str = "", days: int = 90, 
             if not account or (account.split(":", 1)[0] == site)}
     return dict(view(now), items=posts, needed=need, usual=usual_rows, span=span, progress=prog, studio=studio,
                 daily=daily, current_days=current_days, studio_figures=figures,
-                insights=insights(account, platform, days if patterns is None else patterns), best_times=best)
+                insights=insights(account, platform, days if patterns is None else patterns), best_times=best,
+                estimates=viewsestimate.accuracy(platform, account, fits))
 
 
 # ---------------------------------------------------------------- 5.16.0: links read from Studio's own list

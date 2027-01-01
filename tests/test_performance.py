@@ -169,20 +169,29 @@ check("the site's own post time is used", post["posted_at"] == T0 + 120 and post
 acct = P._load()["accounts"].get(post["account"], {})
 check("the account is known by its secUid, named by its handle", post["account"] == f"tiktok:{SECUID}"
       and acct.get("name") == "@novaclips.daily", (post["account"], acct))
-check("not read again before 1 day", P.tick(T0 + 5 * H) == [] and len(fake.asked) == 1)
+check("not read again before 3 hours", P.tick(T0 + 2.5 * H) == [] and len(fake.asked) == 1)
+# 6.73.0: 3, 6 and 12 hours, for the views estimate
+fake.answers = [(tt_info(15000), "")]
+P.tick(T0 + 3.1 * H)
+fake.answers = [(tt_info(22000), "")]
+P.tick(T0 + 6.2 * H)
+post = P._load()["posts"][k]
+check("read at 3 and 6 hours too", [s["m"] for s in post["snaps"]] == ["1h", "3h", "6h"], post["snaps"])
+check("first check after 6 hours is at 12 hours", P.next_check(post, T0 + 7 * H) == T0 + 120 + 12 * H,
+      P.next_check(post, T0 + 7 * H))
 
-# Clip Radar closed for 2 days: the 1-day window passed, the 3-day reading is taken when it's due, not faked
+# Clip Radar closed for 2 days: the 12-hour and 1-day windows passed, the 3-day reading is taken when it's due, not faked
 check("closed past the 1-day window: nothing due yet", P.tick(T0 + 50 * H) == [])
 post = P._load()["posts"][k]
-check("the 1-day reading is missed, never faked", post["missed"] == ["1d"], post["missed"])
+check("the 12-hour and 1-day readings are missed, never faked", post["missed"] == ["12h", "1d"], post["missed"])
 fake.answers = [(tt_info(72000), "")]
 P.tick(T0 + 80 * H)
 fake.answers = [(tt_info(84200), "")]
 P.tick(T0 + 200 * H)
 post = P._load()["posts"][k]
-check("3-day and 7-day readings, then done", [s["m"] for s in post["snaps"]] == ["1h", "3d", "7d"]
+check("3-day and 7-day readings, then done", [s["m"] for s in post["snaps"]] == ["1h", "3h", "6h", "3d", "7d"]
       and post["state"] == "done" and post["snaps"][-1]["views"] == 84200, (post["snaps"], post["state"]))
-check("a done post isn't read again", P.tick(T0 + 230 * H) == [] and len(fake.asked) == 3)
+check("a done post isn't read again", P.tick(T0 + 230 * H) == [] and len(fake.asked) == 5)
 check("the age of each reading is kept", abs(post["snaps"][-1]["age_h"] - (200 * H - 120) / H) < 0.01, post["snaps"][-1])
 
 # Catch up a missed week while keeping its current total out of seven-day comparisons.
@@ -192,7 +201,7 @@ fake.answers.append(({"view_count": 1200}, ""))
 P.tick(T0 + 11 * 24 * H)
 caught = P._load()["posts"][k]
 check("a missed week gets a current total without a seven-day score",
-      caught["state"] == "done" and caught["missed"] == ["1h", "1d", "3d", "7d"]
+      caught["state"] == "done" and caught["missed"] == ["1h", "3h", "6h", "12h", "1d", "3d", "7d"]
       and caught["snaps"][-1]["m"] == "life" and P.v7(caught) is None, caught)
 
 fresh()

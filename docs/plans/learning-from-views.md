@@ -380,7 +380,9 @@ thumbnail frame, the hook in the first second, the algorithm's mood that day). T
 7. **One fixed footer:** "These are patterns in your own posts, not proof. A clip can do well for reasons Clip Radar
    can't see (the sound, the thumbnail, what else was trending), so treat them as hints. They get surer as more posts
    reach a week."
-8. **No predictions.** No "this clip will get 20k views" anywhere. Moments never shows views.
+8. **No predictions about moments.** Moments never shows views, and nothing says a moment "will get 20k views". 6.73.0
+   changed this for posts, at the owner's request (1 Jan 2027): a post already up gets a range for its 7-day views,
+   from its own first-day numbers, with how good the last 30 such guesses were (`src/viewsestimate.py`).
 
 Sentences come from fixed templates per kind (signal / title source / length / streamer / time), filled in with labels
 from `learning.LABELS` and the title source names, so the wording is reviewed once and tested.

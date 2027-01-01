@@ -1,4 +1,4 @@
-import type { PerfNeeded, PerfPost, PerfResults, PerfSnap } from '../../api/schemas'
+import type { PerfEstimate, PerfEstimateScore, PerfNeeded, PerfPost, PerfResults, PerfSnap } from '../../api/schemas'
 import { fmtCount, viewsNote } from '../exports/postViews'
 
 // 5.10.0 (docs/plans/learning-from-views.md, phase 2): what the Results screen says. Plain words, the account's own
@@ -7,6 +7,43 @@ import { fmtCount, viewsNote } from '../exports/postViews'
 export const SITE: Record<string, string> = { tiktok: 'TikTok', youtube: 'YouTube' }
 export const SHORTS: Record<string, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
 export const MILESTONES = [['1h', '1 hour'], ['1d', '1 day'], ['3d', '3 days'], ['7d', '7 days']] as const
+/** 6.73.0: every reading a post can have, for its table: 3, 6 and 12 hours are shown only when it has them */
+export const READINGS = [['1h', '1 hour'], ['3h', '3 hours'], ['6h', '6 hours'], ['12h', '12 hours'], ['1d', '1 day'], ['3d', '3 days'], ['7d', '7 days']] as const
+const CHECK_WORDS: Record<string, string> = { '1h': '1 hour', '3h': '3 hours', '6h': '6 hours', '12h': '12 hours', '1d': '1 day' }
+const NEXT_CHECK: Record<string, string> = { '1h': '3 hours', '3h': '6 hours', '6h': '12 hours', '12h': '1 day' }
+
+/** 6.73.0: "9.1k to 18k", a range of views as Results writes counts. */
+export function range(e: { low: number; high: number }): string {
+  const lo = fmtCount(e.low), hi = fmtCount(e.high)
+  return lo === hi ? lo : `${lo} to ${hi}`
+}
+
+/** 6.73.0: the quiet line under a post's views while it's in its first week: "heading for 9.1k to 18k". */
+export function headingFor(p: PerfPost): string {
+  const e = p.estimate
+  if (!e || e.final != null || ['gone', 'private', 'stopped'].includes(p.state)) return ''
+  return `heading for ${range(e)}`
+}
+
+/** 6.73.0: what the detail says about the estimate, in two lines: the range, then how sure and what's next. */
+export function estimateLines(e: PerfEstimate): { head: string; body: string } {
+  const at = CHECK_WORDS[e.at] ?? e.at
+  if (e.final != null) {
+    const verdict = e.landed == null ? '' : e.landed ? ' It landed in the range.' : ` It ended ${e.final > e.high ? 'above' : 'below'} the range.`
+    return { head: `Guessed ${range(e)} at ${at}`, body: `It got ${fmtCount(e.final)} at 7 days.${verdict}` }
+  }
+  const next = NEXT_CHECK[e.at]
+  const sure = e.early ? ` An early guess: it's from ${e.n} posts, and gets surer with more.` : ''
+  return {
+    head: `${range(e)} at 7 days`,
+    body: `Most likely about ${fmtCount(e.mid)}. Guessed at ${at}${next ? `; the range narrows at ${next}` : ', where it stops changing'}.${sure}`,
+  }
+}
+
+/** 6.73.0: "At 6 hours, 24 of its last 30 guesses landed in the range, usually 22% off." */
+export function scoreLine(s: PerfEstimateScore): string {
+  return `At ${s.words}, ${s.landed} of its last ${s.guesses} guesses landed in the range; the middle one was usually ${Math.round(s.off * 100)}% off.`
+}
 const plural = (n: number, w: string, many = `${w}s`) => `${n} ${n === 1 ? w : many}`
 
 export function postedAt(t: number | null | undefined): string {

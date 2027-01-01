@@ -28,6 +28,9 @@ installer nor the portable version has it.
                                                 parts' sound to Shazam, as the app does
   python scripts/dev.py ledger [FILE]           the owner's keeps, skips and missed moments, against what the ledger plan
                                                 (issue 325, steps 4 and 5) waits for. Only reads
+  python scripts/dev.py estimate [FILE]         how good the views estimate's guesses would have been on the owner's posts
+                                                (performance.json): of the last 30 at each check, how many landed in the
+                                                range and how far off the middle guess was. Only reads
   python scripts/dev.py pr TITLE [--body FILE]  commit every change, always with the owner's private GitHub email, push the
                                                 branch and open a draft pull request (--body: its description). With one open
                                                 already it gets the commit. git add new files first. --trailer LINE ends the
@@ -1177,6 +1180,30 @@ def ledger(path: str) -> int:
     return 0
 
 
+def estimate(path: str) -> int:
+    """The views estimate (src/viewsestimate.py) on a performance.json, worked out here: nothing is written."""
+    path = path or os.path.join(os.environ.get("LOCALAPPDATA") or "", "ClipRadar", "performance.json")
+    if not os.path.isfile(path):
+        raise SystemExit(f"There's no performance.json at {path}.")
+    with open(path, encoding="utf-8") as f:
+        posts = (json.load(f) or {}).get("posts") or {}
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    import viewsestimate as E
+    t = time.perf_counter()
+    groups = E._work(posts)
+    ms = (time.perf_counter() - t) * 1000
+    done = sum(1 for p in posts.values() if E._usable(p) and E.final(p) is not None)
+    print(f"{len(posts):,} posts, {done:,} Shorts with a 7-day reading to learn from; worked out in {ms:,.0f} ms.")
+    rows = E.accuracy(groups=groups)
+    if not rows:
+        print(f"No estimate yet: a check needs {E.MIN_FIT} Shorts with a 7-day reading, and the rolling check "
+              f"{E.MIN_BACK} more.")
+    for r in rows:
+        print(f"{r['platform']:8} at {r['words']:9} {r['landed']:2} of {r['guesses']} landed in the range, middle guess "
+              f"{round(r['off'] * 100)}% off (fitted on {r['n']:,})")
+    return 0
+
+
 def main(argv: list) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
@@ -1207,6 +1234,7 @@ def main(argv: list) -> int:
     p.add_argument("--erase", action="append", default=[], metavar="FROM-TO")
     p.add_argument("--check-songs", action="store_true")
     sub.add_parser("ledger").add_argument("file", nargs="?", default="")
+    sub.add_parser("estimate").add_argument("file", nargs="?", default="")
     p = sub.add_parser("pr")
     p.add_argument("title")
     p.add_argument("--body", default="", metavar="FILE")
@@ -1241,6 +1269,7 @@ def main(argv: list) -> int:
             "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr),
             "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),
             "export": lambda: heavy("export", lambda: export(a.video, a.erase, a.check_songs)), "ledger": lambda: ledger(a.file),
+            "estimate": lambda: estimate(a.file),
             "pr": lambda: open_pr(a.title, a.body, tuple(a.trailer)), "clean": lambda: clean(a.yes),
             "bench": lambda: bench(a.before, a.after, a.script, a.args, a.pairs),
             "facecams": lambda: facecams(a.before, a.after, a.folder, a.streams, a.per)}[a.cmd]()
