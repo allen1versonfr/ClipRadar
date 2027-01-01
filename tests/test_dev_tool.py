@@ -193,6 +193,28 @@ d = dev.ledger_counts(c)
 check("the ledger's counts: a missed moment without a reason and a keep without details or counted twice don't count towards the plan",
       d == {"kept": 3, "skipped": 1, "missed": 4, "reasons": 3, "streams": 2, "streamers": 1, "keeps": 1, "why": [("below", 2), ("cut", 1)]}, d)
 
+# release's retest: a test that fails for a tool this PC doesn't have is skipped and named, every other failure counts
+with tempfile.TemporaryDirectory(prefix="vc_tools_") as d:
+    have = os.path.join(d, "ffmpeg" + (".exe" if os.name == "nt" else ""))
+    open(have, "w").close()
+    os.chmod(have, 0o755)
+    files = []
+    for name, text in (("test_gone", "# yt-dlp\nraise SystemExit(1)"), ("test_standin", "# yt-dlp"), ("test_there", "# FFmpeg\nraise SystemExit(1)"),
+                       ("test_plain", "raise SystemExit(1)")):
+        files.append(os.path.join(d, name + ".py"))
+        with open(files[-1], "w", encoding="utf-8") as f:
+            f.write(text)
+    real_env, dev.test_env = dev.test_env, lambda: dict(os.environ, PATH=d)
+    try:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            got = dev._test(files, {}, False, True), dev._test(files, {}, False)
+    finally:
+        dev.test_env = real_env
+    check("test --skip-missing: only the one that fails without its tool is skipped, and it's named", got[0] == (2, ["test_gone.py"])
+          and "[skipped] test_gone.py: it fails here, without yt-dlp." in said.getvalue(), (got, said.getvalue()))
+    check("test: without it, that one fails too", got[1] == (3, []), got)
+
 # pr and clean, on a made-up repository whose git is set to a personal email, like the owner's PC
 import json  # noqa: E402
 import shutil  # noqa: E402
@@ -475,6 +497,23 @@ try:
         git("push", "-q", "origin", "HEAD:refs/pull/7/head", cwd=mine)
         got = said_by(lambda: dev.try_merge("7", git("rev-parse", "HEAD", cwd=mine), dev.newest_main()))
         check("release: not merged when they fail together", "check fails" in str(got[1]), got)
+        # a browser test that changed, and nothing in web/: the screens are built first, in that checkout
+        git("rm", "-q", "src/bad.py", cwd=mine)
+        put(mine, "tests/test_page.py", "from playwright.sync_api import sync_playwright\n")
+        git("add", ".", cwd=mine)
+        git("commit", "-q", "-m", "page", cwd=mine)
+        git("push", "-q", "origin", "HEAD:refs/pull/8/head", cwd=mine)
+        real_build, built = dev.build_screens, []
+        dev.build_screens = lambda path: built.append(os.path.isfile(os.path.join(path, "tests", "test_page.py")))
+        os.remove(order)
+        try:
+            got = said_by(lambda: dev.try_merge("8", git("rev-parse", "HEAD", cwd=mine), dev.newest_main()))
+        finally:
+            dev.build_screens = real_build
+        with open(order) as f:
+            ran = f.read()
+        check("release: the screens are built for browser tests, which then run", built == [True] and got[1] is None
+              and "test --exact --skip-missing" in ran and "test_page.py" in ran, (built, ran, got))
         check("release: its checkout is gone again", len(git("worktree", "list", cwd=home).splitlines()) == before)
         got = said_by(lambda: dev.try_merge("6", git("rev-parse", "origin/main", cwd=home), dev.newest_main()))
         check("release: nothing to test again when the newest main is in it", "exactly this" in got[0], got)
