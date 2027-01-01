@@ -322,7 +322,7 @@ from acquire import (  # noqa: E402,F401
     _ytdlp_module,
     # 6.45.0
     RETRY_SLEEP, TDL_CACHE, TWITCH_PIECE_S, _DISK_FULL, _OUTDATED, _SKIPPED, _tree_size, _update_ytdlp, tdl_video_cmd,
-    _REFUSED, tdl_heights, tdl_listing, tdl_quality, _wrong_way_up,
+    _REFUSED, tdl_heights, tdl_listing, tdl_quality, _wrong_way_up, wide_first,
 )
 
 
