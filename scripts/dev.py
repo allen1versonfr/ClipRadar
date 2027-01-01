@@ -20,7 +20,9 @@ installer nor the portable version has it.
                                                 command may take 10 minutes
   python scripts/dev.py release PR              wait for its checks, test it merged with the newest main, merge it and wait until
                                                 its release has its files (notes, tests and scripts are only merged). Stops if
-                                                main moved meanwhile or has its version or a newer one. Only once the owner said so
+                                                main moved meanwhile or has its version or a newer one. Only once the owner said so.
+                                                --rides: an app change without a version of its own is merged, and goes out with
+                                                the next release (its notes under [Unreleased], which check has that version take)
   python scripts/dev.py lab SCRIPT [ARG ...]    run a script against a throwaway copy of the app where uploads are made up:
                                                 it gets S (the server), D (its folder), project(video) and uploads (what was sent)
   python scripts/dev.py export VIDEO [--erase 10-40 ...] [--check-songs]
@@ -491,6 +493,13 @@ def personal(commits: str) -> list:
     return [c.split()[0] for c in commits.splitlines() if not all(ok.fullmatch(e) for e in c.split()[1:])]
 
 
+def unreleased_app(changelog: str) -> list:
+    """The parts of CHANGELOG.md's [Unreleased] that are about the app (Added, Changed, Fixed...; not Development): what a
+    pull request merged with release --rides put there, for the next version to take into its own part (1/1/2027)."""
+    m = re.search(r"(?ms)^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog)
+    return [p for p in re.findall(r"(?m)^### (.+?)\s*$", m[1] if m else "") if p.strip().lower() != "development"]
+
+
 def check() -> int:
     v, bad = version(), []
     for c in personal(out("git", "log", "origin/main..HEAD", "--format=%h %ae %ce")):
@@ -498,8 +507,13 @@ def check() -> int:
                    "git rebase origin/main --exec \"git commit --amend --no-edit --reset-author\"")
     for name, want in (("README.md", f"badge/version-{v}-"), ("CHANGELOG.md", f"## [{v}]")):
         with open(os.path.join(ROOT, name), encoding="utf-8") as f:
-            if want not in f.read():
+            text = f.read()
+            if want not in text:
                 bad.append(f"{name} doesn't have {v}")
+    with contextlib.suppress(SystemExit, OSError, subprocess.SubprocessError):
+        if (left := unreleased_app(text)) and key(v) > key(main_version()):
+            bad.append(f"CHANGELOG.md's [Unreleased] has {', '.join(left)} from a pull request that rode with this release: "
+                       f"move them into [{v}]")
     with open(os.path.join(ROOT, ".github", "workflows", "build.yml"), encoding="utf-8") as f:
         ci_ = f.read()
     bad += [f"{os.path.basename(t)} isn't run in build.yml" for t in glob.glob(os.path.join(ROOT, "tests", "test_*.py"))
@@ -694,14 +708,18 @@ def not_ready(pr: dict, got: list, main_busy: bool) -> str:
     return "The release before it is still being built." if main_busy else ""
 
 
-def releases(files: list) -> bool:
+def releases(files: list, rides: bool = False) -> bool:
     """Whether a pull request with these files makes a release: it has a version of its own. Raises for one that changes
-    the app without."""
+    the app without, unless it rides with the next release (1/1/2027, release --rides: two fixes sent out as one
+    release; the other pull request has the version, and its release has both)."""
     if "src/version.py" in files:
+        if rides:
+            raise SystemExit("Not merged. It has a version of its own, so it makes a release: leave out --rides.")
         return True
     app = [f for f in files if f.startswith(("src/", "web/", "installer/")) or f == "requirements.txt"]
-    if app:
-        raise SystemExit(f"Not merged. It changes the app ({app[0]}) without a new version: python scripts/dev.py bump X.Y.Z")
+    if app and not rides:
+        raise SystemExit(f"Not merged. It changes the app ({app[0]}) without a new version: python scripts/dev.py bump X.Y.Z, "
+                         "or --rides to send it out with the next release")
     return False
 
 
@@ -812,13 +830,13 @@ def newest_main() -> str:
 MAIN_WAIT = 30          # minutes release waits for the release before it to be built (about 8) before it gives up
 
 
-def release(pr: str, sleep=time.sleep) -> int:
+def release(pr: str, sleep=time.sleep, rides: bool = False) -> int:
     def view() -> tuple:
         """(it, whether it makes a release, its version, main's commit); stops when it can't be released whatever its checks say"""
         d, newest = pr_view(pr), newest_main()
         if d["state"] != "OPEN" or d["baseRefName"] != "main":
             raise SystemExit(f"Not merged. {not_ready(d, [], False)}")
-        makes, v = releases([f["path"] for f in d["files"]]), version_at(d["headRefOid"])
+        makes, v = releases([f["path"] for f in d["files"]], rides), version_at(d["headRefOid"])
         if makes and (not v or too_low(v, main_version())):
             raise SystemExit(f"Not merged. {too_low(v, main_version()) if v else 'Its version could not be read.'}")
         return d, makes, v, newest
@@ -844,7 +862,8 @@ def release(pr: str, sleep=time.sleep) -> int:
         raise SystemExit(f"Not merged. main moved while this was tested. Run it again: python scripts/dev.py release {pr}")
     sha = merge(d)                  # only the commit that was checked: GitHub refuses it if the branch got another one
     if not makes:
-        print(f"Merged as {sha[:7]}. It has no version of its own, so nothing is released.")
+        print(f"Merged as {sha[:7]}. " + ("It goes out with the next release: the next pull request merged with a version of its own."
+                                          if rides else "It has no version of its own, so nothing is released."))
         return 0
     print(f"Merged as {sha[:7]}. Waiting for the release of {v}.", flush=True)
     for _ in range(180):                    # an hour and a half
@@ -1297,7 +1316,9 @@ def main(argv: list) -> int:
     p = sub.add_parser("ci")
     p.add_argument("pr")
     p.add_argument("--wait", type=float, default=CI_WAIT, help=f"minutes to wait at most (default {CI_WAIT})")
-    sub.add_parser("release").add_argument("pr")
+    p = sub.add_parser("release")
+    p.add_argument("pr")
+    p.add_argument("--rides", action="store_true", help="an app change without a version: merged, and sent out with the next release")
     p = sub.add_parser("timings")
     p.add_argument("--days", type=int, default=7)
     p = sub.add_parser("lab", parents=[low])
@@ -1342,7 +1363,7 @@ def main(argv: list) -> int:
             return run()
     return {"tree": lambda: tree(a.name, a.branch), "test": lambda: test(a.names, a.exact, a.low), "web": web,
             "bump": lambda: bump(a.version, tuple(a.parts)), "renumber": lambda: renumber(a.version), "check": check,
-            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr), "timings": lambda: timings(a.days),
+            "ci": lambda: ci(a.pr, a.wait), "release": lambda: release(a.pr, rides=a.rides), "timings": lambda: timings(a.days),
             "lab": lambda: heavy("lab " + os.path.basename(a.script), lambda: lab(a.script, a.args)),
             "export": lambda: heavy("export", lambda: export(a.video, a.erase, a.check_songs)), "ledger": lambda: ledger(a.file),
             "estimate": lambda: estimate(a.file),

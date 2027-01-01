@@ -1453,6 +1453,17 @@ def captions_apart(vf: str, sub: str, layers: tuple = ()) -> list:
     return [vf[:i] + "[uncaptioned]", f"[uncaptioned]{layers[0]}[untitled]", f"[untitled]{layers[1]}" + vf[i + 1 + len(sub):]]
 
 
+def sound_apart(graphs: list) -> list:
+    """The sound's filters as a graph of their own, after the picture's. Left at the end of the last picture graph, FFmpeg
+    sometimes waited there for good once sound effects were mixed in (amix with a second file), and the render was only
+    made after 45 seconds, drawn in one go: on GitHub's test machines in about half the runs of test_web_sounds (6.73.2)."""
+    if len(graphs) < 2:
+        return graphs
+    last = graphs[-1]
+    i = last.rfind("[v];")
+    return graphs[:-1] + [last[:i + 3], last[i + 4:]] if i >= 0 else graphs
+
+
 def text_layers(ass: str) -> tuple:
     """build_ass's text as (the captions, what's drawn over them: the title and text watermarks), or () when one is missing."""
     lines = ass.splitlines(keepends=True)
@@ -2077,7 +2088,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             if audio_src:
                 cmd += ["-ss", f"{opens[0]:.3f}", *part, audio_src]
         # one graph while a game keeps the CPU's threads down (budget): two would use more of them
-        for graph in captions_apart(vf, sub, tuple(layer_subs)) if apart and not budget else [vf]:
+        for graph in sound_apart(captions_apart(vf, sub, tuple(layer_subs))) if apart and not budget else [vf]:
             cmd += ["-filter_complex", graph]
         cmd += ["-map", "[v]"]
         if af:
@@ -2279,8 +2290,12 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                 raise RuntimeError(f"ffmpeg render failed: the layout ({chosen}) couldn't be built, and {used} failed "
                                    f"too.\n{first['reason']}\n\n{used}:\n{_ffmpeg_reason(err)}")
         if code != 0 and apart:
-            log("The render failed with the captions drawn apart; trying again in one go.")
+            # 6.73.2: a render cancelled while it was being made isn't made again in one go first: FFmpeg was started a
+            # second time after every cancel of a clip with captions (check raises the cancel here)
+            check()
+            log(f"The render failed with the captions drawn apart ({_first_reason(err)}); trying again in one go.")
             apart = False
+            diag["apart_failed"] = _ffmpeg_reason(err)[-1500:]
             diag["fallback"] = (diag.get("fallback", "") + "; " if diag.get("fallback") else "") + "captions apart failed, drawn in one go"
             code, err = encode(enc_args, hwdec)
         # Looked at once per file written: before 4.49 this ran twice on every render (black_start was called
