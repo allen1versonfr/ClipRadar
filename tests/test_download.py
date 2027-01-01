@@ -735,5 +735,68 @@ check("a low-resolution X video: warned, without the YouTube advice",
       "YouTube" not in engine.low_quality({"height": 360, "formats": [{"height": 360, "vcodec": "avc1"}]}, 1080, "x"))
 check("nothing known: no warning", engine.low_quality({}, 1080, "youtube") == "" and engine.low_quality(None, 1080, "x") == "")
 
+# ---------------------------------------------------------------- the main download and Live: never a Dual Format stream's vertical version
+import yt_dlp  # noqa: E402
+import live  # noqa: E402
+
+
+def chosen(fmt, rows):
+    """What yt-dlp itself picks from a Twitch list of (size, fps, codec)."""
+    hls = {"ext": "mp4", "protocol": "m3u8_native", "acodec": "mp4a.40.2"}
+    formats = [{**hls, "format_id": "Audio_Only", "url": "https://x/a", "vcodec": "none"}]
+    for size, fps, codec in rows:
+        rw, rh = map(int, size.split("x"))
+        formats.append({**hls, "format_id": size, "url": f"https://x/{size}", "width": rw, "height": rh, "fps": fps, "vcodec": codec})
+    with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "format": fmt}) as y:
+        return y.process_video_result({"id": "1", "title": "t", "extractor": "t", "extractor_key": "T", "webpage_url": "https://x",
+                                       "formats": formats}, download=False)["format_id"]
+
+
+def live_format(height, youtube):
+    """The format choice a live recording hands yt-dlp."""
+    asked = []
+
+    class Asked:
+        def __init__(self, opts):
+            asked.append(opts["format"])
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def extract_info(self, *_a, **_k):
+            return {"url": "https://x/live.m3u8", "live_status": "is_live", "id": "1"}
+    s = live.LiveSession.__new__(live.LiveSession)
+    s.via_ytdlp, s.direct, s.channel, s.source, s.cookies, s.title, s.segments = youtube, False, "someone", "https://x", "", "t", []
+    s.max_height = height or 100_000
+    was, engine.which = engine.which, lambda _n: None
+    ydl, yt_dlp.YoutubeDL = yt_dlp.YoutubeDL, Asked
+    try:
+        s._resolve()
+    finally:
+        engine.which, yt_dlp.YoutubeDL = was, ydl
+    return asked[0]
+
+
+WIDE = [("1920x1080", 58.644, "avc1.64"), ("1280x720", 60, "avc1.4D"), ("852x480", 30, "avc1.4D")]
+TALL = [("1080x1920", 60, "avc1.64"), ("720x1280", 60, "avc1.4D"), ("406x720", 60, "avc1.4D")]
+HEIGHTS = (0, 2160, 1440, 1080, 720, 480)
+WANT = ["1920x1080"] * 4 + ["1280x720", "852x480"]
+for where, choice in (("VOD", engine._video_format), ("Twitch live", lambda q: live_format(q, False)), ("YouTube live", lambda q: live_format(q, True))):
+    got = [chosen(choice(q), TALL + WIDE) for q in HEIGHTS]
+    check(f"{where}, Dual Format: the horizontal version at every quality, 1080p included", got == WANT, got)
+    got = [chosen(choice(q), WIDE) for q in HEIGHTS]
+    check(f"{where}, an ordinary stream: the same versions", got == WANT, got)
+    check(f"{where}, a stream that's only vertical still works", chosen(choice(0), TALL) == "1080x1920" and bool(chosen(choice(480), TALL)))
+    check(f"{where}: horizontal even when only the vertical version is H.264",
+          chosen(choice(1080), [("608x1080", 60, "avc1.64"), ("1920x1080", 60, "hvc1.1")]) == "1920x1080")
+variants = live.parse_playlist("#EXTM3U\n" + "".join(f"#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION={r[0]}\nhttps://x/{r[0]}\n" for r in TALL + WIDE),
+                               "https://x/")["variants"]
+got = [live.pick_variant(variants, q or 100_000).rsplit("/", 1)[-1] for q in HEIGHTS]
+check("a live playlist read by Clip Radar itself: the horizontal version too", got == WANT, got)
+check("a playlist that's only vertical still records", live.pick_variant([v for v in variants if v["width"] < v["height"]], 100_000) == "https://x/1080x1920")
+
 print("PASSED" if not failures else f"FAILED: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

@@ -121,6 +121,7 @@ def parse_playlist(text: str, base: str) -> dict:
         elif var is not None and not line.startswith("#"):
             res = re.match(r"(\d+)x(\d+)", var.get("RESOLUTION", ""))
             pl["variants"].append({"uri": urllib.parse.urljoin(base, line), "height": int(res.group(2)) if res else 0,
+                                   "width": int(res.group(1)) if res else 0,
                                    "bw": int(var.get("BANDWIDTH", "0") or 0), "name": var.get("VIDEO", "")})
             var = None
         elif line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
@@ -190,6 +191,7 @@ def parse_playlist(text: str, base: str) -> dict:
 
 def pick_variant(variants: list, max_height: int) -> str:
     video = [v for v in variants if v["height"] > 0 and "audio" not in v["name"].lower()] or variants
+    video = [v for v in video if v["width"] >= v["height"]] or video       # not a Dual Format stream's vertical version
     fit = [v for v in video if not v["height"] or v["height"] <= max_height] or video
     best = max(fit, key=lambda v: (v["height"], v["bw"]))
     return best["uri"]
@@ -624,8 +626,8 @@ class LiveSession:
             info = {"live_status": "is_live", "url": test, "title": "Test livestream", "uploader": "testchannel"}
         else:
             h = self.max_height                     # H.264 first: the preview plays it everywhere (4.18.1)
-            fmt = (f"best[height<={h}][vcodec^=avc1][protocol^=m3u8]/best[height<={h}][protocol^=m3u8]/"
-                   f"best[height<={h}][vcodec^=avc1]/best[height<={h}]/best")
+            fmt = engine.wide_first(f"best{{w}}[height<={h}][vcodec^=avc1][protocol^=m3u8]/best{{w}}[height<={h}][protocol^=m3u8]/"
+                                    f"best{{w}}[height<={h}][vcodec^=avc1]/best{{w}}[height<={h}]/best{{w}}")
             exe = engine.which("yt-dlp")
             info, err = None, ""
             if exe:
@@ -698,7 +700,8 @@ class LiveSession:
         url = f"https://www.twitch.tv/{self.channel}"
         # H.264 first: Twitch's enhanced broadcasts also offer HEVC and AV1, which the app window can't
         # always play in the preview (renders are fine either way)
-        fmt = f"best[height<={self.max_height}][vcodec^=avc1]/best[height<={self.max_height}]/best"
+        h = self.max_height
+        fmt = engine.wide_first(f"best{{w}}[height<={h}][vcodec^=avc1]/best{{w}}[height<={h}]/best{{w}}")
         exe = engine.which("yt-dlp")
         err = ""
         with twitchauth.cookie_file() as cookie:

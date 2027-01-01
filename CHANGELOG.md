@@ -20,6 +20,14 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
 - **`scripts/dev.py release` waits for the release before it** to be built, instead of stopping.
 - **`scripts/dev.py timings`** says how long a round of checks takes now: the round, each job and the slowest steps.
 
+## [6.73.1] - 01/01/2027
+
+### Fixed
+- **VOD downloads and live recordings never take a stream's vertical version when there's a horizontal one.** A Twitch
+  Dual Format stream is sent both ways, and at Best available or 2160p the 1080 × 1920 picture could be taken over the
+  1920 × 1080 one. The horizontal versions are now looked at first, at every quality, as the backup download does since
+  6.71.0. A stream that's only vertical still downloads and records.
+
 ## [6.73.0] - 01/01/2027
 
 ### Added

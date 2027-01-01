@@ -340,10 +340,16 @@ def _video_format(max_height: int) -> str:
     """yt-dlp's format choice: H.264 up to max_height (every browser and FFmpeg build plays it), else the best.
     max_height 0 (Download quality › Best available): the best there is, whatever its size or codec."""
     if max_height <= 0:
-        return "bv*+ba/b"
-    return (f"bv*[height<={max_height}][vcodec^=avc1]+ba/"
-            f"b[height<={max_height}][vcodec^=avc1]/"
-            f"bv*[height<={max_height}]+ba/b[height<={max_height}]/bv*+ba/b")
+        return wide_first("bv*{w}+ba/b{w}")
+    return wide_first(f"bv*{{w}}[height<={max_height}][vcodec^=avc1]+ba/"
+                      f"b{{w}}[height<={max_height}][vcodec^=avc1]/"
+                      f"bv*{{w}}[height<={max_height}]+ba/b{{w}}[height<={max_height}]/bv*{{w}}+ba/b{{w}}")
+
+
+def wide_first(fmt: str) -> str:
+    """A yt-dlp format choice, {w} after each pick of a picture: among the horizontal versions first, then among all. yt-dlp
+    ranks by the shorter side, so a Twitch Dual Format stream's 1080x1920 ties with its 1920x1080 and could win."""
+    return fmt.replace("{w}", "[aspect_ratio>=1]") + "/" + fmt.replace("{w}", "")
 
 
 def _write_info(workdir: str, meta: dict) -> str:
