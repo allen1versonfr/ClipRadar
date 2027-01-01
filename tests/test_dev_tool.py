@@ -216,8 +216,9 @@ def said_by(run):
 hub, home = os.path.join(box, "hub.git"), os.path.join(box, "home")
 git("init", "-q", "--bare", hub, cwd=box)
 git("clone", "-q", hub, home, cwd=box)
-put(home, ".gitignore", "__pycache__/\nprojects/\nweb/node_modules/\n")
+put(home, ".gitignore", "__pycache__/\nprojects/\nsrc/temp/\nweb/node_modules/\n")
 put(home, "web/a.ts", "1")
+put(home, "src/a.py", "")
 git("add", ".", cwd=home)
 git("commit", "-q", "-m", "start", cwd=home)
 git("push", "-q", "origin", "main", cwd=home)
@@ -303,6 +304,14 @@ try:
         return path
     finished, linked = copy("finished"), copy("linked")
     put(finished, "web/__pycache__/a.pyc", "x")
+    put(finished, "src/temp/songs/song_0a1b.flac", "fetched again")
+    earlier = copy("earlier", merged=False)         # left at a commit before the one its pull request was merged with
+    git("commit", "-q", "--allow-empty", "-m", "pushed from elsewhere", cwd=earlier)
+    heads += [git("rev-parse", "HEAD", cwd=earlier), "0" * 40]         # and a merged one this repository doesn't have
+    git("reset", "-q", "--hard", "HEAD~1", cwd=earlier)
+    chat = copy("chat")
+    put(chat, "src/temp/songs/song_0a1b.flac", "fetched again")
+    put(chat, "src/temp/chat/saved.json", "only here")
     shared = os.path.join(home, "web", "node_modules")
     put(shared, "pkg/index.js", "shared")
     if os.name == "nt":
@@ -319,15 +328,18 @@ try:
     app = copy("home/.claude/worktrees/app")
     dev.ROOT = here = copy("here")
     dev.gh = lambda *a, ok=True: "\n".join(heads)
-    everything = [finished, linked, started, open_, after, edited, extra, results, locked, app, here]
+    everything = [finished, linked, earlier, chat, started, open_, after, edited, extra, results, locked, app, here]
     got = said_by(lambda: dev.clean(True))
     check("clean: what was used today stays, even with --yes", got[1] == 0 and "1 removed" in got[0] and "branch b/old" in got[0]
           and all(map(os.path.isdir, everything)), got)
     real_used, dev.last_used = dev.last_used, lambda path, claude="": time.time() - 48 * 3600
     got = said_by(lambda: dev.clean(False))
     listed = [os.path.normpath(ln.split("] ", 1)[1]) for ln in got[0].splitlines() if ln.startswith("[finished]") and "] branch " not in ln]
-    check("clean: lists the finished ones only", listed == [finished, linked], got[0])
-    check("clean: says which files keep one", all(x in got[0] for x in ("only there: web/a.ts\n", "only there: new.txt\n", "only there: projects/\n")), got[0])
+    check("clean: lists the finished ones only", listed == [earlier, finished, linked], got[0])
+    check("clean: and the branches that go with them, which --yes removes too", "6 finished." in got[0]
+          and all(f"[finished] branch b/{n} " in got[0] for n in ("finished", "linked", "earlier")), got[0])
+    check("clean: says which files keep one", all(x in got[0] for x in ("only there: web/a.ts\n", "only there: new.txt\n", "only there: projects/\n",
+                                                                       "only there: src/temp/chat/saved.json\n")), got[0])
     check("clean: and removes nothing without --yes", all(map(os.path.isdir, everything)) and "clean --yes" in got[0])
     if os.name == "nt":
         busy = subprocess.Popen([sys.executable, "-c", "input()"], cwd=finished, stdin=subprocess.PIPE)
@@ -338,12 +350,12 @@ try:
               and os.path.isfile(os.path.join(finished, "web", "a.ts")) and not os.path.isdir(linked), got)
     got = said_by(lambda: dev.clean(True))
     check("clean --yes: the finished ones are gone, every other one is whole", got[1] == 0
-          and [p for p in everything if not os.path.isdir(p)] == [finished, linked], got)
+          and [p for p in everything if not os.path.isdir(p)] == [finished, linked, earlier], got)
     check("clean: the main checkout and the packages it shares are untouched",
           os.path.isfile(os.path.join(shared, "pkg", "index.js")) and os.path.isfile(os.path.join(home, "web", "a.ts")))
     left = git("branch", "--format=%(refname:short)", cwd=home).split()
     check("clean: their branches are gone too, and one merged long ago without a checkout; every other branch stays",
-          not {"b/finished", "b/linked", "b/old"} & set(left) and {"main", "b/started", "b/open", "b/after", "b/edited", "b/extra", "b/results", "b/locked"} <= set(left), left)
+          not {"b/finished", "b/linked", "b/earlier", "b/old"} & set(left) and {"main", "b/started", "b/open", "b/after", "b/edited", "b/extra", "b/results", "b/locked"} <= set(left), left)
     dev.last_used = real_used
 
     # bump's warning, renumber and release, where two branches took 6.2.0 and the other one was merged first
@@ -461,6 +473,31 @@ try:
     check("the main checkout behind origin/main is said", "lacks 1 commits" in dev.behind(), dev.behind())
     git("reset", "-q", "--hard", "origin/main", cwd=home)
     check("and not when it isn't", dev.behind() == "")
+    # update: main gets a changed file and one that's ignored here
+    put(home, "web/a.ts", "newer")
+    put(home, "src/temp/x.txt", "theirs")
+    git("add", "-f", "web/a.ts", "src/temp/x.txt", cwd=home)
+    git("commit", "-q", "-m", "newer", cwd=home)
+    git("push", "-q", "origin", "main", cwd=home)
+    git("reset", "-q", "--hard", "HEAD~1", cwd=home)
+    old = git("rev-parse", "HEAD", cwd=home)
+    for name in ("web/a.ts", "src/temp/x.txt"):
+        put(home, name, "mine")
+        got = said_by(dev.update)
+        with open(os.path.join(home, name), encoding="utf-8") as f:
+            check(f"update: {name}, not committed, stops it and stays", "failed" in str(got[1]) and f.read() == "mine"
+                  and git("rev-parse", "HEAD", cwd=home) == old, got)
+        git("checkout", "-q", "--", "web/a.ts", cwd=home)
+    os.remove(os.path.join(home, "src", "temp", "x.txt"))
+    git("checkout", "-q", "-b", "other", cwd=home)
+    got = said_by(dev.update)
+    check("update: not on another branch", "is on other, not main" in str(got[1]) and git("rev-parse", "HEAD", cwd=home) == old, got)
+    git("checkout", "-q", "main", cwd=home)
+    put(home, "mine.txt", "not in the way")
+    got = said_by(dev.update)
+    check("update: the main checkout is at GitHub's main, other files left alone", got[1] == 0 and "1 new commits" in got[0] and dev.behind() == ""
+          and os.path.isfile(os.path.join(home, "mine.txt")), got)
+    check("update: again changes nothing", "already at" in said_by(dev.update)[0])
     dev.main_checkout = real_main
     talks = os.path.join(box, "talks")
     for d, _dirs, names in os.walk(open_):

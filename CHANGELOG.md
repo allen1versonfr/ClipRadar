@@ -19,6 +19,11 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   running with none failed, which would cancel them and start every one again (`--restart` pushes anyway).
 - **`scripts/dev.py release` waits for the release before it** to be built, instead of stopping.
 - **`scripts/dev.py timings`** says how long a round of checks takes now: the round, each job and the slowest steps.
+- **`scripts/dev.py update`** brings the main checkout up to GitHub's main, and changes nothing when a file that isn't
+  committed is in the way.
+- **`scripts/dev.py clean` finds more that's finished:** song files left by checks no longer keep a checkout, nor does being at
+  an earlier commit of a merged pull request. Without `--yes` it also lists the branches of the checkouts that would go.
+- YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
 ## [6.73.0] - 01/01/2027
 
