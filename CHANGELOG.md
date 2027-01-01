@@ -37,6 +37,15 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   it says how many each version has right, which are wrong, and fails when one got worse.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
+## [6.76.1] - 01/01/2027
+
+### Fixed
+- **Reading your posts in YouTube Studio no longer misses 20 of them.** With more than 30 videos or Shorts, Clip Radar could go
+  to the second page before the first had all its rows, skip numbers 31 to 50, and still call the list complete. It now waits
+  for them, and says so if a page wasn't read whole.
+- **What you type in a segment's YouTube box stays.** Its title and description, chapters too, were lost when you left Segments,
+  and Upload all then sent the segment's own name. They're kept on this PC now, also after a restart.
+
 ## [6.76.0] - 01/01/2027
 
 ### Added

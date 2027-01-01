@@ -93,6 +93,8 @@ YT_PAGE_SIZE_PICK = r"""(() => { const its = [...document.querySelectorAll('tp-y
 YT_NEXT = r"""(() => { const b = document.querySelector('ytcp-table-footer #navigate-after, #navigate-after');
   if (!b || b.disabled || b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true') return false;
   b.click(); return true })()"""
+YT_LAST = r"""(() => { const b = document.querySelector('ytcp-table-footer #navigate-after, #navigate-after');
+  return !b || b.disabled || b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true' })()"""
 YT_CHANNEL = r"""((location.pathname.match(/\/channel\/(UC[\w-]{20,})/) || [])[1] || '')"""
 SIGNED_OUT = {
     "tiktok": studio_auto.SELECTORS["login"],
@@ -275,20 +277,40 @@ def _scroll_list(page: cdp.Page, platform: str, step: Callable[[str], None], che
         time.sleep(PAUSE[0] if new else PAUSE[1])
 
 
+def _resized(page: cdp.Page, size: int, check: Callable[[], None], wait: float = 15.0) -> None:
+    """Waits until the table has redrawn with size rows a page. YouTube keeps the old rows up meanwhile: pressing Next page
+    then went on from row 51 with only the first 30 read (6.76.1, 20 videos missed on a real channel)."""
+    end, last_for = time.time() + wait, 0
+    while time.time() < end:
+        check()
+        if len(rows_of("youtube", _read(page, "youtube"))) >= size:
+            return
+        try:                                      # fewer videos than that: one page, for over a second (not only while it loads)
+            last_for = last_for + 1 if page.eval(YT_LAST, timeout=10) else 0
+        except cdp.CDPError:
+            last_for = 0
+        if last_for > 5:
+            return
+        time.sleep(0.25)
+
+
 def _youtube_pages(page: cdp.Page, step: Callable[[str], None], check: Callable[[], None], most: int, until: float,
                    got: _Gathered) -> str:
     """YouTube Studio: its list comes in pages. Rows per page is set to the most it offers (50), then every page is read
-    with Next page. Returns why it stopped: '' after the last page, else 'time', 'cap' or 'stuck'."""
+    with Next page. Returns why it stopped: '' after the last page, else 'time', 'cap' or 'stuck' (also when a later page
+    has more rows than the first: the first wasn't read whole)."""
     platform = "youtube"
     try:
         if page.eval(YT_PAGE_SIZE_OPEN, timeout=10):
             for _ in range(10):
                 time.sleep(0.3)
-                if page.eval(YT_PAGE_SIZE_PICK, timeout=10):
+                size = page.eval(YT_PAGE_SIZE_PICK, timeout=10)
+                if size:
+                    _resized(page, size, check)
                     break
     except cdp.CDPError:
         pass                                      # 30 a page, then
-    shown = ""
+    shown, full, missed = "", 0, False
     while True:
         check()
         if time.time() >= until:
@@ -306,13 +328,15 @@ def _youtube_pages(page: cdp.Page, step: Callable[[str], None], check: Callable[
         else:
             return "stuck" if shown else ""
         shown = first
+        full = full or len(rows)
+        missed = missed or len(rows) > full
         if got.add(rows):
             step(f"Reading your posts in {SITE[platform]}: {got.said()}")
         if len(got.by_id) >= most:
             return "cap"
         try:
             if not page.eval(YT_NEXT, timeout=10):
-                return ""
+                return "stuck" if missed else ""
         except cdp.CDPError:
             return "stuck"
 

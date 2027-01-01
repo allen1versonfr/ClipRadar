@@ -248,6 +248,15 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube')?.[1]).toMatchObject({ file: path('Opening'), description: edited }))
     fireEvent.click(screen.getByTestId('segv-upload-all-go'))
     await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1', items: [{ file: path('Opening'), title: 'Opening', description: edited }] }))
+    // 6.76.1: still there after leaving the screen, for Upload all too, which never gets another edit's
+    localStorage.setItem('vc_segtyped', JSON.stringify({ ...JSON.parse(localStorage.getItem('vc_segtyped')!), '/v/Segments/Other/x.mp4': { title: 'Other', description: '' } }))
+    cleanup(); calls.length = 0
+    renderIt()
+    const back = (await screen.findAllByTestId('yt-box')).map(b => within(b))
+    expect((back[0]!.getByTestId('ytb-desc') as HTMLTextAreaElement).value).toBe(edited)
+    expect((back[1]!.getByTestId('ytb-title') as HTMLInputElement).value).toBe('The fight')
+    fireEvent.click(screen.getByTestId('segv-upload-all-go'))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1', items: [{ file: path('Opening'), title: 'Opening', description: edited }] }))
   })
   it('5.14.0: music and flagged words are two choices, sent apart', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
