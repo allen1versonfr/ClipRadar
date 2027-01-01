@@ -88,6 +88,11 @@ def stamp(t: float) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
+def chapter_name(text) -> str:
+    """A chapter's name as YouTube takes it: on one line, without < and >."""
+    return " ".join(str(text or "").replace("<", "").replace(">", "").split())[:100]
+
+
 def chapter_text(rows: list) -> str:
     return "\n".join(f"{stamp(t)} {name}" for t, name in rows)
 

@@ -325,7 +325,7 @@ def chapters(n: dict) -> dict:
     parts = n.get("parts") or []
     if not parts:
         return {"text": "", "why": "Clip Radar didn't keep where each clip starts in this one."}
-    rows = [(a, " ".join(str(t or "").replace("<", "").replace(">", "").split())[:100] or f"Clip {i}") for i, (a, _len, t) in enumerate(parts, 1)]
+    rows = [(a, ytclips.chapter_name(t) or f"Clip {i}") for i, (a, _len, t) in enumerate(parts, 1)]
     why = ytclips.chapter_fault(rows, n.get("duration") or 0)
     return {"text": "" if why else ytclips.chapter_text(rows), "why": why}
 

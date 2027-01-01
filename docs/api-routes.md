@@ -178,6 +178,8 @@
 | POST | `/api/segments/undo_add` |
 | POST | `/api/segments/add_many` |
 | POST | `/api/segments/youtube` |
+| POST | `/api/segments/chapters` |
+| POST | `/api/segments/check_chapters` |
 | POST | `/api/segments/youtube_all` |
 | POST | `/api/segments/save` |
 | POST | `/api/segments/delete` |

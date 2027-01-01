@@ -167,7 +167,7 @@ Taken from the real app (6.25.0) on a short cartoon stream drawn for it, with a 
 | 31 Dec | 6.67 | **Live clips keep the payoff**: they run 10 seconds longer, and Live catches half of the moments viewers clipped most, up from a third |
 | 31 Dec | 6.68 | **Open with the payoff**: a TikTok or Short can start on its best two seconds, rewind, then play from the start. It's off until you turn it on |
 | 1 Jan 2027 | 6.73 | **Where a post's views are heading**: from its first hour, Results guesses its views at 7 days as a range that narrows at 3, 6 and 12 hours and 1 day, learns from every post that reaches a week, and says how good its last 30 guesses were |
-| 1 Jan 2027 | 6.74 | **Search whole streams**: everything said on your saved streams and their chat, played from the line, and made into clips or a compilation |
+| 1 Jan 2027 | 6.76 | **Search whole streams**: everything said on your saved streams and their chat, played from the line, and made into clips or a compilation |
 
 ### What's next
 
