@@ -280,6 +280,13 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         import thumbnail
         opts["thumbnail"] = thumbnail.for_upload(it.get("path", ""))    # 6.40.0: a segment's or a compilation's own
     import posting
+    import related
+    try:
+        link = related.chosen(it)
+    except Exception:       # noqa: BLE001  a Short goes up without its link rather than not at all
+        link = None
+    if link:
+        opts["related"] = link
     try:
         with studio_auto.in_background(bool(cfg.get("background"))):
             r = youtube_auto.upload_youtube(it.get("path", ""), t["title"], t["description"], UPLOAD_URL,
@@ -323,7 +330,8 @@ def upload_now(S, job: dict, it: dict, cfg: dict, quiet: bool = False, schedule_
         raise
     outcome.log("upload", "ok", site="youtube", posted=bool(r.get("published")), **({"scheduled": "yes"} if quiet else {}))
     it["yt"].update(auto="scheduled" if r.get("scheduled") else "published" if r.get("published") else "ready", left=r.get("left", ""), took=r.get("took", 0), thumbnail=r.get("thumbnail") or "",
-                    **({"for": r.get("at", "")} if r.get("scheduled") else {}))
+                    **({"for": r.get("at", "")} if r.get("scheduled") else {}),
+                    **({"related_note": related.note(r.get("related") or "failed", link["title"])} if link else {}))
     if r.get("url"):
         performance.track(it, "youtube", r["url"], "youtube_dialog")    # 5.9.0: read from YouTube's dialog
     _save_item(S, it)

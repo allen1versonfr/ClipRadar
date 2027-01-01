@@ -292,7 +292,7 @@ with sync_playwright() as pw:
         }"""))
     cdp.send("Emulation.clearDeviceMetricsOverride")
 
-    # 6.68.1: as it is for someone who uses the app: a box drawn on another video is still in the settings, other videos have
+    # 6.69.1: as it is for someone who uses the app: a box drawn on another video is still in the settings, other videos have
     # taught shapes, and the layout is one without a facecam. Picking one with a facecam shows the webcam, whole, and the
     # old box never, not even while the clip is looked at.
     stale = [0.4, 0.3, 0.2, 0.3]

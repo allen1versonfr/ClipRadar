@@ -1140,7 +1140,7 @@ _FP_JS = r"""(() => {
   const scrub = t => blank(t).replace(/[^\s,.;:!?"'()\[\]{}<>\/\\|_-]+/g, w => own.has(w.toLowerCase().replace(/^[#@]+/, '')) ? '…' : w);
   const shown = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
   const out = {
-    path: location.pathname.split('/').map(p => /^@|^(?=.*\d).{12,}$|^UC[\w-]{20,}$/.test(p) ? '…' : p).join('/'),
+    path: location.pathname.split('/').map((p, i, all) => all[i - 1] === 'video' || /^@|^(?=.*\d).{12,}$|^UC[\w-]{20,}$/.test(p) ? '…' : p).join('/'),
     lang: document.documentElement.lang || '', window: [innerWidth, innerHeight], selectors: {}, marks: [], buttons: [],
   };
   const SEL = {%SELECTORS%};
@@ -1178,7 +1178,7 @@ def _fingerprint_js(selectors: dict) -> str:
 def _site_selectors(site: str) -> dict:
     if site == "youtube":
         return dict(youtube_auto.YT, **youtube_auto.YT_DIALOG, **youtube_auto.YT_LINK, **youtube_auto.YT_SCHEDULE,
-                    **youtube_auto.YT_CHECKS)
+                    **youtube_auto.YT_CHECKS, **youtube_auto.YT_RELATED)
     return dict(SELECTORS, shown_caption=SHOWN_CAPTION, post_now=POST_NOW, **POST_LINK, **SCHEDULE)
 
 
@@ -1245,7 +1245,10 @@ EXPECT = {
                "file": {"caption": True, "shown_caption": True, "post": True, "login": False, "upload_error": False},
                # 5.13.0: with Schedule chosen under When to post (check_page(..., schedule=True))
                "schedule": {"schedule_date": True, "schedule_time": True, "schedule_button": True, "login": False}},
-    "youtube": {"page": {"file": True, "login": False}},
+    "youtube": {"page": {"file": True, "login": False},
+                # 6.69.0: a Short's own page, then with Related video's list open (check_page(..., related=its id))
+                "related": {"related_field": True, "login": False},
+                "related_list": {"related_dialog": True, "related_search": True, "related_card": True}},
 }
 
 
@@ -1267,7 +1270,7 @@ def check_fingerprint(fp: Optional[dict], site: str, stage: str = "page") -> lis
 
 
 def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Callable[[str], None] = lambda s: None,
-               check: Callable[[], None] = lambda: None, schedule: bool = False) -> dict:
+               check: Callable[[], None] = lambda: None, schedule: bool = False, related: str = "") -> dict:
     """Open site's upload page (url) in Clip Radar's browser window and check it, uploading nothing. Returns
     {"site", "url", "signed_in", "page": fingerprint, "results": [(selector, ok, said)], "file": fingerprint or None,
     "file_results": [...], "ok": bool}. Raises StudioError if the window can't be opened or the page doesn't load."""
@@ -1318,7 +1321,13 @@ def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Call
                 out["schedule_results"] = check_fingerprint(out["schedule"], site, "schedule")
             step("Leaving the video behind (the upload page again)")
             _navigate(page, url, check)
-        out["ok"] = out["signed_in"] and all(ok for _, ok, _ in out["results"] + out["file_results"] + out["schedule_results"])
+        if related and out["signed_in"]:
+            step("Opening the Short's page and Related video's list (nothing is picked or saved)")
+            out["related"], out["related_list"], out["related_elements"] = youtube_auto.check_related(port, related, check)
+            out["related_results"] = (check_fingerprint(out["related"], site, "related")
+                                      + check_fingerprint(out["related_list"], site, "related_list"))
+        out["ok"] = out["signed_in"] and all(ok for _, ok, _ in out["results"] + out["file_results"] + out["schedule_results"]
+                                             + out.get("related_results", []))
         return out
     except (cdp.CDPError, OSError) as e:
         raise StudioError("browser", f"Couldn't check the page: {e}") from None
@@ -1385,5 +1394,7 @@ from youtube_auto import (  # noqa: E402,F401
     _UPLOAD_ITEM, _again, _create_menu, _details, _is_studio, _no_language, _refused, _same_page, sending, wait_sent,
     YT_THUMB, THUMB_WAIT, THUMB_LEFT, _put_thumbnail,
     WIZARD, _IN, _inner, _ANYWAY, _GOT_IT, _GO_BACK, _DIALOGS, _OUT_DIALOGS, _ASKED, _SAYS, _CHECKING, GOT_IT_AFTER, CHECKS_AGAIN, CHECKS_GIVE, THUMB_SHOW, _THUMB_BOXES, _THUMB_SHOWS, _THUMB_DONE, _thumbnail,
+    YT_RELATED, _RELATED_BOX, _RELATED_DIALOG, _RELATED_CARDS, _RELATED_DONE, _RELATED_CLOSE, _RELATED_SHOWS, EDIT_URL, RELATED_OPEN, RELATED_SAVE, RELATED_WAIT, _pick_related, _edit_page, _drop_tab,
+    _related_after, check_related,
     LIMIT_FILE, LIMIT_SECONDS, _clock, _limit_path, clear_limit, limit_until, limit_wait, note_limit,
 )

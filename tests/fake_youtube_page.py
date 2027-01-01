@@ -28,6 +28,12 @@ upload page was loaded) and srv.tabs (pages open at once, at most).
     thumb     False: no box for a thumbnail (6.39.0; what went in the box is "thumb" in videos_). 6.52.0: "drops": the first
               one put in is ignored; "loses": it's gone again once who it's for is chosen, once; "never": it's never taken
     create    False: no Create button (the page can only be loaded again)
+    related   6.69.0, where a Short's Related video is: "" (nowhere: no advanced features), "dialog" (the upload dialog's
+              details), "edit" (only on the Short's own page, /video/<id>/edit: srv.edit_url), "words" (as "edit", found by its
+              words alone), "nosave" (that page's Save does nothing), "deaf" (picking a video does nothing)
+    library   [(id, title)]: the channel's videos in its list; what was set is "related" in videos_, by its id
+
+Its elements have the names YouTube's real page had on 2026-12-31 (scripts/studio_check.py --related); "dialog" is a guess.
 """
 
 from __future__ import annotations
@@ -50,6 +56,32 @@ const post = (path, d) => fetch(path, {method: 'POST', body: JSON.stringify(Obje
 post('/open', {});
 addEventListener('pagehide', () => navigator.sendBeacon('/close', JSON.stringify({page: me})));
 const videos = [];
+// a Short's Related video: a field that opens a list of the channel's videos, with a search in it
+function relatedField(picked) {
+  const f = document.createElement(O.related === 'words' ? 'div' : 'ytcp-shorts-content-links-picker');
+  f.innerHTML = '<div><span>Related video</span></div><div class=now></div>'
+    + (O.related === 'words' ? '<button class=open>Edit</button>' : '<ytcp-text-dropdown-trigger id=linked-video-editor-link class=open role=button>Select</ytcp-text-dropdown-trigger>');
+  f.querySelector('.open').onclick = () => setTimeout(() => {
+    const p = document.createElement('ytcp-video-pick-dialog');
+    // closed, YouTube's leaves everything in the page with only the inner box hidden (seen 2026-12-31)
+    const shut = () => { p.querySelector('tp-yt-paper-dialog').style.display = 'none'; };
+    p.innerHTML = '<ytcp-dialog id=inner-dialog><tp-yt-paper-dialog role=dialog><button id=close aria-label=Close>x</button><input placeholder="Search your videos"><div class=cards></div></tp-yt-paper-dialog></ytcp-dialog>';
+    const draw = q => {
+      p.querySelector('.cards').innerHTML = '';
+      for (const [id, title] of O.library.filter(v => q ? v[1].toLowerCase().includes(q.toLowerCase()) : true).slice(0, 2)) {
+        const c = document.createElement('ytcp-entity-card');
+        c.innerHTML = `<img width=40 height=22 src="/vi/${id}/mqdefault.jpg"><span></span>`; c.querySelector('span').innerText = title;
+        c.onclick = () => { shut(); if (O.related === 'deaf') return;
+          f.querySelector('.now').innerText = title; picked(id); };
+        p.querySelector('.cards').append(c);
+      }
+    };
+    p.querySelector('input').oninput = e => setTimeout(() => draw(e.target.value), 200);
+    p.querySelector('#close').onclick = shut;
+    draw(''); document.body.append(p);
+  }, 150);
+  return f;
+}
 function monitor() {
   const m = document.querySelector('ytcp-multi-progress-monitor');
   const busy = videos.filter(v => v.file);
@@ -115,6 +147,7 @@ function dialog() {
     const box = document.createElement('div'), label = document.createElement('span');
     label.innerText = 'Video language'; box.append(label, trig); $('.lang').append(box, list);
   }
+  if (O.related === 'dialog') $('.details').append(relatedField(id => { v.related = id; }));
   const title = d.querySelector('#title-textarea #textbox'), desc = d.querySelector('#description-textarea #textbox');
   $('input[type=file]').addEventListener('change', async e => {
     v.file = e.target.files[0].name.replace(/\.[^.]+$/, '');
@@ -135,7 +168,7 @@ function dialog() {
     $('.details').hidden = true; $('.other').hidden = v.step >= 3; $('.vis').hidden = v.step < 3;
     if (v.step >= 3) { $('#next-button').hidden = true; $('#done-button').hidden = false; }
   };
-  const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, thumb: v.thumb || '', state});
+  const save = state => post('/save', {n: v.n, title: title.innerText, description: desc.innerText, vis: v.vis, kids: v.kids, language: v.language, thumb: v.thumb || '', related: v.related || '', state});
   $('#close-button').onclick = () => { if (v.n && !v.state) { v.state = 'draft'; save('draft'); } d.hidden = true; };
   let deaf = O.deaf_publish, sure = false, gotit = String(O.checks).startsWith('gotit') ? 2 : 0;
   $('#done-button').onclick = async () => {
@@ -188,6 +221,19 @@ dialog();
 </script>"""
 
 
+# a video's own page, opened from Content
+EDIT = PAGE.split("<body>")[0] + r"""<body><h1>Video details</h1><div id=title-textarea><div id=textbox contenteditable=true>A Short</div></div>
+<ytcp-button id=save role=button disabled><button disabled>Save</button></ytcp-button><div id=side></div>
+<script>const id = location.pathname.split('/')[2], save = document.getElementById('save');
+let now = '';
+const can = on => { for (const e of [save, save.querySelector('button')]) e.toggleAttribute('disabled', !on); };
+""" + "const O = %(opts)s;\nfunction relatedField" + PAGE.split("function relatedField")[1].split("function monitor")[0] + r"""
+if (O.related && O.related !== 'dialog') setTimeout(() => document.getElementById('side').append(relatedField(v => { now = v; can(true); })), 300);
+save.querySelector('button').onclick = async () => { if (O.related === 'nosave') return;
+  await fetch('/related', {method: 'POST', body: JSON.stringify({id, related: now})}); can(false); };
+</script>"""
+
+
 class _H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -201,6 +247,9 @@ class _H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
+        if urlparse(self.path).path.startswith("/video/"):
+            self.server.edits += 1
+            return self._send(EDIT % {"opts": json.dumps(self.server.opts)})
         if not urlparse(self.path).path.startswith("/upload"):
             return self._send("not found", code=404)
         self.server.loads += 1
@@ -230,6 +279,8 @@ class _H(BaseHTTPRequestHandler):
                 if v["state"] != "cancelled":
                     v.update({k: x for k, x in d.items() if k not in ("page", "n")})
                     v["times"] = v.get("times", 0) + (d["state"] == "published")
+            elif self.path == "/related":
+                s.videos_[int(d["id"].removeprefix("video")) - 1]["related"] = d["related"]
             elif self.path == "/gotit":
                 s.gotit += 1
             elif self.path == "/sent":
@@ -238,13 +289,14 @@ class _H(BaseHTTPRequestHandler):
 
 
 def start(language: str = "ok", send: float = 1.0, limit: int = 0, late: bool = False, create: bool = True,
-          checks=False, deaf_publish: int = 0, thumb=True, next: str = ""):
+          checks=False, deaf_publish: int = 0, thumb=True, next: str = "", related: str = "", library=()):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
     srv.daemon_threads = True
     srv.opts = {"language": language, "send": send, "limit": limit, "late": late, "create": create,
-                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb, "next": next}
-    srv.gotit = 0
+                "checks": checks, "deaf_publish": deaf_publish, "thumb": thumb, "next": next, "related": related, "library": list(library)}
+    srv.gotit = srv.edits = 0
     srv.lock, srv.videos_, srv.open, srv.loads, srv.tabs = threading.Lock(), [], set(), 0, 0
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
+    srv.edit_url = f"http://127.0.0.1:{srv.server_address[1]}/video/{{id}}/edit"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

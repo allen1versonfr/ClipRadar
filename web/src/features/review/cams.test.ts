@@ -33,7 +33,7 @@ describe('looking for the facecam (6.52.1)', () => {
     expect(starts).toEqual([1, 4])
     expect(result.current.loading).toBe(false)
   })
-  it('6.68.1: with the Layout tab open the boxes are looked for before a facecam layout is picked, and a face look never stands in for them', async () => {
+  it('6.69.1: with the Layout tab open the boxes are looked for before a facecam layout is picked, and a face look never stands in for them', async () => {
     vi.useFakeTimers()
     const layouts: string[] = [], answer: Array<(cams: unknown[]) => void> = []
     vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) => new Promise(ok => {

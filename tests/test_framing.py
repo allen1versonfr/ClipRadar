@@ -335,7 +335,7 @@ if _ff and framing.available():
     first = framing.suggest(vid, 60.0, cache_dir=d)
     check("Auto-frame's look is saved (with where the person and other faces are)", first.get("v") == framing.LOOK_V and first.get("layout") == "split"
           and framing.suggest(vid, 60.0, cache_dir=d) == first, first)
-    # 6.68.1: a live stream's moments are videos in one folder: each has its own facecam, not the first one's
+    # 6.69.1: a live stream's moments are videos in one folder: each has its own facecam, not the first one's
     other = os.path.join(d, "moment_0002.mp4")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", vid, "-vf", "hflip", "-c:v", "libx264", "-preset", "ultrafast", other], check=True)
     second = framing.suggest(other, 60.0, cache_dir=d)

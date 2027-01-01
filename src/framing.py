@@ -884,7 +884,7 @@ def suggest(video: str, duration: float, cache_dir: str = "") -> dict:
     """What layout fits this video: a facecam in a corner (Cam + game), a person filling the frame
     (follow the face), or neither (whole frame). Cached next to the video. Opening a video starts this in the
     background (warm), so pressing Auto-frame usually finds it done; one look per video at a time."""
-    # a file for each video: a live stream's moments share a folder, and all got the first one's answer (6.68.1)
+    # a file for each video: a live stream's moments share a folder, and all got the first one's answer (6.69.1)
     cpath = os.path.join(cache_dir, f"framing_{os.path.splitext(os.path.basename(video))[0]}.json") if cache_dir else ""
     with _lock:
         lk = _suggest_locks.setdefault(cpath or video, threading.Lock())

@@ -384,7 +384,9 @@ jobs:
           python tests/test_studio_check.py
           python tests/test_studio_list.py
           python tests/test_youtube_auto.py
+          python tests/test_related.py          # 6.69.0: the long video a Short links to
           python tests/test_youtube_dialog.py
+          python tests/test_youtube_related.py  # 6.69.0: a Short's Related video, on the stand-in
           python tests/test_post_all.py          # 6.31.0: Upload all, Shorts and TikTok with nobody touching them
           python tests/test_studio_handoff.py
           python tests/test_web_schedule.py

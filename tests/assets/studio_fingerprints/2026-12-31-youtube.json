@@ -1,0 +1,624 @@
+{
+ "taken": "2026-12-31 19:13",
+ "site": "youtube",
+ "url": "https://www.youtube.com/upload",
+ "source": "studio_check",
+ "signed_in": true,
+ "ok": true,
+ "page": {
+  "path": "/channel/…/videos/upload",
+  "lang": "en",
+  "window": [
+   1475,
+   974
+  ],
+  "selectors": {
+   "file": {
+    "match": true,
+    "visible": false,
+    "enabled": true
+   },
+   "login": {
+    "match": false
+   },
+   "title": {
+    "match": false
+   },
+   "description": {
+    "match": false
+   },
+   "kids_no": {
+    "match": false
+   },
+   "kids_yes": {
+    "match": false
+   },
+   "more": {
+    "match": false
+   },
+   "tags": {
+    "match": false
+   },
+   "next": {
+    "match": false
+   },
+   "visibility": {
+    "match": false
+   },
+   "done": {
+    "match": false
+   },
+   "published": {
+    "match": false
+   },
+   "link": {
+    "match": false
+   },
+   "schedule_option": {
+    "match": false
+   },
+   "schedule_date": {
+    "match": false
+   },
+   "schedule_time": {
+    "match": false
+   },
+   "schedule_button": {
+    "match": false
+   },
+   "checks_dialog": {
+    "match": false
+   },
+   "publish_anyway": {
+    "match": false
+   },
+   "got_it": {
+    "match": false
+   },
+   "related_field": {
+    "match": false
+   },
+   "related_dialog": {
+    "match": false
+   },
+   "related_search": {
+    "match": false
+   },
+   "related_card": {
+    "match": false
+   },
+   "related_save": {
+    "match": false
+   }
+  },
+  "marks": [],
+  "buttons": [
+   "Close",
+   "Collapse menu",
+   "Skip navigation",
+   "Clear",
+   "Search",
+   "Help",
+   "Notifications",
+   "Ask Studio",
+   "Create",
+   "",
+   "",
+   "Settings",
+   "Send feedback",
+   "",
+   "",
+   "Edit",
+   "Edit",
+   "Add to playlist",
+   "Add to playlist",
+   "More actions",
+   "More actions",
+   "Close",
+   "Learn more",
+   "Date",
+   "Views",
+   "Learn more",
+   "Learn more",
+   "Retry",
+   "Retry",
+   "Send Feedback",
+   "Close",
+   "Select files",
+   "Retry",
+   "Back",
+   "Next",
+   "Save"
+  ],
+  "dialogs": [
+   {
+    "tag": "ytcp-dialog",
+    "id": "dialog",
+    "in": "ytcp-permanent-operational-error-manager",
+    "buttons": []
+   },
+   {
+    "tag": "ytcp-uploads-dialog",
+    "id": "",
+    "in": "body",
+    "buttons": []
+   }
+  ],
+  "site": "youtube",
+  "version": "6.68.0"
+ },
+ "file": null,
+ "related": {
+  "path": "/…/…/edit",
+  "lang": "en",
+  "window": [
+   1475,
+   974
+  ],
+  "selectors": {
+   "file": {
+    "match": true,
+    "visible": false,
+    "enabled": true
+   },
+   "login": {
+    "match": false
+   },
+   "title": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "description": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "kids_no": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "kids_yes": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "more": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "tags": {
+    "match": false
+   },
+   "next": {
+    "match": false
+   },
+   "visibility": {
+    "match": false
+   },
+   "done": {
+    "match": true,
+    "visible": true,
+    "enabled": false
+   },
+   "published": {
+    "match": false
+   },
+   "link": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "schedule_option": {
+    "match": false
+   },
+   "schedule_date": {
+    "match": false
+   },
+   "schedule_time": {
+    "match": false
+   },
+   "schedule_button": {
+    "match": false
+   },
+   "checks_dialog": {
+    "match": false
+   },
+   "publish_anyway": {
+    "match": false
+   },
+   "got_it": {
+    "match": false
+   },
+   "related_field": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "related_dialog": {
+    "match": false
+   },
+   "related_search": {
+    "match": false
+   },
+   "related_card": {
+    "match": false
+   },
+   "related_save": {
+    "match": true,
+    "visible": true,
+    "enabled": false
+   }
+  },
+  "marks": [],
+  "buttons": [
+   "Close",
+   "Collapse menu",
+   "Skip navigation",
+   "Clear",
+   "Search",
+   "Help",
+   "Notifications",
+   "Ask Studio",
+   "Create",
+   "",
+   "",
+   "Settings",
+   "Send feedback",
+   "Undo changes",
+   "Save",
+   "Options",
+   "Close",
+   "Revert to RSS",
+   "Revert to RSS",
+   "Revert to RSS",
+   "A catchy … can help you hook …",
+   "Experiments",
+   "The following suggestions were",
+   "… all",
+   "Options",
+   "…",
+   "…",
+   "…",
+   "Writing descriptions with keyw",
+   "Created for you",
+   "AI-generated thumbnail",
+   "Upload file",
+   "Learn more",
+   "Uploading…",
+   "Options",
+   "Select … …",
+   "",
+   "Options",
+   "Experiments",
+   "Test"
+  ],
+  "dialogs": [
+   {
+    "tag": "ytcp-dialog",
+    "id": "dialog",
+    "in": "ytcp-permanent-operational-error-manager",
+    "buttons": []
+   },
+   {
+    "tag": "ytcp-dialog",
+    "id": "dialog",
+    "in": "ytcp-rss-…-sync-state-dialog",
+    "buttons": []
+   }
+  ],
+  "site": "youtube",
+  "version": "6.68.0"
+ },
+ "related_list": {
+  "path": "/…/…/edit",
+  "lang": "en",
+  "window": [
+   1475,
+   974
+  ],
+  "selectors": {
+   "file": {
+    "match": true,
+    "visible": false,
+    "enabled": true
+   },
+   "login": {
+    "match": false
+   },
+   "title": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "description": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "kids_no": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "kids_yes": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "more": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "tags": {
+    "match": false
+   },
+   "next": {
+    "match": false
+   },
+   "visibility": {
+    "match": false
+   },
+   "done": {
+    "match": true,
+    "visible": true,
+    "enabled": false
+   },
+   "published": {
+    "match": false
+   },
+   "link": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "schedule_option": {
+    "match": false
+   },
+   "schedule_date": {
+    "match": false
+   },
+   "schedule_time": {
+    "match": false
+   },
+   "schedule_button": {
+    "match": false
+   },
+   "checks_dialog": {
+    "match": false
+   },
+   "publish_anyway": {
+    "match": false
+   },
+   "got_it": {
+    "match": false
+   },
+   "related_field": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "related_dialog": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "related_search": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "related_card": {
+    "match": true,
+    "visible": true,
+    "enabled": true
+   },
+   "related_save": {
+    "match": true,
+    "visible": true,
+    "enabled": false
+   }
+  },
+  "marks": [],
+  "buttons": [
+   "Close",
+   "Collapse menu",
+   "Skip navigation",
+   "Clear",
+   "Search",
+   "Help",
+   "Notifications",
+   "Ask Studio",
+   "Create",
+   "",
+   "",
+   "Settings",
+   "Send feedback",
+   "Undo changes",
+   "Save",
+   "Options",
+   "Close",
+   "Revert to RSS",
+   "Revert to RSS",
+   "Revert to RSS",
+   "A catchy … can help you hook …",
+   "Experiments",
+   "… following suggestions were",
+   "… all",
+   "Options",
+   "…",
+   "…",
+   "…",
+   "Writing descriptions … keyw",
+   "Created … you",
+   "AI-generated thumbnail",
+   "Upload file",
+   "Learn …",
+   "Uploading…",
+   "Options",
+   "Select … …",
+   "",
+   "Options",
+   "Experiments",
+   "Test"
+  ],
+  "dialogs": [
+   {
+    "tag": "ytcp-dialog",
+    "id": "dialog",
+    "in": "ytcp-permanent-operational-error-manager",
+    "buttons": []
+   },
+   {
+    "tag": "ytcp-dialog",
+    "id": "dialog",
+    "in": "ytcp-rss-…-sync-state-dialog",
+    "buttons": []
+   },
+   {
+    "tag": "ytcp-dialog",
+    "id": "inner-dialog",
+    "in": "ytcp-…-pick-dialog",
+    "buttons": [
+     "close: Close"
+    ]
+   },
+   {
+    "tag": "tp-yt-paper-dialog",
+    "id": "dialog",
+    "in": "ytcp-dialog",
+    "buttons": [
+     "close: Close"
+    ]
+   }
+  ],
+  "site": "youtube",
+  "version": "6.68.0"
+ },
+ "related_elements": [
+  "button-view-model",
+  "iron-a11y-keys",
+  "lottie-component",
+  "snackbar-container",
+  "tp-yt-iron-a11y-announcer",
+  "tp-yt-iron-overlay-backdrop",
+  "tp-yt-iron-overlay-backdrop#backdrop",
+  "tp-yt-iron-overlay-backdrop#nav-backdrop",
+  "tp-yt-paper-dialog#dialog",
+  "tp-yt-paper-icon-item",
+  "tp-yt-paper-icon-item#send-feedback-item",
+  "tp-yt-paper-icon-item#settings-item",
+  "tp-yt-paper-progress#sliderBar",
+  "tp-yt-paper-radio-button",
+  "tp-yt-paper-radio-group",
+  "tp-yt-paper-ripple",
+  "tp-yt-paper-slider#volume-slider",
+  "tp-yt-paper-spinner-lite",
+  "tp-yt-paper-tab#search-yours-tab",
+  "tp-yt-paper-tabs#tabs",
+  "yt-animated-asset-view-model",
+  "yt-ephemeral-actions",
+  "yt-icon",
+  "yt-icon#add-photo-icon",
+  "yt-icon#help-icon",
+  "yt-icon#privacy-icon",
+  "yt-icon#right-icon",
+  "yt-img-shadow",
+  "yt-network-manager#inner-network-manager",
+  "yt-tooltip",
+  "yt-touch-feedback-shape",
+  "ytcp-a11y-announcer",
+  "ytcp-account-linking-dialog-trigger",
+  "ytcp-animatable",
+  "ytcp-animatable#page-title",
+  "ytcp-animatable#video-editor",
+  "ytcp-app",
+  "ytcp-badge",
+  "ytcp-banner",
+  "ytcp-button",
+  "ytcp-button#ask-studio-button",
+  "ytcp-button#discard",
+  "ytcp-button#save",
+  "ytcp-button#toggle-button",
+  "ytcp-button-shape",
+  "ytcp-creator-chat-spark",
+  "ytcp-creator-chat-trigger",
+  "ytcp-dialog#dialog",
+  "ytcp-dialog#inner-dialog",
+  "ytcp-dialog-manager",
+  "ytcp-dropdown-trigger",
+  "ytcp-entity-card",
+  "ytcp-entity-page#entity-page",
+  "ytcp-entity-page-header",
+  "ytcp-form-input-container#container",
+  "ytcp-header",
+  "ytcp-help",
+  "ytcp-home-button",
+  "ytcp-html5-video-player",
+  "ytcp-html5-video-source#video-source",
+  "ytcp-icon-button",
+  "ytcp-icon-button#close",
+  "ytcp-icon-button#fullscreen-icon-button",
+  "ytcp-icon-button#overflow-menu-button",
+  "ytcp-icon-button#play-button",
+  "ytcp-icon-button#select-button",
+  "ytcp-icon-button#volume-icon-button",
+  "ytcp-img-with-fallback",
+  "ytcp-inbox-trigger",
+  "ytcp-legacy-dialog-manager",
+  "ytcp-metadata-suggestions-container",
+  "ytcp-navigation-drawer#nav-drawer",
+  "ytcp-nitrate",
+  "ytcp-omnisearch",
+  "ytcp-overlay-with-link",
+  "ytcp-permanent-operational-error-manager",
+  "ytcp-popup-container",
+  "ytcp-rss-video-sync-state-dialog#video-sync-state-dialog",
+  "ytcp-send-feedback-button",
+  "ytcp-shorts-content-links-picker",
+  "ytcp-social-suggestion-input#input",
+  "ytcp-social-suggestions-textbox#description-textarea",
+  "ytcp-social-suggestions-textbox#title-textarea",
+  "ytcp-sticky-header",
+  "ytcp-text-dropdown-trigger",
+  "ytcp-text-dropdown-trigger#linked-video-editor-link",
+  "ytcp-text-dropdown-trigger#subtitles-editor-link",
+  "ytcp-text-menu#overflow-menu",
+  "ytcp-thumbnail",
+  "ytcp-thumbnail-editor",
+  "ytcp-thumbnail-uploader",
+  "ytcp-toast-manager",
+  "ytcp-top-banner",
+  "ytcp-top-banner#top-banner",
+  "ytcp-ve",
+  "ytcp-video-autogenerated-thumbnails-editor",
+  "ytcp-video-custom-still-editor",
+  "ytcp-video-description#description-container",
+  "ytcp-video-details-section#edit",
+  "ytcp-video-info",
+  "ytcp-video-metadata-editor#video-metadata-editor",
+  "ytcp-video-metadata-editor-basics#basics",
+  "ytcp-video-metadata-editor-sidepanel",
+  "ytcp-video-metadata-notices",
+  "ytcp-video-metadata-playlists",
+  "ytcp-video-metadata-visibility",
+  "ytcp-video-notices",
+  "ytcp-video-overflow-menu#video-overflow-menu",
+  "ytcp-video-pick-dialog",
+  "ytcp-video-pick-dialog-contents",
+  "ytcp-video-player#video-player",
+  "ytcp-video-player-controls#video-player",
+  "ytcp-video-player-timeline#timeline",
+  "ytcp-video-player-timestamp",
+  "ytcp-video-thumbnail-editor",
+  "ytcp-video-title",
+  "ytcp-warm-welcome",
+  "ytd-topbar-menu-button-renderer",
+  "ytkc-made-for-kids-select",
+  "ytls-apiary-network-manager",
+  "ytsp-sponsors-only-video-post-manager"
+ ]
+}
