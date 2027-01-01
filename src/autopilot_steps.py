@@ -125,7 +125,9 @@ def cleanup_start(ctx: Ctx):
 
 def views_start(ctx: Ctx):
     """5.9.0: the view collector (performance.py)."""
+    import live_glue
     import performance
+    import related_old
     import server
     with server.queue_lock:
         items = list(server.queue)
@@ -137,6 +139,7 @@ def views_start(ctx: Ctx):
     # 5.10.0: the clips whose post's link is needed, to look for on the account's profile (performance.find_links)
     performance.ITEMS = lambda: list(server.queue) + performance.external_items()
     performance.ON_CHANGE = server.save_queue_soon
+    related_old.BUSY = lambda: bool(live_glue.live_list())
     performance.start()
 
 

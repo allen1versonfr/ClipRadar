@@ -204,9 +204,13 @@ _RELATED_CLOSE = (f"([...(({_RELATED_DIALOG}) || document.createElement('i')).qu
                   f"e.getClientRects().length && (/close|cancel/i.test(e.id) || /^(close|cancel)$/i.test({_SAYS}(e)))) || null)")
 # what the field shows, to see that a pick was taken
 _RELATED_SHOWS = f"(b => !b ? '' : [b.innerText, ...[...b.querySelectorAll('img')].map(i => i.src)].join('|'))({_RELATED_BOX})"
+# ... and the video set there now, as the real page said it on 2026-12-31: its title, or "None" (no picture, and no id)
+_RELATED_NOW = rf"(b => !b ? '' : (b.innerText || '').trim().replace(/^related video\s*/i, '').trim())({_RELATED_BOX})"
+_RELATED_HAS = f"(t => !!t && !/^none$/i.test(t))({_RELATED_NOW})"
 EDIT_URL = "https://studio.youtube.com/video/{id}/edit"
 RELATED_OPEN = 45            # seconds the Short's own page gets to load
 RELATED_SAVE = 20            # seconds that page gets to save it
+HAS_WAIT = 3                 # seconds a video that's set already gets to show, before "None" is believed
 RELATED_WAIT = 8             # seconds each of the field, its list and a search in it gets
 LINK_WAIT = 10               # seconds the link gets to show after the title box
 NEXT_WAIT = 90               # seconds Next has, in all, to get to the visibility step (it was 4 presses, 6 s each)
@@ -714,11 +718,17 @@ def _thumbnail(page: cdp.Page, path: str, step: Callable[[str], None], check: Ca
     return THUMB_LEFT
 
 
-def _pick_related(page: cdp.Page, want: dict, check: Callable[[], None], seconds: float) -> str:
+def _pick_related(page: cdp.Page, want: dict, check: Callable[[], None], seconds: float, keep: bool = False) -> str:
     """Related video set to want ({"id", "title"}) on the page that's open: "set", "missing" (no such field), "not listed" (the
-    list hasn't that video) or "failed". Its list is always closed again: left open, it would cover Next and Publish."""
+    list hasn't that video) or "failed". Its list is always closed again: left open, it would cover Next and Publish.
+    keep (6.71.0): a video that's there already stays: "had"."""
     if not studio_auto._wait(page, studio_auto._shown(YT_RELATED["related_field"]), seconds, check):
         return "missing"
+    if keep:
+        if studio_auto._wait(page, _RELATED_HAS, HAS_WAIT, check):
+            return "had"
+        if not page.eval(_RELATED_NOW, timeout=10):
+            return "failed"         # it doesn't say: left alone
     before = page.eval(_RELATED_SHOWS, timeout=10) or ""
     if want["id"] in before:
         return "set"
@@ -771,7 +781,7 @@ def _drop_tab(port: int, page: cdp.Page) -> None:
     cdp.close_tab(port, page.id)
 
 
-def _related_after(port: int, url: str, want: dict, step: Callable[[str], None], check: Callable[[], None]) -> str:
+def _related_after(port: int, url: str, want: dict, step: Callable[[str], None], check: Callable[[], None], keep: bool = False) -> str:
     """Related video on the Short's own page, once it's out: what _pick_related says, "set" only when the page saved it. The
     Short is out already, so nothing here is ever an error of the upload."""
     m = re.search(r"(?:shorts/|v=|youtu\.be/|/video/)([\w-]{11})(?![\w-])", url or "")
@@ -781,7 +791,7 @@ def _related_after(port: int, url: str, want: dict, step: Callable[[str], None],
     page, got = None, "failed"
     try:
         page = _edit_page(port, m[1], check)
-        got = _pick_related(page, want, check, RELATED_WAIT)
+        got = _pick_related(page, want, check, RELATED_WAIT, keep)
         if got == "set" and page.eval(studio_auto._enabled(YT_RELATED["related_save"]), timeout=10):
             saved = _click(page, YT_RELATED["related_save"]) and \
                 studio_auto._wait(page, f"!({studio_auto._enabled(YT_RELATED['related_save'])})", RELATED_SAVE, check)
@@ -790,7 +800,7 @@ def _related_after(port: int, url: str, want: dict, step: Callable[[str], None],
             got = "failed"                  # picked, and nothing to save it with
     except Exception:       # noqa: BLE001  also a cancel: the Short is published, and that's what the upload says
         got = "failed"
-    if got != "set":
+    if got not in ("set", "had"):
         studio_auto._record_failure("youtube", studio_auto.StudioError("related", f"Related video: {got}"),
                                     studio_auto.fingerprint(page, "youtube", private=(want["title"],)) if page else None)
     if page is not None:

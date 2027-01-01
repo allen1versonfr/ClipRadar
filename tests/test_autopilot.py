@@ -379,8 +379,8 @@ try:
     check("12: no such clip: None", server.autopilot_record(pid, 9) is None and server.autopilot_record("nope", 1) is None)
     server.projects[pid] = {"clips": [clean, flagged], "gems": []}
     server.threading = server._real_threading          # the HTTP server runs on its own thread
-    PORT = 7993
-    srv, _url = server.start(PORT)
+    srv, _url = server.start(7993)
+    PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
     def get(path):
         c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=20)

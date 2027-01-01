@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -191,6 +192,14 @@ wide = render(3, youtube=True)
 settled()
 both = [x["id"] for x in server.queue if x["clip_id"] == 3]
 check("a clip and its YouTube edit share one", len(both) == 2 and len({widebackup.files().get(x) for x in both}) == 1 and wide["id"] in widebackup.files(), both)
+
+# 6.71.0: read while the list was being saved, Windows refused it, and it looked as if nothing was waiting
+read = threading.Thread(target=widebackup.waiting)
+with widebackup._lock:
+    read.start()
+    read.join(0.5)
+    check("what's waiting is read after a save, not during one", read.is_alive())
+read.join(10)
 
 # ---- waiting for a game, and what waits for it
 game, real_make, began = [False], widebackup.make, []

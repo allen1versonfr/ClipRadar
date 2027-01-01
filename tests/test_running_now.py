@@ -44,8 +44,8 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-PORT = 7994
-srv, url = server.start(PORT)
+srv, url = server.start(7994)
+PORT = srv.server_address[1]      # the one it got: another run may have 7994
 
 
 def call(method, path, obj=None):

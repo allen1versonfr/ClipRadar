@@ -115,6 +115,13 @@ export const RelatedView = z.object({ short: z.boolean(), match: z.string(), rel
   options: z.array(z.object({ id: z.string(), title: z.string(), kind: z.string() })) })
 export type RelatedView = z.infer<typeof RelatedView>
 
+/** 6.71.0: GET /api/related/old (src/related_old.py): your uploaded Shorts, the long video each would link to, and the run */
+export const OldShorts = z.object({
+  shorts: z.array(z.object({ id: z.string(), title: z.string(), url: z.string(), match: z.string(), state: z.string() })),
+  options: RelatedView.shape.options,
+  job: z.object({ running: z.boolean(), step: z.string().default(''), at: z.number().default(0), total: z.number().default(0), error: z.string().default('') }) })
+export type OldShorts = z.infer<typeof OldShorts>
+
 /** 5.11.0, scheduled posting (src/poster.py view, src/schedule.py): one post */
 export const SchedPost = z.looseObject({
   id: z.string(), item: z.string(), platform: z.enum(['tiktok', 'shorts']).catch('tiktok'),

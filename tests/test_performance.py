@@ -216,6 +216,14 @@ P.track(restored, "youtube", "https://www.youtube.com/watch?v=AbcDef12345", "you
 vod = P.results([])["items"][0]
 check("an uploaded VOD is labeled in Results and uses its watch page",
       vod["kind"] == "vod" and "/watch?v=" in vod["url"])
+# 6.71.0: YouTube's window still showed the video before, and its link was taken for the next one's too
+after = P.external_item("/tmp/the-next.mp4", "segment", "The next one", 10846)
+P.track(after, "youtube", how="by_hand")
+P.track(after, "youtube", "https://www.youtube.com/watch?v=AbcDef12345", "youtube_dialog")
+check("a link another upload has isn't taken: its own is asked for", after["posts"]["youtube"]["state"] == "needed"
+      and not after["posts"]["youtube"].get("key") and upload["id"] == P._load()["posts"]["youtube:AbcDef12345"]["item"], after["posts"])
+P.track(restored, "youtube", "https://youtu.be/AbcDef12345", "youtube_dialog")
+check("the upload it belongs to keeps it", restored["posts"]["youtube"]["key"] == "youtube:AbcDef12345", restored["posts"])
 
 # ---------------------------------------------------------------- rate limits
 fresh()
@@ -690,8 +698,8 @@ import server  # noqa: E402
 import render_queue  # noqa: E402
 
 fresh()
-PORT = 7993
-srv, _ = server.start(PORT)
+srv, _ = server.start(7993)
+PORT = srv.server_address[1]      # the one it got: another run may have 7993
 
 
 def post_api(path, obj):

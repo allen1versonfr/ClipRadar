@@ -94,6 +94,16 @@ try:
     r = youtube_auto.upload_youtube(video, "T3", "", srv.url, lambda s: None, opts=dict(choices, publish=False, related=want))
     check("6.69.0: one left for you to publish: Related video is left too, and said so", not r.get("published") and r.get("related") == "failed" and srv.edits == 1, r)
 
+    # 6.71.0: a Short that's up already: what's set there stays
+    for had, got_ in (("otherAAAAAA", "had"), (want["id"], "had"), ("?", "failed"), ("", "set")):
+        srv.shutdown()
+        srv = fake_youtube_page.start(related="edit", library=first, had=had)
+        srv.videos_.append({"related": had})
+        youtube_auto.EDIT_URL = srv.edit_url
+        got = youtube_auto._related_after(studio_auto.open_browser(srv.url), "https://youtube.com/shorts/video000001", want, lambda s: None, lambda: None, keep=True)
+        check(f"6.71.0: an old Short with {had or 'no video'} set: {got_}", got == got_ and srv.videos_[0]["related"] == (had or want["id"]), (got, srv.videos_))
+    srv.videos_[0]["related"] = want["id"]
+
     # the check on the owner's PC: looks, and changes nothing
     code = studio_check.main(["--site", "youtube", "--url", srv.url, "--related", "https://youtube.com/shorts/video000001", "--save-dir", tmp, "--wait", "20"])
     saved = next((json.load(open(os.path.join(tmp, n), encoding="utf-8")) for n in os.listdir(tmp) if n.endswith("-youtube.json")), {})

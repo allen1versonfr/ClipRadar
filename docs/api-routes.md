@@ -45,6 +45,7 @@
 | GET | `/api/history/posted-in` |
 | GET | `/api/posted-before` |
 | GET | `/api/related` |
+| GET | `/api/related/old` |
 | GET | `/api/schedule` |
 | GET | `/api/schedule/best_times` |
 | GET | `/api/queue/summary` |
@@ -123,6 +124,7 @@
 | POST | `/api/performance/relink` |
 | POST | `/api/performance/takedown` |
 | POST | `/api/performance/check` |
+| POST | `/api/related/old` |
 | POST | `/api/performance/studio` |
 | POST | `/api/title-emotes/pick` |
 | POST | `/api/spelling/check` |
