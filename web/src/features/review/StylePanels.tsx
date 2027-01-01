@@ -243,13 +243,16 @@ const CAM_TRACK: Array<[string, string, string]> = [
     + 'Fix a box by dragging: Clip Radar remembers how you cut it for this streamer. Where no face is found, the box you drew is used.'],
   ['off', 'Fixed', 'The box stays exactly where you draw it, in every clip.']]
 
-export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, camsBusy = false, onFix }: {
+export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, framePresets, trackNote, onSavePresets, wideOnly = false, cams = null, near = null, camsBusy = false, onFix }: {
   opts: RenderOpts; set: SetOpts; pid: string; frameAt: number; frameUrl?: string | undefined
   /** a picture of the clip, for the Look choices */
   thumb?: string; framePresets: Preset[]; trackNote: string
   onSavePresets: (list: Preset[]) => Promise<void>
   /** what Clip Radar found over this clip (cams.ts), whether it's still looking, and sending it a correction */
-  cams?: Cams | null; camsBusy?: boolean; onFix?: (f: Fix, show?: (segs: CamSeg[]) => CamSeg[]) => void
+  cams?: Cams | null; camsBusy?: boolean
+  /** until they're found: where the nearest clip had them (cams.ts) */
+  near?: CamSeg[] | null
+  onFix?: (f: Fix, show?: (segs: CamSeg[]) => CamSeg[]) => void
   /** the YouTube edit (5.4): always 16:9, so the shape isn't offered */
   wideOnly?: boolean
 }) {
@@ -260,9 +263,10 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
   const lay = layoutOf(opts), beside = lay === 'cam' && opts.aspect === '16:9'
   // Follow by itself: the boxes found at the frame shown; the drawn ones when there are none (or it's Fixed)
   const shownAt = Math.round(frameAt * 10) / 10, auto = followsCams(opts)
-  const seg = auto && onFix ? camsAt(cams?.segs, shownAt) : null
+  const seg = auto && onFix ? camsAt(cams?.segs ?? near, shownAt) : null
+  const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.67.1)
   const [draft, setDraft] = useState<number[] | null>(null)          // a found box being dragged
-  const rects = seg ? boxesAt(seg, shownAt) : camRects(opts)
+  const rects = seg ? boxesAt(seg, shownAt) : looking ? [] : camRects(opts)
   // which facecam the box you drag is for (Cam 1 is `cam`, the others are `cams`)
   const [camAt, setCamAt] = useState(0)
   const ci = Math.min(camAt, rects.length - 1), cam = draft ?? rects[ci]!
@@ -357,7 +361,7 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
         <div className="fld">Facecam
           {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => { setDraft(null); set({ cam_track: v }) }} />}
           <div ref={picker} className="rv-picker" data-testid="rv-picker"
-               onPointerDown={e => { if (!image) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
+               onPointerDown={e => { if (!image || looking) return; const [x, y] = rel(e); drag.current = { x, y, prev: cam.slice() }; picker.current!.setPointerCapture?.(e.pointerId) }}
                onPointerMove={e => {
                  const d = drag.current
                  if (!d) return
@@ -367,7 +371,7 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
                onPointerUp={() => {
                  const d = drag.current
                  drag.current = undefined
-                 if (!d) return
+                 if (!d || looking) return
                  const small = cam[2]! < 0.03 || cam[3]! < 0.03
                  if (seg) {
                    const f = !small && draft ? moveFix(seg, ci, draft) : null
@@ -392,7 +396,7 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
             {rects.length > 1 && rects.map((_, i) => (
               <button key={i} className={`btn sm${i === ci ? ' on' : ''}`} aria-pressed={i === ci} onClick={() => setCamAt(i)}>Cam {i + 1}</button>
             ))}
-            {rects.length < MAX_CAMS && (
+            {!looking && rects.length < MAX_CAMS && (
               <Tip text="One more box, for someone on another camera (up to 4). Drag it onto their camera. On Cam only, the cameras fill the whole frame together." wide>
                 <button className="btn sm" data-testid="rv-add-cam" onClick={addCam}>Add a facecam</button>
               </Tip>
@@ -405,10 +409,10 @@ export function LayoutPanel({ opts, set, pid, thumb = '', frameUrl, frameAt, fra
             )}
           </span>
           {auto && onFix && <span className="hint" role="status" data-testid="rv-cams-note">{camsNote(cams, camsBusy)}</span>}
-          <span className="hint">{rects.length > 1
+          {!looking && <span className="hint">{rects.length > 1
             ? `${seg ? 'To fix a box, drag a new one' : 'Drag a box'} around camera ${ci + 1}. ${lay === 'split' ? 'The cameras sit side by side above the game.' : beside ? 'The cameras sit side by side.' : 'The cameras are stacked, one above the other.'}`
             : seg ? 'Not right? Drag a new box around the camera. It holds for every clip where the camera is there.'
-              : 'Drag a box around your camera. Two people on camera? Add a facecam for each.'}</span>
+              : 'Drag a box around your camera. Two people on camera? Add a facecam for each.'}</span>}
           {lay === 'split' && <Range label="Camera height" value={Math.round(Number(opts.cam_height) * 100)} min={20} max={50}
                                      out={`${Math.round(Number(opts.cam_height) * 100)}%`} onChange={v => set({ cam_height: v / 100 })} />}
         </div>

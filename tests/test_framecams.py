@@ -79,23 +79,18 @@ check("the box changes when the camera does, in the clip's own time", [s["t"] fo
       and inside(segs[0]["rects"][0], A) and inside(segs[1]["rects"][0], B), segs)
 check("a clip after the move has only the new place", len(fc.resolve(raw, 125.0, 140.0)) == 1)
 mine = [0.02, 0.62, 0.2, 0.36]
-segs = fc.resolve(raw, 100.0, 140.0, [mine])
-check("a box you drew stays while the camera's in it, and is left once it moves", segs[0]["rects"] == [mine]
-      and segs[0]["src"] == ["yours"] and segs[1]["src"] == ["auto"], segs)
-check("nothing found: no boxes, so Layout's are used", fc.resolve({"cams": [], "segs": []}, 0, 30, [mine]) == [])
+check("nothing found: no boxes, so Layout's are used", fc.resolve({"cams": [], "segs": []}, 0, 30) == [])
 # 6.26.0: never the whole screen as a facecam
 CLOSE = (0.5, 0.45, 0.3, 0.6)
 for nm, c_ in (("close", CLOSE), ("sitting back", (0.5, 0.4, 0.16, 0.36)), ("off to a side", (0.2, 0.5, 0.25, 0.5))):
     b_ = fc.auto_box(c_)
     check(f"a full-screen camera, {nm}: a box around the person, not the whole screen", not fc.whole(b_) and b_[2] <= 0.55
           and b_[0] <= c_[0] - 0.6 * c_[2] and b_[0] + b_[2] >= c_[0] + 0.6 * c_[2], b_)
-check("a whole-screen box from an older Auto-frame isn't used", fc.resolve({"cams": [{"face": list(CLOSE)}], "segs": [[0.0, [0]]]}, 0, 30,
-                                                                       [[0, 0, 1, 1]])[0]["src"] == ["auto"])
 check("how you cut a small camera isn't put on a face filling the picture", not fc.whole(fc.auto_box(CLOSE, {"kw": 5, "kh": 4, "ox": .5, "oy": .4})))
 pair = fc.resolve({"cams": [{"face": [0.35, 0.45, 0.24, 0.5]}, {"face": [0.65, 0.45, 0.2, 0.45]}], "segs": [[0.0, [0, 1]]]}, 0, 30)[0]["rects"]
 check("nor two people filling it", not any(fc.whole(r_) for r_ in pair), pair)
 yours = {"boxes": [{"face": list(CLOSE), "box": [0, 0, 1, 1]}], "added": []}
-check("unless you drew it so on this video", fc.resolve({"cams": [{"face": list(CLOSE)}], "segs": [[0.0, [0]]]}, 0, 30, None, yours)[0]["rects"] == [[0, 0, 1, 1]])
+check("unless you drew it so on this video", fc.resolve({"cams": [{"face": list(CLOSE)}], "segs": [[0.0, [0]]]}, 0, 30, yours)[0]["rects"] == [[0, 0, 1, 1]])
 rng_ = np.random.default_rng(3)
 gray_ = np.stack([rng_.integers(0, 255, (24, 32), dtype=np.uint8).repeat(20, 0).repeat(20, 1) for _ in range(12)])
 gray_[:, 300:, :200] = 90
@@ -113,7 +108,7 @@ edged = fc.auto_box(A, None, [0.03, 0.7, 0.17, None])
 check("held inside the camera's own border", edged[0] == 0.03 and edged[1] == 0.7 and abs(edged[0] + edged[2] - 0.17) < 1e-6, edged)
 hair = face(0.85, 0.12, 0.06, 0.05, 0.9)
 check("a 'face' in someone's hair isn't a second person", fc.people([F(B), hair]) == [F(B)] and len(fc.people([F(A), F(B), F(G)])) == 3)
-check("one camera found as two is one box", len(fc.resolve({"cams": [{"face": list(B)}, {"face": [0.86, 0.16, 0.08, 0.15]}], "segs": [[0.0, [0, 1]]]}, 0, 30, None,
+check("one camera found as two is one box", len(fc.resolve({"cams": [{"face": list(B)}, {"face": [0.86, 0.16, 0.08, 0.15]}], "segs": [[0.0, [0, 1]]]}, 0, 30,
                                                         {"boxes": [{"face": list(B), "box": [0.7, 0, 0.3, 0.4]}], "added": []})[0]["rects"]) == 1)
 w_ = fc.widen([0.8, 0.1, 0.1, 0.2], [0.7, 0.0, 1.0, 0.4], 1.0)
 check("a box is widened to fill its place, inside the camera", w_ == [0.75, 0.1, 0.2, 0.2], w_)
@@ -196,9 +191,6 @@ known = fc.homes([[F(ME)]] * 24, np.stack([look_(i, [mycam]) for i in range(24)]
 pl, on = fc.cameras([2.0 * i for i in range(18)], [[F(ME)]] * 18, [[ME]] * 24, half, known)
 e_ = pl[on[0][0]]["edges"]
 check("a paused game: the camera's border comes from the rest of the video", e_ and abs(e_[1] - 300 / SH_) < 0.01 and abs(e_[2] - 160 / SW_) < 0.01, e_)
-auto_ = [0.0, 0.6, 0.3, 0.4]
-check("the box Auto-frame drew isn't taken for one you drew", fc.resolve({"auto": [auto_], "cams": [{"face": list(A), "edges": None}], "segs": [[0.0, [0]]]},
-                                                                     0, 30, [auto_])[0]["src"] == ["auto"])
 bare = fc.auto_box(A, None, [None] * 4)
 check("a cut-out camera with no border gets a closer box, head and all", bare[2] < fc.auto_box(A)[2] * 0.85 and bare[0] <= A[0] - 0.6 * A[2]
       and bare[1] <= A[1] - 0.65 * A[3] and bare[1] + bare[3] >= A[1] + 0.7 * A[3], bare)
@@ -315,6 +307,42 @@ busy_ = rng_.integers(0, 255, (SH_, SW_), np.uint8)
 again = np.stack([np.roll(busy_, 9 * (i // 4), axis=1) for i in range(16)])
 spot = {"at": list(range(16)), "face": (0.5, 0.5, 0.1, 0.15), "all": [(0.5, 0.5, 0.1, 0.15)] * 16}
 check("a moving person seen in repeated keyframes isn't a picture", not fc._picture(again, list(range(16)), spot))
+# 6.67.1: webcams in each corner, small, usual and large, over a game: the whole webcam and no more.
+def inset(box, people=True, door=None, n=10):
+    """Looks at a game with a webcam at box [x1, y1, x2, y2]; door: a line down the room, this far across it."""
+    r_ = np.random.default_rng(12)
+    tiles = r_.integers(15, 70, (SH_ // 16, SW_ // 16), np.uint8).repeat(16, 0).repeat(16, 1)
+    x1, y1, x2, y2 = [round(e * n_) for e, n_ in zip(box, (SW_, SH_, SW_, SH_))]
+    fw, fh = (x2 - x1) // 5, (y2 - y1) // 3
+    who = r_.integers(60, 130, (fh, fw), np.uint8)
+    out = []
+    for i in range(n):
+        m = np.roll(tiles, 37 * i, axis=1).copy()
+        m[y1:y2, x1:x2] = 170
+        if door:
+            m[y1:y2, x1 + round(door * (x2 - x1)):x2] = 225
+        mx, my = (x1 + x2 - fw) // 2 + (i % 3 * 2 if people else 0), (y1 + y2 - fh) // 2
+        m[my:my + fh, mx:mx + fw] = who
+        out.append(m)
+    return np.stack(out), ((x1 + x2) / 2 / SW_, (y1 + y2) / 2 / SH_, fw / SW_, fh / SH_)
+
+
+for size, (w_, h_) in {"small": (0.17, 0.25), "usual": (0.23, 0.32), "large": (0.3, 0.4)}.items():
+    for corner, (x_, y_) in {"top left": (0, 0), "top right": (1 - w_, 0), "bottom left": (0, 1 - h_), "bottom right": (1 - w_, 1 - h_)}.items():
+        true_ = [x_, y_, x_ + w_, y_ + h_]
+        got_ = fc._panel(*inset(true_), points)
+        check(f"a {size} webcam, {corner}: the whole webcam", got_ and np.allclose(got_, true_, atol=0.006), (got_, true_))
+# the room's door is as tall as the webcam, and the webcam goes on past it to the edge of the screen
+true_ = [0.63, 0.0, 1.0, 0.375]
+got_ = fc._panel(*inset(true_, door=0.87), points)
+check("a door behind the streamer isn't the webcam's side", got_ and np.allclose(got_, true_, atol=0.006), got_)
+# someone who barely moves: their webcam still does, a photo on a page doesn't
+g_, f_ = inset([0, 0.68, 0.23, 1.0], people=False, n=16)
+still_ = {"at": list(range(16)), "face": f_, "all": [f_] * 16}
+check("a photo on a page is a picture", fc._picture(g_, [2.0 * i for i in range(16)], still_))
+breathing = g_.copy()
+breathing[::2, 340:352, 40:100] = 120
+check("someone sitting very still in their webcam isn't", not fc._picture(breathing, [2.0 * i for i in range(16)], still_))
 # A stream that switches between a full-screen camera and a webcam in the corner (6.51.1).
 rng2 = np.random.default_rng(5)
 part, seen_ = [], []
@@ -341,8 +369,20 @@ panel_raw = {"cams": [{"face": list(mid_), "panel": True, "edges": side_, "track
 panel_clip = fc.resolve(panel_raw, 0, 16, want=lambda n: 0.55)
 check("the picker and export receive the whole webcam even in a narrow cell",
       side_ and panel_clip[0]["rects"] == [fc.panel_box(side_)] and "moves" not in panel_clip[0], panel_clip)
-check("a hand-drawn crop still wins inside a detected webcam",
-      fc.resolve(panel_raw, 0, 16, drawn=[[0.78, 0.4, 0.15, 0.2]])[0]["rects"] == [[0.78, 0.4, 0.15, 0.2]])
+crop_ = [round(mid_[0] - mid_[2], 4), round(mid_[1] - mid_[3], 4), round(2 * mid_[2], 4), round(2 * mid_[3], 4)]
+check("a correction made on this video still wins inside a detected webcam",
+      fc.resolve(panel_raw, 0, 16, {"boxes": [{"face": list(mid_), "box": crop_}], "added": []})[0]["rects"] == [crop_])
+# 6.67.1: what you drew on other videos used to cut the webcam, as soon as anything had been learned
+for who_ in ("one", "two", "three"):
+    camlearn.learn_box(who_, f"other {who_}", A, [0.0, 0.7, 0.16, 0.25])
+check("the whole webcam, whatever boxes drawn on other videos taught", camlearn.shape("somebody new") is not None
+      and fc.resolve(panel_raw, 0, 16, None, "somebody new", want=lambda n: 0.55)[0]["rects"] == [fc.panel_box(side_)])
+for who_ in ("one", "two", "three"):
+    camlearn.forget(f"other {who_}")
+# a door in the room taken for the webcam's side in some looks; a toolbar above it isn't the webcam's top
+check("a webcam has one width: the widest measured", fc._widest([0.63, 0, 0.9, 0.375], [[0.63, 0, 1.0, 0.375]]) == [0.63, 0, 1.0, 0.375]
+      and fc._widest([0.74, 0, 1, 0.29], [[0.71, 0, 1.0, 0.29]])[0] == 0.71)
+check("but not a page's line above or below it", fc._widest([0, 0.09, 0.29, 0.39], [[0, 0.06, 0.29, 0.39], [0, 0.3, 0.17, 0.6]]) == [0, 0.09, 0.29, 0.39])
 
 # A browser player can carry a second, temporary inset while the
 # streamer's own webcam is off. Neither should fill the rest of the clip.
@@ -413,19 +453,19 @@ wd0 = os.path.join(TMP, "work", "vid0")
 os.makedirs(wd0)
 off = [0.5, 0.5, 0.3, 0.4]                      # not around the face it was dragged for
 fc.fix(wd0, "", {"do": "move", "face": A, "box": off, "a": 100, "b": 107})
-check("6.41.0: a box that isn't around the face is for the clip it was drawn on", fc.resolve(raw, 100, 107, None, fc.fixes(wd0))[0]["rects"] == [off]
-      and fc.resolve(raw, 107, 114, None, fc.fixes(wd0))[0]["src"] == ["auto"])
+check("6.41.0: a box that isn't around the face is for the clip it was drawn on", fc.resolve(raw, 100, 107, fc.fixes(wd0))[0]["rects"] == [off]
+      and fc.resolve(raw, 107, 114, fc.fixes(wd0))[0]["src"] == ["auto"])
 around = [0.0, 0.6, 0.25, 0.4]
 fc.fix(wd0, "", {"do": "move", "face": A, "box": off, "a": 200, "b": 230})
 fc.fix(wd0, "", {"do": "move", "face": A, "box": around, "a": 100, "b": 107})
-check("a right box after it takes its place on that clip, and is used on the others", fc.resolve(raw, 100, 107, None, fc.fixes(wd0))[0]["rects"] == [around]
+check("a right box after it takes its place on that clip, and is used on the others", fc.resolve(raw, 100, 107, fc.fixes(wd0))[0]["rects"] == [around]
       and [x.get("a") for x in fc.fixes(wd0)["boxes"]] == [200, None], fc.fixes(wd0))
 fc.fix(wd0, "", {"do": "remove", "face": A})
 check("and a camera taken away is gone from every clip", [x["box"] for x in fc.fixes(wd0)["boxes"]] == [None], fc.fixes(wd0))
 camlearn.forget("vid0")
-check("one kept from before that says nothing", fc.resolve(raw, 100, 114, None, {"boxes": [{"face": list(A), "box": off}], "added": []})[0]["src"] == ["auto"])
+check("one kept from before that says nothing", fc.resolve(raw, 100, 114, {"boxes": [{"face": list(A), "box": off}], "added": []})[0]["src"] == ["auto"])
 bigger = {"cams": [{"face": [A[0], A[1], A[2] * 1.5, A[3] * 1.5], "edges": None}], "segs": [[0.0, [0]]]}
-r_ = fc.resolve(bigger, 0, 30, None, {"boxes": [{"face": list(A), "box": [A[0] - .05, A[1] - .1, .1, .2]}], "added": []})[0]
+r_ = fc.resolve(bigger, 0, 30, {"boxes": [{"face": list(A), "box": [A[0] - .05, A[1] - .1, .1, .2]}], "added": []})[0]
 check("a camera made bigger since: your box is made bigger with it", r_["src"] == ["fixed"] and .149 < r_["rects"][0][2] < .18 and .299 < r_["rects"][0][3] < .33, r_)
 wd = os.path.join(TMP, "work", "vid1")
 wd2 = os.path.join(TMP, "work", "vid2")
@@ -433,7 +473,7 @@ os.makedirs(wd)
 os.makedirs(wd2)
 wide = [0.0, 0.55, 0.3, 0.45]
 fc.fix(wd, "Kai", {"do": "move", "face": A, "box": wide})
-segs = fc.resolve(raw, 100.0, 140.0, [mine], fc.fixes(wd), "Kai")
+segs = fc.resolve(raw, 100.0, 140.0, fc.fixes(wd), "Kai")
 check("a corrected box wins, for every clip where the camera's there", segs[0]["rects"] == [wide] and segs[0]["src"] == ["fixed"], segs)
 check("the camera's next place is cut the same way", segs[1]["src"] == ["learned"]
       and abs(segs[1]["rects"][0][2] - min(1, B[2] * wide[2] / A[2])) < 0.02, segs[1])
@@ -442,15 +482,15 @@ fc.fix(wd, "Kai", {"do": "move", "face": A, "box": mine})
 check("moving it again is one correction, not two", len(camlearn._load()["shapes"]) == 1)
 fc.fix(wd, "Kai", {"do": "remove", "face": G})
 r2 = {"cams": [{"face": list(A)}, {"face": list(G)}], "segs": [[0.0, [0, 1]]]}
-check("a camera taken away is gone", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd), "Kai")[0]["rects"]) == 1)
-check("and stays away on their next video", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
-check("but not on another streamer's", len(fc.resolve(r2, 0, 30, None, fc.fixes(wd2), "Other")[0]["rects"]) == 2)
+check("a camera taken away is gone", len(fc.resolve(r2, 0, 30, fc.fixes(wd), "Kai")[0]["rects"]) == 1)
+check("and stays away on their next video", len(fc.resolve(r2, 0, 30, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
+check("but not on another streamer's", len(fc.resolve(r2, 0, 30, fc.fixes(wd2), "Other")[0]["rects"]) == 2)
 r3 = {"cams": [{"face": list(G)}], "segs": [[0.0, [0]]]}
-check("never nobody because of an older video", len(fc.resolve(r3, 0, 30, None, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
+check("never nobody because of an older video", len(fc.resolve(r3, 0, 30, fc.fixes(wd2), "Kai")[0]["rects"]) == 1)
 fc.fix(wd, "Kai", {"do": "add", "box": [0.4, 0.4, 0.2, 0.2], "a": 100, "b": 118})
-segs = fc.resolve(raw, 100.0, 140.0, None, fc.fixes(wd), "Kai")
+segs = fc.resolve(raw, 100.0, 140.0, fc.fixes(wd), "Kai")
 check("an added box shows for its stretch", [len(s["rects"]) for s in segs] == [2, 1], segs)
-check("and works where no face is ever found", fc.resolve({"cams": [], "segs": []}, 100, 118, None, fc.fixes(wd), "Kai")[0]["src"] == ["added:0"])
+check("and works where no face is ever found", fc.resolve({"cams": [], "segs": []}, 100, 118, fc.fixes(wd), "Kai")[0]["src"] == ["added:0"])
 fc.fix(wd, "Kai", {"do": "reset", "what": "boxes"})
 check("Back to automatic: the corrections and what they taught are gone", fc.fixes(wd)["boxes"] == [] and fc.fixes(wd)["added"] == []
       and camlearn.shape("kai") is None and not camlearn.skipped("kai", G))

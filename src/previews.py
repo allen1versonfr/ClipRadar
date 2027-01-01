@@ -122,13 +122,10 @@ def follows(ro) -> str:
 
 def _cams_for(pr: dict, start: float, end: float, ro) -> list:
     """The facecam boxes over a clip (framecams.resolve); [] when nothing was found."""
-    drawn = [list(ro.cam), *[list(c) for c in ro.cams]]
-    if len(drawn) == 1 and framing._is_default_cam(drawn[0]):
-        drawn = []                                   # the box nobody has moved
     info = pr.get("info") or {}
     raw = framecams.looks(pr["video"], start, end, float(info.get("duration") or 0), _framing_dir(pr))
     sw, sh = float(info.get("width") or 16), float(info.get("height") or 9)
-    return framecams.resolve(raw, start, end, drawn, framecams.fixes(pr["workdir"]), S._streamer_name(pr),
+    return framecams.resolve(raw, start, end, framecams.fixes(pr["workdir"]), S._streamer_name(pr),
                              want=lambda n: render.cam_shape(ro, n) * sh / sw)
 
 

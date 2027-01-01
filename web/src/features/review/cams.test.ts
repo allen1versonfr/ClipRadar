@@ -33,6 +33,33 @@ describe('looking for the facecam (6.52.1)', () => {
     expect(starts).toEqual([1, 4])
     expect(result.current.loading).toBe(false)
   })
+  it('6.67.1: with the Layout tab open the boxes are looked for before a facecam layout is picked, and a face look never stands in for them', async () => {
+    vi.useFakeTimers()
+    const layouts: string[] = [], answer: Array<(cams: unknown[]) => void> = []
+    vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) => new Promise(ok => {
+      layouts.push(JSON.parse(String(init.body)).opts.layout)
+      answer.push(cams => ok(new Response(JSON.stringify({ cams, reason: '', fixes: { boxes: 0, follow: [] }, available: true }))))
+    })))
+    const clip = { pid: 'p', id: 1, start: 100, end: 160 } as Clip, stale = [0.4, 0.3, 0.2, 0.3]
+    const { result, rerender } = renderHook(({ layout, tab }) => useCams(clip, undefined, o({ layout, cam: stale, cam_track: 'auto', track: 'auto' }), () => {}, tab),
+      { initialProps: { layout: 'full', tab: false } })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    await settle()
+    answer[0]!([])
+    await settle()
+    expect(layouts).toEqual(['full'])                    // the Layout tab isn't open: only who to follow
+    rerender({ layout: 'full', tab: true })
+    await settle()
+    expect(layouts).toEqual(['full', 'split'])
+    rerender({ layout: 'split', tab: true })             // picked before that look is done
+    await settle()
+    expect([result.current.cams, result.current.looking]).toEqual([null, true])
+    answer[1]!([{ t: 0, rects: [A], faces: [fa], src: ['auto'] }])
+    await settle()
+    expect([result.current.cams?.segs[0]?.rects, result.current.looking, result.current.loading]).toEqual([[A], false, false])
+    rerender({ layout: 'cam', tab: true })               // another facecam layout: on the webcam from the first moment
+    expect([result.current.cams?.segs[0]?.rects, result.current.looking]).toEqual([[A], false])
+  })
 })
 
 describe('facecams that follow by themselves (6.16.0)', () => {
