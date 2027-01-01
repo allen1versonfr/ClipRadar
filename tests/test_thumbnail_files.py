@@ -187,7 +187,7 @@ if sync_playwright:
 
             page.goto(url + "/#segments")
             t("segv-thumbs-all").wait_for()
-            t("thumb-find").first.wait_for()
+            t("thumb-find").nth(1).wait_for()          # each panel loads by itself: with only the first there, the count was 1
             check("each segment's box has its own thumbnail panel", t("thumb-find").count() == 2, t("thumb-find").count())
             t("segv-thumbs-all").click()
             t("segv-thumbs-step").wait_for()
