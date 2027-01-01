@@ -540,6 +540,10 @@ details.adv > .fine + .row { margin-top: 8px; }
 .clean-auto { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .clean-auto h3 { margin: 0; font-size: 13px; font-weight: 650; }
 .fld.inline { flex-direction: row; align-items: center; gap: 8px; }
+/* Clip volume with Open with the payoff beside it, also in the narrowest side panel */
+.rv-vol-row { display: flex; align-items: flex-end; gap: 12px; }
+.rv-vol-row > .fld { min-width: 0; }
+.rv-vol-row > .row { min-height: 32px; flex: none; }
 p.notice { margin: 0; }
 
 .lr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

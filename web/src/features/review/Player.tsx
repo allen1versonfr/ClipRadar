@@ -34,8 +34,10 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     /** drawn instead of the plain video (the clip preview), which then only plays the sound and frames */
     children?: ReactNode
     /** where the controls go instead of under the video (Moments' bottom bar, 6.22.0); null until that's on the page */
-    dock?: HTMLElement | null }>(
-  function Player({ src, pid, clipKey, start, end, autoPlay = true, children, dock }, ref) {
+    dock?: HTMLElement | null
+    /** Open with the payoff: this stretch plays before the clip, each time round */
+    opens?: { a: number; b: number } | null }>(
+  function Player({ src, pid, clipKey, start, end, autoPlay = true, children, dock, opens }, ref) {
     const v = useRef<HTMLVideoElement>(null)
     const [t, setT] = useState(start)
     const [paused, setPaused] = useState(true)
@@ -51,6 +53,14 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     const progress = copy === 'making' ? making[src] ?? 0 : undefined
     const range = useRef({ start, end })
     range.current = { start, end }
+    const opensRef = useRef(opens)
+    opensRef.current = opens
+    const opening = useRef<number | null>(null)             // where the payoff being played first began; null: in the clip itself
+    /** Back to the beginning: the payoff first when the clip opens with it, else the clip's start. */
+    const restart = (el: HTMLVideoElement) => {
+      opening.current = opensRef.current?.a ?? null
+      el.currentTime = opening.current ?? range.current.start
+    }
     const url = copy === 'ready' || copy === 'unplayable' ? `${src}?preview=1` : src
 
     useImperativeHandle(ref, () => ({
@@ -78,19 +88,29 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
       return () => el.removeEventListener('wheel', wheel)
     }, [dock])
 
-    const startRef = useRef(start)
-    startRef.current = start
     useEffect(() => {                         // a new clip (not a trim of this one): start at its beginning
       const el = v.current
       if (!el) return
       const go = () => {
-        try { el.currentTime = startRef.current } catch { /* not loaded yet: loadedmetadata does it */ }
+        try { restart(el) } catch { /* not loaded yet: loadedmetadata does it */ }
         if (autoPlay) void el.play().catch(() => {})
       }
       if (el.readyState >= 1) go()
       else el.addEventListener('loadedmetadata', go, { once: true })
       return () => el.removeEventListener('loadedmetadata', go)
     }, [clipKey, url, autoPlay])
+    useEffect(() => {                         // turned on (or found) while it plays: shown at once; then watched closely, so
+      const el = v.current                    // it's left on the word it ends on (timeupdate comes only 4 times a second)
+      if (!el) return
+      if (!opens) { opening.current = null; return }
+      if (!el.paused) restart(el)
+      const t = setInterval(() => {
+        if (opening.current == null || el.paused || el.currentTime < opens.b) return
+        opening.current = null
+        el.currentTime = range.current.start
+      }, 40)
+      return () => clearInterval(t)
+    }, [opens?.a, opens?.b, clipKey])
     useEffect(() => {
       const el = v.current
       if (!el) return
@@ -130,7 +150,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
       const el = v.current
       if (!el) return
       const { start: a, end: b } = range.current
-      if (!el.paused && (el.currentTime >= b - 0.04 || el.currentTime < a - 1)) el.currentTime = a     // playing: loop the clip
+      if (!el.paused && (el.currentTime >= b - 0.04 || el.currentTime < a - 1)) restart(el)     // playing: loop the clip
       setT(el.currentTime)
     }
     // A video that played and then stops decoding hasn't become unplayable: the window's decoder lost its
@@ -162,7 +182,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
     function onEnded() {
       const el = v.current
       if (!el) return
-      el.currentTime = range.current.start
+      restart(el)
       void el.play().catch(() => {})
     }
     function onError() {
@@ -220,6 +240,7 @@ export const Player = forwardRef<PlayerHandle, { src: string; pid: string; clipK
           {children}
           <video ref={v} src={url} playsInline preload="auto" data-testid="rv-video" style={children ? { display: 'none' } : undefined}
                  onTimeUpdate={onTime} onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
+                 onSeeking={() => { const at = opening.current; if (at != null && Math.abs((v.current?.currentTime ?? at) - at) > 0.2) opening.current = null }}
                  onLoadedData={onLoaded} onError={onError} onEnded={onEnded}
                  onClick={() => { const el = v.current; if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }} />
           {progress !== undefined && <p className="rv-making">This video needs a copy the window can play. Making it… {Math.round(progress * 100)}%</p>}

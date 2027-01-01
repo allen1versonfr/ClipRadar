@@ -264,7 +264,7 @@ export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, f
   // Follow by itself: the boxes found at the frame shown; the drawn ones when there are none (or it's Fixed)
   const shownAt = Math.round(frameAt * 10) / 10, auto = followsCams(opts)
   const seg = auto && onFix ? camsAt(cams?.segs ?? near, shownAt) : null
-  const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.67.1)
+  const looking = auto && !!onFix && camsBusy && !cams && !seg       // no box yet, rather than one from another video (6.68.1)
   const [draft, setDraft] = useState<number[] | null>(null)          // a found box being dragged
   const rects = seg ? boxesAt(seg, shownAt) : looking ? (draft ? [draft] : []) : camRects(opts)
   // which facecam the box you drag is for (Cam 1 is `cam`, the others are `cams`)

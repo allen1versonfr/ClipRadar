@@ -221,6 +221,38 @@ describe('Review', () => {
     expect(screen.getByTestId('rv-no-captions').getAttribute('aria-pressed')).toBe('false')
   })
 
+  it('Open with the payoff: beside Clip volume, off until pressed, kept with the clip, and never on the YouTube edit', async () => {
+    localStorage.setItem('vc_ytToo', 'true')
+    const base = fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const r = await base(path, init)
+      return path === '/api/payoff' ? new Response(JSON.stringify({ teaser: { a: 28, b: 30, end: 33.5 }, why: '' })) : r
+    }))
+    renderReview()
+    const box = await screen.findByTestId('rv-payoff') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(screen.getByTestId('rv-gain').closest('.rv-vol-row')!.contains(box)).toBe(true)
+    expect(posted('/api/payoff')).toHaveLength(0)
+    fireEvent.click(box)
+    expect(box.checked).toBe(true)
+    expect((await screen.findByTestId('rv-payoff-said')).textContent).toBe('Opens with 0:28.00 to 0:30.00. Ends 1.5 s sooner to fit.')
+    await waitFor(() => expect(posted('/api/clip_state').some(b => b.id === 1 && b.payoff === true)).toBe(true), { timeout: 2000 })
+    fireEvent.click(screen.getByTestId('rv-edition-youtube'))
+    expect(screen.queryByTestId('rv-payoff')).toBeNull()
+    fireEvent.click(screen.getByTestId('rv-edition-tiktok'))
+    expect((screen.getByTestId('rv-payoff') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByTestId('rv-keep'))
+    await waitFor(() => expect(posted('/api/queue/add')).toHaveLength(1))
+    expect(posted('/api/queue/add')[0]!.clip.payoff).toBe(true)
+    expect(posted('/api/queue/add')[0]!.youtube.clip.payoff).toBeUndefined()
+    // the next clip has its own, off
+    await waitFor(() => expect((screen.getByTestId('rv-title-input') as HTMLInputElement).value).toBe('Clip 2'))
+    expect((screen.getByTestId('rv-payoff') as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByTestId('rv-keep'))
+    await waitFor(() => expect(posted('/api/queue/add')).toHaveLength(2))
+    expect(posted('/api/queue/add')[1]!.clip.payoff).toBeUndefined()
+  })
+
   it('5.19.0: Remove watermark sits under the TikTok edit and YouTube edit switch, one for each edit', async () => {
     localStorage.setItem('vc_ytToo', 'true')
     renderReview()

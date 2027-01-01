@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { whyPicked } from './whyPicked'
 import { api, ApiError } from '../../api/client'
-import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Sounds, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
+import { Callbacks, Clip, ClipsUpdate, Compared, DeepStatus, FramingSuggest, Job, JobStarted, LiveView, StreamerSet, Rechecked, Restored, ExportFormat, type Mark, Ok, Payoff, PostedIn, Project, Queue, type QueueItem, Safety, Sources, Sounds, Status, Still, TitlePrefs, TrackPath, PreviewExtras } from '../../api/schemas'
 import { dayOf } from '../history/history'
 import { useConfirm } from '../../components/Confirm'
 import { Help, Tip } from '../../components/Tip'
@@ -51,6 +51,10 @@ const trackNote = (t: (Track & { reason?: string; coverage?: number }) | null | 
 /** What the face-following path depends on (the original page's trackKey). */
 const trackKey = (c: Clip, o: RenderOpts) => [c.pid, c.start.toFixed(2), c.end.toFixed(2), o.track_target,
   o.track_target === 'point' ? `${Number(o.game_x).toFixed(2)},${Number(o.focus_y ?? 0.4).toFixed(2)}` : '', o.aspect, o.game_zoom].join('|')
+const PAYOFF_TIP = 'Shows 1.5 to 2.5 seconds of the reaction first, then rewinds and plays the clip from its start. If that makes '
+  + 'it longer than your longest clip, the end is cut to fit. Only this clip, and only its TikTok and Shorts video: a 16:9 YouTube '
+  + 'video stays as it is. The preview jumps back without the rewind.'
+
 /** What punch-in's beats and the followed face depend on: the clip and the Layout tab (/api/preview/extras). */
 const frameOf = (o: RenderOpts) => Object.fromEntries(FRAME_KEYS.filter(k => k in o).map(k => [k, o[k]]))
 const extrasKey = (c: Clip, o: RenderOpts) => JSON.stringify([c.pid, c.start.toFixed(2), c.end.toFixed(2), frameOf(o)])
@@ -509,6 +513,20 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
     }, 300)
     return () => clearTimeout(t)
   }, [xk]) // the key holds everything the answer depends on
+
+  // Open with the payoff: what the clip on screen would open with, from the server so the preview and the render agree
+  const [payoff, setPayoff] = useState<{ key: string } & Payoff>()
+  const payoffKey = c?.payoff && (eo.aspect ?? '9:16') === '9:16' ? JSON.stringify([c.pid, c.id, c.start, c.end, c.listened]) : ''
+  useEffect(() => {
+    if (!c || !payoffKey) return
+    let on = true
+    const t = setTimeout(() => {
+      api(Payoff, '/api/payoff', { pid: c.pid, id: c.id, start: c.start, end: c.end })
+        .then(r => { if (on) setPayoff({ ...r, key: payoffKey }) }).catch(() => { if (on) setPayoff(undefined) })
+    }, 300)
+    return () => { on = false; clearTimeout(t) }
+  }, [payoffKey]) // the key holds everything the answer depends on
+  const opens = payoffKey && payoff?.key === payoffKey ? payoff : undefined
 
   useEffect(() => {                                  // the Captions tab follows the line being said
     if (tab !== 'captions' && tab !== 'sounds' && free == null) return
@@ -1157,7 +1175,7 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
           ) : c ? (
             <>
               <div className="rv-stagecol">
-              <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={c.end} dock={dock}>
+              <Player ref={player} src={c.vod || meta.vod} pid={c.pid} clipKey={keyOf(c)} start={c.start} end={opens?.teaser?.end ?? c.end} dock={dock} opens={opens?.teaser ?? null}>
                 <Room thumb={c.thumb} />
                 <Preview clip={yt ? { ...(shown ?? c), title: '' } : shown ?? c} video={getVideo} thumb={c.thumb} opts={camBox.looking ? { ...eo, layout: 'full', track: 'off' } : eo} marks={c.noWatermark ? [] : yt ? ytMarks : marksAll} safety={safety} replace={replace}
                          track={latest(tracks, v => tkOf(c, v))} cams={camBox.cams && followsCams(eo) ? camBox.cams.segs : camBox.near} guides={guides}
@@ -1372,13 +1390,23 @@ function Workspace({ pid, live: isLive, active, whisper }: { pid: string; live: 
                             onChange={e => edit(c, 'post caption change', { userPost: true, postText: e.target.value }, 'post')} />
                 </label>}
                 <SpellHint text={yt ? c.postText : postFor(c, hashtagsOn)} disabled={kept} onFix={t => edit(c, 'spelling fix', { userPost: true, postText: t })} />
-                <label className="fld inline" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Clip volume
+                <div className="rv-vol-row">
+                <label className="fld" title="Only this clip. With Even out volume on, this moves this clip's level up or down from the others.">Clip volume
                       <select className="input" value={c.gain} disabled={kept} data-testid="rv-gain"
                               onChange={e => update(keyOf(c), y => ({ ...y, gain: Number(e.target.value) }))}>
                         {([[-9, 'Much quieter'], [-6, 'Quieter'], [-3, 'A bit quieter'], [0, 'As is'], [3, 'A bit louder'], [6, 'Louder']] as const)
                           .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                       </select>
                     </label>
+                {!yt && (eo.aspect ?? '9:16') === '9:16' &&
+                  <span className="row"><label className="fld inline">
+                    <input type="checkbox" role="switch" checked={!!c.payoff} disabled={kept} data-testid="rv-payoff"
+                           onChange={e => update(keyOf(c), y => ({ ...y, payoff: e.target.checked }))} />Open with the payoff
+                  </label><Help label="Open with the payoff" text={PAYOFF_TIP} /></span>}
+                </div>
+                {opens && <small className="muted" role="status" data-testid="rv-payoff-said">{opens.teaser
+                    ? `Opens with ${fmtA(opens.teaser.a)} to ${fmtA(opens.teaser.b)}.${opens.teaser.end < c.end - 0.05 ? ` Ends ${(c.end - opens.teaser.end).toFixed(1)} s sooner to fit.` : ''}`
+                    : `Plays from its start. ${opens.why}`}</small>}
                 <div className="row wrap">
                   <label className="fld inline" title="Add hashtags to post captions (all clips)">
                     <input type="checkbox" checked={hashtagsOn} data-testid="rv-tags-on" onChange={async e => {

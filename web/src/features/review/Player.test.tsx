@@ -54,6 +54,23 @@ describe('Player', () => {
     await waitFor(() => expect(video().getAttribute('src')).toBe('/vod/m2?preview=1'))
   })
 
+  it('opens with the payoff: plays it, then the clip from its start, and again each time round', async () => {
+    render(<Player src="/vod/o" pid="o" clipKey="o:1" start={10} end={30} opens={{ a: 20, b: 22 }} />)
+    const el = video()
+    Object.defineProperty(el, 'readyState', { value: 4 })
+    Object.defineProperty(el, 'paused', { value: false })
+    fireEvent(el, new Event('loadedmetadata'))
+    expect(el.currentTime).toBe(20)
+    el.currentTime = 22.01
+    await waitFor(() => expect(el.currentTime).toBe(10))
+    el.currentTime = 25                                       // in the clip itself the payoff plays through
+    await act(async () => { await new Promise(ok => setTimeout(ok, 120)) })
+    expect(el.currentTime).toBe(25)
+    el.currentTime = 30
+    fireEvent.timeUpdate(el)
+    expect(el.currentTime).toBe(20)
+  })
+
   it('a copy that finishes while you are on another clip is used when you come back', async () => {
     const r = render(<Player src="/vod/a" pid="a" clipKey="a:1" start={0} end={10} />)
     fireEvent.error(video())

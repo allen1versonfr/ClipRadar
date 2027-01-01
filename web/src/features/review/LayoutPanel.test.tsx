@@ -89,7 +89,7 @@ describe('Layout › Facecam › Follow by itself (6.16.0)', () => {
     v.unmount()
     render(<ToastProvider><Auto cams={null} busy onFix={fix} /></ToastProvider>)
     expect(screen.getByTestId('rv-cams-note').textContent).toMatch(/Finding the facecam/)
-    expect(screen.queryAllByTestId('rv-cambox')).toHaveLength(0)        // 6.67.1: not the box from another video
+    expect(screen.queryAllByTestId('rv-cambox')).toHaveLength(0)        // 6.68.1: not the box from another video
     expect(screen.queryByTestId('rv-add-cam')).toBeNull()
   })
   it('6.68.1: a box drawn while it is still looking is kept, and is the correction of what is found', () => {
