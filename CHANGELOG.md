@@ -33,6 +33,21 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
   when its files are exactly those of a merged one.
 - YouTube Studio's upload page and Related video, checked on 1/1/2027: every part is there.
 
+## [6.75.1] - 01/01/2027
+
+### Fixed
+- **The last two hard facecam clips.** All 50 real clips with a webcam now get a box on every webcam and nothing else; the other
+  48, and 61 more clips, are as they were.
+  - **A webcam with nobody in it is found** when it sits in a corner over a scene and its picture moves. One showing an empty
+    room where nothing moves still isn't: it looks the same as a picture on the page.
+  - **The webcam in a stream you're watching gets no box.** It's away from all four edges of the picture and there for less of
+    the clip than the streamer's own. A guest's webcam, put against an edge, keeps its box.
+  - One of the two clips named under 6.72.1 was right all along: the second person was a guest in a call, whose webcam the
+    streamer had put on the stream. The clip with a watched stream's webcam boxed had been counted as right.
+
+### Development
+- **`scripts/studio_check.py --related`** also says which Related video the Short has now, as the app reads it.
+
 ## [6.75.0] - 01/01/2027
 
 ### Added

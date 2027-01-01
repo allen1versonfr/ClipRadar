@@ -1323,7 +1323,8 @@ def check_page(site: str, url: str, file: str = "", wait: float = 60, step: Call
             _navigate(page, url, check)
         if related and out["signed_in"]:
             step("Opening the Short's page and picking a Related video (Save isn't pressed)")
-            out["related"], out["related_list"], out["related_elements"], lit, said = youtube_auto.check_related(port, related, check)
+            out["related"], out["related_list"], out["related_elements"], lit, said, out["related_now"] = \
+                youtube_auto.check_related(port, related, check)
             out["related_results"] = (check_fingerprint(out["related"], site, "related")
                                       + check_fingerprint(out["related_list"], site, "related_list")
                                       + [("related_pick", lit, said)])

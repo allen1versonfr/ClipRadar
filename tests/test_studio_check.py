@@ -47,6 +47,12 @@ def check(name, ok, detail=""):
 said = studio_check.list_report("tiktok", [{"id": "1"}] * 34, {"complete": False, "stopped": "time", "widest": 34, "covers": 34})
 check("--list: a read stopped early fails, and says so", "STOPPED EARLY (time)" in said and said.endswith("FAIL"), said)
 
+# 6.75.1: and the Related video a Short has, as the app reads it
+page_ = {"site": "youtube", "url": "u", "signed_in": True, "results": [], "file_results": [], "ok": True}
+said = [studio_check.report(dict(page_, related_now=now)) for now in ("My long video", "")] + [studio_check.report(page_)]
+check("--related says which video is set, or none", "set now: My long video" in said[0] and "set now: none" in said[1]
+      and "set now" not in said[2], said)
+
 # without a browser: the verdict on a fingerprint
 sel = {"file": {"match": True, "visible": False, "enabled": True}, "login": {"match": False},
        "upload_error": {"match": False}, "posted": {"match": False}}
