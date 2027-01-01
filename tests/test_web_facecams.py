@@ -233,7 +233,7 @@ with sync_playwright() as pw:
     reset.click()
     wait_until(lambda: len(boxes()) == 2 and not reset.is_visible())
 
-    # Fixed: the boxes on screen stay, and are yours from then on (6.71.1)
+    # Fixed: the boxes on screen stay, and are yours from then on (6.72.1)
     found = boxes()
     kept = lambda: [b for b in (lambda o: [o.get("cam"), *(o.get("cams") or [])])(json.loads(page.evaluate("localStorage.getItem('vc_opts')") or "{}")) if b]  # noqa: E731
     same = lambda a, b: len(a) == len(b) and all(abs(p - q) < 0.1 for x, y in zip(a, b) for p, q in zip(x, y))  # noqa: E731

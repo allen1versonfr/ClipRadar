@@ -372,7 +372,7 @@ export function LayoutPanel({ opts, set, pid, clip = '', thumb = '', frameUrl, f
         <div className="fld">Facecam
           {onFix && <Seg label="Facecam box" value={auto ? 'auto' : 'off'} options={CAM_TRACK} onChange={v => {
             setDraft(null)
-            // Fixed keeps the boxes on screen, not one drawn on another video (6.71.1)
+            // Fixed keeps the boxes on screen, not one drawn on another video (6.72.1)
             set({ cam_track: v, ...(v === 'off' && seg && rects.length ? { cam: rects[0]!, cams: rects.slice(1), layout_auto: false } : {}) })
           }} />}
           <div ref={picker} className="rv-picker" data-testid="rv-picker"

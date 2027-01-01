@@ -3,7 +3,7 @@
 All notable changes to Clip Radar (called VodClipper before 4.0) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [6.71.1] - 31/12/2026
+## [6.72.1] - 31/12/2026
 
 ### Fixed
 - **The facecam box is right on more of the hard clips.** On the same 50 real clips with a webcam, 48 now get a box on every webcam in
@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Known
 - **Two of the 50 clips are still wrong:** a webcam with nobody in it isn't found, and when the streamer watches someone else's stream,
   that person's webcam can get a box too. Drag the box, or remove the extra one.
+
+## [6.72.0] - 01/01/2027
+
+### Changed
+- **Clips with both captions and a title render faster again, with the same picture.** 6.70.0 drew the captions beside the
+  cropping, blur and colours; now the title is drawn beside the captions too, instead of right after them. Measured on an
+  RX 7600 XT with a 1080p60 video while two streams were being recorded: a Square blur clip renders at 2.2 times real time
+  instead of 1.9 (the middle of ten pairs). Clips without captions or without a title, and clips that open with the payoff,
+  are as before. A render that fails this way is made again the way it was before.
 
 ## [6.71.0] - 01/01/2027
 
