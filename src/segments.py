@@ -824,14 +824,13 @@ def _segment_item(S, e: dict, path: str, title: str, description: str) -> dict:
     """The Results item an exported segment's YouTube upload is tracked by, with the file's length (6.8.0: Find YT
     video links matches the upload by its title and length)."""
     import performance
+    import ytclips
     pr = (getattr(S, "projects", None) or {}).get(e.get("pid")) or {}
-    file = next((f for f in (e.get("last_export") or {}).get("files") or []
-                 if isinstance(f, dict) and f.get("path") and os.path.normcase(os.path.abspath(f["path"]))
-                 == os.path.normcase(path)), {})
+    file = _exported_file(e, path)
     length = float(file.get("length") or 0)
     it = _yt[path] = performance.external_item(path, "segment", title, length, workdir=str(pr.get("workdir") or ""),
                                                streamer=str(pr.get("streamer") or ""))
-    it["yt_text"] = {"title": title[:200], "description": description[:5000]}
+    it["yt_text"] = {"title": title[:200], "description": ytclips.check_chapters(description[:5000], length)["description"]}
     if file.get("parts"):
         it["parts"] = file["parts"]         # 6.69.0: which clips are in it (related.py), also once the edit is exported again
     return it
@@ -859,6 +858,130 @@ def clips_in(S, path: str) -> list:
                 at += b - a
             return out
     return []
+
+
+# ---------------------------------------------------------------- chapters for an exported segment (6.75.0)
+
+CHAPTER_GAP = 60.0        # seconds between two chapters, and the shortest stretch of an activity that gets one
+CHAPTERS_MOST = 12
+
+
+def _stream_clips(pr: dict) -> list:
+    """The clips found in a video: those open in Moments, else the ones saved with it or with the recording it's the export
+    of (the same times). A video opened only for its edit has none loaded."""
+    clips = [*(pr.get("clips") or []), *(pr.get("gems") or [])]
+    wd = str(pr.get("workdir") or "")
+    for d in (wd, str(engine._meta(wd).get("cleaned_from") or "") if wd else ""):
+        if clips or not d:
+            break
+        saved = persist.read_json(os.path.join(d, "project.json"), {})
+        if isinstance(saved, dict):
+            clips = [c for c in [*(saved.get("clips") or []), *(saved.get("gems") or [])] if isinstance(c, dict)]
+    return clips
+
+
+def _activities(pr: dict) -> list:
+    """What the streamer does through the video: [(start, end, "Plays League of Legends")], over the parts Suggest segments
+    found, else over Twitch's categories."""
+    import segname
+    meta = engine._meta(pr["workdir"]) if pr.get("workdir") else {}
+    dur = vodexport._duration(pr) or math.inf
+    games = sorted(({"start": _num(g.get("start")), "game": str(g.get("game") or "")} for g in meta.get("games") or []),
+                   key=lambda g: g["start"])
+    parts = (vodexport.load_found(pr) or {}).get("parts") or []
+    if not parts:
+        parts = [{"start": g["start"], "end": n["start"] if n else dur} for g, n in zip(games, [*games[1:], None])]
+    games = games or ([{"start": 0.0, "game": str(meta["game"])}] if meta.get("game") else [])
+    out = []
+    for p in parts:
+        a, b, was = _num(p.get("start")), _num(p.get("end")), str(p.get("kind") or "")
+        kind, what = segname.activity("", (b - a) / 60.0, segname.chapter_at(games, a, b), bool(p.get("quiet")), was == "silent")
+        if kind != "game" and was:          # what was said in it told Suggest segments more than the category does
+            kind, what = was, segname.game_in(str(p.get("name") or "")) if was == "game" else ""
+        if what or kind != "game":
+            out.append((a, b, segname.title("", kind, what)))
+    return out
+
+
+def _activity_changes(spans: list, parts: list) -> list:
+    """Where the activity changes in the exported video: [(time in it, name)]. A stretch under CHAPTER_GAP is passed over."""
+    runs, at = [], 0.0
+
+    def add_run(t, name, n):
+        if runs and runs[-1][1] == name:
+            runs[-1][2] += n
+        else:
+            runs.append([t, name, n])
+    for a, b in parts:
+        for x, y, name in spans:
+            lo, hi = max(a, x), min(b, y)
+            if hi > lo:
+                add_run(at + lo - a, name, hi - lo)
+        at += b - a
+    long, runs = [r for r in runs if r[2] >= CHAPTER_GAP], []
+    for r in long:
+        add_run(*r)
+    return [(t, name) for t, name, _ in runs[1:]]
+
+
+def chapters(pr: dict, seg: dict, parts: Optional[list] = None) -> dict:
+    """6.75.0: YouTube chapters for a segment as a video of its own: {"text", "why"}. Kept moments first, then where the
+    activity changes, then the best moments found, CHAPTER_GAP apart and CHAPTERS_MOST at most. parts: the stretches of the
+    stream its file was made from (the segment's own without them), so a cut never moves a chapter. No text when YouTube
+    wouldn't take them, and why says which rule."""
+    import titleemotes
+    import ytclips
+    parts = [(float(a), float(b)) for a, b in parts or kept(seg)]
+    dur = sum(b - a for a, b in parts)
+    found, at, clips = [], 0.0, _stream_clips(pr)
+    for a, b in parts:
+        for c in clips:
+            start = _num(c.get("start"))
+            name = ytclips.chapter_name(titleemotes.MARK.sub(" ", str(c.get("title") or "")))
+            if name and c.get("state") != "skipped" and a <= _num(c.get("peak"), start) < b:
+                found.append((c.get("state") != "kept", -_num(c.get("score")), at + max(start, a) - a, name))
+        at += b - a
+    found.sort()
+    todo = [(t, n) for other, _, t, n in found if not other]
+    todo += [(t, ytclips.chapter_name(n)) for t, n in _activity_changes(_activities(pr), parts)]
+    todo += [(t, n) for other, _, t, n in found if other]
+    rows: list = []
+    for t, name in todo:
+        # YouTube's shortest chapter, at both ends: one that starts sooner than that is the first, at 0:00
+        t = 0.0 if t < ytclips.CHAPTER_MIN else t
+        if t <= dur - ytclips.CHAPTER_MIN and all(abs(t - x) >= CHAPTER_GAP for x, _ in rows):
+            rows.append((t, name))
+    first = [r for r in rows if r[0] == 0]
+    if not first:
+        opens = bool(parts) and parts[0][0] < ytclips.CHAPTER_MIN
+        first = [(0.0, "Stream starts" if opens else ytclips.chapter_name(undated(seg.get("name") or "")) or "Start")]
+    rows = first + sorted([r for r in rows if r[0] > 0][:CHAPTERS_MOST - 1])
+    why = ytclips.chapter_fault(rows, dur, "this segment")
+    return {"text": "" if why else ytclips.chapter_text(rows), "why": why}
+
+
+def _exported_file(e: dict, path: str) -> dict:
+    """What the edit's last export kept about one of its files, {} when it isn't one of them."""
+    return next((f for f in (e.get("last_export") or {}).get("files") or []
+                 if isinstance(f, dict) and f.get("path") and os.path.normcase(os.path.abspath(f["path"])) == os.path.normcase(path)), {})
+
+
+def file_chapters(S, eid: str, file) -> dict:
+    """Segments › a YouTube box › Add chapters: chapters() for an exported file."""
+    e, path = _find(eid), exported(file)
+    if not path:
+        raise RuntimeError("That segment's file isn't there any more. Export it again first.")
+    parts = _exported_file(e, path).get("parts")
+    if not parts:
+        return {"text": "", "why": "Clip Radar didn't keep which part of the stream this file is. Export it again first."}
+    return chapters(ensure_open(S, e), {"name": _default_title(os.path.basename(path))}, parts)
+
+
+def check_description(eid: str, file, text: str) -> dict:
+    """What you wrote for an exported segment, with its chapters checked against YouTube's rules (ytclips.check_chapters)."""
+    import ytclips
+    path = exported(file)
+    return ytclips.check_chapters(text, _num(_exported_file(_find(eid), path).get("length")) if path else 0)
 
 
 UPLOADED = ("published", "ready", "scheduled")     # a segment in YouTube Studio already: Upload all leaves it

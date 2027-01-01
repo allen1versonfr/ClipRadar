@@ -215,7 +215,39 @@ describe('Segments (5.0.1: a video for each segment)', () => {
     expect(ex.classList.contains('primary')).toBe(false)
     expect(ex.textContent).toMatch(/^Export 2 videos again/)
     fireEvent.click(go)
-    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1' }))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1', items: [] }))
+  })
+  it('6.75.0: Add chapters puts them at the end of the description, to edit, and both uploads send them', async () => {
+    const calls: Array<[string, Record<string, unknown> | undefined]> = []
+    const path = (n: string) => `/v/Segments/Best bits/${n}.mp4`
+    const done = { ...EDIT, export_job: { id: '', kind: 'segexport', status: 'done', step: '', progress: 1, log: [], warning: '', started: 5,
+      result: { folder: '/v/Segments/Best bits', files: [{ name: 'Opening.mp4', length: 900, path: path('Opening') }, { name: 'The fight.mp4', length: 20, path: path('The fight') }] } } }
+    const text = '0:00 Stream starts\n2:00 Big win\n5:00 Plays Rust'
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const sent = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push([url, sent])
+      const body = url === '/api/segments' ? { edits: [done], youtube: {}, uploads: { youtube: true, publish: false } }
+        : url === '/api/segments/chapters' ? (sent.file === path('Opening') ? { text, why: '' } : { text: '', why: 'YouTube needs at least 3 chapters, and this segment gives 1.' })
+        : url === '/api/segments/check_chapters' ? { description: sent.description, count: 3, why: '' }
+        : url.startsWith('/api/strip/p1') ? { a: 0, b: 600, hz: 1, wave: [], events: {}, chat: [], start: 0 } : { ok: true, title: 'x', description: '' }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }))
+    renderIt()
+    const [first, second] = (await screen.findAllByTestId('yt-box')).map(b => within(b))
+    const desc = first!.getByTestId('ytb-desc') as HTMLTextAreaElement
+    fireEvent.change(desc, { target: { value: 'From Friday' } })
+    fireEvent.click(first!.getByTestId('segv-chapters'))
+    await waitFor(() => expect(desc.value).toBe(`From Friday\n\n${text}`))
+    expect((first!.getByTestId('segv-chapters') as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(first!.getByTestId('cp-chapters').textContent).toMatch(/^3 chapters, each where its moment or activity starts/))
+    fireEvent.click(second!.getByTestId('segv-chapters'))
+    await waitFor(() => expect(second!.getByTestId('segv-chapters-why').textContent).toBe('No chapters. YouTube needs at least 3 chapters, and this segment gives 1.'))
+    const edited = desc.value.replace('Big win', 'The win')
+    fireEvent.change(desc, { target: { value: edited } })
+    fireEvent.click(first!.getByTestId('ytb-studio'))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube')?.[1]).toMatchObject({ file: path('Opening'), description: edited }))
+    fireEvent.click(screen.getByTestId('segv-upload-all-go'))
+    await waitFor(() => expect(calls.find(([p]) => p === '/api/segments/youtube_all')?.[1]).toEqual({ id: 'e1', items: [{ file: path('Opening'), title: 'Opening', description: edited }] }))
   })
   it('5.14.0: music and flagged words are two choices, sent apart', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []

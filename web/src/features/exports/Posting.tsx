@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import { Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
+import { ChapterCheck, Job, JobStarted, Ok, type QueueItem, Studio, YouTubeSettings, YtHandoff } from '../../api/schemas'
 import { CancelButton } from '../../components/CancelButton'
 import { useToast } from '../../components/Toasts'
+import { plural } from '../../format'
 import { SpellHint } from '../spelling/SpellHint'
 import { handoffStatus, tookText } from './postStatus'
 
@@ -320,6 +321,22 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
   return <>{actions}{children}{fields}</>
 }
 
+/** 6.61.0: under the description, whether YouTube will show its chapters. Asked again a moment after you stop typing. */
+export function ChapterNote({ text, check, none = '', where }: {
+  text: string; check: (text: string) => Promise<ChapterCheck>; none?: string; where: string
+}) {
+  const [got, setGot] = useState<ChapterCheck>()
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => void check(text).then(r => { if (live) setGot(r) }, () => {}), 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [text, check])
+  if (!got) return null
+  if (got.why) return <p className="hint warn-tx" role="status" data-testid="cp-chapters">The chapters will be left out when you upload. {got.why}</p>
+  if (got.count) return <p className="hint" role="status" data-testid="cp-chapters">{plural(got.count, 'chapter')}, each where {where}. You can change the names, or delete the lines for none.</p>
+  return none ? <p className="hint" role="status" data-testid="cp-chapters">No chapters. {none}</p> : null
+}
+
 /** 5.1.3: a video to YouTube from anywhere, the way YouTubePanel sends a clip's YouTube edit: Upload to YouTube (Clip
  *  Radar's own browser window, with Settings › YouTube's choices) or Open YouTube Studio (title and description copied,
  *  the file shown, the upload page opened). `send` asks the server; it returns a job to follow for an upload. Used for a
@@ -327,8 +344,8 @@ export function YouTubePanel({ q, onChanged, children, uploads , quiet}: {
 export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDone, label = 'YouTube' , quiet, children, note, prepare, onType }: {
   /** 6.63.0: the title and description as you type them, for a clip that can be scheduled */
   onType?: (title: string, description: string) => void
-  /** 6.61.0: something said about the description, under it */
-  note?: (description: string) => ReactNode
+  /** 6.61.0: something said about the description, under it. 6.75.0: it can change it too (Add chapters) */
+  note?: (description: string, setDescription: (d: string) => void) => ReactNode
   /** the description as it can go up, asked for right before it does */
   prepare?: (description: string) => Promise<string>
   /** 6.40.0: its thumbnail, over the buttons */
@@ -411,7 +428,7 @@ export function YouTubeBox({ id, title0, desc0, state, can, publish, send, onDon
         <SpellHint text={title} onFix={t => write(t, desc)} /></label>
       <label className="fld">Description<textarea className="input" rows={note ? 8 : 3} maxLength={5000} value={desc} spellCheck onChange={e => write(title, e.target.value)} data-testid="ytb-desc" />
         <SpellHint text={desc} onFix={d => write(title, d)} /></label>
-      {note?.(desc)}
+      {note?.(desc, d => write(title, d))}
       {children}
       <div className="row wrap">
         {can && <button className={`btn${quiet ? '' : ' primary'}`} disabled={!!step || saving} onClick={() => void upload()} data-testid="ytb-auto">Upload to YouTube</button>}

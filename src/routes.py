@@ -2011,6 +2011,12 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "youtube":
                     # an exported segment to YouTube: Upload to YouTube or Open YouTube Studio (5.1.3)
                     return self._json(segments.to_youtube(S, eid, body))
+                if act == "chapters":
+                    # Add chapters: from the moments and activity changes in an exported segment (6.75.0)
+                    return self._json(segments.file_chapters(S, eid, body.get("file")))
+                if act == "check_chapters":
+                    # the description as it's typed, its chapters checked against YouTube's rules (6.75.0)
+                    return self._json(segments.check_description(eid, body.get("file"), str(body.get("description") or "")[:5000]))
                 if act == "youtube_all":
                     # Upload all to YouTube: every exported segment of the edit, one after another (6.8.0)
                     return self._json(segments.upload_all(S, eid, body))

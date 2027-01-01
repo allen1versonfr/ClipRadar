@@ -20,6 +20,21 @@ Nothing in the app changes: the checks on every pull request get faster, with ev
 - **`scripts/dev.py release` waits for the release before it** to be built, instead of stopping.
 - **`scripts/dev.py timings`** says how long a round of checks takes now: the round, each job and the slowest steps.
 
+## [6.75.0] - 01/01/2027
+
+### Added
+- **Add chapters for exported segments.** In Segments, each exported video's YouTube box has Add chapters: it puts them at
+  the end of the description, where you can change them before uploading.
+  - **Where they come from:** the moments you kept, then where the activity or game changes, then the best moments found.
+    At most 12, a minute or more apart, timed without the stretches you cut out. Moments you skipped aren't used.
+  - **YouTube's rules are checked** (the first at 0:00, at least three, each 10 seconds or longer). When a segment can't meet
+    them, no chapters are added and the box says which rule. If you change them into something YouTube wouldn't take, the
+    box says so as you type, and they're left out when it goes up.
+
+### Changed
+- **Upload all to YouTube sends what's in each segment's box**, its title and description. It used to send the file's name
+  and no description, whatever you had typed.
+
 ## [6.73.1] - 01/01/2027
 
 ### Fixed
