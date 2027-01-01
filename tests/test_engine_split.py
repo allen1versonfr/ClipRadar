@@ -83,7 +83,7 @@ MOVED = {
                "_start_lumas", "black_start", "_ffmpeg_reason", "SPANS_INLINE", "mute_commands", "mute_graph", "without_voice", "_payoff_graph",
                "render_clip", "W", "H", "PUNCH_IN", "PUNCH_HOLD", "PUNCH_OUT", "WM_TOP", "WM_BOTTOM",
                "_AMF_SPEED", "_HW_Q", "_QSV_SPEED",
-               "_graphs_chain", "captions_apart"],      # 6.70.0
+               "_graphs_chain", "captions_apart", "text_layers"],      # 6.70.0
     "analysis": ["HYPE", "_TOKEN", "REACT", "STRETCHED", "REACT_PHRASES", "LAUGH_TEXT", "_STRETCH",
                  "TOKEN_REPEAT", "_react_points", "CONFUSED", "CRINGE", "CONFUSED_PHRASES", "CRINGE_PHRASES",
                  "_UHH", "_HMM", "_CONFUSED_ASK", "KINDS", "_EMOTE_TOK", "_KIND_OF", "_awkward_points",

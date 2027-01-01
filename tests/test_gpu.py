@@ -192,16 +192,20 @@ if engine.which("ffmpeg"):
     can = render_mod._graphs_chain()
     mark = {"kind": "image", "image": PNG, "pos": "tl", "size": 100, "opacity": 70, "margin": 40, "start": 0.0, "end": 0.0}
     for what, kw in (("square", {}), ("whole frame, smaller, with a picture watermark", {"layout": "full", "scale": 0.5, "wm_marks": [mark]}),
+                     ("a title and a text watermark over the captions", {"title_y": 0.6, "wm_marks": [{**mark, "kind": "text", "text": "me"}]}),
+                     ("captions, no title", {"title": ""}), ("a title, no captions", {"words": []}),
                      ("opening with the payoff", {"opens": (0.5, 1.6)})):
         one, d1 = captioned("one.mp4", False, **kw)
         two, d2 = captioned("two.mp4", None, **kw)
         check(f"captions apart ({what}): the same picture, sound and times as in one graph", one == two and one.count("\n") > 50)
-        check(f"captions apart ({what}): two graphs when FFmpeg can (never with an opening), else one", graphs(d1) == 1 and graphs(d2) == (2 if can and not kw.get("opens") else 1),
+        most = 1 if kw.get("opens") else 2 if "title" in kw or "words" in kw else 3     # 6.72.0: the title in one of its own
+        check(f"captions apart ({what}): {most} graph(s) when FFmpeg can, else one", graphs(d1) == 1 and graphs(d2) == (most if can else 1),
               (graphs(d1), graphs(d2), can))
+    check("the text's own files are cleared away", not [f for f in os.listdir(TMP) if f.endswith(".ass")], os.listdir(TMP))
     _, d = captioned("plain.mp4", True, words=[], title="")
     check("nothing to draw: one graph", graphs(d) == 1, d["cmd"][:300])
     try:
-        render_mod.captions_apart = lambda vf, sub: ["[0:v]no_such_filter[v]"]
+        render_mod.captions_apart = lambda vf, sub, layers: ["[0:v]no_such_filter[v]"]
         same, d = captioned("again.mp4", True)
     finally:
         render_mod.captions_apart = real_split

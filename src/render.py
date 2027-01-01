@@ -1441,11 +1441,25 @@ def _graphs_chain() -> bool:
         return _encoder_cache["chain"]
 
 
-def captions_apart(vf: str, sub: str) -> list:
+def captions_apart(vf: str, sub: str, layers: tuple = ()) -> list:
     """The filter graph as two, cut just before the captions and title are drawn. FFmpeg runs each graph on a thread of its
-    own, so the next frame is cropped and blurred while the captions go on this one: a third faster, the same picture."""
+    own, so the next frame is cropped and blurred while the captions go on this one: a third faster, the same picture.
+    layers: the captions' own subtitles filter and the title's (text_layers), for a third graph that draws the title."""
     i = vf.find("," + sub) if sub else -1
-    return [vf] if i < 0 else [vf[:i] + "[uncaptioned]", "[uncaptioned]" + vf[i + 1:]]
+    if i < 0:
+        return [vf]
+    if not layers:
+        return [vf[:i] + "[uncaptioned]", "[uncaptioned]" + vf[i + 1:]]
+    return [vf[:i] + "[uncaptioned]", f"[uncaptioned]{layers[0]}[untitled]", f"[untitled]{layers[1]}" + vf[i + 1 + len(sub):]]
+
+
+def text_layers(ass: str) -> tuple:
+    """build_ass's text as (the captions, what's drawn over them: the title and text watermarks), or () when one is missing."""
+    lines = ass.splitlines(keepends=True)
+    under = [x for x in lines if x.startswith("Dialogue: 0,")]
+    over = [x for x in lines if x.startswith("Dialogue: ") and not x.startswith("Dialogue: 0,")]
+    head = "".join(x for x in lines if not x.startswith("Dialogue: "))
+    return (head + "".join(under), head + "".join(over)) if under and over else ()
 
 
 # 6.45.0: Settings' Speed for the other GPU encoders (it only ever reached NVENC, so on AMD and Intel Fast, Balanced
@@ -1819,6 +1833,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
     # ASCII names: the subtitles filter can't take quotes or other specials from a clip title
     ass_name = f"vc_{tag}.ass"
     ass_path = os.path.join(work, ass_name)
+    layer_names = (f"vc_{tag}.cap.ass", f"vc_{tag}.top.ass")     # the same text as two files, for captions_apart
+    layer_paths = [os.path.join(work, n) for n in layer_names]
     font_dir_name = f"vc_fonts_{tag}"
     font_dir = os.path.join(work, font_dir_name)
 
@@ -1937,6 +1953,8 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         opening = _payoff_graph(output_fps(info, o), (int(info["width"]), int(info["height"])), opens, k,
                                 main_in if info["has_audio"] else "", f"{k + 1 if audio_src else k}:a:0")
 
+    layer_subs: list = []
+
     def filters(lo: RenderOpts, path: Optional[list], cams: bool = True) -> str:
         """The whole filter_complex for layout lo (captions, censoring, watermark, export size)."""
         vf, cap_y = build_filter(info, lo, path, fr if cams else dict(fr, cams=None))
@@ -1956,6 +1974,11 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
                     text = build_ass(words, o, cap_y, length, title, face)
             with open(ass_path, "w", encoding="utf-8") as f:
                 f.write(text)
+            layer_subs.clear()
+            for name, path_, part in zip(layer_names, layer_paths, text_layers(text)):
+                with open(path_, "w", encoding="utf-8") as f:
+                    f.write(part)
+                layer_subs.append(sub.replace(ass_name, name, 1))
             vf = vf.replace("format=yuv420p[v]", f"format=yuv420p,{sub}[v]")
         vf = vf + af
         if wm_imgs:
@@ -2010,7 +2033,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         vf = filters(o, fr.get("path") or None)
     except Exception:
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p_ in (ass_path, cmd_path, fx_path, voice_path):
+        for p_ in (ass_path, *layer_paths, cmd_path, fx_path, voice_path):
             try:
                 os.remove(p_)
             except OSError:
@@ -2054,7 +2077,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
             if audio_src:
                 cmd += ["-ss", f"{opens[0]:.3f}", *part, audio_src]
         # one graph while a game keeps the CPU's threads down (budget): two would use more of them
-        for graph in captions_apart(vf, sub) if apart and not budget else [vf]:
+        for graph in captions_apart(vf, sub, tuple(layer_subs)) if apart and not budget else [vf]:
             cmd += ["-filter_complex", graph]
         cmd += ["-map", "[v]"]
         if af:
@@ -2294,7 +2317,7 @@ def render_clip(video: str, clip_start: float, clip_end: float, out_path: str, o
         if slot:
             _hw_slots.release()
         shutil.rmtree(font_dir, ignore_errors=True)
-        for p in (tmp_path, ass_path, cmd_path, fx_path, voice_path):
+        for p in (tmp_path, ass_path, *layer_paths, cmd_path, fx_path, voice_path):
             try:
                 os.remove(p)
             except OSError:
